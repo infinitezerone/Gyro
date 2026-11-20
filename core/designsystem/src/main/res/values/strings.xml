@@ -18,7 +18,6 @@
     <string name="home_video_count">%d 个视频</string>
     <string name="home_storage_unconnected">未连接存储</string>
     <string name="home_search_hint">搜索视频</string>
-    <string name="home_folder_all">全部</string>
     <string name="home_folder_all_count">全部 (%d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">需要媒体存储权限</string>
@@ -27,8 +26,6 @@
     <string name="home_empty_videos_desc">未在设备中检测到视频文件</string>
     <string name="home_empty_search_title">未找到匹配视频</string>
     <string name="home_empty_search_desc">请尝试其他关键词</string>
-
-    <!-- Player Bottom Bar & Controls -->
 
     <!-- Player Overlay & Top Bar -->
     <string name="player_default_title">Gyro Player</string>
@@ -46,12 +43,6 @@
     <!-- Sheet Tabs -->
     <string name="sheet_tab_playlist">列表</string>
     <string name="sheet_tab_subtitles">字幕</string>
-    <string name="sheet_tab_audio">音轨</string>
-    <string name="sheet_tab_sync">同步</string>
-    <string name="sheet_tab_speed">倍速</string>
-    <string name="sheet_tab_aspect">比例</string>
-    <string name="sheet_tab_stats">统计</string>
-    <string name="sheet_tab_info">详情</string>
 
     <!-- Sheet Content -->
     <string name="playlist_empty">播放列表为空</string>
@@ -67,29 +58,11 @@
     <string name="sync_sub_delay">字幕延迟</string>
     <string name="speed_title">播放速度</string>
     <string name="aspect_title">画面比例</string>
-    <string name="stats_hwdec_title">硬件解码</string>
-    <string name="stats_hwdec_active">硬解</string>
-    <string name="stats_hwdec_software">软解</string>
     <string name="stats_decoder">解码模式</string>
-    <string name="stats_switch_to_sw">切为软解</string>
-    <string name="stats_switch_to_hw">切为硬解</string>
 
     <!-- Media Info Tab -->
-    <string name="info_group_file">文件与容器</string>
-    <string name="info_title">名称</string>
-    <string name="info_container">封装格式</string>
     <string name="info_file_size">文件大小</string>
-    <string name="info_duration">总时长</string>
-    <string name="info_group_video">视频流</string>
     <string name="info_video_codec">视频编码</string>
-    <string name="info_video_resolution">分辨率</string>
-    <string name="info_video_framerate">帧率</string>
-    <string name="info_video_bitrate">视频码率</string>
-    <string name="info_group_audio">音频流</string>
-    <string name="info_audio_codec">音频编码</string>
-    <string name="info_audio_channels">声道配置</string>
-    <string name="info_audio_samplerate">采样率</string>
-    <string name="info_audio_bitrate">音频码率</string>
 
     <!-- Content Descriptions for Accessibility -->
     <string name="cd_play">播放</string>
@@ -106,11 +79,8 @@
 
     <!-- Settings Screen -->
     <string name="settings_title">设置</string>
-    <string name="settings_group_playback">播放</string>
     <string name="settings_auto_resume">断点续播</string>
     <string name="settings_auto_resume_desc">自动恢复上次播放进度</string>
-    <string name="settings_seek_step">快进步长</string>
-    <string name="settings_seek_step_val">%d 秒</string>
     <string name="settings_auto_pip">自动画中画</string>
     <string name="settings_auto_pip_desc">切回桌面时自动以小窗悬浮播放</string>
     <string name="settings_bg_audio">后台音频播放</string>
@@ -118,10 +88,7 @@
 
     <!-- Settings: Decoder & Video -->
     <string name="settings_group_decoder">解码与视频渲染</string>
-    <string name="stats_render_pipeline">渲染管线</string>
-    <string name="stats_render_backend">渲染引擎</string>
     <string name="stats_tone_mapping">色调映射</string>
-    <string name="stats_texture_scaler">纹理重采样</string>
     <string name="settings_default_hwdec">硬件加速解码</string>
     <string name="settings_hwdec_mediacodec">硬件解码</string>
     <string name="settings_hwdec_mediacodec_desc">专用硬件解码，功耗低</string>
@@ -142,16 +109,13 @@
     <string name="settings_high_quality_rendering">高保真渲染模式</string>
     <string name="settings_high_quality_rendering_desc">开启样条色度插值(Spline36)、Sigmoid抗振铃、线性光混合与防色带抖动；关闭时使用低发热的标准双线性渲染</string>
     <string name="settings_advanced_rendering">画质与色彩高级选项</string>
-    <string name="settings_advanced_rendering_desc">微调缩放滤镜、色调映射曲线与插帧</string>
     <string name="settings_video_scale_bilinear_item">双线性 Bilinear (标准默认，省电流畅)</string>
     <string name="settings_video_scale_lanczos_item">Lanczos (锐利清晰)</string>
     <string name="settings_video_scale_spline36_item">Spline36 (高保真样条插值)</string>
     <string name="settings_interpolation">运动插帧平滑</string>
     <string name="settings_interpolation_desc">提升低帧率视频播放平滑度</string>
-    <string name="settings_custom_options_hint">可在「高级配置 (mpv.conf)」中编辑全部底层自定义渲染参数</string>
 
     <!-- Settings: Audio & Subtitles -->
-    <string name="settings_group_subtitles">字幕与音频</string>
     <string name="settings_sub_autoload">自动加载外挂字幕</string>
     <string name="settings_sub_autoload_desc">自动加载同目录同名字幕</string>
 
@@ -167,7 +131,6 @@
     <string name="settings_engine_core_val">mpv 0.41.0 + OpenGL ES</string>
 
     <!-- Settings: Storage & Folders -->
-    <string name="settings_group_storage">存储与媒体库</string>
     <string name="settings_folders_manage">已授权目录管理</string>
     <string name="settings_folders_manage_desc">管理媒体扫描目录</string>
 
@@ -189,13 +152,9 @@
     <string name="hud_forward_seconds">+%d秒</string>
 
     <!-- R1: GLSL Shaders Management -->
-    <string name="sheet_tab_shaders">着色器</string>
-    <string name="shader_anime4k">Anime4K 动漫增强</string>
     <string name="shader_custom">自定义着色器</string>
-    <string name="shader_desc_custom">导入本地 .glsl 着色器文件</string>
 
     <!-- R2: Custom mpv.conf Configuration -->
-    <string name="settings_group_advanced">高级配置</string>
     <string name="settings_mpv_conf">mpv.conf 高级配置</string>
     <string name="settings_mpv_conf_desc">自定义 mpv 原生配置文件</string>
     <string name="mpv_config_title">mpv.conf 编辑器</string>
@@ -213,16 +172,9 @@
     <string name="chapter_empty">视频未包含章节标记</string>
     <string name="chapter_current_badge">当前章节</string>
 
-    <!-- R4: Audiovisual Enhancements -->
-    <string name="sheet_tab_audiovisual">视听调节</string>
-    <string name="sheet_tab_video">画面</string>
-    <string name="effects_color_reset">重置色彩</string>
-
     <!-- R7: MX Player Style Custom Gestures -->
     <string name="settings_group_gestures_detail">手势与操控设置</string>
     <string name="settings_group_gestures_detail_desc">滑动、双击与长按倍速</string>
-    <string name="more_playback_settings">更多播放设置</string>
-    <string name="more_entry">更多</string>
     <string name="app_settings">应用设置</string>
     <string name="app_settings_exit_hint">离开播放器</string>
     <string name="gesture_settings_title">手势与操控设置</string>
@@ -273,14 +225,9 @@
     <string name="cd_screenshot">截图</string>
     <string name="screenshot_saved">截图已保存</string>
     <string name="screenshot_failed">截图失败</string>
-    <string name="stats_overlay_toggle">常驻诊断浮层</string>
-    <string name="secondary_sub_section">次字幕</string>
     <string name="cd_enter_fullscreen">横屏</string>
-    <string name="secondary_sub_disable">关闭次字幕</string>
 
     <!-- R8: Player Sheet Sub Tabs & Hub - Groups -->
-    <string name="sheet_tab_audio_effects">音频处理</string>
-    <string name="video_quality">画质</string>
     <string name="audio_loudness_leveling">响度均衡</string>
     <string name="audio_loudness_leveling_desc">平衡音量高低差</string>
     <string name="audio_equalizer">均衡器</string>
@@ -288,11 +235,9 @@
     <string name="eq_preset_vocal">人声</string>
     <string name="eq_preset_bass">低音</string>
     <string name="eq_preset_treble">高音</string>
-    <string name="hub_group_playback">播放</string>
     <string name="hub_group_video">画面</string>
     <string name="hub_group_audio">声音</string>
     <string name="hub_group_subtitles">字幕</string>
-    <string name="hub_group_advanced_diag">信息与诊断</string>
 
     <!-- R8: Decoder modes -->
     <string name="hwdec_copy">HW+ 硬件复制</string>
@@ -302,9 +247,6 @@
     <string name="hwdec_direct_desc">硬解直出，省电但不支持着色器</string>
     <string name="hwdec_sw">SW 纯软解</string>
     <string name="hwdec_sw_desc">CPU 软解，兼容所有格式</string>
-    <string name="video_mode_desc_copy">硬解回写，支持着色器</string>
-    <string name="video_mode_desc_hw">硬解直出，省电，无着色器</string>
-    <string name="video_mode_desc_sw">CPU 软解，兼容所有格式</string>
 
     <!-- R8: Shaders & Upscaling -->
     <string name="shader_none">原画</string>
@@ -315,12 +257,6 @@
     <string name="shader_cas_sharpen_desc">通用画面锐化</string>
     <string name="shader_anime4k_short">Anime4K 动漫</string>
     <string name="shader_cas_short">AMD CAS 锐化</string>
-    <string name="shader_none_short">原画无滤镜</string>
-    <string name="video_shader_desc_anime4k">Anime4K：动漫特化超分，强化线条轮廓并自适应抑制纹理伪影</string>
-    <string name="video_shader_desc_cas">AMD CAS：工业级对比度自适应超分（AMD FidelityFX），通用影视增强且无白边</string>
-    <string name="video_shader_desc_off">未启用着色器。启用时会自动联动为 HW+ 模式以驱动 GPU 离屏管线</string>
-    <string name="settings_upscale_title">超分辨率</string>
-    <string name="page_shaders">超分辨率 / 着色器</string>
 
     <!-- R8: Aspect modes -->
     <string name="aspect_mode_fit_full">适应</string>
@@ -328,7 +264,6 @@
     <string name="aspect_mode_stretch_full">拉伸</string>
     <string name="aspect_mode_16_9_full">16:9</string>
     <string name="aspect_mode_4_3_full">4:3</string>
-    <string name="video_aspect_section">画面比例与填充</string>
 
     <!-- R8: Color calibration -->
     <string name="color_preset_section">预设色彩风格</string>
@@ -336,48 +271,24 @@
     <string name="color_preset_vivid">鲜艳</string>
     <string name="color_preset_cinema">影院</string>
     <string name="color_preset_soft">柔和</string>
-    <string name="color_fine_tune_section">精细调节</string>
     <string name="color_label_brightness">亮度</string>
     <string name="color_label_contrast">对比度</string>
     <string name="color_label_saturation">饱和度</string>
-    <string name="settings_color_calibration">色彩校准</string>
     <string name="settings_video_color_calibration">色彩校准</string>
     <string name="color_state_tuned">已微调</string>
     <string name="color_state_standard">标准原画</string>
 
     <!-- R8: Deband & motion interpolation -->
     <string name="settings_deband">去色带 (Deband)</string>
-    <string name="video_deband_title">Deband 去色带</string>
     <string name="video_deband_desc">消除渐变色带</string>
-    <string name="settings_motion_interpolation">运动平滑插值 (去抖动)</string>
 
     <!-- R8: Video scaling -->
     <string name="settings_video_scale">画面缩放算法</string>
-    <string name="scale_summary_bilinear">Bilinear 基础</string>
-    <string name="scale_summary_lanczos">Lanczos 电影</string>
-    <string name="scale_summary_spline36">Spline36 锐利清晰</string>
-    <string name="video_scale_spline36">Spline36 (样条插值 · 推荐清晰)</string>
     <string name="video_scale_spline36_desc">锐利清晰</string>
-    <string name="video_scale_bilinear">Bilinear (双线性 · 基础采样)</string>
     <string name="video_scale_bilinear_desc">柔和平滑</string>
-    <string name="video_scale_lanczos">Lanczos (电影级重采样)</string>
     <string name="video_scale_lanczos_desc">细节丰富，适合高码率</string>
 
     <!-- R8: HDR & tone mapping -->
-    <string name="hdr_auto_detected_fmt">自动识别 (%1$s)</string>
-    <string name="hdr_auto_sdr_notice">自动识别 (当前 SDR / 未触发)</string>
-    <string name="hdr_active_lit">已点亮 HDR</string>
-    <string name="hdr_auto_desc">按片源与屏幕自动选择 (推荐)</string>
-    <string name="hdr_force_pq">强制 BT.2100 PQ</string>
-    <string name="hdr_force_pq_desc">HDR10 / Dolby Vision 标准曲线</string>
-    <string name="hdr_force_hlg">强制 BT.2100 HLG</string>
-    <string name="hdr_force_hlg_desc">广播级 HLG 曲线</string>
-    <string name="hdr_tone_map_sdr">色调映射</string>
-    <string name="hdr_tone_map_sdr_desc">映射为 SDR，护眼省电</string>
-    <string name="hdr_summary_sdr">SDR 色调映射</string>
-    <string name="hdr_summary_auto_fmt">自动 %1$s</string>
-    <string name="hdr_summary_auto_sdr">自动 SDR</string>
-    <string name="settings_hdr_tone_mapping">HDR 映射</string>
     <string name="tone_map_auto">自动</string>
     <string name="tone_map_auto_desc">自适应色调映射</string>
     <string name="tone_map_hable">Hable</string>
@@ -391,20 +302,14 @@
 
     <!-- R8: Audio settings rows -->
     <string name="settings_audio_track">音频轨道</string>
-    <string name="track_no_internal_audio">无内置音频</string>
-    <string name="hub_audio_boost">音量增益</string>
     <string name="settings_audio_boost">音量软增益</string>
     <string name="audio_boost_levels">软增益档位</string>
-    <string name="hub_audio_delay_sync">音频延迟同步</string>
-    <string name="hub_sub_delay_sync">字幕延迟同步</string>
     <string name="delay_synced_label">已同步</string>
     <string name="hub_stereo_downmix">立体声下混</string>
     <string name="hub_audio_passthrough">源码透传</string>
 
     <!-- R8: Subtitle settings rows -->
     <string name="settings_subtitle_track">字幕轨道</string>
-    <string name="settings_subtitle_style">字幕样式与位置</string>
-    <string name="hub_sub_style">字幕字号与位置</string>
     <string name="sub_scale_section">字号缩放</string>
     <string name="sub_scale_compact">0.8x 紧凑</string>
     <string name="sub_scale_standard">1.0x 标准</string>
@@ -413,8 +318,6 @@
 
     <!-- R8: Advanced & diagnostics rows -->
     <string name="settings_playback_speed">播放倍速</string>
-    <string name="hub_stats_overlay">性能浮层</string>
-    <string name="hub_media_details">媒体信息</string>
     <string name="action_view_details">查看详情</string>
 
     <!-- R8: Real-time stats & media info -->
@@ -427,16 +330,6 @@
     <string name="stats_sampling_bitrate">正在采样码率波形...</string>
     <string name="stats_overlay_screen_title">性能浮层</string>
     <string name="stats_overlay_screen_desc">左上角显示性能数据</string>
-    <string name="stats_overlay_desc">显示帧率与码率</string>
-    <string name="stats_decode_config">解码配置</string>
-    <string name="stats_hdr_peak_brightness">HDR 峰值亮度</string>
-    <string name="common_enabled">已开启</string>
-    <string name="stats_video_bitrate_title">实时视频码率</string>
-    <string name="stats_peak">峰值</string>
-    <string name="stats_average">均值</string>
-    <string name="stats_realtime_fps">实时帧率</string>
-    <string name="stats_dropped_count">丢帧计数</string>
-    <string name="stats_dropped_value">%d 帧</string>
     <string name="info_source_section">片源媒体规格</string>
     <string name="info_native_resolution">物理分辨率</string>
     <string name="info_dynamic_range">动态范围</string>
@@ -448,48 +341,21 @@
     <string name="audio_channels_default">立体声 2.0</string>
 
     <!-- R8: Sync calibration status -->
-    <string name="sync_status_delayed">延迟 +%1$s</string>
-    <string name="sync_status_ahead">提前 %1$s</string>
     <string name="sync_status_synced">已同步 0.0s</string>
 
     <!-- R8: Sheet page titles -->
     <string name="page_stats_info">媒体信息与统计</string>
     <string name="page_chapters">章节列表</string>
-    <string name="page_video_settings">画面设置</string>
-    <string name="page_av_sync">音画同步校准</string>
-    <string name="page_audiovisual">视听设置</string>
     <string name="page_playlist">播放列表</string>
 
     <!-- Player sheet: dynamic labels and secondary copy -->
-    <string name="aspect_hwdec_section">解码加速</string>
-    <string name="aspect_hdr_section">高动态范围</string>
-    <string name="hw_decoder_mediacodec">硬件解码</string>
-    <string name="sw_decoder_cpu">软件解码</string>
-    <string name="hw_low_power_benefit">低功耗 · 高流畅</string>
-    <string name="hw_sw_compat">兼容模式</string>
-    <string name="action_switch_sw">切换软解</string>
-    <string name="action_enable_hw">开启硬解</string>
-    <string name="hdr_10bit_output">10-bit 高动态范围输出</string>
-    <string name="shaders_section_title">GLSL 画质渲染滤镜</string>
-    <string name="shader_disable">关闭滤镜</string>
-    <string name="shader_builtin_desc">画质超分与线条锐化</string>
     <string name="shader_import_glsl">导入本地 .glsl 滤镜</string>
-    <string name="speed_normal">正常速度</string>
-    <string name="speed_changed">变速播放</string>
     <string name="speed_reset">恢复 1.0x</string>
     <string name="speed_presets">预设倍速</string>
-    <string name="subtitle_delay_sync">字幕同步延迟</string>
-    <string name="subtitle_style_layout">字幕样式排版</string>
-    <string name="subtitle_off_desc">纯净原片</string>
-    <string name="action_add_external_sub">添加外挂</string>
     <string name="downmix_desc">多声道转为立体声</string>
     <string name="ab_loop_clear">清除 AB 循环</string>
-    <string name="settings_more">更多设置</string>
-    <string name="ab_loop_running">循环中</string>
     <string name="ab_loop_set_a">设 A</string>
     <string name="ab_loop_set_b">设 B</string>
-    <string name="subtitle_track_section_fmt">主字幕轨道 (%1$d)</string>
-    <string name="audio_track_section_fmt">音频轨道 (%1$d)</string>
     <string name="track_builtin_subtitle_fmt">内置字幕 #%1$d</string>
     <string name="track_audio_index_fmt">音频轨道 #%1$d</string>
     <string name="chapters_banner_fmt">本视频包含 %1$d 个内嵌章节，可点击顶部【章节】查看</string>
@@ -500,12 +366,8 @@
     <string name="sleep_timer_15m">15 分钟</string>
     <string name="sleep_timer_30m">30 分钟</string>
     <string name="sleep_timer_60m">60 分钟</string>
-    <string name="sleep_timer_end_of_video">播完当前视频</string>
-    <string name="sleep_timer_active_fmt">倒计时 %1$s</string>
 
     <!-- Quick Action Matrix & Loop -->
-    <string name="action_bg_play">后台播放</string>
-    <string name="playback_mode_title">播放模式</string>
     <string name="loop_mode_single">单片循环</string>
     <string name="loop_mode_all">列表循环</string>
     <string name="loop_mode_none">顺序播放</string>
@@ -513,24 +375,12 @@
     <!-- Subtitle Preview & Styling Enhancements -->
     <string name="sub_preview_sample_cn">这是字幕排版与样式预览效果</string>
     <string name="sub_preview_sample_en">This is a subtitle typography and style preview</string>
-    <string name="sub_preset_white">经典白</string>
-    <string name="sub_preset_yellow">护眼黄</string>
-    <string name="sub_preset_card">卡片底</string>
     <string name="sub_ass_override_title">覆盖特效原生样式</string>
     <string name="sub_ass_override_desc">强制应用自定义字号与颜色，忽略内置特效字体</string>
     <string name="track_secondary_subtitle">次字幕 (双语)</string>
     <string name="track_secondary_none">无次字幕</string>
 
-    <!-- Frame Stepping -->
-    <string name="frame_step_forward">下一帧</string>
-    <string name="frame_step_back">上一帧</string>
-    <string name="frame_step_title">逐帧微调</string>
-
     <!-- Group Headers -->
-    <string name="hub_group_video_rendering">画面与画质</string>
-    <string name="hub_group_audio_effects">声音与音效</string>
-    <string name="hub_group_subtitle_styling">字幕与排版</string>
-    <string name="hub_group_info_advanced">信息与极客</string>
     <string name="custom_speed_slider">无级调速</string>
 
     <!-- Player Sheet Progressive Disclosure -->

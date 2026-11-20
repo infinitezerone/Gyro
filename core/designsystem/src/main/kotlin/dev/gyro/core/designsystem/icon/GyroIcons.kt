@@ -176,9 +176,6 @@ object GyroIcons {
         /** Material Symbols `music_note` · fill=1 · wght=500 */
         @DrawableRes val AudioTrack: Int = R.drawable.ic_audio_track
 
-        /** Material Symbols `surround_sound` · fill=1 · wght=500 */
-        @DrawableRes val SurroundSound: Int = R.drawable.ic_surround_sound
-
         /** Material Symbols `graphic_eq` · fill=1 · wght=500 */
         @DrawableRes val GraphicEq: Int = R.drawable.ic_graphic_eq
 
@@ -193,9 +190,6 @@ object GyroIcons {
 
         /** Material Symbols `auto_awesome` · fill=1 · wght=500 */
         @DrawableRes val AutoAwesome: Int = R.drawable.ic_auto_awesome
-
-        /** Material Symbols `deblur` · fill=1 · wght=500 */
-        @DrawableRes val Deband: Int = R.drawable.ic_deband
 
         /** Material Symbols `tonality` · fill=1 · wght=500 */
         @DrawableRes val ColorTone: Int = R.drawable.ic_color_tone
@@ -380,9 +374,6 @@ object GyroIcons {
     val AudioTrack: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.AudioTrack)
 
-    val SurroundSound: ImageVector
-        @Composable get() = ImageVector.vectorResource(Res.SurroundSound)
-
     val GraphicEq: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.GraphicEq)
 
@@ -397,9 +388,6 @@ object GyroIcons {
 
     val AutoAwesome: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.AutoAwesome)
-
-    val Deband: ImageVector
-        @Composable get() = ImageVector.vectorResource(Res.Deband)
 
     val ColorTone: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.ColorTone)
@@ -469,13 +457,11 @@ object GyroIcons {
         "ic_playlist_play",
         "ic_headphones",
         "ic_audio_track",
-        "ic_surround_sound",
         "ic_graphic_eq",
         "ic_tune",
         "ic_speed",
         "ic_memory",
         "ic_auto_awesome",
-        "ic_deband",
         "ic_color_tone",
         "ic_info",
         "ic_monitoring",
@@ -532,13 +518,11 @@ object GyroIcons {
         Res.PlaylistPlay,
         Res.Headphones,
         Res.AudioTrack,
-        Res.SurroundSound,
         Res.GraphicEq,
         Res.Tune,
         Res.Speed,
         Res.Memory,
         Res.AutoAwesome,
-        Res.Deband,
         Res.ColorTone,
         Res.Info,
         Res.Monitoring,
