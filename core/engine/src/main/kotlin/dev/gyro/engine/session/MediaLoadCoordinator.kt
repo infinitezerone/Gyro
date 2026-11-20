@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import dev.gyro.engine.config.MpvOptionConfigurator
 
 /**
  * Coordinates media resolution, asynchronous queueing while awaiting Surface attachment,
@@ -45,11 +46,23 @@ class MediaLoadCoordinator(
     private val playbackController: PlaybackLifecycleController,
     private val coroutineScope: () -> CoroutineScope,
     private val ensureInitialized: () -> Unit,
+    private val configurator: MpvOptionConfigurator,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
 
     companion object {
         private const val TAG = "MediaLoadCoordinator"
+
+        /** Schemes mpv opens over the network rather than from local storage. */
+        private val NETWORK_SCHEMES = listOf(
+            "http://", "https://", "rtsp://", "rtmp://", "rtp://", "udp://", "tcp://", "ftp://",
+        )
+
+        /** Deep enough to ride out a CDN hiccup; matches what mpv-android ships on phones. */
+        private const val NETWORK_CACHE_MB = 64L
+        private const val NETWORK_CACHE_BACK_MB = 32L
+        private const val LOCAL_CACHE_MB = 8L
+        private const val LOCAL_CACHE_BACK_MB = 4L
     }
 
     private val surfaceLock = Any()
@@ -162,6 +175,27 @@ class MediaLoadCoordinator(
         }
     }
 
+    /**
+     * Sizes the demuxer cache for the target that is about to be loaded.
+     *
+     * A network stream is only as smooth as the bytes buffered ahead of the playhead, so it gets a
+     * deep cache; a local file reads from disk at its own pace, where the same depth would only pin
+     * RAM for no benefit. mpv keeps option values across loads, so both directions are written
+     * explicitly instead of relying on the init-time default.
+     */
+    private fun applyCacheProfile(target: String) {
+        val userOptions = configurator.currentState.userOptions
+        val isNetwork = NETWORK_SCHEMES.any { target.startsWith(it, ignoreCase = true) }
+        if (!userOptions.containsKey("demuxer-max-bytes")) {
+            val forwardMb = if (isNetwork) NETWORK_CACHE_MB else LOCAL_CACHE_MB
+            bridge.setOptionString("demuxer-max-bytes", "${forwardMb * 1024 * 1024}")
+        }
+        if (!userOptions.containsKey("demuxer-max-back-bytes")) {
+            val backMb = if (isNetwork) NETWORK_CACHE_BACK_MB else LOCAL_CACHE_BACK_MB
+            bridge.setOptionString("demuxer-max-back-bytes", "${backMb * 1024 * 1024}")
+        }
+    }
+
     private fun beginLoad(
         target: String,
         title: String?,
@@ -175,6 +209,7 @@ class MediaLoadCoordinator(
     ) {
         SwitchTrace.start("LOAD_URI", "uri=$target, startPos=$startPositionMs, epoch=$epoch")
         ensureInitialized()
+        applyCacheProfile(target)
 
         val activeUri = uri ?: effectiveUri
         store.batch {

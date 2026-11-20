@@ -274,6 +274,11 @@ class MpvOptionConfigurator(
         if (!userOptions.containsKey("demuxer-seekable-cache")) {
             bridge.setOptionString("demuxer-seekable-cache", "yes")
         }
+        // Nothing here ships youtube-dl, so the hook can only ever fail a detection pass before the
+        // real load starts; skipping it removes that wait unless the user supplies a resolver.
+        if (!userOptions.containsKey("ytdl")) {
+            bridge.setOptionString("ytdl", "no")
+        }
         if (!userOptions.containsKey("tone-mapping")) {
             val toneAlgorithm = settings.toneMapping
             val toneValue = when {

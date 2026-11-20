@@ -128,6 +128,7 @@ class GyroPlayerEngine(
         playbackController = playback,
         coroutineScope = { engineScope },
         ensureInitialized = { ensureNativeInitialized() },
+        configurator = configurator,
         mainDispatcher = mainDispatcher,
     )
 
