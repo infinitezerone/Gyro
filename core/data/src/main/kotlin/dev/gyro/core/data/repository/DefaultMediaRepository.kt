@@ -277,7 +277,7 @@ class DefaultMediaRepository @Inject constructor(
                             MediaDeleteResult.RequiresIntentSender(request.intentSender)
                         }
                     }
-                    Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
+                    else -> {
                         try {
                             val rows = context.contentResolver.delete(uri, null, null)
                             if (rows > 0) {
@@ -288,15 +288,6 @@ class DefaultMediaRepository @Inject constructor(
                             }
                         } catch (recoverable: RecoverableSecurityException) {
                             MediaDeleteResult.RequiresIntentSender(recoverable.userAction.actionIntent.intentSender)
-                        }
-                    }
-                    else -> {
-                        val rows = context.contentResolver.delete(uri, null, null)
-                        if (rows > 0) {
-                            requestRefresh()
-                            MediaDeleteResult.Deleted
-                        } else {
-                            MediaDeleteResult.Failed("Delete returned 0 rows")
                         }
                     }
                 }

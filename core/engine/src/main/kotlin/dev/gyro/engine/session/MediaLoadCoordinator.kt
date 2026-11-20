@@ -2,6 +2,7 @@ package dev.gyro.engine.session
 
 import android.net.Uri
 import android.view.Surface
+import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
@@ -90,7 +91,7 @@ class MediaLoadCoordinator(
     fun load(item: MediaItem) {
         val target = item.target.ifBlank { item.uri?.toString().orEmpty() }
         val effectiveUri = item.uri ?: if (target.startsWith("content://")) {
-            runCatching { Uri.parse(target) }.getOrNull()
+            runCatching { target.toUri() }.getOrNull()
         } else {
             null
         }

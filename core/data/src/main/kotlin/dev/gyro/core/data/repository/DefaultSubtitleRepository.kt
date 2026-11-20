@@ -1,5 +1,6 @@
 package dev.gyro.core.data.repository
 
+import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -232,6 +233,9 @@ class DefaultSubtitleRepository @Inject constructor(
             candBase.startsWith("${videoBase}_")
     }
 
+    // The descriptor is handed over with detachFd() on the success path, so lint cannot see the
+    // close; the finally block closes it whenever detachment has not happened yet.
+    @SuppressLint("Recycle")
     override suspend fun openSubtitle(
         subtitleUri: Uri,
         consume: suspend (String) -> Boolean,

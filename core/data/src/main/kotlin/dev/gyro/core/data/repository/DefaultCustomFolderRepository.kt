@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
@@ -130,7 +131,7 @@ class DefaultCustomFolderRepository @Inject constructor(
     }
 
     private fun parseUri(raw: String): Uri? = try {
-        Uri.parse(raw)
+        raw.toUri()
     } catch (_: Exception) {
         null
     }

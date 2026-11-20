@@ -1,6 +1,7 @@
 package dev.gyro.core.navigation
 
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -16,7 +17,7 @@ object UriSerializer : KSerializer<Uri> {
     override val descriptor = PrimitiveSerialDescriptor("android.net.Uri", PrimitiveKind.STRING)
 
     @Volatile
-    var uriParser: (String) -> Uri = { str -> Uri.parse(str) }
+    var uriParser: (String) -> Uri = { str -> str.toUri() }
 
     override fun serialize(encoder: Encoder, value: Uri) {
         encoder.encodeString(value.toString())

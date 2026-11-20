@@ -3,6 +3,7 @@ package dev.gyro.engine.media
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.PlaybackSourceOpenException
 import dev.gyro.engine.trace.EngineLog
@@ -82,7 +83,7 @@ class DefaultMediaResourceResolver(
         if (isContent) {
             var openFailure: Throwable? = null
             val descriptor = try {
-                val effectiveUri = uri ?: Uri.parse(rawTarget)
+                val effectiveUri = uri ?: rawTarget.toUri()
                 if (effectiveUri != null && context != null) {
                     context.contentResolver?.openFileDescriptor(effectiveUri, "r")
                 } else {
