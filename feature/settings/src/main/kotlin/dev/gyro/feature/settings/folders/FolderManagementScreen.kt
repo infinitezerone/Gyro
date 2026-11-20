@@ -49,11 +49,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.CustomFolderDetail
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun FolderManagementScreen(
@@ -73,7 +75,7 @@ fun FolderManagementScreen(
         uiState = uiState,
         onBack = onBack,
         onAddFolder = { openFolderLauncher.launch(null) },
-        onRevokeFolder = { viewModel.revokeFolder(Uri.parse(it.uriString)) },
+        onRevokeFolder = { viewModel.revokeFolder(it.uriString.toUri()) },
         onRefresh = { viewModel.loadFolders() },
         modifier = modifier
     )
@@ -275,7 +277,7 @@ private fun FolderItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                val videoCountText = stringResource(R.string.folders_item_videos, folder.videoCount)
+                val videoCountText = pluralStringResource(R.plurals.folders_item_videos, folder.videoCount, folder.videoCount)
                 val sizeText = folder.formattedTotalSize
                 Text(
                     text = "$videoCountText · $sizeText",

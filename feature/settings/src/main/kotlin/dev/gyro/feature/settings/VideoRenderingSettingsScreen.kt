@@ -73,7 +73,6 @@ fun VideoRenderingSettingsScreen(
 fun VideoRenderingSettingsContent(
     settings: UserSettings,
     onBack: () -> Unit,
-    onNavigateToMpvConfig: () -> Unit = {},
     onUpdateHwdec: (HwdecMode) -> Unit,
     onUpdateHdrOutput: (HdrOutputMode) -> Unit,
     onUpdateHighQuality: (Boolean) -> Unit,
@@ -81,6 +80,7 @@ fun VideoRenderingSettingsContent(
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInterpolation: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var showScaleSheet by remember { mutableStateOf(false) }

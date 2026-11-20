@@ -2,6 +2,7 @@ package dev.gyro.feature.home
 
 import android.content.IntentSender
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,7 +89,7 @@ class HomeViewModel @Inject constructor(
 
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
-            val uri = runCatching { Uri.parse(item.uriString) }.getOrNull() ?: return@launch
+            val uri = runCatching { item.uriString.toUri() }.getOrNull() ?: return@launch
             when (val result = mediaRepository.deleteVideo(uri)) {
                 is MediaDeleteResult.Deleted -> {
                     _events.emit(HomeUiEvent.ShowMessage("已删除 \"${item.displayName}\""))

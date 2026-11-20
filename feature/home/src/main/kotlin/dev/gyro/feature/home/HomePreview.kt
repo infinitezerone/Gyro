@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.net.toUri
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.PlaybackProgress
@@ -20,9 +21,9 @@ import dev.gyro.core.model.VideoMediaItem
 )
 @Composable
 fun HomeScreenPreview() {
-    val sampleUri1 = Uri.parse("content://media/external/video/media/1")
-    val sampleUri2 = Uri.parse("content://media/external/video/media/2")
-    val sampleUri3 = Uri.parse("content://media/external/video/media/3")
+    val sampleUri1 = "content://media/external/video/media/1".toUri()
+    val sampleUri2 = "content://media/external/video/media/2".toUri()
+    val sampleUri3 = "content://media/external/video/media/3".toUri()
 
     val mockVideos = listOf(
         VideoMediaItem(

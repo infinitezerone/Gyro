@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- App & Common -->
     <string name="app_name">Gyro</string>
     <string name="action_open_file">Open File</string>
@@ -14,7 +14,10 @@
     <string name="action_cancel">Cancel</string>
     <!-- Home Screen -->
     <string name="home_title">Media Library</string>
-    <string name="home_video_count">%d videos</string>
+    <plurals name="home_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
     <string name="home_storage_unconnected">Storage Unconnected</string>
     <string name="home_search_hint">Search videos</string>
     <string name="home_folder_all_count">All (%d)</string>
@@ -125,7 +128,10 @@
     <string name="folders_title">Authorized Folders</string>
     <string name="folders_empty_title">No External Folders</string>
     <string name="folders_empty_desc">Tap button below to authorize folders for the media library</string>
-    <string name="folders_item_videos">%d videos</string>
+    <plurals name="folders_item_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
     <string name="folders_action_revoke">Revoke</string>
     <string name="folders_revoke_dialog_title">Revoke Folder Authorization?</string>
     <string name="folders_revoke_dialog_desc">After revoking, videos in this folder will no longer appear in the media library. Local files will not be affected.</string>
@@ -200,7 +206,8 @@
     <string name="mpv_config_action_discard">Discard</string>
     <string name="mpv_config_quick_presets">Quick Presets</string>
     <string name="mpv_config_unsaved">Unsaved</string>
-    <string name="mpv_config_stats_format">%1$d lines · %2$d chars</string>
+    <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
+    <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d lines · %2$d chars</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">Vertical Gestures</string>
@@ -319,7 +326,7 @@
     <string name="stats_dropped_total">Dropped frames</string>
     <string name="stats_decode_pipeline">Decode pipeline</string>
     <string name="stats_live_bitrate_fmt">Live bitrate: %1$s</string>
-    <string name="stats_sampling_bitrate">Sampling bitrate waveform...</string>
+    <string name="stats_sampling_bitrate">Sampling bitrate waveform…</string>
     <string name="stats_overlay_screen_title">On-screen stats overlay</string>
     <string name="stats_overlay_screen_desc">Stats in top-left corner</string>
 
@@ -348,7 +355,10 @@
     <string name="ab_loop_set_b">Set B</string>
     <string name="track_builtin_subtitle_fmt">Embedded subtitle #%1$d</string>
     <string name="track_audio_index_fmt">Audio track #%1$d</string>
-    <string name="chapters_banner_fmt">This video has %1$d embedded chapters; open Chapters at the top to browse them</string>
+    <plurals name="chapters_banner_fmt">
+        <item quantity="one">This video has %1$d embedded chapter; open Chapters at the top to browse it</item>
+        <item quantity="other">This video has %1$d embedded chapters; open Chapters at the top to browse them</item>
+    </plurals>
 
     <!-- Sleep Timer -->
     <string name="sleep_timer_title">Sleep timer</string>

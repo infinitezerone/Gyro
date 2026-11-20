@@ -83,7 +83,6 @@ fun GestureSettingsContent(
     availableSeekSteps: List<Int>,
     availableSpeedMultipliers: List<Float>,
     onBack: () -> Unit,
-    onSetVerticalSwipeMode: (VerticalSwipeMode) -> Unit = {},
     onSetVolumeEnabled: (Boolean) -> Unit,
     onSetBrightnessEnabled: (Boolean) -> Unit,
     onSetInvertSwipeDirections: (Boolean) -> Unit,
@@ -96,6 +95,7 @@ fun GestureSettingsContent(
     onSetPinchZoomEnabled: (Boolean) -> Unit,
     onResetToDefault: () -> Unit,
     modifier: Modifier = Modifier,
+    onSetVerticalSwipeMode: (VerticalSwipeMode) -> Unit = {},
 ) {
     var showResetConfirmDialog by remember { mutableStateOf(false) }
 

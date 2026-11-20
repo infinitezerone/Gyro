@@ -46,10 +46,10 @@ import dev.gyro.core.model.VideoScale
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
-    onNavigateToVideoRendering: () -> Unit = {},
-    modifier: Modifier = Modifier,
+    onNavigateToVideoRendering: () -> Unit = {}
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     SettingsContent(
@@ -72,15 +72,15 @@ fun SettingsScreen(
 fun SettingsContent(
     settings: UserSettings,
     onBack: () -> Unit,
-    onOpenFolderManagement: () -> Unit = {},
-    onNavigateToGestures: () -> Unit = {},
-    onNavigateToVideoRendering: () -> Unit = {},
     onUpdateAutoResume: (Boolean) -> Unit,
-    onUpdateAutoPip: (Boolean) -> Unit = {},
-    onUpdateBackgroundAudio: (Boolean) -> Unit = {},
     onUpdateSubAutoLoad: (Boolean) -> Unit,
     onUpdateGestures: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFolderManagement: () -> Unit = {},
+    onNavigateToGestures: () -> Unit = {},
+    onNavigateToVideoRendering: () -> Unit = {},
+    onUpdateAutoPip: (Boolean) -> Unit = {},
+    onUpdateBackgroundAudio: (Boolean) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),

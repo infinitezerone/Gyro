@@ -33,7 +33,6 @@ class ContentThumbnailFetcher(
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
 
         val width = (options.size.width as? Dimension.Pixels)?.px ?: DEFAULT_WIDTH

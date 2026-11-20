@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import coil3.ImageLoader
 import coil3.request.Options
+import coil3.size.Dimension
+import coil3.size.Size
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -61,6 +63,9 @@ class ContentThumbnailFetcherTest {
         val contentUri = mockk<Uri> {
             every { scheme } returns "content"
         }
+        // The fetcher reads the requested size first; a relaxed mock hands back a bare Int there and
+        // the cast to Dimension.Pixels blows up before the resolver is ever called.
+        every { options.size } returns Size(Dimension.Pixels(240), Dimension.Pixels(136))
         every { contentResolver.loadThumbnail(any(), any(), any()) } throws RuntimeException("Decoder failure")
 
         val fetcher = ContentThumbnailFetcher(context, contentUri, options)

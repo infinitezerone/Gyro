@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- App & Common -->
     <string name="app_name">Gyro</string>
     <string name="action_open_file">打开文件</string>
@@ -15,7 +15,9 @@
 
     <!-- Home Screen -->
     <string name="home_title">媒体库</string>
-    <string name="home_video_count">%d 个视频</string>
+    <plurals name="home_video_count">
+        <item quantity="other">%d 个视频</item>
+    </plurals>
     <string name="home_storage_unconnected">未连接存储</string>
     <string name="home_search_hint">搜索视频</string>
     <string name="home_folder_all_count">全部 (%d)</string>
@@ -138,7 +140,9 @@
     <string name="folders_title">已授权目录</string>
     <string name="folders_empty_title">暂无外部授权目录</string>
     <string name="folders_empty_desc">点击下方按钮可添加需要纳入媒体库的文件夹</string>
-    <string name="folders_item_videos">%d 个视频</string>
+    <plurals name="folders_item_videos">
+        <item quantity="other">%d 个视频</item>
+    </plurals>
     <string name="folders_action_revoke">解除授权</string>
     <string name="folders_revoke_dialog_title">解除目录授权？</string>
     <string name="folders_revoke_dialog_desc">解除后，媒体库将不再索引此目录中的视频文件，现有本地文件不受影响。</string>
@@ -212,7 +216,8 @@
     <string name="mpv_config_action_discard">放弃更改</string>
     <string name="mpv_config_quick_presets">常用参数</string>
     <string name="mpv_config_unsaved">未保存</string>
-    <string name="mpv_config_stats_format">%1$d 行 · %2$d 字符</string>
+    <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
+    <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d 行 · %2$d 字符</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">垂直滑动手势</string>
@@ -327,7 +332,7 @@
     <string name="stats_dropped_total">丢帧总数</string>
     <string name="stats_decode_pipeline">解码管线</string>
     <string name="stats_live_bitrate_fmt">实时码率：%1$s</string>
-    <string name="stats_sampling_bitrate">正在采样码率波形...</string>
+    <string name="stats_sampling_bitrate">正在采样码率波形…</string>
     <string name="stats_overlay_screen_title">性能浮层</string>
     <string name="stats_overlay_screen_desc">左上角显示性能数据</string>
     <string name="info_source_section">片源媒体规格</string>
@@ -358,7 +363,9 @@
     <string name="ab_loop_set_b">设 B</string>
     <string name="track_builtin_subtitle_fmt">内置字幕 #%1$d</string>
     <string name="track_audio_index_fmt">音频轨道 #%1$d</string>
-    <string name="chapters_banner_fmt">本视频包含 %1$d 个内嵌章节，可点击顶部【章节】查看</string>
+    <plurals name="chapters_banner_fmt">
+        <item quantity="other">本视频包含 %1$d 个内嵌章节，可点击顶部【章节】查看</item>
+    </plurals>
 
     <!-- Sleep Timer -->
     <string name="sleep_timer_title">定时关闭</string>

@@ -1,5 +1,6 @@
 package dev.gyro.feature.home
 
+import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 
 import android.Manifest
@@ -83,14 +84,15 @@ import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.designsystem.icon.GyroIcons
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenSingleUri: (Uri) -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -202,7 +204,6 @@ fun HomeScreen(
 @Composable
 fun HomeContent(
     uiState: HomeUiState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenFile: () -> Unit,
     onPickFolder: () -> Unit,
@@ -210,11 +211,12 @@ fun HomeContent(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onSelectFolder: (String?) -> Unit,
-    onSetSortOrder: (VideoSortOrder) -> Unit = {},
-    onDeleteVideo: (VideoMediaItem) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onToggleSearch: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onSetSortOrder: (VideoSortOrder) -> Unit = {},
+    onDeleteVideo: (VideoMediaItem) -> Unit = {},
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
 
@@ -272,7 +274,11 @@ fun HomeContent(
                             )
                             Text(
                                 text = if (uiState.hasPermission) {
-                                    stringResource(R.string.home_video_count, uiState.mediaFeed.rawVideoCount)
+                                    pluralStringResource(
+                                        R.plurals.home_video_count,
+                                        uiState.mediaFeed.rawVideoCount,
+                                        uiState.mediaFeed.rawVideoCount,
+                                    )
                                 } else {
                                     stringResource(R.string.home_storage_unconnected)
                                 },
@@ -545,7 +551,7 @@ private fun VideoCard(
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF222634))
             ) {
-                val thumbnailUri = remember(item.uriString) { Uri.parse(item.uriString) }
+                val thumbnailUri = remember(item.uriString) { item.uriString.toUri() }
                 VideoThumbnail(
                     uri = thumbnailUri,
                     modifier = Modifier.fillMaxSize()
