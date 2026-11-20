@@ -277,10 +277,9 @@ fun rememberPlayerScreenActions(
                     engine.trackManager.selectTrack("sub", lastSubTrackId.coerceAtLeast(1))
                 }
             },
-            onCycleAbLoop = {
-                playerState.resetControlsTimeout()
-                engine.cycleAbLoop()
-            },
+            onSetAbLoopA = { positionMs -> session.setAbLoopA(positionMs / 1000.0) },
+            onSetAbLoopB = { positionMs -> session.setAbLoopB(positionMs / 1000.0) },
+            onClearAbLoop = { session.clearAbLoop() },
             onScreenshot = {
                 playerState.resetControlsTimeout()
                 screenshotController.capture(
@@ -289,9 +288,9 @@ fun rememberPlayerScreenActions(
                     positionMs = timePosMsProvider()
                 )
             },
-            onCycleHwdec = {
+            onSetHwdec = { mode ->
                 playerState.resetControlsTimeout()
-                engine.cycleHwdec()
+                session.setHwdec(mode)
             }
         )
     }

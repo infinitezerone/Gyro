@@ -16,7 +16,7 @@ The codebase is structured into modular layers:
 - `:core:testing`: Test fakes, rules, and mock bridges (`FakeMpvNativeBridge`, `FakeContext`, `MockUriRule`, `MainDispatcherRule`, `TestUri`), keeping `:core:engine` and `:core:database` `compileOnly` for downstream main sources.
 - `:feature:home`: Media library browser (`HomeScreen`, `HomeViewModel`, video thumbnails).
 - `:feature:settings`: Preference screens (`SettingsScreen`, `MpvConfigEditorScreen`, `GestureSettingsScreen`, `FolderManagementScreen`).
-- `:feature:player`: Player screen, gestures, controls, and the Compose surface host (`dev.gyro.feature.player.surface`: `GyroPlayerSurface`, `GyroSurfaceView`). `PlayerViewModel` consumes only `:core:domain` (`PlaybackSession`) and repositories; UI/surface layers consume only `RenderController`, immutable `dev.gyro.engine.model.*`, and `SwitchTrace` (never `PlayerEngine` or concrete `:core:engine`).
+- `:feature:player`: Player screen, gestures, controls, and the Compose surface host (`dev.gyro.feature.player.surface`: `GyroPlayerSurface`, `GyroSurfaceView`). `PlayerViewModel` consumes `:core:domain` (`PlaybackSession`) and repositories; UI/surface layers drive playback through `PlaybackSession` and its exposed sub-controllers (`render`, `video`, `audio`, `tuning`), plus immutable `dev.gyro.engine.model.*` and `SwitchTrace` (never `PlayerEngine` or concrete `:core:engine`).
 - `:app`: Application entry (`GyroApplication`), DI assembly (`PlayerModule` — the sole `:app` site allowed to reference `GyroPlayerEngine`/`PlayerEngine`), `MainActivity` (Navigation 3 host), `PlaybackService` (Media3 `MediaSessionService`), and `SessionPlayerAdapter` (Media3 `SimpleBasePlayer` over `PlaybackSession`).
 
 Native Engine Build:
@@ -84,15 +84,14 @@ Data Flow:
 - `UserSettings`: Embeds `val gestureConfig: PlayerGestureConfig = PlayerGestureConfig()`.
 
 ### `:core:data` ↔ `:core:domain`, `:feature:*` & `:app`
-- All 9 repositories follow strict `XxxRepository` interface + `@Singleton DefaultXxxRepository` implementation bound in `DataModule`, guaranteeing main-safety internally via injected `@Dispatcher(GyroDispatchers.*)` (`IO` / `Default`):
+- All 8 repositories follow strict `XxxRepository` interface + `@Singleton DefaultXxxRepository` implementation bound in `DataModule`, guaranteeing main-safety internally via injected `@Dispatcher(GyroDispatchers.*)` (`IO` / `Default`):
   - `MpvConfigRepository`: `loadConfig`, `saveConfig`, `resetToDefault`, `getParsedOptions` (serialized via singleton `Mutex`).
   - `SettingsRepository`: `settings: Flow<UserSettings>` + granular/bulk updates.
   - `MediaRepository` & `CustomFolderRepository`: MediaStore + SAF BFS video scanning and display name resolution.
   - `PlaybackHistoryRepository`: Room-backed progress checkpoints with periodic `trimOldHistory(500)`.
-  - `ThumbnailRepository`: filmstrip frames (`getThumbnail`), poster/notification artwork (`getArtwork`), and dynamic color swatches (`extractPalette`).
+  - `ThumbnailRepository`: filmstrip frames (`getThumbnail`) and poster/notification artwork (`getArtwork`).
   - `SubtitleRepository`: companion subtitle discovery (`findCompanionSubtitles`) and cancellation-safe descriptor ownership handoff (`openSubtitle`).
   - `ScreenshotRepository`: MediaStore + app-storage JPEG persistence (`saveScreenshot`).
-  - `PowerRepository`: on-demand battery & thermal telemetry (`readPowerMetrics`).
 
 ### `:core:engine-api` & `:core:engine` ↔ `:core:domain`, `:feature:player` & `:app` (DI only)
 - `MpvNativeBridge`: Interface abstracting all `GyroNative` calls (`command`, `setOptionString`, `getProperty*`, `setProperty*`, `observeProperty`) plus the typed native event stream `events: SharedFlow<MpvEvent>`.
@@ -144,7 +143,7 @@ Data Flow:
 `gyro.verify.boundaries` (build-logic) registers `verifyModuleBoundaries`, which strips comments and string literals from every module's `src/main/kotlin` and fails the build when any `import` or inline FQN reference crosses a forbidden layer:
 - `:app` and `:feature:*` cannot touch `dev.gyro.core.database` or `dev.gyro.core.datastore`.
 - `:core:domain` may use only `dev.gyro.engine.api.*` and `dev.gyro.engine.model.*`.
-- `:feature:player` may use only `RenderController`, `dev.gyro.engine.model.*`, and `dev.gyro.engine.trace.*` (no `PlayerEngine`).
+- `:feature:player` may use only `RenderController`, `VideoController`, `AudioController`, `TuningController` (the last three reached through `PlaybackSession`, never from `PlayerEngine`), `dev.gyro.engine.model.*`, and `dev.gyro.engine.trace.*` (no `PlayerEngine`).
 - `:app` may use `dev.gyro.engine.model.*`, and may reference `GyroPlayerEngine` / `PlayerEngine` only inside `di/` (`PlayerModule`).
 - `:core:datastore`, `:core:data`, `:core:engine-api`, `:core:domain`, `:feature:*`, and `:app` cannot import or reference `kotlinx.coroutines.Dispatchers`, relying instead on main-safe repositories and injected `@Dispatcher(GyroDispatchers.*)`.
 It is wired into the root `check` task and `:app:preBuild`, so it runs on `assembleDebug`/`build`. Test sources are out of scope on purpose. The rules live in `build-logic/convention/.../ModuleBoundaryPlugin.kt`.
