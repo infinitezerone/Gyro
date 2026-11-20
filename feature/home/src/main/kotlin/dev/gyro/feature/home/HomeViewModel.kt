@@ -7,10 +7,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.domain.usecase.DeleteMediaUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -42,7 +42,7 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
-    private val deleteMediaUseCase: DeleteMediaUseCase,
+    private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
 ) : ViewModel() {
 
@@ -89,7 +89,7 @@ class HomeViewModel @Inject constructor(
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
             val uri = runCatching { Uri.parse(item.uriString) }.getOrNull() ?: return@launch
-            when (val result = deleteMediaUseCase(uri)) {
+            when (val result = mediaRepository.deleteVideo(uri)) {
                 is MediaDeleteResult.Deleted -> {
                     _events.emit(HomeUiEvent.ShowMessage("已删除 \"${item.displayName}\""))
                 }

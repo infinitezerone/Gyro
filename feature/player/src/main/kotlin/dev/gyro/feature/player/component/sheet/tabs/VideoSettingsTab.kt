@@ -30,6 +30,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.component.sheet.common.SheetActionRow
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import kotlin.math.roundToInt
 
@@ -166,6 +167,25 @@ private fun PictureEnhanceCard(
                     if (isHwDirect) callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY)
                     callbacks.onSelectShader(GlslShader.CAS)
                 },
+            )
+            state.customShaders.forEach { file ->
+                GyroGroupDivider()
+                GyroRadioRow(
+                    title = file.nameWithoutExtension,
+                    subtitle = file.name,
+                    selected = state.shaderState.activeShader == GlslShader.CUSTOM &&
+                        state.shaderState.currentPath == file.absolutePath,
+                    onClick = {
+                        if (isHwDirect) callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY)
+                        callbacks.onSelectCustomShaderFile(file)
+                    },
+                )
+            }
+            GyroGroupDivider()
+            SheetActionRow(
+                title = stringResource(R.string.shader_import_glsl),
+                icon = GyroIcons.Add,
+                onClick = callbacks.onImportCustomShader,
             )
             GyroGroupDivider()
             GyroSwitchRow(

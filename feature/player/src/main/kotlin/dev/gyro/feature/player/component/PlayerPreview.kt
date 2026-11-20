@@ -79,8 +79,6 @@ fun PlayerControlsPortraitPreview() {
             actions = PlayerOverlayActions(
                 onTogglePlayPause = {},
                 onSeekToFraction = {},
-                onRewind10 = {},
-                onForward10 = {},
                 onOpenSheetTab = {},
                 onToggleOrientation = {},
                 onBack = {},
@@ -119,8 +117,6 @@ fun PlayerControlsLandscapePreview() {
             actions = PlayerOverlayActions(
                 onTogglePlayPause = {},
                 onSeekToFraction = {},
-                onRewind10 = {},
-                onForward10 = {},
                 onOpenSheetTab = {},
                 onToggleOrientation = {},
                 onBack = {},

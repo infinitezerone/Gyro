@@ -40,36 +40,6 @@ class AbLoopControllerTest {
     }
 
     @Test
-    fun cycleLoopPoint_threeStageLifecycle() {
-        // Stage 1: Neither A nor B is set -> issue "ab-loop"
-        controller.cycleLoopPoint()
-        assertEquals(listOf("ab-loop"), bridge.commands.last())
-
-        // Simulate MPV setting point A at 10.5 seconds
-        controller.onEvent(MpvEvent.StringProperty("ab-loop-a", "10.500000"))
-        assertEquals(10.5, controller.abLoopASeconds.value, 0.0001)
-        assertEquals(10.5, store.state.value.abLoopASeconds, 0.0001)
-        assertEquals(-1.0, controller.abLoopBSeconds.value, 0.0001)
-
-        // Stage 2: A is set, B is not -> issue "ab-loop" to set B
-        controller.cycleLoopPoint()
-        assertEquals(listOf("ab-loop"), bridge.commands.last())
-
-        // Simulate MPV setting point B at 25.0 seconds
-        controller.onEvent(MpvEvent.StringProperty("ab-loop-b", "25.000000"))
-        assertEquals(10.5, controller.abLoopASeconds.value, 0.0001)
-        assertEquals(25.0, controller.abLoopBSeconds.value, 0.0001)
-        assertEquals(25.0, store.state.value.abLoopBSeconds, 0.0001)
-
-        // Stage 3: Both A and B are set -> cycle clears loop
-        controller.cycleLoopPoint()
-        assertEquals(-1.0, controller.abLoopASeconds.value, 0.0001)
-        assertEquals(-1.0, controller.abLoopBSeconds.value, 0.0001)
-        assertEquals("no", bridge.properties["ab-loop-a"])
-        assertEquals("no", bridge.properties["ab-loop-b"])
-    }
-
-    @Test
     fun explicitSetLoopAAndB_updatesMpvPropertiesAndState() {
         controller.setLoopA(12.34)
         assertEquals(12.34, controller.abLoopASeconds.value, 0.0001)

@@ -5,11 +5,13 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.data.repository.PowerRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.domain.model.PlaybackFailureReason
+import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSource
+import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.model.PlaylistStep
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.model.contentUri
@@ -17,34 +19,20 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.GlslShader
-import dev.gyro.core.model.HdrOutputMode
-import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.PlayerGestureConfig
-import dev.gyro.core.model.PowerMetrics
-import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
-import dev.gyro.engine.model.ResizeMode
-import dev.gyro.engine.model.TrackType
-import dev.gyro.feature.player.event.PlaybackFailureReason
-import dev.gyro.feature.player.event.PlaybackTriggerSource
-import dev.gyro.feature.player.event.PlayerEvent
-import dev.gyro.feature.player.event.toPlayerEvent
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,7 +52,6 @@ class PlayerViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val thumbnailRepository: ThumbnailRepository,
     private val screenshotRepository: ScreenshotRepository,
-    private val powerRepository: PowerRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
@@ -97,29 +84,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private val _events = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 64)
-    val events: SharedFlow<PlayerEvent> = _events.asSharedFlow()
+    val events: SharedFlow<PlaybackSessionEvent> get() = session.events
 
     private val _mediaInfo = MutableStateFlow<MediaInfo?>(null)
     val mediaInfo: StateFlow<MediaInfo?> = _mediaInfo.asStateFlow()
 
     private val _customShaders = MutableStateFlow<List<File>>(emptyList())
     val customShaders: StateFlow<List<File>> = _customShaders.asStateFlow()
-
-    private val _screenEntryEpoch = MutableStateFlow(0)
-    val screenEntryEpoch: StateFlow<Int> = _screenEntryEpoch.asStateFlow()
-
-    init {
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            session.events.collect { event ->
-                _events.tryEmit(event.toPlayerEvent())
-            }
-        }
-    }
-
-    fun notifyScreenEntry() {
-        _screenEntryEpoch.value += 1
-    }
 
     private var initializedUri: Uri? = null
 
@@ -189,27 +160,7 @@ class PlayerViewModel @Inject constructor(
 
     fun seekRelative(deltaMs: Long) = session.seekRelative(deltaMs)
 
-    fun seekToChapter(index: Int) = session.seekToChapter(index)
-
     fun setSpeed(speed: Float) = session.setSpeed(speed)
-
-    fun toggleHwdec() = session.toggleHwdec()
-
-    fun setHwdec(mode: HwdecMode) = session.setHwdec(mode)
-
-    fun cycleHwdec(): HwdecMode = session.cycleHwdec()
-
-    fun selectTrack(type: TrackType, id: Int) = session.selectTrack(type, id)
-
-    fun selectSubtitleTrack(trackId: Int) = selectTrack(TrackType.SUBTITLE, trackId)
-
-    fun selectSecondarySubtitle(id: Int) = session.selectSecondarySubtitle(id)
-
-    fun frameStep() = session.frameStep()
-
-    fun frameBackStep() = session.frameBackStep()
-
-    fun addSubtitle(target: String) = session.addSubtitle(target)
 
     fun addExternalSubtitle(uri: Uri) {
         viewModelScope.launch {
@@ -237,11 +188,6 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun setShader(shader: GlslShader, customPath: String? = null, customName: String? = null) =
-        session.setShader(shader, customPath, customName)
-
-    fun clearShader() = session.clearShader()
-
     fun setCustomShaderFile(file: File) =
         session.setShader(GlslShader.CUSTOM, file.absolutePath, file.nameWithoutExtension)
 
@@ -252,62 +198,11 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun setDeband(enabled: Boolean) = session.setDeband(enabled)
-
-    fun setBrightness(value: Int) = session.setBrightness(value)
-
-    fun setContrast(value: Int) = session.setContrast(value)
-
-    fun setSaturation(value: Int) = session.setSaturation(value)
-
-    fun resetColors() = session.resetColors()
-
-    fun setResizeMode(mode: ResizeMode) = session.setResizeMode(mode)
-
-    fun setHdrOutputMode(mode: HdrOutputMode) = session.setHdrOutputMode(mode)
-
-    fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm) =
-        session.setToneMappingAlgorithm(algorithm)
-
-    fun setVideoScale(scale: VideoScale) = session.setVideoScale(scale)
-
-    fun setInterpolation(enabled: Boolean) = session.setInterpolation(enabled)
-
-    fun setSoftwareVolume(gain: Double) = session.setSoftwareVolume(gain)
-
-    fun setNightMode(enabled: Boolean) = session.setNightMode(enabled)
-
-    fun setEqualizerGains(gainsDb: List<Double>) = session.setEqualizerGains(gainsDb)
-
-    fun setStereoDownmix(enabled: Boolean) = session.setStereoDownmix(enabled)
-
-    fun setAudioPassthrough(enabled: Boolean) = session.setAudioPassthrough(enabled)
-
-    fun setSubtitleDelay(delaySec: Double) = session.setSubtitleDelay(delaySec)
-
-    fun setAudioDelay(delaySec: Double) = session.setAudioDelay(delaySec)
-
-    fun setSubtitleScale(scale: Double) = session.setSubtitleScale(scale)
-
-    fun setSubtitlePosition(percent: Long) = session.setSubtitlePosition(percent)
-
-    fun setSubAssOverride(force: Boolean) = session.setSubAssOverride(force)
-
-    fun resetZoomAndPan() = session.resetZoomAndPan()
-
-    fun resetAudioSoftwareGain() = session.resetSoftwareGain()
-
-    fun cycleAbLoop() = session.cycleAbLoop()
-
     fun setAbLoopA(seconds: Double) = session.setAbLoopA(seconds)
 
     fun setAbLoopB(seconds: Double) = session.setAbLoopB(seconds)
 
     fun clearAbLoop() = session.clearAbLoop()
-
-    fun setSleepTimer(minutes: Int) = session.setSleepTimer(minutes)
-
-    fun setPlaylistRepeatMode(mode: PlaylistRepeatMode) = session.setPlaylistRepeatMode(mode)
 
     private var pendingPreciseSeekJob: Job? = null
     private var lastPreciseSeekTimestamp = 0L
@@ -371,7 +266,4 @@ class PlayerViewModel @Inject constructor(
 
     suspend fun saveScreenshot(bitmap: Bitmap, mediaTitle: String, positionMs: Long): Boolean =
         screenshotRepository.saveScreenshot(bitmap, mediaTitle, positionMs)
-
-    suspend fun samplePowerMetrics(): PowerMetrics =
-        powerRepository.readPowerMetrics()
 }

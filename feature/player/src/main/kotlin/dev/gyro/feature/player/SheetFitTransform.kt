@@ -1,19 +1,5 @@
 package dev.gyro.feature.player
 
-import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-
-/**
- * Returns true when the video canvas should shrink/shift to fit above the portrait bottom sheet.
- * Covers all bottom sheets (settings, playlist, and chapters) unified onto `AnchoredSheetScaffold`.
- */
-internal fun isSheetFitActive(
-    activeSheetTab: PlayerSheetRoute?,
-    isLandscape: Boolean,
-    isPipLayout: Boolean,
-): Boolean = activeSheetTab != null &&
-    !isLandscape &&
-    !isPipLayout
-
 /**
  * How the persistent video surface is fitted into the space left above the portrait bottom sheet.
  *

@@ -45,10 +45,10 @@ import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.trace.SwitchTrace
+import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.feature.player.MAX_POSTER_CACHE_SIZE
 import dev.gyro.feature.player.PlayerState
 import dev.gyro.feature.player.PlayerViewportState
-import dev.gyro.feature.player.event.PlaybackFailureReason
 import dev.gyro.feature.player.gesture.PlayerZoomState
 import dev.gyro.feature.player.rememberPlayerShutterState
 import dev.gyro.feature.player.sheetFitTransform

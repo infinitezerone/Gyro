@@ -91,14 +91,9 @@ interface PlayerEngine {
 
     fun setSpeed(speed: Float)
 
-    fun cycleAbLoop()
     fun setAbLoopA(seconds: Double)
     fun setAbLoopB(seconds: Double)
     fun clearAbLoop()
-    fun frameStep() {}
-    fun frameBackStep() {}
-    fun cycleHwdec(): HwdecMode
-    fun toggleHwdec()
     fun setHwdec(mode: HwdecMode)
 
     suspend fun queryMediaInfo(

@@ -45,17 +45,13 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.MediaInfoRow
-import dev.gyro.feature.player.component.sheet.common.SheetAccentBlue
-import dev.gyro.feature.player.component.sheet.common.SheetAmber
-import dev.gyro.feature.player.component.sheet.common.SheetGreen
-import dev.gyro.feature.player.component.sheet.common.SheetTextColor
-import dev.gyro.feature.player.component.sheet.common.SheetTextSecondaryColor
 import dev.gyro.feature.player.component.sheet.common.formatBitrate
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
@@ -110,7 +106,7 @@ private fun RealtimeStatsSection(
                 Text(
                     text = stringResource(R.string.stats_live_bitrate_fmt, formatBitrate(state.videoBitrate)),
                     fontSize = 11.sp,
-                    color = SheetTextSecondaryColor,
+                    color = GyroColors.TextSecondary,
                 )
 
                 val samples = when {
@@ -157,7 +153,7 @@ private fun PerformanceSnapshotRow(state: PlayerSheetUiState) {
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(SheetGreen.copy(alpha = pulseAlpha)),
+                        .background(GyroColors.AccentGreenStrong.copy(alpha = pulseAlpha)),
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
@@ -168,14 +164,14 @@ private fun PerformanceSnapshotRow(state: PlayerSheetUiState) {
                     },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = SheetTextColor,
+                    color = GyroColors.TextPrimary,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
             Text(
                 text = stringResource(R.string.stats_fps_label),
                 fontSize = 11.sp,
-                color = SheetTextSecondaryColor,
+                color = GyroColors.TextSecondary,
             )
         }
 
@@ -184,13 +180,13 @@ private fun PerformanceSnapshotRow(state: PlayerSheetUiState) {
                 text = "${state.droppedFrames}",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (state.droppedFrames > 0) SheetAmber else SheetGreen,
+                color = if (state.droppedFrames > 0) GyroColors.AccentOrange else GyroColors.AccentGreenStrong,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
                 text = stringResource(R.string.stats_dropped_total),
                 fontSize = 11.sp,
-                color = SheetTextSecondaryColor,
+                color = GyroColors.TextSecondary,
             )
         }
 
@@ -204,12 +200,12 @@ private fun PerformanceSnapshotRow(state: PlayerSheetUiState) {
                 text = hwdecText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = SheetAccentBlue,
+                color = GyroColors.Primary,
             )
             Text(
                 text = stringResource(R.string.stats_decode_pipeline),
                 fontSize = 11.sp,
-                color = SheetTextSecondaryColor,
+                color = GyroColors.TextSecondary,
             )
         }
     }
@@ -229,7 +225,7 @@ private fun BitrateChart(samples: List<Long>) {
                 Text(
                     text = stringResource(R.string.stats_sampling_bitrate),
                     fontSize = 11.sp,
-                    color = SheetTextSecondaryColor,
+                    color = GyroColors.TextSecondary,
                 )
             }
         } else {
@@ -253,7 +249,7 @@ private fun BitrateChart(samples: List<Long>) {
                 }
                 drawPath(
                     path = path,
-                    color = SheetAccentBlue,
+                    color = GyroColors.Primary,
                     style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }

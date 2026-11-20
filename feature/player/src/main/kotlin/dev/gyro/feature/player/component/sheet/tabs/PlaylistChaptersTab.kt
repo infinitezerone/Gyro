@@ -35,9 +35,7 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
-import dev.gyro.feature.player.component.sheet.common.SheetAccentBlue
-import dev.gyro.feature.player.component.sheet.common.SheetTextSecondaryColor
-import dev.gyro.feature.player.component.sheet.common.SheetTextColor
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.icon.GyroIcons
 
 /**
@@ -59,14 +57,14 @@ internal fun PlaylistTabContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = stringResource(R.string.playlist_empty),
-                    color = SheetTextSecondaryColor,
+                    color = GyroColors.TextSecondary,
                     fontSize = 14.sp
                 )
                 if (state.chapters.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.chapters_banner_fmt, state.chapters.size),
-                        color = SheetAccentBlue,
+                        color = GyroColors.Primary,
                         fontSize = 12.sp
                     )
                 }
@@ -90,7 +88,7 @@ internal fun PlaylistTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { callbacks.onSelectPlaylistItem(index) }
-                        .background(if (isCurrent) SheetAccentBlue.copy(alpha = 0.12f) else Color.Transparent)
+                        .background(if (isCurrent) GyroColors.Primary.copy(alpha = 0.12f) else Color.Transparent)
                         .padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -98,14 +96,14 @@ internal fun PlaylistTabContent(
                         Icon(
                             GyroIcons.Play,
                             contentDescription = stringResource(R.string.playlist_current_playing),
-                            tint = SheetAccentBlue,
+                            tint = GyroColors.Primary,
                             modifier = Modifier.size(20.dp)
                         )
                     } else {
                         Text(
                             text = "${index + 1}",
                             fontSize = 13.sp,
-                            color = SheetTextSecondaryColor,
+                            color = GyroColors.TextSecondary,
                             modifier = Modifier.width(20.dp),
                             textAlign = TextAlign.Center
                         )
@@ -116,7 +114,7 @@ internal fun PlaylistTabContent(
                             text = item.displayName,
                             fontSize = 14.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrent) SheetAccentBlue else SheetTextColor,
+                            color = if (isCurrent) GyroColors.Primary else GyroColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -124,7 +122,7 @@ internal fun PlaylistTabContent(
                             Text(
                                 text = item.formattedDuration,
                                 fontSize = 11.sp,
-                                color = SheetTextSecondaryColor
+                                color = GyroColors.TextSecondary
                             )
                         }
                     }
@@ -152,7 +150,7 @@ internal fun ChaptersTabContent(
         ) {
             Text(
                 text = stringResource(R.string.chapter_empty),
-                color = SheetTextSecondaryColor,
+                color = GyroColors.TextSecondary,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -182,7 +180,7 @@ internal fun ChaptersTabContent(
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { callbacks.onSelectChapter(index) }
                         .background(
-                            if (isCurrent) SheetAccentBlue.copy(alpha = 0.12f)
+                            if (isCurrent) GyroColors.Primary.copy(alpha = 0.12f)
                             else Color.Transparent
                         )
                         .padding(horizontal = 24.dp, vertical = 12.dp),
@@ -192,7 +190,7 @@ internal fun ChaptersTabContent(
                         Icon(
                             imageVector = GyroIcons.Play,
                             contentDescription = stringResource(R.string.chapter_current_badge),
-                            tint = SheetAccentBlue,
+                            tint = GyroColors.Primary,
                             modifier = Modifier.size(20.dp)
                         )
                     } else {
@@ -200,7 +198,7 @@ internal fun ChaptersTabContent(
                             text = "${index + 1}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = SheetTextSecondaryColor,
+                            color = GyroColors.TextSecondary,
                             modifier = Modifier.width(24.dp),
                             textAlign = TextAlign.Center
                         )
@@ -213,7 +211,7 @@ internal fun ChaptersTabContent(
                             text = chapter.title.ifBlank { "Chapter ${index + 1}" },
                             fontSize = 14.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrent) SheetAccentBlue else SheetTextColor,
+                            color = if (isCurrent) GyroColors.Primary else GyroColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -221,7 +219,7 @@ internal fun ChaptersTabContent(
                         Text(
                             text = chapter.formattedTime,
                             fontSize = 12.sp,
-                            color = if (isCurrent) SheetAccentBlue.copy(alpha = 0.8f) else SheetTextSecondaryColor,
+                            color = if (isCurrent) GyroColors.Primary.copy(alpha = 0.8f) else GyroColors.TextSecondary,
                             style = TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
@@ -229,14 +227,14 @@ internal fun ChaptersTabContent(
                     if (isCurrent) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = SheetAccentBlue.copy(alpha = 0.15f),
+                            color = GyroColors.Primary.copy(alpha = 0.15f),
                             modifier = Modifier.padding(start = 8.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.chapter_current_badge),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = SheetAccentBlue,
+                                color = GyroColors.Primary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }

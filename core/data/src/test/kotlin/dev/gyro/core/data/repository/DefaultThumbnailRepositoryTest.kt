@@ -59,7 +59,7 @@ class DefaultThumbnailRepositoryTest {
             )
         } returns fakeBitmap
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher, testDispatcher)
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
         val uri = TestUri("content://media/external/video/media/1")
 
         val result = repository.getThumbnail(uri, timeMs = 12_999L)
@@ -92,7 +92,7 @@ class DefaultThumbnailRepositoryTest {
             )
         } returns fallbackBitmap
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher, testDispatcher)
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
         val result = repository.getArtwork(uri, width = 320, height = 180)
 
         assertSame(fallbackBitmap, result)
@@ -117,7 +117,7 @@ class DefaultThumbnailRepositoryTest {
             )
         } returns fallbackBitmap
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher, testDispatcher)
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
         val result = repository.getArtwork(uri, width = 320, height = 180)
 
         assertSame(fallbackBitmap, result)

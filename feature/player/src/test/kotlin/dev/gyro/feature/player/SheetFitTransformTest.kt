@@ -1,8 +1,6 @@
 package dev.gyro.feature.player
 
-import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,19 +59,5 @@ class SheetFitTransformTest {
     fun degenerateSheetHeight_doesNotCollapseThePicture() {
         val fit = sheetFitTransform(videoHeightPx = 2262f, screenHeightPx = screen, sheetHeightPx = screen, active = true)
         assertTrue(fit.scale >= 0.2f)
-    }
-
-    @Test
-    fun isSheetFitActive_coversAllPortraitNonPipSheets() {
-        assertFalse(isSheetFitActive(null, isLandscape = false, isPipLayout = false))
-        assertFalse(isSheetFitActive(PlayerSheetRoute.SETTINGS_HUB, isLandscape = true, isPipLayout = false))
-        assertFalse(isSheetFitActive(PlayerSheetRoute.PLAYLIST, isLandscape = true, isPipLayout = false))
-        assertFalse(isSheetFitActive(PlayerSheetRoute.SETTINGS_HUB, isLandscape = false, isPipLayout = true))
-
-        assertTrue(isSheetFitActive(PlayerSheetRoute.PLAYLIST, isLandscape = false, isPipLayout = false))
-        assertTrue(isSheetFitActive(PlayerSheetRoute.CHAPTERS, isLandscape = false, isPipLayout = false))
-        assertTrue(isSheetFitActive(PlayerSheetRoute.SETTINGS_HUB, isLandscape = false, isPipLayout = false))
-        assertTrue(isSheetFitActive(PlayerSheetRoute.VIDEO, isLandscape = false, isPipLayout = false))
-        assertTrue(isSheetFitActive(PlayerSheetRoute.STATS_INFO, isLandscape = false, isPipLayout = false))
     }
 }

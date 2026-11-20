@@ -26,8 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.feature.player.component.sheet.common.SheetTextColor
-import dev.gyro.feature.player.component.sheet.common.SheetTextSecondaryColor
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.feature.player.component.sheet.tabs.AudioSettingsTabContent
 import dev.gyro.feature.player.component.sheet.tabs.ChaptersTabContent
 import dev.gyro.feature.player.component.sheet.tabs.MediaInfoStatsTabContent
@@ -150,7 +149,7 @@ private fun SheetSubPageHeader(
                 Icon(
                     imageVector = GyroIcons.Back,
                     contentDescription = stringResource(R.string.action_back),
-                    tint = SheetTextColor,
+                    tint = GyroColors.TextPrimary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -160,7 +159,7 @@ private fun SheetSubPageHeader(
             text = title,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = SheetTextColor,
+            color = GyroColors.TextPrimary,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = if (canNavigateBack) 4.dp else 0.dp),
@@ -173,7 +172,7 @@ private fun SheetSubPageHeader(
             Icon(
                 imageVector = GyroIcons.Close,
                 contentDescription = stringResource(R.string.action_cancel),
-                tint = SheetTextSecondaryColor,
+                tint = GyroColors.TextSecondary,
                 modifier = Modifier.size(20.dp),
             )
         }

@@ -8,6 +8,7 @@ import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,8 +130,7 @@ class GyroPlayerEngineMpvConfInjectionTest {
         engine.setSpeed(2.0f)
         assertEquals(2.0, fakeBridge.properties["speed"] as Double, 0.001)
 
-        engine.toggleHwdec()
-        val targetHwdec = fakeBridge.properties["hwdec"] as String
-        assertFalse(targetHwdec.isBlank())
+        engine.setHwdec(HwdecMode.SOFTWARE)
+        assertEquals("no", fakeBridge.properties["hwdec"])
     }
 }

@@ -15,12 +15,10 @@ import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
-import dev.gyro.core.data.repository.PowerRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
-import dev.gyro.core.model.PowerMetrics
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
@@ -124,15 +122,12 @@ class PlayerViewModelTest {
         val fakeScreenshotRepo = object : ScreenshotRepository {
             override suspend fun saveScreenshot(bitmap: android.graphics.Bitmap, mediaTitle: String, positionMs: Long): Boolean = true
         }
-        val fakePowerRepo = object : PowerRepository {
-            override suspend fun readPowerMetrics(): PowerMetrics = PowerMetrics()
-        }
 
         val sessionStateHolder = PlaybackSessionStateHolder()
         val playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
-        val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher, testDispatcher)
+        val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
         val loadMediaUseCase = LoadMediaUseCase(
             engine = engine,
             mediaRepository = mediaRepo,
@@ -182,7 +177,6 @@ class PlayerViewModelTest {
             settingsRepository = settingsRepo,
             thumbnailRepository = thumbnailRepo,
             screenshotRepository = fakeScreenshotRepo,
-            powerRepository = fakePowerRepo,
         )
     }
 

@@ -275,15 +275,6 @@ open class PlaybackLifecycleController(
         bridge.setPropertyDouble("speed", clamped)
     }
 
-    fun toggleHwdec() {
-        val target = if (store.current.hwdecMode.isHardware) {
-            HwdecMode.SOFTWARE
-        } else {
-            HwdecMode.HARDWARE_DIRECT
-        }
-        setHwdec(target)
-    }
-
     fun setHwdec(mode: HwdecMode) {
         val target = when (mode) {
             HwdecMode.HARDWARE_DIRECT ->
@@ -293,25 +284,6 @@ open class PlaybackLifecycleController(
         }
         bridge.setPropertyString("hwdec", target)
         store.update { it.copy(hwdecCurrent = target) }
-    }
-
-    fun cycleHwdec(): HwdecMode {
-        val next = when (store.current.hwdecMode) {
-            HwdecMode.HARDWARE_DIRECT -> HwdecMode.HARDWARE_COPY
-            HwdecMode.HARDWARE_COPY -> HwdecMode.SOFTWARE
-            HwdecMode.SOFTWARE ->
-                if (bridge.isZeroCopySafe()) HwdecMode.HARDWARE_DIRECT else HwdecMode.HARDWARE_COPY
-        }
-        setHwdec(next)
-        return next
-    }
-
-    fun frameStep() {
-        bridge.command(arrayOf("frame-step"))
-    }
-
-    fun frameBackStep() {
-        bridge.command(arrayOf("frame-back-step"))
     }
 
     fun abandonAudioFocus() {

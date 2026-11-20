@@ -18,13 +18,13 @@ import dev.gyro.core.domain.usecase.LoadMediaUseCase
 import dev.gyro.core.domain.usecase.NavigatePlaylistUseCase
 import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.model.GlslShader
-import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.core.model.ToneMappingAlgorithm
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.api.PlayerEngine
+import dev.gyro.engine.api.controller.AudioController
 import dev.gyro.engine.api.controller.RenderController
+import dev.gyro.engine.api.controller.TuningController
+import dev.gyro.engine.api.controller.VideoController
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
@@ -97,6 +97,9 @@ class DefaultPlaybackSession @Inject constructor(
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
     override val playlist: Playlist get() = playlistStateHolder
     override val render: RenderController get() = engine.render
+    override val video: VideoController get() = engine.video
+    override val audio: AudioController get() = engine.audio
+    override val tuning: TuningController get() = engine.tuning
     override val sessionInfo: StateFlow<PlaybackSessionInfo> = observePlaybackSessionUseCase()
     override val failureReason: StateFlow<PlaybackFailureReason?> get() = sessionStateHolder.failureReason
     override val events: SharedFlow<PlaybackSessionEvent> get() = sessionStateHolder.events
@@ -130,9 +133,6 @@ class DefaultPlaybackSession @Inject constructor(
     override fun seekRelative(offsetMs: Long) = engine.seekRelative(offsetMs)
     override fun seekToChapter(index: Int) = engine.seekToChapter(index)
     override fun setSpeed(speed: Float) = engine.setSpeed(speed)
-    override fun frameStep() = engine.frameStep()
-    override fun frameBackStep() = engine.frameBackStep()
-    override fun cycleAbLoop() = engine.cycleAbLoop()
 
     override fun setAbLoopA(seconds: Double) {
         // mpv 只在 A < B 时才会循环。把 A 放到已有 B 之后时交换两点，而不是留下无效区间。
@@ -160,22 +160,13 @@ class DefaultPlaybackSession @Inject constructor(
 
     override fun clearAbLoop() = engine.clearAbLoop()
 
-    override fun toggleHwdec() {
-        engine.toggleHwdec()
-        sessionStateHolder.onExplicitHwdecSelected(engine.state.value.hwdecMode)
-    }
-
     override fun setHwdec(mode: HwdecMode) {
         sessionStateHolder.onExplicitHwdecSelected(mode)
         engine.setHwdec(mode)
     }
 
-    override fun cycleHwdec(): HwdecMode =
-        engine.cycleHwdec().also { sessionStateHolder.onExplicitHwdecSelected(it) }
-
     override fun selectTrack(type: TrackType, id: Int) = engine.trackManager.selectTrack(type, id)
     override fun selectSecondarySubtitle(id: Int) = engine.trackManager.selectSecondarySubtitle(id)
-    override fun addSubtitle(target: String) = engine.trackManager.addSubtitle(target)
 
     override suspend fun addExternalSubtitle(uri: Uri): Boolean {
         val expectedMedia = currentUri.value
@@ -198,31 +189,6 @@ class DefaultPlaybackSession @Inject constructor(
         engine.shaders.importAndSetCustomShader(uri)
 
     override fun setResizeMode(mode: ResizeMode) = engine.geometry.setResizeMode(mode)
-    override fun resetZoomAndPan() = engine.geometry.resetZoomAndPan()
-    override fun setHdrOutputMode(mode: HdrOutputMode) = engine.geometry.setHdrOutputMode(mode)
-    override fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm) =
-        engine.geometry.setToneMappingAlgorithm(algorithm)
-    override fun setVideoScale(scale: VideoScale) = engine.geometry.setVideoScale(scale)
-    override fun setInterpolation(enabled: Boolean) = engine.geometry.setInterpolation(enabled)
-
-    override fun setDeband(enabled: Boolean) = engine.video.setDeband(enabled)
-    override fun setBrightness(value: Int) = engine.video.setBrightness(value)
-    override fun setContrast(value: Int) = engine.video.setContrast(value)
-    override fun setSaturation(value: Int) = engine.video.setSaturation(value)
-    override fun resetColors() = engine.video.resetColors()
-
-    override fun setSoftwareVolume(gain: Double) = engine.audio.setSoftwareVolume(gain)
-    override fun resetSoftwareGain() = engine.audio.resetSoftwareGain()
-    override fun setNightMode(enabled: Boolean) = engine.audio.setNightMode(enabled)
-    override fun setStereoDownmix(enabled: Boolean) = engine.audio.setStereoDownmix(enabled)
-    override fun setAudioPassthrough(enabled: Boolean) = engine.audio.setAudioPassthrough(enabled)
-    override fun setEqualizerGains(gainsDb: List<Double>) = engine.audio.setEqualizerGains(gainsDb)
-
-    override fun setSubtitleDelay(delaySec: Double) = engine.tuning.setSubtitleDelay(delaySec)
-    override fun setAudioDelay(delaySec: Double) = engine.tuning.setAudioDelay(delaySec)
-    override fun setSubtitleScale(scale: Double) = engine.tuning.setSubtitleScale(scale)
-    override fun setSubtitlePosition(percent: Long) = engine.tuning.setSubtitlePosition(percent)
-    override fun setSubAssOverride(force: Boolean) = engine.tuning.setSubAssOverride(force)
 
     override suspend fun queryMediaInfo(
         fallbackTitle: String,

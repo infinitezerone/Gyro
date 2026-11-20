@@ -87,18 +87,6 @@ class PlaybackLifecycleControllerTest {
     }
 
     @Test
-    fun toggleHwdec_togglesBetweenHardwareAndSoftware() {
-        store.update { it.copy(hwdecCurrent = "mediacodec-copy") }
-        controller.toggleHwdec()
-        assertEquals("no", bridge.properties["hwdec"])
-        assertEquals("no", store.current.hwdecCurrent)
-
-        controller.toggleHwdec()
-        val expected = if (bridge.isZeroCopySafe()) "mediacodec,mediacodec-copy" else "mediacodec-copy"
-        assertEquals(expected, bridge.properties["hwdec"])
-    }
-
-    @Test
     fun onEvent_lifecycleAndProperties_updateStore() {
         controller.onEvent(MpvEvent.FlagProperty("pause", false))
         assertTrue(store.current.isPlaying)

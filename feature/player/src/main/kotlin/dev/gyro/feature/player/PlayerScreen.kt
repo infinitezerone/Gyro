@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.common.toUri
+import dev.gyro.core.domain.model.PlaybackSessionEvent
+import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.TrackType
@@ -55,8 +57,6 @@ import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.event.PlaybackTriggerSource
-import dev.gyro.feature.player.event.PlayerEvent
 
 /**
  * Top-level Player destination Composable.
@@ -112,7 +112,7 @@ fun PlayerScreen(
 
     LaunchedEffect(viewModel, context) {
         viewModel.events.collect { event ->
-            if (event is PlayerEvent.HwdecAutoFallback) {
+            if (event is PlaybackSessionEvent.HwdecAutoFallback) {
                 Toast.makeText(
                     context,
                     context.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
@@ -132,19 +132,6 @@ fun PlayerScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isLifecycleStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
 
-    // Telemetry & power sampling states (active strictly when stats UI is open and screen is started)
-    val isPowerSheetActive =
-        isLifecycleStarted && playerState.sheetNav?.current == PlayerSheetRoute.STATS_INFO
-    val isStatsActive = isLifecycleStarted && (playerState.statsOverlayEnabled || isPowerSheetActive)
-    val telemetryState = rememberPlayerTelemetryState(
-        diagnosticsFlow = viewModel.diagnostics,
-        isActive = isPlaying && isStatsActive,
-    )
-    val powerState = rememberPlayerPowerState(
-        isActive = isPowerSheetActive,
-        samplePower = viewModel::samplePowerMetrics,
-    )
-
     var surfaceViewRef by remember { mutableStateOf<GyroSurfaceView?>(null) }
     val screenshotController = rememberPlayerScreenshotController(
         onSaveScreenshot = viewModel::saveScreenshot,
@@ -158,7 +145,6 @@ fun PlayerScreen(
     val playlist by playlistMgr.items.collectAsStateWithLifecycle()
     val currentPlaylistIndex by playlistMgr.currentIndex.collectAsStateWithLifecycle()
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
-    val hasPrevious = playlistMgr.hasPrevious
     // 列表循环时最后一集也有“下一个”（回到第一集），否则按钮会在循环开启后莫名消失。
     val hasNext = playlistMgr.hasNext ||
         (playlistRepeatMode == PlaylistRepeatMode.LOOP_ALL && playlist.size > 1)
@@ -170,7 +156,7 @@ fun PlayerScreen(
         }
     }
 
-    // Thumbnail cache & dynamic palette (bounded sliding-window preloader around active item)
+    // Thumbnail cache (bounded sliding-window preloader around active item)
     val thumbnailCache = rememberThumbnailCache()
     LaunchedEffect(playlist, currentPlaylistIndex, activeUri) {
         val activeStr = activeUri?.toString()
@@ -254,6 +240,17 @@ fun PlayerScreen(
     val hideChrome = pipState.shouldHideChrome
     val freezeViewportFullscreen = hideChrome || pipState.isTransitionActive
 
+    // Telemetry sampling state (active strictly when stats UI is visible and screen is started)
+    val isStatsSheetActive =
+        isLifecycleStarted && playerState.sheetNav?.current == PlayerSheetRoute.STATS_INFO
+    val isStatsOverlayVisible =
+        isLifecycleStarted && !isPipLayout && !hideChrome && playerState.statsOverlayEnabled && !playerState.showControls
+    val isStatsActive = isLifecycleStarted && (playerState.statsOverlayEnabled || isStatsSheetActive)
+    val telemetryState = rememberPlayerTelemetryState(
+        diagnosticsFlow = viewModel.diagnostics,
+        isActive = isPlaying && isStatsActive,
+    )
+
     LaunchedEffect(isPipLayout) {
         if (isPipLayout) {
             playerState.activeSheetTab = null
@@ -275,14 +272,8 @@ fun PlayerScreen(
         mediaTitleProvider = { snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
         lastSubTrackId = lastSubTrackId,
-        seekStepSeconds = liveSettings.seekStepSeconds,
         onEnterPiP = { pipState.enterPip() }
     )
-
-    val screenEntryEpoch by viewModel.screenEntryEpoch.collectAsStateWithLifecycle()
-    LaunchedEffect(screenEntryEpoch) {
-        playerState.showControls = true
-    }
 
     val scrubState = playerState.scrubState
     val zoomState = playerState.zoomState
@@ -430,7 +421,7 @@ fun PlayerScreen(
         isHdr = snapshot.isHdr,
         scrubState = scrubState,
         onBack = onBack,
-        onResetAudioGain = { viewModel.resetAudioSoftwareGain() }
+        onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() }
     )
 
     // 3. Delegate PiP Lifecycle Effects
@@ -531,7 +522,7 @@ fun PlayerScreen(
         }
 
         // 5. Diagnostics Telemetry Stats (when controls are hidden)
-        if (!isPipLayout && !hideChrome && playerState.statsOverlayEnabled && !playerState.showControls) {
+        if (isStatsOverlayVisible) {
             PlayerStatsOverlay(
                 diagnosticsFlow = viewModel.diagnostics,
                 videoDimensions = videoDimensions,
@@ -569,8 +560,6 @@ fun PlayerScreen(
                 resizeMode = resizeMode,
                 speed = speed,
                 scrubState = scrubState,
-                hasPrevious = hasPrevious,
-                hasNext = hasNext,
                 actions = overlayActions,
                 subtitleEnabled = subtitleEnabled,
                 abLoopASeconds = snapshot.abLoopASeconds,
@@ -610,7 +599,6 @@ fun PlayerScreen(
                 mediaTitle = mediaTitle,
                 activeUri = activeUri,
                 telemetryState = telemetryState,
-                powerMetrics = powerState.metrics,
                 onImportCustomShader = { shaderPicker.launch(arrayOf("*/*")) },
                 onAddExternalSubtitle = {
                     subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/*"))

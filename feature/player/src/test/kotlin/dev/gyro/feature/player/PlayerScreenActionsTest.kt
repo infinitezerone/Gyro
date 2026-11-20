@@ -13,7 +13,6 @@ import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
-import dev.gyro.core.data.repository.PowerRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
@@ -31,13 +30,15 @@ import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.core.model.PowerMetrics
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
+import dev.gyro.engine.api.controller.AudioController
+import dev.gyro.engine.api.controller.TuningController
+import dev.gyro.engine.api.controller.VideoController
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -79,7 +80,6 @@ class PlayerScreenActionsTest {
     private lateinit var thumbnailRepo: DefaultThumbnailRepository
     private lateinit var fakeSubtitleRepo: SubtitleRepository
     private lateinit var fakeScreenshotRepo: ScreenshotRepository
-    private lateinit var fakePowerRepo: PowerRepository
     private lateinit var loadMediaUseCase: LoadMediaUseCase
     private lateinit var navigatePlaylistUseCase: NavigatePlaylistUseCase
     private lateinit var endPlaybackSessionUseCase: EndPlaybackSessionUseCase
@@ -121,9 +121,6 @@ class PlayerScreenActionsTest {
         fakeScreenshotRepo = object : ScreenshotRepository {
             override suspend fun saveScreenshot(bitmap: android.graphics.Bitmap, mediaTitle: String, positionMs: Long): Boolean = true
         }
-        fakePowerRepo = object : PowerRepository {
-            override suspend fun readPowerMetrics(): PowerMetrics = PowerMetrics()
-        }
         val fakeMediaRepo = object : MediaRepository {
             override suspend fun getVideos(): List<VideoMediaItem> = emptyList()
             override suspend fun getDisplayName(uri: Uri): String? = null
@@ -133,7 +130,7 @@ class PlayerScreenActionsTest {
         val playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
-        thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher, testDispatcher)
+        thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
         loadMediaUseCase = LoadMediaUseCase(
             engine = engine,
             mediaRepository = fakeMediaRepo,
@@ -200,7 +197,6 @@ class PlayerScreenActionsTest {
         settingsRepository = settingsRepo,
         thumbnailRepository = thumbnailRepo,
         screenshotRepository = fakeScreenshotRepo,
-        powerRepository = fakePowerRepo,
     )
 
     @After
@@ -212,7 +208,7 @@ class PlayerScreenActionsTest {
     }
 
     @Test
-    fun all16ActionsCallResetControlsTimeoutInvariant() {
+    fun allOverlayActionsCallResetControlsTimeoutInvariant() {
         var timeoutResetCount = 0
         val actions = createPlayerOverlayActions(
             viewModel = viewModel,
@@ -227,7 +223,6 @@ class PlayerScreenActionsTest {
             mediaTitleProvider = { "Test Video" },
             subtitleEnabled = true,
             lastSubTrackId = 2,
-            seekStepSeconds = 15,
             onEnterPiP = {},
             onResetControlsTimeout = { timeoutResetCount++ },
         )
@@ -253,32 +248,29 @@ class PlayerScreenActionsTest {
         actions.onBack()
         assertEquals(6, timeoutResetCount)
 
-        actions.onPlayPrevious()
+        actions.onToggleSubtitle()
         assertEquals(7, timeoutResetCount)
 
-        actions.onPlayNext()
+        actions.onSetAbLoopA(10_000L)
         assertEquals(8, timeoutResetCount)
 
-        actions.onSelectPlaylistItem(0)
+        actions.onSetAbLoopB(20_000L)
         assertEquals(9, timeoutResetCount)
 
-        actions.onRewind10()
+        actions.onClearAbLoop()
         assertEquals(10, timeoutResetCount)
 
-        actions.onForward10()
+        actions.onScreenshot()
         assertEquals(11, timeoutResetCount)
 
-        actions.onToggleSubtitle()
+        actions.onPausePlayback()
         assertEquals(12, timeoutResetCount)
 
-        actions.onCycleAbLoop()
+        actions.onResumePlayback()
         assertEquals(13, timeoutResetCount)
 
-        actions.onClearAbLoop()
+        actions.onPreciseSeek(15_000L, false)
         assertEquals(14, timeoutResetCount)
-
-        actions.onScreenshot()
-        assertEquals(15, timeoutResetCount)
     }
 
     @Test
@@ -328,38 +320,6 @@ class PlayerScreenActionsTest {
 
         actions.onSeekToFraction(0.75f)
         assertEquals(150_000L, seekTarget)
-    }
-
-    @Test
-    fun seekRelativeUsesConfiguredSeekStepSeconds() {
-        var seekRelativeOffset = 0L
-        val fakeSeekingSession = object : PlaybackSession by baseSession {
-            override fun seekRelative(offsetMs: Long) {
-                seekRelativeOffset = offsetMs
-            }
-        }
-
-        val actions = createPlayerOverlayActions(
-            viewModel = buildViewModel(fakeSeekingSession),
-            playerState = playerState,
-            screenshotController = screenshotController,
-            activity = null,
-            configuration = Configuration(),
-            onBack = {},
-            durationMsProvider = { 100_000L },
-            timePosMsProvider = { 0L },
-            surfaceViewProvider = { null },
-            mediaTitleProvider = { "Test" },
-            subtitleEnabled = false,
-            lastSubTrackId = 1,
-            seekStepSeconds = 15,
-        )
-
-        actions.onRewind10()
-        assertEquals(-15_000L, seekRelativeOffset)
-
-        actions.onForward10()
-        assertEquals(15_000L, seekRelativeOffset)
     }
 
     @Test
@@ -592,16 +552,22 @@ class PlayerScreenActionsTest {
         var selectedTrack: Pair<TrackType, Int>? = null
 
         val fakeSession = object : PlaybackSession by baseSession {
-            override fun setDeband(enabled: Boolean) {
-                debandEnabled = enabled
+            override val video: VideoController = object : VideoController by baseSession.video {
+                override fun setDeband(enabled: Boolean) {
+                    debandEnabled = enabled
+                }
             }
 
-            override fun setSoftwareVolume(gain: Double) {
-                softwareVolume = gain
+            override val audio: AudioController = object : AudioController by baseSession.audio {
+                override fun setSoftwareVolume(gain: Double) {
+                    softwareVolume = gain
+                }
             }
 
-            override fun setSubtitleDelay(delaySec: Double) {
-                subDelay = delaySec
+            override val tuning: TuningController = object : TuningController by baseSession.tuning {
+                override fun setSubtitleDelay(delaySec: Double) {
+                    subDelay = delaySec
+                }
             }
 
             override fun setResizeMode(mode: ResizeMode) {

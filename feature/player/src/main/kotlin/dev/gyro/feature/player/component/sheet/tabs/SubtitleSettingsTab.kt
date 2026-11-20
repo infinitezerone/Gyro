@@ -1,7 +1,5 @@
 package dev.gyro.feature.player.component.sheet.tabs
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,11 +35,11 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
+import dev.gyro.feature.player.component.sheet.common.SheetActionRow
 import dev.gyro.feature.player.component.sheet.common.formatDelayValue
 import kotlin.math.abs
 
@@ -113,28 +107,11 @@ private fun PrimarySubtitlesSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.settings_subtitle_track))
         GyroSettingsGroup {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable(onClick = callbacks.onAddExternalSubtitle)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Add,
-                    contentDescription = null,
-                    tint = GyroColors.PrimaryLight,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.track_add_external_sub),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.PrimaryLight,
-                )
-            }
+            SheetActionRow(
+                title = stringResource(R.string.track_add_external_sub),
+                icon = GyroIcons.Add,
+                onClick = callbacks.onAddExternalSubtitle,
+            )
 
             GyroGroupDivider()
             GyroRadioRow(

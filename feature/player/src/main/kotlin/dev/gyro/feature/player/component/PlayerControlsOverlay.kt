@@ -94,8 +94,6 @@ fun BoxScope.PlayerControlsOverlay(
     resizeMode: ResizeMode,
     speed: Float,
     scrubState: PlayerScrubState,
-    hasPrevious: Boolean = false,
-    hasNext: Boolean = false,
     actions: PlayerOverlayActions,
     subtitleEnabled: Boolean = true,
     abLoopASeconds: Double = -1.0,
@@ -111,8 +109,6 @@ fun BoxScope.PlayerControlsOverlay(
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
     // into [PlayerOverlayActions].
     val onTogglePlayPause = actions.onTogglePlayPause
-    val onPlayPrevious = actions.onPlayPrevious
-    val onPlayNext = actions.onPlayNext
     val onToggleLock = actions.onToggleLock
     val onSeekToFraction = actions.onSeekToFraction
     val onScreenshot = actions.onScreenshot
@@ -280,13 +276,9 @@ fun BoxScope.PlayerControlsOverlay(
                     speed = speed,
                     resizeMode = resizeMode,
                     scrubState = scrubState,
-                    hasPrevious = hasPrevious,
-                    hasNext = hasNext,
                     onTogglePlayPause = onTogglePlayPause,
                     onToggleLock = onToggleLock,
                     onScreenshot = onScreenshot,
-                    onPlayPrevious = onPlayPrevious,
-                    onPlayNext = onPlayNext,
                     onSeekToFraction = onSeekToFraction,
                     subtitleEnabled = subtitleEnabled,
                     onToggleSubtitle = onToggleSubtitle,

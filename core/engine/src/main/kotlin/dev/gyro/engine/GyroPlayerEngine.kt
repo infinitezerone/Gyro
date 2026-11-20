@@ -5,12 +5,9 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.view.Display
 import android.view.Surface
-import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
@@ -313,30 +310,19 @@ class GyroPlayerEngine(
     }
     override fun togglePlayPause() = playback.togglePlayPause()
     override fun setSpeed(speed: Float) = playback.setSpeed(speed)
-    override fun toggleHwdec() = playback.toggleHwdec()
     override fun setHwdec(mode: HwdecMode) = playback.setHwdec(mode)
-    override fun cycleHwdec(): HwdecMode = playback.cycleHwdec()
     override fun abandonAudioFocus() = playback.abandonAudioFocus()
 
     override fun seekTo(positionMs: Long) = timeline.seekTo(positionMs)
     override fun seekRelative(offsetMs: Long) = timeline.seekRelative(offsetMs)
     override fun seekToChapter(index: Int) = timeline.seekToChapter(index)
 
-    override fun cycleAbLoop() = abLoop.cycleLoopPoint()
     override fun setAbLoopA(seconds: Double) = abLoop.setLoopA(seconds)
     override fun setAbLoopB(seconds: Double) = abLoop.setLoopB(seconds)
     override fun clearAbLoop() = abLoop.clearLoop()
-    override fun frameStep() = playback.frameStep()
-    override fun frameBackStep() = playback.frameBackStep()
 
     fun setResizeMode(mode: dev.gyro.engine.model.ResizeMode) = geometry.setResizeMode(mode)
     fun setVolume(volume: Int) = audio.setSoftwareVolume(volume.toDouble())
-
-    fun setHdrOutputMode(mode: HdrOutputMode) = geometry.setHdrOutputMode(mode)
-    fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm) =
-        geometry.setToneMappingAlgorithm(algorithm)
-    fun setVideoScale(scale: VideoScale) = geometry.setVideoScale(scale)
-    fun setInterpolation(enabled: Boolean) = geometry.setInterpolation(enabled)
     fun setAudioPassthrough(enabled: Boolean) = audio.setAudioPassthrough(enabled)
 
     // =========================================================================

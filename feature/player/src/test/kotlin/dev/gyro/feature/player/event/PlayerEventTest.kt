@@ -13,12 +13,13 @@ import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
-import dev.gyro.core.data.repository.PowerRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
 import dev.gyro.core.domain.model.PlaybackFailureReason
+import dev.gyro.core.domain.model.PlaybackSessionEvent
+import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSessionStateHolder
@@ -30,7 +31,6 @@ import dev.gyro.core.domain.usecase.NavigatePlaylistUseCase
 import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.core.model.PowerMetrics
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
@@ -119,15 +119,12 @@ class PlayerEventTest {
         val fakeScreenshotRepo = object : ScreenshotRepository {
             override suspend fun saveScreenshot(bitmap: android.graphics.Bitmap, mediaTitle: String, positionMs: Long): Boolean = true
         }
-        val fakePowerRepo = object : PowerRepository {
-            override suspend fun readPowerMetrics(): PowerMetrics = PowerMetrics()
-        }
 
         val sessionStateHolder = PlaybackSessionStateHolder()
         val playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
-        val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher, testDispatcher)
+        val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
         val loadMediaUseCase = LoadMediaUseCase(
             engine = engine,
             mediaRepository = mediaRepo,
@@ -177,7 +174,6 @@ class PlayerEventTest {
             settingsRepository = settingsRepo,
             thumbnailRepository = thumbnailRepo,
             screenshotRepository = fakeScreenshotRepo,
-            powerRepository = fakePowerRepo,
         )
     }
 
@@ -205,7 +201,7 @@ class PlayerEventTest {
         viewModel.setPlaylistAndPlay(listOf(item0, item1), item0)
         testScheduler.runCurrent()
 
-        val emittedEvents = mutableListOf<PlayerEvent>()
+        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectorJob = backgroundScope.launch {
             viewModel.events.collect { emittedEvents.add(it) }
         }
@@ -217,12 +213,12 @@ class PlayerEventTest {
         assertTrue(success)
         assertEquals(2, emittedEvents.size)
 
-        val initiated = emittedEvents[0] as PlayerEvent.SwitchInitiated
+        val initiated = emittedEvents[0] as PlaybackSessionEvent.SwitchInitiated
         assertEquals(0, initiated.fromIndex)
         assertEquals(1, initiated.toIndex)
         assertEquals(PlaybackTriggerSource.USER_PLAYLIST_CLICK, initiated.source)
 
-        val completed = emittedEvents[1] as PlayerEvent.SwitchCompleted
+        val completed = emittedEvents[1] as PlaybackSessionEvent.SwitchCompleted
         assertEquals(1, completed.index)
         assertEquals("file:///item1.mp4", completed.uri.toString())
 
@@ -237,7 +233,7 @@ class PlayerEventTest {
         viewModel.setPlaylistAndPlay(listOf(item0, item1, item2), item0)
         testScheduler.runCurrent()
 
-        val emittedEvents = mutableListOf<PlayerEvent>()
+        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectorJob = backgroundScope.launch {
             viewModel.events.collect { emittedEvents.add(it) }
         }
@@ -249,12 +245,12 @@ class PlayerEventTest {
         assertTrue(success)
         assertEquals(2, emittedEvents.size)
 
-        val initiated = emittedEvents[0] as PlayerEvent.SwitchInitiated
+        val initiated = emittedEvents[0] as PlaybackSessionEvent.SwitchInitiated
         assertEquals(0, initiated.fromIndex)
         assertEquals(2, initiated.toIndex)
         assertEquals(PlaybackTriggerSource.SHORT_VIDEO_SWIPE, initiated.source)
 
-        val completed = emittedEvents[1] as PlayerEvent.SwitchCompleted
+        val completed = emittedEvents[1] as PlaybackSessionEvent.SwitchCompleted
         assertEquals(2, completed.index)
         assertEquals("file:///short2.mp4", completed.uri.toString())
 
@@ -267,7 +263,7 @@ class PlayerEventTest {
         viewModel.setPlaylistAndPlay(listOf(item0), item0)
         testScheduler.runCurrent()
 
-        val emittedEvents = mutableListOf<PlayerEvent>()
+        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectorJob = backgroundScope.launch {
             viewModel.events.collect { emittedEvents.add(it) }
         }
@@ -279,7 +275,7 @@ class PlayerEventTest {
         assertFalse(success)
         assertEquals(1, emittedEvents.size)
 
-        val initiated = emittedEvents[0] as PlayerEvent.SwitchInitiated
+        val initiated = emittedEvents[0] as PlaybackSessionEvent.SwitchInitiated
         assertEquals(0, initiated.fromIndex)
         assertEquals(99, initiated.toIndex)
         assertEquals(PlaybackTriggerSource.SHORT_VIDEO_SWIPE, initiated.source)
@@ -291,7 +287,7 @@ class PlayerEventTest {
     fun testHardwareDecodeFailureTriggersAutoFallbackAndReloadsAtCurrentPosition() = runPlayerTest {
         engine.attachSurface(Surface(SurfaceTexture(0)))
 
-        val emittedEvents = mutableListOf<PlayerEvent>()
+        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectorJob = backgroundScope.launch {
             viewModel.events.collect { emittedEvents.add(it) }
         }
@@ -308,7 +304,7 @@ class PlayerEventTest {
         testScheduler.runCurrent()
 
         assertEquals(1, emittedEvents.size)
-        val fallback = emittedEvents.single() as PlayerEvent.HwdecAutoFallback
+        val fallback = emittedEvents.single() as PlaybackSessionEvent.HwdecAutoFallback
         assertEquals(HwdecMode.HARDWARE_DIRECT, fallback.from)
         assertEquals(HwdecMode.SOFTWARE, fallback.to)
         assertEquals("no", fakeBridge.properties["hwdec"])
@@ -325,7 +321,7 @@ class PlayerEventTest {
     fun testSecondFailureAfterSoftwareFallbackEmitsFatalDemuxErrorWithoutLooping() = runPlayerTest {
         engine.attachSurface(Surface(SurfaceTexture(0)))
 
-        val emittedEvents = mutableListOf<PlayerEvent>()
+        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectorJob = backgroundScope.launch {
             viewModel.events.collect { emittedEvents.add(it) }
         }
@@ -346,8 +342,8 @@ class PlayerEventTest {
         testScheduler.runCurrent()
 
         assertEquals(2, emittedEvents.size)
-        assertTrue(emittedEvents[0] is PlayerEvent.HwdecAutoFallback)
-        val errorEvent = emittedEvents[1] as PlayerEvent.ErrorOccurred
+        assertTrue(emittedEvents[0] is PlaybackSessionEvent.HwdecAutoFallback)
+        val errorEvent = emittedEvents[1] as PlaybackSessionEvent.ErrorOccurred
         assertTrue(errorEvent.reason is PlaybackFailureReason.DemuxError)
         assertTrue(viewModel.failureReason.value is PlaybackFailureReason.DemuxError)
         assertEquals(2, fakeBridge.findCommands("loadfile").size)
@@ -359,13 +355,13 @@ class PlayerEventTest {
     fun testSoftwareDecodeModeSkipsAutoFallbackOnError() = runPlayerTest {
         engine.attachSurface(Surface(SurfaceTexture(0)))
 
-        val emittedEvents = mutableListOf<PlayerEvent>()
+        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectorJob = backgroundScope.launch {
             viewModel.events.collect { emittedEvents.add(it) }
         }
         testScheduler.runCurrent()
 
-        viewModel.setHwdec(HwdecMode.SOFTWARE)
+        viewModel.session.setHwdec(HwdecMode.SOFTWARE)
         viewModel.openUri(TestUri("file:///sw_fail.mp4"), displayTitle = "SW Fail")
         testScheduler.runCurrent()
 
@@ -373,7 +369,7 @@ class PlayerEventTest {
         testScheduler.runCurrent()
 
         assertEquals(1, emittedEvents.size)
-        val errorEvent = emittedEvents.single() as PlayerEvent.ErrorOccurred
+        val errorEvent = emittedEvents.single() as PlaybackSessionEvent.ErrorOccurred
         assertTrue(errorEvent.reason is PlaybackFailureReason.DemuxError)
         assertTrue(viewModel.failureReason.value is PlaybackFailureReason.DemuxError)
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
@@ -407,7 +403,7 @@ class PlayerEventTest {
                 ): List<Uri> = emptyList()
             }
             val localSaveProgress = SavePlaybackProgressUseCase(localEngine, historyRepo)
-            val localThumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher, testDispatcher)
+            val localThumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
             val localLoadMedia = LoadMediaUseCase(
                 engine = localEngine,
                 mediaRepository = mediaRepo,
@@ -458,11 +454,8 @@ class PlayerEventTest {
                 screenshotRepository = object : ScreenshotRepository {
                     override suspend fun saveScreenshot(bitmap: android.graphics.Bitmap, mediaTitle: String, positionMs: Long): Boolean = true
                 },
-                powerRepository = object : PowerRepository {
-                    override suspend fun readPowerMetrics(): PowerMetrics = PowerMetrics()
-                },
             )
-            val events = mutableListOf<PlayerEvent>()
+            val events = mutableListOf<PlaybackSessionEvent>()
             val collector = backgroundScope.launch {
                 localVm.events.collect { events.add(it) }
             }
@@ -472,7 +465,7 @@ class PlayerEventTest {
                 testScheduler.runCurrent()
 
                 assertEquals(1, events.size)
-                val errorEvent = events.single() as PlayerEvent.ErrorOccurred
+                val errorEvent = events.single() as PlaybackSessionEvent.ErrorOccurred
                 assertReason(errorEvent.reason)
                 assertEquals(errorEvent.reason, localVm.failureReason.value)
                 assertFalse(localBridge.properties["hwdec"] == "no")

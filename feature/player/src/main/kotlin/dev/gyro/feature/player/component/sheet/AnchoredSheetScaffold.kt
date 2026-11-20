@@ -64,8 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import dev.gyro.feature.player.component.sheet.common.SheetBgColor
-import dev.gyro.feature.player.component.sheet.common.SheetTextColor
+import dev.gyro.core.designsystem.theme.GyroColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -540,11 +539,11 @@ internal fun AnchoredSheetScaffold(
                     RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
                 },
                 color = if (isLandscape) {
-                    SheetBgColor.copy(alpha = 0.85f)
+                    GyroColors.PanelBackground.copy(alpha = 0.85f)
                 } else {
-                    SheetBgColor
+                    GyroColors.PanelBackground
                 },
-                contentColor = SheetTextColor,
+                contentColor = GyroColors.TextPrimary,
                 tonalElevation = 8.dp,
                 shadowElevation = 16.dp,
             ) {

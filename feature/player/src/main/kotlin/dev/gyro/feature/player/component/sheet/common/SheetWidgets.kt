@@ -1,18 +1,23 @@
 package dev.gyro.feature.player.component.sheet.common
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -28,18 +33,6 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
-
-// —— 统一映射自 GyroColors 的面板色板别名，保持抽屉与全局设置完全同源 ——
-internal val SheetBgColor = GyroColors.PanelBackground
-internal val SheetCardColor = GyroColors.PanelCard
-internal val SheetCardAltColor = GyroColors.PanelCardElevated
-internal val SheetTrackColor = GyroColors.PanelTrack
-internal val SheetTextColor = GyroColors.TextPrimary
-internal val SheetTextSecondaryColor = GyroColors.TextSecondary
-
-internal val SheetAccentBlue = GyroColors.Primary
-internal val SheetGreen = GyroColors.AccentGreenStrong
-internal val SheetAmber = GyroColors.AccentOrange
 
 private const val DELAY_MIN_SEC = -10.0
 private const val DELAY_MAX_SEC = 10.0
@@ -130,7 +123,7 @@ internal fun EmptyTrackNotice(message: String) {
             .padding(20.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = message, fontSize = 13.sp, color = SheetTextSecondaryColor)
+        Text(text = message, fontSize = 13.sp, color = GyroColors.TextSecondary)
     }
 }
 
@@ -164,7 +157,7 @@ internal fun MediaInfoRow(
         Text(
             text = label,
             fontSize = 13.sp,
-            color = SheetTextSecondaryColor,
+            color = GyroColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -175,13 +168,47 @@ internal fun MediaInfoRow(
             style = TextStyle(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                color = SheetTextColor,
+                color = GyroColors.TextPrimary,
                 fontFeatureSettings = "tnum",
             ),
             textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 210.dp),
+        )
+    }
+}
+
+/**
+ * 抽屉内主强调动作行（如“添加外挂字幕”、“导入本地 .glsl 滤镜”）。
+ */
+@Composable
+internal fun SheetActionRow(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = GyroColors.PrimaryLight,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = title,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = GyroColors.PrimaryLight,
         )
     }
 }

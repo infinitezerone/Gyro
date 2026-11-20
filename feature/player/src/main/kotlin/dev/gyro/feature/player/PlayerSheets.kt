@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.core.model.PowerMetrics
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.feature.player.component.sheet.PlayerPlaylistSheet
@@ -38,7 +37,6 @@ internal fun PlayerSheetsHost(
     mediaTitle: String,
     activeUri: Uri?,
     telemetryState: PlayerTelemetryState,
-    powerMetrics: PowerMetrics,
     onImportCustomShader: () -> Unit,
     onAddExternalSubtitle: () -> Unit,
     onOpenFullSettings: () -> Unit,
@@ -71,8 +69,10 @@ internal fun PlayerSheetsHost(
     BackHandler(enabled = visible) {
         if (!sheetNav.goBack()) playerState.activeSheetTab = null
     }
-    LaunchedEffect(snapshot.shaderState) {
-        viewModel.refreshCustomShaders()
+    LaunchedEffect(sheetNav.current, snapshot.shaderState) {
+        if (sheetNav.current == PlayerSheetRoute.VIDEO) {
+            viewModel.refreshCustomShaders()
+        }
     }
 
     val fps = telemetry.fps
@@ -105,11 +105,9 @@ internal fun PlayerSheetsHost(
         fps = fps,
         droppedFrames = droppedFrames,
         videoBitrate = telemetryState.liveVideoBitrate,
-        audioBitrate = telemetryState.liveAudioBitrate,
         bitrateHistory = telemetryState.bitrateHistory.toList(),
         videoWidth = snapshot.videoDimensions.width,
         videoHeight = snapshot.videoDimensions.height,
-        powerMetrics = powerMetrics,
         mediaInfo = currentMediaInfo,
         shaderState = snapshot.shaderState,
         customShaders = customShaders,
@@ -123,10 +121,6 @@ internal fun PlayerSheetsHost(
         eqGainsDb = snapshot.equalizerGains,
         isHdr = snapshot.isHdr,
         hdrFormat = snapshot.hdrFormat,
-        hdrOutputMode = snapshot.hdrOutputMode,
-        toneMappingAlgorithm = snapshot.toneMappingAlgorithm,
-        videoScale = snapshot.videoScale,
-        interpolation = snapshot.interpolation,
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
         subAssOverride = snapshot.subAssOverride
@@ -193,61 +187,55 @@ internal fun createPlayerSheetCallbacks(
     onAddExternalSubtitle: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onEnterPip: () -> Unit = {},
-): PlayerSheetCallbacks = PlayerSheetCallbacks(
-    onSelectPlaylistItem = { idx ->
-        viewModel.playAtIndex(idx)
-        playerState.activeSheetTab = null
-    },
-    onSelectChapter = { idx ->
-        viewModel.seekToChapter(idx)
-        playerState.activeSheetTab = null
-    },
-    onSelectShader = { shader -> viewModel.setShader(shader) },
-    onClearShader = { viewModel.clearShader() },
-    onSelectCustomShaderFile = { file -> viewModel.setCustomShaderFile(file) },
-    onImportCustomShader = onImportCustomShader,
-    onSetDeband = { enabled -> viewModel.setDeband(enabled) },
-    onSetBrightness = { value -> viewModel.setBrightness(value) },
-    onSetContrast = { value -> viewModel.setContrast(value) },
-    onSetSaturation = { value -> viewModel.setSaturation(value) },
-    onResetColors = { viewModel.resetColors() },
-    onSetSoftwareVolume = { gain -> viewModel.setSoftwareVolume(gain) },
-    onSetNightMode = { enabled -> viewModel.setNightMode(enabled) },
-    onSetEqualizerGains = { gains -> viewModel.setEqualizerGains(gains) },
-    onSetStereoDownmix = { enabled -> viewModel.setStereoDownmix(enabled) },
-    onSelectTrack = { type, id -> viewModel.selectTrack(type, id) },
-    onSelectResizeMode = { mode -> viewModel.setResizeMode(mode) },
-    onSelectSpeed = { sp -> viewModel.setSpeed(sp) },
-    onSetSubDelay = { delay -> viewModel.setSubtitleDelay(delay) },
-    onSetAudioDelay = { delay -> viewModel.setAudioDelay(delay) },
-    onSetSubScale = { scale -> viewModel.setSubtitleScale(scale) },
-    onSetSubPos = { pos -> viewModel.setSubtitlePosition(pos) },
-    onToggleHwdec = { viewModel.toggleHwdec() },
-    onSetHwdec = { mode -> viewModel.setHwdec(mode) },
-    onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
-    onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
-    onAddExternalSubtitle = onAddExternalSubtitle,
-    onSetHdrOutputMode = { mode -> viewModel.setHdrOutputMode(mode) },
-    onSetToneMappingAlgorithm = { algo -> viewModel.setToneMappingAlgorithm(algo) },
-    onSetVideoScale = { scale -> viewModel.setVideoScale(scale) },
-    onToggleInterpolation = { enabled -> viewModel.setInterpolation(enabled) },
-    onToggleAudioPassthrough = { enabled -> viewModel.setAudioPassthrough(enabled) },
-    onCycleAbLoop = { viewModel.cycleAbLoop() },
-    onClearAbLoop = { viewModel.clearAbLoop() },
-    onOpenFullSettings = {
-        playerState.activeSheetTab = null
-        onOpenFullSettings()
-    },
-    // Close the sheet first: otherwise it is still open inside the floating window, which
-    // makes the PiP preview a picture of the settings panel.
-    onEnterPip = {
-        playerState.activeSheetTab = null
-        onEnterPip()
-    },
-    onSelectSecondarySubtitle = { id -> viewModel.selectSecondarySubtitle(id) },
-    onSetSubAssOverride = { force -> viewModel.setSubAssOverride(force) },
-    onFrameStep = { viewModel.frameStep() },
-    onFrameBackStep = { viewModel.frameBackStep() },
-    onSetSleepTimer = { minutes -> viewModel.setSleepTimer(minutes) },
-    onSetPlaylistRepeatMode = { mode -> viewModel.setPlaylistRepeatMode(mode) },
-)
+): PlayerSheetCallbacks {
+    val session = viewModel.session
+    return PlayerSheetCallbacks(
+        onSelectPlaylistItem = { idx ->
+            viewModel.playAtIndex(idx)
+            playerState.activeSheetTab = null
+        },
+        onSelectChapter = { idx ->
+            session.seekToChapter(idx)
+            playerState.activeSheetTab = null
+        },
+        onSelectShader = { shader -> session.setShader(shader) },
+        onClearShader = { session.clearShader() },
+        onSelectCustomShaderFile = { file -> viewModel.setCustomShaderFile(file) },
+        onImportCustomShader = onImportCustomShader,
+        onSetDeband = { enabled -> session.video.setDeband(enabled) },
+        onSetBrightness = { value -> session.video.setBrightness(value) },
+        onSetContrast = { value -> session.video.setContrast(value) },
+        onSetSaturation = { value -> session.video.setSaturation(value) },
+        onResetColors = { session.video.resetColors() },
+        onSetSoftwareVolume = { gain -> session.audio.setSoftwareVolume(gain) },
+        onSetNightMode = { enabled -> session.audio.setNightMode(enabled) },
+        onSetEqualizerGains = { gains -> session.audio.setEqualizerGains(gains) },
+        onSetStereoDownmix = { enabled -> session.audio.setStereoDownmix(enabled) },
+        onSelectTrack = { type, id -> session.selectTrack(type, id) },
+        onSelectResizeMode = { mode -> session.setResizeMode(mode) },
+        onSelectSpeed = { sp -> session.setSpeed(sp) },
+        onSetSubDelay = { delay -> session.tuning.setSubtitleDelay(delay) },
+        onSetAudioDelay = { delay -> session.tuning.setAudioDelay(delay) },
+        onSetSubScale = { scale -> session.tuning.setSubtitleScale(scale) },
+        onSetSubPos = { pos -> session.tuning.setSubtitlePosition(pos) },
+        onSetHwdec = { mode -> session.setHwdec(mode) },
+        onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
+        onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
+        onAddExternalSubtitle = onAddExternalSubtitle,
+        onToggleAudioPassthrough = { enabled -> session.audio.setAudioPassthrough(enabled) },
+        onOpenFullSettings = {
+            playerState.activeSheetTab = null
+            onOpenFullSettings()
+        },
+        // Close the sheet first: otherwise it is still open inside the floating window, which
+        // makes the PiP preview a picture of the settings panel.
+        onEnterPip = {
+            playerState.activeSheetTab = null
+            onEnterPip()
+        },
+        onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
+        onSetSubAssOverride = { force -> session.tuning.setSubAssOverride(force) },
+        onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
+        onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
+    )
+}

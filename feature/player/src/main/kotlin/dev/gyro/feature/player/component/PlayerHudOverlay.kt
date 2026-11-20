@@ -89,8 +89,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import dev.gyro.feature.player.component.sheet.common.SheetAccentBlue
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -494,7 +494,7 @@ fun StatsDiagnosticOverlay(
                     text = hdrLabel,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = SheetAccentBlue,
+                    color = GyroColors.Primary,
                     modifier = Modifier.padding(top = 1.dp)
                 )
             }
@@ -550,7 +550,7 @@ private fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
             val y = size.height - ((value - minValue) / span) * size.height
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path = path, color = SheetAccentBlue, style = Stroke(width = 1.2.dp.toPx()))
+        drawPath(path = path, color = GyroColors.Primary, style = Stroke(width = 1.2.dp.toPx()))
     }
 }
 

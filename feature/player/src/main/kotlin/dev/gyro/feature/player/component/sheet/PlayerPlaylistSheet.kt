@@ -19,10 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroPillButton
-import dev.gyro.feature.player.component.sheet.common.SheetAccentBlue
-import dev.gyro.feature.player.component.sheet.common.SheetCardAltColor
-import dev.gyro.feature.player.component.sheet.common.SheetTextColor
-import dev.gyro.feature.player.component.sheet.common.SheetTextSecondaryColor
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.feature.player.component.sheet.tabs.ChaptersTabContent
 import dev.gyro.feature.player.component.sheet.tabs.PlaylistTabContent
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -133,14 +130,14 @@ private fun PlaylistSheetHeader(
                 text = playlistTitle,
                 onClick = { onSelectTab(PlayerSheetRoute.PLAYLIST) },
                 containerColor = if (selectedTab == PlayerSheetRoute.PLAYLIST) {
-                    SheetAccentBlue.copy(alpha = 0.22f)
+                    GyroColors.Primary.copy(alpha = 0.22f)
                 } else {
-                    SheetCardAltColor
+                    GyroColors.PanelCardElevated
                 },
                 contentColor = if (selectedTab == PlayerSheetRoute.PLAYLIST) {
-                    SheetAccentBlue
+                    GyroColors.Primary
                 } else {
-                    SheetTextColor
+                    GyroColors.TextPrimary
                 }
             )
 
@@ -149,14 +146,14 @@ private fun PlaylistSheetHeader(
                     text = "${stringResource(R.string.sheet_tab_chapters)} (${state.chapters.size})",
                     onClick = { onSelectTab(PlayerSheetRoute.CHAPTERS) },
                     containerColor = if (selectedTab == PlayerSheetRoute.CHAPTERS) {
-                        SheetAccentBlue.copy(alpha = 0.22f)
+                        GyroColors.Primary.copy(alpha = 0.22f)
                     } else {
-                        SheetCardAltColor
+                        GyroColors.PanelCardElevated
                     },
                     contentColor = if (selectedTab == PlayerSheetRoute.CHAPTERS) {
-                        SheetAccentBlue
+                        GyroColors.Primary
                     } else {
-                        SheetTextColor
+                        GyroColors.TextPrimary
                     }
                 )
             }
@@ -169,7 +166,7 @@ private fun PlaylistSheetHeader(
             Icon(
                 imageVector = GyroIcons.Close,
                 contentDescription = stringResource(R.string.action_cancel),
-                tint = SheetTextSecondaryColor,
+                tint = GyroColors.TextSecondary,
                 modifier = Modifier.size(22.dp)
             )
         }

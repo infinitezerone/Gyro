@@ -4,14 +4,10 @@ import androidx.compose.runtime.Stable
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
-import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.core.model.PowerMetrics
-import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
@@ -46,11 +42,9 @@ data class PlayerSheetUiState(
     val fps: Double = 0.0,
     val droppedFrames: Long = 0L,
     val videoBitrate: Long = 0L,
-    val audioBitrate: Long = 0L,
     val bitrateHistory: List<Long> = emptyList(),
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
-    val powerMetrics: PowerMetrics? = null,
     val mediaInfo: MediaInfo? = null,
     val shaderState: GlslShaderState = GlslShaderState(),
     val customShaders: List<File> = emptyList(),
@@ -63,10 +57,6 @@ data class PlayerSheetUiState(
     val stereoDownmix: Boolean = false,
     val isHdr: Boolean = false,
     val hdrFormat: String = "",
-    val hdrOutputMode: HdrOutputMode = HdrOutputMode.AUTO,
-    val toneMappingAlgorithm: ToneMappingAlgorithm = ToneMappingAlgorithm.AUTO,
-    val videoScale: VideoScale = VideoScale.BILINEAR,
-    val interpolation: Boolean = false,
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
     val subAssOverride: Boolean = false
@@ -116,24 +106,15 @@ class PlayerSheetCallbacks(
     val onSetAudioDelay: (Double) -> Unit = {},
     val onSetSubScale: (Double) -> Unit = {},
     val onSetSubPos: (Long) -> Unit = {},
-    val onToggleHwdec: () -> Unit = {},
     val onSetHwdec: (HwdecMode) -> Unit = {},
     val onToggleStatsOverlay: (Boolean) -> Unit = {},
     val onToggleBackgroundAudio: (Boolean) -> Unit = {},
     val onAddExternalSubtitle: () -> Unit = {},
-    val onSetHdrOutputMode: (HdrOutputMode) -> Unit = {},
-    val onSetToneMappingAlgorithm: (ToneMappingAlgorithm) -> Unit = {},
-    val onSetVideoScale: (VideoScale) -> Unit = {},
-    val onToggleInterpolation: (Boolean) -> Unit = {},
     val onToggleAudioPassthrough: (Boolean) -> Unit = {},
-    val onCycleAbLoop: () -> Unit = {},
-    val onClearAbLoop: () -> Unit = {},
     val onOpenFullSettings: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
     val onSelectSecondarySubtitle: (Int) -> Unit = {},
     val onSetSubAssOverride: (Boolean) -> Unit = {},
-    val onFrameStep: () -> Unit = {},
-    val onFrameBackStep: () -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {}
 )

@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.surface.GyroSurfaceView
@@ -31,7 +32,6 @@ fun rememberPlayerScreenActions(
     mediaTitleProvider: () -> String,
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
-    seekStepSeconds: Int = 10,
     onEnterPiP: () -> Unit = {},
 ): PlayerOverlayActions {
     val durationMsProviderState = rememberUpdatedState(durationMsProvider)
@@ -49,7 +49,6 @@ fun rememberPlayerScreenActions(
         configuration,
         subtitleEnabled,
         lastSubTrackId,
-        seekStepSeconds,
     ) {
         createPlayerOverlayActions(
             viewModel = viewModel,
@@ -64,7 +63,6 @@ fun rememberPlayerScreenActions(
             mediaTitleProvider = { mediaTitleProviderState.value() },
             subtitleEnabled = subtitleEnabled,
             lastSubTrackId = lastSubTrackId,
-            seekStepSeconds = seekStepSeconds,
             onEnterPiP = { onEnterPiPState.value() },
         )
     }
@@ -87,7 +85,6 @@ fun createPlayerOverlayActions(
     mediaTitleProvider: () -> String,
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
-    seekStepSeconds: Int = 10,
     onEnterPiP: () -> Unit = {},
     onResetControlsTimeout: () -> Unit = { playerState.resetControlsTimeout() },
 ): PlayerOverlayActions {
@@ -132,37 +129,13 @@ fun createPlayerOverlayActions(
             // sliding out, which shows up as a black frame.
             onBack()
         },
-        onPlayPrevious = {
-            onResetControlsTimeout()
-            viewModel.playPrevious()
-        },
-        onPlayNext = {
-            onResetControlsTimeout()
-            viewModel.playNext()
-        },
-        onSelectPlaylistItem = { idx ->
-            onResetControlsTimeout()
-            viewModel.playAtIndex(idx)
-        },
-        onRewind10 = {
-            onResetControlsTimeout()
-            viewModel.seekRelative(-seekStepSeconds * 1000L)
-        },
-        onForward10 = {
-            onResetControlsTimeout()
-            viewModel.seekRelative(seekStepSeconds * 1000L)
-        },
         onToggleSubtitle = {
             onResetControlsTimeout()
             if (subtitleEnabled) {
-                viewModel.selectSubtitleTrack(0)
+                viewModel.session.selectTrack(TrackType.SUBTITLE, 0)
             } else {
-                viewModel.selectSubtitleTrack(lastSubTrackId.coerceAtLeast(1))
+                viewModel.session.selectTrack(TrackType.SUBTITLE, lastSubTrackId.coerceAtLeast(1))
             }
-        },
-        onCycleAbLoop = {
-            onResetControlsTimeout()
-            viewModel.cycleAbLoop()
         },
         onSetAbLoopA = { positionMs ->
             onResetControlsTimeout()
@@ -191,14 +164,6 @@ fun createPlayerOverlayActions(
         onResumePlayback = {
             onResetControlsTimeout()
             viewModel.play()
-        },
-        onFrameStep = {
-            onResetControlsTimeout()
-            viewModel.frameStep()
-        },
-        onFrameBackStep = {
-            onResetControlsTimeout()
-            viewModel.frameBackStep()
         },
         onPreciseSeek = { targetMs, isScrubbing ->
             onResetControlsTimeout()

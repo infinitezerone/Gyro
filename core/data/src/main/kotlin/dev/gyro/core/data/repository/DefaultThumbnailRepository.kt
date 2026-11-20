@@ -6,15 +6,12 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.media.ThumbnailUtils
 import android.net.Uri
-import android.util.Log
 import android.util.LruCache
 import android.util.Size
-import androidx.palette.graphics.Palette
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
-import dev.gyro.core.model.MediaPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,18 +29,16 @@ private const val THUMBNAIL_WIDTH = 240
 private const val THUMBNAIL_HEIGHT = 136
 private const val MAX_CACHE_KB = 16 * 1024
 private const val MAX_ARTWORK_CACHE_KB = 24 * 1024
-private const val MAX_PALETTE_ENTRIES = 16
 
 /**
  * Thread-safe, main-safe implementation of [ThumbnailRepository] using injected
- * [GyroDispatchers.IO] and [GyroDispatchers.Default] dispatchers.
+ * [GyroDispatchers.IO] dispatcher.
  */
 @Singleton
 class DefaultThumbnailRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
-    @Dispatcher(GyroDispatchers.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ThumbnailRepository {
 
     private val mutex = Mutex()
@@ -59,8 +54,6 @@ class DefaultThumbnailRepository @Inject constructor(
         override fun sizeOf(key: String, value: Bitmap): Int =
             (if (value.isRecycled) 0 else value.allocationByteCount / 1024).coerceAtLeast(1)
     }
-
-    private val paletteCache = LruCache<Int, MediaPalette>(MAX_PALETTE_ENTRIES)
 
     override suspend fun getThumbnail(uri: Uri?, timeMs: Long): Bitmap? {
         if (uri == null) return null
@@ -180,45 +173,9 @@ class DefaultThumbnailRepository @Inject constructor(
         }
     }
 
-    override suspend fun extractPalette(bitmap: Bitmap?): MediaPalette {
-        if (bitmap == null || bitmap.isRecycled) return MediaPalette()
-        val cacheKey = System.identityHashCode(bitmap)
-        paletteCache.get(cacheKey)?.let { return it }
-
-        return withContext(defaultDispatcher) {
-            coroutineContext.ensureActive()
-            if (bitmap.isRecycled) return@withContext MediaPalette()
-            try {
-                val palette = Palette.from(bitmap)
-                    .maximumColorCount(16)
-                    .generate()
-
-                val dominant = palette.dominantSwatch?.rgb
-                val vibrant = palette.vibrantSwatch?.rgb
-                    ?: palette.lightVibrantSwatch?.rgb
-                    ?: MediaPalette.DEFAULT_ACCENT_ARGB
-                val darkMuted = palette.darkMutedSwatch?.rgb
-                    ?: palette.mutedSwatch?.rgb
-                    ?: MediaPalette.DEFAULT_DARK_MUTED_ARGB
-
-                MediaPalette(
-                    dominantArgb = dominant,
-                    accentArgb = vibrant,
-                    darkMutedArgb = darkMuted,
-                ).also { paletteCache.put(cacheKey, it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                Log.w(TAG, "Palette extraction failed, falling back to defaults", t)
-                MediaPalette()
-            }
-        }
-    }
-
     override fun release() {
         cache.evictAll()
         artworkCache.evictAll()
-        paletteCache.evictAll()
         if (mutex.tryLock()) {
             try {
                 releaseRetrieverLocked()
@@ -252,9 +209,5 @@ class DefaultThumbnailRepository @Inject constructor(
         runCatching { retriever?.release() }
         retriever = null
         currentUri = null
-    }
-
-    private companion object {
-        const val TAG = "DefaultThumbnailRepo"
     }
 }

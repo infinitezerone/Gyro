@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
  * A-B 循环控制 (AbLoopController)。
  *
  * 直接驱动 mpv 的 `ab-loop-a/b` 属性与 `ab-loop` 命令：
- * - [cycleLoopPoint] 提供与 mpv 原生键一致的三态循环：设 A → 设 B → 清除；
  * - 两点通过 STRING 格式观察（值为 "no" 或秒数字符串），外部改动（如控制台）同样回流快照；
  * - 快照存储单位为秒（-1.0 表示未设置），UI 层换算成进度条分数。
  */
@@ -64,21 +63,6 @@ class AbLoopController(
     override fun reset() {
         _abLoopASeconds.value = NO_LOOP
         _abLoopBSeconds.value = NO_LOOP
-    }
-
-    /**
-     * 三态循环：未设 A → 设 A；已设 A 未设 B → 设 B；两端齐备 → 清除。
-     */
-    fun cycleLoopPoint() {
-        val aSet = _abLoopASeconds.value != NO_LOOP
-        val bSet = _abLoopBSeconds.value != NO_LOOP
-        when {
-            !aSet || !bSet -> {
-                bridge.command(arrayOf("ab-loop"))
-                EngineLog.i(TAG, "cycleLoopPoint: advancing ab-loop at playhead (aSet=$aSet, bSet=$bSet)")
-            }
-            else -> clearLoop()
-        }
     }
 
     fun setLoopA(seconds: Double) {

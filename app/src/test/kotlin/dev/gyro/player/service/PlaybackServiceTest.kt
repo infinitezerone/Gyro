@@ -124,7 +124,7 @@ class PlaybackServiceTest {
         val subtitleRepo = object : SubtitleRepository {
             override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> = emptyList()
         }
-        val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher, testDispatcher)
+        val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
 
         sessionStateHolder = PlaybackSessionStateHolder()
         playlistStateHolder = PlaylistStateHolder()
