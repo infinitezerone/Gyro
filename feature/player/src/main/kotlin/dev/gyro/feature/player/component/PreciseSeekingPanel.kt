@@ -74,6 +74,7 @@ import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.core.designsystem.icon.GyroIcons
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.activity.compose.BackHandler
 
 /**
  * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
@@ -96,7 +97,7 @@ fun PreciseSeekingPanel(
     onPreciseSeek: (targetMs: Long, isScrubbing: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)? = null,
-    onCancelRevert: () -> Unit = {},
+    framePreviewAvailable: Boolean = true,
     onDismiss: () -> Unit = {},
     videoAspectRatio: Float = 16f / 9f,
     abLoopASeconds: Double = -1.0,
@@ -105,6 +106,10 @@ fun PreciseSeekingPanel(
     onSetAbLoopB: (Long) -> Unit = {},
     onClearAbLoop: () -> Unit = {}
 ) {
+    // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
+    // same instead of leaving the player.
+    BackHandler(enabled = scrubState.isPreciseSeeking) { onDismiss() }
+
     AnimatedVisibility(
         visible = scrubState.isPreciseSeeking,
         enter = fadeIn(animationSpec = tween(180)) + slideInVertically(animationSpec = tween(220)) { it },
@@ -132,6 +137,8 @@ fun PreciseSeekingPanel(
             if (durationMs <= 0L) 1 else (durationMs / stepMs).toInt() + 1
         }
 
+        // Same height in both modes: a shorter ruler made the whole panel jump when the source
+        // changed, and the strip is anchored to the bottom edge.
         val itemHeightDp = 70.dp
         val effectiveAspect = if (videoAspectRatio > 0f) videoAspectRatio.coerceIn(0.5f, 2.5f) else (16f / 9f)
         val itemWidthDp = (itemHeightDp.value * effectiveAspect).dp
@@ -288,18 +295,6 @@ fun PreciseSeekingPanel(
                     ),
                     modifier = Modifier.padding(end = 6.dp)
                 )
-
-                IconButton(
-                    onClick = onCancelRevert,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.Close,
-                        contentDescription = stringResource(R.string.action_cancel),
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -393,19 +388,30 @@ fun PreciseSeekingPanel(
                     items(totalSteps) { idx ->
                         val itemTimeMs = (idx * stepMs).coerceIn(0L, durationMs)
 
-                        FilmstripThumbnailCard(
-                            timeMs = itemTimeMs,
-                            fallbackBitmap = fallbackBitmap,
-                            cardWidth = itemWidthDp,
-                            cardHeight = itemHeightDp,
-                            loadThumbnail = loadThumbnail,
-                            onClick = {
-                                coroutineScope.launch {
-                                    listState.scrollToItem(idx, 0)
-                                }
-                                onPreciseSeek(itemTimeMs, false)
+                        val onItemClick = {
+                            coroutineScope.launch {
+                                listState.scrollToItem(idx, 0)
                             }
-                        )
+                            onPreciseSeek(itemTimeMs, false)
+                        }
+                        if (framePreviewAvailable) {
+                            FilmstripThumbnailCard(
+                                timeMs = itemTimeMs,
+                                fallbackBitmap = fallbackBitmap,
+                                cardWidth = itemWidthDp,
+                                cardHeight = itemHeightDp,
+                                loadThumbnail = loadThumbnail,
+                                onClick = onItemClick
+                            )
+                        } else {
+                            TimeRulerCard(
+                                timeMs = itemTimeMs,
+                                durationMs = durationMs,
+                                cardWidth = itemWidthDp,
+                                cardHeight = itemHeightDp,
+                                onClick = onItemClick
+                            )
+                        }
                     }
                 }
 
@@ -459,6 +465,42 @@ private fun AbLoopMarkChip(
                 maxLines = 1
             )
         }
+    }
+}
+
+/**
+ * Degraded stand-in for the filmstrip: the same slots, drawn as a tick + timestamp ruler instead of
+ * frames. Used whenever frame extraction cannot work (network sources), so the panel still gives
+ * precise positional feedback instead of a row of empty boxes.
+ */
+@Composable
+private fun TimeRulerCard(
+    timeMs: Long,
+    durationMs: Long,
+    cardWidth: Dp,
+    cardHeight: Dp,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .size(width = cardWidth, height = cardHeight)
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(10.dp)
+                .background(Color.White.copy(alpha = 0.45f))
+        )
+        Text(
+            text = formatDuration(timeMs, padHours = durationMs >= 3600_000L),
+            fontSize = 9.sp,
+            color = Color.White.copy(alpha = 0.75f),
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1
+        )
     }
 }
 

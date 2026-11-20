@@ -143,6 +143,10 @@ fun PlayerScreen(
     val engineCurrentUri = snapshot.currentUri
     val activeUri = vmActiveUri ?: engineCurrentUri ?: currentUri
 
+    // Network sources cannot produce filmstrip frames (the retriever needs a local file), so the
+    // precise seeking panel degrades to a time ruler for them.
+    val framePreviewAvailable = remember(viewModel, activeUri) { viewModel.canPreviewFrames(activeUri) }
+
     val playlistMgr = viewModel.playlistManager
     val playlist by playlistMgr.items.collectAsStateWithLifecycle()
     val currentPlaylistIndex by playlistMgr.currentIndex.collectAsStateWithLifecycle()
@@ -572,6 +576,7 @@ fun PlayerScreen(
                 activeUri = activeUri,
                 posterBitmap = currentPosterBitmap,
                 loadFilmstripThumbnail = { timeMs -> viewModel.getFilmstripThumbnail(timeMs) },
+                framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f
             )
         }

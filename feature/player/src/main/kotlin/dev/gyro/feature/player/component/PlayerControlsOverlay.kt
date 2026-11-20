@@ -104,6 +104,7 @@ fun BoxScope.PlayerControlsOverlay(
     activeUri: android.net.Uri? = null,
     posterBitmap: android.graphics.Bitmap? = null,
     loadFilmstripThumbnail: (suspend (Long) -> android.graphics.Bitmap?)? = null,
+    framePreviewAvailable: Boolean = true,
     videoAspectRatio: Float = 16f / 9f
 ) {
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
@@ -310,16 +311,7 @@ fun BoxScope.PlayerControlsOverlay(
             onSeekToFraction = actions.onSeekToFraction,
             onPreciseSeek = actions.onPreciseSeek,
             loadThumbnail = loadFilmstripThumbnail,
-            onCancelRevert = {
-                val originMs = scrubState.originTimeMs
-                val originFrac = if (durationMs() > 0L) (originMs.toFloat() / durationMs().toFloat()).coerceIn(0f, 1f) else 0f
-                scrubState.update(originFrac)
-                actions.onSeekToFraction(originFrac)
-                scrubState.exitPreciseSeeking()
-                if (scrubState.wasPlayingBeforePreciseSeek) {
-                    onResumePlayback()
-                }
-            },
+            framePreviewAvailable = framePreviewAvailable,
             onDismiss = {
                 scrubState.exitPreciseSeeking()
                 if (scrubState.wasPlayingBeforePreciseSeek) {

@@ -261,6 +261,10 @@ class PlayerViewModel @Inject constructor(
     suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
         thumbnailRepository.getThumbnail(activeUri.value, timeMs)
 
+    /** False for network sources, where the filmstrip falls back to a time ruler. */
+    fun canPreviewFrames(uri: Uri? = activeUri.value): Boolean =
+        thumbnailRepository.canExtractFrames(uri)
+
     suspend fun loadPosterBitmap(uri: Uri): Bitmap? =
         thumbnailRepository.getArtwork(uri, POSTER_WIDTH, POSTER_HEIGHT)
 
