@@ -9,7 +9,6 @@ import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultMediaRepository
 import dev.gyro.core.data.repository.DefaultMpvConfigRepository
 import dev.gyro.core.data.repository.DefaultPlaybackHistoryRepository
-import dev.gyro.core.data.repository.DefaultPowerRepository
 import dev.gyro.core.data.repository.DefaultScreenshotRepository
 import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.DefaultSubtitleRepository
@@ -17,7 +16,6 @@ import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
-import dev.gyro.core.data.repository.PowerRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
@@ -75,10 +73,4 @@ interface DataModule {
     fun bindScreenshotRepository(
         impl: DefaultScreenshotRepository,
     ): ScreenshotRepository
-
-    @Binds
-    @Singleton
-    fun bindPowerRepository(
-        impl: DefaultPowerRepository,
-    ): PowerRepository
 }
