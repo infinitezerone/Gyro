@@ -8,7 +8,10 @@ import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.trace.EngineLog
 import java.util.concurrent.atomic.AtomicReference
-class MpvOptionConfigurator {
+class MpvOptionConfigurator(
+    /** Absolute path of the CA bundle every https load is verified against; null leaves mpv's own. */
+    private val tlsCaFile: String? = null
+) {
 
     companion object {
         private const val TAG = "MpvOptionConfigurator"
@@ -19,7 +22,8 @@ class MpvOptionConfigurator {
             "idle",
             "wid",
             "keep-open",
-            "gpu-context"
+            "gpu-context",
+            "tls-ca-file"
         )
     }
 
@@ -114,6 +118,19 @@ class MpvOptionConfigurator {
     fun apply(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
         applyUserOptions(bridge, userOptions)
         applyGuiSettings(bridge, userOptions, settings)
+        applyTlsTrustAnchor(bridge)
+    }
+
+    /**
+     * Points mpv at the bundled CA bundle. Runs after the user config so a `tls-ca-file` entry there
+     * cannot leave https unverifiable, and is skipped entirely when the bundle is unavailable.
+     */
+    private fun applyTlsTrustAnchor(bridge: MpvNativeBridge) {
+        val caFile = tlsCaFile ?: return
+        val code = bridge.setOptionString("tls-ca-file", caFile)
+        if (code != 0) {
+            EngineLog.w(TAG, "mpv rejected tls-ca-file=$caFile (code=$code)")
+        }
     }
 
     /**

@@ -40,6 +40,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.gyro.engine.config.TlsCaBundle
 
 typealias MpvLoadException = dev.gyro.engine.session.MpvLoadException
 
@@ -54,7 +55,9 @@ class GyroPlayerEngine(
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val resolver: MediaResourceResolver = if (context != null) DefaultMediaResourceResolver(context, ioDispatcher) else MediaResourceResolver.Direct,
-    private val configurator: MpvOptionConfigurator = MpvOptionConfigurator(),
+    private val configurator: MpvOptionConfigurator = MpvOptionConfigurator(
+        tlsCaFile = context?.let { TlsCaBundle.ensureInstalled(it) }
+    ),
     internal val store: PlaybackStore = PlaybackStore(),
     override val shaders: ShaderController = ShaderController(bridge, ShaderManager(context), store, ioDispatcher),
     override val geometry: VideoGeometryCoordinator = VideoGeometryCoordinator(bridge, store),
