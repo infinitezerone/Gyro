@@ -24,7 +24,15 @@ internal fun Project.configureAndroidLint(extension: ApplicationExtension) {
             sarifReport = true
             checkDependencies = true
             enable += "UnusedResources"
+            // Dependency and toolchain freshness is a deliberate, separate decision: the version
+            // catalog owns every dependency, and moving AGP or Gradle is a migration of its own,
+            // so neither belongs in a check that is expected to stay green on every change.
             disable += "GradleDependency"
+            disable += "AndroidGradlePluginVersion"
+            // ABI filters come from a Gradle property provider (gyro.nativeAbis), which lint cannot
+            // resolve; x86_64 is in that list, so the ChromeOS check only ever reports the gap it
+            // cannot see.
+            disable += "ChromeOsAbiSupport"
         }
     }
 }
@@ -34,7 +42,15 @@ internal fun Project.configureAndroidLint(extension: LibraryExtension) {
         lint {
             xmlReport = true
             sarifReport = true
+            // Dependency and toolchain freshness is a deliberate, separate decision: the version
+            // catalog owns every dependency, and moving AGP or Gradle is a migration of its own,
+            // so neither belongs in a check that is expected to stay green on every change.
             disable += "GradleDependency"
+            disable += "AndroidGradlePluginVersion"
+            // ABI filters come from a Gradle property provider (gyro.nativeAbis), which lint cannot
+            // resolve; x86_64 is in that list, so the ChromeOS check only ever reports the gap it
+            // cannot see.
+            disable += "ChromeOsAbiSupport"
         }
     }
 }
