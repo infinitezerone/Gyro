@@ -1,0 +1,40 @@
+package dev.gyro.feature.player
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pins the two states the scrub bar relies on: a finger release keeps the precise panel open, while
+ * an explicit dismiss has to clear the in-flight scrub too. Leaving `active` set on dismiss pins the
+ * controls visible, because the auto-hide timer refuses to run while a scrub is in flight — that is
+ * exactly what a drag followed by a pull-down dismiss used to do.
+ */
+class PlayerScrubStateTest {
+
+    @Test
+    fun endKeepsThePrecisePanelOpenButStopsTheScrub() {
+        val state = PlayerScrubState()
+        state.begin(0.2f)
+        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false)
+
+        state.end(0.35f)
+
+        assertFalse(state.isActive)
+        assertTrue(state.isPreciseSeeking)
+    }
+
+    @Test
+    fun exitPreciseSeekingClearsAnInFlightScrub() {
+        val state = PlayerScrubState()
+        state.begin(0.4f)
+        state.enterPreciseSeeking(originMs = 12_000L, wasPlaying = true)
+        assertTrue(state.isActive)
+        assertTrue(state.isPreciseSeeking)
+
+        state.exitPreciseSeeking()
+
+        assertFalse("a scrub left in flight pins the controls visible", state.isActive)
+        assertFalse(state.isPreciseSeeking)
+    }
+}

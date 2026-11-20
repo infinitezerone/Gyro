@@ -67,8 +67,15 @@ class PlayerScrubState {
         )
     }
 
+    /**
+     * Closes precise seeking and clears the in-flight scrub flag with it.
+     *
+     * A dismiss can arrive mid-drag (dragging the bar, then swiping down closes the panel), and that
+     * path never reaches [end], so leaving `active` set would keep the controls pinned visible: the
+     * auto-hide timer refuses to run while a scrub is in flight.
+     */
     fun exitPreciseSeeking() {
-        state = state.copy(isPreciseSeeking = false)
+        state = state.copy(active = false, isPreciseSeeking = false)
     }
 
     fun end(fraction: Float) {
