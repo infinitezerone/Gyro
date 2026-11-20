@@ -70,10 +70,10 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,
+    modifier: Modifier = Modifier,
     currentUri: Uri? = null,
     onBack: () -> Unit = {},
-    onOpenSettings: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val componentActivity = remember(context) { context.findComponentActivity() }

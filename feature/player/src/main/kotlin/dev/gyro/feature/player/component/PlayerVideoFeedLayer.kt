@@ -56,6 +56,7 @@ import dev.gyro.feature.player.surface.GyroPlayerSurface
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.videoSurfacePageOffset
 import kotlin.math.roundToInt
+import android.annotation.SuppressLint
 
 /**
  * Renders the primary video canvas and Douyin-style vertical swipe feed:
@@ -64,6 +65,9 @@ import kotlin.math.roundToInt
  * - [VerticalPager] with cached video poster thumbnails
  * - Playback error card presentation
  */
+// gestureModifier is spliced into the page chain rather than applied to this composable's root,
+// so it keeps a name that says which chain it belongs to instead of being called modifier.
+@SuppressLint("ModifierParameter")
 @Composable
 internal fun BoxScope.PlayerVideoFeedLayer(
     renderController: RenderController,
@@ -291,9 +295,9 @@ internal fun BoxScope.PlayerVideoFeedLayer(
 @Composable
 private fun VideoPagePoster(
     item: VideoMediaItem?,
-    thumbnailCache: Map<String, Bitmap> = emptyMap(),
     onLoadPoster: suspend (String) -> Bitmap?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    thumbnailCache: Map<String, Bitmap> = emptyMap(),
 ) {
     val onLoadPosterState = rememberUpdatedState(onLoadPoster)
     val uriStr = item?.uriString

@@ -73,6 +73,7 @@ import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.core.designsystem.icon.GyroIcons
+import androidx.compose.ui.platform.LocalWindowInfo
 
 /**
  * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
@@ -93,6 +94,7 @@ fun PreciseSeekingPanel(
     fallbackBitmap: Bitmap?,
     onSeekToFraction: (Float) -> Unit,
     onPreciseSeek: (targetMs: Long, isScrubbing: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)? = null,
     onCancelRevert: () -> Unit = {},
     onDismiss: () -> Unit = {},
@@ -101,8 +103,7 @@ fun PreciseSeekingPanel(
     abLoopBSeconds: Double = -1.0,
     onSetAbLoopA: (Long) -> Unit = {},
     onSetAbLoopB: (Long) -> Unit = {},
-    onClearAbLoop: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onClearAbLoop: () -> Unit = {}
 ) {
     AnimatedVisibility(
         visible = scrubState.isPreciseSeeking,
@@ -135,7 +136,9 @@ fun PreciseSeekingPanel(
         val effectiveAspect = if (videoAspectRatio > 0f) videoAspectRatio.coerceIn(0.5f, 2.5f) else (16f / 9f)
         val itemWidthDp = (itemHeightDp.value * effectiveAspect).dp
         val slotWidthPx = with(LocalDensity.current) { itemWidthDp.toPx() }
-        val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+        val screenWidthDp = with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width.toDp()
+        }
         val contentPaddingHorizontal = (screenWidthDp / 2 - itemWidthDp / 2).coerceAtLeast(0.dp)
 
         val initialIndex = remember {

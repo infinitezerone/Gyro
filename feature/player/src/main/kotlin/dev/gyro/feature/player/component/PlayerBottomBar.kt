@@ -64,27 +64,27 @@ internal val PortraitActionButtonSize = 46.dp
 @Composable
 fun PlayerBottomBar(
     isVisible: Boolean,
-    isLandscape: Boolean = false,
     isPlaying: Boolean,
     timePosMs: () -> Long,
     durationMs: () -> Long,
     bufferedPosMs: () -> Long,
-    subtitleEnabled: Boolean = true,
-    onToggleSubtitle: () -> Unit = {},
-    abLoopASeconds: Double = -1.0,
-    abLoopBSeconds: Double = -1.0,
     speed: Float,
     resizeMode: ResizeMode,
     scrubState: PlayerScrubState,
     onTogglePlayPause: () -> Unit,
-    onToggleLock: () -> Unit = {},
-    onScreenshot: () -> Unit = {},
     onSeekToFraction: (Float) -> Unit,
     onOpenSheetTab: (PlayerSheetRoute) -> Unit,
     onToggleOrientation: () -> Unit,
+    modifier: Modifier = Modifier,
+    isLandscape: Boolean = false,
+    subtitleEnabled: Boolean = true,
+    onToggleSubtitle: () -> Unit = {},
+    abLoopASeconds: Double = -1.0,
+    abLoopBSeconds: Double = -1.0,
+    onToggleLock: () -> Unit = {},
+    onScreenshot: () -> Unit = {},
     chapters: List<ChapterInfo> = emptyList(),
-    onEnterPreciseSeeking: (Long) -> Unit = {},
-    modifier: Modifier = Modifier
+    onEnterPreciseSeeking: (Long) -> Unit = {}
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
     val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp

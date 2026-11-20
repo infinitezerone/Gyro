@@ -56,37 +56,31 @@ internal fun PlayerSystemEffects(
     @SuppressLint("WrongConstant")
     DisposableEffect(componentActivity) {
         val window = componentActivity?.window ?: return@DisposableEffect onDispose {}
-        val previousColorMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            window.colorMode
-        } else 0
+        val previousColorMode = window.colorMode
         onDispose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                window.colorMode = previousColorMode
-            }
+            window.colorMode = previousColorMode
         }
     }
 
     LaunchedEffect(componentActivity, isHdr) {
         val act = componentActivity ?: return@LaunchedEffect
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        @Suppress("DEPRECATION")
+        val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            act.display
+        } else {
+            act.windowManager.defaultDisplay
+        }
+        val supportsHdr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.isHdr == true
+        } else {
             @Suppress("DEPRECATION")
-            val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                act.display
-            } else {
-                act.windowManager.defaultDisplay
-            }
-            val supportsHdr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display?.isHdr == true
-            } else {
-                @Suppress("DEPRECATION")
-                display?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
-            }
-            val supportsWideGamut = display?.isWideColorGamut == true
-            act.window.colorMode = when {
-                isHdr && supportsHdr -> ActivityInfo.COLOR_MODE_HDR
-                supportsWideGamut -> ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-                else -> ActivityInfo.COLOR_MODE_DEFAULT
-            }
+            display?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
+        }
+        val supportsWideGamut = display?.isWideColorGamut == true
+        act.window.colorMode = when {
+            isHdr && supportsHdr -> ActivityInfo.COLOR_MODE_HDR
+            supportsWideGamut -> ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+            else -> ActivityInfo.COLOR_MODE_DEFAULT
         }
     }
 

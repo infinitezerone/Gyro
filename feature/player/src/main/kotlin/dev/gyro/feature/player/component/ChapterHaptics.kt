@@ -37,12 +37,7 @@ internal fun rememberChapterHaptics(): ChapterHaptics {
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
         ChapterHaptics { duration ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(duration, 60))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator?.vibrate(duration)
-            }
+            vibrator?.vibrate(VibrationEffect.createOneShot(duration, 60))
         }
     }
 }

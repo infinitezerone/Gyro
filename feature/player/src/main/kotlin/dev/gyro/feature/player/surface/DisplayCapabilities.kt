@@ -40,7 +40,6 @@ internal fun Context.findActivity(): Activity? {
  */
 @Suppress("DEPRECATION")
 internal fun Context.displayHdrCapabilities(): HdrDisplayCapabilities {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return HdrDisplayCapabilities.SdrOnly
     val display: Display = findActivity()?.windowManager?.defaultDisplay
         ?: return HdrDisplayCapabilities.SdrOnly
     val capabilities = display.hdrCapabilities ?: return HdrDisplayCapabilities.SdrOnly
@@ -52,9 +51,7 @@ internal fun Context.displayHdrCapabilities(): HdrDisplayCapabilities {
             android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 -> types.add(HdrType.HDR10)
             android.view.Display.HdrCapabilities.HDR_TYPE_HLG -> types.add(HdrType.HLG)
             // HDR10+ is HDR10 with dynamic metadata, so the HDR10 path already covers it.
-            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                type == android.view.Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS
-            ) {
+            else -> if (type == android.view.Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS) {
                 types.add(HdrType.HDR10_PLUS)
             }
         }
@@ -70,7 +67,6 @@ internal fun Context.displayHdrCapabilities(): HdrDisplayCapabilities {
 /** True when the current display advertises wide color gamut (P3) support. */
 @Suppress("DEPRECATION")
 internal fun Context.displaySupportsWideColorGamut(): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
     val display = findActivity()?.windowManager?.defaultDisplay ?: return false
     return display.isWideColorGamut
 }

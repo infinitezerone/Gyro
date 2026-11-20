@@ -35,12 +35,12 @@ fun PlayerPlaylistSheet(
     callbacks: PlayerSheetCallbacks,
     nav: SheetNavState,
     isLandscape: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     visible: Boolean = true,
     onBindVisibleHeightProvider: (() -> Float) -> Unit = {},
     onUnbindVisibleHeightProvider: (() -> Float) -> Unit = {},
-    onDismiss: () -> Unit,
-    onHidden: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onHidden: () -> Unit = {}
 ) {
     // 播放列表为空时自动落到章节页；两个 pill 属于同一层，用 replace 切换，不产生返回栈。
     LaunchedEffect(state.playlist.size, state.chapters.size) {

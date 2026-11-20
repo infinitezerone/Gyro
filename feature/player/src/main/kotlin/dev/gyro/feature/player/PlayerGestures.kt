@@ -18,6 +18,7 @@ import dev.gyro.feature.player.gesture.playerGestures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import android.annotation.SuppressLint
 
 /**
  * Builds the gesture-handling [Modifier] for the player surface and owns the zoom-animation
@@ -28,6 +29,9 @@ import kotlinx.coroutines.launch
  * Must be called unconditionally on every recomposition - the reset effects run in PiP too,
  * even when the caller drops the returned Modifier there.
  */
+// A remember-style factory, not a decoration of a receiver: the modifier it returns is built from
+// its own pointerInput, so an extension on Modifier would only add a receiver it never reads.
+@SuppressLint("ModifierFactoryExtensionFunction")
 @Composable
 internal fun rememberPlayerGestureModifier(
     context: Context,

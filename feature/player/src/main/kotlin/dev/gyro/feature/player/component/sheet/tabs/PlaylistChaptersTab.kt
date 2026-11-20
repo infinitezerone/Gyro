@@ -37,6 +37,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.icon.GyroIcons
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 播放列表选集 (PlaylistTab)
@@ -63,7 +64,7 @@ internal fun PlaylistTabContent(
                 if (state.chapters.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.chapters_banner_fmt, state.chapters.size),
+                        text = pluralStringResource(R.plurals.chapters_banner_fmt, state.chapters.size, state.chapters.size),
                         color = GyroColors.Primary,
                         fontSize = 12.sp
                     )

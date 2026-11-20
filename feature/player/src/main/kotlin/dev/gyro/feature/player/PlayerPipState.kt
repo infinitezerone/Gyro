@@ -76,11 +76,7 @@ fun buildPipToggleAction(context: Context, isPlaying: Boolean): RemoteAction {
     val intent = Intent(PIP_ACTION_TOGGLE)
         .setPackage(context.packageName)
         .setAction(PIP_ACTION_TOGGLE)
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-    } else {
-        PendingIntent.FLAG_UPDATE_CURRENT
-    }
+    val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     val pending = PendingIntent.getBroadcast(
         context,
         PIP_TOGGLE_REQUEST_CODE,
@@ -190,9 +186,7 @@ fun buildPipParams(
         builder.setSourceRectHint(it)
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        builder.setActions(listOf(buildPipToggleAction(context, isPlaying)))
-    }
+    builder.setActions(listOf(buildPipToggleAction(context, isPlaying)))
 
     return builder.build()
 }
@@ -462,7 +456,7 @@ fun rememberPlayerPipState(
 
     val context = LocalContext.current
     LaunchedEffect(activity, isPlaying, autoPipEnabled, targetAspectRatio, videoSourceRect) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+        if (activity != null) {
             dev.gyro.engine.trace.SwitchTrace.log(
                 "PIP_PARAMS_APPLY",
                 "aspect=$targetAspectRatio, sourceRect=$videoSourceRect, autoEnter=${isPlaying && autoPipEnabled}"
@@ -538,19 +532,17 @@ fun rememberPlayerPipState(
                         sourceRect = sourceRect,
                         autoEnter = true
                     )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        // setPictureInPictureParams keeps the just-built params as the ones the
-                        // system resolves for this entry; the explicit overload is used so the
-                        // boolean result can reset pipRequested on rejection. The enter animation
-                        // itself is the ROM's programmatic-entry path and does not crop to the
-                        // source rect hint (verified 2026-11-15: params verified correct and
-                        // freshly applied, landscape bars still ride along - see
-                        // docs/player_state_ownership.md section 4).
-                        activity.setPictureInPictureParams(params)
-                        val entered = activity.enterPictureInPictureMode(params)
-                        if (!entered) {
-                            pipRequested = false
-                        }
+                    // setPictureInPictureParams keeps the just-built params as the ones the
+                    // system resolves for this entry; the explicit overload is used so the
+                    // boolean result can reset pipRequested on rejection. The enter animation
+                    // itself is the ROM's programmatic-entry path and does not crop to the
+                    // source rect hint (verified 2026-11-15: params verified correct and
+                    // freshly applied, landscape bars still ride along - see
+                    // docs/player_state_ownership.md section 4).
+                    activity.setPictureInPictureParams(params)
+                    val entered = activity.enterPictureInPictureMode(params)
+                    if (!entered) {
+                        pipRequested = false
                     }
                 }
             }

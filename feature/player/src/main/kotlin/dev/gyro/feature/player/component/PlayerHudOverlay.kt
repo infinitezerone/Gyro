@@ -449,12 +449,12 @@ fun StatsDiagnosticOverlay(
     fps: Double,
     droppedFrames: Long,
     hwdecMode: HwdecMode,
+    modifier: Modifier = Modifier,
     bitrate: Long = 0L,
     hdrLabel: String? = null,
     sourceWidth: Int = 0,
     sourceHeight: Int = 0,
-    sourceFrameRate: Float = 0f,
-    modifier: Modifier = Modifier
+    sourceFrameRate: Float = 0f
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -623,8 +623,8 @@ internal fun TopFillPillHud(
     icon: ImageVector,
     contentDescription: String,
     ratio: Float,
-    isCompact: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCompact: Boolean = false
 ) {
     val clampedRatio = ratio.coerceIn(0f, 1f)
     val animatedRatio by animateFloatAsState(

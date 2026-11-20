@@ -122,7 +122,6 @@ class GyroSurfaceView @JvmOverloads constructor(
      * keep the buffer format at 10-bit.
      */
     fun setHdrOutput(enabled: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val format = if (enabled) PixelFormat.RGBA_1010102 else PixelFormat.RGBA_8888
         holder?.setFormat(format)
         SurfaceLog.i(TAG, "setHdrOutput: enabled=$enabled, format=$format")

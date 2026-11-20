@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.Surface
+import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
@@ -91,7 +92,7 @@ internal suspend fun captureSurfaceBitmap(
     val targetW = if (bufferWidth > 0) bufferWidth else viewWidth
     val targetH = if (bufferHeight > 0) bufferHeight else viewHeight
     val bitmap = try {
-        Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
     } catch (t: Throwable) {
         SurfaceLog.e(CAPTURE_TAG, "captureBitmap Bitmap.createBitmap failed (target=${targetW}x$targetH)", t)
         return null

@@ -71,8 +71,8 @@ fun PlayerTopBar(
     onBack: () -> Unit,
     onEnterPiP: () -> Unit,
     onOpenSheetTab: (PlayerSheetRoute) -> Unit,
-    hdrFormat: String = "",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hdrFormat: String = ""
 ) {
     val rowHeight = if (isLandscape) 44.dp else 48.dp
     val buttonSize = if (isLandscape) LandscapeActionButtonSize else 44.dp

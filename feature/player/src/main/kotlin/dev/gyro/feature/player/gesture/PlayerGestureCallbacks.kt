@@ -136,7 +136,7 @@ class DefaultPlayerGestureCallbacks(
         if (!hapticEnabled) return
 
         val vib = vibrator
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib?.hasAmplitudeControl() == true) {
+        if (vib?.hasAmplitudeControl() == true) {
             val effect = VibrationEffect.createOneShot(
                 LONG_PRESS_HAPTIC_DURATION_MS,
                 LONG_PRESS_HAPTIC_MIN_AMPLITUDE,

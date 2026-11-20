@@ -72,6 +72,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalWindowInfo
 
 internal enum class SheetAnchor { Open, Hidden }
 
@@ -395,17 +396,16 @@ private fun Modifier.anchoredSheetLayout(
 internal fun AnchoredSheetScaffold(
     visible: Boolean,
     isLandscape: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     heightFraction: Float = 0.45f,
     onBindVisibleHeightProvider: (() -> Float) -> Unit = {},
     onUnbindVisibleHeightProvider: (() -> Float) -> Unit = {},
-    onDismiss: () -> Unit,
     onHidden: () -> Unit = {},
-    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
     val density = LocalDensity.current
+    val screenHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
 
     val sheetState = remember(density) {
         AnchoredSheetState(density = density, initialIsLandscape = isLandscape)

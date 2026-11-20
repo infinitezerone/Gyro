@@ -43,9 +43,9 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 fun PlayerPlaybackErrorCard(
     error: Throwable,
     onRetry: () -> Unit,
-    failureReason: PlaybackFailureReason? = null,
-    onSkipNext: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    failureReason: PlaybackFailureReason? = null,
+    onSkipNext: (() -> Unit)? = null
 ) {
     // The cause is not rendered directly; keeping it as a parameter makes the failure identity
     // part of the composable's inputs, so switching to a different error does not reuse stale content.
@@ -178,8 +178,8 @@ fun PlayerStatsOverlay(
     videoFrameRate: Float,
     hwdecMode: HwdecMode,
     bitrate: Long,
-    hdrLabel: String? = null,
     modifier: Modifier = Modifier,
+    hdrLabel: String? = null
 ) {
     val telemetry by diagnosticsFlow.collectAsStateWithLifecycle()
     StatsDiagnosticOverlay(

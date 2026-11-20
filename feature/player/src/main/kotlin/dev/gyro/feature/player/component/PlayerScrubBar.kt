@@ -61,12 +61,12 @@ fun PlayerScrubBar(
     bufferedPosMs: Long,
     scrubState: PlayerScrubState,
     onSeekToFraction: (Float) -> Unit,
+    modifier: Modifier = Modifier,
     chapters: List<ChapterInfo> = emptyList(),
     abLoopASeconds: Double = -1.0,
     abLoopBSeconds: Double = -1.0,
     onEnterPreciseSeeking: (Long) -> Unit = {},
-    onDismiss: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit = {}
 ) {
     val isHoveredOrScrubbing = scrubState.isActive
     val isPreciseSeeking = scrubState.isPreciseSeeking
