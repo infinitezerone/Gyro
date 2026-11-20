@@ -53,6 +53,7 @@ private data class PositionAnchor(
     val speed: Float = 1.0f,
 )
 
+@OptIn(UnstableApi::class)
 private class PlaylistCache(
     val items: List<VideoMediaItem>,
     val currentIndex: Int,

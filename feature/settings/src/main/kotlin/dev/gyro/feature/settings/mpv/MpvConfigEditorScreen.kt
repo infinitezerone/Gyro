@@ -45,7 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -70,12 +70,12 @@ fun MpvConfigEditorScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     // Listen to user message events
     LaunchedEffect(uiState.userMessageRes, uiState.errorMessage) {
         uiState.userMessageRes?.let { resId ->
-            snackbarHostState.showSnackbar(context.getString(resId))
+            snackbarHostState.showSnackbar(resources.getString(resId))
             viewModel.dismissMessage()
         }
         uiState.errorMessage?.let { error ->
@@ -105,7 +105,7 @@ fun MpvConfigEditorScreen(
         onCopy = {
             clipboardManager.setText(AnnotatedString(uiState.content))
             coroutineScope.launch {
-                snackbarHostState.showSnackbar(context.getString(R.string.mpv_config_copied_toast))
+                snackbarHostState.showSnackbar(resources.getString(R.string.mpv_config_copied_toast))
             }
         },
         onHelp = { viewModel.showHelp(true) },

@@ -1,5 +1,6 @@
 package dev.gyro.core.data.repository
 
+import android.annotation.SuppressLint
 import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Context
@@ -115,6 +116,7 @@ class DefaultMediaRepository @Inject constructor(
         }
     }
 
+    @SuppressLint("NewApi")
     private fun currentGeneration(): Long? = runCatching {
         // getGeneration(Context, String) arrived in API 30. On 29 the call throws NoSuchMethodError,
         // which runCatching absorbs: the observer and manual refresh remain the triggers there, an

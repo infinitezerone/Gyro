@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.common.toUri
 import dev.gyro.core.domain.model.PlaybackSessionEvent
@@ -110,12 +111,13 @@ fun PlayerScreen(
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
 
-    LaunchedEffect(viewModel, context) {
+    val resources = LocalResources.current
+    LaunchedEffect(viewModel, context, resources) {
         viewModel.events.collect { event ->
             if (event is PlaybackSessionEvent.HwdecAutoFallback) {
                 Toast.makeText(
                     context,
-                    context.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
+                    resources.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
                     Toast.LENGTH_SHORT
                 ).show()
             }
