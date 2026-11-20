@@ -14,6 +14,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
 
         extensions.configure<LibraryExtension> {
             configureKotlinAndroid(this)
+            configureAndroidLint(this)
         }
 
         dependencies {

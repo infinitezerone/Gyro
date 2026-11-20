@@ -16,6 +16,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
 
         extensions.configure<ApplicationExtension> {
             configureKotlinAndroid(this)
+            configureAndroidLint(this)
         }
         configureAndroidCompose(extensions.getByType<ApplicationExtension>())
 
