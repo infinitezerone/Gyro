@@ -209,10 +209,29 @@ class PlayerViewModel @Inject constructor(
     private var lastPreciseSeekPosMs = 0L
     private var lastPreciseSeekEventUptime = 0L
 
+    /** Uri and position of the preview seek actually issued, for duplicate suppression. */
+    private var lastIssuedSeek: Pair<Uri?, Long>? = null
+
     companion object {
-        private const val FAST_SCROLL_VELOCITY_THRESHOLD = 5.0
+        private const val FAST_SCROLL_VELOCITY_THRESHOLD = 4.0
         private const val POSTER_WIDTH = 720
         private const val POSTER_HEIGHT = 1280
+
+        /**
+         * Preview seek cadence while dragging the filmstrip or scrub bar. Slow enough for a network
+         * seek to finish instead of being restarted mid-flight (mpv aborts the old seek when a new
+         * one arrives, wasting the partially fetched range), fast enough that the preview feels
+         * live; the seekable demuxer cache makes the small adjacent steps this cadence produces
+         * free even on streams.
+         */
+        private const val SCRUB_SEEK_INTERVAL_MS = 150L
+
+        /**
+         * Trailing debounce after a fast fling: no seeks while the pointer is in transit, one seek
+         * once it settles, so a network gesture costs one or two range fetches instead of dozens.
+         */
+        private const val SCRUB_FLING_DEBOUNCE_MS = 200L
+
         private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
     }
 
@@ -230,22 +249,22 @@ class PlayerViewModel @Inject constructor(
             if (velocity > FAST_SCROLL_VELOCITY_THRESHOLD) {
                 pendingPreciseSeekJob?.cancel()
                 pendingPreciseSeekJob = viewModelScope.launch {
-                    delay(80L)
+                    delay(SCRUB_FLING_DEBOUNCE_MS)
                     lastPreciseSeekTimestamp = monotonicNowMs()
-                    session.seekTo(positionMs)
+                    issueScrubSeek(positionMs)
                 }
             } else {
                 val elapsed = now - lastPreciseSeekTimestamp
-                if (elapsed >= 32L || lastPreciseSeekTimestamp == 0L) {
+                if (elapsed >= SCRUB_SEEK_INTERVAL_MS || lastPreciseSeekTimestamp == 0L) {
                     lastPreciseSeekTimestamp = now
                     pendingPreciseSeekJob?.cancel()
-                    session.seekTo(positionMs)
+                    issueScrubSeek(positionMs)
                 } else {
                     pendingPreciseSeekJob?.cancel()
                     pendingPreciseSeekJob = viewModelScope.launch {
-                        delay(32L - elapsed)
+                        delay(SCRUB_SEEK_INTERVAL_MS - elapsed)
                         lastPreciseSeekTimestamp = monotonicNowMs()
-                        session.seekTo(positionMs)
+                        issueScrubSeek(positionMs)
                     }
                 }
             }
@@ -254,8 +273,21 @@ class PlayerViewModel @Inject constructor(
             lastPreciseSeekTimestamp = now
             lastPreciseSeekEventUptime = 0L
             lastPreciseSeekPosMs = positionMs
-            session.seekTo(positionMs)
+            issueScrubSeek(positionMs)
         }
+    }
+
+    /**
+     * Issues the preview seek unless that frame is already on screen. A finger held still jitters
+     * around the same step, and each duplicate would otherwise restart an in-flight network seek;
+     * the release commit rides the same guard, since the last scrub seek already landed there.
+     * Keyed by uri too, so a new file never inherits the previous file's suppression.
+     */
+    private fun issueScrubSeek(positionMs: Long) {
+        val issued = activeUri.value to positionMs
+        if (issued == lastIssuedSeek) return
+        lastIssuedSeek = issued
+        session.seekTo(positionMs)
     }
 
     suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
