@@ -1,13 +1,34 @@
 package dev.gyro.core.model
 
 /**
+ * Per-file playback adjustments worth remembering across sessions: A/V sync calibration, playback
+ * speed and A-B loop points. mpv holds these as runtime properties; the app persists them next to
+ * the resume position so every file reopens the way it was last left, not the way the previous
+ * file happened to leave the engine.
+ */
+data class PerFilePlaybackState(
+    val subtitleDelaySec: Double = 0.0,
+    val audioDelaySec: Double = 0.0,
+    val speed: Float = 1.0f,
+    /** Seconds; -1.0 means unset, matching the engine's NO_LOOP sentinel. */
+    val abLoopASeconds: Double = -1.0,
+    val abLoopBSeconds: Double = -1.0,
+) {
+    /** True when restoring this state would be a no-op; such rows need no reapply pass at all. */
+    val isDefault: Boolean
+        get() = subtitleDelaySec == 0.0 && audioDelaySec == 0.0 &&
+            speed == 1.0f && abLoopASeconds < 0.0 && abLoopBSeconds < 0.0
+}
+
+/**
  * Represents the persistent playback progress of a media item.
  */
 data class PlaybackProgress(
     val uriString: String,
     val positionMs: Long,
     val durationMs: Long,
-    val lastPlayedTimestamp: Long
+    val lastPlayedTimestamp: Long,
+    val perFileState: PerFilePlaybackState? = null,
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f

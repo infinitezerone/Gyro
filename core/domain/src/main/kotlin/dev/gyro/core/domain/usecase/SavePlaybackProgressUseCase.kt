@@ -2,6 +2,7 @@ package dev.gyro.core.domain.usecase
 
 import android.net.Uri
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.engine.api.PlayerEngine
 import javax.inject.Inject
 
@@ -24,7 +25,23 @@ class SavePlaybackProgressUseCase @Inject constructor(
         val curPos = engine.timePosMs.value
         val curDur = snapshot.durationMs
         if (curDur > 0L) {
-            historyRepository.saveProgress(activeUri, curPos, curDur, snapshot.mediaTitle)
+            // Always persist the state, even all-default: an explicit zero must survive as
+            // "this file was zeroed on purpose", not collapse into "never adjusted" - the
+            // engine resets these properties per file, so a lost zero would let the previous
+            // file's values leak back in on the next open.
+            historyRepository.saveProgress(
+                activeUri,
+                curPos,
+                curDur,
+                snapshot.mediaTitle,
+                perFileState = PerFilePlaybackState(
+                    subtitleDelaySec = snapshot.subtitleDelaySec,
+                    audioDelaySec = snapshot.audioDelaySec,
+                    speed = snapshot.speed,
+                    abLoopASeconds = snapshot.abLoopASeconds,
+                    abLoopBSeconds = snapshot.abLoopBSeconds,
+                ),
+            )
         }
     }
 }

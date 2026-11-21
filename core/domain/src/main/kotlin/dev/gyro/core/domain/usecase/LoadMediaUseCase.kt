@@ -1,5 +1,6 @@
 package dev.gyro.core.domain.usecase
 
+import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -165,14 +166,21 @@ class LoadMediaUseCase @Inject constructor(
                 initialHeight = resolvedHeight,
             )
 
-            if (settings.subAutoLoad && isCurrentLoad()) {
-                val loadedSnapshot = engine.state.first {
-                    !isCurrentLoad() ||
-                        (it.currentUri == targetUri &&
-                            (it.session is SessionPhase.Loaded || it.session is SessionPhase.Failed))
+            // Restore this file's own A/V sync, speed and A-B loop state once mpv actually has the
+            // file: these runtime properties are engine-wide, so setting them earlier would race
+            // the async load path instead of landing on this file.
+            progress?.perFileState?.takeIf { !it.isDefault }?.let { savedState ->
+                if (isCurrentLoad() && awaitLoadSettled(targetUri, isCurrentLoad)) {
+                    engine.tuning.setSubtitleDelay(savedState.subtitleDelaySec)
+                    engine.tuning.setAudioDelay(savedState.audioDelaySec)
+                    if (savedState.speed != 1.0f) engine.setSpeed(savedState.speed)
+                    if (savedState.abLoopASeconds >= 0.0) engine.setAbLoopA(savedState.abLoopASeconds)
+                    if (savedState.abLoopBSeconds >= 0.0) engine.setAbLoopB(savedState.abLoopBSeconds)
                 }
-                currentCoroutineContext().ensureActive()
-                if (isCurrentLoad() && loadedSnapshot.session is SessionPhase.Loaded) {
+            }
+
+            if (settings.subAutoLoad && isCurrentLoad()) {
+                if (awaitLoadSettled(targetUri, isCurrentLoad)) {
                     val subUris = subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)
                     currentCoroutineContext().ensureActive()
                     for (subUri in subUris) {
@@ -193,6 +201,20 @@ class LoadMediaUseCase @Inject constructor(
         ensureSessionMonitorActive()
         serviceLauncher.start()
         return job
+    }
+
+    /**
+     * Suspends until mpv settles the load of [targetUri] (file loaded, failed, or superseded by a
+     * newer load). Returns true only when the file is actually loaded and still the current one.
+     */
+    private suspend fun awaitLoadSettled(targetUri: Uri, isCurrentLoad: () -> Boolean): Boolean {
+        val loadedSnapshot = engine.state.first {
+            !isCurrentLoad() ||
+                (it.currentUri == targetUri &&
+                    (it.session is SessionPhase.Loaded || it.session is SessionPhase.Failed))
+        }
+        currentCoroutineContext().ensureActive()
+        return isCurrentLoad() && loadedSnapshot.session is SessionPhase.Loaded
     }
 
     private fun ensureSessionMonitorActive() {

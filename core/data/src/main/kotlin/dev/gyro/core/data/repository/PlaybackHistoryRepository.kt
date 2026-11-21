@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import android.net.Uri
+import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import kotlinx.coroutines.flow.Flow
 
@@ -15,9 +16,16 @@ interface PlaybackHistoryRepository {
 
     /**
      * Persists a resume point asynchronously on the application scope so teardown callers do not
-     * need an active UI coroutine scope.
+     * need an active UI coroutine scope. [perFileState] carries the file's A/V sync, speed and
+     * A-B loop adjustments alongside the position; pass null when there is nothing to remember.
      */
-    fun saveProgress(uri: Uri, positionMs: Long, durationMs: Long, title: String = "")
+    fun saveProgress(
+        uri: Uri,
+        positionMs: Long,
+        durationMs: Long,
+        title: String = "",
+        perFileState: PerFilePlaybackState? = null,
+    )
 
     suspend fun getProgress(uri: Uri): PlaybackProgress?
 }

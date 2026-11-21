@@ -4,9 +4,7 @@ import android.content.Context
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
-import androidx.room3.migration.Migration
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
 
@@ -14,7 +12,7 @@ import dev.gyro.core.database.entity.PlaybackHistoryEntity
     entities = [
         PlaybackHistoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -23,19 +21,16 @@ abstract class GyroDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "gyro.db"
 
-        val MIGRATION_1_2: Migration = Migration(1, 2) { connection ->
-            connection.execSQL(
-                "CREATE INDEX IF NOT EXISTS index_playback_history_updatedAt ON playback_history(updatedAt)"
-            )
-        }
-
+        /**
+         * The app has not shipped, so schema changes bump the version without migration code:
+         * existing dev installs are dropped and rebuilt by the destructive fallback below.
+         */
         fun create(context: Context): GyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 GyroDatabase::class.java,
                 DB_NAME
             )
-                .addMigrations(MIGRATION_1_2)
                 .setDriver(BundledSQLiteDriver())
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

@@ -279,6 +279,12 @@ class MpvOptionConfigurator(
         if (!userOptions.containsKey("ytdl")) {
             bridge.setOptionString("ytdl", "no")
         }
+        // These five are per-file in the app's model (PlaybackHistoryRepository persists them per
+        // uri and restores after load), so mpv's instance-wide carry-over must not leak the previous
+        // file's values into the next one; the restore pass then lands on clean defaults.
+        if (!userOptions.containsKey("reset-on-next-file")) {
+            bridge.setOptionString("reset-on-next-file", "sub-delay,audio-delay,speed,ab-loop-a,ab-loop-b")
+        }
         if (!userOptions.containsKey("tone-mapping")) {
             val toneAlgorithm = settings.toneMapping
             val toneValue = when {
