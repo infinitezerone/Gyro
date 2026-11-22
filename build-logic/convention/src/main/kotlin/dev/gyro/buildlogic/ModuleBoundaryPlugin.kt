@@ -267,6 +267,13 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 "dev.gyro.core.domain", "dev.gyro.engine", "dev.gyro.feature", "dev.gyro.player",
             )
         ),
+        ":core:network" to Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.data", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.core.domain", "dev.gyro.engine", "dev.gyro.feature", "dev.gyro.player",
+                "kotlinx.coroutines.Dispatchers",
+            )
+        ),
         ":core:database" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.data", "dev.gyro.core.datastore", "dev.gyro.core.domain",

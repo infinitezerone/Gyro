@@ -6,16 +6,21 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
+import dev.gyro.core.data.repository.DefaultFavoritesRepository
+import dev.gyro.core.data.remote.DefaultRemoteMediaResolver
 import dev.gyro.core.data.repository.DefaultMediaRepository
 import dev.gyro.core.data.repository.DefaultMpvConfigRepository
 import dev.gyro.core.data.repository.DefaultPlaybackHistoryRepository
+import dev.gyro.core.data.repository.DefaultRemoteSourceRepository
 import dev.gyro.core.data.repository.DefaultScreenshotRepository
 import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.DefaultSubtitleRepository
 import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
@@ -73,4 +78,22 @@ interface DataModule {
     fun bindScreenshotRepository(
         impl: DefaultScreenshotRepository,
     ): ScreenshotRepository
+
+    @Binds
+    @Singleton
+    fun bindRemoteSourceRepository(
+        impl: DefaultRemoteSourceRepository,
+    ): RemoteSourceRepository
+
+    @Binds
+    @Singleton
+    fun bindFavoritesRepository(
+        impl: DefaultFavoritesRepository,
+    ): FavoritesRepository
+
+    @Binds
+    @Singleton
+    fun bindRemoteMediaResolver(
+        impl: DefaultRemoteMediaResolver,
+    ): dev.gyro.core.model.RemoteMediaResolver
 }

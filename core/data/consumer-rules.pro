@@ -1,1 +1,1 @@
--keep class dev.gyro.data.** { *; }
+-keep class dev.gyro.core.data.** { *; }

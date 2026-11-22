@@ -8,8 +8,16 @@ import android.os.Parcel
 class TestUri(private val uriString: String = "content://media/1") : Uri() {
     private val schemePart: String? = if (uriString.contains("://")) uriString.substringBefore("://") else null
     private val rest: String = if (uriString.contains("://")) uriString.substringAfter("://") else uriString
-    private val pathPart: String = if (rest.contains('/')) rest.substringAfter('/') else ""
-    private val authorityPart: String = if (rest.contains('/')) rest.substringBefore('/') else rest
+    private val pathPart: String = when {
+        schemePart == "file" -> rest.trimStart('/')
+        rest.contains('/') -> rest.substringAfter('/')
+        else -> ""
+    }
+    private val authorityPart: String = when {
+        schemePart == "file" -> ""
+        rest.contains('/') -> rest.substringBefore('/')
+        else -> rest
+    }
 
     override fun isHierarchical(): Boolean = true
     override fun isRelative(): Boolean = schemePart == null
@@ -22,7 +30,12 @@ class TestUri(private val uriString: String = "content://media/1") : Uri() {
     override fun getEncodedUserInfo(): String? = null
     override fun getHost(): String? = authorityPart.ifEmpty { null }
     override fun getPort(): Int = -1
-    override fun getPath(): String = if (pathPart.isNotEmpty()) "/$pathPart" else ""
+    override fun getPath(): String {
+        if (schemePart == "file") {
+            return if (pathPart.length >= 2 && pathPart[1] == ':') pathPart else "/$pathPart"
+        }
+        return if (pathPart.isNotEmpty()) "/$pathPart" else ""
+    }
     override fun getEncodedPath(): String = getPath()
     override fun getQuery(): String? = null
     override fun getEncodedQuery(): String? = null

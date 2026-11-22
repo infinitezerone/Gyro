@@ -1,0 +1,115 @@
+package dev.gyro.core.network.webdav
+
+import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceType
+import okhttp3.Credentials
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * WebDAV 客户端认证装配的接线测试：
+ * - 预置 Basic 拦截器：服务器接受 Basic 时一次通过，不重试；
+ * - Digest 回退：服务器拒绝 Basic 并下发 Digest 挑战时，由 authenticator 按 RFC2617 重试。
+ */
+class WebDavClientAuthTest {
+
+    private fun client(): OkHttpClient {
+        val factory = WebDavClientFactory(OkHttpClient())
+        return factory.create(
+            RemoteSource(
+                id = "test",
+                type = RemoteSourceType.WEBDAV,
+                name = "test",
+                host = "localhost",
+                port = 0,
+                username = "user",
+                password = "pass",
+            )
+        )
+    }
+
+    @Test
+    fun `server accepting basic passes on the preemptive header without retry`() {
+        MockWebServer().use { server ->
+            val expected = Credentials.basic("user", "pass")
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if (request.getHeader("Authorization") == expected) {
+                        MockResponse().setResponseCode(200).setBody("ok")
+                    } else {
+                        MockResponse().setResponseCode(401)
+                    }
+            }
+            server.start()
+
+            val response = client().newCall(Request.Builder().url(server.url("/dav/")).build()).execute()
+
+            assertEquals(200, response.code)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `digest challenge falls back from basic to digest authorization`() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val auth = request.getHeader("Authorization")
+                    return if (auth?.startsWith("Digest ") == true) {
+                        MockResponse().setResponseCode(200).setBody("ok")
+                    } else {
+                        MockResponse().setResponseCode(401)
+                            .setHeader(
+                                "WWW-Authenticate",
+                                "Digest realm=\"test\", nonce=\"abc123\", qop=\"auth\"",
+                            )
+                    }
+                }
+            }
+            server.start()
+
+            val response = client().newCall(Request.Builder().url(server.url("/dav/")).build()).execute()
+
+            assertEquals(200, response.code)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `anonymous client sends no authorization header and still connects`() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if (request.getHeader("Authorization") == null) {
+                        MockResponse().setResponseCode(200).setBody("ok")
+                    } else {
+                        MockResponse().setResponseCode(401)
+                    }
+            }
+            server.start()
+
+            val anonymous = WebDavClientFactory(OkHttpClient()).create(
+                RemoteSource(
+                    id = "test",
+                    type = RemoteSourceType.WEBDAV,
+                    name = "test",
+                    host = "localhost",
+                    port = 0,
+                    username = "",
+                    password = "",
+                )
+            )
+            val response = anonymous.newCall(Request.Builder().url(server.url("/dav/")).build()).execute()
+
+            assertEquals(200, response.code)
+            assertEquals(1, server.requestCount)
+        }
+    }
+}

@@ -69,6 +69,7 @@ class GyroPlayerEngine(
     internal val timeline: PlaybackTimelineController =
         PlaybackTimelineController(bridge, geometry, trackManager, store = store),
     audioFocus: AudioFocusController? = null,
+    private val remoteResolver: dev.gyro.core.model.RemoteMediaResolver? = null,
     private val displayRefreshRateProvider: () -> Float? = { defaultDisplayRefreshRate(context) }
 ) : dev.gyro.engine.api.PlayerEngine {
 
@@ -129,6 +130,7 @@ class GyroPlayerEngine(
         coroutineScope = { engineScope },
         ensureInitialized = { ensureNativeInitialized() },
         configurator = configurator,
+        remoteResolver = remoteResolver,
         mainDispatcher = mainDispatcher,
     )
 
@@ -185,6 +187,7 @@ class GyroPlayerEngine(
     val isSurfaceAttached: Boolean get() = loadCoordinator.isSurfaceAttached
 
     fun addSubtitle(path: String) = trackManager.addSubtitle(path)
+    fun addAudioTrack(path: String) = trackManager.addAudioTrack(path)
 
     // =========================================================================
     // Core Engine Lifecycle & Native Initialization
@@ -234,7 +237,7 @@ class GyroPlayerEngine(
     /**
      * Optional pre-warming for native core before media load or surface attachment.
      */
-    fun warmUp() {
+    override fun warmUp() {
         ensureNativeInitialized()
     }
 

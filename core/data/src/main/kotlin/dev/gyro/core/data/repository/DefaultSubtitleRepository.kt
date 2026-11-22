@@ -12,6 +12,9 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.remote.RemoteSubtitleFetcher
+import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.SubtitleFileTypes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,12 +28,18 @@ import javax.inject.Singleton
 class DefaultSubtitleRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val remoteSubtitleFetcher: RemoteSubtitleFetcher,
 ) : SubtitleRepository {
 
     override suspend fun findCompanionSubtitles(
         videoUri: Uri,
         videoDisplayName: String?,
     ): List<Uri> = withContext(ioDispatcher) {
+        // 远程来源（WebDAV/SMB）不走本地存储扫描：由 RemoteSubtitleFetcher 列远端目录、
+        // 下载配套字幕到缓存，返回可直接 sub-add 的本地文件 URI。
+        if (RemoteUri.isRemoteUri(videoUri.toString())) {
+            return@withContext remoteSubtitleFetcher.fetchCompanionSubtitles(videoUri, videoDisplayName)
+        }
         val results = mutableListOf<Uri>()
 
         try {
@@ -40,7 +49,7 @@ class DefaultSubtitleRepository @Inject constructor(
             ) {
                 val path = videoUri.path ?: return@withContext emptyList()
                 val videoFile = File(path)
-                val baseName = videoFile.nameWithoutExtension.lowercase()
+                val baseName = SubtitleFileTypes.videoBaseName(videoFile.name)
                 scanLocalDirectory(videoFile.parentFile, baseName, results)
                 return@withContext results.distinct()
             }
@@ -59,7 +68,7 @@ class DefaultSubtitleRepository @Inject constructor(
                 if (parentDocId.isNotBlank()) {
                     val treeUri = DocumentsContract.buildChildDocumentsUriUsingTree(videoUri, parentDocId)
                     val rawVideoName = videoDisplayName ?: docId.substringAfterLast('/').substringAfterLast(':')
-                    val videoBase = rawVideoName.substringBeforeLast('.').lowercase()
+                    val videoBase = SubtitleFileTypes.videoBaseName(rawVideoName)
                     if (videoBase.isNotEmpty()) {
                         context.contentResolver.query(
                             treeUri,
@@ -77,7 +86,7 @@ class DefaultSubtitleRepository @Inject constructor(
                                 currentCoroutineContext().ensureActive()
                                 val name = if (nameCol >= 0) cursor.getString(nameCol) else null
                                 val id = if (idCol >= 0) cursor.getString(idCol) else null
-                                if (name != null && id != null && isMatchingSubtitle(name, videoBase)) {
+                                if (name != null && id != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
                                     val subDocUri = DocumentsContract.buildDocumentUriUsingTree(videoUri, id)
                                     results.add(subDocUri)
                                     Log.i(TAG, "Found SAF companion subtitle: $name -> $subDocUri")
@@ -112,7 +121,7 @@ class DefaultSubtitleRepository @Inject constructor(
         if (videoBase.isEmpty() || parent == null || !parent.exists() || !parent.isDirectory) return
         parent.listFiles()?.forEach { file ->
             currentCoroutineContext().ensureActive()
-            if (file.isFile && isMatchingSubtitle(file.name, videoBase)) {
+            if (file.isFile && SubtitleFileTypes.isMatchingSubtitle(file.name, videoBase)) {
                 results.add(Uri.fromFile(file))
                 Log.i(TAG, "Found local companion subtitle: ${file.absolutePath}")
             }
@@ -152,7 +161,7 @@ class DefaultSubtitleRepository @Inject constructor(
         }
 
         val effectiveName = videoDisplayName ?: queriedName ?: dataPath?.let { File(it).name } ?: return
-        val videoBase = effectiveName.substringBeforeLast('.').lowercase()
+        val videoBase = SubtitleFileTypes.videoBaseName(effectiveName)
         if (videoBase.isEmpty()) return
 
         val filesCollection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -173,7 +182,7 @@ class DefaultSubtitleRepository @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
                     val name = if (nameCol >= 0) cursor.getString(nameCol) else null
-                    if (id >= 0L && name != null && isMatchingSubtitle(name, videoBase)) {
+                    if (id >= 0L && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
                         val subUri = ContentUris.withAppendedId(filesCollection, id)
                         results.add(subUri)
                         Log.i(TAG, "Found MediaStore companion subtitle: $name -> $subUri")
@@ -183,8 +192,8 @@ class DefaultSubtitleRepository @Inject constructor(
         }
 
         if (results.isEmpty() && !dataPath.isNullOrBlank()) {
-            val parentPath = File(dataPath).parent
-            if (!parentPath.isNullOrBlank()) {
+            val parentPath = dataPath.substringBeforeLast('/', missingDelimiterValue = "").ifEmpty { File(dataPath).parent ?: "" }
+            if (parentPath.isNotBlank()) {
                 val normalizedParent = parentPath.trimEnd('/')
                 context.contentResolver.query(
                     filesCollection,
@@ -204,11 +213,11 @@ class DefaultSubtitleRepository @Inject constructor(
                         currentCoroutineContext().ensureActive()
                         val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
                         val candData = if (candDataCol >= 0) cursor.getString(candDataCol) else null
-                        val candParent = candData?.let { File(it).parent }
+                        val candParent = candData?.substringBeforeLast('/', missingDelimiterValue = "")?.ifEmpty { File(candData).parent }
                         if (candParent != null && candParent != parentPath) continue
                         val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
                             ?: candData?.let { File(it).name }
-                        if (id >= 0L && name != null && isMatchingSubtitle(name, videoBase)) {
+                        if (id >= 0L && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
                             val subUri = ContentUris.withAppendedId(filesCollection, id)
                             results.add(subUri)
                             Log.i(TAG, "Found MediaStore companion subtitle via DATA: $name -> $subUri")
@@ -279,19 +288,7 @@ class DefaultSubtitleRepository @Inject constructor(
         }
     }
 
-    private fun isMatchingSubtitle(candidateName: String, videoBase: String): Boolean {
-        val dotIdx = candidateName.lastIndexOf('.')
-        if (dotIdx <= 0) return false
-        val ext = candidateName.substring(dotIdx + 1).lowercase()
-        if (ext !in SUB_EXTENSIONS) return false
-        val candBase = candidateName.substring(0, dotIdx).lowercase()
-        return candBase == videoBase ||
-            candBase.startsWith("$videoBase.") ||
-            candBase.startsWith("${videoBase}_")
-    }
-
     private companion object {
         const val TAG = "DefaultSubtitleRepo"
-        val SUB_EXTENSIONS = setOf("srt", "ass", "ssa", "vtt")
     }
 }

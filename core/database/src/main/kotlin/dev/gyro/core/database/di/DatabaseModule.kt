@@ -7,7 +7,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.gyro.core.database.GyroDatabase
+import dev.gyro.core.database.dao.FavoriteNodeDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
+import dev.gyro.core.database.dao.RemoteSourceDao
 import javax.inject.Singleton
 
 @Module
@@ -24,4 +26,14 @@ object DatabaseModule {
     fun providePlaybackHistoryDao(
         database: GyroDatabase,
     ): PlaybackHistoryDao = database.playbackHistoryDao()
+
+    @Provides
+    fun provideRemoteSourceDao(
+        database: GyroDatabase,
+    ): RemoteSourceDao = database.remoteSourceDao()
+
+    @Provides
+    fun provideFavoriteNodeDao(
+        database: GyroDatabase,
+    ): FavoriteNodeDao = database.favoriteNodeDao()
 }

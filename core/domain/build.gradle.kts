@@ -15,6 +15,8 @@ android {
 dependencies {
     api(project(":core:engine-api"))
     implementation(project(":core:data"))
+    // 用例直接消费 RemoteBrowserDispatcher / SmbDiscovery 等网络契约（network 是下层契约层）。
+    implementation(project(":core:network"))
 
     implementation(project(":core:common"))
     implementation(libs.kotlinx.coroutines.core)

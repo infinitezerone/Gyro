@@ -8,6 +8,8 @@ import android.net.TestUri
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -42,7 +44,11 @@ class DefaultSubtitleRepositoryTest {
         context = mockk(relaxed = true) {
             every { contentResolver } returns resolver
         }
-        repository = DefaultSubtitleRepository(context, testDispatcher)
+        repository = DefaultSubtitleRepository(
+            context,
+            testDispatcher,
+            mockk<dev.gyro.core.data.remote.RemoteSubtitleFetcher>(relaxed = true),
+        )
     }
 
     @After
@@ -75,6 +81,20 @@ class DefaultSubtitleRepositoryTest {
             ),
             found.map { it.toString() }.toSet(),
         )
+    }
+
+    @Test
+    fun findCompanionSubtitles_remoteUri_delegatesToRemoteFetcher() = runTest(testDispatcher) {
+        val fetcher = mockk<dev.gyro.core.data.remote.RemoteSubtitleFetcher>()
+        val videoUri = TestUri("gyrodav://src1/gyro_test_a.mp4")
+        val cachedSub = TestUri("file:///cache/remote-subtitles/src1/gyro_test_a.srt")
+        coEvery { fetcher.fetchCompanionSubtitles(videoUri, null) } returns listOf(cachedSub)
+        repository = DefaultSubtitleRepository(context, testDispatcher, fetcher)
+
+        val found = repository.findCompanionSubtitles(videoUri, videoDisplayName = null)
+
+        assertEquals(listOf(cachedSub), found)
+        coVerify(exactly = 1) { fetcher.fetchCompanionSubtitles(videoUri, null) }
     }
 
     @Test

@@ -20,7 +20,9 @@ fun interface NativeFileDescriptor : AutoCloseable {
  */
 class ResolvedMediaSource(
     private val targetPathOrUri: String,
-    private val descriptor: NativeFileDescriptor? = null
+    private val descriptor: NativeFileDescriptor? = null,
+    /** mpv options applied to this single `loadfile` only (auth headers, TLS overrides). */
+    val perFileOptions: List<Pair<String, String>> = emptyList(),
 ) : AutoCloseable {
 
     constructor(

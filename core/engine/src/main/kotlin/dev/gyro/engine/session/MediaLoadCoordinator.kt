@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
+import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
 import dev.gyro.engine.model.PlaybackState
@@ -47,6 +48,7 @@ class MediaLoadCoordinator(
     private val coroutineScope: () -> CoroutineScope,
     private val ensureInitialized: () -> Unit,
     private val configurator: MpvOptionConfigurator,
+    private val remoteResolver: RemoteMediaResolver? = null,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
 
@@ -56,7 +58,11 @@ class MediaLoadCoordinator(
         /** Schemes mpv opens over the network rather than from local storage. */
         private val NETWORK_SCHEMES = listOf(
             "http://", "https://", "rtsp://", "rtmp://", "rtp://", "udp://", "tcp://", "ftp://",
+            "gyrodav://", "gyrosmb://",
         )
+
+        /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
+        private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
 
         /** Deep enough to ride out a CDN hiccup; matches what mpv-android ships on phones. */
         private const val NETWORK_CACHE_MB = 64L
@@ -168,6 +174,52 @@ class MediaLoadCoordinator(
                     }
                 } finally {
                     owned?.close()
+                }
+            }
+        } else if (remoteResolver != null && REMOTE_SCHEMES.any { target.startsWith(it, ignoreCase = true) }) {
+            // Application-owned remote source (WebDAV/SMB): resolve credentials and the concrete
+            // transport URL through the injected resolver before handing anything to mpv, so
+            // credentials never appear in engine-visible URIs, history, or logs.
+            val jobEpoch = epoch
+            currentLoadJob = coroutineScope().launch {
+                try {
+                    val resolved = remoteResolver.resolve(target)
+                    SwitchTrace.log(
+                        "RESOLVE_REMOTE_DONE",
+                        "scheme=${target.substringBefore("://")}, epoch=$jobEpoch"
+                    )
+                    withContext(mainDispatcher) {
+                        if (jobEpoch == bridge.currentEpoch()) {
+                            submitOrQueue(
+                                ResolvedMediaSource(
+                                    resolved.targetUrl,
+                                    perFileOptions = resolved.perFileOptions
+                                ),
+                                item.startPositionMs,
+                                target,
+                                epoch = jobEpoch
+                            )
+                        } else {
+                            EngineLog.i(
+                                TAG,
+                                "load: resolved remote target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding"
+                            )
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (t: Throwable) {
+                    if (jobEpoch == bridge.currentEpoch()) {
+                        EngineLog.e(TAG, "load: cannot resolve remote $target", t)
+                        val error = PlaybackErrorClassifier.fromSourceOpenFailure(t)
+                        store.update {
+                            it.copy(
+                                session = SessionPhase.Failed(target, error),
+                                error = error,
+                                playbackState = PlaybackState.ERROR
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -308,8 +360,18 @@ class MediaLoadCoordinator(
             }
         }
         val startSeconds = startPositionMs / 1000.0
-        val loadArgs = if (startPositionMs > 0L) {
-            arrayOf("loadfile", target, "replace", "0", "start=+${String.format(Locale.US, "%.3f", startSeconds)}")
+        val startOpt = if (startPositionMs > 0L) {
+            "start=+${String.format(Locale.US, "%.3f", startSeconds)}"
+        } else {
+            null
+        }
+        // Per-file mpv options (comma-separated key=value pairs). Values must be comma-free,
+        // which holds for the auth headers / TLS flags injected by the remote resolver.
+        val perFile = source.perFileOptions.joinToString(",") { (key, value) -> "$key=$value" }
+        val mergedOptions = listOfNotNull(startOpt, perFile.takeIf { it.isNotEmpty() })
+            .joinToString(",")
+        val loadArgs = if (mergedOptions.isNotEmpty()) {
+            arrayOf("loadfile", target, "replace", "0", mergedOptions)
         } else {
             arrayOf("loadfile", target, "replace")
         }

@@ -45,6 +45,13 @@ interface PlayerEngine {
 
     fun setBackgroundPlaybackAllowed(allowed: Boolean)
 
+    /**
+     * Optional pre-warming of the native core before any media load or surface attachment
+     * (libmpv load + context creation, ~100ms+ once per process). Idempotent: calling it after
+     * initialization — including mid-playback — is a no-op. Default: no-op.
+     */
+    fun warmUp() {}
+
     val audio: AudioController
     val video: VideoController
     val geometry: GeometryController

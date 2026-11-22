@@ -17,8 +17,11 @@ dependencies {
     api(project(":core:model"))
     // Persistence stays an implementation detail: consumers observe repository interfaces, they
     // must not reach for GyroDatabase/DAO/DataStore factories directly.
+    implementation(project(":core:network"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
+    // Remote source clients live here; the resolver contract lives in :core:model — the only
+    // layer that both the engine (consumer) and this module (implementation) may see.
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
