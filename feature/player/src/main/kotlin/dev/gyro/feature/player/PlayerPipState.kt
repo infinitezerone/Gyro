@@ -55,6 +55,13 @@ const val PIP_ENTER_TIMEOUT_MS = 1_500L
 const val PIP_EXIT_SETTLE_MS = 300L
 
 /**
+ * Debounce for geometry-only PiP param updates (`videoSourceRect` changing every frame during
+ * screen slide transitions), avoiding a per-frame `setPictureInPictureParams` Binder IPC while
+ * keeping Play/Pause/aspect state updates immediate.
+ */
+private const val PIP_PARAMS_RECT_DEBOUNCE_MS = 120L
+
+/**
  * Builds the interactive Play/Pause action for the system PiP window.
  *
  * The label surfaces in the system window and TalkBack, so it must follow app locale, not a
@@ -455,8 +462,14 @@ fun rememberPlayerPipState(
     }
 
     val context = LocalContext.current
+    var lastAppliedCoreParams by remember { mutableStateOf<Triple<Boolean, Boolean, Rational>?>(null) }
     LaunchedEffect(activity, isPlaying, autoPipEnabled, targetAspectRatio, videoSourceRect) {
         if (activity != null) {
+            val coreParams = Triple(isPlaying, autoPipEnabled, targetAspectRatio)
+            if (lastAppliedCoreParams == coreParams) {
+                delay(PIP_PARAMS_RECT_DEBOUNCE_MS)
+            }
+            lastAppliedCoreParams = coreParams
             dev.gyro.engine.trace.SwitchTrace.log(
                 "PIP_PARAMS_APPLY",
                 "aspect=$targetAspectRatio, sourceRect=$videoSourceRect, autoEnter=${isPlaying && autoPipEnabled}"
