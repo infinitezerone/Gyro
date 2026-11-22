@@ -213,8 +213,10 @@ class GyroSurfaceView @JvmOverloads constructor(
         if (rate != null) {
             renderController?.updateDisplayRefreshRate(rate)
         }
-        // 新 surface 尚无内容：投票意愿已在闸门后暂存，等首帧再真正 setFrameRate。
+        // 初次进页时 frameRateGateOpen == false，reapplyCurrent() 会安全把投票暂存在闸门后等首帧；
+        // 切后台回来 / HDR 切格式重建新 Surface 时闸门已开，这里会为新 Surface 重投当前内容帧率。
         renderController?.attachSurface(surface)
+        frameRateController.reapplyCurrent()
     }
 
     /**

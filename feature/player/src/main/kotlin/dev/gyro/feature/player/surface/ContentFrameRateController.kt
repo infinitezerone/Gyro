@@ -54,6 +54,13 @@ internal class ContentFrameRateController(
         }
     }
 
+    /** Re-votes the last applied rate when a fresh surface replaces the old one (respects the gate). */
+    fun reapplyCurrent() {
+        if (contentFrameRate > 0f) {
+            apply(contentFrameRate)
+        }
+    }
+
     private fun vote(normalized: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val surface = currentSurface()
