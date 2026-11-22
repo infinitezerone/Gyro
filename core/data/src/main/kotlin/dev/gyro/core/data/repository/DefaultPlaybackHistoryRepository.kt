@@ -34,8 +34,19 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
             .map { entities -> entities.associate { it.uriString to it.toModel() } }
             .distinctUntilChanged()
 
+    override val recentHistory: Flow<List<PlaybackProgress>> =
+        dao.observeRecentHistory(MAX_ENTRIES)
+            .map { entities -> entities.map { it.toModel() } }
+            .distinctUntilChanged()
+
     override suspend fun getProgress(uri: Uri): PlaybackProgress? =
         dao.getByUri(uri.toString())?.toModel()
+
+    override suspend fun deleteProgress(uri: Uri) {
+        writeMutex.withLock {
+            dao.deleteByUri(uri.toString())
+        }
+    }
 
     override fun saveProgress(
         uri: Uri,
@@ -44,13 +55,26 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         title: String,
         perFileState: PerFilePlaybackState?,
     ) {
-        if (durationMs <= 0L) return
-
         val uriStr = uri.toString()
-        if (positionMs < MIN_RESUME_POSITION_MS) {
+        val isNetwork = uriStr.startsWith("http://", ignoreCase = true) ||
+            uriStr.startsWith("https://", ignoreCase = true) ||
+            uriStr.startsWith("rtsp://", ignoreCase = true) ||
+            uriStr.startsWith("rtmp://", ignoreCase = true) ||
+            uriStr.startsWith("mms://", ignoreCase = true) ||
+            uriStr.startsWith("ftp://", ignoreCase = true)
+
+        if (!isNetwork && durationMs <= 0L) return
+
+        if (!isNetwork && positionMs < MIN_RESUME_POSITION_MS) {
             appScope.launch {
                 writeMutex.withLock {
-                    dao.deleteByUri(uriStr)
+                    val existing = dao.getByUri(uriStr)
+                    // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
+                    // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
+                    // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
+                    if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
+                        dao.deleteByUri(uriStr)
+                    }
                 }
             }
             return

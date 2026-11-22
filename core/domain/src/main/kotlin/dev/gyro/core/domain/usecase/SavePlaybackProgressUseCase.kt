@@ -4,6 +4,7 @@ import android.net.Uri
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.engine.api.PlayerEngine
+import dev.gyro.engine.model.PlaybackState
 import javax.inject.Inject
 
 /**
@@ -24,14 +25,24 @@ class SavePlaybackProgressUseCase @Inject constructor(
 
         val curPos = engine.timePosMs.value
         val curDur = snapshot.durationMs
-        if (curDur > 0L) {
+        // mpv 到达 EOF 会把 time-pos 归零：自然播完（ENDED）那一刻的自动存档若落 0，
+        // 会被仓库的「本地媒体进度 <2s 视为误触」规则当作垃圾清掉——整条历史凭空消失。
+        // 播完一律按片长落盘，让记录以「已看完」保留在「最近」，下次播放从头开始。
+        val effectivePos = if (engine.playbackState.value == PlaybackState.ENDED) {
+            maxOf(curPos, curDur)
+        } else {
+            curPos
+        }
+        val scheme = activeUri.scheme?.lowercase()
+        val isNetwork = scheme in setOf("http", "https", "rtsp", "rtmp", "mms", "ftp")
+        if (curDur > 0L || isNetwork) {
             // Always persist the state, even all-default: an explicit zero must survive as
             // "this file was zeroed on purpose", not collapse into "never adjusted" - the
             // engine resets these properties per file, so a lost zero would let the previous
             // file's values leak back in on the next open.
             historyRepository.saveProgress(
                 activeUri,
-                curPos,
+                effectivePos,
                 curDur,
                 snapshot.mediaTitle,
                 perFileState = PerFilePlaybackState(

@@ -29,6 +29,7 @@ data class PlaybackHistoryEntity(
         positionMs = positionMs,
         durationMs = durationMs,
         lastPlayedTimestamp = updatedAt,
+        title = title,
         perFileState = perFileStateOrNull(),
     )
 
@@ -39,7 +40,7 @@ data class PlaybackHistoryEntity(
                 positionMs = progress.positionMs,
                 durationMs = progress.durationMs,
                 updatedAt = progress.lastPlayedTimestamp,
-                title = title,
+                title = title.ifBlank { progress.title },
                 subtitleDelaySec = progress.perFileState?.subtitleDelaySec,
                 audioDelaySec = progress.perFileState?.audioDelaySec,
                 speed = progress.perFileState?.speed,

@@ -28,10 +28,28 @@ data class PlaybackProgress(
     val positionMs: Long,
     val durationMs: Long,
     val lastPlayedTimestamp: Long,
+    val title: String = "",
     val perFileState: PerFilePlaybackState? = null,
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    val isNetworkStream: Boolean
+        get() = uriString.startsWith("http://", ignoreCase = true) ||
+            uriString.startsWith("https://", ignoreCase = true) ||
+            uriString.startsWith("rtsp://", ignoreCase = true) ||
+            uriString.startsWith("rtmp://", ignoreCase = true) ||
+            uriString.startsWith("mms://", ignoreCase = true) ||
+            uriString.startsWith("ftp://", ignoreCase = true)
+
+    /**
+     * 远程/流式播放：网络流协议，或远程来源浏览页产生的 gyrodav / gyrosmb 播放 URI。
+     * 这两类记录不存在于本地媒体库（MediaStore），首页「继续观看」合并与「最近」过滤都要纳入。
+     */
+    val isRemotePlayback: Boolean
+        get() = isNetworkStream ||
+            uriString.startsWith("gyrodav://", ignoreCase = true) ||
+            uriString.startsWith("gyrosmb://", ignoreCase = true)
 
     /**
      * Mark as completed if played more than 95% or within 5 seconds of the end.

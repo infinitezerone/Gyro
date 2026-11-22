@@ -11,8 +11,11 @@ import kotlinx.coroutines.flow.Flow
  * Data is backed by Room as the Single Source of Truth (SSOT).
  */
 interface PlaybackHistoryRepository {
-    /** Cold view of the persisted history. Collecting is the caller's decision, not ours. */
+    /** Cold view of the persisted history as a URI-to-model map. Collecting is the caller's decision, not ours. */
     val progressMap: Flow<Map<String, PlaybackProgress>>
+
+    /** Cold view of the persisted history ordered by updatedAt descending. */
+    val recentHistory: Flow<List<PlaybackProgress>>
 
     /**
      * Persists a resume point asynchronously on the application scope so teardown callers do not
@@ -28,4 +31,6 @@ interface PlaybackHistoryRepository {
     )
 
     suspend fun getProgress(uri: Uri): PlaybackProgress?
+
+    suspend fun deleteProgress(uri: Uri)
 }

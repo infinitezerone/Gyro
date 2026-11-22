@@ -221,6 +221,34 @@ class DomainUseCasesTest {
         assertEquals("Save Test", fakeHistoryDao.getByUri(uri1.toString())?.title)
     }
 
+    @Test
+    fun testSavePlaybackProgressUseCase_persistsDurationOnNaturalEnd() = runCaseTest {
+        val useCase = SavePlaybackProgressUseCase(engine, historyRepo)
+        val uri = TestUri("file:///test/finish.mp4")
+
+        engine.load(uri, startPositionMs = 0L, displayTitle = "Finish Test")
+        runCurrent()
+        fakeBridge.emitPropertyDouble("time-pos", 58.0)
+        fakeBridge.emitPropertyDouble("duration", 60.0)
+        runCurrent()
+
+        // mpv EOF：END_FILE(EOF) 后引擎进入 ENDED，time-pos 归零。
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.EOF)
+        runCurrent()
+        fakeBridge.emitPropertyDouble("time-pos", 0.0)
+        runCurrent()
+
+        useCase()
+        runCurrent()
+
+        // 播完的存档必须按片长落盘（保留为「已看完」记录），
+        // 而不是落 0 触发仓库的「本地媒体进度 <2s 视为误触」清理，导致整条历史凭空消失。
+        val progress = historyRepo.getProgress(uri)
+        assertNotNull(progress)
+        assertEquals(60000L, progress?.positionMs)
+        assertTrue(progress?.isCompleted == true)
+    }
+
     private fun buildLoadUseCase(
         subRepo: SubtitleRepository = subtitleRepo,
     ) = LoadMediaUseCase(

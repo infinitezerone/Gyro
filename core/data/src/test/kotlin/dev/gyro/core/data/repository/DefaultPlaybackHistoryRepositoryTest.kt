@@ -27,7 +27,7 @@ class DefaultPlaybackHistoryRepositoryTest {
     private val testDispatcher = StandardTestDispatcher()
 
     @Test
-    fun saveProgress_belowMinimumPosition_deletesExistingEntry() = runTest(testDispatcher) {
+    fun saveProgress_belowMinimumPosition_preservesExistingProgress() = runTest(testDispatcher) {
         val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
         try {
             val dao = FakePlaybackHistoryDao()
@@ -38,10 +38,17 @@ class DefaultPlaybackHistoryRepositoryTest {
             advanceUntilIdle()
             assertEquals(45_000L, repo.getProgress(uri)?.positionMs)
 
-            // Rewinding to near 00:00 must clear the stale progress instead of leaving 45s behind
+            // 会话监控在片头 2 秒内的检查点不得抹掉已有有效进度（含「已看完」状态）——
+            // 那是正常检查点，不是误触。
             repo.saveProgress(uri, positionMs = 500L, durationMs = 120_000L, title = "Episode 1")
             advanceUntilIdle()
-            assertNull(repo.getProgress(uri))
+            assertEquals(45_000L, repo.getProgress(uri)?.positionMs)
+
+            // 从未有过有效进度的记录：打开 1 秒就关掉 = 误触，静默丢弃
+            val accidentalUri = TestUri("content://media/external/video/media/43")
+            repo.saveProgress(accidentalUri, positionMs = 500L, durationMs = 120_000L, title = "Accident")
+            advanceUntilIdle()
+            assertNull(repo.getProgress(accidentalUri))
         } finally {
             repoScope.cancel()
         }
@@ -89,9 +96,10 @@ class DefaultPlaybackHistoryRepositoryTest {
             repo.saveProgress(uri, positionMs = 500L, durationMs = 100_000L, title = "Movie")
             advanceUntilIdle()
 
+            // 已有有效进度时，<2s 的存档只是被跳过（不写也不删），进度保持 40s
             assertEquals(3, upsertCount)
-            assertEquals(1, deleteCount)
-            assertNull(repo.getProgress(uri))
+            assertEquals(0, deleteCount)
+            assertEquals(40_000L, repo.getProgress(uri)?.positionMs)
         } finally {
             repoScope.cancel()
         }
@@ -122,13 +130,32 @@ class DefaultPlaybackHistoryRepositoryTest {
             )
             rawFlow.value = listOf(entity)
             advanceUntilIdle()
-            // Same mapped PlaybackProgress even though title changed (title is not in PlaybackProgress)
-            rawFlow.value = listOf(entity.copy(title = "Title B"))
+            // Duplicate mapped PlaybackProgress must be suppressed by distinctUntilChanged
+            rawFlow.value = listOf(entity.copy())
             advanceUntilIdle()
 
             assertEquals(2, emissions.size)
         } finally {
             job.cancel()
+            repoScope.cancel()
+        }
+    }
+
+    @Test
+    fun deleteProgress_removesEntryFromDao() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope)
+            val uri = TestUri("https://example.com/live/stream.m3u8")
+
+            repo.saveProgress(uri, positionMs = 0L, durationMs = 0L, title = "Live Stream")
+            advanceUntilIdle()
+            assertEquals("Live Stream", repo.getProgress(uri)?.title)
+
+            repo.deleteProgress(uri)
+            assertNull(repo.getProgress(uri))
+        } finally {
             repoScope.cancel()
         }
     }
