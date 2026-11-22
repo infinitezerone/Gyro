@@ -28,6 +28,9 @@ interface PlaybackHistoryRepository {
         durationMs: Long,
         title: String = "",
         perFileState: PerFilePlaybackState? = null,
+        videoWidth: Int = 0,
+        videoHeight: Int = 0,
+        isHdr: Boolean = false,
     )
 
     suspend fun getProgress(uri: Uri): PlaybackProgress?

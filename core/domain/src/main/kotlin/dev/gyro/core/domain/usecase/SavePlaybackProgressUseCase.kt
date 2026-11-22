@@ -3,6 +3,7 @@ package dev.gyro.core.domain.usecase
 import android.net.Uri
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.model.PerFilePlaybackState
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.model.PlaybackState
 import javax.inject.Inject
@@ -33,8 +34,7 @@ class SavePlaybackProgressUseCase @Inject constructor(
         } else {
             curPos
         }
-        val scheme = activeUri.scheme?.lowercase()
-        val isNetwork = scheme in setOf("http", "https", "rtsp", "rtmp", "mms", "ftp")
+        val isNetwork = PlaybackProgress.isNetworkStreamUri(activeUri.toString())
         if (curDur > 0L || isNetwork) {
             // Always persist the state, even all-default: an explicit zero must survive as
             // "this file was zeroed on purpose", not collapse into "never adjusted" - the
@@ -52,6 +52,9 @@ class SavePlaybackProgressUseCase @Inject constructor(
                     abLoopASeconds = snapshot.abLoopASeconds,
                     abLoopBSeconds = snapshot.abLoopBSeconds,
                 ),
+                videoWidth = snapshot.videoDimensions.width,
+                videoHeight = snapshot.videoDimensions.height,
+                isHdr = snapshot.isHdr,
             )
         }
     }

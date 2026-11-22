@@ -54,14 +54,12 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         durationMs: Long,
         title: String,
         perFileState: PerFilePlaybackState?,
+        videoWidth: Int,
+        videoHeight: Int,
+        isHdr: Boolean,
     ) {
         val uriStr = uri.toString()
-        val isNetwork = uriStr.startsWith("http://", ignoreCase = true) ||
-            uriStr.startsWith("https://", ignoreCase = true) ||
-            uriStr.startsWith("rtsp://", ignoreCase = true) ||
-            uriStr.startsWith("rtmp://", ignoreCase = true) ||
-            uriStr.startsWith("mms://", ignoreCase = true) ||
-            uriStr.startsWith("ftp://", ignoreCase = true)
+        val isNetwork = PlaybackProgress.isNetworkStreamUri(uriStr)
 
         if (!isNetwork && durationMs <= 0L) return
 
@@ -82,6 +80,17 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
         appScope.launch {
             writeMutex.withLock {
+                // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
+                val (effectiveWidth, effectiveHeight, effectiveIsHdr) = if (videoWidth > 0 && videoHeight > 0) {
+                    Triple(videoWidth, videoHeight, isHdr)
+                } else {
+                    val existing = dao.getByUri(uriStr)
+                    Triple(
+                        existing?.videoWidth ?: 0,
+                        existing?.videoHeight ?: 0,
+                        existing?.isHdr ?: isHdr,
+                    )
+                }
                 dao.upsert(
                     PlaybackHistoryEntity(
                         uriString = uriStr,
@@ -89,6 +98,9 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                         durationMs = durationMs,
                         updatedAt = System.currentTimeMillis(),
                         title = title,
+                        videoWidth = effectiveWidth,
+                        videoHeight = effectiveHeight,
+                        isHdr = effectiveIsHdr,
                         subtitleDelaySec = perFileState?.subtitleDelaySec,
                         audioDelaySec = perFileState?.audioDelaySec,
                         speed = perFileState?.speed,

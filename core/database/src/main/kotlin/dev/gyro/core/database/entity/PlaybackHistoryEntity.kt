@@ -16,6 +16,9 @@ data class PlaybackHistoryEntity(
     val durationMs: Long,
     val updatedAt: Long,
     val title: String = "",
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val isHdr: Boolean = false,
     // Per-file playback state, nullable so pre-v3 rows (and rows saved without adjustments) map
     // to a null PerFilePlaybackState instead of a default-valued one.
     val subtitleDelaySec: Double? = null,
@@ -30,6 +33,9 @@ data class PlaybackHistoryEntity(
         durationMs = durationMs,
         lastPlayedTimestamp = updatedAt,
         title = title,
+        videoWidth = videoWidth,
+        videoHeight = videoHeight,
+        isHdr = isHdr,
         perFileState = perFileStateOrNull(),
     )
 
@@ -41,6 +47,9 @@ data class PlaybackHistoryEntity(
                 durationMs = progress.durationMs,
                 updatedAt = progress.lastPlayedTimestamp,
                 title = title.ifBlank { progress.title },
+                videoWidth = progress.videoWidth,
+                videoHeight = progress.videoHeight,
+                isHdr = progress.isHdr,
                 subtitleDelaySec = progress.perFileState?.subtitleDelaySec,
                 audioDelaySec = progress.perFileState?.audioDelaySec,
                 speed = progress.perFileState?.speed,

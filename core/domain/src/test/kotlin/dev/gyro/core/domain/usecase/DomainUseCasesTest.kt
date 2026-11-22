@@ -249,6 +249,53 @@ class DomainUseCasesTest {
         assertTrue(progress?.isCompleted == true)
     }
 
+    @Test
+    fun testSaveAndLoadMediaUseCase_persistsAndBackfillsVideoDimensionsAndHdr() = runCaseTest {
+        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
+        val uri = TestUri("gyrosmb://nas/movies/dune.mkv")
+
+        engine.geometry.setDisplayCapabilities(
+            dev.gyro.engine.model.HdrDisplayCapabilities(
+                supportedHdrTypes = setOf(
+                    dev.gyro.engine.model.HdrDisplayCapabilities.HdrType.HDR10,
+                    dev.gyro.engine.model.HdrDisplayCapabilities.HdrType.HLG,
+                ),
+                peakLuminanceNits = 1000f,
+            )
+        )
+        engine.load(uri, startPositionMs = 0L, displayTitle = "Dune")
+        runCurrent()
+        fakeBridge.properties["track-list/count"] = 1L
+        fakeBridge.properties["track-list/0/type"] = "video"
+        fakeBridge.properties["track-list/0/demux-w"] = 1920L
+        fakeBridge.properties["track-list/0/demux-h"] = 1080L
+        fakeBridge.properties["video-params/gamma"] = "pq"
+        fakeBridge.properties["video-params/colormatrix"] = "bt.2020-ncl"
+        fakeBridge.emitFileLoaded(mediaTitle = "Dune")
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitPropertyDouble("time-pos", 20.0)
+        runCurrent()
+
+        saveUseCase()
+        runCurrent()
+
+        val saved = historyRepo.getProgress(uri)
+        assertEquals(1920, saved?.videoWidth)
+        assertEquals(1080, saved?.videoHeight)
+        assertEquals(true, saved?.isHdr)
+
+        // 重启会话或以未知尺寸入口（Single / 0x0 item）重新打开时，LoadMediaUseCase 应从历史回填宽高（HDR 色彩空间需等解码探测后协商，不做预热）
+        engine.stop()
+        runCurrent()
+        val loadUseCase = buildLoadUseCase()
+        loadUseCase(PlaybackSource.Single(uri = uri))
+        runCurrent()
+
+        assertEquals(1920, engine.state.value.videoDimensions.width)
+        assertEquals(1080, engine.state.value.videoDimensions.height)
+        assertTrue(engine.state.value.geometryReady)
+    }
+
     private fun buildLoadUseCase(
         subRepo: SubtitleRepository = subtitleRepo,
     ) = LoadMediaUseCase(

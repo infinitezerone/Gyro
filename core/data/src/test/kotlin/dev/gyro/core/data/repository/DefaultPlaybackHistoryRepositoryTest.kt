@@ -159,4 +159,60 @@ class DefaultPlaybackHistoryRepositoryTest {
             repoScope.cancel()
         }
     }
+
+    @Test
+    fun saveProgress_persistsVideoDimensionsAndPreservesWhenMissing() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope)
+            val uri = TestUri("gyrosmb://nas/anime/ep01.mkv")
+
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 12_000L,
+                durationMs = 120_000L,
+                title = "Episode 1",
+                videoWidth = 1920,
+                videoHeight = 1080,
+                isHdr = true,
+            )
+            advanceUntilIdle()
+            val saved = repo.getProgress(uri)
+            assertEquals(1920, saved?.videoWidth)
+            assertEquals(1080, saved?.videoHeight)
+            assertEquals(true, saved?.isHdr)
+
+            // 后续存盘未携带宽高（如缓冲期或重置进度），不得抹掉已记录的分辨率与 HDR 标记
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 24_000L,
+                durationMs = 120_000L,
+                title = "Episode 1",
+            )
+            advanceUntilIdle()
+            val preserved = repo.getProgress(uri)
+            assertEquals(1920, preserved?.videoWidth)
+            assertEquals(1080, preserved?.videoHeight)
+            assertEquals(true, preserved?.isHdr)
+
+            // 新的非零分辨率应覆盖旧值（包括 HDR 状态更新）
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 36_000L,
+                durationMs = 120_000L,
+                title = "Episode 1",
+                videoWidth = 3840,
+                videoHeight = 2160,
+                isHdr = false,
+            )
+            advanceUntilIdle()
+            val updated = repo.getProgress(uri)
+            assertEquals(3840, updated?.videoWidth)
+            assertEquals(2160, updated?.videoHeight)
+            assertEquals(false, updated?.isHdr)
+        } finally {
+            repoScope.cancel()
+        }
+    }
 }

@@ -29,18 +29,16 @@ data class PlaybackProgress(
     val durationMs: Long,
     val lastPlayedTimestamp: Long,
     val title: String = "",
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val isHdr: Boolean = false,
     val perFileState: PerFilePlaybackState? = null,
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     val isNetworkStream: Boolean
-        get() = uriString.startsWith("http://", ignoreCase = true) ||
-            uriString.startsWith("https://", ignoreCase = true) ||
-            uriString.startsWith("rtsp://", ignoreCase = true) ||
-            uriString.startsWith("rtmp://", ignoreCase = true) ||
-            uriString.startsWith("mms://", ignoreCase = true) ||
-            uriString.startsWith("ftp://", ignoreCase = true)
+        get() = isNetworkStreamUri(uriString)
 
     /**
      * 远程/流式播放：网络流协议，或远程来源浏览页产生的 gyrodav / gyrosmb 播放 URI。
@@ -56,4 +54,14 @@ data class PlaybackProgress(
      */
     val isCompleted: Boolean
         get() = durationMs > 0L && (positionMs >= durationMs - 5_000L || progressFraction >= 0.95f)
+
+    companion object {
+        fun isNetworkStreamUri(uriString: String): Boolean =
+            uriString.startsWith("http://", ignoreCase = true) ||
+                uriString.startsWith("https://", ignoreCase = true) ||
+                uriString.startsWith("rtsp://", ignoreCase = true) ||
+                uriString.startsWith("rtmp://", ignoreCase = true) ||
+                uriString.startsWith("mms://", ignoreCase = true) ||
+                uriString.startsWith("ftp://", ignoreCase = true)
+    }
 }

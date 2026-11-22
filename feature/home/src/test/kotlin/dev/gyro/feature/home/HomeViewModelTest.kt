@@ -58,13 +58,24 @@ class HomeViewModelTest {
             durationMs: Long,
             title: String,
             perFileState: PerFilePlaybackState?,
+            videoWidth: Int,
+            videoHeight: Int,
+            isHdr: Boolean,
         ) {
+            val previous = storage[uri.toString()]
+            val hasDims = videoWidth > 0 && videoHeight > 0
+            val effectiveWidth = if (hasDims) videoWidth else (previous?.videoWidth ?: 0)
+            val effectiveHeight = if (hasDims) videoHeight else (previous?.videoHeight ?: 0)
+            val effectiveIsHdr = if (hasDims) isHdr else (previous?.isHdr ?: isHdr)
             val item = PlaybackProgress(
                 uriString = uri.toString(),
                 positionMs = positionMs,
                 durationMs = durationMs,
                 lastPlayedTimestamp = System.currentTimeMillis(),
                 title = title,
+                videoWidth = effectiveWidth,
+                videoHeight = effectiveHeight,
+                isHdr = effectiveIsHdr,
                 perFileState = perFileState,
             )
             storage[uri.toString()] = item

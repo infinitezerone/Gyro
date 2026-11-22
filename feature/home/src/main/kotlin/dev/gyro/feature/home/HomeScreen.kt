@@ -752,7 +752,8 @@ fun HomeContent(
                         if (record.isRemotePlayback) {
                             onOpenUri(record.uriString.toUri())
                         } else {
-                            val item = record.toContinueItem()
+                            val localMatch = readyFeed?.rawVideos?.firstOrNull { it.uriString == record.uriString }
+                            val item = localMatch ?: record.toContinueItem()
                             onPlayVideo(item, listOf(item))
                         }
                     },
@@ -1227,8 +1228,8 @@ private fun PlaybackProgress.toContinueItem(): VideoMediaItem = VideoMediaItem(
     displayName = title.ifBlank { uriString.substringAfterLast('/') },
     durationMs = durationMs,
     sizeBytes = 0,
-    width = 0,
-    height = 0,
+    width = videoWidth,
+    height = videoHeight,
     dateModified = lastPlayedTimestamp,
     folderName = "",
 )
