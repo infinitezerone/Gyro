@@ -1,6 +1,5 @@
 package dev.gyro.feature.player.component
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -52,13 +51,10 @@ internal fun PlayerSystemEffects(
         }
     }
 
-    // 2. Authoritative window color space management (restores original colorMode on exit)
-    @SuppressLint("WrongConstant")
+    // 2. Authoritative window color space management (restores original colorMode on committed back or exit)
     DisposableEffect(componentActivity) {
-        val window = componentActivity?.window ?: return@DisposableEffect onDispose {}
-        val previousColorMode = window.colorMode
         onDispose {
-            window.colorMode = previousColorMode
+            playerState.restoreWindowColorMode()
         }
     }
 
@@ -77,11 +73,12 @@ internal fun PlayerSystemEffects(
             display?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
         }
         val supportsWideGamut = display?.isWideColorGamut == true
-        act.window.colorMode = when {
+        val targetColorMode = when {
             isHdr && supportsHdr -> ActivityInfo.COLOR_MODE_HDR
             supportsWideGamut -> ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
             else -> ActivityInfo.COLOR_MODE_DEFAULT
         }
+        playerState.applyWindowColorMode(targetColorMode)
     }
 
     // 3. Keep screen on while playing; release flag on pause or disposal
