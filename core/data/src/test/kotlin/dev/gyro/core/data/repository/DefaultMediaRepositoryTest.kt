@@ -139,21 +139,82 @@ class DefaultMediaRepositoryTest {
         }
     }
 
-    private fun fakeMediaCursor(rows: List<Array<Any?>>): Cursor {
-        val columns = arrayOf(
-            MediaStore.Video.Media._ID,
-            MediaStore.Video.Media.DISPLAY_NAME,
-            MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.SIZE,
-            MediaStore.Video.Media.WIDTH,
-            MediaStore.Video.Media.HEIGHT,
-            MediaStore.Video.Media.DATE_MODIFIED,
-            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
-            MediaStore.Video.Media.MIME_TYPE,
+    @Test
+    fun getVideos_swapsDimensionsForQuarterTurnOrientation() = runTest(testDispatcher) {
+        val collectionUri = TestUri("content://media/external/video/media")
+        mockkStatic(MediaStore.Video.Media::class)
+        mockkStatic(ContentUris::class)
+        every { MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) } returns collectionUri
+        every {
+            ContentUris.withAppendedId(any(), any())
+        } answers {
+            TestUri("content://media/external/video/media/${secondArg<Long>()}")
+        }
+
+        val mediaStoreCursor = fakeMediaCursor(
+            rows = listOf(
+                arrayOf(1L, "portrait_hdr.mp4", 60_000L, 100_000L, 1920, 1080, 90, 2000L, "Camera", "video/mp4"),
+                arrayOf(2L, "landscape_flipped.mp4", 60_000L, 100_000L, 1920, 1080, 180, 1000L, "Camera", "video/mp4"),
+            ),
+            includeOrientation = true,
         )
+        val resolver = mockk<ContentResolver>(relaxed = true)
+        every {
+            resolver.query(
+                collectionUri,
+                any(),
+                "${MediaStore.Video.Media.IS_PENDING} = 0",
+                null,
+                "${MediaStore.Video.Media.DATE_MODIFIED} DESC",
+            )
+        } returns mediaStoreCursor
+
+        val context = mockk<Context>(relaxed = true) {
+            every { contentResolver } returns resolver
+        }
+        val customFolderRepo = mockk<CustomFolderRepository>()
+        every { customFolderRepo.savedFolderUris } returns kotlinx.coroutines.flow.emptyFlow()
+        coEvery { customFolderRepo.scanCustomFolders() } returns emptyList()
+
+        val repository = DefaultMediaRepository(
+            context = context,
+            ioDispatcher = testDispatcher,
+            scope = backgroundScope,
+            customFolderRepository = customFolderRepo,
+        )
+        val videos = repository.getVideos()
+
+        assertEquals(2, videos.size)
+        // 90° / 270° rotated portrait stream -> display dimensions must swap to 1080x1920
+        assertEquals(1080, videos[0].width)
+        assertEquals(1920, videos[0].height)
+        // 180° stays 1920x1080
+        assertEquals(1920, videos[1].width)
+        assertEquals(1080, videos[1].height)
+    }
+
+    private fun fakeMediaCursor(
+        rows: List<Array<Any?>>,
+        includeOrientation: Boolean = false,
+    ): Cursor {
+        val columns = buildList {
+            add(MediaStore.Video.Media._ID)
+            add(MediaStore.Video.Media.DISPLAY_NAME)
+            add(MediaStore.Video.Media.DURATION)
+            add(MediaStore.Video.Media.SIZE)
+            add(MediaStore.Video.Media.WIDTH)
+            add(MediaStore.Video.Media.HEIGHT)
+            if (includeOrientation) {
+                add(MediaStore.Video.Media.ORIENTATION)
+            }
+            add(MediaStore.Video.Media.DATE_MODIFIED)
+            add(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+            add(MediaStore.Video.Media.MIME_TYPE)
+        }
         var rowIndex = -1
         val cursor = mockk<Cursor>(relaxed = true)
         every { cursor.getColumnIndexOrThrow(any()) } answers { columns.indexOf(firstArg()) }
+        every { cursor.getColumnIndex(any()) } answers { columns.indexOf(firstArg()) }
         every { cursor.moveToNext() } answers {
             rowIndex++
             rowIndex in rows.indices

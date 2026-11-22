@@ -164,6 +164,7 @@ class DefaultMediaRepository @Inject constructor(
             MediaStore.Video.Media.SIZE,
             MediaStore.Video.Media.WIDTH,
             MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.ORIENTATION,
             MediaStore.Video.Media.DATE_MODIFIED,
             MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
             MediaStore.Video.Media.MIME_TYPE,
@@ -186,6 +187,7 @@ class DefaultMediaRepository @Inject constructor(
                 val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
                 val widthColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
                 val heightColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+                val orientationColumn = cursor.getColumnIndex(MediaStore.Video.Media.ORIENTATION)
                 val dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
                 val bucketColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
                 val mimeTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
@@ -196,8 +198,14 @@ class DefaultMediaRepository @Inject constructor(
                     val name = cursor.getString(nameColumn) ?: "Unknown"
                     val duration = cursor.getLong(durationColumn)
                     val size = cursor.getLong(sizeColumn)
-                    val width = cursor.getInt(widthColumn)
-                    val height = cursor.getInt(heightColumn)
+                    val rawWidth = cursor.getInt(widthColumn)
+                    val rawHeight = cursor.getInt(heightColumn)
+                    val orientation = if (orientationColumn >= 0) cursor.getInt(orientationColumn) else 0
+                    val (width, height) = if (orientation % 180 != 0) {
+                        rawHeight to rawWidth
+                    } else {
+                        rawWidth to rawHeight
+                    }
                     val dateModified = cursor.getLong(dateModifiedColumn)
                     val folderName = cursor.getString(bucketColumn) ?: "Videos"
                     val mimeType = cursor.getString(mimeTypeColumn)
