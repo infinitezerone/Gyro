@@ -1,0 +1,236 @@
+package dev.gyro.feature.home
+
+import android.net.Uri
+import android.net.TestUri
+import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.PerFilePlaybackState
+import dev.gyro.core.model.PlaybackProgress
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var historyRepo: FakePlaybackHistoryRepository
+    private lateinit var mediaRepo: MediaRepository
+    private lateinit var customFolderRepo: CustomFolderRepository
+    private lateinit var observeMediaFeedUseCase: ObserveMediaFeedUseCase
+    private lateinit var viewModel: HomeViewModel
+
+    private class FakePlaybackHistoryRepository : PlaybackHistoryRepository {
+        private val storage = mutableMapOf<String, PlaybackProgress>()
+        private val _flow = MutableStateFlow<List<PlaybackProgress>>(emptyList())
+
+        override val progressMap: Flow<Map<String, PlaybackProgress>> =
+            _flow.map { list -> list.associateBy { it.uriString } }
+
+        override val recentHistory: Flow<List<PlaybackProgress>> = _flow
+
+        override fun saveProgress(
+            uri: Uri,
+            positionMs: Long,
+            durationMs: Long,
+            title: String,
+            perFileState: PerFilePlaybackState?,
+        ) {
+            val item = PlaybackProgress(
+                uriString = uri.toString(),
+                positionMs = positionMs,
+                durationMs = durationMs,
+                lastPlayedTimestamp = System.currentTimeMillis(),
+                title = title,
+                perFileState = perFileState,
+            )
+            storage[uri.toString()] = item
+            _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
+        }
+
+        override suspend fun getProgress(uri: Uri): PlaybackProgress? = storage[uri.toString()]
+
+        override suspend fun deleteProgress(uri: Uri) {
+            storage.remove(uri.toString())
+            _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
+        }
+    }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        historyRepo = FakePlaybackHistoryRepository()
+        mediaRepo = mockk(relaxed = true)
+        customFolderRepo = mockk(relaxed = true) {
+            every { savedFolderUris } returns flowOf(emptySet())
+        }
+        observeMediaFeedUseCase = mockk(relaxed = true) {
+            every { this@mockk.invoke(any()) } returns flowOf(MediaFeedState.Loading)
+        }
+
+        viewModel = HomeViewModel(
+            observeMediaFeedUseCase = observeMediaFeedUseCase,
+            mediaRepository = mediaRepo,
+            customFolderRepository = customFolderRepo,
+            playbackHistoryRepository = historyRepo,
+            observeRemoteSources = mockk(relaxed = true) {
+                every { this@mockk.invoke() } returns flowOf(emptyList())
+            },
+            observeFavoritesOverview = mockk(relaxed = true) {
+                every { this@mockk.invoke() } returns flowOf(FavoritesOverview(0, 0))
+            },
+            observeAllFavorites = mockk(relaxed = true) {
+                every { this@mockk.invoke() } returns flowOf(emptyList())
+            },
+            addFavoriteUseCase = mockk(relaxed = true),
+            createFavoriteFolderUseCase = mockk(relaxed = true),
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun recentHistory_exposesAllPlaybackRecords() = runTest(testDispatcher) {
+        val streamUri1 = TestUri("https://example.com/live/stream.m3u8")
+        val streamUri2 = TestUri("rtsp://192.168.1.100:554/live")
+        val localUri = TestUri("content://media/external/video/media/100")
+
+        historyRepo.saveProgress(streamUri1, positionMs = 10_000L, durationMs = 0L, title = "HLS Stream")
+        historyRepo.saveProgress(localUri, positionMs = 25_000L, durationMs = 60_000L, title = "Local Movie")
+        historyRepo.saveProgress(streamUri2, positionMs = 0L, durationMs = 0L, title = "RTSP Camera")
+
+        val snapshots = mutableListOf<List<PlaybackProgress>>()
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.recentHistory.collect { snapshots.add(it) }
+        }
+
+        advanceUntilIdle()
+
+        val latest = snapshots.last()
+        assertEquals(3, latest.size)
+        assertTrue(latest.any { it.uriString == streamUri1.toString() })
+        assertTrue(latest.any { it.uriString == streamUri2.toString() })
+        assertTrue(latest.any { it.uriString == localUri.toString() })
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun recordNetworkStream_savesEntryInHistory() = runTest(testDispatcher) {
+        val streamUri = TestUri("http://example.com/video.mp4")
+
+        viewModel.recordNetworkStream(streamUri)
+        advanceUntilIdle()
+
+        val progress = historyRepo.getProgress(streamUri)
+        assertEquals(streamUri.toString(), progress?.uriString)
+    }
+
+    @Test
+    fun deletePlaybackRecord_deletesEntryFromHistory() = runTest(testDispatcher) {
+        val streamUri = TestUri("https://live.example.com/playlist.m3u8")
+
+        viewModel.recordNetworkStream(streamUri)
+        advanceUntilIdle()
+        assertEquals(streamUri.toString(), historyRepo.getProgress(streamUri)?.uriString)
+
+        viewModel.deletePlaybackRecord(streamUri)
+        advanceUntilIdle()
+
+        assertNull(historyRepo.getProgress(streamUri))
+    }
+
+    @Test
+    fun isValidStreamUrl_validatesProtocolsCorrectly() {
+        assertTrue(isValidStreamUrl("http://example.com/test.mp4"))
+        assertTrue(isValidStreamUrl("https://example.com/live.m3u8"))
+        assertTrue(isValidStreamUrl("rtsp://192.168.1.200/ch0"))
+        assertTrue(isValidStreamUrl("rtmp://live.stream.net/app/live"))
+        assertTrue(isValidStreamUrl("mms://stream.wmv"))
+        assertTrue(isValidStreamUrl("ftp://server/video.mkv"))
+
+        assertFalse(isValidStreamUrl("content://media/external/video/media/1"))
+        assertFalse(isValidStreamUrl("file:///sdcard/video.mp4"))
+        assertFalse(isValidStreamUrl("hello world"))
+        assertFalse(isValidStreamUrl(""))
+    }
+
+    @Test
+    fun resetProgressAndPlay_localVideoDeletesProgressBeforeOnReady() = runTest(testDispatcher) {
+        val localUri = TestUri("content://media/external/video/media/42")
+        historyRepo.saveProgress(
+            uri = localUri,
+            positionMs = 42_000L,
+            durationMs = 120_000L,
+            title = "Local Episode",
+        )
+        assertEquals(42_000L, historyRepo.getProgress(localUri)?.positionMs)
+
+        var readyCalled = false
+        viewModel.resetProgressAndPlay(
+            uri = localUri,
+            isNetworkStream = false,
+        ) {
+            readyCalled = true
+        }
+        advanceUntilIdle()
+
+        assertTrue(readyCalled)
+        assertNull(historyRepo.getProgress(localUri))
+    }
+
+    @Test
+    fun resetProgressAndPlay_networkStreamResetsPositionToZeroAndKeepsHistory() = runTest(testDispatcher) {
+        val streamUri = TestUri("https://example.com/vod/movie.m3u8")
+        historyRepo.saveProgress(
+            uri = streamUri,
+            positionMs = 45_000L,
+            durationMs = 120_000L,
+            title = "Stream",
+        )
+
+        var readyCalled = false
+        viewModel.resetProgressAndPlay(
+            uri = streamUri,
+            isNetworkStream = true,
+            title = "Stream",
+            durationMs = 120_000L,
+        ) {
+            readyCalled = true
+        }
+        advanceUntilIdle()
+
+        assertTrue(readyCalled)
+        val progress = historyRepo.getProgress(streamUri)
+        assertEquals(0L, progress?.positionMs)
+        assertEquals(120_000L, progress?.durationMs)
+        assertEquals("Stream", progress?.title)
+    }
+}

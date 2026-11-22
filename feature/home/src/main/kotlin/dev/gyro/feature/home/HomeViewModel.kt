@@ -9,10 +9,21 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.core.domain.usecase.AddFavoriteUseCase
+import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
+import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
+import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
+import dev.gyro.core.domain.usecase.ObserveFavoritesOverviewUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
+import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +31,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +58,13 @@ class HomeViewModel @Inject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
+    private val playbackHistoryRepository: PlaybackHistoryRepository,
+    observeRemoteSources: ObserveRemoteSourcesUseCase,
+    observeFavoritesOverview: ObserveFavoritesOverviewUseCase,
+    observeAllFavorites: ObserveFavoritesAllUseCase,
+    private val addFavoriteUseCase: AddFavoriteUseCase,
+    private val createFavoriteFolderUseCase: CreateFavoriteFolderUseCase,
+    private val deleteRemoteSourceUseCase: DeleteRemoteSourceUseCase,
 ) : ViewModel() {
 
     private val _query = MutableStateFlow(MediaFeedQuery())
@@ -52,6 +72,54 @@ class HomeViewModel @Inject constructor(
     private val _events = MutableSharedFlow<HomeUiEvent>()
 
     val events: SharedFlow<HomeUiEvent> = _events.asSharedFlow()
+
+    val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
+        playbackHistoryRepository.recentHistory
+            .map { list -> list.filter { it.isNetworkStream } }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    /**
+     * 全量播放历史（本地 + 远程 + 网络流），按最近观看排序。
+     * 「最近」Tab 的列表，与「继续观看」合并流的远程部分都来自这里。
+     */
+    val recentHistory: StateFlow<List<PlaybackProgress>> =
+        playbackHistoryRepository.recentHistory
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    /** 收藏夹概览（首页入口卡的「N 个文件夹 · M 项」）。 */
+    val favoritesOverview: StateFlow<FavoritesOverview> =
+        observeFavoritesOverview()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = FavoritesOverview(0, 0),
+            )
+
+    /** 收藏夹里的全部文件夹；收藏时选择目标目录（有子夹才弹选择）。 */
+    val favoriteFolders: StateFlow<List<FavoriteNode>> =
+        observeAllFavorites()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    /** 远程来源（SMB / WebDAV）列表，「网络位置」分组的数据源。 */
+    val remoteSources: StateFlow<List<RemoteSource>> =
+        observeRemoteSources()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
 
     val uiState: StateFlow<HomeUiState> = combine(
         observeMediaFeedUseCase(_query),
@@ -118,6 +186,67 @@ class HomeViewModel @Inject constructor(
     fun addCustomFolder(treeUri: Uri) {
         viewModelScope.launch {
             customFolderRepository.addFolder(treeUri)
+        }
+    }
+
+    fun recordNetworkStream(uri: Uri) {
+        playbackHistoryRepository.saveProgress(
+            uri = uri,
+            positionMs = 0L,
+            durationMs = 0L,
+            title = "",
+        )
+    }
+
+    fun deletePlaybackRecord(uri: Uri) {
+        viewModelScope.launch {
+            playbackHistoryRepository.deleteProgress(uri)
+        }
+    }
+
+    fun deleteRemoteSource(id: String) {
+        viewModelScope.launch {
+            deleteRemoteSourceUseCase(id)
+            _events.emit(HomeUiEvent.ShowMessage("来源已删除"))
+        }
+    }
+
+    /** 收藏内容到指定文件夹（null = 收藏夹根目录）。 */
+    fun addFavorite(uri: String, title: String, parentId: String?) {
+        viewModelScope.launch {
+            addFavoriteUseCase(uri, title, parentId)
+            _events.emit(HomeUiEvent.ShowMessage("已加入收藏夹"))
+        }
+    }
+
+    /** 先在收藏夹根目录建一个新文件夹，再把内容收进去（收藏目标弹层的「＋新建文件夹」）。 */
+    fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
+        viewModelScope.launch {
+            val folder = createFavoriteFolderUseCase(null, folderName)
+            addFavoriteUseCase(uri, title, folder.id)
+            _events.emit(HomeUiEvent.ShowMessage("已加入收藏夹"))
+        }
+    }
+
+    fun resetProgressAndPlay(
+        uri: Uri,
+        isNetworkStream: Boolean = false,
+        title: String = "",
+        durationMs: Long = 0L,
+        onReady: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            if (isNetworkStream) {
+                playbackHistoryRepository.saveProgress(
+                    uri = uri,
+                    positionMs = 0L,
+                    durationMs = durationMs,
+                    title = title,
+                )
+            } else {
+                playbackHistoryRepository.deleteProgress(uri)
+            }
+            onReady()
         }
     }
 }

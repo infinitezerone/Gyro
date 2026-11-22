@@ -57,4 +57,21 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object VideoRenderingSettings : Screen
+
+    /** 远程来源目录浏览页（SMB / WebDAV）；[initialPath] 用于收藏夹的目录快捷方式直达。 */
+    @Serializable
+    data class RemoteBrowser(
+        val sourceId: String,
+        val initialPath: String? = null,
+    ) : Screen
+
+    /** 远程来源编辑页；[sourceId] 为 null 表示新增。 */
+    @Serializable
+    data class RemoteSourceEditor(
+        val sourceId: String? = null,
+    ) : Screen
+
+    /** 收藏夹（虚拟目录浏览）。 */
+    @Serializable
+    data object Favorites : Screen
 }

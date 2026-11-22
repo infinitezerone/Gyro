@@ -26,9 +26,12 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import dev.gyro.core.navigation.Screen
+import dev.gyro.feature.home.FavoritesScreen
 import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
+import dev.gyro.feature.remote.RemoteBrowserScreen
+import dev.gyro.feature.remote.RemoteSourceEditorScreen
 import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
@@ -139,7 +142,56 @@ fun GyroNavDisplay(
                     onOpenSettings = {
                         appState.navigateToSettings()
                     },
+                    onOpenRemoteSource = { sourceId ->
+                        appState.backStack.add(Screen.RemoteBrowser(sourceId))
+                    },
+                    onEditRemoteSource = { sourceId ->
+                        appState.backStack.add(Screen.RemoteSourceEditor(sourceId))
+                    },
+                    onOpenFavorites = {
+                        appState.backStack.add(Screen.Favorites)
+                    },
+                    onWarmUpPlayer = {
+                        viewModel.warmUpPlayerEngine()
+                    },
                     modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.RemoteBrowser> { browserRoute ->
+                RemoteBrowserScreen(
+                    sourceId = browserRoute.sourceId,
+                    initialPath = browserRoute.initialPath,
+                    onBack = { appState.popBack() },
+                    onPlayVideo = { item, currentList ->
+                        viewModel.onPlayVideo(item, currentList)
+                        appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    viewModel = hiltViewModel(),
+                )
+            }
+            entry<Screen.RemoteSourceEditor> { editorRoute ->
+                RemoteSourceEditorScreen(
+                    sourceId = editorRoute.sourceId,
+                    onBack = { appState.popBack() },
+                    viewModel = hiltViewModel(),
+                )
+            }
+            entry<Screen.Favorites> {
+                FavoritesScreen(
+                    onBack = { appState.popBack() },
+                    onPlayVideo = { item, currentList ->
+                        viewModel.onPlayVideo(item, currentList)
+                        appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    onOpenUri = { uri ->
+                        viewModel.onPlaySingleUri(uri)
+                        appState.navigateToPlayer(uri)
+                    },
+                    onOpenRemoteBrowser = { sourceId, initialPath ->
+                        appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = hiltViewModel(),
                 )
             }
             entry<Screen.Player> { playerScreen ->

@@ -1,0 +1,74 @@
+package dev.gyro.feature.home.component
+
+import dev.gyro.core.model.VideoMediaItem
+import java.util.Locale
+
+/**
+ * 文件夹列表排序维度。
+ */
+enum class FolderSortOrder {
+    NAME_ASC,
+    NAME_DESC,
+    LATEST_MODIFIED_DESC,
+    VIDEO_COUNT_DESC,
+    TOTAL_SIZE_DESC,
+}
+
+/**
+ * 本地媒体目录摘要模型，按目录聚合视频数量、累计体积与最新修改时间。
+ */
+data class LocalFolderSummary(
+    val folderName: String,
+    val videoCount: Int,
+    val totalSizeBytes: Long,
+    val latestModified: Long,
+)
+
+/**
+ * 按目录名聚合并依 [sortOrder] 排列本地视频目录，同分值时按名称 A-Z 稳定兜底。
+ */
+fun buildLocalFolderSummaries(
+    videos: List<VideoMediaItem>,
+    sortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
+): List<LocalFolderSummary> {
+    if (videos.isEmpty()) return emptyList()
+    val comparator = when (sortOrder) {
+        FolderSortOrder.NAME_ASC -> compareBy<LocalFolderSummary> { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.NAME_DESC -> compareByDescending<LocalFolderSummary> { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.LATEST_MODIFIED_DESC ->
+            compareByDescending<LocalFolderSummary> { it.latestModified }
+                .thenBy { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.VIDEO_COUNT_DESC ->
+            compareByDescending<LocalFolderSummary> { it.videoCount }
+                .thenBy { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.TOTAL_SIZE_DESC ->
+            compareByDescending<LocalFolderSummary> { it.totalSizeBytes }
+                .thenBy { it.folderName.lowercase(Locale.US) }
+    }
+    return videos
+        .groupBy { it.folderName }
+        .map { (folderName, items) ->
+            LocalFolderSummary(
+                folderName = folderName,
+                videoCount = items.size,
+                totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0L) },
+                latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
+            )
+        }
+        .sortedWith(comparator)
+}
+
+/**
+ * 格式化累计目录体积（如 `4.2 GB`、`256.0 MB`），与 [VideoMediaItem.formattedSize] 保持一致。
+ */
+fun formatTotalSize(bytes: Long): String {
+    if (bytes <= 0L) return "--"
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    val gb = mb / 1024.0
+    return when {
+        gb >= 1.0 -> String.format(Locale.US, "%.1f GB", gb)
+        mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
+        else -> String.format(Locale.US, "%.0f KB", kb)
+    }
+}
