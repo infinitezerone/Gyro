@@ -266,18 +266,6 @@ fun PlayerScreen(
     val hideChrome = pipState.shouldHideChrome
     val freezeViewportFullscreen = hideChrome || pipState.isTransitionActive
 
-    // 进入转场（300ms）期间瘦身：控制层延后组合、视频 Surface 延后挂载。SurfaceView 在
-    // 动画中途贴屏会触发 ROM 锚定同步（postAndWait 等 mpv 首帧），把动画帧冻住——实测
-    // 本地 HEVC 也顿 400-700ms，远程源可达数秒。引擎 loadfile 本就排队等 surface。
-    var controlsReady by remember { mutableStateOf(false) }
-    var surfaceAttachAllowed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(380)
-        controlsReady = true
-        kotlinx.coroutines.delay(40)
-        surfaceAttachAllowed = true
-    }
-
     // Telemetry sampling state (active strictly when stats UI is visible and screen is started)
     val isStatsSheetActive =
         isLifecycleStarted && playerState.sheetNav?.current == PlayerSheetRoute.STATS_INFO
@@ -531,7 +519,6 @@ fun PlayerScreen(
             isLandscape = isLandscape,
             pipTransitionActive = pipState.isTransitionActive,
             freezeViewportFullscreen = freezeViewportFullscreen,
-            surfaceAttachAllowed = surfaceAttachAllowed,
             failureReason = failureReason,
             onLoadPoster = loadPosterForUriString,
             onSurfaceViewAvailable = { surfaceViewRef = it },
@@ -593,9 +580,8 @@ fun PlayerScreen(
             )
         }
 
-        // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP; deferred past the entry
-        // transition — it's a heavy constant composition and is hidden by default anyway)
-        if (!isPipLayout && !hideChrome && controlsReady) {
+        // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP)
+        if (!isPipLayout && !hideChrome) {
             PlayerControlsOverlay(
                 isVisible = playerState.showControls,
                 isLocked = playerState.isLocked,

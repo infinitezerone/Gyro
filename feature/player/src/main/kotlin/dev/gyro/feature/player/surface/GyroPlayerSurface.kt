@@ -1,6 +1,5 @@
 package dev.gyro.feature.player.surface
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +27,9 @@ fun GyroPlayerSurface(
     videoFrameRate: Float = 0f,
     firstFrameRendered: Boolean = false,
     pipTransitionActive: Boolean = false,
-    surfaceAttachAllowed: Boolean = true,
     onAppliedBufferSizeChanged: ((IntSize) -> Unit)? = null,
     onSurfaceViewAvailable: ((GyroSurfaceView) -> Unit)? = null
 ) {
-    // 转场动画期间不把 SurfaceView 放进窗口：SurfaceView 贴屏会触发 ROM 的锚定同步
-    // （UI 线程 postAndWait 等 mpv 首帧），把导航动画冻住。引擎的 loadfile 本就排队等
-    // surface attach，推迟挂载只是把起播顺延到动画结束，不损失任何播放逻辑。
-    if (!surfaceAttachAllowed) {
-        Box(modifier = modifier)
-        return
-    }
     val context = LocalContext.current
     val surfaceView = remember {
         GyroSurfaceView(context).apply {
