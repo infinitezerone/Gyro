@@ -86,6 +86,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     isLandscape: Boolean,
     pipTransitionActive: Boolean,
     freezeViewportFullscreen: Boolean = false,
+    surfaceAttachAllowed: Boolean = true,
     failureReason: PlaybackFailureReason? = null,
     onLoadPoster: suspend (String) -> Bitmap?,
     onSurfaceViewAvailable: (GyroSurfaceView?) -> Unit,
@@ -195,7 +196,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     sheetHeightPx = visibleSheetPx,
                     active = visibleSheetPx > 0f,
                 )
-                scaleX = fit.scale
+                scaleX = fit.scale * (if (snapshot.videoHFlip) -1f else 1f)
                 scaleY = fit.scale
                 translationY = fit.shiftY
             },
@@ -203,7 +204,9 @@ internal fun BoxScope.PlayerVideoFeedLayer(
         isHdr = snapshot.isHdr,
         videoDimensions = snapshot.videoDimensions,
         videoFrameRate = snapshot.videoFrameRate,
+        firstFrameRendered = snapshot.firstFrameRendered,
         pipTransitionActive = pipTransitionActive,
+        surfaceAttachAllowed = surfaceAttachAllowed,
         onSurfaceViewAvailable = onSurfaceViewAvailable,
         onAppliedBufferSizeChanged = { viewport.onAppliedBufferSizeChanged(it) }
     )

@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.common.toUri
+import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
@@ -82,6 +83,15 @@ fun PlayerScreen(
     val scope = rememberCoroutineScope()
     val playerState = rememberPlayerState(activity = activity)
 
+    // Back committed (predictive gesture accepted or HUD back press): release the immersive bars
+    // and the forced orientation up front so both recover in parallel with the pop transition,
+    // instead of queueing behind it at composition disposal. Session teardown still waits for the
+    // disposal; cancellation of a predictive gesture never reaches this wrapper.
+    val onBackCommitted = {
+        playerState.releaseSystemUi()
+        onBack()
+    }
+
     // 1. Session & Playback States
     val snapshot by viewModel.state.collectAsStateWithLifecycle()
     val playbackState = snapshot.playbackState
@@ -114,12 +124,22 @@ fun PlayerScreen(
     val resources = LocalResources.current
     LaunchedEffect(viewModel, context, resources) {
         viewModel.events.collect { event ->
-            if (event is PlaybackSessionEvent.HwdecAutoFallback) {
-                Toast.makeText(
-                    context,
-                    resources.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
-                    Toast.LENGTH_SHORT
-                ).show()
+            when (event) {
+                is PlaybackSessionEvent.HwdecAutoFallback -> {
+                    Toast.makeText(
+                        context,
+                        resources.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                is PlaybackSessionEvent.AbLoopIntervalTooShort -> {
+                    Toast.makeText(
+                        context,
+                        resources.getString(dev.gyro.core.designsystem.R.string.ab_loop_interval_too_short),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                else -> Unit
             }
         }
     }
@@ -246,6 +266,18 @@ fun PlayerScreen(
     val hideChrome = pipState.shouldHideChrome
     val freezeViewportFullscreen = hideChrome || pipState.isTransitionActive
 
+    // 进入转场（300ms）期间瘦身：控制层延后组合、视频 Surface 延后挂载。SurfaceView 在
+    // 动画中途贴屏会触发 ROM 锚定同步（postAndWait 等 mpv 首帧），把动画帧冻住——实测
+    // 本地 HEVC 也顿 400-700ms，远程源可达数秒。引擎 loadfile 本就排队等 surface。
+    var controlsReady by remember { mutableStateOf(false) }
+    var surfaceAttachAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(380)
+        controlsReady = true
+        kotlinx.coroutines.delay(40)
+        surfaceAttachAllowed = true
+    }
+
     // Telemetry sampling state (active strictly when stats UI is visible and screen is started)
     val isStatsSheetActive =
         isLifecycleStarted && playerState.sheetNav?.current == PlayerSheetRoute.STATS_INFO
@@ -271,7 +303,7 @@ fun PlayerScreen(
         screenshotController = screenshotController,
         activity = componentActivity,
         configuration = configuration,
-        onBack = onBack,
+        onBack = onBackCommitted,
         durationMsProvider = { durationMs },
         timePosMsProvider = { timePosState.value },
         surfaceViewProvider = { surfaceViewRef },
@@ -289,6 +321,12 @@ fun PlayerScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let(viewModel::addExternalSubtitle)
+    }
+
+    val audioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let(viewModel::addExternalAudioTrack)
     }
 
     val videoPicker = rememberLauncherForActivityResult(
@@ -426,7 +464,7 @@ fun PlayerScreen(
         isLandscape = isLandscape,
         isHdr = snapshot.isHdr,
         scrubState = scrubState,
-        onBack = onBack,
+        onBack = onBackCommitted,
         onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() }
     )
 
@@ -445,11 +483,12 @@ fun PlayerScreen(
         onConsumeShowControlsAfterPipDismiss = { showControlsAfterPipDismiss = false },
     )
 
-    // 4. Main Player Canvas Box
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
+    // 4. Main Player Canvas Box (Always immersive dark mode for playback)
+    GyroTheme(darkTheme = true) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Black)
             .graphicsLayer {
                 val progress = playerState.backProgress
                 if (progress > 0f) {
@@ -492,6 +531,7 @@ fun PlayerScreen(
             isLandscape = isLandscape,
             pipTransitionActive = pipState.isTransitionActive,
             freezeViewportFullscreen = freezeViewportFullscreen,
+            surfaceAttachAllowed = surfaceAttachAllowed,
             failureReason = failureReason,
             onLoadPoster = loadPosterForUriString,
             onSurfaceViewAvailable = { surfaceViewRef = it },
@@ -553,8 +593,9 @@ fun PlayerScreen(
             )
         }
 
-        // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP)
-        if (!isPipLayout && !hideChrome) {
+        // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP; deferred past the entry
+        // transition — it's a heavy constant composition and is hidden by default anyway)
+        if (!isPipLayout && !hideChrome && controlsReady) {
             PlayerControlsOverlay(
                 isVisible = playerState.showControls,
                 isLocked = playerState.isLocked,
@@ -610,6 +651,9 @@ fun PlayerScreen(
                 onAddExternalSubtitle = {
                     subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/*"))
                 },
+                onAddExternalAudio = {
+                    audioPicker.launch(arrayOf("audio/*", "video/*", "application/*"))
+                },
                 onOpenFullSettings = onOpenSettings,
                 onEnterPip = {
                     playerState.activeSheetTab = null
@@ -627,4 +671,5 @@ fun PlayerScreen(
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
     }
+}
 }

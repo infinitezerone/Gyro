@@ -12,13 +12,23 @@ import dev.gyro.engine.model.normalizeContentFps
  * panel clock resyncs. The vote must be re-applied on every fresh surface: a new surface starts
  * at the platform default rate, so the last content rate is replayed on attach.
  *
+ * **Gate**: the vote is withheld until [gateOpen] turns true — i.e. the engine's first video
+ * frame has landed. Voting on a freshly attached, still-empty surface right before the display
+ * switches frame-rate modes makes some ROM compositors (measured on ColorOS) hold the
+ * RenderThread on a GPU fence for seconds ("waitForever"), which in turn freezes the UI thread
+ * via SurfaceView sync-draw (`postAndWait`) — the visible "entering player stutters" hang.
+ * Votes that arrive while the gate is closed are parked and flushed on gate-open, so the
+ * content rate is never lost.
+ *
  * [currentSurface] is provided by the owning view so the controller stays decoupled from the
  * SurfaceView lifecycle while always voting on the surface the engine actually holds.
  */
 internal class ContentFrameRateController(
-    private val currentSurface: () -> Surface?
+    private val currentSurface: () -> Surface?,
+    private val gateOpen: () -> Boolean = { true },
 ) {
     private var contentFrameRate = 0f
+    private var parkedNormalized: Float? = null
 
     /** Applies [fps], normalizing it to a nominal broadcast rate within the 3.5% window. */
     fun apply(fps: Float) {
@@ -26,11 +36,23 @@ internal class ContentFrameRateController(
         contentFrameRate = fps
         val requested = if (fps > 1f && fps < 1000f) fps else 0f
         val normalized = normalizeContentFps(requested)
-        vote(normalized)
+        if (gateOpen()) {
+            parkedNormalized = null
+            vote(normalized)
+        } else {
+            parkedNormalized = normalized
+            SurfaceLog.i(TAG, "vote parked until first frame: vote=$normalized")
+        }
     }
 
-    /** Re-votes the last applied rate - used when a fresh surface replaces the old one. */
-    fun reapplyCurrent() = apply(contentFrameRate)
+    /** Flushes a parked vote once the gate opens (first frame rendered or timeout fallback). */
+    fun onGateOpen() {
+        parkedNormalized?.let {
+            SurfaceLog.i(TAG, "gate open -> flush parked vote=$it")
+            parkedNormalized = null
+            vote(it)
+        }
+    }
 
     private fun vote(normalized: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return

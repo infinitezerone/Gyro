@@ -1,6 +1,7 @@
 package dev.gyro.feature.player
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.SheetNavState
@@ -123,11 +124,24 @@ class PlayerState(
         showControls = false
     }
 
+    /** 退出已提交后置位：阻断转场中横竖屏变化对沉浸隐藏的重新触发。 */
+    private var isSystemUiReleased = false
+
+    /** 进入播放器前捕获的主题系统栏图标外观（浅色主题下为深色图标），退出时还原。 */
+    private var lightBarsAppearanceBeforeImmersive: Boolean? = null
+
     fun applySystemBars(isPipLayout: Boolean = false) {
+        if (isSystemUiReleased) return
         val window = activity?.window ?: return
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // 播放器恒为深色背景：沉浸期间系统栏图标强制浅色，临时呼出或 PiP 下才可读。
+        // 外观只在 MainActivity 按主题设置，这里首次应用时捕获原值供退出还原。
+        if (lightBarsAppearanceBeforeImmersive == null) {
+            lightBarsAppearanceBeforeImmersive = insetsController.isAppearanceLightStatusBars
+        }
+        insetsController.isAppearanceLightStatusBars = false
         if (!isPipLayout) {
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
         }
@@ -137,6 +151,26 @@ class PlayerState(
         val window = activity?.window ?: return
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.show(WindowInsetsCompat.Type.systemBars())
+        lightBarsAppearanceBeforeImmersive?.let {
+            insetsController.isAppearanceLightStatusBars = it
+        }
+    }
+
+    /**
+     * 退出已提交（预测返回手势被接受或 HUD 返回键）时的提前释放：立即恢复系统栏、主题图标外观
+     * 并解除强制方向，让三者与 pop 转场并行恢复，而不是在组合销毁时串行排队。此后
+     * [applySystemBars] 直接短路；组合销毁时的 [restoreSystemBars] 与方向重置保留作幂等兜底。
+     */
+    fun releaseSystemUi() {
+        if (isSystemUiReleased) return
+        isSystemUiReleased = true
+        restoreSystemBars()
+        val act = activity ?: return
+        if (!act.isChangingConfigurations &&
+            act.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        ) {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
 
     private companion object {

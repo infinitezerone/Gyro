@@ -59,7 +59,28 @@ class GyroSurfaceView @JvmOverloads constructor(
      */
     private var appliedFormat = 0
 
-    private val frameRateController = ContentFrameRateController { attachedSurface ?: holder.surface }
+    private val frameRateController = ContentFrameRateController(
+        currentSurface = { attachedSurface ?: holder.surface },
+        gateOpen = { frameRateGateOpen },
+    )
+
+    /**
+     * 帧率投票闸门：空的 surface 刚贴屏就 setFrameRate，会让部分 ROM 合成器（实测 ColorOS）
+     * 把渲染线程挂在秒级 GPU fence 上（waitForever），UI 线程再经 SurfaceView 同步绘制
+     * （postAndWait）被连带冻结——即「进入播放页明显卡顿」。投票严格推迟到引擎上报首帧
+     * 之后再发；不设超时兜底——硬解初始化慢于 3s 时兜底投票会把闸门绕过、重新触发卡死，
+     * 而投不上票的代价（音频流/异常文件不切帧率）远小于代价高昂的误投。
+     */
+    @Volatile
+    private var frameRateGateOpen = false
+
+    /** 引擎首帧已渲染：放行被闸门暂存的帧率投票。由 [GyroPlayerSurface] 转发。 */
+    fun notifyFirstVideoFrame() {
+        if (frameRateGateOpen) return
+        frameRateGateOpen = true
+        SurfaceLog.i(TAG, "notifyFirstVideoFrame -> open frame-rate vote gate")
+        frameRateController.onGateOpen()
+    }
 
     /** Surface whose window the engine currently holds, for the ownership check in `surfaceDestroyed`. */
     private var attachedSurface: Surface? = null
@@ -192,7 +213,7 @@ class GyroSurfaceView @JvmOverloads constructor(
         if (rate != null) {
             renderController?.updateDisplayRefreshRate(rate)
         }
-        frameRateController.reapplyCurrent()
+        // 新 surface 尚无内容：投票意愿已在闸门后暂存，等首帧再真正 setFrameRate。
         renderController?.attachSurface(surface)
     }
 
