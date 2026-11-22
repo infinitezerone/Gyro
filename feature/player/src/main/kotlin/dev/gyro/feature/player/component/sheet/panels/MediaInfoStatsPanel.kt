@@ -1,4 +1,4 @@
-package dev.gyro.feature.player.component.sheet.tabs
+package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,10 +57,10 @@ import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
 
 /**
- * 媒体信息与性能诊断合体看板 (MediaInfoStatsTab)
+ * 媒体信息与性能诊断合体看板 (MediaInfoStatsPanel)
  */
 @Composable
-internal fun MediaInfoStatsTabContent(
+internal fun MediaInfoStatsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -121,7 +121,6 @@ private fun RealtimeStatsSection(
             GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.stats_overlay_screen_title),
-                subtitle = stringResource(R.string.stats_overlay_screen_desc),
                 icon = GyroIcons.Monitoring,
                 checked = state.statsOverlayEnabled,
                 onCheckedChange = callbacks.onToggleStatsOverlay,
@@ -230,6 +229,7 @@ private fun BitrateChart(samples: List<Long>) {
             }
         } else {
             val maxVal = maxOf(samples.maxOrNull() ?: 1L, 100_000L).toFloat() * 1.15f
+            val chartColor = GyroColors.Primary
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -249,7 +249,7 @@ private fun BitrateChart(samples: List<Long>) {
                 }
                 drawPath(
                     path = path,
-                    color = GyroColors.Primary,
+                    color = chartColor,
                     style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }

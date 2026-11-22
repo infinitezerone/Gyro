@@ -42,4 +42,8 @@ sealed interface PlaybackSessionEvent {
     data class ErrorOccurred(
         val reason: PlaybackFailureReason,
     ) : PlaybackSessionEvent
+
+    data class AbLoopIntervalTooShort(
+        val minDurationSeconds: Double = 0.5,
+    ) : PlaybackSessionEvent
 }

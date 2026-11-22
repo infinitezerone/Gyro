@@ -21,6 +21,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +34,8 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroNavigationRow
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
@@ -38,6 +43,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
@@ -58,6 +64,7 @@ fun SettingsScreen(
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
         onNavigateToVideoRendering = onNavigateToVideoRendering,
+        onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
@@ -81,7 +88,40 @@ fun SettingsContent(
     onNavigateToVideoRendering: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
+    onUpdateThemeMode: (ThemeMode) -> Unit = {},
 ) {
+    var showThemePicker by remember { mutableStateOf(false) }
+
+    if (showThemePicker) {
+        val themeOptions = listOf(
+            GyroOptionItem(
+                title = stringResource(R.string.settings_theme_system),
+                selected = settings.themeMode == ThemeMode.SYSTEM,
+            ),
+            GyroOptionItem(
+                title = stringResource(R.string.settings_theme_light),
+                selected = settings.themeMode == ThemeMode.LIGHT,
+            ),
+            GyroOptionItem(
+                title = stringResource(R.string.settings_theme_dark),
+                selected = settings.themeMode == ThemeMode.DARK,
+            ),
+        )
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.settings_theme_mode),
+            options = themeOptions,
+            onSelect = { idx ->
+                val mode = when (idx) {
+                    0 -> ThemeMode.SYSTEM
+                    1 -> ThemeMode.LIGHT
+                    else -> ThemeMode.DARK
+                }
+                onUpdateThemeMode(mode)
+                showThemePicker = false
+            },
+            onDismiss = { showThemePicker = false },
+        )
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = GyroColors.Background,
@@ -117,6 +157,26 @@ fun SettingsContent(
             contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 0. 外观与主题
+            item {
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_appearance))
+                    GyroSettingsGroup {
+                        val currentModeLabel = when (settings.themeMode) {
+                            ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+                            ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+                            ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+                        }
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_theme_mode),
+                            subtitle = currentModeLabel,
+                            icon = GyroIcons.ColorTone,
+                            onClick = { showThemePicker = true },
+                        )
+                    }
+                }
+            }
+
             // 1. 播放与媒体库
             item {
                 Column {

@@ -168,6 +168,16 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun addExternalAudioTrack(uri: Uri) {
+        viewModelScope.launch {
+            session.addExternalAudioTrack(uri)
+        }
+    }
+
+    fun setVideoRotation(degrees: Int) = session.setVideoRotation(degrees)
+
+    fun setVideoHFlip(enabled: Boolean) = session.setVideoHFlip(enabled)
+
     fun refreshMediaInfo(
         fallbackTitle: String = "",
         fallbackUri: String = "",
@@ -198,9 +208,9 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun setAbLoopA(seconds: Double) = session.setAbLoopA(seconds)
+    fun setAbLoopA(seconds: Double): Boolean = session.setAbLoopA(seconds)
 
-    fun setAbLoopB(seconds: Double) = session.setAbLoopB(seconds)
+    fun setAbLoopB(seconds: Double): Boolean = session.setAbLoopB(seconds)
 
     fun clearAbLoop() = session.clearAbLoop()
 

@@ -79,4 +79,24 @@ class PlaylistStateHolderTest {
         assertEquals(-1, manager.currentIndex.value)
         assertNull(manager.currentItem)
     }
+
+    @Test
+    fun testStopRepeatModeDoesNotAutoAdvance() {
+        val manager = PlaylistStateHolder()
+        val items = listOf(
+            createItem(1, "Episode 01.mkv"),
+            createItem(2, "Episode 02.mkv")
+        )
+        manager.setPlaylist(items, 0)
+        manager.setRepeatMode(PlaylistRepeatMode.STOP)
+
+        assertFalse(manager.hasAutoAdvanceTarget)
+        assertNull("STOP mode should not auto advance to next episode", manager.autoAdvance())
+        assertEquals("Current item stays unchanged on stopped auto advance", 0, manager.currentIndex.value)
+
+        // Manual playNext still proceeds
+        val next = manager.playNext()
+        assertEquals("Episode 02.mkv", next?.displayName)
+        assertEquals(1, manager.currentIndex.value)
+    }
 }

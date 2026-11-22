@@ -20,6 +20,7 @@ import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.MIN_AB_LOOP_DURATION_SECONDS
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.controller.AudioController
 import dev.gyro.engine.api.controller.RenderController
@@ -134,28 +135,41 @@ class DefaultPlaybackSession @Inject constructor(
     override fun seekToChapter(index: Int) = engine.seekToChapter(index)
     override fun setSpeed(speed: Float) = engine.setSpeed(speed)
 
-    override fun setAbLoopA(seconds: Double) {
+    override fun setAbLoopA(seconds: Double): Boolean {
         // mpv 只在 A < B 时才会循环。把 A 放到已有 B 之后时交换两点，而不是留下无效区间。
+        // 同时强制保障 A 和 B 之间拥有最小区间（>= MIN_AB_LOOP_DURATION_SECONDS），防止微小/零区间导致解码器死循环。
         val bSeconds = engine.state.value.abLoopBSeconds
-        if (bSeconds >= 0.0 && seconds >= bSeconds) {
+        if (bSeconds >= 0.0) {
+            val (a, b) = if (seconds > bSeconds) bSeconds to seconds else seconds to bSeconds
+            if (b - a < MIN_AB_LOOP_DURATION_SECONDS) {
+                sessionStateHolder.emitEvent(PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS))
+                return false
+            }
             engine.clearAbLoop()
-            engine.setAbLoopA(bSeconds)
-            engine.setAbLoopB(seconds)
+            engine.setAbLoopA(a)
+            engine.setAbLoopB(b)
         } else {
             engine.setAbLoopA(seconds)
         }
+        return true
     }
 
-    override fun setAbLoopB(seconds: Double) {
-        // B 落在 A 之前时同样交换，保证区间始终有效。
+    override fun setAbLoopB(seconds: Double): Boolean {
+        // B 落在 A 之前时同样交换，保证区间始终有效，且两点间隔不低于最小限度。
         val aSeconds = engine.state.value.abLoopASeconds
-        if (aSeconds >= 0.0 && seconds <= aSeconds) {
+        if (aSeconds >= 0.0) {
+            val (a, b) = if (seconds < aSeconds) seconds to aSeconds else aSeconds to seconds
+            if (b - a < MIN_AB_LOOP_DURATION_SECONDS) {
+                sessionStateHolder.emitEvent(PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS))
+                return false
+            }
             engine.clearAbLoop()
-            engine.setAbLoopA(seconds)
-            engine.setAbLoopB(aSeconds)
+            engine.setAbLoopA(a)
+            engine.setAbLoopB(b)
         } else {
             engine.setAbLoopB(seconds)
         }
+        return true
     }
 
     override fun clearAbLoop() = engine.clearAbLoop()
@@ -180,6 +194,18 @@ class DefaultPlaybackSession @Inject constructor(
         }
     }
 
+    override suspend fun addExternalAudioTrack(uri: Uri): Boolean {
+        val expectedMedia = currentUri.value
+        return subtitleRepository.openAudioTrack(uri) { target ->
+            if (currentUri.value != expectedMedia) {
+                false
+            } else {
+                engine.trackManager.addAudioTrack(target)
+                true
+            }
+        }
+    }
+
     override fun setShader(shader: GlslShader, customPath: String?, customName: String?) =
         engine.shaders.setShader(shader, customPath, customName)
 
@@ -189,6 +215,8 @@ class DefaultPlaybackSession @Inject constructor(
         engine.shaders.importAndSetCustomShader(uri)
 
     override fun setResizeMode(mode: ResizeMode) = engine.geometry.setResizeMode(mode)
+    override fun setVideoRotation(degrees: Int) = engine.geometry.setVideoRotation(degrees)
+    override fun setVideoHFlip(enabled: Boolean) = engine.geometry.setVideoHFlip(enabled)
 
     override suspend fun queryMediaInfo(
         fallbackTitle: String,

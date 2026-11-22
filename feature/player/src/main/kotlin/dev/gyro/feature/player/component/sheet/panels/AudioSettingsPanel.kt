@@ -1,4 +1,4 @@
-package dev.gyro.feature.player.component.sheet.tabs
+package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -37,6 +37,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
+import dev.gyro.feature.player.component.sheet.common.SheetActionRow
 import dev.gyro.feature.player.component.sheet.common.formatDelayValue
 import java.util.Locale
 import kotlin.math.abs
@@ -57,7 +58,7 @@ private val EqPresets: List<Pair<Int, List<Double>>> = listOf(
  * - 渐进折叠：音效与均衡器（响度均衡 + 预设 + 可展开 5 段滑块）、同步与输出（音频延迟 + 下混 + 透传）。
  */
 @Composable
-internal fun AudioSettingsTabContent(
+internal fun AudioSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -109,6 +110,14 @@ private fun AudioTracksSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.settings_audio_track))
         GyroSettingsGroup {
+            SheetActionRow(
+                title = stringResource(R.string.track_add_external_audio),
+                icon = GyroIcons.Add,
+                onClick = callbacks.onAddExternalAudio,
+            )
+
+            GyroGroupDivider()
+
             if (state.audioTracks.isEmpty()) {
                 EmptyTrackNotice(stringResource(R.string.track_none_audio))
             } else {
@@ -219,7 +228,6 @@ private fun AudioEffectsCard(
         ) {
             GyroSwitchRow(
                 title = stringResource(R.string.audio_loudness_leveling),
-                subtitle = stringResource(R.string.audio_loudness_leveling_desc),
                 checked = state.nightMode,
                 onCheckedChange = callbacks.onSetNightMode,
             )
@@ -325,7 +333,6 @@ private fun AudioSyncAndOutputCard(
             GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.hub_stereo_downmix),
-                subtitle = stringResource(R.string.downmix_desc),
                 checked = state.stereoDownmix,
                 onCheckedChange = callbacks.onSetStereoDownmix,
             )

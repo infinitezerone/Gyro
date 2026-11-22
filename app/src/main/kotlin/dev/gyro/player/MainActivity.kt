@@ -13,8 +13,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +28,8 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.core.model.ThemeMode
 import dev.gyro.player.navigation.GyroNavDisplay
 import dev.gyro.player.navigation.rememberGyroAppState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,13 +71,37 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            val themeMode = (uiState as? MainActivityUiState.Success)?.settings?.themeMode ?: ThemeMode.SYSTEM
+            val isSystemDark = isSystemInDarkTheme()
+            val isDark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            DisposableEffect(isDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    },
+                )
+                onDispose {}
+            }
 
             val appState = rememberGyroAppState(
                 initialSessionActive = sessionInfo.isActive,
                 initialActiveUri = sessionInfo.activeUri,
             )
             val intentUri by incomingIntentUri.collectAsStateWithLifecycle()
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
             var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }
             LaunchedEffect(sessionInfo.isActive) {
@@ -118,23 +146,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = GyroColors.Background
-            ) {
-                GyroNavDisplay(
-                    appState = appState,
-                    viewModel = viewModel,
-                    onFinish = { finish() },
-                    onPlayerExited = {
-                        viewModel.onPlayerDestinationRemoved()
-                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                        }
-                        incomingIntentUri.value = null
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+            GyroTheme(darkTheme = isDark) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = GyroColors.Background
+                ) {
+                    GyroNavDisplay(
+                        appState = appState,
+                        viewModel = viewModel,
+                        onFinish = { finish() },
+                        onPlayerExited = {
+                            viewModel.onPlayerDestinationRemoved()
+                            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                            incomingIntentUri.value = null
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }

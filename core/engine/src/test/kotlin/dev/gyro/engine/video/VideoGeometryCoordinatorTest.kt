@@ -432,4 +432,49 @@ class VideoGeometryCoordinatorTest {
         assertTrue(coord.isHdr.value)
         assertEquals("HDR10", coord.hdrFormat.value)
     }
+
+    @Test
+    fun testVideoRotation_normalizesAndDispatchesToMpv() {
+        assertEquals(0, coordinator.videoRotation.value)
+
+        coordinator.setVideoRotation(90)
+        assertEquals(90, coordinator.videoRotation.value)
+        assertEquals(90L, bridge.properties["video-rotate"])
+
+        coordinator.setVideoRotation(180)
+        assertEquals(180, coordinator.videoRotation.value)
+        assertEquals(180L, bridge.properties["video-rotate"])
+
+        // Normalizes angle > 360 and snaps to nearest 90
+        coordinator.setVideoRotation(450)
+        assertEquals(90, coordinator.videoRotation.value)
+
+        coordinator.setVideoRotation(0)
+        assertEquals(0, coordinator.videoRotation.value)
+        assertEquals(0L, bridge.properties["video-rotate"])
+    }
+
+    @Test
+    fun testVideoHFlip_updatesStateFlow() {
+        assertFalse(coordinator.videoHFlip.value)
+
+        coordinator.setVideoHFlip(true)
+        assertTrue(coordinator.videoHFlip.value)
+
+        coordinator.setVideoHFlip(false)
+        assertFalse(coordinator.videoHFlip.value)
+    }
+
+    @Test
+    fun testReset_clearsRotationAndFlip() {
+        coordinator.setVideoRotation(90)
+        coordinator.setVideoHFlip(true)
+        assertEquals(90, coordinator.videoRotation.value)
+        assertTrue(coordinator.videoHFlip.value)
+
+        coordinator.reset()
+        assertEquals(0, coordinator.videoRotation.value)
+        assertFalse(coordinator.videoHFlip.value)
+        assertEquals(0L, bridge.properties["video-rotate"])
+    }
 }

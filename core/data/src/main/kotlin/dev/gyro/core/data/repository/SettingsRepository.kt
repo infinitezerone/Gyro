@@ -3,6 +3,7 @@ package dev.gyro.core.data.repository
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
@@ -20,6 +21,7 @@ interface SettingsRepository {
     suspend fun updateSettings(transform: (UserSettings) -> UserSettings): UserSettings
     suspend fun updateGestureConfig(transform: (PlayerGestureConfig) -> PlayerGestureConfig)
 
+    suspend fun setThemeMode(themeMode: ThemeMode): UserSettings
     suspend fun setAutoResume(enabled: Boolean): UserSettings
     suspend fun setAutoPip(enabled: Boolean): UserSettings
     suspend fun setBackgroundAudio(enabled: Boolean): UserSettings

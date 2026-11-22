@@ -9,6 +9,9 @@ val EQUALIZER_BANDS: List<Double> = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
 /** Maximum symmetrical boost/cut in dB per equalizer band. */
 const val EQUALIZER_GAIN_LIMIT_DB: Double = 12.0
 
+/** Minimum allowable duration between A and B points in seconds for A-B loop. */
+const val MIN_AB_LOOP_DURATION_SECONDS: Double = 0.5
+
 /**
  * Strongly typed video decoder preference / active mode, decoupling feature and domain
  * layers from backend-specific mpv strings such as `"mediacodec,mediacodec-copy"` or `"no"`.

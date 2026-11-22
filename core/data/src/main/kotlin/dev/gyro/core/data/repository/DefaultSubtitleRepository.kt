@@ -222,36 +222,36 @@ class DefaultSubtitleRepository @Inject constructor(
         }
     }
 
-    private fun isMatchingSubtitle(candidateName: String, videoBase: String): Boolean {
-        val dotIdx = candidateName.lastIndexOf('.')
-        if (dotIdx <= 0) return false
-        val ext = candidateName.substring(dotIdx + 1).lowercase()
-        if (ext !in SUB_EXTENSIONS) return false
-        val candBase = candidateName.substring(0, dotIdx).lowercase()
-        return candBase == videoBase ||
-            candBase.startsWith("$videoBase.") ||
-            candBase.startsWith("${videoBase}_")
-    }
-
     // The descriptor is handed over with detachFd() on the success path, so lint cannot see the
     // close; the finally block closes it whenever detachment has not happened yet.
     @SuppressLint("Recycle")
     override suspend fun openSubtitle(
         subtitleUri: Uri,
         consume: suspend (String) -> Boolean,
+    ): Boolean = openDescriptor(subtitleUri, consume)
+
+    override suspend fun openAudioTrack(
+        audioUri: Uri,
+        consume: suspend (String) -> Boolean,
+    ): Boolean = openDescriptor(audioUri, consume)
+
+    @SuppressLint("Recycle")
+    private suspend fun openDescriptor(
+        uri: Uri,
+        consume: suspend (String) -> Boolean,
     ): Boolean {
-        if (subtitleUri.scheme != ContentResolver.SCHEME_CONTENT) {
-            val target = subtitleUri.path ?: subtitleUri.toString()
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            val target = uri.path ?: uri.toString()
             return consume(target)
         }
 
         val pfd = withContext(ioDispatcher) {
             try {
-                context.contentResolver.openFileDescriptor(subtitleUri, "r")
+                context.contentResolver.openFileDescriptor(uri, "r")
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Log.w(TAG, "Failed opening subtitle descriptor for $subtitleUri: ${t.message}")
+                Log.w(TAG, "Failed opening descriptor for $uri: ${t.message}")
                 null
             }
         } ?: return false
@@ -277,6 +277,17 @@ class DefaultSubtitleRepository @Inject constructor(
                 runCatching { pfd.close() }
             }
         }
+    }
+
+    private fun isMatchingSubtitle(candidateName: String, videoBase: String): Boolean {
+        val dotIdx = candidateName.lastIndexOf('.')
+        if (dotIdx <= 0) return false
+        val ext = candidateName.substring(dotIdx + 1).lowercase()
+        if (ext !in SUB_EXTENSIONS) return false
+        val candBase = candidateName.substring(0, dotIdx).lowercase()
+        return candBase == videoBase ||
+            candBase.startsWith("$videoBase.") ||
+            candBase.startsWith("${videoBase}_")
     }
 
     private companion object {

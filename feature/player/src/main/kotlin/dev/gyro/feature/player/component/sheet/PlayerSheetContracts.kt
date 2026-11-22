@@ -15,7 +15,7 @@ import java.io.File
 
 /**
  * Sheet 的只读显示状态快照 (PlayerSheetUiState)。
- * 由 PlayerScreen 每次进入 sheet 时构建，tabs 统一以此读取，替代原先 ~60 个散落参数。
+ * 由 PlayerScreen 每次进入 sheet 时构建，panels 统一以此读取，替代原先 ~60 个散落参数。
  */
 @Stable
 data class PlayerSheetUiState(
@@ -59,7 +59,9 @@ data class PlayerSheetUiState(
     val hdrFormat: String = "",
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
-    val subAssOverride: Boolean = false
+    val subAssOverride: Boolean = false,
+    val videoRotation: Int = 0,
+    val videoHFlip: Boolean = false
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }
@@ -80,7 +82,7 @@ data class PlayerSheetUiState(
 
 /**
  * Sheet 的全部回调 (PlayerSheetCallbacks)。
- * 与 [PlayerSheetUiState] 配对，由 PlayerScreen 构建，tabs 统一以此回传意图。
+ * 与 [PlayerSheetUiState] 配对，由 PlayerScreen 构建，panels 统一以此回传意图。
  */
 @Stable
 class PlayerSheetCallbacks(
@@ -116,5 +118,8 @@ class PlayerSheetCallbacks(
     val onSelectSecondarySubtitle: (Int) -> Unit = {},
     val onSetSubAssOverride: (Boolean) -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
-    val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {}
+    val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
+    val onSetVideoRotation: (Int) -> Unit = {},
+    val onToggleVideoHFlip: () -> Unit = {},
+    val onAddExternalAudio: () -> Unit = {}
 )

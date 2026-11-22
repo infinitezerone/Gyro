@@ -1,6 +1,16 @@
-package dev.gyro.feature.player.component.sheet.tabs
+package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.theme.GyroColors
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +50,7 @@ import kotlin.math.roundToInt
  * - 渐进折叠：画质增强（着色器 + Deband）、色彩校准（预设 + 三轴微调）、解码模式（排障用）。
  */
 @Composable
-internal fun VideoSettingsTabContent(
+internal fun VideoSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -55,9 +65,13 @@ internal fun VideoSettingsTabContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AspectRatioSection(
+        VideoGeometryCard(
             currentMode = state.currentResizeMode,
             onSelectMode = callbacks.onSelectResizeMode,
+            videoRotation = state.videoRotation,
+            videoHFlip = state.videoHFlip,
+            onSetRotation = callbacks.onSetVideoRotation,
+            onToggleHFlip = callbacks.onToggleVideoHFlip,
         )
 
         PictureEnhanceCard(
@@ -84,9 +98,13 @@ internal fun VideoSettingsTabContent(
 }
 
 @Composable
-private fun AspectRatioSection(
+private fun VideoGeometryCard(
     currentMode: ResizeMode,
     onSelectMode: (ResizeMode) -> Unit,
+    videoRotation: Int,
+    videoHFlip: Boolean,
+    onSetRotation: (Int) -> Unit,
+    onToggleHFlip: () -> Unit,
 ) {
     val options = listOf(
         ResizeMode.FIT,
@@ -95,23 +113,103 @@ private fun AspectRatioSection(
         ResizeMode.ASPECT_16_9,
         ResizeMode.ASPECT_4_3,
     )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.aspect_title))
-        Row(
+    GyroSettingsGroup {
+        // 1. 画面比例
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(top = 10.dp, bottom = 10.dp),
         ) {
-            options.forEach { mode ->
-                GyroChip(
-                    label = mode.displayLabel(),
-                    selected = currentMode == mode,
-                    onClick = { onSelectMode(mode) },
-                    modifier = Modifier.weight(1f),
-                )
+            Text(
+                text = stringResource(R.string.aspect_title),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.TextSecondary,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                options.forEach { mode ->
+                    GyroChip(
+                        label = mode.displayLabel(),
+                        selected = currentMode == mode,
+                        onClick = { onSelectMode(mode) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
+
+        GyroGroupDivider()
+
+        // 2. 旋转 (0°, 90°, 180°, 270°)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.ScreenRotation,
+                    contentDescription = null,
+                    tint = if (videoRotation != 0) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.video_rotation_title),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (videoRotation != 0) {
+                    Text(
+                        text = "${videoRotation}°",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = GyroColors.PrimaryLight,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(0, 90, 180, 270).forEach { deg ->
+                    val isSelected = videoRotation == deg
+                    GyroChip(
+                        label = "${deg}°",
+                        selected = isSelected,
+                        onClick = { onSetRotation(deg) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        GyroGroupDivider(insetStart = 46.dp)
+
+        // 3. 水平镜像翻转
+        GyroSwitchRow(
+            title = stringResource(R.string.video_mirror_flip),
+            icon = GyroIcons.Flip,
+            checked = videoHFlip,
+            onCheckedChange = { onToggleHFlip() },
+        )
     }
 }
 
@@ -144,7 +242,6 @@ private fun PictureEnhanceCard(
         ) {
             GyroRadioRow(
                 title = stringResource(R.string.shader_none),
-                subtitle = stringResource(R.string.shader_none_desc),
                 selected = state.shaderState.activeShader == GlslShader.OFF,
                 onClick = callbacks.onClearShader,
             )
@@ -190,7 +287,6 @@ private fun PictureEnhanceCard(
             GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.settings_deband),
-                subtitle = stringResource(R.string.video_deband_desc),
                 checked = state.deband,
                 onCheckedChange = callbacks.onSetDeband,
             )
@@ -306,7 +402,7 @@ private fun DecoderModeCard(
         HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.hwdec_direct)
         HwdecMode.SOFTWARE -> stringResource(R.string.hwdec_sw)
     }
-    val summary = "$hwLabel · ${stringResource(R.string.sheet_decoder_hint)}"
+    val summary = hwLabel
 
     GyroSettingsGroup {
         GyroExpandableSection(

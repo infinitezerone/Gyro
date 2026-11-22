@@ -18,11 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.theme.GyroColors
 
 /**
  * 现代微交互圆形操作按键 (GyroCircleActionButton)。
@@ -30,7 +32,7 @@ import androidx.compose.ui.unit.dp
  * 遵循现代极简与自然光影设计：
  * - 40dp 视觉大圆盘，外层经 [minimumInteractiveComponentSize] 保证 ≥48dp 触控靶区（符合 Fitts 定律与可访问性）；
  * - 搭载弹簧微弹性压感（[expressivePress]），按下时 0.92f 微缩反馈，回弹顺滑无涟漪脏斑；
- * - 纯净半透明磨砂质感 + 0.5dp 微光轮廓。
+ * - 搭载双层复合高斯弥散阴影（[aquamorphicShadow]），温润柔和无生硬边缘黑圈。
  */
 @Composable
 fun GyroCircleActionButton(
@@ -45,6 +47,8 @@ fun GyroCircleActionButton(
     containerColor: Color = Color.Black.copy(alpha = 0.45f),
     contentColor: Color = Color.White,
     border: BorderStroke? = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+    hasDiffuseShadow: Boolean = true,
+    shadowElevation: Dp = 0.dp,
 ) {
     GyroCircleActionButton(
         onClick = onClick,
@@ -55,6 +59,8 @@ fun GyroCircleActionButton(
         containerColor = containerColor,
         contentColor = contentColor,
         border = border,
+        hasDiffuseShadow = hasDiffuseShadow,
+        shadowElevation = shadowElevation,
     ) {
         Icon(
             imageVector = icon,
@@ -79,6 +85,8 @@ fun GyroCircleActionButton(
     containerColor: Color = Color.Black.copy(alpha = 0.45f),
     contentColor: Color = Color.White,
     border: BorderStroke? = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+    hasDiffuseShadow: Boolean = true,
+    shadowElevation: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -114,6 +122,16 @@ fun GyroCircleActionButton(
                     interactionSource = interactionSource,
                     pressedScale = 0.92f,
                     enabled = enabled,
+                )
+                .then(
+                    when {
+                        hasDiffuseShadow && enabled -> Modifier.aquamorphicShadow(
+                            shape = CircleShape,
+                            isDark = GyroColors.IsDark,
+                        )
+                        shadowElevation > 0.dp && enabled -> Modifier.shadow(shadowElevation, CircleShape)
+                        else -> Modifier
+                    }
                 )
                 .size(size)
                 .background(

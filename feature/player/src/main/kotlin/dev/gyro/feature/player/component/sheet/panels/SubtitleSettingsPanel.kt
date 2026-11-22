@@ -1,4 +1,4 @@
-package dev.gyro.feature.player.component.sheet.tabs
+package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +50,7 @@ import kotlin.math.abs
  * - 渐进折叠：样式与位置（实时反映字号与位置，无假色板状态）、字幕延迟。
  */
 @Composable
-internal fun SubtitleSettingsTabContent(
+internal fun SubtitleSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -258,7 +258,6 @@ private fun SubtitleStyleCard(
             GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.sub_ass_override_title),
-                subtitle = stringResource(R.string.sub_ass_override_desc),
                 checked = state.subAssOverride,
                 onCheckedChange = callbacks.onSetSubAssOverride,
             )

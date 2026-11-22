@@ -35,7 +35,20 @@ const val SCALE_AUTO = "bilinear"
 const val SCALE_OFF = "bilinear"
 
 @Serializable
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    companion object {
+        fun fromPreference(value: String): ThemeMode =
+            runCatching { valueOf(value.uppercase()) }.getOrDefault(SYSTEM)
+    }
+}
+
+@Serializable
 data class UserSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val autoResume: Boolean = true,
     val autoPip: Boolean = true,
     val backgroundAudio: Boolean = false,

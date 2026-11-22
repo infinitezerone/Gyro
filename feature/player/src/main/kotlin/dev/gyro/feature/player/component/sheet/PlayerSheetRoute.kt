@@ -25,12 +25,13 @@ sealed class PlayerSheetRoute(
 }
 
 /**
- * 循环切换列表播放模式：顺序播放 -> 列表循环 -> 单片循环 -> 顺序播放。
+ * 循环切换列表播放模式：单集播放 -> 顺序连播 -> 列表循环 -> 单片循环 -> 单集播放。
  */
 internal fun nextPlaylistRepeatMode(current: PlaylistRepeatMode): PlaylistRepeatMode = when (current) {
+    PlaylistRepeatMode.STOP -> PlaylistRepeatMode.SEQUENTIAL
     PlaylistRepeatMode.SEQUENTIAL -> PlaylistRepeatMode.LOOP_ALL
     PlaylistRepeatMode.LOOP_ALL -> PlaylistRepeatMode.LOOP_ONE
-    PlaylistRepeatMode.LOOP_ONE -> PlaylistRepeatMode.SEQUENTIAL
+    PlaylistRepeatMode.LOOP_ONE -> PlaylistRepeatMode.STOP
 }
 
 /**

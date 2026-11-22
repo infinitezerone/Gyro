@@ -19,4 +19,10 @@ interface SubtitleRepository {
      * any detached descriptor is immediately reclaimed and closed so native FDs never leak.
      */
     suspend fun openSubtitle(subtitleUri: Uri, consume: suspend (String) -> Boolean): Boolean = false
+
+    /**
+     * Opens [audioUri] on the IO dispatcher and passes the mpv target path or `fdclose://`
+     * descriptor to [consume]. Reclaims descriptors immediately if [consume] returns `false` or throws.
+     */
+    suspend fun openAudioTrack(audioUri: Uri, consume: suspend (String) -> Boolean): Boolean = false
 }

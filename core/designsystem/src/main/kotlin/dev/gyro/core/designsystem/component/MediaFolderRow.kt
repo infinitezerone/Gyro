@@ -1,0 +1,150 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+
+@Composable
+private fun DefaultMediaFolderIcon() {
+    Icon(
+        imageVector = GyroIcons.Folder,
+        contentDescription = null,
+        tint = GyroColors.Primary,
+        modifier = Modifier.size(26.dp),
+    )
+}
+
+/**
+ * 来源无关的全幅平铺目录行（同时服务本地文件夹与 SMB / WebDAV 远程目录）。
+ *
+ * [trailing] 为名称右侧、chevron 之前的附加件（如来源类型徽标）；[enabled] = false 表示
+ * 不可点击的内容（如目录里的非视频文件）：隐藏 chevron、整行降透明度并禁用点击。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MediaFolderRow(
+    name: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    showDivider: Boolean = false,
+    leading: @Composable BoxScope.() -> Unit = { DefaultMediaFolderIcon() },
+    trailing: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.55f)
+            .expressivePress(
+                interactionSource = interactionSource,
+                pressedScale = 0.985f,
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GyroColors.Primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                leading()
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = GyroColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            if (trailing != null) {
+                trailing()
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            if (enabled) {
+                Icon(
+                    imageVector = GyroIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = GyroColors.TextMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 82.dp, end = 16.dp),
+                thickness = 0.5.dp,
+                color = GyroColors.PanelDivider,
+            )
+        }
+    }
+}

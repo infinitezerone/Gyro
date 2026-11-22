@@ -83,6 +83,12 @@ class VideoGeometryCoordinator(
     private val _hdrFormat = store.property({ it.hdrFormat }) { s, v -> s.copy(hdrFormat = v) }
     override val hdrFormat: StateFlow<String> = _hdrFormat.asStateFlow()
 
+    private val _videoRotation = store.property({ it.videoRotation }) { s, v -> s.copy(videoRotation = v) }
+    override val videoRotation: StateFlow<Int> = _videoRotation.asStateFlow()
+
+    private val _videoHFlip = store.property({ it.videoHFlip }) { s, v -> s.copy(videoHFlip = v) }
+    override val videoHFlip: StateFlow<Boolean> = _videoHFlip.asStateFlow()
+
     /**
      * Panel capabilities as reported by the view.
      *
@@ -323,6 +329,9 @@ class VideoGeometryCoordinator(
         _videoFrameRate.value = 0f
         _isHdr.value = false
         _hdrFormat.value = ""
+        _videoRotation.value = 0
+        _videoHFlip.value = false
+        bridge.setPropertyLong("video-rotate", 0L)
         resetHdrPipeline()
     }
 
@@ -337,6 +346,9 @@ class VideoGeometryCoordinator(
         _videoAspect.value = 0f
         _isHdr.value = false
         _hdrFormat.value = ""
+        _videoRotation.value = 0
+        _videoHFlip.value = false
+        bridge.setPropertyLong("video-rotate", 0L)
         resetHdrPipeline()
     }
 
@@ -506,6 +518,21 @@ class VideoGeometryCoordinator(
     override fun setResizeMode(mode: ResizeMode) {
         _resizeMode.value = mode
     }
+
+    override fun setVideoRotation(degrees: Int) {
+        val normalized = ((degrees % 360) + 360) % 360
+        val snapped = ((normalized + 45) / 90 * 90) % 360
+        if (_videoRotation.value == snapped) return
+        _videoRotation.value = snapped
+        bridge.setPropertyLong("video-rotate", snapped.toLong())
+        onVoParamsChanged()
+    }
+
+    override fun setVideoHFlip(enabled: Boolean) {
+        if (_videoHFlip.value == enabled) return
+        _videoHFlip.value = enabled
+    }
+
     override fun resetZoomAndPan() {
         bridge.setPropertyDouble("video-zoom", 0.0)
         bridge.setPropertyDouble("video-pan-x", 0.0)
@@ -541,8 +568,8 @@ class VideoGeometryCoordinator(
         val voW = bridge.getLong("video-out-params/dw")?.toInt()?.takeIf { it > 0 }
         val voH = bridge.getLong("video-out-params/dh")?.toInt()?.takeIf { it > 0 }
         val voRotate = bridge.getLong("video-out-params/rotate")
-            ?: bridge.getLong("video-params/rotate")
-            ?: 0L
+            ?: ((bridge.getLong("video-rotate") ?: _videoRotation.value.toLong()) +
+                (bridge.getLong("video-params/rotate") ?: 0L))
         val voQuarterTurn = voRotate % 180L != 0L
         return if (voW != null && voH != null) {
             if (voQuarterTurn) Pair(voH, voW) else Pair(voW, voH)

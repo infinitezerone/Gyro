@@ -66,8 +66,8 @@ interface PlaybackSession {
     fun seekRelative(offsetMs: Long)
     fun seekToChapter(index: Int)
     fun setSpeed(speed: Float)
-    fun setAbLoopA(seconds: Double)
-    fun setAbLoopB(seconds: Double)
+    fun setAbLoopA(seconds: Double): Boolean
+    fun setAbLoopB(seconds: Double): Boolean
     fun clearAbLoop()
 
     fun setHwdec(mode: HwdecMode)
@@ -75,6 +75,7 @@ interface PlaybackSession {
     fun selectTrack(type: TrackType, id: Int)
     fun selectSecondarySubtitle(id: Int)
     suspend fun addExternalSubtitle(uri: Uri): Boolean
+    suspend fun addExternalAudioTrack(uri: Uri): Boolean
 
     fun setShader(shader: GlslShader, customPath: String? = null, customName: String? = null)
     fun clearShader()
@@ -82,6 +83,8 @@ interface PlaybackSession {
     suspend fun importAndSetCustomShader(uri: Uri): Result<String>
 
     fun setResizeMode(mode: ResizeMode)
+    fun setVideoRotation(degrees: Int)
+    fun setVideoHFlip(enabled: Boolean)
 
     suspend fun queryMediaInfo(
         fallbackTitle: String = "",

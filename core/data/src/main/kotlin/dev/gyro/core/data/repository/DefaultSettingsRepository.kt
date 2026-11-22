@@ -2,6 +2,7 @@ package dev.gyro.core.data.repository
 
 import androidx.datastore.core.DataStore
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -34,6 +35,9 @@ class DefaultSettingsRepository @Inject constructor(
             )
         }
     }
+
+    override suspend fun setThemeMode(themeMode: ThemeMode) =
+        updateSettings { it.copy(themeMode = themeMode) }
 
     override suspend fun setAutoResume(enabled: Boolean) =
         updateSettings { it.copy(autoResume = enabled) }

@@ -1,4 +1,4 @@
-package dev.gyro.feature.player.component.sheet.tabs
+package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,15 +21,15 @@ import kotlin.math.abs
 import kotlin.math.round
 
 private val SpeedChipRows = listOf(
-    listOf(0.5f, 0.75f, 1.0f, 1.25f),
-    listOf(1.5f, 2.0f, 3.0f, 4.0f),
+    listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f),
+    listOf(1.5f, 2.0f, 2.5f, 3.0f, 4.0f),
 )
 
 /**
  * 播放倍速微调子面板（供底栏 `1.0x` 直达或从抽屉首页进入）。
  */
 @Composable
-internal fun SpeedSettingsTabContent(
+internal fun SpeedSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -59,7 +59,7 @@ internal fun SpeedSettingsTabContent(
                 SpeedChipRows.forEach { rowValues ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         rowValues.forEach { sp ->
                             GyroChip(

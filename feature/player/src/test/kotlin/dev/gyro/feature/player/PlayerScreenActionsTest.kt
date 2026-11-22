@@ -550,8 +550,17 @@ class PlayerScreenActionsTest {
         var resizeMode: ResizeMode? = null
         var selectedShader: GlslShader? = null
         var selectedTrack: Pair<TrackType, Int>? = null
+        var rotationTarget = 0
+        var hFlipTarget = false
 
         val fakeSession = object : PlaybackSession by baseSession {
+            override fun setVideoRotation(degrees: Int) {
+                rotationTarget = degrees
+            }
+
+            override fun setVideoHFlip(enabled: Boolean) {
+                hFlipTarget = enabled
+            }
             override val video: VideoController = object : VideoController by baseSession.video {
                 override fun setDeband(enabled: Boolean) {
                     debandEnabled = enabled
@@ -628,5 +637,11 @@ class PlayerScreenActionsTest {
 
         callbacks.onSelectTrack(TrackType.AUDIO, 2)
         assertEquals(TrackType.AUDIO to 2, selectedTrack)
+
+        callbacks.onSetVideoRotation(90)
+        assertEquals(90, rotationTarget)
+
+        callbacks.onToggleVideoHFlip()
+        assertTrue(hFlipTarget)
     }
 }

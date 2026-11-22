@@ -72,6 +72,12 @@ class TrackAndChapterManagerTest {
     }
 
     @Test
+    fun testAddAudioTrack() {
+        manager.addAudioTrack("/sdcard/audio.mka")
+        assertTrue(bridge.hasCommand("audio-add", "/sdcard/audio.mka", "select"))
+    }
+
+    @Test
     fun testClearChapters() {
         bridge.properties["chapter-list/count"] = 1L
         bridge.properties["chapter-list/0/title"] = "Intro"

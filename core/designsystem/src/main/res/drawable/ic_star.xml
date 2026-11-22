@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- 经典 Material `star` 字形按 24→960 等比放大（实心星标，收藏动作） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M480,690.8L727.2,840l-65.6,-281.2L880,369.6l-287.6,-24.4L480,80L367.6,345.2L80,369.6l218.4,189.2L232.8,840z" />
+</vector>

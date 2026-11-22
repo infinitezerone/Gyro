@@ -66,7 +66,11 @@ class PlayerSheetNavigationTest {
     }
 
     @Test
-    fun nextPlaylistRepeatModeCyclesAllThreeModes() {
+    fun nextPlaylistRepeatModeCyclesAllFourModes() {
+        assertEquals(
+            PlaylistRepeatMode.SEQUENTIAL,
+            nextPlaylistRepeatMode(PlaylistRepeatMode.STOP),
+        )
         assertEquals(
             PlaylistRepeatMode.LOOP_ALL,
             nextPlaylistRepeatMode(PlaylistRepeatMode.SEQUENTIAL),
@@ -76,7 +80,7 @@ class PlayerSheetNavigationTest {
             nextPlaylistRepeatMode(PlaylistRepeatMode.LOOP_ALL),
         )
         assertEquals(
-            PlaylistRepeatMode.SEQUENTIAL,
+            PlaylistRepeatMode.STOP,
             nextPlaylistRepeatMode(PlaylistRepeatMode.LOOP_ONE),
         )
     }

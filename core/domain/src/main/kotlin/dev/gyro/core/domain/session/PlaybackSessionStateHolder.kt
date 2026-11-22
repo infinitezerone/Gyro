@@ -153,20 +153,28 @@ class PlaybackSessionStateHolder @Inject constructor() {
         sleepToCancel?.cancel()
     }
 
+    internal fun cancelSleepTimer() {
+        val previousJob: Job?
+        synchronized(lock) {
+            previousJob = sleepTimerJob
+            sleepTimerJob = null
+            _sleepTimerSecondsRemaining.value = 0L
+        }
+        previousJob?.cancel()
+    }
+
     internal fun setSleepTimer(
         minutes: Int,
         scope: CoroutineScope,
         onExpire: () -> Unit,
     ) {
+        if (minutes <= 0) {
+            cancelSleepTimer()
+            return
+        }
         val previousJob: Job?
         synchronized(lock) {
             previousJob = sleepTimerJob
-            if (minutes <= 0) {
-                sleepTimerJob = null
-                _sleepTimerSecondsRemaining.value = 0L
-                previousJob?.cancel()
-                return
-            }
             _sleepTimerSecondsRemaining.value = minutes * 60L
             val newJob = scope.launch {
                 while (_sleepTimerSecondsRemaining.value > 0L) {
@@ -209,22 +217,27 @@ class PlaybackSessionStateHolder @Inject constructor() {
                     }
                 }
 
-                // 2. Auto-advance when video ends
+                // 2. Auto-advance when video ends, or clear sleep timer when queue finishes
                 launch {
                     engine.playbackState.collect { state ->
-                        if (state == PlaybackState.ENDED && playlist.hasAutoAdvanceTarget) {
-                            val endedIndex = playlist.currentIndex.value
-                            advanceJob?.cancel()
-                            advanceJob = launch {
-                                delay(AUTO_ADVANCE_DELAY_MS)
-                                if (!_sessionActive.value ||
-                                    engine.isPlaying.value ||
-                                    playlist.currentIndex.value != endedIndex ||
-                                    !playlist.hasAutoAdvanceTarget
-                                ) {
-                                    return@launch
+                        if (state == PlaybackState.ENDED) {
+                            if (playlist.hasAutoAdvanceTarget) {
+                                val endedIndex = playlist.currentIndex.value
+                                advanceJob?.cancel()
+                                advanceJob = launch {
+                                    delay(AUTO_ADVANCE_DELAY_MS)
+                                    if (!_sessionActive.value ||
+                                        engine.isPlaying.value ||
+                                        playlist.currentIndex.value != endedIndex ||
+                                        !playlist.hasAutoAdvanceTarget
+                                    ) {
+                                        return@launch
+                                    }
+                                    onAutoAdvanceNext()
                                 }
-                                onAutoAdvanceNext()
+                            } else {
+                                // 播放列表全部结束且无后续自动连播目标时，主动清空未耗尽的定时器，避免后台空转残留
+                                cancelSleepTimer()
                             }
                         }
                     }

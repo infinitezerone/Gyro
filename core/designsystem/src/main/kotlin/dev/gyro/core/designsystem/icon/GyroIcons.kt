@@ -34,6 +34,9 @@ object GyroIcons {
         /** Material Symbols `replay` · fill=1 · wght=500 */
         @DrawableRes val Replay: Int = R.drawable.ic_replay
 
+        /** 经典 Material `history` 字形（24→960 等比放大）· 最近 Tab */
+        @DrawableRes val History: Int = R.drawable.ic_history
+
         /** Material Symbols `skip_previous` · fill=1 · wght=500 */
         @DrawableRes val SkipPrevious: Int = R.drawable.ic_skip_previous
 
@@ -135,6 +138,12 @@ object GyroIcons {
 
         /** Material Symbols `settings` · fill=1 · wght=500 */
         @DrawableRes val Settings: Int = R.drawable.ic_settings
+
+        /** Material Symbols `link` · fill=1 · wght=500 */
+        @DrawableRes val Link: Int = R.drawable.ic_link
+
+        /** Material Symbols `language` / `public` · fill=1 · wght=500 */
+        @DrawableRes val Globe: Int = R.drawable.ic_globe
         // endregion
 
         // region 文件与编辑器
@@ -150,6 +159,15 @@ object GyroIcons {
         /** Material Symbols `create_new_folder` · fill=1 · wght=500 */
         @DrawableRes val CreateNewFolder: Int = R.drawable.ic_create_new_folder
 
+        /** 经典 Material `star` 字形（24→960 等比放大）· 收藏动作 */
+        @DrawableRes val Star: Int = R.drawable.ic_star
+
+        /** 经典 Material `visibility` 字形（24→960 等比放大）· 密码明文切换 */
+        @DrawableRes val Visibility: Int = R.drawable.ic_visibility
+
+        /** 经典 Material `visibility_off` 字形（24→960 等比放大）· 密码隐藏切换 */
+        @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off
+
         /** Material Symbols `delete` · fill=1 · wght=500 */
         @DrawableRes val Delete: Int = R.drawable.ic_delete
 
@@ -158,6 +176,14 @@ object GyroIcons {
 
         /** Material Symbols `content_copy` · fill=1 · wght=500 */
         @DrawableRes val ContentCopy: Int = R.drawable.ic_content_copy
+
+        /** 经典 Material `edit` 字形（24→960 等比放大）· 编辑动作 */
+        @DrawableRes val Edit: Int = R.drawable.ic_edit
+        /** Material Symbols `screen_rotation` · fill=1 · wght=500 */
+        @DrawableRes val ScreenRotation: Int = R.drawable.ic_screen_rotation
+
+        /** Material Symbols `flip` · fill=1 · wght=500 */
+        @DrawableRes val Flip: Int = R.drawable.ic_flip
         // endregion
 
         // region 音视频参数
@@ -221,6 +247,9 @@ object GyroIcons {
 
     val Replay: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Replay)
+
+    val History: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.History)
 
     val SkipPrevious: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.SkipPrevious)
@@ -330,6 +359,12 @@ object GyroIcons {
     val Settings: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Settings)
 
+    val Link: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Link)
+
+    val Globe: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Globe)
+
     // endregion
 
     // region 文件与编辑器
@@ -346,6 +381,15 @@ object GyroIcons {
     val CreateNewFolder: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.CreateNewFolder)
 
+    val Star: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Star)
+
+    val Visibility: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Visibility)
+
+    val VisibilityOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.VisibilityOff)
+
     val Delete: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Delete)
 
@@ -354,6 +398,9 @@ object GyroIcons {
 
     val ContentCopy: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.ContentCopy)
+
+    val Edit: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Edit)
 
     // endregion
 
@@ -407,12 +454,19 @@ object GyroIcons {
     val FitScreen: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.FitScreen)
 
+    val ScreenRotation: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.ScreenRotation)
+
+    val Flip: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Flip)
+
     // endregion
 
     internal val allDrawableNames: List<String> = listOf(
         "ic_play",
         "ic_pause",
         "ic_replay",
+        "ic_history",
         "ic_skip_previous",
         "ic_skip_next",
         "ic_fast_rewind",
@@ -449,9 +503,13 @@ object GyroIcons {
         "ic_folder_open",
         "ic_folder_off",
         "ic_create_new_folder",
+        "ic_star",
+        "ic_visibility",
+        "ic_visibility_off",
         "ic_delete",
         "ic_save",
         "ic_content_copy",
+        "ic_edit",
         "ic_subtitles",
         "ic_subtitles_outline",
         "ic_playlist_play",
@@ -468,12 +526,17 @@ object GyroIcons {
         "ic_video_library",
         "ic_movie",
         "ic_fit_screen",
+        "ic_screen_rotation",
+        "ic_flip",
+        "ic_link",
+        "ic_globe",
     )
 
     internal val allDrawableIds: List<Int> = listOf(
         Res.Play,
         Res.Pause,
         Res.Replay,
+        Res.History,
         Res.SkipPrevious,
         Res.SkipNext,
         Res.FastRewind,
@@ -510,9 +573,13 @@ object GyroIcons {
         Res.FolderOpen,
         Res.FolderOff,
         Res.CreateNewFolder,
+        Res.Star,
+        Res.Visibility,
+        Res.VisibilityOff,
         Res.Delete,
         Res.Save,
         Res.ContentCopy,
+        Res.Edit,
         Res.Subtitles,
         Res.SubtitlesOutline,
         Res.PlaylistPlay,
@@ -529,5 +596,9 @@ object GyroIcons {
         Res.VideoLibrary,
         Res.Movie,
         Res.FitScreen,
+        Res.ScreenRotation,
+        Res.Flip,
+        Res.Link,
+        Res.Globe,
     )
 }

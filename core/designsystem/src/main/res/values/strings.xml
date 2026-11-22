@@ -12,9 +12,62 @@
     <string name="action_back">返回</string>
     <string name="action_confirm">确认</string>
     <string name="action_cancel">取消</string>
+    <string name="action_play">播放</string>
+    <string name="action_paste">粘贴</string>
+    <string name="action_open_network_stream">打开网络流</string>
+    <string name="network_stream_dialog_title">打开网络流</string>
+    <string name="network_stream_url_label">视频流链接</string>
+    <string name="network_stream_hint">支持 HTTP / HTTPS / HLS (.m3u8) / RTSP 等</string>
+    <string name="network_stream_clipboard_detected">检测到剪贴板链接</string>
+    <string name="network_stream_invalid_url">请输入有效的网络流链接 (http, https, rtsp 等)</string>
+    <string name="network_stream_recent_title">最近播放的网络流</string>
+    <string name="network_stream_recent_empty">暂无网络流记录</string>
+    <string name="network_stream_live_badge">直播</string>
+    <string name="action_play_from_start">从头播放</string>
+    <string name="action_copy_link">复制链接</string>
+    <string name="action_delete">删除</string>
+    <string name="action_remove_history">移除记录</string>
+    <string name="cd_more_options">更多操作</string>
+    <string name="video_details_title">视频详情</string>
+    <string name="video_details_filename">文件名</string>
+    <string name="video_details_folder">文件夹</string>
+    <string name="video_details_resolution">分辨率</string>
+    <string name="video_details_duration">时长</string>
+    <string name="video_details_size">大小</string>
+    <string name="video_details_format">格式</string>
 
     <!-- Home Screen -->
     <string name="home_title">媒体库</string>
+    <string name="home_tab_library">媒体库</string>
+    <string name="home_tab_network">网络流</string>
+    <string name="home_continue_watching">继续观看</string>
+    <string name="home_all_videos">全部视频</string>
+    <string name="home_folders">文件夹</string>
+    <string name="home_folder_unknown">未知目录</string>
+    <string name="home_delete_video_confirm">确定要删除此视频文件吗？此操作无法撤销。</string>
+    <string name="sort_date_desc">修改时间 (最新优先)</string>
+    <string name="sort_date_asc">修改时间 (最早优先)</string>
+    <string name="sort_name_asc">视频名称 (A-Z)</string>
+    <string name="sort_name_desc">视频名称 (Z-A)</string>
+    <string name="sort_size_desc">文件大小 (大到小)</string>
+    <string name="sort_duration_desc">视频时长 (长到短)</string>
+    <string name="sort_short_date_desc">最新</string>
+    <string name="sort_short_date_asc">最早</string>
+    <string name="sort_short_name_asc">A-Z</string>
+    <string name="sort_short_name_desc">Z-A</string>
+    <string name="sort_short_size_desc">大小</string>
+    <string name="sort_short_duration_desc">时长</string>
+    <string name="folder_sort_name_asc">名称 (A-Z)</string>
+    <string name="folder_sort_name_desc">名称 (Z-A)</string>
+    <string name="folder_sort_latest_desc">最近更新</string>
+    <string name="folder_sort_count_desc">视频数量 (多到少)</string>
+    <string name="folder_sort_size_desc">占用空间 (大到小)</string>
+    <string name="folder_sort_short_name_asc">A-Z</string>
+    <string name="folder_sort_short_name_desc">Z-A</string>
+    <string name="folder_sort_short_latest_desc">最近</string>
+    <string name="folder_sort_short_count_desc">数量</string>
+    <string name="folder_sort_short_size_desc">大小</string>
+    <string name="home_remaining_time">剩余 %s</string>
     <plurals name="home_video_count">
         <item quantity="other">%d 个视频</item>
     </plurals>
@@ -51,7 +104,14 @@
     <string name="playlist_current_playing">播放中</string>
     <string name="track_none_subtitle">关闭字幕</string>
     <string name="track_none_audio">无多音轨</string>
-    <string name="track_add_external_sub">添加外挂字幕</string>
+    <string name="track_add_external_sub">添加字幕</string>
+    <string name="track_add_external_audio">添加音轨</string>
+    <string name="track_external_audio_added">已添加音轨</string>
+    <string name="track_external_audio_failed">音轨添加失败</string>
+    <string name="video_transform_title">画面方向</string>
+    <string name="video_mirror_flip">镜像翻转</string>
+    <string name="video_mirror_flip_desc">水平镜像画面（适合练舞与跟练）</string>
+    <string name="video_rotation_title">旋转</string>
     <string name="sub_pos_title">垂直位置</string>
     <string name="sub_pos_bottom">底端</string>
     <string name="sub_pos_raised">微升</string>
@@ -361,6 +421,7 @@
     <string name="ab_loop_clear">清除 AB 循环</string>
     <string name="ab_loop_set_a">设 A</string>
     <string name="ab_loop_set_b">设 B</string>
+    <string name="ab_loop_interval_too_short">AB 循环区间至少需要 0.5 秒</string>
     <string name="track_builtin_subtitle_fmt">内置字幕 #%1$d</string>
     <string name="track_audio_index_fmt">音频轨道 #%1$d</string>
     <plurals name="chapters_banner_fmt">
@@ -373,11 +434,25 @@
     <string name="sleep_timer_15m">15 分钟</string>
     <string name="sleep_timer_30m">30 分钟</string>
     <string name="sleep_timer_60m">60 分钟</string>
+    <string name="sleep_timer_custom">自定义</string>
+    <string name="sleep_timer_custom_title">自定义时长</string>
+    <string name="sleep_timer_minutes_format">%d 分钟</string>
+    <string name="sleep_timer_custom_dialog_title">自定义定时关闭</string>
+    <string name="sleep_timer_custom_approx_hours_mins">约 %1$d 小时 %2$d 分钟</string>
+    <string name="sleep_timer_custom_approx_mins">约 %d 分钟</string>
+    <string name="sleep_timer_custom_add_10m">+10分</string>
+    <string name="sleep_timer_custom_add_30m">+30分</string>
+    <string name="sleep_timer_custom_add_60m">+1小时</string>
+    <string name="sleep_timer_custom_unit">分钟</string>
+    <string name="action_start_timer">开启定时</string>
 
     <!-- Quick Action Matrix & Loop -->
-    <string name="loop_mode_single">单片循环</string>
+    <string name="playback_mode_title">播放方式</string>
+    <string name="loop_mode_title">循环模式</string>
+    <string name="loop_mode_stop">单集播放</string>
+    <string name="loop_mode_none">顺序连播</string>
     <string name="loop_mode_all">列表循环</string>
-    <string name="loop_mode_none">顺序播放</string>
+    <string name="loop_mode_single">单片循环</string>
 
     <!-- Subtitle Preview & Styling Enhancements -->
     <string name="sub_preview_sample_cn">这是字幕排版与样式预览效果</string>
@@ -406,9 +481,90 @@
 
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback_library">播放与媒体库</string>
+    <string name="settings_group_appearance">外观与主题</string>
+    <string name="settings_theme_mode">界面主题</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色模式</string>
+    <string name="settings_theme_dark">深色模式</string>
     <string name="settings_group_expert">专家配置</string>
     <string name="settings_gesture_summary_fmt">双击 %1$d 秒 · 长按 %2$.1fX</string>
     <string name="settings_rendering_entry_title">解码与画质</string>
     <string name="settings_rendering_entry_desc">解码器、HDR 与画质参数</string>
+
+    <!-- Remote sources (SMB / WebDAV) -->
+    <string name="remote_sources_title">远程来源</string>
+    <string name="remote_add_source">添加来源</string>
+    <string name="remote_sources_empty_hint">添加 SMB 或 WebDAV 来源，浏览 NAS 与网络硬盘上的影片</string>
+    <string name="remote_type_smb">SMB</string>
+    <string name="remote_type_webdav">WebDAV</string>
+    <string name="remote_browser_title">远程浏览</string>
+    <string name="remote_editor_new_title">添加远程来源</string>
+    <string name="remote_name_label">名称</string>
+    <string name="remote_host_label">主机地址</string>
+    <string name="remote_port_label">端口</string>
+    <string name="remote_share_label">共享名</string>
+    <string name="remote_custom_headers_label">自定义请求头</string>
+    <string name="remote_custom_headers_hint">每行一条「名称: 值」，浏览与播放请求都会携带；值不能包含逗号</string>
+    <string name="remote_header_error_format">自定义请求头格式：每行一条「名称: 值」</string>
+    <string name="remote_header_error_comma">请求头的名称与值不能包含逗号</string>
+    <string name="remote_base_path_label">起始路径</string>
+    <string name="remote_username_label">用户名</string>
+    <string name="remote_password_label">密码</string>
+    <string name="remote_domain_label">域 / 工作组</string>
+    <string name="remote_anonymous_label">匿名访问</string>
+    <string name="remote_use_tls_label">使用 HTTPS</string>
+    <string name="remote_allow_self_signed_label">信任自签名证书</string>
+    <string name="remote_test_connection">测试连接</string>
+    <string name="remote_testing">正在测试连接…</string>
+    <string name="remote_test_success">连接成功</string>
+    <string name="remote_save">保存</string>
+    <string name="remote_delete">删除来源</string>
+    <string name="remote_empty_dir">此目录为空</string>
+    <string name="remote_loading">正在加载…</string>
+    <string name="remote_error_prefix">加载失败：</string>
+    <string name="remote_input_required">请填写必填项</string>
+    <string name="remote_count_badge_fmt">%1$d 个视频</string>
+    <string name="remote_local_network_permission_required">需要「局域网」权限才能发现或访问局域网设备</string>
+    <string name="remote_share_optional_placeholder">留空自动列出全部共享</string>
+    <string name="remote_scan_smb_hosts">扫描局域网</string>
+    <string name="remote_smb_discovering">正在扫描局域网 SMB 设备…</string>
+    <string name="remote_smb_discovery_empty">未发现 SMB 设备（Windows 共享请手动输入 IP）</string>
+    <string name="remote_retry">重试</string>
+    <string name="remote_edit">编辑</string>
+    <string name="remote_section_connection">连接</string>
+    <string name="remote_section_auth">认证</string>
+    <string name="remote_delete_confirm_title">删除来源</string>
+    <string name="remote_delete_confirm_message">确定要删除「%1$s」吗？只移除来源配置，NAS 上的文件不受影响。</string>
+    <string name="remote_host_placeholder">192.168.1.10 / nas.example.com</string>
+    <string name="remote_base_path_placeholder">/dav</string>
+    <string name="remote_headers_placeholder">X-Custom-Auth: token123</string>
+    <string name="cd_show_password">显示密码</string>
+    <string name="cd_hide_password">隐藏密码</string>
+
+    <!-- Favorites (virtual folder) -->
+    <string name="favorite_title">收藏夹</string>
+    <string name="favorite_new_folder">新建文件夹</string>
+    <string name="favorite_rename">重命名</string>
+    <string name="favorite_move_to">移动到…</string>
+    <string name="favorite_remove">移除</string>
+    <string name="favorite_remove_folder_confirm">确定移除文件夹「%1$s」吗？其中的收藏会一并移除，源文件不受影响。</string>
+    <string name="favorite_open_dir">打开目录</string>
+    <string name="favorite_empty_title">收藏夹还是空的</string>
+    <string name="favorite_empty_desc">把常用的视频和直播源从播放记录里收进来，一键续播</string>
+    <string name="favorite_pick_target_title">收藏到…</string>
+    <string name="favorite_added_snackbar">已加入收藏夹</string>
+    <string name="favorite_new_folder_hint">文件夹名称</string>
+    <string name="action_add_favorite">收藏</string>
+
+    <!-- Home tabs & groups (file explorer) -->
+    <string name="home_tab_files">文件</string>
+    <string name="home_tab_recent">最近</string>
+    <string name="home_local_group">本地文件夹</string>
+    <string name="home_network_group">网络位置</string>
+    <string name="home_favorites_entry_fmt">收藏夹 · %1$d 个文件夹 · %2$d 项</string>
+    <string name="home_recent_filter_all">全部</string>
+    <string name="home_recent_filter_local">本地</string>
+    <string name="home_recent_filter_remote">远程·流</string>
+    <string name="home_recent_empty">暂无播放记录</string>
 
 </resources>

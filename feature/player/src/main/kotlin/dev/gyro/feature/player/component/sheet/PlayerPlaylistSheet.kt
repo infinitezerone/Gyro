@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroPillButton
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.feature.player.component.sheet.tabs.ChaptersTabContent
-import dev.gyro.feature.player.component.sheet.tabs.PlaylistTabContent
+import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
+import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 import dev.gyro.core.designsystem.icon.GyroIcons
 
 /**
@@ -94,9 +94,9 @@ private fun PlaylistSheetContent(
         // 选集 / 章节内容区域
         Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
             if (selectedTab == PlayerSheetRoute.CHAPTERS) {
-                ChaptersTabContent(state, callbacks)
+                ChaptersPanelContent(state, callbacks)
             } else {
-                PlaylistTabContent(state, callbacks)
+                PlaylistPanelContent(state, callbacks)
             }
         }
     }

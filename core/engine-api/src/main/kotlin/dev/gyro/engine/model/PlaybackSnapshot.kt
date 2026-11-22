@@ -39,6 +39,8 @@ data class PlaybackSnapshot(
     val resizeMode: ResizeMode = ResizeMode.FIT,
     val isHdr: Boolean = false,
     val hdrFormat: String = "",
+    val videoRotation: Int = 0,
+    val videoHFlip: Boolean = false,
 
     // Tracks, chapters & shaders
     val tracks: List<TrackInfo> = emptyList(),

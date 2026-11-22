@@ -33,6 +33,7 @@ class PlaylistStateHolder @Inject constructor() : Playlist {
 
     override val hasAutoAdvanceTarget: Boolean
         @Synchronized get() = when (_repeatMode.value) {
+            PlaylistRepeatMode.STOP -> false
             PlaylistRepeatMode.SEQUENTIAL -> hasNext
             PlaylistRepeatMode.LOOP_ALL -> currentItem != null
             PlaylistRepeatMode.LOOP_ONE -> currentItem != null
@@ -78,10 +79,14 @@ class PlaylistStateHolder @Inject constructor() : Playlist {
         return null
     }
 
-    /** 播完后的自动跳转：单集循环重播当前，其余走 playNext。 */
+    /** 播完后的自动跳转：单集播放返回 null，单集循环重播当前，其余走 playNext。 */
     @Synchronized
-    internal fun autoAdvance(): VideoMediaItem? =
-        if (_repeatMode.value == PlaylistRepeatMode.LOOP_ONE) currentItem else playNext()
+    internal fun autoAdvance(): VideoMediaItem? = when (_repeatMode.value) {
+        PlaylistRepeatMode.STOP -> null
+        PlaylistRepeatMode.LOOP_ONE -> currentItem
+        PlaylistRepeatMode.SEQUENTIAL,
+        PlaylistRepeatMode.LOOP_ALL -> playNext()
+    }
 
     @Synchronized
     internal fun playPrevious(): VideoMediaItem? {

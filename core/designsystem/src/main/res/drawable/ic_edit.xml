@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- 经典 Material `edit` 字形按 24→960 等比放大（编辑动作） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M120,690L120,840l150,0L712.4,397.6l-150,-150L120,690z M828.4,281.6c15.6,-15.6,15.6,-40.8,0,-56.4l-93.6,-93.6c-15.6,-15.6,-40.8,-15.6,-56.4,0l-73.2,73.2l150,150l73.2,-73.2z" />
+</vector>

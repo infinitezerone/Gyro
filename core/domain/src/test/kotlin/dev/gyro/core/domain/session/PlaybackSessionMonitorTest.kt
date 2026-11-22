@@ -17,7 +17,13 @@ import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.usecase.EndPlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.LoadMediaUseCase
+import dev.gyro.core.data.repository.MpvConfigRepository
+import dev.gyro.core.domain.model.PlaybackSessionEvent
+import dev.gyro.core.domain.usecase.HandleAppBackgroundUseCase
+import dev.gyro.core.domain.usecase.NavigatePlaylistUseCase
+import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
@@ -25,6 +31,9 @@ import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +51,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -269,5 +279,82 @@ class PlaybackSessionMonitorTest {
         assertEquals(-1, playlistStateHolder.currentIndex.value)
         assertNull(engine.currentUri.value)
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
+    }
+
+    @Test
+    fun testPlaybackEndedWithoutAutoAdvanceTarget_cancelsSleepTimer() = runMonitorTest {
+        val item = VideoMediaItem(1L, "file:///tmp/single_ended.mp4", "SingleEnded", 5000L, 100L, 0, 0, 0L, "F")
+        engine.attachSurface()
+        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item), item))
+        runCurrent()
+
+        // Set 30 min sleep timer
+        sessionStateHolder.setSleepTimer(30, this) {}
+        assertEquals(1800L, sessionStateHolder.sleepTimerSecondsRemaining.value)
+
+        // Video ends with no more items to advance to
+        fakeBridge.emitEndFile()
+        runCurrent()
+
+        assertEquals("Sleep timer must be canceled when playback finishes without next target", 0L, sessionStateHolder.sleepTimerSecondsRemaining.value)
+    }
+
+    @Test
+    fun testAbLoop_minimumIntervalEnforced() = runMonitorTest {
+        val fakeSubtitleRepo = object : SubtitleRepository {
+            override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> = emptyList()
+        }
+        val session = DefaultPlaybackSession(
+            engine = engine,
+            settingsRepository = settingsRepo,
+            mpvConfigRepository = MpvConfigRepository.Empty,
+            subtitleRepository = fakeSubtitleRepo,
+            sessionStateHolder = sessionStateHolder,
+            playlistStateHolder = playlistStateHolder,
+            loadMediaUseCase = loadMediaUseCase,
+            navigatePlaylistUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadMediaUseCase),
+            handleAppBackgroundUseCase = HandleAppBackgroundUseCase(engine, settingsRepo, saveProgressUseCase, sessionStateHolder, testScope),
+            endPlaybackSessionUseCase = endPlaybackSessionUseCase,
+            observePlaybackSessionUseCase = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope),
+            scope = testScope,
+        )
+
+        val capturedEvents = mutableListOf<PlaybackSessionEvent>()
+        val collectJob = launch {
+            session.events.collect { capturedEvents.add(it) }
+        }
+        runCurrent()
+
+        // Setting A initially succeeds
+        assertTrue(session.setAbLoopA(10.0))
+        assertEquals(10.0, engine.state.value.abLoopASeconds, 0.001)
+
+        // Setting B too close to A (0.2s < 0.5s) must be rejected
+        assertFalse(session.setAbLoopB(10.2))
+        assertEquals(-1.0, engine.state.value.abLoopBSeconds, 0.001)
+        runCurrent()
+        assertTrue(capturedEvents.last() is PlaybackSessionEvent.AbLoopIntervalTooShort)
+
+        // Setting B with valid interval (1.0s >= 0.5s) succeeds
+        assertTrue(session.setAbLoopB(11.0))
+        assertEquals(11.0, engine.state.value.abLoopBSeconds, 0.001)
+
+        // Now with A=10.0 and B=11.0, setting A too close to B (10.8 -> 0.2s diff) must be rejected
+        assertFalse(session.setAbLoopA(10.8))
+        assertEquals(10.0, engine.state.value.abLoopASeconds, 0.001)
+        runCurrent()
+        assertTrue(capturedEvents.last() is PlaybackSessionEvent.AbLoopIntervalTooShort)
+
+        // Setting A before B with valid distance succeeds
+        assertTrue(session.setAbLoopA(8.0))
+        assertEquals(8.0, engine.state.value.abLoopASeconds, 0.001)
+        assertEquals(11.0, engine.state.value.abLoopBSeconds, 0.001)
+
+        // Setting A after B with valid distance swaps points
+        assertTrue(session.setAbLoopA(13.0))
+        assertEquals(11.0, engine.state.value.abLoopASeconds, 0.001)
+        assertEquals(13.0, engine.state.value.abLoopBSeconds, 0.001)
+
+        collectJob.cancel()
     }
 }

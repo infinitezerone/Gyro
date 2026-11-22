@@ -2,6 +2,7 @@ package dev.gyro.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
@@ -14,7 +15,22 @@ import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+
+/**
+ * 复合按压交互源：将多个子项的 [InteractionSource] 数据流汇聚为单一交互流。
+ * 供容器（如悬浮底栏胶囊）整体监听并响应任意子项的点击与回弹。
+ */
+class CombinedInteractionSource(
+    private val sources: List<InteractionSource>,
+) : InteractionSource {
+    constructor(vararg sources: InteractionSource) : this(sources.toList())
+
+    override val interactions: Flow<Interaction> =
+        merge(*sources.map { it.interactions }.toTypedArray())
+}
 
 object ExpressiveMotionDefaults {
     const val PHYSICAL_VISIBILITY_THRESHOLD = 0.0001f
@@ -53,6 +69,15 @@ fun Modifier.expressivePress(
             pressedScale = pressedScale,
         )
     }
+
+/**
+ * [expressivePress] 的水生动效别名（对齐 MiniBgm 命名）。
+ */
+fun Modifier.aquamorphicPress(
+    interactionSource: InteractionSource,
+    pressedScale: Float = 0.95f,
+    enabled: Boolean = true,
+): Modifier = expressivePress(interactionSource, pressedScale, enabled)
 
 internal data class ExpressivePressNodeElement(
     val interactionSource: InteractionSource,

@@ -1,4 +1,4 @@
-package dev.gyro.feature.player.component.sheet.tabs
+package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,10 +40,10 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import androidx.compose.ui.res.pluralStringResource
 
 /**
- * 播放列表选集 (PlaylistTab)
+ * 播放列表选集 (PlaylistPanel)
  */
 @Composable
-internal fun PlaylistTabContent(
+internal fun PlaylistPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
     modifier: Modifier = Modifier
@@ -134,10 +134,10 @@ internal fun PlaylistTabContent(
 }
 
 /**
- * 章节列表 (ChaptersTab)
+ * 章节列表 (ChaptersPanel)
  */
 @Composable
-internal fun ChaptersTabContent(
+internal fun ChaptersPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
     modifier: Modifier = Modifier

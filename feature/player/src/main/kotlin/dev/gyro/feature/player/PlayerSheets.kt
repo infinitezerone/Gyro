@@ -39,6 +39,7 @@ internal fun PlayerSheetsHost(
     telemetryState: PlayerTelemetryState,
     onImportCustomShader: () -> Unit,
     onAddExternalSubtitle: () -> Unit,
+    onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
     onEnterPip: () -> Unit,
     onHidden: () -> Unit,
@@ -123,7 +124,9 @@ internal fun PlayerSheetsHost(
         hdrFormat = snapshot.hdrFormat,
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
-        subAssOverride = snapshot.subAssOverride
+        subAssOverride = snapshot.subAssOverride,
+        videoRotation = snapshot.videoRotation,
+        videoHFlip = snapshot.videoHFlip
     )
 
     val sheetCallbacks = remember(
@@ -131,6 +134,7 @@ internal fun PlayerSheetsHost(
         playerState,
         onImportCustomShader,
         onAddExternalSubtitle,
+        onAddExternalAudio,
         onOpenFullSettings,
         onEnterPip,
     ) {
@@ -139,6 +143,7 @@ internal fun PlayerSheetsHost(
             playerState = playerState,
             onImportCustomShader = onImportCustomShader,
             onAddExternalSubtitle = onAddExternalSubtitle,
+            onAddExternalAudio = onAddExternalAudio,
             onOpenFullSettings = onOpenFullSettings,
             onEnterPip = onEnterPip,
         )
@@ -185,6 +190,7 @@ internal fun createPlayerSheetCallbacks(
     playerState: PlayerState,
     onImportCustomShader: () -> Unit = {},
     onAddExternalSubtitle: () -> Unit = {},
+    onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onEnterPip: () -> Unit = {},
 ): PlayerSheetCallbacks {
@@ -237,5 +243,8 @@ internal fun createPlayerSheetCallbacks(
         onSetSubAssOverride = { force -> session.tuning.setSubAssOverride(force) },
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
+        onSetVideoRotation = { rot -> session.setVideoRotation(rot) },
+        onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
+        onAddExternalAudio = onAddExternalAudio,
     )
 }

@@ -27,14 +27,14 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.feature.player.component.sheet.tabs.AudioSettingsTabContent
-import dev.gyro.feature.player.component.sheet.tabs.ChaptersTabContent
-import dev.gyro.feature.player.component.sheet.tabs.MediaInfoStatsTabContent
-import dev.gyro.feature.player.component.sheet.tabs.PlaylistTabContent
-import dev.gyro.feature.player.component.sheet.tabs.SettingsHubTabContent
-import dev.gyro.feature.player.component.sheet.tabs.SpeedSettingsTabContent
-import dev.gyro.feature.player.component.sheet.tabs.SubtitleSettingsTabContent
-import dev.gyro.feature.player.component.sheet.tabs.VideoSettingsTabContent
+import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
+import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
+import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
+import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
+import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
+import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
+import dev.gyro.feature.player.component.sheet.panels.SubtitleSettingsPanelContent
+import dev.gyro.feature.player.component.sheet.panels.VideoSettingsPanelContent
 
 private data class SheetNavFrame(
     val route: PlayerSheetRoute,
@@ -103,21 +103,21 @@ fun PlayerSettingsSheetContent(
                         .togetherWith(slideOutHorizontally(animationSpec = tween(160)) { -it / 3 } + fadeOut(animationSpec = tween(140)))
                 }
             },
-            label = "SheetTabTransition",
+            label = "SheetPanelTransition",
         ) { frame ->
             when (frame.route) {
-                PlayerSheetRoute.SETTINGS_HUB -> SettingsHubTabContent(
+                PlayerSheetRoute.SETTINGS_HUB -> SettingsHubPanelContent(
                     state = state,
                     callbacks = callbacks,
                     onNavigate = onSelectTab,
                 )
-                PlayerSheetRoute.VIDEO -> VideoSettingsTabContent(state, callbacks)
-                PlayerSheetRoute.AUDIO -> AudioSettingsTabContent(state, callbacks)
-                PlayerSheetRoute.SUBTITLES -> SubtitleSettingsTabContent(state, callbacks)
-                PlayerSheetRoute.SPEED -> SpeedSettingsTabContent(state, callbacks)
-                PlayerSheetRoute.STATS_INFO -> MediaInfoStatsTabContent(state, callbacks)
-                PlayerSheetRoute.PLAYLIST -> PlaylistTabContent(state, callbacks)
-                PlayerSheetRoute.CHAPTERS -> ChaptersTabContent(state, callbacks)
+                PlayerSheetRoute.VIDEO -> VideoSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.AUDIO -> AudioSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)
+                PlayerSheetRoute.PLAYLIST -> PlaylistPanelContent(state, callbacks)
+                PlayerSheetRoute.CHAPTERS -> ChaptersPanelContent(state, callbacks)
             }
         }
     }

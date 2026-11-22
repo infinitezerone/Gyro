@@ -20,6 +20,8 @@ interface GeometryController {
     val hdrFormat: StateFlow<String>
     val geometryReady: StateFlow<Boolean>
     val firstFrameRendered: StateFlow<Boolean>
+    val videoRotation: StateFlow<Int>
+    val videoHFlip: StateFlow<Boolean>
 
     /** Whole-panel capability table; see [RenderController.setDisplayCapabilities]. */
     fun setDisplayCapabilities(capabilities: HdrDisplayCapabilities) {}
@@ -29,5 +31,7 @@ interface GeometryController {
     fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm)
     fun setVideoScale(scale: VideoScale)
     fun setInterpolation(enabled: Boolean)
+    fun setVideoRotation(degrees: Int)
+    fun setVideoHFlip(enabled: Boolean)
     fun resetZoomAndPan()
 }

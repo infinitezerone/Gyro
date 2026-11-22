@@ -542,6 +542,7 @@ private fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
     val minValue = values.min()
     val maxValue = values.max()
     val span = (maxValue - minValue).coerceAtLeast(0.001f)
+    val lineColor = GyroColors.Primary
     Canvas(modifier) {
         val step = size.width / (values.size - 1)
         val path = Path()
@@ -550,7 +551,7 @@ private fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
             val y = size.height - ((value - minValue) / span) * size.height
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path = path, color = GyroColors.Primary, style = Stroke(width = 1.2.dp.toPx()))
+        drawPath(path = path, color = lineColor, style = Stroke(width = 1.2.dp.toPx()))
     }
 }
 
