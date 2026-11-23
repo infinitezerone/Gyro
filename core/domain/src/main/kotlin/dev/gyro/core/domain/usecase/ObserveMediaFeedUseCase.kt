@@ -67,8 +67,9 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 .map { it.selectedFolder to it.searchQuery to it.sortOrder }
                 .distinctUntilChanged()
 
-            // Keyed by the filter alone: growing the page must widen the same query instead of
-            // starting a new one, and changing the filter starts again from page one.
+            // Each result is shipped together with the request that produced it. Combining the rows
+            // with the *current* query instead let the new folder select one frame before SQL
+            // answered, so entering a folder briefly rendered the previous list under the new header.
             val filteredFlow = effectiveQuery
                 .map { WindowRequest(it.selectedFolder, it.searchQuery, it.sortOrder, it.loadedPages) }
                 .distinctUntilChanged()
@@ -79,7 +80,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         sort = request.sort.toMediaSort(),
                         limit = MEDIA_PAGE_SIZE * request.loadedPages,
                         offset = 0,
-                    )
+                    ).map { rows -> request to rows }
                 }
 
             val totalFlow = windowQuery
@@ -92,8 +93,8 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 filteredFlow,
                 totalFlow,
                 mediaRepository.observeFolderSummaries(),
-                effectiveQuery,
-            ) { videos, filtered, total, folderSummaries, query ->
+            ) { videos, window, total, folderSummaries ->
+                val (request, filtered) = window
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
                     null
@@ -104,8 +105,8 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         rawVideos = filtered,
                         filteredVideos = filtered,
                         folders = videos.map { it.folderName }.distinct().sorted(),
-                        effectiveSelectedFolder = query.selectedFolder,
-                        sortOrder = query.sortOrder,
+                        effectiveSelectedFolder = request.folder,
+                        sortOrder = request.sort,
                         totalCount = total,
                         hasMore = total > filtered.size,
                         folderSummaries = folderSummaries,
