@@ -55,6 +55,8 @@ sealed interface MediaFeedState {
         val totalCount: Int = 0,
         /** True while [totalCount] is larger than the loaded window. */
         val hasMore: Boolean = false,
+        /** Per-folder totals, computed in SQL: the loaded window cannot answer "how many in Movies". */
+        val folderSummaries: List<dev.gyro.core.model.MediaFolderSummary> = emptyList(),
     ) : MediaFeedState
 
     /** Videos before filtering, `0` while nothing is known yet. */

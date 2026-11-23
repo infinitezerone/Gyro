@@ -148,11 +148,20 @@ class HomeViewModel @Inject constructor(
     }
 
     fun selectFolder(folder: String?) {
-        _query.update { it.copy(selectedFolder = folder) }
+        // A different filter means a different result set: start again from the first page.
+        _query.update { it.copy(selectedFolder = folder, loadedPages = 1) }
     }
 
     fun setSortOrder(order: VideoSortOrder) {
-        _query.update { it.copy(sortOrder = order) }
+        _query.update { it.copy(sortOrder = order, loadedPages = 1) }
+    }
+
+    /** Asks for one more page of the filtered result. No-op beyond [MAX_LOADED_PAGES]. */
+    fun loadMore() {
+        _query.update { query ->
+            if (query.loadedPages >= MAX_LOADED_PAGES) query
+            else query.copy(loadedPages = query.loadedPages + 1)
+        }
     }
 
     fun deleteVideo(item: VideoMediaItem) {
@@ -173,7 +182,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onSearchQueryChange(query: String) {
-        _query.update { it.copy(searchQuery = query) }
+        _query.update { it.copy(searchQuery = query, loadedPages = 1) }
     }
 
     fun toggleSearch(active: Boolean) {
@@ -248,5 +257,14 @@ class HomeViewModel @Inject constructor(
             }
             onReady()
         }
+    }
+
+    private companion object {
+        /**
+         * Upper bound on how far "load more" can go. A library larger than this is still reachable
+         * through search or a folder, and an unbounded page count would let a stuck scroll listener
+         * keep appending rows forever.
+         */
+        const val MAX_LOADED_PAGES = 50
     }
 }

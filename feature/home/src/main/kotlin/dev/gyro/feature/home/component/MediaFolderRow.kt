@@ -32,6 +32,26 @@ fun buildLocalFolderSummaries(
     sortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
 ): List<LocalFolderSummary> {
     if (videos.isEmpty()) return emptyList()
+    return sortLocalFolderSummaries(
+        videos
+            .groupBy { it.folderName }
+            .map { (folderName, items) ->
+                LocalFolderSummary(
+                    folderName = folderName,
+                    videoCount = items.size,
+                    totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0L) },
+                    latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
+                )
+            },
+        sortOrder,
+    )
+}
+
+/** Orders already-built folder rows; used when the rows come from SQL instead of a video list. */
+fun sortLocalFolderSummaries(
+    summaries: List<LocalFolderSummary>,
+    sortOrder: FolderSortOrder,
+): List<LocalFolderSummary> {
     val comparator = when (sortOrder) {
         FolderSortOrder.NAME_ASC -> compareBy<LocalFolderSummary> { it.folderName.lowercase(Locale.US) }
         FolderSortOrder.NAME_DESC -> compareByDescending<LocalFolderSummary> { it.folderName.lowercase(Locale.US) }
@@ -45,17 +65,7 @@ fun buildLocalFolderSummaries(
             compareByDescending<LocalFolderSummary> { it.totalSizeBytes }
                 .thenBy { it.folderName.lowercase(Locale.US) }
     }
-    return videos
-        .groupBy { it.folderName }
-        .map { (folderName, items) ->
-            LocalFolderSummary(
-                folderName = folderName,
-                videoCount = items.size,
-                totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0L) },
-                latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
-            )
-        }
-        .sortedWith(comparator)
+    return summaries.sortedWith(comparator)
 }
 
 /**

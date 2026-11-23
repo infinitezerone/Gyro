@@ -17,6 +17,23 @@ interface MediaItemDao {
     fun observeFolderNames(): Flow<List<String>>
 
     /**
+     * Per-folder totals. The folder rows used to be derived from the whole library in memory, which
+     * a paged list can no longer provide.
+     */
+    @Query(
+        """
+        SELECT folderName AS folderName,
+               COUNT(*) AS videoCount,
+               SUM(sizeBytes) AS totalSizeBytes,
+               MAX(dateModified) AS latestModified
+        FROM media_item
+        WHERE isVisible = 1
+        GROUP BY folderName
+        """
+    )
+    fun observeFolderAggregates(): Flow<List<MediaFolderAggregateRow>>
+
+    /**
      * Filtered, ordered slice of the library. Both the filter and the order live in SQL so a search
      * keystroke does not pull the whole table into Kotlin to sort it; the `CASE` ladder is how a
      * dynamic ORDER BY is expressed without six near-identical queries.

@@ -14,6 +14,7 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
+import dev.gyro.core.domain.model.MEDIA_PAGE_SIZE
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
@@ -908,6 +909,57 @@ class DomainUseCasesTest {
         runCurrent()
         assertEquals(scansAfterFirstLoad, mediaRepo.getVideosCalls)
         assertEquals(5_000L, feed1.value.ready().playbackMap["file:///a.mp4"]?.positionMs)
+    }
+
+    @Test
+    fun testObserveMediaFeedUseCase_pagesTheWindowAndReportsMore() = runCaseTest {
+        val customFoldersFlow = MutableStateFlow<Set<Uri>>(emptySet())
+        val fakeCustomFolderRepo = object : CustomFolderRepository {
+            override val savedFolderUris = customFoldersFlow
+            override suspend fun addFolder(treeUri: Uri) = true
+            override suspend fun removeFolder(treeUri: Uri) {}
+            override suspend fun getFolderDetails(): List<CustomFolderDetail> = emptyList()
+            override suspend fun scanCustomFolders(): List<VideoMediaItem> = emptyList()
+        }
+
+        // One and a bit pages, so the boundary is visible.
+        mediaRepo.videos = (1..(MEDIA_PAGE_SIZE + 20)).map { index ->
+            VideoMediaItem(
+                id = index.toLong(),
+                uriString = "file:///video$index.mp4",
+                displayName = "video$index.mp4",
+                durationMs = 1_000L,
+                sizeBytes = 1_000L,
+                width = 0,
+                height = 0,
+                dateModified = index.toLong(),
+                folderName = "Movies",
+            )
+        }
+
+        val observeFeed = ObserveMediaFeedUseCase(mediaRepo, fakeCustomFolderRepo, historyRepo)
+        val query = MutableStateFlow(MediaFeedQuery(hasPermission = true))
+
+        val feed = observeFeed(query).stateIn(
+            scope = backgroundScope,
+            started = SharingStarted.Eagerly,
+            initialValue = MediaFeedState.Loading,
+        )
+        runCurrent()
+
+        val firstPage = feed.value.ready()
+        assertEquals(MEDIA_PAGE_SIZE, firstPage.filteredVideos.size)
+        assertEquals(MEDIA_PAGE_SIZE, firstPage.rawVideos.size)
+        assertEquals(MEDIA_PAGE_SIZE + 20, firstPage.totalCount)
+        assertTrue(firstPage.hasMore)
+
+        // A second window comes back whole, and stops asking for more.
+        query.value = query.value.copy(loadedPages = 2)
+        runCurrent()
+
+        val secondPage = feed.value.ready()
+        assertEquals(MEDIA_PAGE_SIZE + 20, secondPage.filteredVideos.size)
+        assertFalse(secondPage.hasMore)
     }
 
     @Test

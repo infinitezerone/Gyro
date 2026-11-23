@@ -42,6 +42,9 @@ interface MediaRepository {
      */
     fun observeFolderNames(): Flow<List<String>> = flowOf(emptyList())
 
+    /** Per-folder totals, so folder rows do not need the whole library in memory. */
+    fun observeFolderSummaries(): Flow<List<dev.gyro.core.model.MediaFolderSummary>> = flowOf(emptyList())
+
     /**
      * Filtered, ordered slice of the library. `limit = -1` means unbounded, which is what callers
      * want until the home screen grows real pagination.

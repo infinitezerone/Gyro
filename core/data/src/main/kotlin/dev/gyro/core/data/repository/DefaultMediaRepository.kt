@@ -25,6 +25,7 @@ import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSource
 import dev.gyro.core.database.entity.MediaSyncStateEntity
+import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.CancellationException
@@ -130,6 +131,18 @@ class DefaultMediaRepository @Inject constructor(
 
     override fun observeFolderNames(): kotlinx.coroutines.flow.Flow<List<String>> =
         mediaItemDao.observeFolderNames()
+
+    override fun observeFolderSummaries(): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
+        mediaItemDao.observeFolderAggregates().map { rows ->
+            rows.map {
+                MediaFolderSummary(
+                    folderName = it.folderName,
+                    videoCount = it.videoCount,
+                    totalSizeBytes = it.totalSizeBytes.coerceAtLeast(0L),
+                    latestModified = it.latestModified,
+                )
+            }
+        }
 
     override fun observeFiltered(
         folder: String?,

@@ -102,7 +102,9 @@ import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.home.component.ContinueWatchingRow
 import dev.gyro.feature.home.component.FolderSortOrder
 import dev.gyro.feature.home.component.GyroFloatingNavigationBar
+import dev.gyro.feature.home.component.LocalFolderSummary
 import dev.gyro.feature.home.component.buildLocalFolderSummaries
+import dev.gyro.feature.home.component.sortLocalFolderSummaries
 import dev.gyro.feature.home.component.formatTotalSize
 import dev.gyro.feature.home.component.parseLocalTitleAndFormat
 import kotlinx.coroutines.launch
@@ -226,6 +228,7 @@ fun HomeScreen(
         remoteSources = remoteSources,
         snackbarHostState = snackbarHostState,
         onPlayVideo = onPlayVideo,
+        onLoadMore = viewModel::loadMore,
         onOpenUri = onOpenSingleUri,
         onOpenRemoteSource = { id ->
             withLocalNetworkPermission(
@@ -290,6 +293,7 @@ fun HomeContent(
     favoritesOverview: FavoritesOverview,
     remoteSources: List<RemoteSource>,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenFile: () -> Unit,
     onPickFolder: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -371,7 +375,18 @@ fun HomeContent(
         }.sortedByDescending { it.second.lastPlayedTimestamp }
     }
     val folderSummaries = remember(readyFeed, folderSortOrder) {
-        readyFeed?.rawVideos?.let { buildLocalFolderSummaries(it, folderSortOrder) } ?: emptyList()
+        // Totals come from SQL: the rendered list is a window, so counting its rows would under-report.
+        readyFeed?.folderSummaries
+            ?.map {
+                LocalFolderSummary(
+                    folderName = it.folderName,
+                    videoCount = it.videoCount,
+                    totalSizeBytes = it.totalSizeBytes,
+                    latestModified = it.latestModified,
+                )
+            }
+            ?.let { sortLocalFolderSummaries(it, folderSortOrder) }
+            ?: emptyList()
     }
 
     // 来源行的动作抽屉与删除确认
@@ -1079,6 +1094,11 @@ fun HomeContent(
                                         items = feed.filteredVideos,
                                         key = { _, item -> item.uriString },
                                     ) { index, videoItem ->
+                                        // Ask for the next window a few rows before the end so the
+                                        // scroll never reaches a hard stop.
+                                        if (feed.hasMore && index >= feed.filteredVideos.lastIndex - 4) {
+                                            LaunchedEffect(feed.filteredVideos.size) { onLoadMore() }
+                                        }
                                         val progress = feed.playbackMap[videoItem.uriString]
                                         VideoCard(
                                             item = videoItem,

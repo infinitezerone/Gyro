@@ -91,8 +91,9 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 mediaRepository.observeVideos(),
                 filteredFlow,
                 totalFlow,
+                mediaRepository.observeFolderSummaries(),
                 effectiveQuery,
-            ) { videos, filtered, total, query ->
+            ) { videos, filtered, total, folderSummaries, query ->
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
                     null
@@ -107,6 +108,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         sortOrder = query.sortOrder,
                         totalCount = total,
                         hasMore = total > filtered.size,
+                        folderSummaries = folderSummaries,
                     )
                 }
             }.distinctUntilChanged()
