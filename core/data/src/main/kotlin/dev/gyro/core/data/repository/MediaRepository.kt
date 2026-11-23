@@ -57,6 +57,14 @@ interface MediaRepository {
         offset: Int = 0,
     ): Flow<List<VideoMediaItem>> = flowOf(emptyList())
 
+    /** One-shot read of a filtered window, for callers that cannot collect (playback queue). */
+    suspend fun getFiltered(
+        folder: String?,
+        search: String,
+        sort: MediaSort,
+        limit: Int = -1,
+    ): List<VideoMediaItem> = emptyList()
+
     /** Total matching [observeFiltered]'s filter, independent of any page window. */
     fun observeFilteredCount(folder: String?, search: String): Flow<Int> = flowOf(0)
 

@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -151,13 +152,23 @@ class DefaultMediaRepository @Inject constructor(
         limit: Int,
         offset: Int,
     ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
-        mediaItemDao.observeFiltered(folder, search, sort.code, limit, offset)
+        mediaItemDao.observeFiltered(folder, escapeLike(search), sort.code, limit, offset)
             .map { rows -> rows.map(MediaItemEntity::toModel) }
+
+    override suspend fun getFiltered(
+        folder: String?,
+        search: String,
+        sort: MediaSort,
+        limit: Int,
+    ): List<VideoMediaItem> = mediaItemDao
+        .observeFiltered(folder, escapeLike(search), sort.code, limit, offset = 0)
+        .first()
+        .map(MediaItemEntity::toModel)
 
     override fun observeFilteredCount(
         folder: String?,
         search: String,
-    ): kotlinx.coroutines.flow.Flow<Int> = mediaItemDao.observeFilteredCount(folder, search)
+    ): kotlinx.coroutines.flow.Flow<Int> = mediaItemDao.observeFilteredCount(folder, escapeLike(search))
 
     override fun requestRefresh() {
         refreshSignals.trySend(Unit)
@@ -482,6 +493,15 @@ class DefaultMediaRepository @Inject constructor(
         const val IN_CLAUSE_CHUNK = 200
     }
 }
+
+/**
+ * Search text travels into a `LIKE` pattern, where `%` and `_` are wildcards. A user typing "100%"
+ * wants that file, not the whole library.
+ */
+private fun escapeLike(raw: String): String = raw
+    .replace("\\", "\\\\")
+    .replace("%", "\\%")
+    .replace("_", "\\_")
 
 private fun MediaItemEntity.toModel(): VideoMediaItem = VideoMediaItem(
     id = mediaId,

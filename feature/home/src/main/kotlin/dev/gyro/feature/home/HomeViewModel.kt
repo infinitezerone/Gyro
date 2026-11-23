@@ -22,6 +22,7 @@ import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
@@ -156,12 +157,33 @@ class HomeViewModel @Inject constructor(
         _query.update { it.copy(sortOrder = order, loadedPages = 1) }
     }
 
-    /** Asks for one more page of the filtered result. No-op beyond [MAX_LOADED_PAGES]. */
+    /**
+     * Asks for one more window of the filtered result.
+     *
+     * No cap here on purpose: the list only asks while [MediaFeedState.Ready.hasMore] is true, and
+     * that flips to false once the window covers [MediaFeedState.Ready.totalCount]. A silent page
+     * ceiling would hide the tail of a large library instead.
+     */
     fun loadMore() {
-        _query.update { query ->
-            if (query.loadedPages >= MAX_LOADED_PAGES) query
-            else query.copy(loadedPages = query.loadedPages + 1)
-        }
+        _query.update { it.copy(loadedPages = it.loadedPages + 1) }
+    }
+
+    /**
+     * The full filtered result, used as the playback queue.
+     *
+     * The rendered list is a window, so handing it to the player would stop "next" at the last loaded
+     * row. The window size is already known as `totalCount`, so the queue is one query bounded by it.
+     */
+    suspend fun playbackQueue(): List<VideoMediaItem> {
+        val query = _query.value
+        val folders = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.folders.orEmpty()
+        val folder = query.selectedFolder?.takeIf { it in folders }
+        return mediaRepository.getFiltered(
+            folder = folder,
+            search = query.searchQuery,
+            sort = query.sortOrder.toMediaSort(),
+            limit = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1,
+        )
     }
 
     fun deleteVideo(item: VideoMediaItem) {
@@ -259,12 +281,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        /**
-         * Upper bound on how far "load more" can go. A library larger than this is still reachable
-         * through search or a folder, and an unbounded page count would let a stuck scroll listener
-         * keep appending rows forever.
-         */
-        const val MAX_LOADED_PAGES = 50
+    private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
+        VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
+        VideoSortOrder.DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC
+        VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
+        VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
+        VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
+        VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
     }
 }

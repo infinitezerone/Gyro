@@ -99,7 +99,6 @@ import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.time.formatDuration
-import dev.gyro.feature.home.component.ContinueWatchingRow
 import dev.gyro.feature.home.component.FolderSortOrder
 import dev.gyro.feature.home.component.GyroFloatingNavigationBar
 import dev.gyro.feature.home.component.LocalFolderSummary
@@ -228,6 +227,12 @@ fun HomeScreen(
         remoteSources = remoteSources,
         snackbarHostState = snackbarHostState,
         onPlayVideo = onPlayVideo,
+        onPlayFeedItem = { item, _ ->
+            coroutineScope.launch {
+                // One query bounded by the known total: the rendered page would end the queue early.
+                onPlayVideo(item, viewModel.playbackQueue())
+            }
+        },
         onLoadMore = viewModel::loadMore,
         onOpenUri = onOpenSingleUri,
         onOpenRemoteSource = { id ->
@@ -293,6 +298,11 @@ fun HomeContent(
     favoritesOverview: FavoritesOverview,
     remoteSources: List<RemoteSource>,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    /**
+     * Play something from the library list. The list is a window, so the queue is resolved by the
+     * caller instead of being the rendered page.
+     */
+    onPlayFeedItem: (VideoMediaItem, fromStart: Boolean) -> Unit = { item, _ -> onPlayVideo(item, emptyList()) },
     onLoadMore: () -> Unit = {},
     onOpenFile: () -> Unit,
     onPickFolder: () -> Unit,
@@ -320,7 +330,6 @@ fun HomeContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onSetSortOrder: (VideoSortOrder) -> Unit = {},
     onDeleteVideo: (VideoMediaItem) -> Unit = {},
-    onPlayFromBeginning: (VideoMediaItem, List<VideoMediaItem>) -> Unit = { item, list -> onPlayVideo(item, list) },
 ) {
     var currentTab by rememberSaveable { mutableStateOf(HomeTab.FILES) }
     var showAllVideos by rememberSaveable { mutableStateOf(false) }
@@ -361,19 +370,6 @@ fun HomeContent(
         }
     }
 
-    // 「继续观看」合并流：本地在播 + 远程/网络流在播（后者不在 MediaStore 里，此前首页不可见）。
-    val mergedContinue = remember(readyFeed, history) {
-        buildList {
-            readyFeed?.rawVideos?.forEach { item ->
-                val progress = readyFeed.playbackMap[item.uriString]
-                if (progress != null && progress.positionMs > 2000L && !progress.isCompleted) {
-                    add(item to progress)
-                }
-            }
-            history.filter { it.isRemotePlayback && it.positionMs > 2000L && !it.isCompleted }
-                .forEach { add(it.toContinueItem() to it) }
-        }.sortedByDescending { it.second.lastPlayedTimestamp }
-    }
     val folderSummaries = remember(readyFeed, folderSortOrder) {
         // Totals come from SQL: the rendered list is a window, so counting its rows would under-report.
         readyFeed?.folderSummaries
@@ -598,7 +594,8 @@ fun HomeContent(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                val folderVideoCount = readyFeed?.filteredVideos?.size ?: 0
+                                // Total, not the loaded window: the list is paged.
+                                val folderVideoCount = readyFeed?.totalCount ?: 0
                                 if (folderVideoCount > 0) {
                                     Spacer(Modifier.width(8.dp))
                                     CountChip(folderVideoCount)
@@ -796,25 +793,6 @@ fun HomeContent(
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     if (!isListMode) {
-                        // 1. 继续观看（本地 + 远程/流式混排）
-                        if (mergedContinue.isNotEmpty()) {
-                            item(key = "continue") {
-                                ContinueWatchingRow(
-                                    inProgressVideos = mergedContinue,
-                                    onPlayVideo = { videoItem ->
-                                        val progress = mergedContinue
-                                            .firstOrNull { it.first.uriString == videoItem.uriString }?.second
-                                        if (progress?.isRemotePlayback == true) {
-                                            onOpenUri(videoItem.uriString.toUri())
-                                        } else {
-                                            onPlayVideo(videoItem, readyFeed?.filteredVideos ?: emptyList())
-                                        }
-                                    },
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
-                                )
-                            }
-                        }
-
                         // 2. 收藏夹入口卡（虚拟目录：URL 流 / 本地视频 / 远程目录快捷方式的归宿）
                         item(key = "favorites") {
                             FavoritesEntryCard(
@@ -932,8 +910,8 @@ fun HomeContent(
                                                     name = stringResource(R.string.home_all_videos),
                                                     subtitle = pluralStringResource(
                                                         R.plurals.home_video_count,
-                                                        feed.filteredVideos.size,
-                                                        feed.filteredVideos.size,
+                                                        feed.totalCount,
+                                                        feed.totalCount,
                                                     ),
                                                     onClick = { showAllVideos = true },
                                                     showDivider = folderSummaries.isNotEmpty(),
@@ -1103,8 +1081,8 @@ fun HomeContent(
                                         VideoCard(
                                             item = videoItem,
                                             playbackProgress = progress,
-                                            onClick = { onPlayVideo(videoItem, feed.filteredVideos) },
-                                            onPlayFromStart = { onPlayFromBeginning(videoItem, feed.filteredVideos) },
+                                            onClick = { onPlayFeedItem(videoItem, false) },
+                                            onPlayFromStart = { onPlayFeedItem(videoItem, true) },
                                             onDelete = { onDeleteVideo(videoItem) },
                                             onAddFavorite = requestFavorite,
                                             showFolderInSubtitle = activeFolder == null,

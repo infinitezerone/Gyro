@@ -45,7 +45,7 @@ interface MediaItemDao {
         SELECT * FROM media_item
         WHERE isVisible = 1
           AND (:folder IS NULL OR folderName = :folder)
-          AND (:search = '' OR displayName LIKE '%' || :search || '%')
+          AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\\')
         ORDER BY
           CASE WHEN :sort = 0 THEN dateModified END DESC,
           CASE WHEN :sort = 1 THEN dateModified END ASC,
@@ -70,7 +70,7 @@ interface MediaItemDao {
         SELECT COUNT(*) FROM media_item
         WHERE isVisible = 1
           AND (:folder IS NULL OR folderName = :folder)
-          AND (:search = '' OR displayName LIKE '%' || :search || '%')
+          AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\\')
         """
     )
     fun observeFilteredCount(folder: String?, search: String): Flow<Int>
