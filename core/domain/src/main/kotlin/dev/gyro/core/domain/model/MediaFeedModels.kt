@@ -21,7 +21,12 @@ data class MediaFeedQuery(
     val selectedFolder: String? = null,
     val searchQuery: String = "",
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
+    /** How many [MEDIA_PAGE_SIZE] windows of the filtered result the list has asked for. */
+    val loadedPages: Int = 1,
 )
+
+/** Rows fetched per page. Large enough that a normal library is one query, small enough to bound. */
+const val MEDIA_PAGE_SIZE = 100
 
 /**
  * What the home screen knows about the media library.
@@ -46,6 +51,10 @@ sealed interface MediaFeedState {
         val effectiveSelectedFolder: String? = null,
         val playbackMap: Map<String, PlaybackProgress> = emptyMap(),
         val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
+        /** Size of the whole filtered result, independent of how much is loaded. */
+        val totalCount: Int = 0,
+        /** True while [totalCount] is larger than the loaded window. */
+        val hasMore: Boolean = false,
     ) : MediaFeedState
 
     /** Videos before filtering, `0` while nothing is known yet. */

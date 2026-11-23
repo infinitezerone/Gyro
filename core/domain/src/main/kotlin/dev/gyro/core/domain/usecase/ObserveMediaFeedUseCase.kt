@@ -3,6 +3,7 @@ package dev.gyro.core.domain.usecase
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.domain.model.MEDIA_PAGE_SIZE
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
@@ -62,28 +63,50 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 query.copy(selectedFolder = query.selectedFolder?.takeIf { it in folders })
             }.distinctUntilChanged()
 
-            val filteredFlow = effectiveQuery
-                .map { Triple(it.selectedFolder, it.searchQuery, it.sortOrder) }
+            val windowQuery = effectiveQuery
+                .map { it.selectedFolder to it.searchQuery to it.sortOrder }
                 .distinctUntilChanged()
-                .flatMapLatest { (folder, search, sort) ->
-                    mediaRepository.observeFiltered(folder, search, sort.toMediaSort())
+
+            // Keyed by the filter alone: growing the page must widen the same query instead of
+            // starting a new one, and changing the filter starts again from page one.
+            val filteredFlow = effectiveQuery
+                .map { WindowRequest(it.selectedFolder, it.searchQuery, it.sortOrder, it.loadedPages) }
+                .distinctUntilChanged()
+                .flatMapLatest { request ->
+                    mediaRepository.observeFiltered(
+                        folder = request.folder,
+                        search = request.search,
+                        sort = request.sort.toMediaSort(),
+                        limit = MEDIA_PAGE_SIZE * request.loadedPages,
+                        offset = 0,
+                    )
                 }
+
+            val totalFlow = windowQuery
+                .map { (folderAndSearch, _) -> folderAndSearch }
+                .distinctUntilChanged()
+                .flatMapLatest { (folder, search) -> mediaRepository.observeFilteredCount(folder, search) }
 
             val feedFlow = combine(
                 mediaRepository.observeVideos(),
                 filteredFlow,
+                totalFlow,
                 effectiveQuery,
-            ) { videos, filtered, query ->
+            ) { videos, filtered, total, query ->
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
                     null
                 } else {
                     MediaFeedState.Ready(
-                        rawVideos = videos,
+                        // The loaded window doubles as the playback queue: both describe "what the
+                        // user is looking at", and growing the page is what extends either.
+                        rawVideos = filtered,
                         filteredVideos = filtered,
                         folders = videos.map { it.folderName }.distinct().sorted(),
                         effectiveSelectedFolder = query.selectedFolder,
                         sortOrder = query.sortOrder,
+                        totalCount = total,
+                        hasMore = total > filtered.size,
                     )
                 }
             }.distinctUntilChanged()
@@ -99,6 +122,14 @@ class ObserveMediaFeedUseCase @Inject constructor(
         }
     }
 }
+
+/** Everything that decides which rows come back; used to keep page growth from restarting queries. */
+private data class WindowRequest(
+    val folder: String?,
+    val search: String,
+    val sort: VideoSortOrder,
+    val loadedPages: Int,
+)
 
 private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
     VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
