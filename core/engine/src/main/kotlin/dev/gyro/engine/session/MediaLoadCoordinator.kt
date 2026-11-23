@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import dev.gyro.engine.config.MpvOption
 import dev.gyro.engine.config.MpvOptionConfigurator
 
 /**
@@ -50,6 +51,7 @@ class MediaLoadCoordinator(
     private val configurator: MpvOptionConfigurator,
     private val remoteResolver: RemoteMediaResolver? = null,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val context: android.content.Context? = null,
 ) {
 
     companion object {
@@ -63,12 +65,6 @@ class MediaLoadCoordinator(
 
         /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
         private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
-
-        /** Deep enough to ride out a CDN hiccup; matches what mpv-android ships on phones. */
-        private const val NETWORK_CACHE_MB = 64L
-        private const val NETWORK_CACHE_BACK_MB = 32L
-        private const val LOCAL_CACHE_MB = 8L
-        private const val LOCAL_CACHE_BACK_MB = 4L
     }
 
     private val surfaceLock = Any()
@@ -228,23 +224,29 @@ class MediaLoadCoordinator(
     }
 
     /**
-     * Sizes the demuxer cache for the target that is about to be loaded.
+     * Sizes the demuxer cache dynamically for the target that is about to be loaded.
      *
-     * A network stream is only as smooth as the bytes buffered ahead of the playhead, so it gets a
-     * deep cache; a local file reads from disk at its own pace, where the same depth would only pin
-     * RAM for no benefit. mpv keeps option values across loads, so both directions are written
-     * explicitly instead of relying on the init-time default.
+     * Evaluates multiple dimensions: target source (local vs LAN/NAS vs public stream),
+     * network metering (conserves mobile cellular data), and device physical RAM tier.
+     * mpv keeps option values across loads, so both directions are written explicitly.
      */
     private fun applyCacheProfile(target: String) {
         val userOptions = configurator.currentState.userOptions
-        val isNetwork = NETWORK_SCHEMES.any { target.startsWith(it, ignoreCase = true) }
-        if (!userOptions.containsKey("demuxer-max-bytes")) {
-            val forwardMb = if (isNetwork) NETWORK_CACHE_MB else LOCAL_CACHE_MB
-            bridge.setOptionString("demuxer-max-bytes", "${forwardMb * 1024 * 1024}")
+        val allocation = DemuxerCacheEvaluator.evaluate(target, context)
+        if (!userOptions.containsKey(MpvOption.DEMUXER_MAX_BYTES.key)) {
+            val bytesStr = "${allocation.forwardBytes}"
+            bridge.setOptionString(MpvOption.DEMUXER_MAX_BYTES.key, bytesStr)
+            bridge.setPropertyString(MpvOption.DEMUXER_MAX_BYTES.key, bytesStr)
         }
-        if (!userOptions.containsKey("demuxer-max-back-bytes")) {
-            val backMb = if (isNetwork) NETWORK_CACHE_BACK_MB else LOCAL_CACHE_BACK_MB
-            bridge.setOptionString("demuxer-max-back-bytes", "${backMb * 1024 * 1024}")
+        if (!userOptions.containsKey(MpvOption.DEMUXER_MAX_BACK_BYTES.key)) {
+            val bytesStr = "${allocation.backBytes}"
+            bridge.setOptionString(MpvOption.DEMUXER_MAX_BACK_BYTES.key, bytesStr)
+            bridge.setPropertyString(MpvOption.DEMUXER_MAX_BACK_BYTES.key, bytesStr)
+        }
+        if (!userOptions.containsKey(MpvOption.DEMUXER_READAHEAD_SECS.key)) {
+            val secsStr = "${allocation.readaheadSecs}"
+            bridge.setOptionString(MpvOption.DEMUXER_READAHEAD_SECS.key, secsStr)
+            bridge.setPropertyString(MpvOption.DEMUXER_READAHEAD_SECS.key, secsStr)
         }
     }
 
