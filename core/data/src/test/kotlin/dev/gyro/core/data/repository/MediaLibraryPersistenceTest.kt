@@ -1,0 +1,256 @@
+package dev.gyro.core.data.repository
+
+import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.Context
+import android.database.Cursor
+import android.net.TestUri
+import android.net.Uri
+import android.provider.MediaStore
+import dev.gyro.core.database.entity.MediaItemEntity
+import dev.gyro.core.database.entity.MediaSource
+import dev.gyro.core.database.entity.MediaSyncStateEntity
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The library is persisted so a cold start never re-scans. These cases pin the three properties that
+ * make that safe: the table renders without touching the provider, a sync writes only changed rows,
+ * and a file that disappeared is soft-deleted rather than forgotten.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MediaLibraryPersistenceTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @After
+    fun tearDown() = unmockkAll()
+
+    @Test
+    fun coldStart_rendersFromTheTableWithoutQueryingTheProvider() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher)
+        fixture.seedVisible(id = 1L, name = "cached.mkv", durationMs = 60_000L)
+        fixture.markSyncedAt(System.currentTimeMillis())
+
+        val repo = fixture.repository()
+        advanceUntilIdle()
+
+        assertEquals(listOf("cached.mkv"), repo.observeVideos().value?.map { it.displayName })
+        // Nothing asked the provider: the list came straight out of the table.
+        assertEquals(0, fixture.queryCount)
+    }
+
+    @Test
+    fun sync_softDeletesRowsTheScanNoLongerFinds() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher)
+        fixture.seedVisible(id = 1L, name = "video-1.mkv", durationMs = 30_000L)
+        fixture.seedVisible(id = 2L, name = "video-2.mkv", durationMs = 30_000L)
+        fixture.markSyncedAt(0L)
+        fixture.providerReturns(listOf(1L))
+
+        val repo = fixture.repository()
+        repo.requestRefresh()
+        fixture.settle()
+
+        assertEquals(listOf("video-1.mkv"), repo.observeVideos().value?.map { it.displayName })
+        val vanished = fixture.items.allRows.single { it.displayName == "video-2.mkv" }
+        assertFalse(vanished.isVisible)
+    }
+
+    @Test
+    fun sync_writesOnlyRowsWhoseMetadataChanged() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher)
+        fixture.seedVisible(id = 1L, name = "video-1.mkv", durationMs = 30_000L)
+        fixture.seedVisible(id = 2L, name = "video-2.mkv", durationMs = 30_000L)
+        fixture.markSyncedAt(0L)
+        fixture.providerReturns(
+            rows = listOf(1L, 2L),
+            nameOverrides = mapOf(2L to "renamed-v2.mkv"),
+        )
+
+        val repo = fixture.repository()
+        repo.requestRefresh()
+        fixture.settle()
+
+        // One row changed, so one row is written — not the whole library.
+        assertEquals(1, fixture.items.upsertedRows)
+        assertEquals(
+            setOf("video-1.mkv", "renamed-v2.mkv"),
+            fixture.items.allRows.filter { it.isVisible }.map { it.displayName }.toSet(),
+        )
+    }
+
+    @Test
+    fun missingPermission_doesNotWipeTheVisibleLibrary() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher, permissionGranted = false)
+        fixture.seedVisible(id = 1L, name = "kept.mkv", durationMs = 10_000L)
+        fixture.markSyncedAt(0L)
+
+        val repo = fixture.repository()
+        repo.requestRefresh()
+        fixture.settle()
+
+        assertTrue(repo.observeVideos().value?.isNotEmpty() == true)
+        assertEquals(0, fixture.items.markInvisibleCalls)
+    }
+
+    private class Fixture(
+        private val scope: TestScope,
+        private val dispatcher: CoroutineDispatcher,
+        private val permissionGranted: Boolean = true,
+    ) {
+        var queryCount = 0
+            private set
+
+        val items = FakeMediaItemDao()
+        private val syncState = FakeMediaSyncStateDao()
+        private val grantedFolders = MutableStateFlow<Set<Uri>>(emptySet())
+        private val collectionUri = TestUri("content://media/external/video/media")
+
+        private var providerIds: List<Long> = emptyList()
+        private var nameOverrides: Map<Long, String> = emptyMap()
+
+        fun seedVisible(id: Long, name: String, durationMs: Long) {
+            items.seed(
+                listOf(
+                    MediaItemEntity(
+                        uri = "content://media/external/video/media/$id",
+                        source = MediaSource.MEDIASTORE,
+                        mediaId = id,
+                        displayName = name,
+                        durationMs = durationMs,
+                        sizeBytes = 1_000L,
+                        width = 1920,
+                        height = 1080,
+                        dateModified = id,
+                        folderName = "Movies",
+                        mimeType = "video/x-matroska",
+                        isVisible = true,
+                        metadataUpdatedAt = 0L,
+                    )
+                )
+            )
+        }
+
+        fun markSyncedAt(timestamp: Long) {
+            syncState.seed(MediaSource.MEDIASTORE, timestamp)
+            syncState.seed(MediaSource.SAF, timestamp)
+        }
+
+        fun providerReturns(rows: List<Long>, nameOverrides: Map<Long, String> = emptyMap()) {
+            providerIds = rows
+            this.nameOverrides = nameOverrides
+        }
+
+        fun repository(): DefaultMediaRepository {
+            mockkStatic(MediaStore::class)
+            mockkStatic(MediaStore.Video.Media::class)
+            every { MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) } returns collectionUri
+            every { MediaStore.getGeneration(any(), any()) } returns 1L
+            // android.jar stubs return null from static helpers in JVM tests.
+            mockkStatic(ContentUris::class)
+            every { ContentUris.withAppendedId(any(), any()) } answers {
+                TestUri("content://media/external/video/media/${secondArg<Long>()}")
+            }
+
+            val resolver = mockk<ContentResolver>(relaxed = true) {
+                every { query(collectionUri, any(), any(), any(), any()) } answers {
+                    queryCount++
+                    cursorFor(providerIds, nameOverrides)
+                }
+            }
+            val context = mockk<Context>(relaxed = true) {
+                every { contentResolver } returns resolver
+                every { checkSelfPermission(any()) } returns
+                    if (permissionGranted) android.content.pm.PackageManager.PERMISSION_GRANTED else -1
+            }
+            val customFolderRepo = mockk<CustomFolderRepository> {
+                every { savedFolderUris } returns grantedFolders
+                coEvery { scanCustomFolders() } returns emptyList()
+            }
+            return DefaultMediaRepository(
+                context = context,
+                ioDispatcher = dispatcher,
+                scope = scope.backgroundScope,
+                customFolderRepository = customFolderRepo,
+                mediaItemDao = items,
+                syncStateDao = syncState,
+            )
+        }
+
+        private fun cursorFor(ids: List<Long>, names: Map<Long, String>): Cursor {
+            val columns = listOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DISPLAY_NAME,
+                MediaStore.Video.Media.DURATION,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.WIDTH,
+                MediaStore.Video.Media.HEIGHT,
+                MediaStore.Video.Media.ORIENTATION,
+                MediaStore.Video.Media.DATE_MODIFIED,
+                MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+                MediaStore.Video.Media.MIME_TYPE,
+            )
+            val cursor = mockk<Cursor>(relaxed = true)
+            var index = -1
+            every { cursor.moveToNext() } answers { index++; index < ids.size }
+            columns.forEachIndexed { columnIndex, name ->
+                every { cursor.getColumnIndexOrThrow(name) } returns columnIndex
+            }
+            every { cursor.getLong(any()) } answers {
+                val column = firstArg<Int>()
+                val id = ids[index]
+                when (columns[column]) {
+                    MediaStore.Video.Media._ID -> id
+                    MediaStore.Video.Media.DURATION -> 30_000L
+                    MediaStore.Video.Media.SIZE -> 1_000L
+                    MediaStore.Video.Media.DATE_MODIFIED -> id
+                    else -> 0L
+                }
+            }
+            every { cursor.getInt(any()) } answers {
+                val column = firstArg<Int>()
+                when (columns[column]) {
+                    MediaStore.Video.Media.WIDTH -> 1920
+                    MediaStore.Video.Media.HEIGHT -> 1080
+                    else -> 0
+                }
+            }
+            every { cursor.getString(any()) } answers {
+                val column = firstArg<Int>()
+                val id = ids[index]
+                when (columns[column]) {
+                    MediaStore.Video.Media.DISPLAY_NAME -> names[id] ?: "video-$id.mkv"
+                    MediaStore.Video.Media.BUCKET_DISPLAY_NAME -> "Movies"
+                    MediaStore.Video.Media.MIME_TYPE -> "video/x-matroska"
+                    else -> null
+                }
+            }
+            return cursor
+        }
+
+        /** Runs the debounce delay and the sync it schedules. */
+        suspend fun settle() {
+            with(scope) { advanceTimeBy(500) }
+            with(scope) { advanceUntilIdle() }
+        }
+    }
+}

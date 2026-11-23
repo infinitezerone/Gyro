@@ -139,6 +139,8 @@ class MediaRepositoryCacheTest {
                 ioDispatcher = dispatcher,
                 scope = scope.backgroundScope,
                 customFolderRepository = customFolderRepo,
+                mediaItemDao = FakeMediaItemDao(),
+                syncStateDao = FakeMediaSyncStateDao(),
             )
         }
 

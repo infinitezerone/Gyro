@@ -1,14 +1,16 @@
 package dev.gyro.core.data.repository
 
+import android.Manifest
 import android.annotation.SuppressLint
-import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.app.RecoverableSecurityException
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -18,6 +20,11 @@ import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.model.MediaDeleteResult
+import dev.gyro.core.database.dao.MediaItemDao
+import dev.gyro.core.database.dao.MediaSyncStateDao
+import dev.gyro.core.database.entity.MediaItemEntity
+import dev.gyro.core.database.entity.MediaSource
+import dev.gyro.core.database.entity.MediaSyncStateEntity
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,11 +33,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,29 +46,49 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * MediaStore and granted SAF folders, persisted as the library's source of truth.
+ *
+ * Before v9 the scan result lived in a [StateFlow] on this singleton, which meant every cold start
+ * re-queried the provider and re-walked every granted folder before the home screen could render
+ * anything. The rows now live in Room: a cold start reads the table (instant, no provider access)
+ * and a background sync refreshes it with the same diff logic, so the cost of a change is
+ * proportional to the number of changed files rather than the size of the library.
+ *
+ * Staleness: MediaStore changes are caught by a [ContentObserver] plus a generation check, which
+ * also lets an unchanged provider skip the scan entirely. SAF has no change feed, so granted folders
+ * fall back to a time window ([SAF_STALE_WINDOW_MS]) and the folder-set subscription below.
+ */
 @Singleton
 class DefaultMediaRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val scope: CoroutineScope,
     private val customFolderRepository: CustomFolderRepository,
+    private val mediaItemDao: MediaItemDao,
+    private val syncStateDao: MediaSyncStateDao,
 ) : MediaRepository {
 
-    /** `null` until the first scan lands: "unknown" must stay distinguishable from "empty". */
-    private val cachedVideos = MutableStateFlow<List<VideoMediaItem>?>(null)
-
-    /** Conflated on purpose: a bulk import fires hundreds of changes and only the last one matters. */
     private val refreshSignals = Channel<Unit>(Channel.CONFLATED)
 
-    private val scanMutex = Mutex()
+    private val syncMutex = Mutex()
 
-    /** MediaStore generation after the last scan, used to catch changes an observer missed. */
-    private var lastKnownGeneration: Long? = null
+    /**
+     * `null` until the first sync of this install has ever completed: "never scanned" must stay
+     * distinguishable from "scanned and genuinely empty", and the table alone cannot express it.
+     */
+    private val videos: StateFlow<List<VideoMediaItem>?> =
+        combine(
+            mediaItemDao.observeVisible(),
+            syncStateDao.observeLastSyncedAt(),
+        ) { rows, lastSyncedAt ->
+            if (lastSyncedAt == null) null else rows.map(MediaItemEntity::toModel)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         // MediaStore is a ContentProvider, so a change notification is the only mechanism the
-        // platform offers for keeping a list in sync with it. Registered for the process lifetime:
-        // data freshness must not depend on which screen happens to be subscribed.
+        // platform offers for keeping the table in sync with it. Registered for the process
+        // lifetime: data freshness must not depend on which screen happens to be subscribed.
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 requestRefresh()
@@ -74,10 +102,9 @@ class DefaultMediaRepository @Inject constructor(
             )
         }.onFailure { Log.w(TAG, "MediaStore observer registration failed", it) }
 
-        // Granted SAF folders are part of the library but live in DataStore, not MediaStore, so
-        // the provider observer above never sees them change. Subscribe for the process lifetime
-        // too: a folder added while no screen is collecting must still invalidate the cache before
-        // the home screen comes back. The first value is the current set; only changes matter.
+        // Granted SAF folders live in DataStore, not MediaStore, so the provider observer never sees
+        // them change. Subscribe for the process lifetime too: a folder added while no screen is
+        // collecting must still invalidate the library before the home screen comes back.
         scope.launch {
             customFolderRepository.savedFolderUris
                 .distinctUntilChanged()
@@ -87,49 +114,45 @@ class DefaultMediaRepository @Inject constructor(
 
         scope.launch {
             for (signal in refreshSignals) {
-                // Let a burst settle, then collapse anything queued behind it into one scan.
+                // Let a burst settle, then collapse anything queued behind it into one sync.
                 delay(OBSERVER_SETTLE_MS)
                 while (refreshSignals.tryReceive().isSuccess) {
                     // Drain.
                 }
-                scan()
+                sync()
             }
         }
     }
 
-    override fun observeVideos(): StateFlow<List<VideoMediaItem>?> = cachedVideos.asStateFlow()
+    override fun observeVideos(): StateFlow<List<VideoMediaItem>?> = videos
 
     override fun requestRefresh() {
         refreshSignals.trySend(Unit)
     }
 
     override fun ensureLoaded() {
-        if (cachedVideos.value == null) {
-            requestRefresh()
-            return
-        }
-        // Belt and braces for ROMs that throttle or drop observer callbacks: the generation counter
-        // is cheap to read and only a real change costs a scan.
-        val generation = currentGeneration() ?: return
-        if (generation != lastKnownGeneration) {
-            requestRefresh()
+        // Never blocks the caller: the table already has whatever the last process left behind, so
+        // this only decides whether a refresh is worth scheduling.
+        scope.launch {
+            if (isStale()) requestRefresh()
         }
     }
 
-    @SuppressLint("NewApi")
-    private fun currentGeneration(): Long? = runCatching {
-        // getGeneration(Context, String) arrived in API 30. On 29 the call throws NoSuchMethodError,
-        // which runCatching absorbs: the observer and manual refresh remain the triggers there, an
-        // acceptable degradation for a fallback that is not the primary invalidation path.
-        MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL)
-    }.getOrNull()
+    private suspend fun isStale(): Boolean {
+        val store = syncStateDao.get(MediaSource.MEDIASTORE)
+        if (store == null) return true
+        val generation = currentGeneration()
+        if (generation != null && generation != store.lastGeneration) return true
+        val saf = syncStateDao.get(MediaSource.SAF)
+        val lastSync = maxOf(store.lastSyncedAt, saf?.lastSyncedAt ?: 0L)
+        // Without a generation counter (API 29) the clock is the only signal left, and SAF has no
+        // change feed at all, so both fall back to the same window.
+        return System.currentTimeMillis() - lastSync > SAF_STALE_WINDOW_MS
+    }
 
-    private suspend fun scan() {
-        scanMutex.withLock {
-            val loaded = getVideos()
-            cachedVideos.value = loaded
-            lastKnownGeneration = currentGeneration()
-        }
+    override suspend fun getVideos(): List<VideoMediaItem> = withContext(ioDispatcher) {
+        val fromStore = queryMediaStore().orEmpty()
+        fromStore + scanCustomFoldersDeduped(fromStore)
     }
 
     override suspend fun getDisplayName(uri: Uri): String? = withContext(ioDispatcher) {
@@ -153,7 +176,98 @@ class DefaultMediaRepository @Inject constructor(
         }
     }
 
-    override suspend fun getVideos(): List<VideoMediaItem> = withContext(ioDispatcher) {
+    // --- Sync -------------------------------------------------------------------------------
+
+    private suspend fun sync() {
+        syncMutex.withLock {
+            val now = System.currentTimeMillis()
+
+            val fromStore = queryMediaStore()
+            if (fromStore != null) {
+                applySource(
+                    source = MediaSource.MEDIASTORE,
+                    scanned = fromStore,
+                    now = now,
+                    generation = currentGeneration() ?: 0L,
+                )
+            } else {
+                Log.w(TAG, "MediaStore sync skipped: provider unavailable or permission missing")
+            }
+
+            val storeBaseline = fromStore ?: mediaItemDao.getBySource(MediaSource.MEDIASTORE).map { it.toModel() }
+            val custom = scanCustomFoldersDeduped(storeBaseline)
+            applySource(
+                source = MediaSource.SAF,
+                scanned = custom,
+                now = now,
+                generation = 0L,
+            )
+        }
+    }
+
+    /**
+     * Writes a scan result as a diff: only rows whose metadata actually changed are rewritten, and
+     * rows the scan no longer found are soft-deleted instead of removed, so history and favorites
+     * keep a metadata row to resolve against.
+     */
+    private suspend fun applySource(
+        source: String,
+        scanned: List<VideoMediaItem>,
+        now: Long,
+        generation: Long,
+    ) {
+        val existing = mediaItemDao.getBySource(source).associateBy { it.uri }
+        val scannedUris = HashSet<String>(scanned.size * 2)
+        val upserts = ArrayList<MediaItemEntity>()
+
+        for (item in scanned) {
+            scannedUris += item.uriString
+            val incoming = item.toEntity(source, now)
+            val previous = existing[item.uriString]
+            // A soft-deleted row that reappeared (permission restored, folder re-granted) must be
+            // brought back even though its metadata is identical.
+            if (previous == null || previous.differsFrom(incoming) || !previous.isVisible) {
+                upserts += incoming
+            }
+        }
+        if (upserts.isNotEmpty()) mediaItemDao.upsertAll(upserts)
+
+        val vanished = existing.keys.filterNot(scannedUris::contains)
+        vanished.chunked(IN_CLAUSE_CHUNK).forEach { chunk ->
+            mediaItemDao.markInvisible(chunk, now)
+        }
+
+        syncStateDao.upsert(
+            MediaSyncStateEntity(
+                source = source,
+                lastSyncedAt = now,
+                lastGeneration = generation,
+            )
+        )
+    }
+
+    @SuppressLint("NewApi")
+    private fun currentGeneration(): Long? = runCatching {
+        // getGeneration(Context, String) arrived in API 30. On 29 the call throws NoSuchMethodError,
+        // which runCatching absorbs: the observer and the time window remain the triggers there.
+        MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL)
+    }.getOrNull()
+
+    private fun hasMediaPermission(): Boolean {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * `null` when the provider could not be read at all, so a missing permission never turns into
+     * "the library is empty" and wipes the visible set.
+     */
+    private suspend fun queryMediaStore(): List<VideoMediaItem>? = withContext(ioDispatcher) {
+        if (!hasMediaPermission()) return@withContext null
         val videoList = mutableListOf<VideoMediaItem>()
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
@@ -173,7 +287,7 @@ class DefaultMediaRepository @Inject constructor(
         val selection = "${MediaStore.Video.Media.IS_PENDING} = 0"
         val sortOrder = "${MediaStore.Video.Media.DATE_MODIFIED} DESC"
 
-        try {
+        return@withContext try {
             context.contentResolver.query(
                 collection,
                 projection,
@@ -187,7 +301,7 @@ class DefaultMediaRepository @Inject constructor(
                 val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
                 val widthColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
                 val heightColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
-                val orientationColumn = cursor.getColumnIndex(MediaStore.Video.Media.ORIENTATION)
+                val orientationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.ORIENTATION)
                 val dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
                 val bucketColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
                 val mimeTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
@@ -206,56 +320,61 @@ class DefaultMediaRepository @Inject constructor(
                     } else {
                         rawWidth to rawHeight
                     }
-                    val dateModified = cursor.getLong(dateModifiedColumn)
-                    val folderName = cursor.getString(bucketColumn) ?: "Videos"
-                    val mimeType = cursor.getString(mimeTypeColumn)
-
-                    val contentUri: Uri = ContentUris.withAppendedId(
-                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                        id,
-                    )
 
                     videoList.add(
                         VideoMediaItem(
                             id = id,
-                            uriString = contentUri.toString(),
+                            uriString = ContentUris.withAppendedId(
+                                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                                id,
+                            ).toString(),
                             displayName = name,
                             durationMs = duration,
                             sizeBytes = size,
                             width = width,
                             height = height,
-                            dateModified = dateModified,
-                            folderName = folderName,
-                            mimeType = mimeType,
+                            dateModified = cursor.getLong(dateModifiedColumn),
+                            folderName = cursor.getString(bucketColumn) ?: "Videos",
+                            mimeType = cursor.getString(mimeTypeColumn),
                         )
                     )
                 }
             }
+            videoList
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "MediaStore video query failed", e)
+            null
         }
+    }
 
-        try {
-            val customVideos = customFolderRepository.scanCustomFolders()
-            val seenUris = videoList.mapTo(HashSet()) { it.uriString }
-            val seenNameSizes = videoList.mapTo(HashSet()) { it.displayName to it.sizeBytes }
-            for (item in customVideos) {
-                val nameSize = item.displayName to item.sizeBytes
-                if (item.uriString !in seenUris && nameSize !in seenNameSizes) {
-                    seenUris.add(item.uriString)
-                    seenNameSizes.add(nameSize)
-                    videoList.add(item)
-                }
-            }
+    /**
+     * Granted folders overlap with MediaStore (a Downloads video is usually in both), so anything
+     * already covered by [baseline] is dropped — by uri and, for copies that live elsewhere on the
+     * same device, by name+size.
+     */
+    private suspend fun scanCustomFoldersDeduped(baseline: List<VideoMediaItem>): List<VideoMediaItem> {
+        val customVideos = try {
+            customFolderRepository.scanCustomFolders()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Custom folder scan failed", e)
+            return emptyList()
         }
-
-        videoList
+        val seenUris = baseline.mapTo(HashSet()) { it.uriString }
+        val seenNameSizes = baseline.mapTo(HashSet()) { it.displayName to it.sizeBytes }
+        return customVideos.filter { item ->
+            val nameSize = item.displayName to item.sizeBytes
+            if (item.uriString in seenUris || nameSize in seenNameSizes) {
+                false
+            } else {
+                seenUris += item.uriString
+                seenNameSizes += nameSize
+                true
+            }
+        }
     }
 
     override suspend fun deleteVideo(uri: Uri): MediaDeleteResult = withContext(ioDispatcher) {
@@ -263,7 +382,7 @@ class DefaultMediaRepository @Inject constructor(
             if (DocumentsContract.isDocumentUri(context, uri)) {
                 val deleted = DocumentsContract.deleteDocument(context.contentResolver, uri)
                 if (deleted) {
-                    requestRefresh()
+                    forget(listOf(uri.toString()))
                     MediaDeleteResult.Deleted
                 } else {
                     MediaDeleteResult.Failed("DocumentsContract.deleteDocument returned false")
@@ -274,7 +393,7 @@ class DefaultMediaRepository @Inject constructor(
                         try {
                             val rows = context.contentResolver.delete(uri, null, null)
                             if (rows > 0) {
-                                requestRefresh()
+                                forget(listOf(uri.toString()))
                                 MediaDeleteResult.Deleted
                             } else {
                                 val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
@@ -289,7 +408,7 @@ class DefaultMediaRepository @Inject constructor(
                         try {
                             val rows = context.contentResolver.delete(uri, null, null)
                             if (rows > 0) {
-                                requestRefresh()
+                                forget(listOf(uri.toString()))
                                 MediaDeleteResult.Deleted
                             } else {
                                 MediaDeleteResult.Failed("Delete returned 0 rows")
@@ -308,10 +427,65 @@ class DefaultMediaRepository @Inject constructor(
         }
     }
 
+    /** Drops the row immediately so the library does not wait for the observer to catch up. */
+    private suspend fun forget(uris: List<String>) {
+        mediaItemDao.delete(uris)
+        requestRefresh()
+    }
+
     private companion object {
         const val TAG = "DefaultMediaRepository"
 
-        /** Long enough for a bulk import burst to collapse into a single scan. */
+        /** Long enough for a bulk import burst to collapse into a single sync. */
         const val OBSERVER_SETTLE_MS = 400L
+
+        /**
+         * How long a granted SAF folder may go unchecked. MediaStore has a generation counter to
+         * fall back on; SAF only has time, and re-walking a tree is the expensive half of a sync.
+         */
+        const val SAF_STALE_WINDOW_MS = 30 * 60 * 1000L
+
+        /** SQLite caps host parameters per statement, so IN-lists go out in batches. */
+        const val IN_CLAUSE_CHUNK = 200
     }
 }
+
+private fun MediaItemEntity.toModel(): VideoMediaItem = VideoMediaItem(
+    id = mediaId,
+    uriString = uri,
+    displayName = displayName,
+    durationMs = durationMs,
+    sizeBytes = sizeBytes,
+    width = width,
+    height = height,
+    dateModified = dateModified,
+    folderName = folderName,
+    mimeType = mimeType,
+)
+
+private fun VideoMediaItem.toEntity(source: String, now: Long): MediaItemEntity = MediaItemEntity(
+    uri = uriString,
+    source = source,
+    mediaId = id,
+    displayName = displayName,
+    durationMs = durationMs,
+    sizeBytes = sizeBytes,
+    width = width,
+    height = height,
+    dateModified = dateModified,
+    folderName = folderName,
+    mimeType = mimeType,
+    isVisible = true,
+    metadataUpdatedAt = now,
+)
+
+/** Field-by-field: a re-sync of thousands of unchanged rows must not touch the database. */
+private fun MediaItemEntity.differsFrom(other: MediaItemEntity): Boolean =
+    displayName != other.displayName ||
+        durationMs != other.durationMs ||
+        sizeBytes != other.sizeBytes ||
+        width != other.width ||
+        height != other.height ||
+        dateModified != other.dateModified ||
+        folderName != other.folderName ||
+        mimeType != other.mimeType

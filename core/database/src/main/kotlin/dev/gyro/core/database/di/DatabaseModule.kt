@@ -8,6 +8,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.gyro.core.database.GyroDatabase
 import dev.gyro.core.database.dao.FavoriteNodeDao
+import dev.gyro.core.database.dao.MediaItemDao
+import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.dao.RemoteSourceDao
 import javax.inject.Singleton
@@ -36,4 +38,14 @@ object DatabaseModule {
     fun provideFavoriteNodeDao(
         database: GyroDatabase,
     ): FavoriteNodeDao = database.favoriteNodeDao()
+
+    @Provides
+    fun provideMediaItemDao(
+        database: GyroDatabase,
+    ): MediaItemDao = database.mediaItemDao()
+
+    @Provides
+    fun provideMediaSyncStateDao(
+        database: GyroDatabase,
+    ): MediaSyncStateDao = database.mediaSyncStateDao()
 }

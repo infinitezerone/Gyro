@@ -124,6 +124,8 @@ class DefaultMediaRepositoryTest {
             ioDispatcher = testDispatcher,
             scope = backgroundScope,
             customFolderRepository = customFolderRepo,
+            mediaItemDao = FakeMediaItemDao(),
+            syncStateDao = FakeMediaSyncStateDao(),
         )
         val videos = repository.getVideos()
 
@@ -181,6 +183,8 @@ class DefaultMediaRepositoryTest {
             ioDispatcher = testDispatcher,
             scope = backgroundScope,
             customFolderRepository = customFolderRepo,
+            mediaItemDao = FakeMediaItemDao(),
+            syncStateDao = FakeMediaSyncStateDao(),
         )
         val videos = repository.getVideos()
 
