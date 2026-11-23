@@ -18,10 +18,6 @@ data class MpvConfig(
             # Note: GUI settings (hardware decoder, playback speed, subtitles, colors, etc.)
             # automatically take highest precedence and override options defined here.
             
-            # Video & Rendering
-            vo=libmpv
-            gpu-context=android
-            
             # Subtitles & OSD
             blend-subtitles=no
             sub-ass-override=no

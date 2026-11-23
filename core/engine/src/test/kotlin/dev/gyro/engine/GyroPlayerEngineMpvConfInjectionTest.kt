@@ -107,7 +107,7 @@ class GyroPlayerEngineMpvConfInjectionTest {
         // GUI explicit settings must overwrite user config values for conflicting keys. The chosen
         // hardware mode is expanded with the copy-back variant so an init failure is not fatal.
         assertEquals("mediacodec,mediacodec-copy", fakeBridge.options["hwdec"])
-        assertEquals("all", fakeBridge.options["sub-auto"])
+        assertEquals("fuzzy", fakeBridge.options["sub-auto"])
     }
 
     @Test

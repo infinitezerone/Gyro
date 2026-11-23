@@ -445,7 +445,7 @@ class GyroPlayerEngineM2StressTest {
             warmUp()
         }
 
-        assertEquals("all", bridgeB.options["sub-auto"])
+        assertEquals("fuzzy", bridgeB.options["sub-auto"])
     }
 
     @Test
@@ -469,7 +469,7 @@ class GyroPlayerEngineM2StressTest {
 
         // Engine requires 200.0 headroom for overdrive and aaudio,audiotrack,opensles for Android
         assertEquals("200.0", fakeBridge.options["volume-max"])
-        assertEquals("audiotrack,opensles", fakeBridge.options["ao"])
+        assertEquals("aaudio,audiotrack,opensles", fakeBridge.options["ao"])
     }
 
     @Test

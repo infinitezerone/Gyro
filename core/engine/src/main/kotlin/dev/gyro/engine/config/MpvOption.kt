@@ -1,0 +1,82 @@
+package dev.gyro.engine.config
+
+/**
+ * Strongly-typed definitions for core mpv options and properties managed by the Gyro engine.
+ *
+ * @property key The exact mpv option/property string key passed to the native bridge.
+ * @property isProtected If true, user mpv.conf entries cannot override this invariant.
+ * @property isHotApply If true, changes can be hot-applied at runtime via `setPropertyString`.
+ */
+enum class MpvOption(
+    val key: String,
+    val isProtected: Boolean = false,
+    val isHotApply: Boolean = false
+) {
+    // Engine Invariants & Protected Pipeline Anchors
+    VO("vo", isProtected = true),
+    IDLE("idle", isProtected = true),
+    WID("wid", isProtected = true),
+    KEEP_OPEN("keep-open", isProtected = true),
+    GPU_CONTEXT("gpu-context", isProtected = true),
+    TLS_CA_FILE("tls-ca-file", isProtected = true),
+
+    // Audio Output & Clock Synchronization
+    AO("ao"),
+    AUDIO_PITCH_CORRECTION("audio-pitch-correction"),
+    AUDIO_BUFFER("audio-buffer"),
+    AF("af"),
+    VOLUME_MAX("volume-max"),
+
+    // Video Scaling, Tonemapping & Rendering
+    GPU_API("gpu-api"),
+    FBO_FORMAT("fbo-format"),
+    SCALE("scale", isHotApply = true),
+    CSCALE("cscale", isHotApply = true),
+    DSCALE("dscale"),
+    CORRECT_DOWNSCALING("correct-downscaling"),
+    LINEAR_DOWNSCALING("linear-downscaling"),
+    SIGMOID_UPSCALING("sigmoid-upscaling"),
+    DITHER_DEPTH("dither-depth"),
+    DEBAND("deband", isHotApply = true),
+    TONE_MAPPING("tone-mapping", isHotApply = true),
+    GAMUT_CLIPPING("gamut-clipping"),
+    HDR_OUTPUT("hdr-output"),
+    HDR_CAPABLE("hdr-capable"),
+    HDR_COMPUTE_PEAK("hdr-compute-peak"),
+    GPU_SHADER_CACHE_DIR("gpu-shader-cache-dir"),
+
+    // Hardware Decoding & Dropped Frames Handling
+    HWDEC("hwdec", isHotApply = true),
+    HWDEC_CODECS("hwdec-codecs"),
+    HWDEC_SOFTWARE_FALLBACK("hwdec-software-fallback"),
+    FRAMEDROP("framedrop"),
+
+    // Subtitles Discovery & Styling
+    SUB_AUTO("sub-auto", isHotApply = true),
+    SUB_FONT_PROVIDER("sub-font-provider"),
+    SUB_ASS_OVERRIDE("sub-ass-override"),
+    BLEND_SUBTITLES("blend-subtitles"),
+
+    // Demuxer Cache & Readahead
+    VIDEO_SYNC("video-sync"),
+    DEMUXER_MAX_BYTES("demuxer-max-bytes", isHotApply = true),
+    DEMUXER_MAX_BACK_BYTES("demuxer-max-back-bytes", isHotApply = true),
+    DEMUXER_READAHEAD_SECS("demuxer-readahead-secs", isHotApply = true),
+    DEMUXER_SEEKABLE_CACHE("demuxer-seekable-cache"),
+
+    // Network, Timeout & Playback State Continuity
+    NETWORK_TIMEOUT("network-timeout"),
+    STREAM_LAVF_O("stream-lavf-o"),
+    CACHE_PAUSE_WAIT("cache-pause-wait"),
+    USER_AGENT("user-agent"),
+    YTDL("ytdl"),
+    RESET_ON_NEXT_FILE("reset-on-next-file");
+
+    companion object {
+        /** Keys forbidden from being overridden by user mpv.conf entries. */
+        val PROTECTED_KEYS: Set<String> = entries.filter { it.isProtected }.map { it.key }.toSet()
+
+        /** Keys supported for hot-reloading at runtime via setPropertyString. */
+        val HOT_APPLY_KEYS: List<String> = entries.filter { it.isHotApply }.map { it.key }
+    }
+}

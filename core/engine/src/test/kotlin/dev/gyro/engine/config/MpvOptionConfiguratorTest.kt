@@ -29,12 +29,12 @@ class MpvOptionConfiguratorTest {
     fun guiSettingsWinOverMpvConf() {
         configurator.apply(
             bridge,
-            mapOf("hwdec" to "no", "sub-auto" to "fuzzy"),
+            mapOf("hwdec" to "no", "sub-auto" to "no"),
             UserSettings(defaultHwdec = "mediacodec-copy", subAutoLoad = true)
         )
 
         assertEquals("mediacodec-copy", bridge.options["hwdec"])
-        assertEquals("all", bridge.options["sub-auto"])
+        assertEquals("fuzzy", bridge.options["sub-auto"])
     }
 
     @Test
@@ -68,12 +68,26 @@ class MpvOptionConfiguratorTest {
         assertEquals("auto", bridge.options["sub-font-provider"])
         assertEquals("no", bridge.options["sub-ass-override"])
         assertEquals("no", bridge.options["blend-subtitles"])
-        assertEquals("audiotrack,opensles", bridge.options["ao"])
+        assertEquals("aaudio,audiotrack,opensles", bridge.options["ao"])
+        assertEquals("yes", bridge.options["audio-pitch-correction"])
+        assertEquals("0.1", bridge.options["audio-buffer"])
+        assertEquals("scaletempo2", bridge.options["af"])
         assertEquals("200.0", bridge.options["volume-max"])
         assertEquals("no", bridge.options["hdr-compute-peak"])
-        assertEquals("5", bridge.options["demuxer-readahead-secs"])
+        assertEquals("10", bridge.options["demuxer-readahead-secs"])
         assertEquals("${8 * 1024 * 1024}", bridge.options["demuxer-max-bytes"])
         assertEquals("${4 * 1024 * 1024}", bridge.options["demuxer-max-back-bytes"])
+        assertEquals("15", bridge.options["network-timeout"])
+        assertEquals("reconnect=1,reconnect_streamed=1,reconnect_delay_max=5", bridge.options["stream-lavf-o"])
+        assertEquals("2", bridge.options["cache-pause-wait"])
+        assertEquals("GyroPlayer/1.0 (Android; Linux)", bridge.options["user-agent"])
+    }
+
+    @Test
+    fun shaderCacheDir_isAppliedWhenProvided() {
+        val configWithShaders = MpvOptionConfigurator(shaderCacheDir = "/cache/mpv_shaders")
+        configWithShaders.apply(bridge, emptyMap(), UserSettings())
+        assertEquals("/cache/mpv_shaders", bridge.options["gpu-shader-cache-dir"])
     }
 
     @Test
@@ -173,5 +187,58 @@ class MpvOptionConfiguratorTest {
             UserSettings(hdrOutputMode = dev.gyro.core.model.HDR_OUTPUT_SDR)
         )
         assertEquals("no", sdrBridge.options["hdr-capable"])
+    }
+
+    @Test
+    fun resolveEffectiveOptions_pureFunctionVerifies5LayerPrecedence() {
+        val customConfigurator = MpvOptionConfigurator(
+            tlsCaFile = "/system/etc/ca.pem",
+            shaderCacheDir = "/data/shaders"
+        )
+
+        val effective = customConfigurator.resolveEffectiveOptions(
+            userOptions = mapOf(
+                "video-sync" to "display-resample", // overrides Layer 1
+                "scale" to "ewa_lanczos",          // overrides Layer 2
+                "hwdec" to "no",                   // beaten by Layer 4
+                "vo" to "gpu"                      // dropped, beaten by Layer 5
+            ),
+            settings = UserSettings(
+                defaultHwdec = "mediacodec",
+                highQualityRendering = true,
+                subAutoLoad = true
+            )
+        )
+
+        // Layer 1 baseline default
+        assertEquals("15", effective["network-timeout"])
+        // Layer 1 overridden by Layer 3 user option
+        assertEquals("display-resample", effective["video-sync"])
+        // Layer 2 overridden by Layer 3 user option
+        assertEquals("ewa_lanczos", effective["scale"])
+        // Layer 2 derived default untouched by user option
+        assertEquals("mitchell", effective["dscale"])
+        assertEquals("/data/shaders", effective["gpu-shader-cache-dir"])
+        // Layer 4 GUI overrides Layer 3 user option
+        assertEquals("mediacodec,mediacodec-copy", effective["hwdec"])
+        assertEquals("fuzzy", effective["sub-auto"])
+        // Layer 5 Engine Invariant wins unconditionally
+        assertEquals("libmpv", effective["vo"])
+        assertEquals("/system/etc/ca.pem", effective["tls-ca-file"])
+    }
+
+    @Test
+    fun debandConfigurationDerivesFromSettingsAndCanBeOverridden() {
+        // Default is no
+        configurator.apply(bridge, emptyMap(), UserSettings(deband = false))
+        assertEquals("no", bridge.options["deband"])
+
+        // UserSettings deband=true enables it
+        configurator.apply(bridge, emptyMap(), UserSettings(deband = true))
+        assertEquals("yes", bridge.options["deband"])
+
+        // User explicit mpv.conf can override Layer 2
+        configurator.apply(bridge, mapOf("deband" to "no"), UserSettings(deband = true))
+        assertEquals("no", bridge.options["deband"])
     }
 }

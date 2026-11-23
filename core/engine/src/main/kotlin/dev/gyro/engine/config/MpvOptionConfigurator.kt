@@ -8,28 +8,50 @@ import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.trace.EngineLog
 import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Idiomatic declarative configuration pipeline for libmpv.
+ *
+ * Merges mpv options across 5 distinct priority layers:
+ * 1. Static baseline defaults
+ * 2. GUI dynamic derived defaults
+ * 3. User explicit mpv.conf (protected keys dropped)
+ * 4. GUI enforced overrides
+ * 5. Engine lifecycle & hardware invariants
+ */
 class MpvOptionConfigurator(
-    /** Absolute path of the CA bundle every https load is verified against; null leaves mpv's own. */
-    private val tlsCaFile: String? = null
+    private val tlsCaFile: String? = null,
+    private val shaderCacheDir: String? = null
 ) {
 
     companion object {
         private const val TAG = "MpvOptionConfigurator"
 
-        /** Keys a user config must not override; each one can break the native pipeline. */
-        val PROTECTED_OPTION_KEYS: Set<String> = setOf(
-            "vo",
-            "idle",
-            "wid",
-            "keep-open",
-            "gpu-context",
-            "tls-ca-file"
+        /** Backward-compatible export of protected option keys. */
+        val PROTECTED_OPTION_KEYS: Set<String> get() = MpvOption.PROTECTED_KEYS
+
+        private val STATIC_DEFAULTS: Map<MpvOption, String> = mapOf(
+            MpvOption.AUDIO_PITCH_CORRECTION to "yes",
+            MpvOption.AUDIO_BUFFER to "0.1",
+            MpvOption.AF to "scaletempo2",
+            MpvOption.VIDEO_SYNC to "audio",
+            MpvOption.DEMUXER_MAX_BYTES to "${8 * 1024 * 1024}",
+            MpvOption.DEMUXER_MAX_BACK_BYTES to "${4 * 1024 * 1024}",
+            MpvOption.DEMUXER_READAHEAD_SECS to "10",
+            MpvOption.DEMUXER_SEEKABLE_CACHE to "yes",
+            MpvOption.YTDL to "no",
+            MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,speed,ab-loop-a,ab-loop-b",
+            MpvOption.HDR_COMPUTE_PEAK to "no",
+            MpvOption.SUB_FONT_PROVIDER to "auto",
+            MpvOption.SUB_ASS_OVERRIDE to "no",
+            MpvOption.BLEND_SUBTITLES to "no",
+            MpvOption.NETWORK_TIMEOUT to "15",
+            MpvOption.STREAM_LAVF_O to "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
+            MpvOption.CACHE_PAUSE_WAIT to "2",
+            MpvOption.USER_AGENT to "GyroPlayer/1.0 (Android; Linux)"
         )
     }
 
-    /**
-     * Immutable snapshot of current options, settings and whether defaults-only initialization took place.
-     */
     data class State(
         val userOptions: Map<String, String> = emptyMap(),
         val settings: UserSettings = UserSettings(),
@@ -42,8 +64,53 @@ class MpvOptionConfigurator(
     val currentState: State get() = _state.get()
 
     /**
-     * Atomically records initial configuration and translates it into mpv options before `bridge.init()`.
+     * Pure expression: calculates effective mpv options by merging 5 layers into an immutable Map.
      */
+    fun resolveEffectiveOptions(
+        userOptions: Map<String, String> = currentState.userOptions,
+        settings: UserSettings = currentState.settings
+    ): Map<String, String> = buildMap {
+        val hq = settings.highQualityRendering
+
+        // Layer 1: Baseline Static Defaults
+        STATIC_DEFAULTS.forEach { (option, value) -> put(option, value) }
+
+        // Layer 2: GUI Dynamic Derived Defaults (user mpv.conf can override)
+        put(MpvOption.SCALE, settings.scaleFilter)
+        put(MpvOption.CSCALE, settings.cscaleFilter)
+        put(MpvOption.DSCALE, if (hq) "mitchell" else "bilinear")
+        put(MpvOption.CORRECT_DOWNSCALING, hq.asMpv())
+        put(MpvOption.LINEAR_DOWNSCALING, hq.asMpv())
+        put(MpvOption.SIGMOID_UPSCALING, hq.asMpv())
+        put(MpvOption.DITHER_DEPTH, if (hq) "auto" else "no")
+        put(MpvOption.TONE_MAPPING, settings.effectiveToneMapping)
+        put(MpvOption.GAMUT_CLIPPING, (!hq).asMpv())
+        put(MpvOption.DEBAND, settings.deband.asMpv())
+        shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
+
+        // Layer 3: User Explicit mpv.conf (overrides Layers 1 & 2; drops protected keys)
+        putAll(userOptions.filterSanitized())
+
+        // Layer 4: GUI Enforced Overrides (user UI choices win over mpv.conf)
+        put(MpvOption.HWDEC, settings.effectiveHwdec)
+        put(MpvOption.HWDEC_CODECS, "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")
+        put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "3")
+        put(MpvOption.FRAMEDROP, "vo")
+        put(MpvOption.SUB_AUTO, settings.subAuto)
+
+        // Layer 5: Engine Lifecycle & Hardware Pipeline Invariants
+        put(MpvOption.VO, "libmpv")
+        put(MpvOption.GPU_API, "opengl")
+        put(MpvOption.FBO_FORMAT, "auto")
+        put(MpvOption.HDR_OUTPUT, "no")
+        put(MpvOption.HDR_CAPABLE, (settings.hdrOutput != HdrOutputMode.SDR).asMpv())
+        put(MpvOption.IDLE, "yes")
+        put(MpvOption.KEEP_OPEN, "yes")
+        put(MpvOption.AO, "aaudio,audiotrack,opensles")
+        put(MpvOption.VOLUME_MAX, "200.0")
+        tlsCaFile?.let { put(MpvOption.TLS_CA_FILE, it) }
+    }
+
     fun applyInitial(
         bridge: MpvNativeBridge,
         userOptions: Map<String, String> = currentState.userOptions,
@@ -60,9 +127,6 @@ class MpvOptionConfigurator(
         apply(bridge, updated.userOptions, updated.settings)
     }
 
-    /**
-     * If the engine was previously initialized with defaults only, upgrades it with explicit options.
-     */
     fun upgradeIfDefaultsOnly(
         bridge: MpvNativeBridge,
         userOptions: Map<String, String>,
@@ -84,9 +148,6 @@ class MpvOptionConfigurator(
         return upgraded
     }
 
-    /**
-     * Atomically updates configuration in memory and hot-applies it to the running mpv instance.
-     */
     fun applyRuntimeUpdate(
         bridge: MpvNativeBridge,
         settings: UserSettings = currentState.settings,
@@ -98,9 +159,6 @@ class MpvOptionConfigurator(
         applyRuntime(bridge, userOptions, settings)
     }
 
-    /**
-     * Updates configuration without applying to bridge (e.g. before bridge initialization).
-     */
     fun updateConfig(
         userOptions: Map<String, String> = currentState.userOptions,
         settings: UserSettings = currentState.settings
@@ -115,83 +173,11 @@ class MpvOptionConfigurator(
         }
     }
 
+    /**
+     * Dispatches the 5-layer merged effective configuration to the bridge in a single pass.
+     */
     fun apply(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
-        applyUserOptions(bridge, userOptions)
-        applyGuiSettings(bridge, userOptions, settings)
-        applyTlsTrustAnchor(bridge)
-    }
-
-    /**
-     * Points mpv at the bundled CA bundle. Runs after the user config so a `tls-ca-file` entry there
-     * cannot leave https unverifiable, and is skipped entirely when the bundle is unavailable.
-     */
-    private fun applyTlsTrustAnchor(bridge: MpvNativeBridge) {
-        val caFile = tlsCaFile ?: return
-        val code = bridge.setOptionString("tls-ca-file", caFile)
-        if (code != 0) {
-            EngineLog.w(TAG, "mpv rejected tls-ca-file=$caFile (code=$code)")
-        }
-    }
-
-    /**
-     * Hot-applies updated GUI [settings] and [userOptions] to an already-initialized mpv instance
-     * using runtime properties alongside option table updates for subsequent file loads.
-     */
-    fun applyRuntime(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
-        for ((key, value) in userOptions) {
-            val normalizedKey = key.trim().lowercase()
-            if (normalizedKey in PROTECTED_OPTION_KEYS) {
-                EngineLog.w(TAG, "Ignoring protected mpv.conf key '$key' with value '$value'")
-                continue
-            }
-            val optCode = bridge.setOptionString(key, value)
-            if (optCode != 0) {
-                EngineLog.w(TAG, "mpv rejected option '$key=$value' (code=$optCode)")
-            }
-            bridge.setPropertyString(key, value)
-        }
-        val requestedHwdec = settings.defaultHwdec.trim().ifBlank { HWDEC_HARDWARE }
-        val hwdecConfig = if (requestedHwdec == HWDEC_HARDWARE) {
-            "$HWDEC_HARDWARE,mediacodec-copy"
-        } else {
-            requestedHwdec
-        }
-        bridge.setOptionString("hwdec", hwdecConfig)
-        bridge.setPropertyString("hwdec", hwdecConfig)
-
-        val subAuto = if (settings.subAutoLoad) "all" else "no"
-        bridge.setOptionString("sub-auto", subAuto)
-        bridge.setPropertyString("sub-auto", subAuto)
-
-        if (!userOptions.containsKey("tone-mapping")) {
-            val toneAlgorithm = settings.toneMapping
-            val toneValue = when {
-                toneAlgorithm != ToneMappingAlgorithm.AUTO -> toneAlgorithm.persistedKey
-                settings.highQualityRendering -> "hable"
-                else -> "auto"
-            }
-            bridge.setPropertyString("tone-mapping", toneValue)
-        }
-        if (!userOptions.containsKey("scale")) {
-            val scaleFilter = when (settings.videoScalePreset) {
-                VideoScale.BILINEAR -> if (settings.highQualityRendering) "spline36" else "bilinear"
-                VideoScale.LANCZOS -> "lanczos"
-                VideoScale.SPLINE36 -> "spline36"
-            }
-            bridge.setPropertyString("scale", scaleFilter)
-        }
-        if (!userOptions.containsKey("cscale")) {
-            bridge.setPropertyString("cscale", if (settings.highQualityRendering) "spline36" else "bilinear")
-        }
-    }
-
-    private fun applyUserOptions(bridge: MpvNativeBridge, userOptions: Map<String, String>) {
-        for ((key, value) in userOptions) {
-            val normalizedKey = key.trim().lowercase()
-            if (normalizedKey in PROTECTED_OPTION_KEYS) {
-                EngineLog.w(TAG, "Ignoring protected mpv.conf key '$key' with value '$value'")
-                continue
-            }
+        resolveEffectiveOptions(userOptions, settings).forEach { (key, value) ->
             val code = bridge.setOptionString(key, value)
             if (code != 0) {
                 EngineLog.w(TAG, "mpv rejected option '$key=$value' (code=$code)")
@@ -199,120 +185,65 @@ class MpvOptionConfigurator(
         }
     }
 
-    private fun applyGuiSettings(
-        bridge: MpvNativeBridge,
-        userOptions: Map<String, String>,
-        settings: UserSettings
-    ) {
-        val userHwdec = settings.defaultHwdec.trim()
-        val requestedHwdec = userHwdec.ifBlank { HWDEC_HARDWARE }
-        val hwdecConfig = if (requestedHwdec == HWDEC_HARDWARE) {
-            "$HWDEC_HARDWARE,mediacodec-copy"
-        } else {
-            requestedHwdec
+    /**
+     * Hot-applies updated [settings] and [userOptions] to an already-initialized mpv instance.
+     */
+    fun applyRuntime(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
+        // 1. Hot-apply user options
+        userOptions.filterSanitized().forEach { (key, value) ->
+            bridge.setOptionString(key, value)
+            bridge.setPropertyString(key, value)
         }
-        bridge.setOptionString("hwdec", hwdecConfig)
-        bridge.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")
-        bridge.setOptionString("hwdec-software-fallback", "3")
-        bridge.setOptionString("framedrop", "vo")
 
-        bridge.setOptionString("sub-auto", if (settings.subAutoLoad) "all" else "no")
+        // 2. Hot-apply runtime-supported GUI properties derived from effective config
+        val effective = resolveEffectiveOptions(userOptions, settings)
+        MpvOption.HOT_APPLY_KEYS.forEach { key ->
+            effective[key]?.let { value ->
+                bridge.setOptionString(key, value)
+                bridge.setPropertyString(key, value)
+            }
+        }
+    }
 
-        // Engine lifecycle invariants: mpv_render_context requires vo=libmpv with OpenGL ES.
-        bridge.setOptionString("vo", "libmpv")
-        bridge.setOptionString("gpu-api", "opengl")
-        bridge.setOptionString("fbo-format", "auto")
-        bridge.setOptionString("hdr-output", "no")
-        // Not an mpv option: it reaches the native EGL layer, which needs the answer before the
-        // first surface exists to pick a 10-bit config for the PQ window surface.
-        bridge.setOptionString("hdr-capable", if (settings.hdrOutput == HdrOutputMode.SDR) "no" else "yes")
-        bridge.setOptionString("idle", "yes")
-        bridge.setOptionString("keep-open", "yes")
-        bridge.setOptionString("ao", "audiotrack,opensles")
-        bridge.setOptionString("volume-max", "200.0")
+    // --- Idiomatic Kotlin extensions & property resolvers ---
 
-        val hq = settings.highQualityRendering
-        val scaleFilter = when (settings.videoScalePreset) {
-            VideoScale.BILINEAR -> if (hq) "spline36" else "bilinear"
+    private fun MutableMap<String, String>.put(option: MpvOption, value: String) {
+        put(option.key, value)
+    }
+
+    private fun Boolean.asMpv(): String = if (this) "yes" else "no"
+
+    private fun Map<String, String>.filterSanitized(): Map<String, String> =
+        filter { (key, value) ->
+            val isProtected = key.trim().lowercase() in MpvOption.PROTECTED_KEYS
+            if (isProtected) {
+                EngineLog.w(TAG, "Ignoring protected mpv.conf key '$key' with value '$value'")
+            }
+            !isProtected
+        }
+
+    private val UserSettings.effectiveHwdec: String
+        get() = defaultHwdec.trim().ifBlank { HWDEC_HARDWARE }.let {
+            if (it == HWDEC_HARDWARE) "$HWDEC_HARDWARE,mediacodec-copy" else it
+        }
+
+    private val UserSettings.subAuto: String
+        get() = if (subAutoLoad) "fuzzy" else "no"
+
+    private val UserSettings.effectiveToneMapping: String
+        get() = when {
+            toneMapping != ToneMappingAlgorithm.AUTO -> toneMapping.persistedKey
+            highQualityRendering -> "hable"
+            else -> "auto"
+        }
+
+    private val UserSettings.scaleFilter: String
+        get() = when (videoScalePreset) {
+            VideoScale.BILINEAR -> if (highQualityRendering) "spline36" else "bilinear"
             VideoScale.LANCZOS -> "lanczos"
             VideoScale.SPLINE36 -> "spline36"
         }
-        if (!userOptions.containsKey("scale")) {
-            bridge.setOptionString("scale", scaleFilter)
-        }
-        if (!userOptions.containsKey("cscale")) {
-            bridge.setOptionString("cscale", if (hq) "spline36" else "bilinear")
-        }
-        if (!userOptions.containsKey("dscale")) {
-            bridge.setOptionString("dscale", if (hq) "mitchell" else "bilinear")
-        }
-        if (!userOptions.containsKey("correct-downscaling")) {
-            bridge.setOptionString("correct-downscaling", if (hq) "yes" else "no")
-        }
-        if (!userOptions.containsKey("linear-downscaling")) {
-            bridge.setOptionString("linear-downscaling", if (hq) "yes" else "no")
-        }
-        if (!userOptions.containsKey("sigmoid-upscaling")) {
-            bridge.setOptionString("sigmoid-upscaling", if (hq) "yes" else "no")
-        }
-        if (!userOptions.containsKey("dither-depth")) {
-            bridge.setOptionString("dither-depth", if (hq) "auto" else "no")
-        }
 
-        if (!userOptions.containsKey("video-sync")) {
-            bridge.setOptionString("video-sync", "audio")
-        }
-        if (!userOptions.containsKey("demuxer-max-bytes")) {
-            bridge.setOptionString("demuxer-max-bytes", "${8 * 1024 * 1024}")
-        }
-        if (!userOptions.containsKey("demuxer-max-back-bytes")) {
-            bridge.setOptionString("demuxer-max-back-bytes", "${4 * 1024 * 1024}")
-        }
-        if (!userOptions.containsKey("demuxer-readahead-secs")) {
-            bridge.setOptionString("demuxer-readahead-secs", "5")
-        }
-        if (!userOptions.containsKey("demuxer-seekable-cache")) {
-            bridge.setOptionString("demuxer-seekable-cache", "yes")
-        }
-        // Nothing here ships youtube-dl, so the hook can only ever fail a detection pass before the
-        // real load starts; skipping it removes that wait unless the user supplies a resolver.
-        if (!userOptions.containsKey("ytdl")) {
-            bridge.setOptionString("ytdl", "no")
-        }
-        // These five are per-file in the app's model (PlaybackHistoryRepository persists them per
-        // uri and restores after load), so mpv's instance-wide carry-over must not leak the previous
-        // file's values into the next one; the restore pass then lands on clean defaults.
-        if (!userOptions.containsKey("reset-on-next-file")) {
-            bridge.setOptionString("reset-on-next-file", "sub-delay,audio-delay,speed,ab-loop-a,ab-loop-b")
-        }
-        if (!userOptions.containsKey("tone-mapping")) {
-            val toneAlgorithm = settings.toneMapping
-            val toneValue = when {
-                toneAlgorithm != ToneMappingAlgorithm.AUTO -> toneAlgorithm.persistedKey
-                hq -> "hable"
-                else -> "auto"
-            }
-            bridge.setOptionString("tone-mapping", toneValue)
-        }
-        if (!userOptions.containsKey("hdr-compute-peak")) {
-            bridge.setOptionString("hdr-compute-peak", "no")
-        }
-        if (!userOptions.containsKey("tone-mapping-mode")) {
-            bridge.setOptionString("tone-mapping-mode", "auto")
-        }
-        if (!userOptions.containsKey("gamut-clipping")) {
-            bridge.setOptionString("gamut-clipping", if (hq) "no" else "yes")
-        }
-        if (!userOptions.containsKey("sub-font-provider")) {
-            // SRT 等纯文本字幕不带内嵌字体，必须允许系统 fontconfig 提供默认字体；
-            // 设为 none 会让这类字幕（含次字幕）完全没有字形可画，表现为“勾选了也不显示”。
-            bridge.setOptionString("sub-font-provider", "auto")
-        }
-        if (!userOptions.containsKey("sub-ass-override")) {
-            bridge.setOptionString("sub-ass-override", "no")
-        }
-        if (!userOptions.containsKey("blend-subtitles")) {
-            bridge.setOptionString("blend-subtitles", "no")
-        }
-    }
+    private val UserSettings.cscaleFilter: String
+        get() = if (highQualityRendering) "spline36" else "bilinear"
 }

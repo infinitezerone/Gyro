@@ -120,8 +120,6 @@ class MpvConfigTest {
         assertTrue("Template must not be blank", template.isNotBlank())
 
         val parsed = MpvConfig.parse(template)
-        assertEquals("libmpv", parsed["vo"])
-        assertEquals("android", parsed["gpu-context"])
         assertEquals("no", parsed["blend-subtitles"])
         assertEquals("no", parsed["sub-ass-override"])
     }

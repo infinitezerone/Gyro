@@ -37,8 +37,8 @@ class MpvConfigRepositoryTest {
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, configFile.readText(Charsets.UTF_8))
 
         val options = repository.getParsedOptions()
-        assertEquals("libmpv", options["vo"])
-        assertEquals("android", options["gpu-context"])
+        assertEquals("no", options["blend-subtitles"])
+        assertEquals("no", options["sub-ass-override"])
     }
 
     @Test
@@ -87,7 +87,7 @@ class MpvConfigRepositoryTest {
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, resetResult)
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, repository.loadConfig())
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, configFile.readText(Charsets.UTF_8))
-        assertEquals("libmpv", repository.getParsedOptions()["vo"])
+        assertEquals("no", repository.getParsedOptions()["blend-subtitles"])
     }
 
     @Test
