@@ -17,7 +17,7 @@ import kotlin.math.abs
 
 private const val TOP_GUARD_BUFFER_DP = 24f
 private const val LANDSCAPE_BOTTOM_GUARD_BUFFER_DP = 30f
-private const val PORTRAIT_BOTTOM_GUARD_BUFFER_DP = 32f
+private const val PORTRAIT_BOTTOM_GUARD_BUFFER_DP = 16f
 private const val SIDE_BUTTON_GUARD_BUFFER_DP = 16f
 private const val LANDSCAPE_TOP_BAR_ROW_HEIGHT_DP = 44f
 private const val LANDSCAPE_TOP_BAR_BOTTOM_PADDING_DP = 4f

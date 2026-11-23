@@ -180,8 +180,8 @@ class ControlsGestureGuardTest {
 
         // Top guard: 140px (40dp) + (56 + 24)dp = 120dp
         assertEquals(dp(120f), metrics.portraitTopGuardPx, 0.01f)
-        // Bottom guard: 84px (24dp) + (100 + 32)dp = 156dp
-        assertEquals(dp(156f), metrics.portraitBottomGuardPx, 0.01f)
+        // Bottom guard: 84px (24dp) + (100 + 16)dp = 140dp
+        assertEquals(dp(140f), metrics.portraitBottomGuardPx, 0.01f)
 
         // Top bar & buffer
         assertTrue(
@@ -201,10 +201,10 @@ class ControlsGestureGuardTest {
             ),
         )
 
-        // Bottom bar + scrub bar + 32dp buffer
+        // Bottom bar + scrub bar + 16dp buffer
         assertTrue(
             isInControlsBrightnessVolumeGuardZone(
-                Offset(dp(180f), portraitSize.height - dp(155f)),
+                Offset(dp(180f), portraitSize.height - dp(139f)),
                 portraitSize,
                 controlsVisible = true,
                 metrics = metrics,
@@ -212,7 +212,7 @@ class ControlsGestureGuardTest {
         )
         assertFalse(
             isInControlsBrightnessVolumeGuardZone(
-                Offset(dp(180f), portraitSize.height - dp(158f)),
+                Offset(dp(180f), portraitSize.height - dp(142f)),
                 portraitSize,
                 controlsVisible = true,
                 metrics = metrics,

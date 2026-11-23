@@ -268,7 +268,11 @@ fun BoxScope.PlayerControlsOverlay(
         if (showBottomBar && !scrubState.isPreciseSeeking) {
             Box(modifier = Modifier.align(Alignment.BottomCenter)) {
                 PlayerBottomBar(
-                    isVisible = isVisible,
+                    // Scrubbing collapses the bar's lock/screenshot and transport rows, exactly as if
+                    // the controls had been hidden. Keying this off the overlay alone meant a bar drag
+                    // kept every button on screen while a screen swipe (same scrub state, controls
+                    // already hidden) showed the progress row on its own.
+                    isVisible = isVisible && !isScrubbing,
                     isLandscape = isLandscape,
                     isPlaying = isPlaying,
                     timePosMs = timePosMs,

@@ -38,14 +38,37 @@ enum class DragMode {
 }
 
 /**
- * Ownership record of a committed single-finger drag: the pointer that resolved it and the mode it
- * resolved to.
+ * Who owns the current pointer sequence, as one value instead of four booleans that had to agree.
  *
- * Kept explicit because "which finger owns this gesture" cannot be re-derived from the event stream:
- * `event.changes` is ordered by pointer id, not by who started the gesture, and once the owner lifts
- * the next pointer would silently inherit the drag (and jump the playhead to its position).
+ * The old shape (`isLongPressing`, `isPinnedToMultiTouch`, `hasPassedTouchSlop`, `drag`) described
+ * the same state machine but let illegal combinations be written down: nothing stopped a pinned
+ * pinch and a committed drag from being true at once. Here the states are exclusive by construction,
+ * and every branch of the detector is a `when` over this.
  */
-private data class DragOwner(val id: PointerId, val mode: DragMode)
+private sealed interface Phase {
+    /** Finger down, nothing decided: tap, long press and drag are all still possible. */
+    data object Pending : Phase
+
+    /** Long-press speed boost owns the sequence until the finger lifts. */
+    data object SpeedBoost : Phase
+
+    /** Pinch/pan owns the sequence until every finger is released. */
+    data object Zooming : Phase
+
+    /** Touch slop crossed, axis not yet clear. Taps are already cancelled; the drag is not committed. */
+    data object Arbitrating : Phase
+
+    /**
+     * A single-finger drag is committed: [owner] is the only pointer allowed to drive it, and [mode]
+     * decides which handler runs (seek / brightness / volume / pan).
+     *
+     * Ownership is explicit because "which finger owns this gesture" cannot be re-derived from the
+     * event stream: `event.changes` is ordered by pointer id, not by who started the gesture, and once
+     * the owner lifts the next pointer would silently inherit the drag (jumping the playhead to its
+     * position).
+     */
+    data class Dragging(val owner: PointerId, val mode: DragMode) : Phase
+}
 
 /**
  * Modern Modifier.Node implementation for player gestures.
@@ -145,13 +168,7 @@ class PlayerGestureNode(
                 metrics = callbacks.getControlsGestureGuardMetrics()
             )
 
-            var isLongPressing = false
-            var isPinnedToMultiTouch = false
-            var hasPassedTouchSlop = false
-            // Which pointer owns the committed drag, if any. Null while the sequence is still undecided
-            // (so a second finger may still claim it as a pinch) and for drags that resolve to nothing
-            // (edge exclusion, diagonal, feature disabled).
-            var drag: DragOwner? = null
+            var phase: Phase = Phase.Pending
             var dragStartPosMs = callbacks.getCurrentPositionMs()
             var lastSeekTargetMs = dragStartPosMs
             // Pointer x where the seek was committed; the seek delta is measured from here so the
@@ -167,12 +184,11 @@ class PlayerGestureNode(
                 coroutineScope.launch {
                     delay(config.longPressTimeoutMs)
                     if (
-                        !hasPassedTouchSlop &&
-                        !isPinnedToMultiTouch &&
+                        phase == Phase.Pending &&
                         callbacks.isPlaying() &&
                         callbacks.getZoomScale() <= 1.05f
                     ) {
-                        isLongPressing = true
+                        phase = Phase.SpeedBoost
                         callbacks.onFastForwardStart(config.longPressSpeed)
                         callbacks.onHudStateChange(GestureHudState.Speed(config.longPressSpeed))
                     }
@@ -192,24 +208,23 @@ class PlayerGestureNode(
                 // A committed single-finger drag (seek / brightness / volume) owns the whole sequence:
                 // extra touches anywhere on the screen must not interrupt it. PAN_ZOOM is the one
                 // exception, because adding a finger to an already-zoomed picture is a pinch.
-                val currentDrag = drag
+                val currentDrag = phase as? Phase.Dragging
                 val canClaimPinch = currentDrag == null || currentDrag.mode == DragMode.PAN_ZOOM
-                if (!isPinnedToMultiTouch && pressedPointers.size >= 2 && canClaimPinch) {
-                    isPinnedToMultiTouch = true
+                if (phase != Phase.Zooming && pressedPointers.size >= 2 && canClaimPinch) {
+                    val wasBoosting = phase == Phase.SpeedBoost
                     // A committed pan hands the sequence over to the pinch.
-                    drag = null
+                    phase = Phase.Zooming
                     cancelTapTimers()
                     longPressJob?.cancel()
                     longPressJob = null
-                    if (isLongPressing) {
-                        isLongPressing = false
+                    if (wasBoosting) {
                         callbacks.onFastForwardEnd()
                         callbacks.onHudStateChange(GestureHudState.Idle)
                     }
                 }
 
                 // 2. Pinch/pan owns the sequence until every finger is released.
-                if (isPinnedToMultiTouch) {
+                if (phase == Phase.Zooming) {
                     if (config.isZoomEnabled) {
                         val zoomChange = event.calculateZoom()
                         val panChange = event.calculatePan()
@@ -235,16 +250,16 @@ class PlayerGestureNode(
 
                 // 3. A committed drag swallows every other pointer, including fingers that just went
                 // down: they must neither zoom the picture nor scroll the parent pager.
-                drag?.let { owner ->
+                val dragging = phase as? Phase.Dragging
+                if (dragging != null) {
                     event.changes.forEach { change ->
-                        if (change.id != owner.id) change.consume()
+                        if (change.id != dragging.owner) change.consume()
                     }
                 }
 
                 // 4. Single Pointer Handling — only the owner may drive the drag.
-                val owner = drag
-                val pointer = if (owner != null) {
-                    pressedPointers.firstOrNull { it.id == owner.id }
+                val pointer = if (dragging != null) {
+                    pressedPointers.firstOrNull { it.id == dragging.owner }
                 } else {
                     pressedPointers.firstOrNull()
                 }
@@ -255,7 +270,7 @@ class PlayerGestureNode(
                     event.changes.forEach { it.consume() }
                     break
                 }
-                if (isLongPressing) {
+                if (phase == Phase.SpeedBoost) {
                     pointer.consume()
                     continue
                 }
@@ -263,18 +278,19 @@ class PlayerGestureNode(
                 val dragDelta = pointer.position - downPosition
                 val dist = hypot(dragDelta.x, dragDelta.y)
 
-                if (!hasPassedTouchSlop) {
-                    if (dist > touchSlop) {
-                        hasPassedTouchSlop = true
-                        cancelTapTimers()
-                        longPressJob?.cancel()
-                        longPressJob = null
-
-                        if (config.isZoomEnabled && callbacks.getZoomScale() > 1.05f && !isOutsidePortraitActiveZone) {
-                            // Zoomed in: single finger drag smoothly pans the zoomed video content
-                            drag = DragOwner(pointer.id, DragMode.PAN_ZOOM)
-                            callbacks.onZoomPan(1.0f, dragDelta, pointer.position, false)
-                        }
+                // Touch slop is the last moment a tap can still become a drag. Crossing it commits the
+                // sequence to Arbitrating (or straight to a pan while zoomed), which is what makes the
+                // tap handling below unreachable.
+                if (phase == Phase.Pending && dist > touchSlop) {
+                    cancelTapTimers()
+                    longPressJob?.cancel()
+                    longPressJob = null
+                    phase = if (config.isZoomEnabled && callbacks.getZoomScale() > 1.05f && !isOutsidePortraitActiveZone) {
+                        // Zoomed in: single finger drag smoothly pans the zoomed video content
+                        callbacks.onZoomPan(1.0f, dragDelta, pointer.position, false)
+                        Phase.Dragging(pointer.id, DragMode.PAN_ZOOM)
+                    } else {
+                        Phase.Arbitrating
                     }
                 }
 
@@ -283,10 +299,17 @@ class PlayerGestureNode(
                 // fails a 1.5x dominance test, and taking that single answer as final discarded the
                 // whole swipe with no way to recover, which read as "the screen needs a long, straight
                 // drag before it reacts". Ambiguity now just postpones the decision.
-                if (drag == null && hasPassedTouchSlop && !isEdgeExclusion && !isOutsidePortraitActiveZone) {
+                //
+                // While the filmstrip is open the panel owns the timeline: it has its own origin and
+                // its own mapping, and a screen swipe would overwrite the target it is showing from a
+                // second, unrelated scale. One gate for both axes keeps the mode honest.
+                if (phase == Phase.Arbitrating &&
+                    !isEdgeExclusion &&
+                    !isOutsidePortraitActiveZone &&
+                    !callbacks.isPreciseSeeking()
+                ) {
                     when (resolveDragAxis(dragDelta.x, dragDelta.y, touchSlop, config.isSeekEnabled)) {
                         DragAxis.HORIZONTAL -> {
-                            drag = DragOwner(pointer.id, DragMode.HORIZONTAL_SEEK)
                             dragStartPosMs = callbacks.getCurrentPositionMs()
                             lastSeekTargetMs = dragStartPosMs
                             // Anchor the mapping on the finger position that committed the seek, not on
@@ -294,6 +317,7 @@ class PlayerGestureNode(
                             // carry the whole touch-slop travel as a seek delta, so a 2h film opened the
                             // HUD ~65s ahead of the playhead instead of at the current position.
                             seekAnchorX = pointer.position.x
+                            phase = Phase.Dragging(pointer.id, DragMode.HORIZONTAL_SEEK)
                             callbacks.onSeekStart(dragStartPosMs)
                         }
                         DragAxis.VERTICAL -> {
@@ -304,23 +328,23 @@ class PlayerGestureNode(
                                 longPressJob = null
                                 return@awaitEachGesture
                             }
-                            if (!isInControlsBrightnessVolumeGuardZone && !callbacks.isPreciseSeeking()) {
+                            if (!isInControlsBrightnessVolumeGuardZone) {
                                 val mode = resolveVerticalDragMode(
                                     isLeftSide = downPosition.x < size.width / 2f,
                                     swapVolumeAndBrightness = config.swapVolumeAndBrightness,
                                     brightnessEnabled = config.isBrightnessEnabled,
                                     volumeEnabled = config.isVolumeEnabled,
                                 )
-                                when (mode) {
+                                phase = when (mode) {
                                     DragMode.VERTICAL_BRIGHTNESS -> {
-                                        drag = DragOwner(pointer.id, mode)
                                         callbacks.onBrightnessStart()
+                                        Phase.Dragging(pointer.id, mode)
                                     }
                                     DragMode.VERTICAL_VOLUME -> {
-                                        drag = DragOwner(pointer.id, mode)
                                         callbacks.onVolumeStart()
+                                        Phase.Dragging(pointer.id, mode)
                                     }
-                                    else -> Unit
+                                    else -> Phase.Arbitrating
                                 }
                             }
                         }
@@ -328,7 +352,7 @@ class PlayerGestureNode(
                     }
                 }
 
-                val mode = drag?.mode
+                val mode = (phase as? Phase.Dragging)?.mode
                 if (mode != null) {
                     val posChange = pointer.positionChange()
                     when (mode) {
@@ -344,20 +368,14 @@ class PlayerGestureNode(
                             if (totalDur > 0L) {
                                 val deltaX = pointer.position.x - seekAnchorX
                                 val deltaRatio = (deltaX / size.width).coerceIn(-1f, 1f)
-                                // 动态高响应手势滑动跨度 (seekSpan)：
-                                // 彻底解决原 totalDur / 10 导致滑动距离过小、手指大幅横滑仅前进十几秒的吃力问题：
-                                // 1. 短视频 (<= 3分钟)：全屏滑动可跨越整段视频 (100%)，自然单指轻滑约 1 分钟；
-                                // 2. 中短视频 (3 - 20分钟)：全屏滑动跨越约 75% 时长（保底 3 分钟），单指轻滑约 2~3 分钟；
-                                // 3. 剧集 / 番剧 (20 - 60分钟)：全屏滑动跨越约 60% 时长（保底 15 分钟），轻松单指划过片头片尾；
-                                // 4. 电影 / 长篇 (1 - 2.5小时)：全屏滑动跨越约 45% 时长（保底 36 分钟），单指轻滑跨越 10~15 分钟；
-                                // 5. 超长篇 (> 2.5小时)：全屏滑动跨越约 35% 时长（保底 60 分钟），支持超长视频快速检索。
-                                val seekSpan = when {
-                                    totalDur <= 180_000L -> totalDur.toFloat()
-                                    totalDur <= 1_200_000L -> maxOf(totalDur * 0.75f, 180_000f)
-                                    totalDur <= 3_600_000L -> maxOf(totalDur * 0.60f, 900_000f)
-                                    totalDur <= 9_000_000L -> maxOf(totalDur * 0.45f, 2_160_000f)
-                                    else -> maxOf(totalDur * 0.35f, 4_050_000f)
-                                }
+                                // How much of the timeline one full screen width of travel covers.
+                                // The old table scaled 0.35-1.0 of the duration per screen, which on a
+                                // 45 minute episode worked out to ~2.5 minutes per centimetre and ~5
+                                // minutes on a feature: every small correction overshot, and the HUD
+                                // ran through targets faster than the eye could follow. A weak
+                                // proportional span keeps long films traversable without making the
+                                // short ones twitchy.
+                                val seekSpan = seekSpanMs(totalDur)
                                 val deltaMs = (deltaRatio * seekSpan * config.seekSensitivity).toLong()
                                 val targetMs = (dragStartPosMs + deltaMs).coerceIn(0L, totalDur)
                                 lastSeekTargetMs = targetMs
@@ -366,27 +384,14 @@ class PlayerGestureNode(
                         }
                         DragMode.VERTICAL_BRIGHTNESS -> {
                             pointer.consume()
-                            // 垂直亮度滑动手势行程校准：
-                            // 横屏取高度 40% (约 160dp)，竖屏取高度 25% (约 220dp)，契合单手大拇指 120-180dp 自然触控行程，
-                            // 避免原 75% 屏幕高度行程过长导致单次滑动调节量过小的迟钝感。
-                            val dragSpan = if (size.width > size.height) {
-                                (size.height * 0.40f).coerceAtLeast(100f)
-                            } else {
-                                (size.height * 0.25f).coerceAtLeast(100f)
-                            }
+                            val dragSpan = verticalGestureSpanPx(size.width.toFloat(), size.height.toFloat())
                             val deltaY = downPosition.y - pointer.position.y
                             val deltaRatio = (deltaY / dragSpan) * config.brightnessSensitivity
                             callbacks.onBrightnessUpdate(deltaRatio)
                         }
                         DragMode.VERTICAL_VOLUME -> {
                             pointer.consume()
-                            // 垂直音量滑动手势行程校准：
-                            // 一段行程 (100% 满额) 约需 160-220dp 划程，只调节系统媒体音量，不进入软件增益。
-                            val dragSpan = if (size.width > size.height) {
-                                (size.height * 0.40f).coerceAtLeast(100f)
-                            } else {
-                                (size.height * 0.25f).coerceAtLeast(100f)
-                            }
+                            val dragSpan = verticalGestureSpanPx(size.width.toFloat(), size.height.toFloat())
                             val deltaY = downPosition.y - pointer.position.y
                             val deltaRatio = (deltaY / dragSpan) * config.volumeSensitivity
                             callbacks.onVolumeUpdate(deltaRatio)
@@ -402,38 +407,49 @@ class PlayerGestureNode(
             longPressJob?.cancel()
             longPressJob = null
 
-            if (isLongPressing) {
-                callbacks.onFastForwardEnd()
-                callbacks.onHudStateChange(GestureHudState.Idle)
-                return@awaitEachGesture
-            }
-
-            if (isPinnedToMultiTouch) {
-                // Pinch-to-zoom ended cleanly. Reset tap state so it never false-triggers double tap.
-                cancelTapTimers()
-                if (config.isZoomEnabled) {
-                    if (callbacks.getZoomScale() < 1.0f) {
-                        callbacks.onResetZoom()
-                    } else {
-                        callbacks.onSettleZoom()
-                    }
+            // Gesture Ended (All pointers up): one branch per phase, so end handling and the state
+            // that produced it cannot drift apart.
+            when (val ended = phase) {
+                Phase.SpeedBoost -> {
+                    callbacks.onFastForwardEnd()
+                    callbacks.onHudStateChange(GestureHudState.Idle)
+                    return@awaitEachGesture
                 }
-                return@awaitEachGesture
-            }
 
-            if (hasPassedTouchSlop) {
-                cancelTapTimers()
-                val committedDrag = drag
-                if (committedDrag != null) {
-                    if (committedDrag.mode == DragMode.HORIZONTAL_SEEK) {
+                Phase.Zooming -> {
+                    // Pinch-to-zoom ended cleanly. Reset tap state so it never false-triggers double tap.
+                    cancelTapTimers()
+                    if (config.isZoomEnabled) {
+                        if (callbacks.getZoomScale() < 1.0f) {
+                            callbacks.onResetZoom()
+                        } else {
+                            callbacks.onSettleZoom()
+                        }
+                    }
+                    return@awaitEachGesture
+                }
+
+                Phase.Arbitrating -> {
+                    // Slop was crossed but no handler claimed the drag (edge zone, disabled feature, or
+                    // a diagonal that never resolved). The tap is already gone; there is nothing to commit.
+                    cancelTapTimers()
+                    return@awaitEachGesture
+                }
+
+                is Phase.Dragging -> {
+                    cancelTapTimers()
+                    if (ended.mode == DragMode.HORIZONTAL_SEEK) {
                         callbacks.onSeekEnd(lastSeekTargetMs)
                     }
                     coroutineScope.launch {
                         delay(700L)
                         callbacks.onHudStateChange(GestureHudState.Idle)
                     }
+                    return@awaitEachGesture
                 }
-                return@awaitEachGesture
+
+                // A clean tap: fall through to tap & double-tap processing.
+                Phase.Pending -> Unit
             }
 
             // Tap & Double-Tap Processing (Only for clean single-finger taps without movement)
@@ -596,3 +612,4 @@ fun Modifier.playerGestures(
     config: PlayerGestureConfig,
     callbacks: PlayerGestureCallbacks
 ): Modifier = this.then(PlayerGestureElement(config, callbacks))
+
