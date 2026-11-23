@@ -25,6 +25,7 @@ import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSource
 import dev.gyro.core.database.entity.MediaSyncStateEntity
+import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -125,6 +127,24 @@ class DefaultMediaRepository @Inject constructor(
     }
 
     override fun observeVideos(): StateFlow<List<VideoMediaItem>?> = videos
+
+    override fun observeFolderNames(): kotlinx.coroutines.flow.Flow<List<String>> =
+        mediaItemDao.observeFolderNames()
+
+    override fun observeFiltered(
+        folder: String?,
+        search: String,
+        sort: MediaSort,
+        limit: Int,
+        offset: Int,
+    ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
+        mediaItemDao.observeFiltered(folder, search, sort.code, limit, offset)
+            .map { rows -> rows.map(MediaItemEntity::toModel) }
+
+    override fun observeFilteredCount(
+        folder: String?,
+        search: String,
+    ): kotlinx.coroutines.flow.Flow<Int> = mediaItemDao.observeFilteredCount(folder, search)
 
     override fun requestRefresh() {
         refreshSignals.trySend(Unit)

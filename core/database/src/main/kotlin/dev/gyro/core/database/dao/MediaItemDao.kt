@@ -13,6 +13,51 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_item WHERE isVisible = 1 ORDER BY dateModified DESC")
     fun observeVisible(): Flow<List<MediaItemEntity>>
 
+    @Query("SELECT DISTINCT folderName FROM media_item WHERE isVisible = 1 ORDER BY folderName")
+    fun observeFolderNames(): Flow<List<String>>
+
+    /**
+     * Filtered, ordered slice of the library. Both the filter and the order live in SQL so a search
+     * keystroke does not pull the whole table into Kotlin to sort it; the `CASE` ladder is how a
+     * dynamic ORDER BY is expressed without six near-identical queries.
+     *
+     * A `limit` of -1 means "no limit" in SQLite, which keeps the page size decision in the caller.
+     */
+    @Query(
+        """
+        SELECT * FROM media_item
+        WHERE isVisible = 1
+          AND (:folder IS NULL OR folderName = :folder)
+          AND (:search = '' OR displayName LIKE '%' || :search || '%')
+        ORDER BY
+          CASE WHEN :sort = 0 THEN dateModified END DESC,
+          CASE WHEN :sort = 1 THEN dateModified END ASC,
+          CASE WHEN :sort = 2 THEN displayName COLLATE NOCASE END ASC,
+          CASE WHEN :sort = 3 THEN displayName COLLATE NOCASE END DESC,
+          CASE WHEN :sort = 4 THEN sizeBytes END DESC,
+          CASE WHEN :sort = 5 THEN durationMs END DESC,
+          uri
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    fun observeFiltered(
+        folder: String?,
+        search: String,
+        sort: Int,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<MediaItemEntity>>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM media_item
+        WHERE isVisible = 1
+          AND (:folder IS NULL OR folderName = :folder)
+          AND (:search = '' OR displayName LIKE '%' || :search || '%')
+        """
+    )
+    fun observeFilteredCount(folder: String?, search: String): Flow<Int>
+
     @Query("SELECT * FROM media_item WHERE source = :source")
     suspend fun getBySource(source: String): List<MediaItemEntity>
 

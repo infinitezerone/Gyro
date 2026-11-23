@@ -2,7 +2,10 @@ package dev.gyro.core.data.repository
 
 import android.net.Uri
 import dev.gyro.core.data.model.MediaDeleteResult
+import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +35,27 @@ interface MediaRepository {
      * render an empty library before the first scan has actually reported one.
      */
     fun observeVideos(): StateFlow<List<VideoMediaItem>?> = MutableStateFlow(null).asStateFlow()
+
+    /**
+     * Folder names of visible items, ordered. SQL-side so a folder chip bar does not need the whole
+     * library in memory to know which folders exist.
+     */
+    fun observeFolderNames(): Flow<List<String>> = flowOf(emptyList())
+
+    /**
+     * Filtered, ordered slice of the library. `limit = -1` means unbounded, which is what callers
+     * want until the home screen grows real pagination.
+     */
+    fun observeFiltered(
+        folder: String?,
+        search: String,
+        sort: MediaSort,
+        limit: Int = -1,
+        offset: Int = 0,
+    ): Flow<List<VideoMediaItem>> = flowOf(emptyList())
+
+    /** Total matching [observeFiltered]'s filter, independent of any page window. */
+    fun observeFilteredCount(folder: String?, search: String): Flow<Int> = flowOf(0)
 
     /** Requests a rescan. Coalesced, so calling it on every trigger is safe. */
     fun requestRefresh() {}

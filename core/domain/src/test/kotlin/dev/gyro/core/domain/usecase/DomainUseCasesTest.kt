@@ -28,6 +28,7 @@ import dev.gyro.core.domain.session.PlaybackSessionStateHolder
 import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.model.CustomFolderDetail
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
@@ -46,6 +47,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -130,6 +133,51 @@ class DomainUseCasesTest {
             getVideosCalls++
             cached.value = videos
         }
+
+        override fun observeFolderNames(): Flow<List<String>> = cached.map { rows ->
+            rows.orEmpty().map { it.folderName }.distinct().sorted()
+        }
+
+        // Mirrors the SQL in MediaItemDao: same filter, same CASE-based ordering, same uri tie-break.
+        override fun observeFiltered(
+            folder: String?,
+            search: String,
+            sort: MediaSort,
+            limit: Int,
+            offset: Int,
+        ): Flow<List<VideoMediaItem>> = cached.map { rows ->
+            val matching = rows.orEmpty()
+                .filter { video ->
+                    (folder == null || video.folderName == folder) &&
+                        (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
+                }
+                .sortedWith(comparatorFor(sort))
+            val window = if (offset > 0) matching.drop(offset) else matching
+            if (limit >= 0) window.take(limit) else window
+        }
+
+        override fun observeFilteredCount(folder: String?, search: String): Flow<Int> = cached.map { rows ->
+            rows.orEmpty().count { video ->
+                (folder == null || video.folderName == folder) &&
+                    (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
+            }
+        }
+
+        private fun comparatorFor(sort: MediaSort): Comparator<VideoMediaItem> =
+            when (sort) {
+                MediaSort.DATE_MODIFIED_DESC ->
+                    compareByDescending<VideoMediaItem> { it.dateModified }.thenBy { it.uriString }
+                MediaSort.DATE_MODIFIED_ASC ->
+                    compareBy<VideoMediaItem> { it.dateModified }.thenBy { it.uriString }
+                MediaSort.NAME_ASC ->
+                    compareBy<VideoMediaItem> { it.displayName.lowercase() }.thenBy { it.uriString }
+                MediaSort.NAME_DESC ->
+                    compareByDescending<VideoMediaItem> { it.displayName.lowercase() }.thenBy { it.uriString }
+                MediaSort.SIZE_DESC ->
+                    compareByDescending<VideoMediaItem> { it.sizeBytes }.thenBy { it.uriString }
+                MediaSort.DURATION_DESC ->
+                    compareByDescending<VideoMediaItem> { it.durationMs }.thenBy { it.uriString }
+            }
 
         override suspend fun getVideos(): List<VideoMediaItem> {
             getVideosCalls++

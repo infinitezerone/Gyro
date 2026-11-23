@@ -6,10 +6,13 @@ import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.core.model.MediaSort
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -27,6 +30,7 @@ import javax.inject.Inject
  * folders, folder selection and the search query. That keeps "revisiting the screen" from being a
  * reason to query the media provider.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ObserveMediaFeedUseCase @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
@@ -48,43 +52,45 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 triggerFlow.drop(1).collect { mediaRepository.requestRefresh() }
             }
 
-            val filteredFlow = combine(
+            // The selected folder can disappear (its last file was deleted, a SAF grant was revoked).
+            // Validating it against the live folder list before it reaches SQL keeps a stale
+            // selection from filtering the whole library down to nothing.
+            val effectiveQuery = combine(
+                queryFlow,
+                mediaRepository.observeFolderNames(),
+            ) { query, folders ->
+                query.copy(selectedFolder = query.selectedFolder?.takeIf { it in folders })
+            }.distinctUntilChanged()
+
+            val filteredFlow = effectiveQuery
+                .map { Triple(it.selectedFolder, it.searchQuery, it.sortOrder) }
+                .distinctUntilChanged()
+                .flatMapLatest { (folder, search, sort) ->
+                    mediaRepository.observeFiltered(folder, search, sort.toMediaSort())
+                }
+
+            val feedFlow = combine(
                 mediaRepository.observeVideos(),
-                queryFlow.map { Triple(it.selectedFolder, it.searchQuery, it.sortOrder) }.distinctUntilChanged(),
-            ) { videos, (selectedFolder, searchQuery, sortOrder) ->
+                filteredFlow,
+                effectiveQuery,
+            ) { videos, filtered, query ->
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
                     null
                 } else {
-                    val folders = videos.map { it.folderName }.distinct().sorted()
-                    val effectiveFolder = selectedFolder?.takeIf { it in folders }
-                    val filtered = videos.filter { video ->
-                        val matchesFolder = effectiveFolder == null || video.folderName == effectiveFolder
-                        val matchesQuery = searchQuery.isBlank() ||
-                            video.displayName.contains(searchQuery, ignoreCase = true)
-                        matchesFolder && matchesQuery
-                    }
-                    val sorted = when (sortOrder) {
-                        VideoSortOrder.DATE_MODIFIED_DESC -> filtered.sortedByDescending { it.dateModified }
-                        VideoSortOrder.DATE_MODIFIED_ASC -> filtered.sortedBy { it.dateModified }
-                        VideoSortOrder.NAME_ASC -> filtered.sortedBy { it.displayName.lowercase() }
-                        VideoSortOrder.NAME_DESC -> filtered.sortedByDescending { it.displayName.lowercase() }
-                        VideoSortOrder.SIZE_DESC -> filtered.sortedByDescending { it.sizeBytes }
-                        VideoSortOrder.DURATION_DESC -> filtered.sortedByDescending { it.durationMs }
-                    }
                     MediaFeedState.Ready(
                         rawVideos = videos,
-                        filteredVideos = sorted,
-                        folders = folders,
-                        effectiveSelectedFolder = effectiveFolder,
-                        sortOrder = sortOrder,
+                        filteredVideos = filtered,
+                        folders = videos.map { it.folderName }.distinct().sorted(),
+                        effectiveSelectedFolder = query.selectedFolder,
+                        sortOrder = query.sortOrder,
                     )
                 }
             }.distinctUntilChanged()
 
             emitAll(
                 combine(
-                    filteredFlow,
+                    feedFlow,
                     historyRepository.progressMap.distinctUntilChanged(),
                 ) { feed, progressMap ->
                     feed?.copy(playbackMap = progressMap) ?: MediaFeedState.Loading
@@ -92,4 +98,13 @@ class ObserveMediaFeedUseCase @Inject constructor(
             )
         }
     }
+}
+
+private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
+    VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
+    VideoSortOrder.DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC
+    VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
+    VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
+    VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
+    VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
 }
