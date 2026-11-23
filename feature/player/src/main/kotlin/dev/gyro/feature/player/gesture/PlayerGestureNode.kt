@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.hypot
 import dev.gyro.core.model.PlayerGestureConfig
 
@@ -155,6 +154,9 @@ class PlayerGestureNode(
             var drag: DragOwner? = null
             var dragStartPosMs = callbacks.getCurrentPositionMs()
             var lastSeekTargetMs = dragStartPosMs
+            // Pointer x where the seek was committed; the seek delta is measured from here so the
+            // preview opens exactly on the current playhead instead of one touch-slop further along.
+            var seekAnchorX = 0f
 
             // Start long press detection
             var longPressJob: Job? = if (
@@ -272,32 +274,57 @@ class PlayerGestureNode(
                             // Zoomed in: single finger drag smoothly pans the zoomed video content
                             drag = DragOwner(pointer.id, DragMode.PAN_ZOOM)
                             callbacks.onZoomPan(1.0f, dragDelta, pointer.position, false)
-                        } else if (!isEdgeExclusion && !isOutsidePortraitActiveZone) {
-                            if (abs(dragDelta.x) > abs(dragDelta.y) * 1.5f && config.isSeekEnabled) {
-                                drag = DragOwner(pointer.id, DragMode.HORIZONTAL_SEEK)
-                                dragStartPosMs = callbacks.getCurrentPositionMs()
-                                lastSeekTargetMs = dragStartPosMs
-                                callbacks.onSeekStart(dragStartPosMs)
-                            } else if (abs(dragDelta.y) > abs(dragDelta.x) * 1.5f) {
-                                if (config.verticalSwipeMode == dev.gyro.core.model.VerticalSwipeMode.SWITCH_VIDEO) {
-                                    // Yield vertical drag to parent VerticalPager for native TikTok feed scrolling
-                                    cancelTapTimers()
-                                    longPressJob?.cancel()
-                                    longPressJob = null
-                                    return@awaitEachGesture
-                                } else if (!isInControlsBrightnessVolumeGuardZone && !callbacks.isPreciseSeeking()) {
-                                    val isLeft = downPosition.x < size.width / 2f
-                                    val isBrightnessTarget = if (config.swapVolumeAndBrightness) !isLeft else isLeft
-                                    if (isBrightnessTarget && config.isBrightnessEnabled) {
-                                        drag = DragOwner(pointer.id, DragMode.VERTICAL_BRIGHTNESS)
+                        }
+                    }
+                }
+
+                // Direction is re-decided on every event until one axis wins instead of being
+                // locked once at the touch-slop crossing. A thumb arc starts diagonally: dx 6 / dy 5
+                // fails a 1.5x dominance test, and taking that single answer as final discarded the
+                // whole swipe with no way to recover, which read as "the screen needs a long, straight
+                // drag before it reacts". Ambiguity now just postpones the decision.
+                if (drag == null && hasPassedTouchSlop && !isEdgeExclusion && !isOutsidePortraitActiveZone) {
+                    when (resolveDragAxis(dragDelta.x, dragDelta.y, touchSlop, config.isSeekEnabled)) {
+                        DragAxis.HORIZONTAL -> {
+                            drag = DragOwner(pointer.id, DragMode.HORIZONTAL_SEEK)
+                            dragStartPosMs = callbacks.getCurrentPositionMs()
+                            lastSeekTargetMs = dragStartPosMs
+                            // Anchor the mapping on the finger position that committed the seek, not on
+                            // the down point. Measuring from the down point made the first preview frame
+                            // carry the whole touch-slop travel as a seek delta, so a 2h film opened the
+                            // HUD ~65s ahead of the playhead instead of at the current position.
+                            seekAnchorX = pointer.position.x
+                            callbacks.onSeekStart(dragStartPosMs)
+                        }
+                        DragAxis.VERTICAL -> {
+                            if (config.verticalSwipeMode == dev.gyro.core.model.VerticalSwipeMode.SWITCH_VIDEO) {
+                                // Yield vertical drag to parent VerticalPager for native TikTok feed scrolling
+                                cancelTapTimers()
+                                longPressJob?.cancel()
+                                longPressJob = null
+                                return@awaitEachGesture
+                            }
+                            if (!isInControlsBrightnessVolumeGuardZone && !callbacks.isPreciseSeeking()) {
+                                val mode = resolveVerticalDragMode(
+                                    isLeftSide = downPosition.x < size.width / 2f,
+                                    swapVolumeAndBrightness = config.swapVolumeAndBrightness,
+                                    brightnessEnabled = config.isBrightnessEnabled,
+                                    volumeEnabled = config.isVolumeEnabled,
+                                )
+                                when (mode) {
+                                    DragMode.VERTICAL_BRIGHTNESS -> {
+                                        drag = DragOwner(pointer.id, mode)
                                         callbacks.onBrightnessStart()
-                                    } else if (!isBrightnessTarget && config.isVolumeEnabled) {
-                                        drag = DragOwner(pointer.id, DragMode.VERTICAL_VOLUME)
+                                    }
+                                    DragMode.VERTICAL_VOLUME -> {
+                                        drag = DragOwner(pointer.id, mode)
                                         callbacks.onVolumeStart()
                                     }
+                                    else -> Unit
                                 }
                             }
                         }
+                        null -> Unit
                     }
                 }
 
@@ -315,7 +342,7 @@ class PlayerGestureNode(
                             pointer.consume()
                             val totalDur = callbacks.getDurationMs()
                             if (totalDur > 0L) {
-                                val deltaX = pointer.position.x - downPosition.x
+                                val deltaX = pointer.position.x - seekAnchorX
                                 val deltaRatio = (deltaX / size.width).coerceIn(-1f, 1f)
                                 // 动态高响应手势滑动跨度 (seekSpan)：
                                 // 彻底解决原 totalDur / 10 导致滑动距离过小、手指大幅横滑仅前进十几秒的吃力问题：
