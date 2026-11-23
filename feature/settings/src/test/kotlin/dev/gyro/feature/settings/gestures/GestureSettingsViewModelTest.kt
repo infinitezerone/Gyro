@@ -126,6 +126,30 @@ class GestureSettingsViewModelTest {
     }
 
     @Test
+    fun testSensitivitySettersClampAndPersist() {
+        val (vm, repo) = createViewModel()
+
+        vm.setVolumeSensitivity(1.3f)
+        awaitGesture(vm, repo) { it.volumeSensitivity == 1.3f }
+        assertEquals(1.3f, currentSettings(repo).gestureConfig.volumeSensitivity, 0.001f)
+
+        vm.setBrightnessSensitivity(0.7f)
+        awaitGesture(vm, repo) { it.brightnessSensitivity == 0.7f }
+        assertEquals(0.7f, currentSettings(repo).gestureConfig.brightnessSensitivity, 0.001f)
+
+        // The slider cannot leave the range; the view model is the last line of defence.
+        vm.setSeekSensitivity(1.4f)
+        awaitGesture(vm, repo) { it.seekSensitivity == 1.4f }
+        assertEquals(1.4f, currentSettings(repo).gestureConfig.seekSensitivity, 0.001f)
+
+        vm.setSeekSensitivity(9f)
+        awaitGesture(vm, repo) { it.seekSensitivity == 1.5f }
+
+        vm.setSeekSensitivity(0f)
+        awaitGesture(vm, repo) { it.seekSensitivity == 0.5f }
+    }
+
+    @Test
     fun testHorizontalAndSeekingGestures() {
         val (vm, repo) = createViewModel()
 

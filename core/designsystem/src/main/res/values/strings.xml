@@ -261,6 +261,10 @@
     <string name="settings_gesture_zoom_desc">双指缩放与拖动平移画面</string>
     <string name="settings_gesture_swap_sides">左右手习惯对调</string>
     <string name="settings_gesture_swap_sides_desc">交换左右侧调节功能</string>
+    <string name="settings_gesture_volume_sensitivity">音量滑动灵敏度</string>
+    <string name="settings_gesture_brightness_sensitivity">亮度滑动灵敏度</string>
+    <string name="settings_gesture_seek_sensitivity">进度滑动灵敏度</string>
+    <string name="settings_gesture_sensitivity_val">%.2f×</string>
     <string name="settings_gesture_seek_seconds">双击快进步长</string>
     <string name="settings_gesture_seek_seconds_val">%d 秒</string>
     <string name="settings_gesture_speed_multiplier">长按倍速档位</string>

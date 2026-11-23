@@ -59,11 +59,29 @@ class GestureSettingsViewModel @Inject constructor(
         }
     }
 
+    fun setVolumeSensitivity(sensitivity: Float) {
+        viewModelScope.launch {
+            repository.updateGestureConfig { it.copy(volumeSensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)) }
+        }
+    }
+
+    fun setBrightnessSensitivity(sensitivity: Float) {
+        viewModelScope.launch {
+            repository.updateGestureConfig { it.copy(brightnessSensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)) }
+        }
+    }
+
     // --- Horizontal & Seeking Gestures ---
 
     fun setSeekGestureEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateGestureConfig { it.copy(isSeekEnabled = enabled) }
+        }
+    }
+
+    fun setSeekSensitivity(sensitivity: Float) {
+        viewModelScope.launch {
+            repository.updateGestureConfig { it.copy(seekSensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)) }
         }
     }
 
@@ -113,5 +131,15 @@ class GestureSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.resetGestureConfigToDefault()
         }
+    }
+
+    private companion object {
+        /**
+         * Sensitivity is a multiplier on the calibrated full-range travel, so it is bounded on both
+         * ends: below 0.5x a swipe across the whole screen stops moving the playhead meaningfully,
+         * above 1.5x it overshoots by minutes on every touch.
+         */
+        const val MIN_SENSITIVITY = 0.5f
+        const val MAX_SENSITIVITY = 1.5f
     }
 }

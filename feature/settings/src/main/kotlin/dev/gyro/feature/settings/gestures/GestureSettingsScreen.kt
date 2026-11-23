@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
+import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -46,6 +47,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.VerticalSwipeMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun GestureSettingsScreen(
@@ -64,7 +66,10 @@ fun GestureSettingsScreen(
         onSetVolumeEnabled = { viewModel.setVolumeGestureEnabled(it) },
         onSetBrightnessEnabled = { viewModel.setBrightnessGestureEnabled(it) },
         onSetInvertSwipeDirections = { viewModel.setInvertSwipeDirections(it) },
+        onSetVolumeSensitivity = { viewModel.setVolumeSensitivity(it) },
+        onSetBrightnessSensitivity = { viewModel.setBrightnessSensitivity(it) },
         onSetSeekEnabled = { viewModel.setSeekGestureEnabled(it) },
+        onSetSeekSensitivity = { viewModel.setSeekSensitivity(it) },
         onSetDoubleTapSeekEnabled = { viewModel.setDoubleTapSeekEnabled(it) },
         onSetDoubleTapSeekSeconds = { viewModel.setDoubleTapSeekSeconds(it) },
         onSetDoubleTapPlayPauseEnabled = { viewModel.setDoubleTapPlayPauseEnabled(it) },
@@ -86,7 +91,10 @@ fun GestureSettingsContent(
     onSetVolumeEnabled: (Boolean) -> Unit,
     onSetBrightnessEnabled: (Boolean) -> Unit,
     onSetInvertSwipeDirections: (Boolean) -> Unit,
+    onSetVolumeSensitivity: (Float) -> Unit = {},
+    onSetBrightnessSensitivity: (Float) -> Unit = {},
     onSetSeekEnabled: (Boolean) -> Unit,
+    onSetSeekSensitivity: (Float) -> Unit = {},
     onSetDoubleTapSeekEnabled: (Boolean) -> Unit,
     onSetDoubleTapSeekSeconds: (Int) -> Unit,
     onSetDoubleTapPlayPauseEnabled: (Boolean) -> Unit,
@@ -201,6 +209,36 @@ fun GestureSettingsContent(
                                     checked = config.swapVolumeAndBrightness,
                                     onCheckedChange = onSetInvertSwipeDirections,
                                 )
+                                GyroGroupDivider()
+                                GyroFineTuneSliderRow(
+                                    label = stringResource(R.string.settings_gesture_volume_sensitivity),
+                                    valueText = stringResource(
+                                        R.string.settings_gesture_sensitivity_val,
+                                        config.volumeSensitivity,
+                                    ),
+                                    value = config.volumeSensitivity,
+                                    valueRange = SENSITIVITY_RANGE,
+                                    step = SENSITIVITY_STEP,
+                                    snapValue = 1f,
+                                    snapThreshold = 0.03f,
+                                    isModified = abs(config.volumeSensitivity - 1f) > 0.01f,
+                                    onValueChange = { raw -> onSetVolumeSensitivity(quantizeSensitivity(raw)) },
+                                )
+                                GyroGroupDivider()
+                                GyroFineTuneSliderRow(
+                                    label = stringResource(R.string.settings_gesture_brightness_sensitivity),
+                                    valueText = stringResource(
+                                        R.string.settings_gesture_sensitivity_val,
+                                        config.brightnessSensitivity,
+                                    ),
+                                    value = config.brightnessSensitivity,
+                                    valueRange = SENSITIVITY_RANGE,
+                                    step = SENSITIVITY_STEP,
+                                    snapValue = 1f,
+                                    snapThreshold = 0.03f,
+                                    isModified = abs(config.brightnessSensitivity - 1f) > 0.01f,
+                                    onValueChange = { raw -> onSetBrightnessSensitivity(quantizeSensitivity(raw)) },
+                                )
                             }
                         }
                     }
@@ -218,6 +256,29 @@ fun GestureSettingsContent(
                             checked = config.isSeekEnabled,
                             onCheckedChange = onSetSeekEnabled,
                         )
+                        AnimatedVisibility(
+                            visible = config.isSeekEnabled,
+                            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                            exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                        ) {
+                            Column {
+                                GyroGroupDivider()
+                                GyroFineTuneSliderRow(
+                                    label = stringResource(R.string.settings_gesture_seek_sensitivity),
+                                    valueText = stringResource(
+                                        R.string.settings_gesture_sensitivity_val,
+                                        config.seekSensitivity,
+                                    ),
+                                    value = config.seekSensitivity,
+                                    valueRange = SENSITIVITY_RANGE,
+                                    step = SENSITIVITY_STEP,
+                                    snapValue = 1f,
+                                    snapThreshold = 0.03f,
+                                    isModified = abs(config.seekSensitivity - 1f) > 0.01f,
+                                    onValueChange = { raw -> onSetSeekSensitivity(quantizeSensitivity(raw)) },
+                                )
+                            }
+                        }
                         GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_double_tap_seek),
@@ -374,3 +435,15 @@ fun GestureSettingsContent(
         )
     }
 }
+
+/**
+ * Sensitivity is a multiplier on the calibrated travel of each gesture, so the range is symmetric
+ * around the tuned default: 0.5x is a deliberately deliberate drag, 1.5x covers twice the timeline
+ * per swipe.
+ */
+private val SENSITIVITY_RANGE = 0.5f..1.5f
+private const val SENSITIVITY_STEP = 0.1f
+
+/** The slider reports continuous values; config is stored in one decimal so it round-trips as text. */
+private fun quantizeSensitivity(raw: Float): Float =
+    ((raw.coerceIn(SENSITIVITY_RANGE.start, SENSITIVITY_RANGE.endInclusive) * 10f).roundToInt() / 10f)

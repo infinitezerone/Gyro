@@ -251,6 +251,10 @@
     <string name="settings_gesture_zoom_desc">Pinch to zoom video frame and pan freely when zoomed</string>
     <string name="settings_gesture_swap_sides">Swap Volume &amp; Brightness Sides</string>
     <string name="settings_gesture_swap_sides_desc">Swap left/right controls</string>
+    <string name="settings_gesture_volume_sensitivity">Volume swipe sensitivity</string>
+    <string name="settings_gesture_brightness_sensitivity">Brightness swipe sensitivity</string>
+    <string name="settings_gesture_seek_sensitivity">Seek swipe sensitivity</string>
+    <string name="settings_gesture_sensitivity_val">%.2f×</string>
     <string name="settings_gesture_seek_seconds">Double Tap Seek Step</string>
     <string name="settings_gesture_seek_seconds_val">%ds</string>
     <string name="settings_gesture_speed_multiplier">Long Press Speed Multiplier</string>
