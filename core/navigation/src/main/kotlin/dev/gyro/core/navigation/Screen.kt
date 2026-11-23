@@ -74,4 +74,14 @@ sealed interface Screen : NavKey {
     /** 收藏夹（虚拟目录浏览）。 */
     @Serializable
     data object Favorites : Screen
+
+    /** 播放历史独立浏览页。 */
+    @Serializable
+    data object History : Screen
+
+    /** 本地文件夹详情页（浏览指定文件夹下的全部视频；[folderName] 为 null 表示全部视频）。 */
+    @Serializable
+    data class FolderDetail(
+        val folderName: String? = null,
+    ) : Screen
 }

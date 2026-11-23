@@ -26,6 +26,7 @@ import java.io.OutputStream
 import java.util.EnumSet
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import dev.gyro.core.network.RemoteListingCache
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,11 +38,13 @@ import kotlinx.coroutines.withContext
  * - 支持显式指定共享名或留空自动枚举：`source.share` 为空时，根目录通过 `IPC$`/`srvsvc`
  *   列出可见磁盘共享文件夹，进入后按首段路由到对应共享；
  * - 按 `(source, shareName)` 维护持久连接池，只在获取/重建 [DiskShare] 时加锁，实际文件读流与
- *   目录列举在锁外并发执行，Seek 与配套字幕拉取互不阻塞。
+ *   目录列举在锁外并发执行，Seek 与配套字幕拉取互不阻塞；
+ * - 搭载 [RemoteListingCache] 内存目录缓存（5 分钟 TTL），支持 SWR 快速秒开。
  */
 @Singleton
 class SmbBrowser @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val listingCache: RemoteListingCache = RemoteListingCache(),
 ) : RemoteBrowser, RemoteRangeReader {
 
     private data class CachedShare(
@@ -78,8 +81,8 @@ class SmbBrowser @Inject constructor(
     override suspend fun list(source: RemoteSource, path: String): List<RemoteFileEntry> =
         withContext(ioDispatcher) {
             val target = resolveShareAndRelativePath(source, path)
-            if (target == null) {
-                return@withContext enumerateShares(source)
+            val entries = if (target == null) {
+                enumerateShares(source)
                     .sortedBy { it.lowercase() }
                     .map { share ->
                         RemoteFileEntry(
@@ -88,28 +91,36 @@ class SmbBrowser @Inject constructor(
                             isDirectory = true,
                         )
                     }
-            }
-            val (shareName, subPath) = target
-            withShare(source, shareName) { share ->
-                val dirPath = toSmbPath(subPath)
-                val entries = mutableListOf<RemoteFileEntry>()
-                for (info in share.list(dirPath)) {
-                    val name = info.fileName
-                    if (name == "." || name == "..") continue
-                    entries += RemoteFileEntry(
-                        name = name,
-                        path = joinPath(path, name),
-                        isDirectory = (info.fileAttributes and FILE_ATTRIBUTE_DIRECTORY) != 0L,
-                        sizeBytes = info.endOfFile,
-                        lastModifiedMs = info.lastWriteTime?.toEpochMillis()?.coerceAtLeast(0L) ?: 0L,
-                    )
+            } else {
+                val (shareName, subPath) = target
+                withShare(source, shareName) { share ->
+                    val dirPath = toSmbPath(subPath)
+                    val result = mutableListOf<RemoteFileEntry>()
+                    for (info in share.list(dirPath)) {
+                        val name = info.fileName
+                        if (name == "." || name == "..") continue
+                        result += RemoteFileEntry(
+                            name = name,
+                            path = joinPath(path, name),
+                            isDirectory = (info.fileAttributes and FILE_ATTRIBUTE_DIRECTORY) != 0L,
+                            sizeBytes = info.endOfFile,
+                            lastModifiedMs = info.lastWriteTime?.toEpochMillis()?.coerceAtLeast(0L) ?: 0L,
+                        )
+                    }
+                    result
                 }
-                entries
             }
+            listingCache.put(source.id, path, entries)
+            entries
         }
 
-    /** SMB 目录缓存暂未实现（smbj 列目录本身较慢，收益更大，留待单独评估）。 */
-    override fun peekCachedListing(sourceId: String, path: String): List<RemoteFileEntry>? = null
+    override fun peekCachedListing(sourceId: String, path: String): List<RemoteFileEntry>? =
+        listingCache.get(sourceId, path)
+
+    /** 使指定来源的目录缓存失效（例如来源配置被修改或删除）。 */
+    fun invalidateCache(sourceId: String) {
+        listingCache.invalidateSource(sourceId)
+    }
 
     override suspend fun testConnection(source: RemoteSource) {
         withContext(ioDispatcher) {
@@ -124,11 +135,12 @@ class SmbBrowser @Inject constructor(
         }
     }
 
-    /** 使全部缓存的 SMB 连接失效。 */
+    /** 使全部缓存的 SMB 连接及目录缓存失效。 */
     internal fun invalidateConnection() {
         val entries = synchronized(poolLock) {
             sharePool.values.toList().also { sharePool.clear() }
         }
+        listingCache.clear()
         for (entry in entries) {
             runCatching { entry.share.close() }
             runCatching { entry.connection.close() }

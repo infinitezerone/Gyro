@@ -39,6 +39,7 @@ import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.home.component.formatStreamSubtitle
 import dev.gyro.feature.home.VideoThumbnail
@@ -259,3 +260,17 @@ private fun recentRecordSubtitle(record: PlaybackProgress): String = when {
     record.isNetworkStream -> formatStreamSubtitle(record.uriString)
     else -> ""
 }
+
+/** 远程/网络流播放记录的「继续观看」卡片数据：无 MediaStore 元数据，用历史记录自身补齐。 */
+internal fun PlaybackProgress.toContinueItem(): VideoMediaItem = VideoMediaItem(
+    id = uriString.hashCode().toLong(),
+    uriString = uriString,
+    displayName = title.ifBlank { uriString.substringAfterLast('/') },
+    durationMs = durationMs,
+    sizeBytes = 0,
+    width = videoWidth,
+    height = videoHeight,
+    dateModified = lastPlayedTimestamp,
+    folderName = "",
+)
+

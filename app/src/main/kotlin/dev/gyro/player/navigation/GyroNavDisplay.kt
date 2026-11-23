@@ -27,6 +27,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import dev.gyro.core.navigation.Screen
 import dev.gyro.feature.home.FavoritesScreen
+import dev.gyro.feature.home.FolderDetailScreen
 import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
@@ -131,6 +132,13 @@ fun GyroNavDisplay(
             entry<Screen.Home> {
                 HomeScreen(
                     viewModel = hiltViewModel(),
+                    favoritesViewModel = hiltViewModel(),
+                    onOpenFolder = { folderName ->
+                        appState.backStack.add(Screen.FolderDetail(folderName))
+                    },
+                    onOpenAllVideos = {
+                        appState.backStack.add(Screen.FolderDetail(null))
+                    },
                     onPlayVideo = { item, currentList ->
                         viewModel.onPlayVideo(item, currentList)
                         appState.navigateToPlayer(item.uriString.toUri())
@@ -151,10 +159,29 @@ fun GyroNavDisplay(
                     onOpenFavorites = {
                         appState.backStack.add(Screen.Favorites)
                     },
+                    onOpenHistory = {
+                        appState.backStack.add(Screen.History)
+                    },
                     onWarmUpPlayer = {
                         viewModel.warmUpPlayerEngine()
                     },
                     modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.FolderDetail> { folderDetailRoute ->
+                FolderDetailScreen(
+                    folderName = folderDetailRoute.folderName,
+                    onBack = { appState.popBack() },
+                    onPlayVideo = { item, currentList ->
+                        viewModel.onPlayVideo(item, currentList)
+                        appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    onOpenUri = { uri ->
+                        viewModel.onPlaySingleUri(uri)
+                        appState.navigateToPlayer(uri)
+                    },
+                    viewModel = hiltViewModel(),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             entry<Screen.RemoteBrowser> { browserRoute ->
@@ -189,6 +216,21 @@ fun GyroNavDisplay(
                     },
                     onOpenRemoteBrowser = { sourceId, initialPath ->
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = hiltViewModel(),
+                )
+            }
+            entry<Screen.History> {
+                dev.gyro.feature.home.HistoryScreen(
+                    onBack = { appState.popBack() },
+                    onPlayVideo = { item, currentList ->
+                        viewModel.onPlayVideo(item, currentList)
+                        appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    onOpenUri = { uri ->
+                        viewModel.onPlaySingleUri(uri)
+                        appState.navigateToPlayer(uri)
                     },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),

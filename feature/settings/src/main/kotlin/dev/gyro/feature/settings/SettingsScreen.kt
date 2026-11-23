@@ -1,5 +1,11 @@
 package dev.gyro.feature.settings
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -25,10 +31,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -219,6 +227,42 @@ fun SettingsContent(
                             subtitle = stringResource(R.string.settings_folders_manage_desc),
                             icon = GyroIcons.Folder,
                             onClick = onOpenFolderManagement,
+                        )
+                        GyroGroupDivider(insetStart = 46.dp)
+                        val context = LocalContext.current
+                        val hasFullPermission = remember(context) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+                            } else {
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                            }
+                        }
+                        val hasPartialPermission = remember(context, hasFullPermission) {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                                !hasFullPermission &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+                        }
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_permission_media),
+                            subtitle = when {
+                                hasFullPermission -> stringResource(R.string.settings_permission_full_desc)
+                                hasPartialPermission -> stringResource(R.string.settings_permission_partial_desc)
+                                else -> stringResource(R.string.settings_permission_none_desc)
+                            },
+                            icon = GyroIcons.LockOpen,
+                            value = when {
+                                hasFullPermission -> stringResource(R.string.settings_permission_full)
+                                hasPartialPermission -> stringResource(R.string.settings_permission_partial)
+                                else -> stringResource(R.string.settings_permission_none)
+                            },
+                            valueHighlighted = hasPartialPermission || !hasFullPermission,
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                )
+                                context.startActivity(intent)
+                            },
                         )
                     }
                 }

@@ -3,12 +3,16 @@
     <string name="app_name">Gyro</string>
     <string name="action_open_file">打开文件</string>
     <string name="action_add_folder">添加目录</string>
+    <string name="action_add_folder_desc">挂载本地或存储卡目录</string>
+    <string name="action_remote_source_desc">连接 SMB / WebDAV NAS</string>
+    <string name="action_open_stream_desc">输入直播或网络流直链</string>
     <string name="action_grant_permission">去授权</string>
     <string name="action_reset">重置</string>
     <string name="action_refresh">刷新</string>
     <string name="action_search">搜索</string>
     <string name="action_sort">排序</string>
     <string name="action_clear">清空</string>
+    <string name="action_close">关闭</string>
     <string name="action_back">返回</string>
     <string name="action_confirm">确认</string>
     <string name="action_cancel">取消</string>
@@ -38,8 +42,6 @@
 
     <!-- Home Screen -->
     <string name="home_title">媒体库</string>
-    <string name="home_tab_library">媒体库</string>
-    <string name="home_tab_network">网络流</string>
     <string name="home_continue_watching">继续观看</string>
     <string name="home_all_videos">全部视频</string>
     <string name="home_folders">文件夹</string>
@@ -77,6 +79,16 @@
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">需要媒体存储权限</string>
     <string name="home_permission_desc">需要访问权限以浏览设备中的本地视频</string>
+    <string name="home_partial_permission_title">当前仅授权了部分视频</string>
+    <string name="home_partial_permission_desc">部分视频可能无法在本地库中显示</string>
+    <string name="home_partial_permission_action">管理授权</string>
+    <string name="settings_permission_media">媒体库访问权限</string>
+    <string name="settings_permission_full">全部允许</string>
+    <string name="settings_permission_partial">部分授权</string>
+    <string name="settings_permission_none">未授权</string>
+    <string name="settings_permission_partial_desc">当前仅能访问已选视频，点击调整</string>
+    <string name="settings_permission_full_desc">已授权访问设备中的全部视频</string>
+    <string name="settings_permission_none_desc">缺少媒体库权限，点击去授权</string>
     <string name="home_empty_videos_title">暂无视频</string>
     <string name="home_empty_videos_desc">未在设备中检测到视频文件</string>
     <string name="home_empty_search_title">未找到匹配视频</string>
@@ -561,8 +573,16 @@
     <string name="action_add_favorite">收藏</string>
 
     <!-- Home tabs & groups (file explorer) -->
+    <string name="home_tab_local">本地</string>
+    <string name="home_tab_network">网络</string>
+    <string name="home_tab_playlist">播单</string>
+    <string name="playlist_new">新建播单</string>
+    <string name="playlist_empty_title">暂无播单</string>
+    <string name="playlist_empty_desc">创建你的自建播单，自由整理视频与网络流</string>
+    <string name="playlist_new_hint">播单名称</string>
     <string name="home_tab_files">文件</string>
     <string name="home_tab_recent">最近</string>
+    <string name="home_history_title">播放历史</string>
     <string name="home_local_group">本地文件夹</string>
     <string name="home_network_group">网络位置</string>
     <string name="home_favorites_entry_fmt">收藏夹 · %1$d 个文件夹 · %2$d 项</string>
@@ -570,5 +590,8 @@
     <string name="home_recent_filter_local">本地</string>
     <string name="home_recent_filter_remote">远程·流</string>
     <string name="home_recent_empty">暂无播放记录</string>
+    <string name="action_switch_to_grid">网格模式</string>
+    <string name="action_switch_to_list">列表模式</string>
+    <string name="home_folder_count_fmt">%d 个文件夹</string>
 
 </resources>

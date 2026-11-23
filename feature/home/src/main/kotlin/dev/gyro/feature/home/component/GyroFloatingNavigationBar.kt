@@ -66,16 +66,17 @@ fun GyroFloatingNavigationBar(
         GyroColors.Surface
     }
 
-    val filesInteraction = remember { MutableInteractionSource() }
-    val recentInteraction = remember { MutableInteractionSource() }
-    val dockInteraction = remember(filesInteraction, recentInteraction) {
-        CombinedInteractionSource(filesInteraction, recentInteraction)
+    val localInteraction = remember { MutableInteractionSource() }
+    val networkInteraction = remember { MutableInteractionSource() }
+    val playlistInteraction = remember { MutableInteractionSource() }
+    val dockInteraction = remember(localInteraction, networkInteraction, playlistInteraction) {
+        CombinedInteractionSource(localInteraction, networkInteraction, playlistInteraction)
     }
 
     val navModifier = modifier
         .wrapContentWidth()
         .height(56.dp)
-        .widthIn(min = 180.dp, max = 360.dp)
+        .widthIn(min = 210.dp, max = 360.dp)
         .aquamorphicPress(
             interactionSource = dockInteraction,
             pressedScale = 0.95f,
@@ -95,26 +96,34 @@ fun GyroFloatingNavigationBar(
         modifier = navModifier,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 8.dp),
         ) {
             GyroFloatingNavItem(
-                icon = GyroIcons.VideoLibrary,
-                label = stringResource(R.string.home_tab_files),
-                isSelected = currentTab == HomeTab.FILES,
-                interactionSource = filesInteraction,
-                onClick = { onTabSelected(HomeTab.FILES) },
+                icon = GyroIcons.Folder,
+                label = stringResource(R.string.home_tab_local),
+                isSelected = currentTab == HomeTab.LOCAL,
+                interactionSource = localInteraction,
+                onClick = { onTabSelected(HomeTab.LOCAL) },
             )
 
             GyroFloatingNavItem(
-                icon = GyroIcons.History,
-                label = stringResource(R.string.home_tab_recent),
-                isSelected = currentTab == HomeTab.RECENT,
-                interactionSource = recentInteraction,
-                onClick = { onTabSelected(HomeTab.RECENT) },
+                icon = GyroIcons.Globe,
+                label = stringResource(R.string.home_tab_network),
+                isSelected = currentTab == HomeTab.NETWORK,
+                interactionSource = networkInteraction,
+                onClick = { onTabSelected(HomeTab.NETWORK) },
+            )
+
+            GyroFloatingNavItem(
+                icon = GyroIcons.PlaylistPlay,
+                label = stringResource(R.string.home_tab_playlist),
+                isSelected = currentTab == HomeTab.PLAYLIST,
+                interactionSource = playlistInteraction,
+                onClick = { onTabSelected(HomeTab.PLAYLIST) },
             )
         }
     }
@@ -149,7 +158,7 @@ private fun GyroFloatingNavItem(
 
     val itemModifier = modifier
         .fillMaxHeight()
-        .defaultMinSize(minWidth = 68.dp)
+        .defaultMinSize(minWidth = 60.dp)
         .clip(CircleShape)
         .clickable(
             interactionSource = interactionSource,
@@ -157,7 +166,7 @@ private fun GyroFloatingNavItem(
             role = Role.Tab,
             onClick = onClick,
         )
-        .padding(horizontal = 8.dp)
+        .padding(horizontal = 6.dp)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

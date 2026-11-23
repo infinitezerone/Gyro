@@ -371,12 +371,12 @@ fun FavoritesScreen(
 }
 
 /** 目录快捷方式：远程 URI 但末段不是可播视频文件名。 */
-private fun isDirectoryShortcut(node: FavoriteNode): Boolean {
+internal fun isDirectoryShortcut(node: FavoriteNode): Boolean {
     val path = RemoteUri.path(node.targetUri)
     return path != null && !VideoFileTypes.isPlayableVideo(path.substringAfterLast('/'))
 }
 
-private fun playFavoriteItem(
+internal fun playFavoriteItem(
     node: FavoriteNode,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenUri: (Uri) -> Unit,
@@ -411,7 +411,7 @@ private fun playFavoriteItem(
 }
 
 @Composable
-private fun FavoriteItemRow(
+internal fun FavoriteItemRow(
     node: FavoriteNode,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,

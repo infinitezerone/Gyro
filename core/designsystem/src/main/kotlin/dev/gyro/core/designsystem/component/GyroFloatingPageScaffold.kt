@@ -27,13 +27,13 @@ object GyroFloatingPageScaffoldDefaults {
     val TopBarHeight: Dp = 56.dp
 
     /** 悬浮底栏距离导航栏安全区的下沉呼吸距离。 */
-    val FloatingChromeSink: Dp = 12.dp
+    val FloatingChromeSink: Dp = 24.dp
 
     /** 沉浸模式下滚动内容首项建议避让的顶部距离。 */
     val ContentTopClearance: Dp = 56.dp
 
     /** 给滚动内容留出的底部避让，避免最后一项被悬浮底栏遮住。 */
-    val ContentBottomClearance: Dp = 96.dp
+    val ContentBottomClearance: Dp = 108.dp
 }
 
 /**

@@ -2,10 +2,14 @@ package dev.gyro.feature.home
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -126,15 +130,12 @@ fun HomeScreenPreview() {
                 history = mockRecentStreams,
                 favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
+                onOpenFolder = {},
+                onOpenAllVideos = {},
                 onPlayVideo = { _, _ -> },
-                onOpenFile = {},
-                onPickFolder = {},
                 onOpenSettings = {},
                 onRequestPermission = {},
                 onRefresh = {},
-                onSelectFolder = {},
-                onSearchQueryChange = {},
-                onToggleSearch = {},
                 onPlayNetworkStream = {},
                 onDeletePlaybackRecord = {},
             )
@@ -163,15 +164,12 @@ fun HomeScreenLightPreview() {
                 history = mockRecentStreams,
                 favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
+                onOpenFolder = {},
+                onOpenAllVideos = {},
                 onPlayVideo = { _, _ -> },
-                onOpenFile = {},
-                onPickFolder = {},
                 onOpenSettings = {},
                 onRequestPermission = {},
                 onRefresh = {},
-                onSelectFolder = {},
-                onSearchQueryChange = {},
-                onToggleSearch = {},
                 onPlayNetworkStream = {},
                 onDeletePlaybackRecord = {},
             )
@@ -200,15 +198,12 @@ fun HomeFoldersPreview() {
                 history = mockRecentStreams,
                 favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
+                onOpenFolder = {},
+                onOpenAllVideos = {},
                 onPlayVideo = { _, _ -> },
-                onOpenFile = {},
-                onPickFolder = {},
                 onOpenSettings = {},
                 onRequestPermission = {},
                 onRefresh = {},
-                onSelectFolder = {},
-                onSearchQueryChange = {},
-                onToggleSearch = {},
                 onPlayNetworkStream = {},
                 onDeletePlaybackRecord = {},
             )
@@ -244,15 +239,12 @@ fun HomeFolderDetailPreview() {
                 history = mockRecentStreams,
                 favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
+                onOpenFolder = {},
+                onOpenAllVideos = {},
                 onPlayVideo = { _, _ -> },
-                onOpenFile = {},
-                onPickFolder = {},
                 onOpenSettings = {},
                 onRequestPermission = {},
                 onRefresh = {},
-                onSelectFolder = {},
-                onSearchQueryChange = {},
-                onToggleSearch = {},
                 onPlayNetworkStream = {},
                 onDeletePlaybackRecord = {},
             )
@@ -415,6 +407,109 @@ fun RecentTabPreview() {
                 onDeleteItem = {},
                 contentPadding = PaddingValues(vertical = 16.dp),
             )
+        }
+    }
+}
+
+@Preview(
+    name = "Folder Grid - Dark Mode",
+    showBackground = true,
+    backgroundColor = 0xFF0F1117,
+    widthDp = 390,
+)
+@Composable
+fun FolderGridDarkPreview() {
+    GyroTheme(darkTheme = true) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(GyroColors.Background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                dev.gyro.feature.home.component.FolderGridCard(
+                    name = "全部视频",
+                    subtitle = "9 个视频",
+                    previewUriString = "content://media/external/video/media/1",
+                    countBadge = 9,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+                dev.gyro.feature.home.component.FolderGridCard(
+                    name = "Camera",
+                    subtitle = "3 个视频 · 125.0 MB",
+                    previewUriString = "content://media/external/video/media/2",
+                    countBadge = 3,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                dev.gyro.feature.home.component.FolderGridCard(
+                    name = "Movies",
+                    subtitle = "2 个视频 · 71.2 MB",
+                    previewUriString = null,
+                    countBadge = 2,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+                dev.gyro.feature.home.component.FolderGridCard(
+                    name = "Screenshots",
+                    subtitle = "1 个视频 · 14.2 MB",
+                    previewUriString = "content://media/external/video/media/3",
+                    countBadge = 1,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Preview(
+    name = "Folder Grid - Light Mode",
+    showBackground = true,
+    backgroundColor = 0xFFF8F7FC,
+    widthDp = 390,
+)
+@Composable
+fun FolderGridLightPreview() {
+    GyroTheme(darkTheme = false) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(GyroColors.Background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                dev.gyro.feature.home.component.FolderGridCard(
+                    name = "全部视频",
+                    subtitle = "9 个视频",
+                    previewUriString = "content://media/external/video/media/1",
+                    countBadge = 9,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+                dev.gyro.feature.home.component.FolderGridCard(
+                    name = "Camera",
+                    subtitle = "3 个视频 · 125.0 MB",
+                    previewUriString = "content://media/external/video/media/2",
+                    countBadge = 3,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

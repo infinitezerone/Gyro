@@ -162,6 +162,12 @@ object GyroIcons {
         /** 经典 Material `star` 字形（24→960 等比放大）· 收藏动作 */
         @DrawableRes val Star: Int = R.drawable.ic_star
 
+        /** Material Symbols `grid_view` · fill=1 · wght=500 */
+        @DrawableRes val GridView: Int = R.drawable.ic_grid_view
+
+        /** Material Symbols `view_list` · fill=1 · wght=500 · autoMirrored */
+        @DrawableRes val ViewList: Int = R.drawable.ic_view_list
+
         /** 经典 Material `visibility` 字形（24→960 等比放大）· 密码明文切换 */
         @DrawableRes val Visibility: Int = R.drawable.ic_visibility
 
@@ -384,6 +390,12 @@ object GyroIcons {
     val Star: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Star)
 
+    val GridView: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.GridView)
+
+    val ViewList: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.ViewList)
+
     val Visibility: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Visibility)
 
@@ -530,6 +542,8 @@ object GyroIcons {
         "ic_flip",
         "ic_link",
         "ic_globe",
+        "ic_grid_view",
+        "ic_view_list",
     )
 
     internal val allDrawableIds: List<Int> = listOf(
@@ -600,5 +614,7 @@ object GyroIcons {
         Res.Flip,
         Res.Link,
         Res.Globe,
+        Res.GridView,
+        Res.ViewList,
     )
 }

@@ -1,11 +1,14 @@
 package dev.gyro.core.data.repository
 
+import dev.gyro.core.database.dao.MediaFolderAggregateRow
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSyncStateEntity
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * In-memory stand-ins for the Room DAOs. The repository is the only writer, so the fakes only need
@@ -28,6 +31,44 @@ internal class FakeMediaItemDao : MediaItemDao {
         private set
 
     override fun observeVisible(): StateFlow<List<MediaItemEntity>> = visible
+
+    override fun observeFolderNames(): Flow<List<String>> =
+        visible.map { list -> list.map { it.folderName }.distinct().sorted() }
+
+    override fun observeFolderAggregates(): Flow<List<MediaFolderAggregateRow>> =
+        visible.map { list ->
+            list.groupBy { it.folderName }.map { (folder, items) ->
+                MediaFolderAggregateRow(
+                    folderName = folder,
+                    videoCount = items.size,
+                    totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0) },
+                    latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
+                )
+            }
+        }
+
+    override fun observeFiltered(
+        folder: String?,
+        search: String,
+        sort: Int,
+        limit: Int,
+        offset: Int,
+    ): Flow<List<MediaItemEntity>> =
+        visible.map { list ->
+            var seq = list.asSequence()
+            if (folder != null) seq = seq.filter { it.folderName == folder }
+            if (search.isNotBlank()) seq = seq.filter { it.displayName.contains(search, ignoreCase = true) }
+            val sorted = seq.toList()
+            if (limit >= 0) sorted.drop(offset).take(limit) else sorted.drop(offset)
+        }
+
+    override fun observeFilteredCount(folder: String?, search: String): Flow<Int> =
+        visible.map { list ->
+            var seq = list.asSequence()
+            if (folder != null) seq = seq.filter { it.folderName == folder }
+            if (search.isNotBlank()) seq = seq.filter { it.displayName.contains(search, ignoreCase = true) }
+            seq.count()
+        }
 
     override suspend fun getBySource(source: String): List<MediaItemEntity> =
         rows.values.filter { it.source == source }

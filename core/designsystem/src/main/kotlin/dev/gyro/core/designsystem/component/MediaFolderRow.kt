@@ -39,7 +39,7 @@ private fun DefaultMediaFolderIcon() {
         imageVector = GyroIcons.Folder,
         contentDescription = null,
         tint = GyroColors.Primary,
-        modifier = Modifier.size(26.dp),
+        modifier = Modifier.size(28.dp),
     )
 }
 
@@ -60,6 +60,8 @@ fun MediaFolderRow(
     showDivider: Boolean = false,
     leading: @Composable BoxScope.() -> Unit = { DefaultMediaFolderIcon() },
     trailing: (@Composable () -> Unit)? = null,
+    showChevron: Boolean = false,
+    hasIconBackground: Boolean = false,
     enabled: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -88,16 +90,20 @@ fun MediaFolderRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(GyroColors.Primary.copy(alpha = 0.12f)),
+                modifier = if (hasIconBackground) {
+                    Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GyroColors.Primary.copy(alpha = 0.12f))
+                } else {
+                    Modifier.size(40.dp)
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 leading()
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(if (hasIconBackground) 14.dp else 12.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -126,10 +132,12 @@ fun MediaFolderRow(
 
             if (trailing != null) {
                 trailing()
-                Spacer(modifier = Modifier.width(8.dp))
             }
 
-            if (enabled) {
+            if (showChevron && enabled) {
+                if (trailing != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Icon(
                     imageVector = GyroIcons.ChevronRight,
                     contentDescription = null,
@@ -141,7 +149,7 @@ fun MediaFolderRow(
 
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 82.dp, end = 16.dp),
+                modifier = Modifier.padding(start = if (hasIconBackground) 82.dp else 68.dp, end = 16.dp),
                 thickness = 0.5.dp,
                 color = GyroColors.PanelDivider,
             )

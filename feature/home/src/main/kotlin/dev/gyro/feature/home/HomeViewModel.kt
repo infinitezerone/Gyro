@@ -49,6 +49,7 @@ data class HomeUiState(
     /** Starts as [MediaFeedState.Loading]: the library is unknown until the first snapshot. */
     val mediaFeed: MediaFeedState = MediaFeedState.Loading,
     val hasPermission: Boolean = false,
+    val isPartialPermission: Boolean = false,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
@@ -122,14 +123,18 @@ class HomeViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
+    private val _isPartialPermission = MutableStateFlow(false)
+
     val uiState: StateFlow<HomeUiState> = combine(
         observeMediaFeedUseCase(_query),
         _query,
         _isSearching,
-    ) { feed, query, isSearching ->
+        _isPartialPermission,
+    ) { feed, query, isSearching, isPartial ->
         HomeUiState(
             mediaFeed = feed,
             hasPermission = query.hasPermission,
+            isPartialPermission = isPartial,
             searchQuery = query.searchQuery,
             isSearching = isSearching,
             sortOrder = query.sortOrder,
@@ -140,7 +145,8 @@ class HomeViewModel @Inject constructor(
         initialValue = HomeUiState(),
     )
 
-    fun onPermissionResult(granted: Boolean) {
+    fun onPermissionResult(granted: Boolean, isPartial: Boolean = false) {
+        _isPartialPermission.value = isPartial
         _query.update { it.copy(hasPermission = granted) }
     }
 

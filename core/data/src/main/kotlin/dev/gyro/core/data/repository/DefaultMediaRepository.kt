@@ -303,7 +303,12 @@ class DefaultMediaRepository @Inject constructor(
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val hasMain = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        if (hasMain) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        }
+        return false
     }
 
     /**

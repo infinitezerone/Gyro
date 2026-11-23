@@ -22,6 +22,7 @@ data class LocalFolderSummary(
     val videoCount: Int,
     val totalSizeBytes: Long,
     val latestModified: Long,
+    val previewUriString: String? = null,
 )
 
 /**
@@ -41,6 +42,7 @@ fun buildLocalFolderSummaries(
                     videoCount = items.size,
                     totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0L) },
                     latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
+                    previewUriString = items.firstOrNull()?.uriString,
                 )
             },
         sortOrder,

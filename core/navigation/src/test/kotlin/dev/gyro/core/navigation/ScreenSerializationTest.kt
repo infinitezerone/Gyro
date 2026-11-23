@@ -62,7 +62,9 @@ class ScreenSerializationTest {
             Screen.FolderManagement,
             Screen.MpvConfigEditor,
             Screen.GestureSettings,
-            Screen.VideoRenderingSettings
+            Screen.VideoRenderingSettings,
+            Screen.FolderDetail("Movies"),
+            Screen.FolderDetail(null)
         )
 
         for (route in routes) {
