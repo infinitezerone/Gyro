@@ -19,4 +19,45 @@ class SmbDiscoveryTest {
         assertEquals(3, result.size)
         assertEquals(listOf("fnOS", "MacBook", "Synology-NAS"), result.map { it.name })
     }
+
+    @Test
+    fun `cleanServiceType cleans leading dots and ensures trailing dot`() {
+        assertEquals("_smb._tcp.", SmbDiscovery.cleanServiceType("._smb._tcp"))
+        assertEquals("_smb._tcp.", SmbDiscovery.cleanServiceType("._smb._tcp."))
+        assertEquals("_smb._tcp.", SmbDiscovery.cleanServiceType("_smb._tcp"))
+        assertEquals("_smb._tcp.", SmbDiscovery.cleanServiceType("_smb._tcp."))
+        assertEquals("_smb._tcp.", SmbDiscovery.cleanServiceType(""))
+        assertEquals("_smb._tcp.", SmbDiscovery.cleanServiceType(null))
+    }
+
+    @Test
+    fun `parseWsDiscoveryName extracts computer name from scopes or xml tags`() {
+        val sampleXmlWithScopes = """
+            <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:wsd="http://schemas.xmlsoap.org/ws/2005/04/discovery">
+              <soap:Body>
+                <wsd:ProbeMatches>
+                  <wsd:ProbeMatch>
+                    <wsd:Scopes>
+                      http://www.microsoft.com/windows/netbios/name/GAMING-PC
+                    </wsd:Scopes>
+                  </wsd:ProbeMatch>
+                </wsd:ProbeMatches>
+              </soap:Body>
+            </soap:Envelope>
+        """.trimIndent()
+        assertEquals("GAMING-PC", SmbDiscovery.parseWsDiscoveryName(sampleXmlWithScopes))
+
+        val sampleXmlWithTag = """
+            <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope">
+              <soap:Body>
+                <wsd:ProbeMatches>
+                  <wsd:ProbeMatch>
+                    <pub:ComputerName>LIVING-ROOM-PC</pub:ComputerName>
+                  </wsd:ProbeMatch>
+                </wsd:ProbeMatches>
+              </soap:Body>
+            </soap:Envelope>
+        """.trimIndent()
+        assertEquals("LIVING-ROOM-PC", SmbDiscovery.parseWsDiscoveryName(sampleXmlWithTag))
+    }
 }

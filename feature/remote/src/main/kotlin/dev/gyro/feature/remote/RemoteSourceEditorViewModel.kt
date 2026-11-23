@@ -12,6 +12,8 @@ import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteSourceHeaders
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -130,6 +132,10 @@ class RemoteSourceEditorViewModel @Inject constructor(
     }
 
     fun updateType(type: RemoteSourceType) {
+        if (type != RemoteSourceType.SMB) {
+            smbDiscoveryJob?.cancel()
+            _state.update { it.copy(isDiscoveringSmb = false) }
+        }
         _state.update {
             val port = it.form.port
             val staleDefault = port.isEmpty() ||
@@ -170,26 +176,39 @@ class RemoteSourceEditorViewModel @Inject constructor(
         deleteSource(id)
     }
 
+    private var smbDiscoveryJob: Job? = null
+
     fun discoverSmbHosts() {
         if (_state.value.isDiscoveringSmb) return
+        smbDiscoveryJob?.cancel()
         _state.update {
             it.copy(
                 isDiscoveringSmb = true,
+                discoveredSmbHosts = emptyList(),
                 smbDiscoveryEmpty = false,
                 smbDiscoveryError = null,
             )
         }
-        viewModelScope.launch {
+        smbDiscoveryJob = viewModelScope.launch {
             try {
-                val hosts = discoverSmbHostsUseCase()
+                discoverSmbHostsUseCase()
+                    .collect { hosts ->
+                        _state.update {
+                            it.copy(
+                                discoveredSmbHosts = hosts,
+                                smbDiscoveryEmpty = false,
+                            )
+                        }
+                    }
                 _state.update {
                     it.copy(
                         isDiscoveringSmb = false,
-                        discoveredSmbHosts = hosts,
-                        smbDiscoveryEmpty = hosts.isEmpty(),
+                        smbDiscoveryEmpty = it.discoveredSmbHosts.isEmpty(),
                         smbDiscoveryError = null,
                     )
                 }
+            } catch (_: CancellationException) {
+                _state.update { it.copy(isDiscoveringSmb = false) }
             } catch (t: Throwable) {
                 _state.update {
                     it.copy(
@@ -202,12 +221,15 @@ class RemoteSourceEditorViewModel @Inject constructor(
     }
 
     fun onSmbDiscoveryError(message: String) {
+        smbDiscoveryJob?.cancel()
         _state.update {
             it.copy(isDiscoveringSmb = false, smbDiscoveryError = message)
         }
     }
 
     fun applyDiscoveredSmbHost(host: DiscoveredSmbHost) {
+        smbDiscoveryJob?.cancel()
+        _state.update { it.copy(isDiscoveringSmb = false) }
         val targetPort = if (host.port > 0) host.port else 445
         _state.update { state ->
             state.copy(

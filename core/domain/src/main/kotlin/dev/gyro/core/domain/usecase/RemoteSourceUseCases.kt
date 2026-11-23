@@ -21,9 +21,10 @@ class GetRemoteSourceUseCase @Inject constructor(
     suspend operator fun invoke(id: String): RemoteSource? = repository.getSource(id)
 }
 
-/** mDNS (NsdManager) 搜索局域网中的 SMB 主机，返回主机名与地址供编辑页一键填入。 */
+/** mDNS (NsdManager) 搜索局域网中的 SMB 主机，以 Flow 实时发射去重排序后的主机列表供编辑页展示。 */
 class DiscoverSmbHostsUseCase @Inject constructor(
     private val discovery: SmbDiscovery,
 ) {
-    suspend operator fun invoke(): List<DiscoveredSmbHost> = discovery.discover()
+    operator fun invoke(timeoutMs: Long = SmbDiscovery.DEFAULT_DISCOVER_TIMEOUT_MS): Flow<List<DiscoveredSmbHost>> =
+        discovery.discoverHosts(timeoutMs)
 }
