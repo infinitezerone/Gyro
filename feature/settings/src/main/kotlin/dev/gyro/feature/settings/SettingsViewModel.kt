@@ -107,6 +107,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setDeband(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDeband(enabled)
+        }
+    }
+
+    fun setNightMode(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setNightMode(enabled)
+        }
+    }
+
     fun setGesturesEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setGesturesEnabled(enabled)

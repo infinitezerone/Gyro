@@ -39,6 +39,8 @@ interface SettingsRepository {
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setSubAutoLoad(enabled: Boolean): UserSettings
+    suspend fun setDeband(enabled: Boolean): UserSettings
+    suspend fun setNightMode(enabled: Boolean): UserSettings
     suspend fun setGesturesEnabled(enabled: Boolean): UserSettings
 
     suspend fun setGestureConfig(config: PlayerGestureConfig)

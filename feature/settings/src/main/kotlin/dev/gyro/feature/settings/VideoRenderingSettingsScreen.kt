@@ -64,6 +64,7 @@ fun VideoRenderingSettingsScreen(
         onUpdateVideoScale = { viewModel.setVideoScale(it) },
         onUpdateToneMapping = { viewModel.setToneMappingAlgorithm(it) },
         onUpdateInterpolation = { viewModel.setInterpolation(it) },
+        onUpdateDeband = { viewModel.setDeband(it) },
         modifier = modifier,
     )
 }
@@ -79,6 +80,7 @@ fun VideoRenderingSettingsContent(
     onUpdateVideoScale: (VideoScale) -> Unit,
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInterpolation: (Boolean) -> Unit,
+    onUpdateDeband: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     onNavigateToMpvConfig: () -> Unit = {},
 ) {
@@ -215,7 +217,8 @@ fun VideoRenderingSettingsContent(
                 val toneShort = toneMappingShortLabel(settings.toneMapping)
                 val advancedModified = settings.videoScalePreset != VideoScale.BILINEAR ||
                     settings.toneMapping != ToneMappingAlgorithm.AUTO ||
-                    settings.interpolation
+                    settings.interpolation ||
+                    settings.deband
                 val advancedSummary = if (!advancedModified) {
                     stringResource(R.string.sheet_status_default)
                 } else {
@@ -223,6 +226,7 @@ fun VideoRenderingSettingsContent(
                         if (settings.videoScalePreset != VideoScale.BILINEAR) add(scaleShort)
                         if (settings.toneMapping != ToneMappingAlgorithm.AUTO) add(toneShort)
                         if (settings.interpolation) add(stringResource(R.string.settings_interpolation))
+                        if (settings.deband) add(stringResource(R.string.settings_deband))
                     }.joinToString(" · ")
                 }
 
@@ -254,6 +258,13 @@ fun VideoRenderingSettingsContent(
                             subtitle = stringResource(R.string.settings_interpolation_desc),
                             checked = settings.interpolation,
                             onCheckedChange = onUpdateInterpolation,
+                        )
+                        GyroGroupDivider()
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_deband),
+                            subtitle = stringResource(R.string.video_deband_desc),
+                            checked = settings.deband,
+                            onCheckedChange = onUpdateDeband,
                         )
                     }
                 }

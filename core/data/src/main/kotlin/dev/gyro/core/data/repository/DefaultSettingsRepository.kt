@@ -79,6 +79,12 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setSubAutoLoad(enabled: Boolean) =
         updateSettings { it.copy(subAutoLoad = enabled) }
 
+    override suspend fun setDeband(enabled: Boolean) =
+        updateSettings { it.copy(deband = enabled) }
+
+    override suspend fun setNightMode(enabled: Boolean) =
+        updateSettings { it.copy(nightMode = enabled) }
+
     override suspend fun setGesturesEnabled(enabled: Boolean) =
         updateSettings { it.copy(gesturesEnabled = enabled) }
 

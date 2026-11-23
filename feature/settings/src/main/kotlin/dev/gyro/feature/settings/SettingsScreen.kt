@@ -77,6 +77,7 @@ fun SettingsScreen(
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
         onUpdateSubAutoLoad = { viewModel.setSubAutoLoad(it) },
+        onUpdateNightMode = { viewModel.setNightMode(it) },
         onUpdateGestures = { viewModel.setGesturesEnabled(it) },
         modifier = modifier,
     )
@@ -96,6 +97,7 @@ fun SettingsContent(
     onNavigateToVideoRendering: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
+    onUpdateNightMode: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
 ) {
     var showThemePicker by remember { mutableStateOf(false) }
@@ -222,6 +224,14 @@ fun SettingsContent(
                             onCheckedChange = onUpdateSubAutoLoad,
                         )
                         GyroGroupDivider(insetStart = 46.dp)
+                        GyroSwitchRow(
+                            title = stringResource(R.string.audio_loudness_leveling),
+                            subtitle = stringResource(R.string.audio_loudness_leveling_desc),
+                            icon = GyroIcons.GraphicEq,
+                            checked = settings.nightMode,
+                            onCheckedChange = onUpdateNightMode,
+                        )
+                        GyroGroupDivider(insetStart = 46.dp)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_folders_manage),
                             subtitle = stringResource(R.string.settings_folders_manage_desc),
@@ -320,7 +330,8 @@ fun SettingsContent(
                     settings.highQualityRendering ||
                     settings.videoScalePreset != VideoScale.BILINEAR ||
                     settings.toneMapping != ToneMappingAlgorithm.AUTO ||
-                    settings.interpolation
+                    settings.interpolation ||
+                    settings.deband
 
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_decoder))

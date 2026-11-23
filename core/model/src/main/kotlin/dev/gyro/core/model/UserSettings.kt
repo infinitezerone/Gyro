@@ -61,6 +61,8 @@ data class UserSettings(
     val interpolation: Boolean = false,
     val audioPassthrough: Boolean = false,
     val subAutoLoad: Boolean = true,
+    val deband: Boolean = false,
+    val nightMode: Boolean = false,
     val gesturesEnabled: Boolean = true,
     val gestureConfig: PlayerGestureConfig = PlayerGestureConfig()
 ) {

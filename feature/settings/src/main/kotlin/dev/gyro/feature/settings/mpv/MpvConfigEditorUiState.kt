@@ -38,5 +38,5 @@ val MPV_QUICK_PRESETS = listOf(
     MpvPresetOption("demuxer-cache", "demuxer-max-bytes=150MiB", "150MB network buffer"),
     MpvPresetOption("sub-fuzzy", "sub-auto=fuzzy", "Fuzzy subtitle autoload"),
     MpvPresetOption("blend-subtitles", "blend-subtitles=yes", "Subtitles rendered to video"),
-    MpvPresetOption("keep-open", "keep-open=yes", "Keep player open at EOF")
+    MpvPresetOption("sub-fonts", "sub-fonts-dir=/sdcard/Fonts", "External subtitle fonts directory")
 )
