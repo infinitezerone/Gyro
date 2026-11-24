@@ -71,9 +71,11 @@ object ShutterRevealPolicy {
         // still carry the previous geometry when the first frame lands. Revealing then shows a picture
         // drawn into a mismatched buffer — on the single-file VIEW-intent path that is the full-screen
         // portrait buffer from before the video size is known, and the result is a black picture.
+        // NOTE: The hardware buffer is locked to the video's native dimensions, not forced aspect modes.
+        // Therefore, the buffer settles against `videoAspect`, whereas the Compose container settles against `targetAspect`.
         val bufferAspect = if (bufferHeight > 0) bufferWidth.toFloat() / bufferHeight else 0f
         val isBufferSettled = bufferWidth > 0 && bufferHeight > 0 &&
-            kotlin.math.abs(bufferAspect - targetAspect) <= targetAspect * ASPECT_TOLERANCE
+            kotlin.math.abs(bufferAspect - videoAspect) <= videoAspect * ASPECT_TOLERANCE
 
         return if (isLayoutSettled && isBufferSettled) Decision.Reveal else Decision.Hold
     }

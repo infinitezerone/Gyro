@@ -108,6 +108,7 @@ class ShutterRevealPolicyTest {
     fun aspectOverrideModesConvergeOnTargetAspectNotVideoAspect() {
         // 4:3 video forced into a 16:9 container with ASPECT_16_9: the container matches the
         // override target, so reveal even though the container diverges from the video's own aspect.
+        // The hardware buffer stays locked to native video dimensions (1440x1080).
         assertEquals(
             ShutterRevealPolicy.Decision.Reveal,
             evaluate(
@@ -116,7 +117,28 @@ class ShutterRevealPolicyTest {
                 videoHeight = 1080,
                 resizeMode = ResizeMode.ASPECT_16_9,
                 containerWidth = 1920,
-                containerHeight = 1080
+                containerHeight = 1080,
+                bufferWidth = 1440,
+                bufferHeight = 1080,
+            )
+        )
+    }
+
+    @Test
+    fun aspect43ModeRevealsFor169VideoWithoutBufferMismatchBlock() {
+        // 16:9 video forced into 4:3 container: container is 1272x954 (4:3), buffer is 2261x1272 (16:9).
+        // Must reveal immediately without waiting for 1.5s timeout.
+        assertEquals(
+            ShutterRevealPolicy.Decision.Reveal,
+            evaluate(
+                videoAspect = 16f / 9f,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                resizeMode = ResizeMode.ASPECT_4_3,
+                containerWidth = 1272,
+                containerHeight = 954,
+                bufferWidth = 2261,
+                bufferHeight = 1272,
             )
         )
     }
