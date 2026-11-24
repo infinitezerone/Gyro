@@ -305,6 +305,7 @@ class GyroPlayerEngineM2StressTest {
                 --gpu-context=x11
                 # Legitimate options that should survive
                 demuxer-max-bytes=134217728
+                network-timeout=30
                 ytdl=yes
                 """.trimIndent()
             )
@@ -322,6 +323,7 @@ class GyroPlayerEngineM2StressTest {
         assertEquals("vo must be libmpv", "libmpv", fakeBridge.options["vo"])
         assertEquals("idle must be yes", "yes", fakeBridge.options["idle"])
         assertEquals("keep-open must be yes", "yes", fakeBridge.options["keep-open"])
+        assertEquals("ytdl must stay no", "no", fakeBridge.options["ytdl"])
 
         // 2. wid and gpu-context must not be injected into options
         assertFalse("wid must not be present in options", fakeBridge.options.containsKey("wid"))
@@ -331,7 +333,7 @@ class GyroPlayerEngineM2StressTest {
 
         // 3. Legitimate options must be injected
         assertEquals("134217728", fakeBridge.options["demuxer-max-bytes"])
-        assertEquals("yes", fakeBridge.options["ytdl"])
+        assertEquals("30", fakeBridge.options["network-timeout"])
     }
 
     @Test
@@ -406,7 +408,7 @@ class GyroPlayerEngineM2StressTest {
         // Hardware wins over mpv.conf, with the copy-back variant appended so a codec that refuses
         // the surface still decodes, and with mpv's own software fallback armed for decode errors.
         assertEquals("mediacodec,mediacodec-copy", fakeBridge.options["hwdec"])
-        assertEquals("3", fakeBridge.options["hwdec-software-fallback"])
+        assertEquals("5", fakeBridge.options["hwdec-software-fallback"])
     }
 
     @Test

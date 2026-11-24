@@ -1,5 +1,6 @@
 package dev.gyro.engine.audio
 
+import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
@@ -47,6 +48,37 @@ class AudioEffectsController(
     var userBaseAf: String = ""
 
     override fun registerObservers() {}
+
+    override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        userBaseAf = userOptions["af"] ?: ""
+        if (settings.audioPassthrough) {
+            setAudioPassthrough(true)
+        }
+        if (settings.nightMode) {
+            syncAudioFilters()
+        }
+    }
+
+    override fun onConfigChanged(
+        previousSettings: UserSettings,
+        newSettings: UserSettings,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>
+    ) {
+        val newBaseAf = newUserOptions["af"] ?: ""
+        val afChanged = newBaseAf != userBaseAf
+        if (afChanged) {
+            userBaseAf = newBaseAf
+        }
+        if (previousSettings.audioPassthrough != newSettings.audioPassthrough) {
+            setAudioPassthrough(newSettings.audioPassthrough)
+        }
+        if (previousSettings.nightMode != newSettings.nightMode) {
+            setNightMode(newSettings.nightMode)
+        } else if (afChanged) {
+            syncAudioFilters()
+        }
+    }
 
     override fun onEvent(event: MpvEvent) {
         when (event) {
@@ -129,6 +161,9 @@ class AudioEffectsController(
         _equalizerGains.value = normalised
         updateAudioFilters()
     }
+
+    @Synchronized
+    internal fun syncAudioFilters() = updateAudioFilters()
 
     @Synchronized
     private fun updateAudioFilters() {

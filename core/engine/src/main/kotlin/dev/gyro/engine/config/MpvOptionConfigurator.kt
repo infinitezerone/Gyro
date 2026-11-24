@@ -39,7 +39,6 @@ class MpvOptionConfigurator(
             MpvOption.DEMUXER_MAX_BACK_BYTES to "${4 * 1024 * 1024}",
             MpvOption.DEMUXER_READAHEAD_SECS to "10",
             MpvOption.DEMUXER_SEEKABLE_CACHE to "yes",
-            MpvOption.YTDL to "no",
             MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,speed,ab-loop-a,ab-loop-b",
             MpvOption.HDR_COMPUTE_PEAK to "no",
             MpvOption.SUB_FONT_PROVIDER to "auto",
@@ -82,9 +81,8 @@ class MpvOptionConfigurator(
         put(MpvOption.CORRECT_DOWNSCALING, hq.asMpv())
         put(MpvOption.LINEAR_DOWNSCALING, hq.asMpv())
         put(MpvOption.SIGMOID_UPSCALING, hq.asMpv())
-        put(MpvOption.DITHER_DEPTH, if (hq) "auto" else "no")
+        put(MpvOption.DITHER_DEPTH, "auto")
         put(MpvOption.TONE_MAPPING, settings.effectiveToneMapping)
-        put(MpvOption.GAMUT_CLIPPING, (!hq).asMpv())
         put(MpvOption.DEBAND, settings.deband.asMpv())
         shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
 
@@ -94,7 +92,7 @@ class MpvOptionConfigurator(
         // Layer 4: GUI Enforced Overrides (user UI choices win over mpv.conf)
         put(MpvOption.HWDEC, settings.effectiveHwdec)
         put(MpvOption.HWDEC_CODECS, "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")
-        put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "3")
+        put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "5")
         put(MpvOption.FRAMEDROP, "vo")
         put(MpvOption.SUB_AUTO, settings.subAuto)
 
@@ -108,6 +106,7 @@ class MpvOptionConfigurator(
         put(MpvOption.KEEP_OPEN, "yes")
         put(MpvOption.AO, "aaudio,audiotrack,opensles")
         put(MpvOption.VOLUME_MAX, "200.0")
+        put(MpvOption.YTDL, "no")
         tlsCaFile?.let { put(MpvOption.TLS_CA_FILE, it) }
     }
 
@@ -153,10 +152,10 @@ class MpvOptionConfigurator(
         settings: UserSettings = currentState.settings,
         userOptions: Map<String, String> = currentState.userOptions
     ) {
-        _state.updateAndGet {
+        val previous = _state.getAndSet(
             State(userOptions = userOptions, settings = settings, isDefaultsOnly = false)
-        }
-        applyRuntime(bridge, userOptions, settings)
+        )
+        applyRuntimeDiff(bridge, previous.userOptions, userOptions, previous.settings, settings)
     }
 
     fun updateConfig(
@@ -205,6 +204,37 @@ class MpvOptionConfigurator(
         }
     }
 
+    /**
+     * Diff-based runtime hot-apply: only dispatches user options and hot-apply properties whose
+     * effective values changed between the previous and new configurations.
+     */
+    private fun applyRuntimeDiff(
+        bridge: MpvNativeBridge,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>,
+        previousSettings: UserSettings,
+        newSettings: UserSettings
+    ) {
+        val prevSanitized = previousUserOptions.filterSanitized()
+        val newSanitized = newUserOptions.filterSanitized()
+        newSanitized.forEach { (key, value) ->
+            if (prevSanitized[key] != value) {
+                bridge.setOptionString(key, value)
+                bridge.setPropertyString(key, value)
+            }
+        }
+
+        val prevEffective = resolveEffectiveOptions(previousUserOptions, previousSettings)
+        val newEffective = resolveEffectiveOptions(newUserOptions, newSettings)
+        MpvOption.HOT_APPLY_KEYS.forEach { key ->
+            val newValue = newEffective[key]
+            if (newValue != null && newValue != prevEffective[key]) {
+                bridge.setOptionString(key, newValue)
+                bridge.setPropertyString(key, newValue)
+            }
+        }
+    }
+
     // --- Idiomatic Kotlin extensions & property resolvers ---
 
     private fun MutableMap<String, String>.put(option: MpvOption, value: String) {
@@ -231,10 +261,10 @@ class MpvOptionConfigurator(
         get() = if (subAutoLoad) "fuzzy" else "no"
 
     private val UserSettings.effectiveToneMapping: String
-        get() = when {
-            toneMapping != ToneMappingAlgorithm.AUTO -> toneMapping.persistedKey
-            highQualityRendering -> "hable"
-            else -> "auto"
+        get() = if (toneMapping != ToneMappingAlgorithm.AUTO) {
+            toneMapping.persistedKey
+        } else {
+            "auto"
         }
 
     private val UserSettings.scaleFilter: String

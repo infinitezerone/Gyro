@@ -100,8 +100,8 @@ class DemuxerCacheEvaluatorTest {
             explicitRamTier = DeviceRamTier.MEDIUM,
             explicitMetered = false,
         )
-        assertEquals(128L * MB, medRam.forwardBytes)
-        assertEquals(64L * MB, medRam.backBytes)
+        assertEquals(96L * MB, medRam.forwardBytes)
+        assertEquals(48L * MB, medRam.backBytes)
         assertEquals(30, medRam.readaheadSecs)
 
         val highRam = DemuxerCacheEvaluator.evaluate(
@@ -110,8 +110,8 @@ class DemuxerCacheEvaluatorTest {
             explicitRamTier = DeviceRamTier.HIGH,
             explicitMetered = false,
         )
-        assertEquals(256L * MB, highRam.forwardBytes)
-        assertEquals(128L * MB, highRam.backBytes)
+        assertEquals(128L * MB, highRam.forwardBytes)
+        assertEquals(64L * MB, highRam.backBytes)
         assertEquals(45, highRam.readaheadSecs)
     }
 
@@ -148,8 +148,8 @@ class DemuxerCacheEvaluatorTest {
             explicitRamTier = DeviceRamTier.MEDIUM,
             explicitMetered = false,
         )
-        assertEquals(128L * MB, unmeteredMedRam.forwardBytes)
-        assertEquals(64L * MB, unmeteredMedRam.backBytes)
+        assertEquals(96L * MB, unmeteredMedRam.forwardBytes)
+        assertEquals(48L * MB, unmeteredMedRam.backBytes)
         assertEquals(25, unmeteredMedRam.readaheadSecs)
 
         val unmeteredHighRam = DemuxerCacheEvaluator.evaluate(
@@ -158,8 +158,28 @@ class DemuxerCacheEvaluatorTest {
             explicitRamTier = DeviceRamTier.HIGH,
             explicitMetered = false,
         )
-        assertEquals(192L * MB, unmeteredHighRam.forwardBytes)
-        assertEquals(96L * MB, unmeteredHighRam.backBytes)
+        assertEquals(128L * MB, unmeteredHighRam.forwardBytes)
+        assertEquals(64L * MB, unmeteredHighRam.backBytes)
         assertEquals(35, unmeteredHighRam.readaheadSecs)
+    }
+
+    @Test
+    fun testSanitizeTargetForLog_stripsCredentialsAndQuerySecrets() {
+        assertEquals(
+            "https://cdn.example.com/media/video.mp4",
+            DemuxerCacheEvaluator.sanitizeTargetForLog(
+                "https://alice:s3cr3t@cdn.example.com/media/video.mp4?token=abc123#t=10"
+            )
+        )
+        assertEquals(
+            "gyrosmb://192.168.1.10/share/movie.mkv",
+            DemuxerCacheEvaluator.sanitizeTargetForLog(
+                "gyrosmb://admin:password@192.168.1.10/share/movie.mkv"
+            )
+        )
+        assertEquals(
+            "/storage/emulated/0/Movies/test.mp4",
+            DemuxerCacheEvaluator.sanitizeTargetForLog("/storage/emulated/0/Movies/test.mp4")
+        )
     }
 }

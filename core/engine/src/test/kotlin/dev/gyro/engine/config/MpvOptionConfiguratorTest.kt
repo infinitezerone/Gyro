@@ -42,7 +42,7 @@ class MpvOptionConfiguratorTest {
         configurator.apply(bridge, emptyMap(), UserSettings(defaultHwdec = ""))
 
         assertEquals("mediacodec,mediacodec-copy", bridge.options["hwdec"])
-        assertEquals("3", bridge.options["hwdec-software-fallback"])
+        assertEquals("5", bridge.options["hwdec-software-fallback"])
         assertEquals("vo", bridge.options["framedrop"])
     }
 
@@ -74,6 +74,8 @@ class MpvOptionConfiguratorTest {
         assertEquals("scaletempo2", bridge.options["af"])
         assertEquals("200.0", bridge.options["volume-max"])
         assertEquals("no", bridge.options["hdr-compute-peak"])
+        assertEquals("5", bridge.options["hwdec-software-fallback"])
+        assertEquals("auto", bridge.options["dither-depth"])
         assertEquals("10", bridge.options["demuxer-readahead-secs"])
         assertEquals("${8 * 1024 * 1024}", bridge.options["demuxer-max-bytes"])
         assertEquals("${4 * 1024 * 1024}", bridge.options["demuxer-max-back-bytes"])
@@ -170,8 +172,8 @@ class MpvOptionConfiguratorTest {
         assertEquals("yes", bridge.options["linear-downscaling"])
         assertEquals("yes", bridge.options["sigmoid-upscaling"])
         assertEquals("auto", bridge.options["dither-depth"])
-        assertEquals("no", bridge.options["gamut-clipping"])
-        assertEquals("hable", bridge.options["tone-mapping"])
+        assertFalse(bridge.options.containsKey("gamut-clipping"))
+        assertEquals("auto", bridge.options["tone-mapping"])
     }
 
     @Test
@@ -240,5 +242,77 @@ class MpvOptionConfiguratorTest {
         // User explicit mpv.conf can override Layer 2
         configurator.apply(bridge, mapOf("deband" to "no"), UserSettings(deband = true))
         assertEquals("no", bridge.options["deband"])
+    }
+
+    @Test
+    fun protectedRuntimeAndLifecycleKeysAreDroppedInInitialAndRuntimeUpdates() {
+        val maliciousUserOptions = mapOf(
+            "ao" to "pulse",
+            "volume-max" to "500.0",
+            "gpu-api" to "vulkan",
+            "ytdl" to "yes"
+        )
+
+        configurator.apply(bridge, maliciousUserOptions, UserSettings())
+        assertEquals("aaudio,audiotrack,opensles", bridge.options["ao"])
+        assertEquals("200.0", bridge.options["volume-max"])
+        assertEquals("opengl", bridge.options["gpu-api"])
+        assertEquals("no", bridge.options["ytdl"])
+
+        val runtimeBridge = FakeMpvNativeBridge()
+        configurator.applyRuntimeUpdate(runtimeBridge, UserSettings(), maliciousUserOptions)
+        assertFalse(runtimeBridge.properties.containsKey("ao"))
+        assertFalse(runtimeBridge.properties.containsKey("volume-max"))
+        assertFalse(runtimeBridge.properties.containsKey("gpu-api"))
+        assertFalse(runtimeBridge.properties.containsKey("ytdl"))
+        assertFalse(runtimeBridge.options.containsKey("ao"))
+        assertFalse(runtimeBridge.options.containsKey("volume-max"))
+        assertFalse(runtimeBridge.options.containsKey("gpu-api"))
+        assertFalse(runtimeBridge.options.containsKey("ytdl"))
+    }
+
+    @Test
+    fun runtimeHotUpdateDoesNotResetDynamicDemuxerCache() {
+        val runtimeBridge = FakeMpvNativeBridge()
+        configurator.applyRuntimeUpdate(runtimeBridge, UserSettings(deband = true), emptyMap())
+
+        assertEquals("yes", runtimeBridge.properties["deband"])
+        assertFalse(runtimeBridge.properties.containsKey("hwdec"))
+        assertFalse(runtimeBridge.properties.containsKey("scale"))
+        assertFalse(runtimeBridge.properties.containsKey("cscale"))
+        assertFalse(runtimeBridge.properties.containsKey("dscale"))
+        assertFalse(runtimeBridge.properties.containsKey("tone-mapping"))
+        assertFalse(runtimeBridge.properties.containsKey("sub-auto"))
+        assertFalse(runtimeBridge.properties.containsKey("demuxer-max-bytes"))
+        assertFalse(runtimeBridge.properties.containsKey("demuxer-max-back-bytes"))
+        assertFalse(runtimeBridge.properties.containsKey("demuxer-readahead-secs"))
+        assertFalse(runtimeBridge.options.containsKey("demuxer-max-bytes"))
+        assertFalse(runtimeBridge.options.containsKey("demuxer-max-back-bytes"))
+        assertFalse(runtimeBridge.options.containsKey("demuxer-readahead-secs"))
+    }
+
+    @Test
+    fun runtimeHotUpdate_diffSkipsUnchangedKeysAndPreservesUserOverrides() {
+        val runtimeBridge = FakeMpvNativeBridge()
+        configurator.applyInitial(
+            runtimeBridge,
+            mapOf("scale" to "ewa_lanczos"),
+            UserSettings(deband = false)
+        )
+        runtimeBridge.properties.clear()
+        runtimeBridge.options.clear()
+
+        // Toggle only deband while keeping user mpv.conf intact
+        configurator.applyRuntimeUpdate(
+            runtimeBridge,
+            UserSettings(deband = true),
+            mapOf("scale" to "ewa_lanczos")
+        )
+
+        assertEquals("yes", runtimeBridge.properties["deband"])
+        assertFalse(runtimeBridge.properties.containsKey("scale"))
+        assertFalse(runtimeBridge.properties.containsKey("hwdec"))
+        assertFalse(runtimeBridge.properties.containsKey("sub-auto"))
+        assertFalse(runtimeBridge.properties.containsKey("tone-mapping"))
     }
 }

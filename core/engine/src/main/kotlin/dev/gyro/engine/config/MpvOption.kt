@@ -19,27 +19,27 @@ enum class MpvOption(
     KEEP_OPEN("keep-open", isProtected = true),
     GPU_CONTEXT("gpu-context", isProtected = true),
     TLS_CA_FILE("tls-ca-file", isProtected = true),
+    AO("ao", isProtected = true),
+    VOLUME_MAX("volume-max", isProtected = true),
+    GPU_API("gpu-api", isProtected = true),
+    YTDL("ytdl", isProtected = true),
 
     // Audio Output & Clock Synchronization
-    AO("ao"),
     AUDIO_PITCH_CORRECTION("audio-pitch-correction"),
     AUDIO_BUFFER("audio-buffer"),
     AF("af"),
-    VOLUME_MAX("volume-max"),
 
     // Video Scaling, Tonemapping & Rendering
-    GPU_API("gpu-api"),
     FBO_FORMAT("fbo-format"),
     SCALE("scale", isHotApply = true),
     CSCALE("cscale", isHotApply = true),
-    DSCALE("dscale"),
+    DSCALE("dscale", isHotApply = true),
     CORRECT_DOWNSCALING("correct-downscaling"),
     LINEAR_DOWNSCALING("linear-downscaling"),
     SIGMOID_UPSCALING("sigmoid-upscaling"),
     DITHER_DEPTH("dither-depth"),
     DEBAND("deband", isHotApply = true),
     TONE_MAPPING("tone-mapping", isHotApply = true),
-    GAMUT_CLIPPING("gamut-clipping"),
     HDR_OUTPUT("hdr-output"),
     HDR_CAPABLE("hdr-capable"),
     HDR_COMPUTE_PEAK("hdr-compute-peak"),
@@ -59,9 +59,9 @@ enum class MpvOption(
 
     // Demuxer Cache & Readahead
     VIDEO_SYNC("video-sync"),
-    DEMUXER_MAX_BYTES("demuxer-max-bytes", isHotApply = true),
-    DEMUXER_MAX_BACK_BYTES("demuxer-max-back-bytes", isHotApply = true),
-    DEMUXER_READAHEAD_SECS("demuxer-readahead-secs", isHotApply = true),
+    DEMUXER_MAX_BYTES("demuxer-max-bytes"),
+    DEMUXER_MAX_BACK_BYTES("demuxer-max-back-bytes"),
+    DEMUXER_READAHEAD_SECS("demuxer-readahead-secs"),
     DEMUXER_SEEKABLE_CACHE("demuxer-seekable-cache"),
 
     // Network, Timeout & Playback State Continuity
@@ -69,7 +69,6 @@ enum class MpvOption(
     STREAM_LAVF_O("stream-lavf-o"),
     CACHE_PAUSE_WAIT("cache-pause-wait"),
     USER_AGENT("user-agent"),
-    YTDL("ytdl"),
     RESET_ON_NEXT_FILE("reset-on-next-file");
 
     companion object {

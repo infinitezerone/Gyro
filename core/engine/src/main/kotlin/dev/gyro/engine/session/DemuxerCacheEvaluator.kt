@@ -71,6 +71,20 @@ object DemuxerCacheEvaluator {
         return MediaTargetType.PUBLIC_NETWORK
     }
 
+    internal fun sanitizeTargetForLog(target: String): String {
+        val trimmed = target.trim()
+        val schemeIdx = trimmed.indexOf("://")
+        if (schemeIdx < 0) return trimmed
+        val scheme = trimmed.substring(0, schemeIdx + 3)
+        val afterScheme = trimmed.substring(schemeIdx + 3)
+        val pathStart = afterScheme.indexOfAny(charArrayOf('/', '?', '#'))
+        val authority = if (pathStart >= 0) afterScheme.substring(0, pathStart) else afterScheme
+        val pathAndRest = if (pathStart >= 0) afterScheme.substring(pathStart) else ""
+        val sanitizedAuthority = authority.substringAfterLast('@')
+        val sanitizedPath = pathAndRest.substringBefore('?').substringBefore('#')
+        return "$scheme$sanitizedAuthority$sanitizedPath"
+    }
+
     internal fun extractHost(url: String): String? {
         val withoutScheme = url.substringAfter("://", "")
         if (withoutScheme.isEmpty()) return null
@@ -153,8 +167,8 @@ object DemuxerCacheEvaluator {
             MediaTargetType.LOCAL_NAS -> when (ramTier) {
                 // High-bitrate 4K REMUX on unmetered home LAN
                 DeviceRamTier.LOW -> Triple(64L, 32L, 20)
-                DeviceRamTier.MEDIUM -> Triple(128L, 64L, 30)
-                DeviceRamTier.HIGH -> Triple(256L, 128L, 45)
+                DeviceRamTier.MEDIUM -> Triple(96L, 48L, 30)
+                DeviceRamTier.HIGH -> Triple(128L, 64L, 45)
             }
             MediaTargetType.PUBLIC_NETWORK -> {
                 if (isMetered) {
@@ -164,8 +178,8 @@ object DemuxerCacheEvaluator {
                     // Unmetered Wi-Fi / Ethernet
                     when (ramTier) {
                         DeviceRamTier.LOW -> Triple(64L, 32L, 15)
-                        DeviceRamTier.MEDIUM -> Triple(128L, 64L, 25)
-                        DeviceRamTier.HIGH -> Triple(192L, 96L, 35)
+                        DeviceRamTier.MEDIUM -> Triple(96L, 48L, 25)
+                        DeviceRamTier.HIGH -> Triple(128L, 64L, 35)
                     }
                 }
             }
@@ -181,7 +195,7 @@ object DemuxerCacheEvaluator {
         )
         EngineLog.i(
             TAG,
-            "evaluate: target=$target -> type=$targetType, ramTier=$ramTier, metered=$isMetered => " +
+            "evaluate: target=${sanitizeTargetForLog(target)} -> type=$targetType, ramTier=$ramTier, metered=$isMetered => " +
                 "forward=${forwardMb}MB, back=${backMb}MB, readahead=${readaheadSecs}s"
         )
         return allocation

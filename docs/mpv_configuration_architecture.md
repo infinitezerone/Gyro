@@ -70,15 +70,15 @@
 
 移动端面临的场景极其多变（从本地闪存文件、局域网高码率 NAS，到公共 WiFi 和昂贵的移动蜂窝网络）。单一写死的缓存配置要么浪费流量引发 OOM，要么导致弱网卡顿。
 
-`DemuxerCacheEvaluator` 依据 **目标协议**、**计费状态 (Metered)** 与 **设备可用内存水位 (Memory Trim Level)** 三维联动计算：
+`DemuxerCacheEvaluator` 依据 **目标协议**、**计费状态 (Metered)** 与 **设备物理内存档位 (DeviceRamTier: LOW ≤ 4.2GB / MEDIUM / HIGH ≥ 10.5GB 及 isLowRamDevice)** 三维联动计算：
 
 ```
-                      ┌── Local Storage File ────────────► 8MB Cache / 10s Readahead (轻量读取，不占内存)
+                      ┌── Local Storage File ────────────► 24/32/48MB Forward (12/16/24MB Back) / 10~20s Readahead
                       │
-Target URI ───────────┼── Local NAS (SMB / WebDAV) ──────► 64~128MB Cache / 20~45s Readahead (防局域网抖动)
+Target URI ───────────┼── Local NAS (SMB / WebDAV / LAN) ► 64/96/128MB Forward (32/48/64MB Back) / 20~45s Readahead
                       │
-                      └── Public Stream (HTTP / HLS) ────┬── Metered 5G/4G ──► 16MB Cache / 10s Readahead (省流量防偷跑)
-                                                         └── Unmetered WiFi ──► 32~64MB Cache / 15~35s Readahead
+                      └── Public Stream (HTTP / HLS) ────┬── Metered 5G/4G ──► 32MB Forward (16MB Back) / 10s Readahead (省流量防偷跑)
+                                                         └── Unmetered WiFi ──► 64/96/128MB Forward (32/48/64MB Back) / 15~35s Readahead
 ```
 
 * **双通道实时同步**：在 `MediaLoadCoordinator.applyCacheProfile` 中，计算出的配额通过 `setOptionString` 与 `setPropertyString` 双通道同步下发，确保在不重启 mpv 实例的前提下瞬时生效。

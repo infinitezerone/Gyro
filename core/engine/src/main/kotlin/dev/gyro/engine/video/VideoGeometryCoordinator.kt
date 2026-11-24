@@ -2,6 +2,7 @@ package dev.gyro.engine.video
 
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.ToneMappingAlgorithm
+import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
@@ -112,6 +113,26 @@ class VideoGeometryCoordinator(
 
     fun onHdrOutputModeChanged() {
         updateHdrState()
+    }
+
+    override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        if (settings.interpolation) {
+            setInterpolation(true)
+        }
+    }
+
+    override fun onConfigChanged(
+        previousSettings: UserSettings,
+        newSettings: UserSettings,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>
+    ) {
+        if (previousSettings.hdrOutputMode != newSettings.hdrOutputMode) {
+            onHdrOutputModeChanged()
+        }
+        if (previousSettings.interpolation != newSettings.interpolation) {
+            setInterpolation(newSettings.interpolation)
+        }
     }
 
     override fun registerObservers() {
@@ -430,7 +451,6 @@ class VideoGeometryCoordinator(
         } else {
             bridge.setPropertyString("target-peak", "auto")
         }
-        bridge.setPropertyString("gamut-clipping", if (target.gamutClipping) "yes" else "no")
         applyToneMapping()
 
         SwitchTrace.log(
@@ -448,7 +468,6 @@ class VideoGeometryCoordinator(
         bridge.setPropertyString("target-trc", "auto")
         bridge.setPropertyString("target-prim", "auto")
         bridge.setPropertyString("target-peak", "auto")
-        bridge.setPropertyString("gamut-clipping", "no")
     }
 
     /**
@@ -477,15 +496,15 @@ class VideoGeometryCoordinator(
     }
 
     /**
-     * Pushes the curve mpv should use. [ToneMappingAlgorithm.AUTO] follows highQualityRendering:
-     * `hable` when high quality is on, or standard `auto` when off.
+     * Pushes the curve mpv should use. [ToneMappingAlgorithm.AUTO] resolves to mpv's modern
+     * `auto` default regardless of [highQualityRendering].
      */
     private fun applyToneMapping() {
         val algorithm = store.current.toneMappingAlgorithm
-        val effective = when {
-            algorithm != ToneMappingAlgorithm.AUTO -> algorithm.persistedKey
-            store.current.highQualityRendering -> "hable"
-            else -> "auto"
+        val effective = if (algorithm != ToneMappingAlgorithm.AUTO) {
+            algorithm.persistedKey
+        } else {
+            "auto"
         }
         if (effective == appliedToneMapping) return
         appliedToneMapping = effective

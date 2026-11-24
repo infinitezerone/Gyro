@@ -272,4 +272,50 @@ class GyroPlayerEngineAudiovisualTest {
         engine.audio.setStereoDownmix(false)
         assertEquals("", fakeBridge.properties["af"])
     }
+
+    @Test
+    fun testConfigureNightMode_appliesBeforeWarmUpAndAtRuntime() {
+        // 1. Pre-warmUp configure with nightMode = true should take effect once warmed up
+        val coldBridge = FakeMpvNativeBridge()
+        val coldEngine = GyroPlayerEngine(context = testContext, bridge = coldBridge)
+        coldEngine.configure(settings = dev.gyro.core.model.UserSettings(nightMode = true))
+        assertTrue(coldEngine.audio.nightMode.value)
+        assertEquals(null, coldBridge.properties["af"])
+
+        coldEngine.warmUp()
+        assertEquals(
+            dev.gyro.engine.audio.AudioEffectsController.FILTER_DYNAUDNORM,
+            coldBridge.properties["af"]
+        )
+
+        // 2. Runtime configure on already-warmed engine should toggle nightMode and preserve dynaudnorm with user af
+        engine.configure(settings = dev.gyro.core.model.UserSettings(nightMode = true))
+        assertTrue(engine.audio.nightMode.value)
+        assertEquals(
+            dev.gyro.engine.audio.AudioEffectsController.FILTER_DYNAUDNORM,
+            fakeBridge.properties["af"]
+        )
+
+        engine.configure(
+            userOptions = mapOf("af" to "lavfi=[anull]"),
+            settings = dev.gyro.core.model.UserSettings(nightMode = true)
+        )
+        assertEquals(
+            "lavfi=[anull],${dev.gyro.engine.audio.AudioEffectsController.FILTER_DYNAUDNORM}",
+            fakeBridge.properties["af"]
+        )
+
+        engine.configure(
+            userOptions = mapOf("af" to "lavfi=[anull]"),
+            settings = dev.gyro.core.model.UserSettings(nightMode = false)
+        )
+        assertFalse(engine.audio.nightMode.value)
+        assertEquals("lavfi=[anull]", fakeBridge.properties["af"])
+
+        engine.configure(
+            userOptions = emptyMap(),
+            settings = dev.gyro.core.model.UserSettings(nightMode = false)
+        )
+        assertEquals("", fakeBridge.properties["af"])
+    }
 }

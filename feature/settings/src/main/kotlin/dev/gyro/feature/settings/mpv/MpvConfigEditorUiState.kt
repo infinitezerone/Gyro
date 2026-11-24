@@ -33,10 +33,10 @@ data class MpvPresetOption(
 )
 
 val MPV_QUICK_PRESETS = listOf(
-    MpvPresetOption("hwdec=auto", "hwdec=auto", "Auto hardware decoding"),
+    MpvPresetOption("scale=ewa_lanczos", "scale=ewa_lanczos", "High-sharpness upscaling filter"),
     MpvPresetOption("deband=yes", "deband=yes", "Debanding filter"),
     MpvPresetOption("demuxer-cache", "demuxer-max-bytes=150MiB", "150MB network buffer"),
-    MpvPresetOption("sub-fuzzy", "sub-auto=fuzzy", "Fuzzy subtitle autoload"),
+    MpvPresetOption("sub-scale=1.2", "sub-scale=1.2", "Scale subtitles to 120%"),
     MpvPresetOption("blend-subtitles", "blend-subtitles=yes", "Subtitles rendered to video"),
     MpvPresetOption("sub-fonts", "sub-fonts-dir=/sdcard/Fonts", "External subtitle fonts directory")
 )

@@ -209,6 +209,7 @@ class GyroPlayerEngine(
         userOptions: Map<String, String>,
         settings: UserSettings,
     ) {
+        val previousState = configurator.currentState
         val hdrOutput = settings.hdrOutput
         val toneMapping = settings.toneMapping
         val videoScale = settings.videoScalePreset
@@ -219,19 +220,23 @@ class GyroPlayerEngine(
                 toneMappingAlgorithm = toneMapping,
                 videoScale = videoScale,
                 highQualityRendering = highQuality,
+                deband = settings.deband,
                 interpolation = settings.interpolation,
                 audioPassthrough = settings.audioPassthrough
             )
         }
-        userOptions["af"]?.let { audio.userBaseAf = it }
         if (isInitialized.get()) {
             configurator.applyRuntimeUpdate(bridge, settings, userOptions)
-            geometry.onHdrOutputModeChanged()
-            geometry.setToneMappingAlgorithm(toneMapping)
-            geometry.setVideoScale(videoScale)
-            geometry.setInterpolation(settings.interpolation)
-            audio.setAudioPassthrough(settings.audioPassthrough)
+            subsystems.forEach {
+                it.onConfigChanged(
+                    previousSettings = previousState.settings,
+                    newSettings = settings,
+                    previousUserOptions = previousState.userOptions,
+                    newUserOptions = userOptions
+                )
+            }
         } else {
+            store.update { it.copy(nightMode = settings.nightMode) }
             configurator.updateConfig(userOptions, settings)
         }
     }
@@ -261,14 +266,15 @@ class GyroPlayerEngine(
                 playback.resetAudioFocus()
                 // The real bridge requires the application context; only fakes accept null.
                 bridge.create(context)
-                configurator.currentState.userOptions["af"]?.let { audio.userBaseAf = it }
-                configurator.applyInitial(bridge, configurator.currentState.userOptions, configurator.currentState.settings)
+                val activeState = configurator.currentState
+                configurator.applyInitial(bridge, activeState.userOptions, activeState.settings)
                 displayRefreshRateProvider()?.let { rate ->
                     geometry.updateDisplayRefreshRate(rate)
                 }
                 subsystems.forEach { it.registerObservers() }
                 observePlaybackEvents()
                 bridge.init()
+                subsystems.forEach { it.onEngineInitialized(activeState.settings, activeState.userOptions) }
                 engineScope.launch(ioDispatcher) {
                     shaders.extractBuiltInShaders()
                 }
