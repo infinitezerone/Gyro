@@ -396,11 +396,15 @@
 
     <!-- Stats and diagnostics -->
     <string name="action_view_details">View details</string>
-    <string name="stats_realtime_section">Live render metrics</string>
+    <string name="stats_realtime_section">Realtime rendering and sync</string>
     <string name="stats_fps_placeholder">Live FPS</string>
     <string name="stats_fps_label">Output frame rate</string>
     <string name="stats_dropped_total">Dropped frames</string>
+    <string name="stats_av_sync_label">A-V sync desync</string>
+    <string name="stats_display_fps_label">Display refresh rate</string>
     <string name="stats_decode_pipeline">Decode pipeline</string>
+    <string name="stats_audio_output">Audio output driver</string>
+    <string name="stats_pixel_format">Pixel format / Color</string>
     <string name="stats_live_bitrate_fmt">Live bitrate: %1$s</string>
     <string name="stats_sampling_bitrate">Sampling bitrate waveform…</string>
     <string name="stats_overlay_screen_title">On-screen stats overlay</string>
@@ -413,6 +417,7 @@
     <string name="dynamic_range_sdr">SDR</string>
     <string name="info_native_framerate">Frame rate</string>
     <string name="info_audio_codec_channels">Audio codec and channels</string>
+    <string name="info_audio_sample_rate">Audio sample rate</string>
     <string name="info_container_type">Container</string>
     <string name="info_source_duration">Duration</string>
     <string name="audio_channels_default">Stereo 2.0</string>

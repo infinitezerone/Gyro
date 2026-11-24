@@ -402,11 +402,15 @@
     <string name="action_view_details">查看详情</string>
 
     <!-- R8: Real-time stats & media info -->
-    <string name="stats_realtime_section">实时渲染指标</string>
+    <string name="stats_realtime_section">实时渲染与同步指标</string>
     <string name="stats_fps_placeholder">实时 FPS</string>
     <string name="stats_fps_label">输出帧率</string>
-    <string name="stats_dropped_total">丢帧总数</string>
+    <string name="stats_dropped_total">丢帧统计</string>
+    <string name="stats_av_sync_label">音画同步偏差 (A-V)</string>
+    <string name="stats_display_fps_label">屏幕刷新率</string>
     <string name="stats_decode_pipeline">解码管线</string>
+    <string name="stats_audio_output">音频输出后端</string>
+    <string name="stats_pixel_format">像素格式 / 色彩</string>
     <string name="stats_live_bitrate_fmt">实时码率：%1$s</string>
     <string name="stats_sampling_bitrate">正在采样码率波形…</string>
     <string name="stats_overlay_screen_title">性能浮层</string>
@@ -417,6 +421,7 @@
     <string name="dynamic_range_sdr">SDR 标准动态范围</string>
     <string name="info_native_framerate">原生帧率</string>
     <string name="info_audio_codec_channels">音频编码与通道</string>
+    <string name="info_audio_sample_rate">音频采样率</string>
     <string name="info_container_type">封装容器</string>
     <string name="info_source_duration">片源总长</string>
     <string name="audio_channels_default">立体声 2.0</string>

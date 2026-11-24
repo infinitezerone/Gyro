@@ -450,6 +450,11 @@ fun StatsDiagnosticOverlay(
     droppedFrames: Long,
     hwdecMode: HwdecMode,
     modifier: Modifier = Modifier,
+    decoderDroppedFrames: Long = 0L,
+    voDroppedFrames: Long = 0L,
+    avSyncSec: Double = 0.0,
+    audioDelaySec: Double = 0.0,
+    displayFps: Double = 0.0,
     bitrate: Long = 0L,
     hdrLabel: String? = null,
     sourceWidth: Int = 0,
@@ -458,15 +463,10 @@ fun StatsDiagnosticOverlay(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color.Black.copy(alpha = 0.60f),
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+        color = Color.Black.copy(alpha = 0.65f),
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.15f)),
         modifier = modifier
     ) {
-        // 60 samples, one per second. The number says where it is now; the line says how it got
-        // there, which is the only way a stutter is visible at all - a single frame of 58 fps
-        // reads as healthy until you see it fell from 60.
-        // Only the bitrate gets a line. Frame rate and drop count are near-constant by design -
-        // a flat line next to them would be decoration, not information.
         val bitrateHistory = remember { mutableStateListOf<Float>() }
         val latestBitrate by rememberUpdatedState(bitrate)
 
@@ -478,8 +478,6 @@ fun StatsDiagnosticOverlay(
         }
 
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            // What the file is, before what is happening to it. Resolution and source frame rate
-            // were missing entirely, which made the panel unable to answer "is this really 1080p".
             val spec = if (sourceHeight > 0) "${sourceHeight}p" else ""
             if (spec.isNotEmpty()) {
                 Text(
@@ -499,25 +497,34 @@ fun StatsDiagnosticOverlay(
                 )
             }
 
-            // Grouped because the numbers answer different questions: VIDEO is the stream, RENDER
-            // is what this device manages to do with it.
             DiagnosticGroup("VIDEO")
-            // "actual/source": a repeat of the spec line above would say nothing, while the pair
-            // answers whether the device is keeping up with the file.
             val fpsText = when {
                 fps > 0 && sourceFrameRate > 0f -> "${fmt1(fps)}/${fmt2(sourceFrameRate.toDouble())}"
                 fps > 0 -> fmt1(fps)
                 else -> "--"
             }
             DiagnosticRow(label = "FPS", value = fpsText)
-            DiagnosticRow(label = "DROP", value = droppedFrames.toString())
+            val dropText = if (decoderDroppedFrames > 0L) {
+                "$droppedFrames ($decoderDroppedFrames dec)"
+            } else {
+                droppedFrames.toString()
+            }
+            DiagnosticRow(label = "DROP", value = dropText)
             DiagnosticRow(label = "RATE", value = fmtBitrate(bitrate), spark = bitrateHistory)
 
-            // Playback speed and vsync used to live here. Speed is a setting, not a measurement,
-            // and vsync-ratio is only published in display-sync mode - this pipeline does its own
-            // present timing, so it read "--" forever.
+            DiagnosticGroup("AUDIO / SYNC")
+            val avText = String.format(java.util.Locale.US, "%+.0fms", avSyncSec * 1000.0)
+            DiagnosticRow(label = "A-V", value = avText)
+            if (Math.abs(audioDelaySec) > 0.001) {
+                val delayText = String.format(java.util.Locale.US, "%+.0fms", audioDelaySec * 1000.0)
+                DiagnosticRow(label = "DELAY", value = delayText)
+            }
+
             DiagnosticGroup("RENDER")
             DiagnosticRow(label = "DEC", value = if (hwdecMode.isHardware) "HW" else "SW")
+            if (displayFps > 0.0) {
+                DiagnosticRow(label = "DISP", value = "${fmt1(displayFps)}Hz")
+            }
         }
     }
 }

@@ -16,7 +16,14 @@ package dev.gyro.engine.model
 data class PlaybackDiagnostics(
     val fps: Double = 0.0,
     val droppedFrames: Long = 0L,
+    val decoderDroppedFrames: Long = 0L,
+    val voDroppedFrames: Long = 0L,
     val vsyncRatio: Double = 0.0,
     val videoBitrate: Long = 0L,
     val audioBitrate: Long = 0L,
+    val avSyncSec: Double = 0.0,
+    val audioDelaySec: Double = 0.0,
+    val displayFps: Double = 0.0,
+    val estimatedDisplayFps: Double = 0.0,
+    val containerFps: Double = 0.0,
 )

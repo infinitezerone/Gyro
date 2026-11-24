@@ -20,7 +20,11 @@ data class MediaInfo(
     val audioSampleRate: Long = 0L,
     val audioBitrate: Long = 0L,
     val hwdecCurrent: String = "",
-    val droppedFrames: Long = 0L
+    val droppedFrames: Long = 0L,
+    val audioOutputDriver: String = "",
+    val pixelFormat: String = "",
+    val colorSpace: String = "",
+    val colorPrimaries: String = "",
 ) {
     val formattedFileSize: String
         get() {

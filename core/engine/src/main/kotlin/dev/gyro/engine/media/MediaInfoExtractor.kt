@@ -31,6 +31,10 @@ object MediaInfoExtractor {
         val aSampleRate = bridge.getLong("audio-params/samplerate") ?: 0L
         val aBitrate = bridge.getLong("audio-bitrate") ?: 0L
         val size = bridge.getLong("file-size")?.takeIf { it > 0 } ?: fallbackSize
+        val aoDriver = bridge.getPropertyString("current-ao") ?: ""
+        val pixFmt = bridge.getPropertyString("video-params/pixelformat") ?: ""
+        val cSpace = bridge.getPropertyString("video-params/colormatrix") ?: ""
+        val cPrimaries = bridge.getPropertyString("video-params/primaries") ?: ""
 
         return MediaInfo(
             title = title,
@@ -47,7 +51,11 @@ object MediaInfoExtractor {
             audioSampleRate = aSampleRate,
             audioBitrate = aBitrate,
             hwdecCurrent = snapshot.hwdecCurrent,
-            droppedFrames = diagnostics.droppedFrames
+            droppedFrames = diagnostics.droppedFrames,
+            audioOutputDriver = aoDriver,
+            pixelFormat = pixFmt,
+            colorSpace = cSpace,
+            colorPrimaries = cPrimaries
         )
     }
 }

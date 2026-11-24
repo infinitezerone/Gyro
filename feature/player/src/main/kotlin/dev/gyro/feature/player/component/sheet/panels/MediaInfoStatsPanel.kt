@@ -119,6 +119,27 @@ private fun RealtimeStatsSection(
             }
 
             GyroGroupDivider()
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                val avSyncMs = state.avSyncSec * 1000.0
+                val avSyncText = String.format(Locale.US, "%+.1f ms", avSyncMs)
+                MediaInfoRow(
+                    label = stringResource(R.string.stats_av_sync_label),
+                    value = avSyncText,
+                )
+                if (state.displayFps > 0.0) {
+                    val dispText = if (state.estimatedDisplayFps > 0.0) {
+                        "${String.format(Locale.US, "%.1f", state.estimatedDisplayFps)} / ${String.format(Locale.US, "%.0f", state.displayFps)} Hz"
+                    } else {
+                        "${String.format(Locale.US, "%.1f", state.displayFps)} Hz"
+                    }
+                    MediaInfoRow(
+                        label = stringResource(R.string.stats_display_fps_label),
+                        value = dispText,
+                    )
+                }
+            }
+
+            GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.stats_overlay_screen_title),
                 icon = GyroIcons.Monitoring,
@@ -175,8 +196,13 @@ private fun PerformanceSnapshotRow(state: PlayerSheetUiState) {
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val dropText = if (state.decoderDroppedFrames > 0L) {
+                "${state.droppedFrames} (${state.decoderDroppedFrames} dec)"
+            } else {
+                "${state.droppedFrames}"
+            }
             Text(
-                text = "${state.droppedFrames}",
+                text = dropText,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (state.droppedFrames > 0) GyroColors.AccentOrange else GyroColors.AccentGreenStrong,
@@ -295,6 +321,29 @@ private fun MediaInfoSection(
                     label = stringResource(R.string.info_audio_codec_channels),
                     value = "${shortCodecName(aCodec)} · $channels",
                 )
+                if (resolvedInfo.audioSampleRate > 0) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.info_audio_sample_rate),
+                        value = resolvedInfo.formattedSampleRate,
+                    )
+                }
+                if (resolvedInfo.audioOutputDriver.isNotBlank()) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.stats_audio_output),
+                        value = resolvedInfo.audioOutputDriver.uppercase(),
+                    )
+                }
+                if (resolvedInfo.pixelFormat.isNotBlank()) {
+                    val colorInfo = listOfNotNull(
+                        resolvedInfo.pixelFormat,
+                        resolvedInfo.colorSpace.takeIf { it.isNotBlank() },
+                        resolvedInfo.colorPrimaries.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                    MediaInfoRow(
+                        label = stringResource(R.string.stats_pixel_format),
+                        value = colorInfo,
+                    )
+                }
                 if (resolvedInfo.containerFormat.isNotBlank()) {
                     MediaInfoRow(
                         label = stringResource(R.string.info_container_type),

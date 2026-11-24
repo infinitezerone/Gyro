@@ -31,6 +31,12 @@ open class PlaybackLifecycleController(
     private val onReplay: () -> Unit = NoOpReplay
 ) : EngineSubsystem {
 
+    private var cumulativeVoDropped: Long = 0L
+    private var lastRawVoDrop: Long = 0L
+
+    private var cumulativeDecDropped: Long = 0L
+    private var lastRawDecDrop: Long = 0L
+
     companion object {
         private const val TAG = "PlaybackLifecycle"
         private val NoOpReplay: () -> Unit = {}
@@ -51,7 +57,13 @@ open class PlaybackLifecycleController(
         bridge.observeProperty("hwdec-current", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("speed", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("frame-drop-count", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("decoder-frame-drop-count", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("vsync-ratio", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("avsync", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("audio-delay", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("display-fps", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("estimated-display-fps", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("container-fps", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("media-title", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("video-bitrate", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("packet-video-bitrate", MpvNativeBridge.Format.INT64)
@@ -69,6 +81,17 @@ open class PlaybackLifecycleController(
                 }
                 MpvNativeBridge.Event.FILE_LOADED -> {
                     SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
+                    cumulativeVoDropped = 0L
+                    lastRawVoDrop = 0L
+                    cumulativeDecDropped = 0L
+                    lastRawDecDrop = 0L
+                    store.updateDiagnostics {
+                        it.copy(
+                            droppedFrames = 0L,
+                            voDroppedFrames = 0L,
+                            decoderDroppedFrames = 0L,
+                        )
+                    }
                     val hwdec = bridge.getPropertyString("hwdec-current") ?: "none"
                     val mpvTitle = bridge.getPropertyString("media-title")?.takeIf { it.isNotBlank() }
                     val isUnpaused = bridge.getBoolean("pause")?.let { !it }
@@ -140,7 +163,39 @@ open class PlaybackLifecycleController(
                 }
             }
             is MpvEvent.LongProperty -> when (event.name) {
-                "frame-drop-count" -> store.updateDiagnostics { it.copy(droppedFrames = event.value) }
+                "frame-drop-count" -> {
+                    val raw = event.value
+                    if (raw >= lastRawVoDrop) {
+                        cumulativeVoDropped += (raw - lastRawVoDrop)
+                    } else {
+                        // mpv reset drop_count to 0 on seek
+                        cumulativeVoDropped += raw
+                    }
+                    lastRawVoDrop = raw
+                    val totalDropped = cumulativeVoDropped + cumulativeDecDropped
+                    store.updateDiagnostics {
+                        it.copy(
+                            droppedFrames = totalDropped,
+                            voDroppedFrames = cumulativeVoDropped,
+                        )
+                    }
+                }
+                "decoder-frame-drop-count" -> {
+                    val raw = event.value
+                    if (raw >= lastRawDecDrop) {
+                        cumulativeDecDropped += (raw - lastRawDecDrop)
+                    } else {
+                        cumulativeDecDropped += raw
+                    }
+                    lastRawDecDrop = raw
+                    val totalDropped = cumulativeVoDropped + cumulativeDecDropped
+                    store.updateDiagnostics {
+                        it.copy(
+                            droppedFrames = totalDropped,
+                            decoderDroppedFrames = cumulativeDecDropped,
+                        )
+                    }
+                }
                 "video-bitrate" -> store.updateDiagnostics { it.copy(videoBitrate = event.value) }
                 "packet-video-bitrate" -> store.updateDiagnostics {
                     if (event.value > 0L && it.videoBitrate <= 0L) it.copy(videoBitrate = event.value) else it
@@ -154,6 +209,11 @@ open class PlaybackLifecycleController(
                 "speed" -> store.update { it.copy(speed = event.value.toFloat()) }
                 "estimated-vf-fps" -> store.updateDiagnostics { it.copy(fps = event.value) }
                 "vsync-ratio" -> store.updateDiagnostics { it.copy(vsyncRatio = event.value) }
+                "avsync" -> store.updateDiagnostics { it.copy(avSyncSec = event.value) }
+                "audio-delay" -> store.updateDiagnostics { it.copy(audioDelaySec = event.value) }
+                "display-fps" -> store.updateDiagnostics { it.copy(displayFps = event.value) }
+                "estimated-display-fps" -> store.updateDiagnostics { it.copy(estimatedDisplayFps = event.value) }
+                "container-fps" -> store.updateDiagnostics { it.copy(containerFps = event.value) }
             }
             is MpvEvent.FlagProperty -> {
                 when (event.name) {
@@ -227,6 +287,10 @@ open class PlaybackLifecycleController(
     }
 
     override fun reset() {
+        cumulativeVoDropped = 0L
+        lastRawVoDrop = 0L
+        cumulativeDecDropped = 0L
+        lastRawDecDrop = 0L
         release()
     }
 

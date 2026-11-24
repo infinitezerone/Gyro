@@ -185,6 +185,11 @@ fun PlayerStatsOverlay(
     StatsDiagnosticOverlay(
         fps = telemetry.fps,
         droppedFrames = telemetry.droppedFrames,
+        decoderDroppedFrames = telemetry.decoderDroppedFrames,
+        voDroppedFrames = telemetry.voDroppedFrames,
+        avSyncSec = telemetry.avSyncSec,
+        audioDelaySec = telemetry.audioDelaySec,
+        displayFps = telemetry.displayFps,
         hwdecMode = hwdecMode,
         bitrate = bitrate,
         hdrLabel = hdrLabel,
