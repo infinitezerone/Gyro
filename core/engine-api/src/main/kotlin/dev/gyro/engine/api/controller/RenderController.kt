@@ -19,6 +19,7 @@ interface RenderController {
     fun detachSurface(surface: Surface?)
     fun redraw()
     fun requestSurfaceRebuild()
+    fun setContentTransform(matrix: FloatArray, isIdentity: Boolean) {}
     fun updateDisplayRefreshRate(rate: Float) {}
 
     /**

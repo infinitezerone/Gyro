@@ -185,6 +185,9 @@ class GyroPlayerEngine(
         override fun requestSurfaceRebuild() =
             this@GyroPlayerEngine.requestSurfaceRebuild()
 
+        override fun setContentTransform(matrix: FloatArray, isIdentity: Boolean) =
+            GyroNative.setContentTransform(matrix, isIdentity)
+
         override fun updateDisplayRefreshRate(rate: Float) =
             geometry.updateDisplayRefreshRate(rate)
 

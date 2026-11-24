@@ -447,6 +447,8 @@ pub unsafe fn draw_frame_native(
     surface: EGLSurface,
     ctx: *mut c_void,
     force: bool,
+    blit: &mut super::blit::BlitPipeline,
+    context_major: i32,
 ) -> DrawOutcome {
     if ctx.is_null() || surface == EGL_NO_SURFACE {
         return DrawOutcome::Skipped;
@@ -488,11 +490,24 @@ pub unsafe fn draw_frame_native(
         }
 
         let prefer_hdr = super::is_hdr_output();
+        let transform = super::transform::get_content_transform();
+        let use_fbo_blit = !transform.is_identity;
+
+        let target_fbo = if use_fbo_blit {
+            if !blit.ensure_resources(w, h, prefer_hdr, context_major) {
+                0
+            } else {
+                blit.fbo()
+            }
+        } else {
+            0
+        };
+
         let fbo = MpvOpenGLFbo {
-            fbo: 0,
+            fbo: target_fbo as c_int,
             w,
             h,
-            internal_format: if prefer_hdr { 0x805F } else { 0 },
+            internal_format: if prefer_hdr { 0x805F } else { if target_fbo != 0 { 0x8058 } else { 0 } },
         };
         let flip: c_int = 1;
         let pts_fn = get_egl_presentation_time_fn();
@@ -519,6 +534,14 @@ pub unsafe fn draw_frame_native(
             (api.mpv_render_context_render)(ctx, params.as_mut_ptr())
         };
         let render_ms = render_start.elapsed().as_millis();
+        if render_rc != MPV_ERROR_SUCCESS {
+            nlog(&format!("draw_frame_native: mpv_render_context_render 失败 rc={render_rc} fbo={target_fbo}"));
+        }
+
+        if use_fbo_blit && target_fbo != 0 {
+            let _trace_blit = crate::TraceScope::new(c"blit_quad");
+            blit.render_quad(&transform.matrix, w, h);
+        }
 
         if let (Some(target_mono_ns), Some(set_pts)) = (presentation_ns, pts_fn) {
             set_pts(display, surface, target_mono_ns);
@@ -639,6 +662,8 @@ pub unsafe fn draw_frame_native(
     _surface: EGLSurface,
     _ctx: *mut c_void,
     _force: bool,
+    _blit: &mut super::blit::BlitPipeline,
+    _context_major: i32,
 ) -> DrawOutcome {
     DrawOutcome::Skipped
 }

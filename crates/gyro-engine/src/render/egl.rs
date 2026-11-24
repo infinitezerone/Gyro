@@ -692,6 +692,7 @@ pub struct EglRenderStrategy {
     pub(crate) slot: SurfaceSlot,
     /// 已经为「等待 10-bit buffer」打过日志，避免每帧刷同一条。
     deferred_colorspace_logged: bool,
+    pub(crate) blit: super::blit::BlitPipeline,
 }
 
 unsafe impl Send for EglRenderStrategy {}
@@ -699,7 +700,12 @@ unsafe impl Sync for EglRenderStrategy {}
 
 impl EglRenderStrategy {
     pub(crate) fn new(core: EglCore, slot: SurfaceSlot) -> Self {
-        Self { core, slot, deferred_colorspace_logged: false }
+        Self {
+            core,
+            slot,
+            deferred_colorspace_logged: false,
+            blit: super::blit::BlitPipeline::new(),
+        }
     }
 }
 
@@ -718,7 +724,10 @@ impl RenderStrategy for EglRenderStrategy {
     }
 
     fn detach_surface(&mut self) {
-        unsafe { self.slot.detach_with_context(self.core.context) };
+        unsafe {
+            self.blit.destroy();
+            self.slot.detach_with_context(self.core.context);
+        }
     }
 
     fn rebuild_surface(&mut self) -> Result<(), i32> {
@@ -796,12 +805,27 @@ impl RenderStrategy for EglRenderStrategy {
             return DrawOutcome::Skipped;
         }
         unsafe {
-            let outcome = draw_frame_native(self.core.display, self.slot.surface(), mpv_render_ctx, force);
+            let outcome = draw_frame_native(
+                self.core.display,
+                self.slot.surface(),
+                mpv_render_ctx,
+                force,
+                &mut self.blit,
+                self.core.context_major,
+            );
             if outcome == DrawOutcome::ContextLost {
                 nlog("EGL: eglSwapBuffers 报告上下文丢失，开始重建管线");
+                self.blit.destroy();
                 let mut ctx_box = mpv_render_ctx;
                 if recover_gl_context(&mut self.core, &mut self.slot, &mut ctx_box) {
-                    return draw_frame_native(self.core.display, self.slot.surface(), ctx_box, true);
+                    return draw_frame_native(
+                        self.core.display,
+                        self.slot.surface(),
+                        ctx_box,
+                        true,
+                        &mut self.blit,
+                        self.core.context_major,
+                    );
                 }
             }
             outcome
@@ -816,6 +840,7 @@ impl RenderStrategy for EglRenderStrategy {
 
     fn destroy(&mut self) {
         unsafe {
+            self.blit.destroy();
             self.slot.detach();
             self.core.destroy();
         }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -95,21 +96,25 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     val density = LocalDensity.current
 
     val videoAspect = snapshot.videoAspect
-    val videoCoverSize = remember(viewport.containerSize, videoAspect) {
-        if (viewport.containerSize == IntSize.Zero || videoAspect <= 0f) null
-        else if (viewport.containerSize.width.toFloat() / viewport.containerSize.height > videoAspect) {
-            IntSize(viewport.containerSize.width, (viewport.containerSize.width / videoAspect).toInt())
+    // 旋转 90° 或 270° 时，视口几何宽高互换，视频容器画框自适应旋转为对偶长宽比
+    val isSideways = (kotlin.math.round(zoomState.rotation / 90f).toInt() % 2 != 0)
+    val effectiveAspect = if (isSideways && videoAspect > 0f) 1f / videoAspect else videoAspect
+
+    val videoCoverSize = remember(viewport.containerSize, effectiveAspect) {
+        if (viewport.containerSize == IntSize.Zero || effectiveAspect <= 0f) null
+        else if (viewport.containerSize.width.toFloat() / viewport.containerSize.height > effectiveAspect) {
+            IntSize(viewport.containerSize.width, (viewport.containerSize.width / effectiveAspect).toInt())
         } else {
-            IntSize((viewport.containerSize.height * videoAspect).toInt(), viewport.containerSize.height)
+            IntSize((viewport.containerSize.height * effectiveAspect).toInt(), viewport.containerSize.height)
         }
     }
 
     // In PiP mode, always fit to the native video aspect ratio to perfectly fill the PiP floating window
     val effectiveResizeMode = if (isPipLayout) ResizeMode.FIT else snapshot.resizeMode
     val videoContainerModifier = when (effectiveResizeMode) {
-        ResizeMode.FIT -> if (videoAspect > 0f) Modifier.aspectRatio(videoAspect) else Modifier.fillMaxSize()
-        ResizeMode.ASPECT_16_9 -> Modifier.aspectRatio(16f / 9f)
-        ResizeMode.ASPECT_4_3 -> Modifier.aspectRatio(4f / 3f)
+        ResizeMode.FIT -> if (effectiveAspect > 0f) Modifier.aspectRatio(effectiveAspect) else Modifier.fillMaxSize()
+        ResizeMode.ASPECT_16_9 -> Modifier.aspectRatio(if (isSideways) 9f / 16f else 16f / 9f)
+        ResizeMode.ASPECT_4_3 -> Modifier.aspectRatio(if (isSideways) 3f / 4f else 4f / 3f)
         ResizeMode.CROP -> videoCoverSize?.let { sz ->
             with(density) { Modifier.size(sz.width.toDp(), sz.height.toDp()) }
         } ?: Modifier.fillMaxSize()
@@ -124,9 +129,9 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     val videoDisplayHeightPx = when (effectiveResizeMode) {
         ResizeMode.CROP -> videoCoverSize?.height?.toFloat() ?: screenH
         ResizeMode.STRETCH -> screenH
-        ResizeMode.ASPECT_16_9 -> minOf(screenH, screenW / (16f / 9f))
-        ResizeMode.ASPECT_4_3 -> minOf(screenH, screenW / (4f / 3f))
-        ResizeMode.FIT -> if (videoAspect > 0f) minOf(screenH, screenW / videoAspect) else screenH
+        ResizeMode.ASPECT_16_9 -> minOf(screenH, screenW / (if (isSideways) 9f / 16f else 16f / 9f))
+        ResizeMode.ASPECT_4_3 -> minOf(screenH, screenW / (if (isSideways) 3f / 4f else 4f / 3f))
+        ResizeMode.FIT -> if (effectiveAspect > 0f) minOf(screenH, screenW / effectiveAspect) else screenH
     }
 
     // How far the persistent surface is dragged away from the page it belongs to, in pages.
@@ -141,6 +146,29 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                 pageOffsetFraction = pagerState.currentPageOffsetFraction,
                 settledPage = pagerState.settledPage,
             )
+        }
+    }
+
+    val effectiveW = (if (viewport.videoContainerSize.width > 0) viewport.videoContainerSize.width else viewport.containerSize.width).toFloat()
+    val effectiveH = (if (viewport.videoContainerSize.height > 0) viewport.videoContainerSize.height else viewport.containerSize.height).toFloat()
+
+    val isTransformed = zoomState.isTransformed
+    val scale = zoomState.scale
+    val rotation = zoomState.rotation
+    val contentOffset = zoomState.contentOffset
+
+    LaunchedEffect(isTransformed, scale, rotation, contentOffset, effectiveW, effectiveH) {
+        if (!isTransformed) {
+            renderController.setContentTransform(PlayerZoomState.IDENTITY_MATRIX, isIdentity = true)
+        } else {
+            val matrix = zoomState.buildContentTransformMatrix(effectiveW, effectiveH)
+            renderController.setContentTransform(matrix, isIdentity = false)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            renderController.setContentTransform(PlayerZoomState.IDENTITY_MATRIX, isIdentity = true)
         }
     }
 
@@ -173,13 +201,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             .graphicsLayer {
                 val containerH = viewport.containerSize.height.toFloat()
                 val offsetY = if (containerH > 0f) pageOffset * containerH else 0f
-                scaleX = zoomState.scale
-                scaleY = zoomState.scale
-                rotationZ = zoomState.rotation
-                translationX = (viewport.videoContainerOrigin.x - zoomState.contentOffset.x) * zoomState.scale - viewport.videoContainerOrigin.x
-                translationY = offsetY +
-                    ((viewport.videoContainerOrigin.y - zoomState.contentOffset.y) * zoomState.scale - viewport.videoContainerOrigin.y)
-                transformOrigin = zoomState.transformOrigin
+                translationY = offsetY
             }
             // Sheet fit sits outside the zoom transform on purpose: it scales the already-zoomed
             // picture about the container centre and lifts it into the gap above the sheet, without

@@ -55,6 +55,34 @@ pub const GL_RENDERER: u32 = 0x1F01;
 pub const GL_VERSION: u32 = 0x1F02;
 pub const GL_EXTENSIONS: u32 = 0x1F03;
 
+pub const GL_TEXTURE_2D: u32 = 0x0DE1;
+pub const GL_TEXTURE0: u32 = 0x84C0;
+pub const GL_CULL_FACE: u32 = 0x0B44;
+pub const GL_DEPTH_TEST: u32 = 0x0B71;
+pub const GL_BLEND: u32 = 0x0BE2;
+pub const GL_SCISSOR_TEST: u32 = 0x0C11;
+pub const GL_TEXTURE_MIN_FILTER: u32 = 0x2801;
+pub const GL_TEXTURE_MAG_FILTER: u32 = 0x2800;
+pub const GL_TEXTURE_WRAP_S: u32 = 0x2802;
+pub const GL_TEXTURE_WRAP_T: u32 = 0x2803;
+pub const GL_LINEAR: i32 = 0x2601;
+pub const GL_CLAMP_TO_EDGE: i32 = 0x812F;
+pub const GL_RGBA: u32 = 0x1908;
+pub const GL_UNSIGNED_BYTE: u32 = 0x1401;
+pub const GL_FLOAT: u32 = 0x1406;
+pub const GL_FALSE: u8 = 0;
+pub const GL_FRAMEBUFFER: u32 = 0x8D40;
+pub const GL_COLOR_ATTACHMENT0: u32 = 0x8CE0;
+pub const GL_FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
+pub const GL_VERTEX_SHADER: u32 = 0x8B31;
+pub const GL_FRAGMENT_SHADER: u32 = 0x8B30;
+pub const GL_COMPILE_STATUS: u32 = 0x8B81;
+pub const GL_LINK_STATUS: u32 = 0x8B82;
+pub const GL_TRIANGLE_STRIP: u32 = 0x0005;
+pub const GL_COLOR_BUFFER_BIT: u32 = 0x00004000;
+pub const GL_RGB10_A2: i32 = 0x805F;
+pub const GL_UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
+
 /// Upper bound on how long the DestroyContext *caller* waits for the render thread's ack.
 pub const DESTROY_ACK_TIMEOUT_MS: u64 = 2000;
 
@@ -127,4 +155,89 @@ extern "C" {
     pub fn ANativeWindow_release(window: *mut ANativeWindow);
     /// 当前 window 的 buffer 格式（`WINDOW_FORMAT_*`），用于判断是否已切到 10-bit。
     pub fn ANativeWindow_getFormat(window: *mut ANativeWindow) -> i32;
+}
+
+#[cfg(target_os = "android")]
+#[link(name = "GLESv2")]
+extern "C" {
+    pub fn glActiveTexture(texture: u32);
+    pub fn glEnable(cap: u32);
+    pub fn glDisable(cap: u32);
+    pub fn glGenTextures(n: i32, textures: *mut u32);
+    pub fn glBindTexture(target: u32, texture: u32);
+    pub fn glTexImage2D(
+        target: u32,
+        level: i32,
+        internalformat: i32,
+        width: i32,
+        height: i32,
+        border: i32,
+        format: u32,
+        type_: u32,
+        pixels: *const c_void,
+    );
+    pub fn glTexParameteri(target: u32, pname: u32, param: i32);
+    pub fn glDeleteTextures(n: i32, textures: *const u32);
+    pub fn glGenFramebuffers(n: i32, framebuffers: *mut u32);
+    pub fn glBindFramebuffer(target: u32, framebuffer: u32);
+    pub fn glFramebufferTexture2D(
+        target: u32,
+        attachment: u32,
+        textarget: u32,
+        texture: u32,
+        level: i32,
+    );
+    pub fn glCheckFramebufferStatus(target: u32) -> u32;
+    pub fn glDeleteFramebuffers(n: i32, framebuffers: *const u32);
+    pub fn glCreateShader(type_: u32) -> u32;
+    pub fn glShaderSource(
+        shader: u32,
+        count: i32,
+        string: *const *const c_char,
+        length: *const i32,
+    );
+    pub fn glCompileShader(shader: u32);
+    pub fn glGetShaderiv(shader: u32, pname: u32, params: *mut i32);
+    pub fn glGetShaderInfoLog(
+        shader: u32,
+        buf_size: i32,
+        length: *mut i32,
+        info_log: *mut c_char,
+    );
+    pub fn glDeleteShader(shader: u32);
+    pub fn glCreateProgram() -> u32;
+    pub fn glAttachShader(program: u32, shader: u32);
+    pub fn glLinkProgram(program: u32);
+    pub fn glGetProgramiv(program: u32, pname: u32, params: *mut i32);
+    pub fn glGetProgramInfoLog(
+        program: u32,
+        buf_size: i32,
+        length: *mut i32,
+        info_log: *mut c_char,
+    );
+    pub fn glUseProgram(program: u32);
+    pub fn glDeleteProgram(program: u32);
+    pub fn glGetUniformLocation(program: u32, name: *const c_char) -> i32;
+    pub fn glGetAttribLocation(program: u32, name: *const c_char) -> i32;
+    pub fn glUniformMatrix4fv(
+        location: i32,
+        count: i32,
+        transpose: u8,
+        value: *const f32,
+    );
+    pub fn glUniform1i(location: i32, v0: i32);
+    pub fn glEnableVertexAttribArray(index: u32);
+    pub fn glVertexAttribPointer(
+        index: u32,
+        size: i32,
+        type_: u32,
+        normalized: u8,
+        stride: i32,
+        pointer: *const c_void,
+    );
+    pub fn glDisableVertexAttribArray(index: u32);
+    pub fn glDrawArrays(mode: u32, first: i32, count: i32);
+    pub fn glViewport(x: i32, y: i32, width: i32, height: i32);
+    pub fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
+    pub fn glClear(mask: u32);
 }

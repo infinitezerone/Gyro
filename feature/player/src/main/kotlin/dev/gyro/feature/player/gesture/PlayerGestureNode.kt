@@ -422,11 +422,7 @@ class PlayerGestureNode(
                     // Pinch-to-zoom ended cleanly. Reset tap state so it never false-triggers double tap.
                     cancelTapTimers()
                     if (config.isZoomEnabled) {
-                        if (callbacks.getZoomScale() < 1.0f) {
-                            callbacks.onResetZoom()
-                        } else {
-                            callbacks.onSettleZoom()
-                        }
+                        callbacks.onSettleZoom()
                     }
                     return@awaitEachGesture
                 }

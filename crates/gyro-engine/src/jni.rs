@@ -3,7 +3,7 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_imports))]
 
 use jni::objects::{JClass, JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jdouble, jint, jlong, jobject, JNI_VERSION_1_6};
+use jni::sys::{jboolean, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION_1_6};
 use jni::{JNIEnv, JavaVM};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::Ordering;
@@ -213,6 +213,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             name: "rebuildSurface".into(),
             sig: "()V".into(),
             fn_ptr: native_rebuild_surface as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "setContentTransform".into(),
+            sig: "([FZ)V".into(),
+            fn_ptr: native_set_content_transform as *mut c_void,
         },
         jni::NativeMethod {
             name: "command".into(),
@@ -516,6 +521,36 @@ jni_fn! {
     ) {
         if let Some(sender) = render_sender() {
             let _ = sender.send(RenderCommand::RebuildSurface);
+        }
+    }
+}
+
+jni_fn! {
+    fn native_set_content_transform(
+        env: JNIEnv,
+        _class: JClass,
+        matrix_array: jfloatArray,
+        is_identity: jboolean
+    ) {
+        let is_identity = is_identity != 0;
+        let mut mat = [0.0f32; 16];
+        if !is_identity && !matrix_array.is_null() {
+            let env_raw = env.get_native_interface();
+            unsafe {
+                if let Some(get_float_region) = (**env_raw).GetFloatArrayRegion {
+                    get_float_region(
+                        env_raw,
+                        matrix_array,
+                        0,
+                        16,
+                        mat.as_mut_ptr(),
+                    );
+                }
+            }
+        }
+        crate::render::transform::set_content_transform(mat, is_identity);
+        if let Some(sender) = render_sender() {
+            let _ = sender.send(RenderCommand::Redraw);
         }
     }
 }

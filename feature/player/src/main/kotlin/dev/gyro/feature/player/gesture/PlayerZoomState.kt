@@ -274,39 +274,98 @@ class PlayerZoomState(
         viewportSize: Size,
         contentBounds: Rect? = null
     ) {
-        // Snap rotation: if close to 0/90/180/270/360, snap to it. If small (< 10 deg), return to 0.
-        val normalizedRot = ((rotation % 360f) + 360f) % 360f
-        val nearestMultiple = kotlin.math.round(normalizedRot / 90f) * 90f
-        val diffFromNearest = kotlin.math.abs(normalizedRot - nearestMultiple)
-        val targetRot = when {
-            normalizedRot < 12f || normalizedRot > 348f -> 0f
-            diffFromNearest <= 16f -> {
-                // Keep the target in the same revolution as current rotation
-                val rev = kotlin.math.floor(rotation / 360f)
-                rev * 360f + (nearestMultiple % 360f)
-            }
-            else -> rotation
-        }
+        // 严格以 90 度为刻度进行吸附（0°、90°、180°、270°、360°...）
+        val targetRot = kotlin.math.round(rotation / 90f) * 90f
 
-        val targetOffset = clampOffset(contentOffset, scale, viewportSize, contentBounds)
-        if (targetOffset == contentOffset && targetRot == rotation) return
+        val targetScale = if (scale < 1.0f) 1.0f else scale
+        val targetOffset = clampOffset(contentOffset, targetScale, viewportSize, contentBounds)
+        if (targetOffset == contentOffset && targetRot == rotation && targetScale == scale) return
 
         val startOffset = contentOffset
         val startRot = rotation
+        val startScale = scale
         val anim = Animatable(0f)
         anim.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
         ) {
             val progress = value
+            scale = startScale + (targetScale - startScale) * progress
             contentOffset = Offset(
                 x = startOffset.x + (targetOffset.x - startOffset.x) * progress,
                 y = startOffset.y + (targetOffset.y - startOffset.y) * progress
             )
             rotation = startRot + (targetRot - startRot) * progress
         }
+        scale = targetScale
         contentOffset = targetOffset
-        rotation = targetRot
+        // 动画到位后规格化至 [0, 360)，360° 归位为 0°，避免倒转
+        val normalized = ((targetRot % 360f) + 360f) % 360f
+        rotation = if (kotlin.math.abs(normalized - 360f) < 0.1f) 0f else normalized
+    }
+
+    /**
+     * Builds a column-major 4x4 OpenGL MVP matrix for native ContentTransform inside SurfaceView.
+     * Incorporates aspect-preserving rotation, anchored zoom, and normalized pan translation.
+     */
+    fun buildContentTransformMatrix(
+        viewportWidth: Float,
+        viewportHeight: Float
+    ): FloatArray {
+        if (viewportWidth <= 0f || viewportHeight <= 0f) {
+            return IDENTITY_MATRIX
+        }
+
+        val aspect = viewportWidth / viewportHeight
+        val rad = Math.toRadians(-rotation.toDouble())
+        val c = kotlin.math.cos(rad).toFloat()
+        val s = kotlin.math.sin(rad).toFloat()
+
+        // 旋转时自适应拟合：防止旋转时画面被屏幕边界 (NDC [-1, 1]) 异常裁剪
+        val absC = kotlin.math.abs(c)
+        val absS = kotlin.math.abs(s)
+        val fitScale = if (absS > 0.001f) {
+            val maxExtent = maxOf(absC + (1f / aspect) * absS, aspect * absS + absC)
+            if (maxExtent > 1f) 1f / maxExtent else 1f
+        } else {
+            1f
+        }
+
+        val effScale = scale * fitScale
+
+        val tx = (1f - (2f * contentOffset.x) / viewportWidth) * effScale - 1f
+        val ty = -((1f - (2f * contentOffset.y) / viewportHeight) * effScale - 1f)
+
+        return floatArrayOf(
+            effScale * c,
+            effScale * s * aspect,
+            0f,
+            0f,
+
+            -effScale * s / aspect,
+            effScale * c,
+            0f,
+            0f,
+
+            0f,
+            0f,
+            1f,
+            0f,
+
+            tx,
+            ty,
+            0f,
+            1f
+        )
+    }
+
+    companion object {
+        val IDENTITY_MATRIX = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f
+        )
     }
 
     /**

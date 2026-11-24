@@ -466,4 +466,13 @@ class PlayerZoomStateTest {
         assertEquals(0f, zoomState.rotation, 0.01f)
         assertFalse(zoomState.isTransformed)
     }
+
+    @Test
+    fun testBuildContentTransformMatrixIdentity() {
+        val zoomState = PlayerZoomState()
+        val matrix = zoomState.buildContentTransformMatrix(1080f, 1920f)
+        for (i in 0 until 16) {
+            assertEquals(PlayerZoomState.IDENTITY_MATRIX[i], matrix[i], 0.001f)
+        }
+    }
 }
