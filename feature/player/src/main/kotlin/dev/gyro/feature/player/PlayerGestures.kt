@@ -171,6 +171,7 @@ internal fun rememberPlayerGestureModifier(
         },
         videoBounds = { composeVideoBounds },
         controlsVisible = { playerState.showControls },
+        isPanningEnabled = { zoomState.isZoomedBeyondFit(containerSize.toSize(), composeVideoBounds) },
         config = gestureConfig
     )
 }

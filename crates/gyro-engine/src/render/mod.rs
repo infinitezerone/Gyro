@@ -23,9 +23,7 @@ use std::sync::Mutex;
 // ---------- 重导出对外公共接口，保持向后完全兼容 ----------
 
 pub use self::blit::BlitPipeline;
-pub use self::transform::{
-    build_content_transform_matrix, get_content_transform, set_content_transform, ContentTransform,
-};
+pub use self::transform::{get_content_transform, set_content_transform, ContentTransform};
 pub use self::types::*;
 pub use self::egl::{
     choose_egl_config, egl_error_name, window_ref, EglRenderStrategy, SurfaceSlot,
@@ -40,7 +38,8 @@ pub use self::frame::{
 pub use self::probe::{G_GPU_RENDERER, G_GPU_VENDOR, G_ZERO_COPY_SAFE};
 pub use self::thread::{
     clear_render_thread, destroy_render_context_sync, detach_surface_sync, ensure_render_thread,
-    native_render_loop, render_sender, RenderCommand, G_FRAME_GATE,
+    native_render_loop, render_sender, request_redraw, RenderCommand, G_FRAME_GATE,
+    G_REDRAW_GATE,
 };
 pub use crate::strategy::{DrawOutcome, RenderBackend, RenderStrategy};
 

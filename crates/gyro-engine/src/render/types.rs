@@ -80,8 +80,11 @@ pub const GL_COMPILE_STATUS: u32 = 0x8B81;
 pub const GL_LINK_STATUS: u32 = 0x8B82;
 pub const GL_TRIANGLE_STRIP: u32 = 0x0005;
 pub const GL_COLOR_BUFFER_BIT: u32 = 0x00004000;
-pub const GL_RGB10_A2: i32 = 0x805F;
+pub const GL_RGBA8: i32 = 0x8058;
+pub const GL_RGB10_A2: i32 = 0x8059;
 pub const GL_UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
+pub const GL_ARRAY_BUFFER: u32 = 0x8892;
+pub const GL_STATIC_DRAW: u32 = 0x88E4;
 
 /// Upper bound on how long the DestroyContext *caller* waits for the render thread's ack.
 pub const DESTROY_ACK_TIMEOUT_MS: u64 = 2000;
@@ -236,6 +239,10 @@ extern "C" {
         pointer: *const c_void,
     );
     pub fn glDisableVertexAttribArray(index: u32);
+    pub fn glGenBuffers(n: i32, buffers: *mut u32);
+    pub fn glBindBuffer(target: u32, buffer: u32);
+    pub fn glBufferData(target: u32, size: isize, data: *const c_void, usage: u32);
+    pub fn glDeleteBuffers(n: i32, buffers: *const u32);
     pub fn glDrawArrays(mode: u32, first: i32, count: i32);
     pub fn glViewport(x: i32, y: i32, width: i32, height: i32);
     pub fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);

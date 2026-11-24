@@ -21,7 +21,17 @@ pub struct BlitPipeline {
     #[cfg(target_os = "android")]
     height: i32,
     #[cfg(target_os = "android")]
+    hdr_requested: bool,
+    #[cfg(target_os = "android")]
     is_hdr: bool,
+    #[cfg(target_os = "android")]
+    has_valid_frame: bool,
+    #[cfg(target_os = "android")]
+    vbo: u32,
+    #[cfg(target_os = "android")]
+    bind_vao_fn: Option<unsafe extern "C" fn(u32)>,
+    #[cfg(target_os = "android")]
+    bind_vao_resolved: bool,
     #[cfg(target_os = "android")]
     program: u32,
     #[cfg(target_os = "android")]
@@ -35,6 +45,14 @@ pub struct BlitPipeline {
 }
 
 impl BlitPipeline {
+    #[cfg(target_os = "android")]
+    const QUAD_VERTICES: [f32; 16] = [
+        -1.0, -1.0, 0.0, 0.0,
+         1.0, -1.0, 1.0, 0.0,
+        -1.0,  1.0, 0.0, 1.0,
+         1.0,  1.0, 1.0, 1.0,
+    ];
+
     pub const fn new() -> Self {
         Self {
             #[cfg(target_os = "android")]
@@ -46,7 +64,17 @@ impl BlitPipeline {
             #[cfg(target_os = "android")]
             height: 0,
             #[cfg(target_os = "android")]
+            hdr_requested: false,
+            #[cfg(target_os = "android")]
             is_hdr: false,
+            #[cfg(target_os = "android")]
+            has_valid_frame: false,
+            #[cfg(target_os = "android")]
+            vbo: 0,
+            #[cfg(target_os = "android")]
+            bind_vao_fn: None,
+            #[cfg(target_os = "android")]
+            bind_vao_resolved: false,
             #[cfg(target_os = "android")]
             program: 0,
             #[cfg(target_os = "android")]
@@ -69,6 +97,42 @@ impl BlitPipeline {
     pub fn fbo(&self) -> u32 {
         0
     }
+
+    #[cfg(target_os = "android")]
+    pub fn fbo_internal_format(&self) -> i32 {
+        if self.is_hdr { GL_RGB10_A2 } else { GL_RGBA8 }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn fbo_internal_format(&self) -> i32 {
+        0x8058
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn has_valid_frame(&self) -> bool {
+        self.has_valid_frame
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn has_valid_frame(&self) -> bool {
+        false
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn mark_frame_valid(&mut self) {
+        self.has_valid_frame = true;
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn mark_frame_valid(&mut self) {}
+
+    #[cfg(target_os = "android")]
+    pub fn invalidate_frame(&mut self) {
+        self.has_valid_frame = false;
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn invalidate_frame(&mut self) {}
 
     #[cfg(target_os = "android")]
     pub fn texture(&self) -> u32 {
@@ -113,11 +177,19 @@ impl BlitPipeline {
 
     #[cfg(target_os = "android")]
     unsafe fn ensure_program(&mut self) -> bool {
-        if self.program != 0 {
-            return true;
+        if !self.bind_vao_resolved {
+            self.bind_vao_resolved = true;
+            let proc_ptr = eglGetProcAddress(c"glBindVertexArray".as_ptr());
+            if !proc_ptr.is_null() {
+                self.bind_vao_fn = Some(std::mem::transmute::<
+                    *mut std::ffi::c_void,
+                    unsafe extern "C" fn(u32),
+                >(proc_ptr));
+            }
         }
 
-        const VS_SRC: &str = "\
+        if self.program == 0 {
+            const VS_SRC: &str = "\
 attribute vec2 a_position;\n\
 attribute vec2 a_texcoord;\n\
 varying vec2 v_texcoord;\n\
@@ -127,7 +199,7 @@ void main() {\n\
     v_texcoord = a_texcoord;\n\
 }\n";
 
-        const FS_SRC: &str = "\
+            const FS_SRC: &str = "\
 precision mediump float;\n\
 varying vec2 v_texcoord;\n\
 uniform sampler2D u_texture;\n\
@@ -135,63 +207,81 @@ void main() {\n\
     gl_FragColor = texture2D(u_texture, v_texcoord);\n\
 }\n";
 
-        let vs = match Self::compile_shader(GL_VERTEX_SHADER, VS_SRC) {
-            Some(s) => s,
-            None => return false,
-        };
-        let fs = match Self::compile_shader(GL_FRAGMENT_SHADER, FS_SRC) {
-            Some(s) => s,
-            None => {
+            let vs = match Self::compile_shader(GL_VERTEX_SHADER, VS_SRC) {
+                Some(s) => s,
+                None => return false,
+            };
+            let fs = match Self::compile_shader(GL_FRAGMENT_SHADER, FS_SRC) {
+                Some(s) => s,
+                None => {
+                    glDeleteShader(vs);
+                    return false;
+                }
+            };
+
+            let prog = glCreateProgram();
+            if prog == 0 {
                 glDeleteShader(vs);
+                glDeleteShader(fs);
+                nlog("BlitPipeline: glCreateProgram 失败");
                 return false;
             }
-        };
 
-        let prog = glCreateProgram();
-        if prog == 0 {
+            glAttachShader(prog, vs);
+            glAttachShader(prog, fs);
+            glLinkProgram(prog);
+
+            let mut link_status: i32 = 0;
+            glGetProgramiv(prog, GL_LINK_STATUS, &mut link_status);
             glDeleteShader(vs);
             glDeleteShader(fs);
-            nlog("BlitPipeline: glCreateProgram 失败");
-            return false;
-        }
 
-        glAttachShader(prog, vs);
-        glAttachShader(prog, fs);
-        glLinkProgram(prog);
+            if link_status == 0 {
+                let mut log_len: i32 = 0;
+                glGetProgramiv(prog, 0x8B84, &mut log_len);
+                let mut log_buf = vec![0u8; (log_len.max(1)) as usize];
+                glGetProgramInfoLog(prog, log_len, std::ptr::null_mut(), log_buf.as_mut_ptr() as *mut _);
+                nlog(&format!(
+                    "BlitPipeline: 程序链接失败: {}",
+                    String::from_utf8_lossy(&log_buf)
+                ));
+                glDeleteProgram(prog);
+                return false;
+            }
 
-        let mut link_status: i32 = 0;
-        glGetProgramiv(prog, GL_LINK_STATUS, &mut link_status);
-        glDeleteShader(vs);
-        glDeleteShader(fs);
+            self.program = prog;
+            let c_pos = CString::new("a_position").unwrap();
+            let c_tex = CString::new("a_texcoord").unwrap();
+            let c_mat = CString::new("u_matrix").unwrap();
+            let c_sampler = CString::new("u_texture").unwrap();
 
-        if link_status == 0 {
-            let mut log_len: i32 = 0;
-            glGetProgramiv(prog, 0x8B84, &mut log_len);
-            let mut log_buf = vec![0u8; (log_len.max(1)) as usize];
-            glGetProgramInfoLog(prog, log_len, std::ptr::null_mut(), log_buf.as_mut_ptr() as *mut _);
+            self.a_position_loc = glGetAttribLocation(prog, c_pos.as_ptr());
+            self.a_texcoord_loc = glGetAttribLocation(prog, c_tex.as_ptr());
+            self.u_matrix_loc = glGetUniformLocation(prog, c_mat.as_ptr());
+            self.u_texture_loc = glGetUniformLocation(prog, c_sampler.as_ptr());
+
             nlog(&format!(
-                "BlitPipeline: 程序链接失败: {}",
-                String::from_utf8_lossy(&log_buf)
+                "BlitPipeline: 着色器程序链接成功 (prog={}, pos={}, tex={}, mat={}, smp={})",
+                self.program, self.a_position_loc, self.a_texcoord_loc, self.u_matrix_loc, self.u_texture_loc
             ));
-            glDeleteProgram(prog);
-            return false;
         }
 
-        self.program = prog;
-        let c_pos = CString::new("a_position").unwrap();
-        let c_tex = CString::new("a_texcoord").unwrap();
-        let c_mat = CString::new("u_matrix").unwrap();
-        let c_sampler = CString::new("u_texture").unwrap();
+        if self.vbo == 0 {
+            let mut vbo_id: u32 = 0;
+            glGenBuffers(1, &mut vbo_id);
+            if vbo_id != 0 {
+                glBindBuffer(GL_ARRAY_BUFFER, vbo_id);
+                glBufferData(
+                    GL_ARRAY_BUFFER,
+                    std::mem::size_of_val(&Self::QUAD_VERTICES) as isize,
+                    Self::QUAD_VERTICES.as_ptr() as *const std::ffi::c_void,
+                    GL_STATIC_DRAW,
+                );
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+                self.vbo = vbo_id;
+            }
+        }
 
-        self.a_position_loc = glGetAttribLocation(prog, c_pos.as_ptr());
-        self.a_texcoord_loc = glGetAttribLocation(prog, c_tex.as_ptr());
-        self.u_matrix_loc = glGetUniformLocation(prog, c_mat.as_ptr());
-        self.u_texture_loc = glGetUniformLocation(prog, c_sampler.as_ptr());
-
-        nlog(&format!(
-            "BlitPipeline: 着色器程序链接成功 (prog={}, pos={}, tex={}, mat={}, smp={})",
-            self.program, self.a_position_loc, self.a_texcoord_loc, self.u_matrix_loc, self.u_texture_loc
-        ));
         true
     }
 
@@ -201,7 +291,12 @@ void main() {\n\
             return false;
         }
 
-        if self.fbo != 0 && self.texture != 0 && self.width == w && self.height == h && self.is_hdr == prefer_hdr {
+        if self.fbo != 0
+            && self.texture != 0
+            && self.width == w
+            && self.height == h
+            && self.hdr_requested == prefer_hdr
+        {
             return true;
         }
 
@@ -222,6 +317,7 @@ void main() {\n\
 
         // HDR 支持：GLES3 + prefer_hdr 时尝试 GL_RGB10_A2
         let use_hdr_fmt = prefer_hdr && context_major >= 3;
+        let mut actual_hdr = use_hdr_fmt;
         if use_hdr_fmt {
             glTexImage2D(
                 GL_TEXTURE_2D,
@@ -264,6 +360,7 @@ void main() {\n\
             nlog(&format!("BlitPipeline: FBO 不完整 status=0x{status:X}，回退到 SDR RGBA8"));
             glDeleteFramebuffers(1, &fbo_id);
             glDeleteTextures(1, &tex);
+            actual_hdr = false;
 
             // SDR RGBA 回退重试
             glGenTextures(1, &mut tex);
@@ -305,7 +402,9 @@ void main() {\n\
         self.texture = tex;
         self.width = w;
         self.height = h;
-        self.is_hdr = use_hdr_fmt;
+        self.hdr_requested = prefer_hdr;
+        self.is_hdr = actual_hdr;
+        self.has_valid_frame = false;
 
         nlog(&format!(
             "BlitPipeline: 创建离屏 FBO 成功 (fbo={}, tex={}, {w}x{h}, hdr={})",
@@ -333,6 +432,10 @@ void main() {\n\
 
         glUseProgram(self.program);
 
+        if let Some(bind_vao) = self.bind_vao_fn {
+            bind_vao(0);
+        }
+
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, self.texture);
         if self.u_texture_loc >= 0 {
@@ -342,18 +445,20 @@ void main() {\n\
             glUniformMatrix4fv(self.u_matrix_loc, 1, GL_FALSE, matrix.as_ptr());
         }
 
-        // 全屏四边形顶点 (NDC 坐标与纹理 UV)
-        // x, y, u, v
-        static VERTICES: [f32; 16] = [
-            -1.0, -1.0, 0.0, 0.0,
-             1.0, -1.0, 1.0, 0.0,
-            -1.0,  1.0, 0.0, 1.0,
-             1.0,  1.0, 1.0, 1.0,
-        ];
-
         let stride = (4 * std::mem::size_of::<f32>()) as i32;
-        let pos_ptr = VERTICES.as_ptr() as *const std::ffi::c_void;
-        let tex_ptr = unsafe { VERTICES.as_ptr().add(2) } as *const std::ffi::c_void;
+        let (pos_ptr, tex_ptr) = if self.vbo != 0 {
+            glBindBuffer(GL_ARRAY_BUFFER, self.vbo);
+            (
+                std::ptr::null(),
+                (2 * std::mem::size_of::<f32>()) as *const std::ffi::c_void,
+            )
+        } else {
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            (
+                Self::QUAD_VERTICES.as_ptr() as *const std::ffi::c_void,
+                unsafe { Self::QUAD_VERTICES.as_ptr().add(2) } as *const std::ffi::c_void,
+            )
+        };
 
         if self.a_position_loc >= 0 {
             glEnableVertexAttribArray(self.a_position_loc as u32);
@@ -373,6 +478,7 @@ void main() {\n\
             glDisableVertexAttribArray(self.a_texcoord_loc as u32);
         }
 
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindTexture(GL_TEXTURE_2D, 0);
         glUseProgram(0);
     }
@@ -389,12 +495,18 @@ void main() {\n\
         }
         self.width = 0;
         self.height = 0;
+        self.hdr_requested = false;
         self.is_hdr = false;
+        self.has_valid_frame = false;
     }
 
     #[cfg(target_os = "android")]
     pub unsafe fn destroy(&mut self) {
         self.destroy_fbo();
+        if self.vbo != 0 {
+            glDeleteBuffers(1, &self.vbo);
+            self.vbo = 0;
+        }
         if self.program != 0 {
             glDeleteProgram(self.program);
             self.program = 0;

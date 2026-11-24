@@ -33,6 +33,7 @@ struct RenderThreadHandle {
 static RENDER_THREAD: OnceLock<Mutex<Option<RenderThreadHandle>>> = OnceLock::new();
 
 pub static G_FRAME_GATE: FrameCoalescer = FrameCoalescer::new();
+pub static G_REDRAW_GATE: FrameCoalescer = FrameCoalescer::new();
 static G_AFFINITY: Mutex<ThreadAffinity> = Mutex::new(ThreadAffinity::new());
 static G_AFFINITY_OWNER: AtomicU64 = AtomicU64::new(0);
 static NEXT_LOGICAL_TID: AtomicU64 = AtomicU64::new(1);
@@ -74,6 +75,20 @@ pub fn render_sender() -> Option<Sender<RenderCommand>> {
         .get()
         .and_then(|lock| lock.lock().ok())
         .and_then(|guard| guard.as_ref().map(|h| h.sender.clone()))
+}
+
+/// Requests an immediate redraw, coalescing back-to-back gesture updates onto the single queue slot.
+pub fn request_redraw() {
+    if !G_REDRAW_GATE.try_acquire() {
+        return;
+    }
+    if let Some(sender) = render_sender() {
+        if sender.send(RenderCommand::Redraw).is_err() {
+            G_REDRAW_GATE.release();
+        }
+    } else {
+        G_REDRAW_GATE.release();
+    }
 }
 
 pub fn ensure_render_thread() {
@@ -239,6 +254,7 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     }
                 }
                 RenderCommand::Redraw => {
+                    G_REDRAW_GATE.release();
                     if !G_SESSION.awaiting_first_frame.load(Ordering::Acquire) {
                         render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
                     }

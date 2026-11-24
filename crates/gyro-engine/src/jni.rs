@@ -504,9 +504,7 @@ jni_fn! {
         _env: JNIEnv,
         _class: JClass
     ) {
-        if let Some(sender) = render_sender() {
-            let _ = sender.send(RenderCommand::Redraw);
-        }
+        crate::render::request_redraw();
     }
 }
 
@@ -549,9 +547,7 @@ jni_fn! {
             }
         }
         crate::render::transform::set_content_transform(mat, is_identity);
-        if let Some(sender) = render_sender() {
-            let _ = sender.send(RenderCommand::Redraw);
-        }
+        crate::render::request_redraw();
     }
 }
 

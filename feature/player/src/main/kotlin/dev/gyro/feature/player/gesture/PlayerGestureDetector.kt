@@ -79,6 +79,7 @@ fun Modifier.playerGestures(
     onVerticalSwitchDragUpdate: ((Float) -> Unit)? = null,
     onVerticalSwitchDragEnd: ((Float) -> Unit)? = null,
     controlsVisible: () -> Boolean = { false },
+    isPanningEnabled: (() -> Boolean)? = null,
     config: PlayerGestureConfig = PlayerGestureConfig()
 ): Modifier {
     val density = LocalDensity.current
@@ -119,6 +120,7 @@ fun Modifier.playerGestures(
     val zoomScaleState by rememberUpdatedState(zoomScale)
     val isPlayingState by rememberUpdatedState(isPlaying)
     val controlsVisibleState by rememberUpdatedState(controlsVisible)
+    val currentIsPanningEnabled by rememberUpdatedState(isPanningEnabled)
     val controlsGuardMetricsState by rememberUpdatedState(controlsGuardMetrics)
     val currentOnZoomChange by rememberUpdatedState(onZoomChange)
     val currentOnResetZoom by rememberUpdatedState(onResetZoom)
@@ -174,6 +176,7 @@ fun Modifier.playerGestures(
             isPlaying = { isPlayingState },
             areControlsVisible = { controlsVisibleState() },
             controlsGestureGuardMetrics = { controlsGuardMetricsState },
+            isPanningEnabled = { currentIsPanningEnabled?.invoke() ?: (zoomScaleState() > 1.05f) },
         )
     }
 

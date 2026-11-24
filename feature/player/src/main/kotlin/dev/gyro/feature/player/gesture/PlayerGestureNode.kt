@@ -170,6 +170,8 @@ class PlayerGestureNode(
             )
 
             var phase: Phase = Phase.Pending
+            var rotationUnlocked = false
+            var accumulatedRotation = 0f
             var dragStartPosMs = callbacks.getCurrentPositionMs()
             var lastSeekTargetMs = dragStartPosMs
             // Pointer x where the seek was committed; the seek delta is measured from here so the
@@ -187,7 +189,7 @@ class PlayerGestureNode(
                     if (
                         phase == Phase.Pending &&
                         callbacks.isPlaying() &&
-                        callbacks.getZoomScale() <= 1.05f
+                        !callbacks.isPanningEnabled()
                     ) {
                         phase = Phase.SpeedBoost
                         callbacks.onFastForwardStart(config.longPressSpeed)
@@ -229,7 +231,18 @@ class PlayerGestureNode(
                     if (config.isZoomEnabled) {
                         val zoomChange = event.calculateZoom()
                         val panChange = event.calculatePan()
-                        val rotationChange = event.calculateRotation()
+                        val rawRotationChange = event.calculateRotation()
+                        val rotationChange = if (rotationUnlocked) {
+                            rawRotationChange
+                        } else {
+                            accumulatedRotation += rawRotationChange
+                            if (kotlin.math.abs(accumulatedRotation) >= ROTATION_SLOP_DEGREES) {
+                                rotationUnlocked = true
+                                accumulatedRotation - kotlin.math.sign(accumulatedRotation) * ROTATION_SLOP_DEGREES
+                            } else {
+                                0f
+                            }
+                        }
                         val centroid = event.calculateCentroid(useCurrent = false)
 
                         if (zoomChange != 1f || panChange != Offset.Zero || rotationChange != 0f) {
@@ -287,7 +300,7 @@ class PlayerGestureNode(
                     cancelTapTimers()
                     longPressJob?.cancel()
                     longPressJob = null
-                    phase = if (config.isZoomEnabled && callbacks.getZoomScale() > 1.05f && !isOutsidePortraitActiveZone) {
+                    phase = if (config.isZoomEnabled && callbacks.isPanningEnabled() && !isOutsidePortraitActiveZone) {
                         // Zoomed in: single finger drag smoothly pans the zoomed video content
                         callbacks.onZoomPan(1.0f, dragDelta, pointer.position, false)
                         Phase.Dragging(pointer.id, DragMode.PAN_ZOOM)
@@ -604,4 +617,6 @@ fun Modifier.playerGestures(
     config: PlayerGestureConfig,
     callbacks: PlayerGestureCallbacks
 ): Modifier = this.then(PlayerGestureElement(config, callbacks))
+
+private const val ROTATION_SLOP_DEGREES = 8f
 

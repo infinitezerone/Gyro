@@ -85,7 +85,7 @@ internal fun PlayerPipLifecycleEffects(
     LaunchedEffect(hideChrome, isPipLayout) {
         val inPip = hideChrome || isPipLayout
         if (inPip) {
-            if (zoomState.isZoomed) {
+            if (zoomState.isTransformed) {
                 zoomState.saveAndReset(
                     viewportSize = viewport.containerSize.takeIf { it.width > 0 && it.height > 0 }?.let {
                         Size(it.width.toFloat(), it.height.toFloat())

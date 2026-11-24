@@ -236,6 +236,7 @@ pub fn reset_engine_lifecycle_state() {
     events::next_epoch();
     render::G_RENDER_EPOCH.store(events::current_epoch(), Ordering::Release);
     render::G_FRAME_GATE.release();
+    render::G_REDRAW_GATE.release();
     render::G_SESSION.reset();
     events::G_EVENT_PUMP.reset();
     #[cfg(target_os = "android")]

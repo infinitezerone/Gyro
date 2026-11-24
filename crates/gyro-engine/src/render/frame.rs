@@ -457,7 +457,8 @@ pub unsafe fn draw_frame_native(
     with_api(|api| {
         let _trace_frame = crate::TraceScope::new(c"draw_frame_native");
         let flags = (api.mpv_render_context_update)(ctx);
-        if !force && (flags & MPV_RENDER_UPDATE_FRAME == 0) {
+        let has_new_mpv_frame = (flags & MPV_RENDER_UPDATE_FRAME) != 0;
+        if !force && !has_new_mpv_frame {
             let starved = G_SESSION.frames_starved.fetch_add(1, Ordering::Relaxed) + 1;
             if starved % 120 == 0 {
                 nlog(&format!(
@@ -470,16 +471,6 @@ pub unsafe fn draw_frame_native(
         }
 
         let awaiting_first_frame = G_SESSION.awaiting_first_frame.load(Ordering::Acquire);
-        let mut frame_info = MpvRenderFrameInfo { flags: 0, target_time: 0 };
-        let param = MpvRenderParam {
-            param_type: MPV_RENDER_PARAM_NEXT_FRAME_INFO,
-            data: &mut frame_info as *mut MpvRenderFrameInfo as *mut c_void,
-        };
-        let have_info = (api.mpv_render_context_get_info)(ctx, param) == MPV_ERROR_SUCCESS;
-        let is_redraw = have_info && frame_info.flags & MPV_RENDER_FRAME_INFO_REDRAW != 0;
-        if is_redraw && awaiting_first_frame {
-            nlog("RENDER: 换片中的重绘帧（内容仍是上一部），继续等待首帧");
-        }
 
         let mut w: EGLint = 0;
         let mut h: EGLint = 0;
@@ -500,14 +491,61 @@ pub unsafe fn draw_frame_native(
                 blit.fbo()
             }
         } else {
+            blit.invalidate_frame();
             0
         };
+
+        // Fast-path cached FBO re-blit during gesture/pause when no new video frame arrived.
+        if use_fbo_blit
+            && target_fbo != 0
+            && force
+            && !has_new_mpv_frame
+            && blit.has_valid_frame()
+            && !awaiting_first_frame
+        {
+            let _trace_blit = crate::TraceScope::new(c"blit_cached_quad");
+            blit.render_quad(&transform.matrix, w, h);
+            let swap_rc = {
+                let _trace_swap = crate::TraceScope::new(c"eglSwapBuffers");
+                eglSwapBuffers(display, surface)
+            };
+            if swap_rc != EGL_TRUE {
+                let err = eglGetError();
+                nlog(&format!(
+                    "RENDER: cached blit eglSwapBuffers 失败 rc={swap_rc} error={}(0x{err:X})",
+                    egl_error_name(err)
+                ));
+                return if err == EGL_CONTEXT_LOST {
+                    DrawOutcome::ContextLost
+                } else {
+                    DrawOutcome::Skipped
+                };
+            }
+            return DrawOutcome::Presented;
+        }
+
+        let mut frame_info = MpvRenderFrameInfo { flags: 0, target_time: 0 };
+        let param = MpvRenderParam {
+            param_type: MPV_RENDER_PARAM_NEXT_FRAME_INFO,
+            data: &mut frame_info as *mut MpvRenderFrameInfo as *mut c_void,
+        };
+        let have_info = (api.mpv_render_context_get_info)(ctx, param) == MPV_ERROR_SUCCESS;
+        let is_redraw = have_info && frame_info.flags & MPV_RENDER_FRAME_INFO_REDRAW != 0;
+        if is_redraw && awaiting_first_frame {
+            nlog("RENDER: 换片中的重绘帧（内容仍是上一部），继续等待首帧");
+        }
 
         let fbo = MpvOpenGLFbo {
             fbo: target_fbo as c_int,
             w,
             h,
-            internal_format: if prefer_hdr { 0x805F } else { if target_fbo != 0 { 0x8058 } else { 0 } },
+            internal_format: if target_fbo != 0 {
+                blit.fbo_internal_format()
+            } else if prefer_hdr {
+                GL_RGB10_A2
+            } else {
+                0
+            },
         };
         let flip: c_int = 1;
         let pts_fn = get_egl_presentation_time_fn();
@@ -536,6 +574,8 @@ pub unsafe fn draw_frame_native(
         let render_ms = render_start.elapsed().as_millis();
         if render_rc != MPV_ERROR_SUCCESS {
             nlog(&format!("draw_frame_native: mpv_render_context_render 失败 rc={render_rc} fbo={target_fbo}"));
+        } else if target_fbo != 0 {
+            blit.mark_frame_valid();
         }
 
         if use_fbo_blit && target_fbo != 0 {

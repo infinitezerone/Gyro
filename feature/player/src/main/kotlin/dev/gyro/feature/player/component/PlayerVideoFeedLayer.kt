@@ -96,25 +96,21 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     val density = LocalDensity.current
 
     val videoAspect = snapshot.videoAspect
-    // 旋转 90° 或 270° 时，视口几何宽高互换，视频容器画框自适应旋转为对偶长宽比
-    val isSideways = (kotlin.math.round(zoomState.rotation / 90f).toInt() % 2 != 0)
-    val effectiveAspect = if (isSideways && videoAspect > 0f) 1f / videoAspect else videoAspect
-
-    val videoCoverSize = remember(viewport.containerSize, effectiveAspect) {
-        if (viewport.containerSize == IntSize.Zero || effectiveAspect <= 0f) null
-        else if (viewport.containerSize.width.toFloat() / viewport.containerSize.height > effectiveAspect) {
-            IntSize(viewport.containerSize.width, (viewport.containerSize.width / effectiveAspect).toInt())
+    val videoCoverSize = remember(viewport.containerSize, videoAspect) {
+        if (viewport.containerSize == IntSize.Zero || videoAspect <= 0f) null
+        else if (viewport.containerSize.width.toFloat() / viewport.containerSize.height > videoAspect) {
+            IntSize(viewport.containerSize.width, (viewport.containerSize.width / videoAspect).toInt())
         } else {
-            IntSize((viewport.containerSize.height * effectiveAspect).toInt(), viewport.containerSize.height)
+            IntSize((viewport.containerSize.height * videoAspect).toInt(), viewport.containerSize.height)
         }
     }
 
     // In PiP mode, always fit to the native video aspect ratio to perfectly fill the PiP floating window
     val effectiveResizeMode = if (isPipLayout) ResizeMode.FIT else snapshot.resizeMode
     val videoContainerModifier = when (effectiveResizeMode) {
-        ResizeMode.FIT -> if (effectiveAspect > 0f) Modifier.aspectRatio(effectiveAspect) else Modifier.fillMaxSize()
-        ResizeMode.ASPECT_16_9 -> Modifier.aspectRatio(if (isSideways) 9f / 16f else 16f / 9f)
-        ResizeMode.ASPECT_4_3 -> Modifier.aspectRatio(if (isSideways) 3f / 4f else 4f / 3f)
+        ResizeMode.FIT -> if (videoAspect > 0f) Modifier.aspectRatio(videoAspect) else Modifier.fillMaxSize()
+        ResizeMode.ASPECT_16_9 -> Modifier.aspectRatio(16f / 9f)
+        ResizeMode.ASPECT_4_3 -> Modifier.aspectRatio(4f / 3f)
         ResizeMode.CROP -> videoCoverSize?.let { sz ->
             with(density) { Modifier.size(sz.width.toDp(), sz.height.toDp()) }
         } ?: Modifier.fillMaxSize()
@@ -129,9 +125,9 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     val videoDisplayHeightPx = when (effectiveResizeMode) {
         ResizeMode.CROP -> videoCoverSize?.height?.toFloat() ?: screenH
         ResizeMode.STRETCH -> screenH
-        ResizeMode.ASPECT_16_9 -> minOf(screenH, screenW / (if (isSideways) 9f / 16f else 16f / 9f))
-        ResizeMode.ASPECT_4_3 -> minOf(screenH, screenW / (if (isSideways) 3f / 4f else 4f / 3f))
-        ResizeMode.FIT -> if (effectiveAspect > 0f) minOf(screenH, screenW / effectiveAspect) else screenH
+        ResizeMode.ASPECT_16_9 -> minOf(screenH, screenW / (16f / 9f))
+        ResizeMode.ASPECT_4_3 -> minOf(screenH, screenW / (4f / 3f))
+        ResizeMode.FIT -> if (videoAspect > 0f) minOf(screenH, screenW / videoAspect) else screenH
     }
 
     // How far the persistent surface is dragged away from the page it belongs to, in pages.
@@ -149,24 +145,9 @@ internal fun BoxScope.PlayerVideoFeedLayer(
         }
     }
 
-    val effectiveW = (if (viewport.videoContainerSize.width > 0) viewport.videoContainerSize.width else viewport.containerSize.width).toFloat()
-    val effectiveH = (if (viewport.videoContainerSize.height > 0) viewport.videoContainerSize.height else viewport.containerSize.height).toFloat()
+    val transformSync = remember(renderController) { GlContentTransformSync() }
 
-    val isTransformed = zoomState.isTransformed
-    val scale = zoomState.scale
-    val rotation = zoomState.rotation
-    val contentOffset = zoomState.contentOffset
-
-    LaunchedEffect(isTransformed, scale, rotation, contentOffset, effectiveW, effectiveH) {
-        if (!isTransformed) {
-            renderController.setContentTransform(PlayerZoomState.IDENTITY_MATRIX, isIdentity = true)
-        } else {
-            val matrix = zoomState.buildContentTransformMatrix(effectiveW, effectiveH)
-            renderController.setContentTransform(matrix, isIdentity = false)
-        }
-    }
-
-    DisposableEffect(Unit) {
+    DisposableEffect(renderController) {
         onDispose {
             renderController.setContentTransform(PlayerZoomState.IDENTITY_MATRIX, isIdentity = true)
         }
@@ -198,15 +179,11 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     )
                 }
             }
+            // Outer graphicsLayer: pager vertical scroll & sheet fit sit outside the zoom transform
+            // so the already-transformed picture lifts into the gap above the sheet cleanly.
             .graphicsLayer {
                 val containerH = viewport.containerSize.height.toFloat()
                 val offsetY = if (containerH > 0f) pageOffset * containerH else 0f
-                translationY = offsetY
-            }
-            // Sheet fit sits outside the zoom transform on purpose: it scales the already-zoomed
-            // picture about the container centre and lifts it into the gap above the sheet, without
-            // re-deriving the zoom/origin arithmetic above.
-            .graphicsLayer {
                 val visibleSheetPx = if (!isLandscape && !isPipLayout) {
                     playerState.currentSheetVisibleHeightPx()
                 } else {
@@ -218,9 +195,46 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     sheetHeightPx = visibleSheetPx,
                     active = visibleSheetPx > 0f,
                 )
-                scaleX = fit.scale * (if (snapshot.videoHFlip) -1f else 1f)
+                scaleX = fit.scale
                 scaleY = fit.scale
-                translationY = fit.shiftY
+                translationY = offsetY + fit.shiftY
+            }
+            // Inner graphicsLayer: owns screen-space scale/translation/hFlip and AABB expansion,
+            // and synchronously pushes pure rotation matrix to native GLES when rotated.
+            .graphicsLayer {
+                val videoW = size.width
+                val videoH = size.height
+                val aabb = zoomState.computeAabbScale(videoW, videoH)
+                transformOrigin = zoomState.transformOrigin
+                scaleX = zoomState.scale * aabb.first * (if (snapshot.videoHFlip) -1f else 1f)
+                scaleY = zoomState.scale * aabb.second
+                translationX = zoomState.translation.x
+                translationY = zoomState.translation.y
+
+                val curIsRotated = zoomState.isRotated
+                val curRotation = zoomState.rotation
+                val curHFlip = snapshot.videoHFlip
+                if (curIsRotated) {
+                    if (!transformSync.isRotated ||
+                        transformSync.rotation != curRotation ||
+                        transformSync.videoWidth != videoW ||
+                        transformSync.videoHeight != videoH ||
+                        transformSync.hFlip != curHFlip
+                    ) {
+                        transformSync.isRotated = true
+                        transformSync.rotation = curRotation
+                        transformSync.videoWidth = videoW
+                        transformSync.videoHeight = videoH
+                        transformSync.hFlip = curHFlip
+                        val matrix = zoomState.buildContentTransformMatrix(videoW, videoH, curHFlip)
+                        renderController.setContentTransform(matrix, isIdentity = false)
+                    }
+                } else if (transformSync.isRotated) {
+                    transformSync.isRotated = false
+                    transformSync.rotation = 0f
+                    transformSync.hFlip = curHFlip
+                    renderController.setContentTransform(PlayerZoomState.IDENTITY_MATRIX, isIdentity = true)
+                }
             },
         renderController = renderController,
         isHdr = snapshot.isHdr,
@@ -269,7 +283,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             !playerState.isLocked &&
             !isPipLayout &&
             gestureConfig.verticalSwipeMode == VerticalSwipeMode.SWITCH_VIDEO &&
-            zoomState.scale <= 1.05f,
+            !zoomState.isTransformed,
         key = { page -> playlist.getOrNull(page)?.uriString ?: page }
     ) { page ->
         val item = playlist.getOrNull(page)
@@ -360,4 +374,12 @@ private fun VideoPagePoster(
             )
         }
     }
+}
+
+private class GlContentTransformSync {
+    var isRotated: Boolean = false
+    var rotation: Float = 0f
+    var videoWidth: Float = 0f
+    var videoHeight: Float = 0f
+    var hFlip: Boolean = false
 }

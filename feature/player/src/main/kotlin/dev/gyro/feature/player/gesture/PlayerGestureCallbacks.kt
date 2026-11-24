@@ -46,6 +46,7 @@ interface PlayerGestureCallbacks {
     fun getCurrentPositionMs(): Long = 0L
     fun getDurationMs(): Long = 0L
     fun getZoomScale(): Float = 1.0f
+    fun isPanningEnabled(): Boolean = getZoomScale() > 1.05f
     fun getVideoBounds(): androidx.compose.ui.geometry.Rect? = null
     fun isPreciseSeeking(): Boolean = false
     fun isPlaying(): Boolean = true
@@ -83,6 +84,7 @@ class DefaultPlayerGestureCallbacks(
     private val isPlaying: () -> Boolean = { true },
     private val areControlsVisible: () -> Boolean = { false },
     private val controlsGestureGuardMetrics: () -> ControlsGestureGuardMetrics = { ControlsGestureGuardMetrics.None },
+    private val isPanningEnabled: (() -> Boolean)? = null,
 ) : PlayerGestureCallbacks {
 
     override fun getVideoBounds(): androidx.compose.ui.geometry.Rect? = getVideoBounds?.invoke()
@@ -164,6 +166,7 @@ class DefaultPlayerGestureCallbacks(
     override fun getCurrentPositionMs(): Long = currentPosMs()
     override fun getDurationMs(): Long = durationMs()
     override fun getZoomScale(): Float = zoomScale()
+    override fun isPanningEnabled(): Boolean = isPanningEnabled?.invoke() ?: (getZoomScale() > 1.05f)
     override fun isPreciseSeeking(): Boolean = scrubState?.isPreciseSeeking == true
     override fun isPlaying(): Boolean = isPlaying.invoke()
     override fun areControlsVisible(): Boolean = areControlsVisible.invoke()
