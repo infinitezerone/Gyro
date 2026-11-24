@@ -96,6 +96,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    sourceSets {
+        getByName("androidTest") {
+            jniLibs.srcDir(rootProject.file("app/src/main/jniLibs"))
+        }
+    }
 }
 
 // The sourceSets DSL cannot express the generated jniLibs directory on a library module in AGP 9,
@@ -103,6 +109,7 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addStaticSourceDirectory(rustJniLibsDir.get().asFile.absolutePath)
+        variant.sources.jniLibs?.addStaticSourceDirectory(rootProject.file("app/src/main/jniLibs").absolutePath)
     }
 }
 

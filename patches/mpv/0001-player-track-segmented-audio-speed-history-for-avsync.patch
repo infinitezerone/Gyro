@@ -1,0 +1,263 @@
+diff --git a/player/audio.c b/player/audio.c
+index f403e55cb4..5b9b6b4bb8 100644
+--- a/player/audio.c
++++ b/player/audio.c
+@@ -21,6 +21,7 @@
+ #include <limits.h>
+ #include <math.h>
+ #include <assert.h>
++#include <string.h>
+ 
+ #include "mpv_talloc.h"
+ 
+@@ -30,6 +31,7 @@
+ #include "common/common.h"
+ #include "osdep/timer.h"
+ 
++#include "audio/aframe.h"
+ #include "audio/format.h"
+ #include "audio/out/ao.h"
+ #include "demux/demux.h"
+@@ -225,6 +227,7 @@ static void ao_chain_reset_state(struct ao_chain *ao_c)
+     ao_c->untimed_throttle = false;
+     ao_c->underrun = false;
+     ao_c->delaying_audio_start = false;
++    ao_c->num_speed_segs = 0;
+ }
+ 
+ void reset_audio_state(struct MPContext *mpctx)
+@@ -654,6 +657,105 @@ double written_audio_pts(struct MPContext *mpctx)
+     return mpctx->ao_chain ? mpctx->ao_chain->last_out_pts : MP_NOPTS_VALUE;
+ }
+ 
++static void ao_chain_record_speed_seg(struct ao_chain *ao_c, double real_dur,
++                                      double speed)
++{
++    if (!(real_dur > 0) || !(speed > 0))
++        return;
++
++    if (ao_c->num_speed_segs > 0) {
++        struct ao_speed_seg *last = &ao_c->speed_segs[ao_c->num_speed_segs - 1];
++        if (fabs(last->speed - speed) <= 1e-9) {
++            last->duration += real_dur;
++            if (ao_c->num_speed_segs == 1 && last->duration > 3600.0)
++                last->duration = 3600.0;
++            return;
++        }
++    }
++
++    MP_TARRAY_APPEND(ao_c, ao_c->speed_segs, ao_c->num_speed_segs,
++                     ((struct ao_speed_seg){
++                         .duration = real_dur,
++                         .speed = speed,
++                     }));
++
++    double keep = 5.0 + (ao_c->ao ? MPMAX(0.0, ao_get_delay(ao_c->ao)) : 0.0);
++    double total = 0;
++    int first_keep = ao_c->num_speed_segs - 1;
++    for (; first_keep > 0; first_keep--) {
++        total += ao_c->speed_segs[first_keep].duration;
++        if (total >= keep)
++            break;
++    }
++    if (first_keep > 0) {
++        int remaining = ao_c->num_speed_segs - first_keep;
++        memmove(ao_c->speed_segs, ao_c->speed_segs + first_keep,
++                remaining * sizeof(ao_c->speed_segs[0]));
++        ao_c->num_speed_segs = remaining;
++    }
++}
++
++static double audio_real_to_media_delay(struct MPContext *mpctx, double real_delay)
++{
++    struct ao_chain *ao_c = mpctx->ao_chain;
++    if (!ao_c || ao_c->num_speed_segs == 0 || real_delay <= 0)
++        return mpctx->audio_speed * real_delay;
++
++    double rem = real_delay;
++    double media = 0;
++    for (int i = ao_c->num_speed_segs - 1; i >= 0 && rem > 0; i--) {
++        struct ao_speed_seg seg = ao_c->speed_segs[i];
++        double take = MPMIN(rem, seg.duration);
++        media += take * seg.speed;
++        rem -= take;
++    }
++    if (rem > 0)
++        media += rem * ao_c->speed_segs[0].speed;
++    return media;
++}
++
++double audio_media_to_real_delay(struct MPContext *mpctx, double media_delay)
++{
++    struct ao_chain *ao_c = mpctx->ao_chain;
++    if (!ao_c || ao_c->num_speed_segs == 0 || media_delay <= 0)
++        return media_delay / mpctx->video_speed;
++
++    double rem = media_delay;
++    double real = 0;
++    for (int i = ao_c->num_speed_segs - 1; i >= 0 && rem > 0; i--) {
++        struct ao_speed_seg seg = ao_c->speed_segs[i];
++        double seg_media = seg.duration * seg.speed;
++        if (rem <= seg_media) {
++            real += rem / seg.speed;
++            rem = 0;
++        } else {
++            real += seg.duration;
++            rem -= seg_media;
++        }
++    }
++    if (rem > 0)
++        real += rem / ao_c->speed_segs[0].speed;
++    return real;
++}
++
++double playing_audio_speed(struct MPContext *mpctx)
++{
++    struct ao_chain *ao_c = mpctx->ao_chain;
++    if (!ao_c || !mpctx->ao || ao_c->num_speed_segs == 0)
++        return mpctx->audio_speed;
++
++    double rem = ao_get_delay(mpctx->ao);
++    if (rem <= 0)
++        return ao_c->speed_segs[ao_c->num_speed_segs - 1].speed;
++
++    for (int i = ao_c->num_speed_segs - 1; i >= 0; i--) {
++        if (rem <= ao_c->speed_segs[i].duration)
++            return ao_c->speed_segs[i].speed;
++        rem -= ao_c->speed_segs[i].duration;
++    }
++    return ao_c->speed_segs[0].speed;
++}
++
+ // Return pts value corresponding to currently playing audio adjusted for AO delay
+ // and playback speed.
+ double playing_audio_pts(struct MPContext *mpctx)
+@@ -661,7 +763,7 @@ double playing_audio_pts(struct MPContext *mpctx)
+     double pts = written_audio_pts(mpctx);
+     if (pts == MP_NOPTS_VALUE || !mpctx->ao)
+         return pts;
+-    return pts - mpctx->audio_speed * ao_get_delay(mpctx->ao);
++    return pts - audio_real_to_media_delay(mpctx, ao_get_delay(mpctx->ao));
+ }
+ 
+ // This garbage is needed for untimed AOs. These consume audio infinitely fast,
+@@ -752,9 +854,14 @@ static void ao_process(struct mp_filter *f)
+         }
+ 
+         mpctx->shown_aframes += samples;
+-        double real_samplerate = mp_aframe_get_rate(af) / mpctx->audio_speed;
++        double frame_rate = mp_aframe_get_rate(af);
++        double frame_speed = mp_aframe_get_speed(af);
++        if (!(frame_speed > 0))
++            frame_speed = mpctx->audio_speed;
++        double real_dur = frame_rate > 0 ? samples / frame_rate : 0;
++        ao_chain_record_speed_seg(ao_c, real_dur, frame_speed);
+         if (mpctx->video_status != STATUS_EOF)
+-            mpctx->delay += samples / real_samplerate;
++            mpctx->delay += real_dur * frame_speed;
+         ao_c->last_out_pts = mp_aframe_end_pts(af);
+         update_throttle(mpctx);
+ 
+@@ -1023,4 +1130,6 @@ void clear_audio_output_buffers(struct MPContext *mpctx)
+ {
+     if (mpctx->ao)
+         ao_reset(mpctx->ao);
++    if (mpctx->ao_chain)
++        mpctx->ao_chain->num_speed_segs = 0;
+ }
+diff --git a/player/core.h b/player/core.h
+index 2e800197c5..5b9b7a126d 100644
+--- a/player/core.h
++++ b/player/core.h
+@@ -185,6 +185,11 @@ struct vo_chain {
+     bool underrun_signaled;
+ };
+ 
++struct ao_speed_seg {
++    double duration; // real-world AO duration (seconds)
++    double speed;    // effective audio speed (media_s / real_s)
++};
++
+ // Like vo_chain, for audio.
+ struct ao_chain {
+     struct mp_log *log;
+@@ -218,6 +223,9 @@ struct ao_chain {
+     double delay;
+     bool untimed_throttle;
+ 
++    struct ao_speed_seg *speed_segs;
++    int num_speed_segs;
++
+     bool ao_underrun;   // last known AO state
+     bool underrun;      // for cache pause logic
+ };
+@@ -521,6 +529,8 @@ void uninit_audio_decoder(struct MPContext *mpctx);
+ void reinit_audio_decoder(struct MPContext *mpctx);
+ int reinit_audio_filters(struct MPContext *mpctx);
+ double playing_audio_pts(struct MPContext *mpctx);
++double audio_media_to_real_delay(struct MPContext *mpctx, double media_delay);
++double playing_audio_speed(struct MPContext *mpctx);
+ void fill_audio_out_buffers(struct MPContext *mpctx);
+ double written_audio_pts(struct MPContext *mpctx);
+ void clear_audio_output_buffers(struct MPContext *mpctx);
+diff --git a/player/video.c b/player/video.c
+index be4d80391f..d93201f2b4 100644
+--- a/player/video.c
++++ b/player/video.c
+@@ -404,6 +404,17 @@ static void adjust_sync(struct MPContext *mpctx, double v_pts, double frame_time
+         mpctx->total_avsync_change = 0;
+ }
+ 
++static double effective_video_speed(struct MPContext *mpctx)
++{
++    if (mpctx->audio_status == STATUS_PLAYING && mpctx->ao &&
++        !ao_untimed(mpctx->ao) && !mpctx->display_sync_active &&
++        mpctx->video_out && mpctx->video_out->opts->video_sync != VS_NONE)
++    {
++        return playing_audio_speed(mpctx);
++    }
++    return mpctx->video_speed;
++}
++
+ // Make the frame at position 0 "known" to the playback logic. This must happen
+ // only once for each frame, so this function has to be called carefully.
+ // Generally, if position 0 gets a new frame, this must be called.
+@@ -440,7 +451,7 @@ static void handle_new_frame(struct MPContext *mpctx)
+             frame_time = mpctx->next_pts_unrounded - mpctx->video_pts_unrounded;
+         }
+     }
+-    mpctx->time_frame += frame_time / mpctx->video_speed;
++    mpctx->time_frame += frame_time / effective_video_speed(mpctx);
+     if (mpctx->ao_chain)
+         mpctx->delay -= frame_time;
+     if (mpctx->video_status >= STATUS_PLAYING)
+@@ -670,9 +681,9 @@ static void update_avsync_before_frame(struct MPContext *mpctx)
+         // don't touch the timing
+     } else if (mpctx->audio_status == STATUS_PLAYING && !ao_untimed(mpctx->ao)) {
+         double buffered_audio = ao_get_delay(mpctx->ao);
++        double expected_delay = audio_media_to_real_delay(mpctx, mpctx->delay);
+ 
+-        double predicted = mpctx->delay / mpctx->video_speed +
+-                           mpctx->time_frame;
++        double predicted = expected_delay + mpctx->time_frame;
+         double difference = buffered_audio - predicted;
+         MP_STATS(mpctx, "value %f audio-diff", difference);
+ 
+@@ -687,7 +698,7 @@ static void update_avsync_before_frame(struct MPContext *mpctx)
+             buffered_audio = predicted + difference / opts->autosync;
+         }
+ 
+-        mpctx->time_frame = buffered_audio - mpctx->delay / mpctx->video_speed;
++        mpctx->time_frame = buffered_audio - expected_delay;
+     } else {
+         /* If we're more than 200 ms behind the right playback
+          * position, don't try to speed up display of following
+@@ -1331,7 +1342,7 @@ void write_video(struct MPContext *mpctx)
+     if (opts->untimed || (vo->driver->caps & VO_CAP_UNTIMED))
+         diff = -1; // disable frame dropping and aspects of frame timing
+     if (diff >= 0) {
+-        diff /= mpctx->video_speed;
++        diff /= effective_video_speed(mpctx);
+         frame->duration = MP_TIME_S_TO_NS(MPCLAMP(diff, 0, 10));
+     }
+ 

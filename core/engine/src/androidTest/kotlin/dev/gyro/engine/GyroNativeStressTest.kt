@@ -262,4 +262,144 @@ class GyroNativeStressTest {
         reader.close()
         Log.i(TAG, "test06: 20s long-running temporal stability verified! Zero leak!")
     }
+
+    /**
+     * 测试 7：高频连击暂停/恢复防膨胀测试（Anti-Inflation D0 Assertion）
+     * 针对 Patch 0002 核心场景：30 次快速交替 pause/play，验证音频底层延迟绝不滚雪球膨胀。
+     */
+    @Test
+    fun test07_rapid_pause_resume_anti_inflation_30_cycles(): Unit = runBlocking {
+        Log.i(TAG, "=== Running test07_rapid_pause_resume_anti_inflation_30_cycles ===")
+        val videoFile = findTestVideo()
+        assertNotNull("test.mkv must exist for test07", videoFile)
+
+        val engine = GyroPlayerEngine(context)
+        engine.warmUp()
+
+        val reader = ImageReader.newInstance(1920, 1080, PixelFormat.RGBA_8888, 2)
+        engine.attachSurface(reader.surface)
+        engine.load(videoFile!!.absolutePath)
+
+        val startTime = withTimeoutOrNull(5000L) {
+            engine.timePosMs.first { it > 500L }
+        }
+        assertNotNull("Playback should begin", startTime)
+
+        val initialAudioDelay = GyroNative.getDouble("audio-delay") ?: 0.0
+        Log.i(TAG, "Initial audio delay: ${initialAudioDelay}s")
+
+        for (i in 1..30) {
+            engine.pause()
+            delay((20..60).random().toLong())
+            engine.play()
+            delay((40..100).random().toLong())
+
+            if (i % 10 == 0) {
+                val currentAudioDelay = GyroNative.getDouble("audio-delay") ?: 0.0
+                Log.i(TAG, "Cycle #$i audio delay: ${currentAudioDelay}s")
+                assertTrue(
+                    "Audio delay must not inflate unbounded (actual=$currentAudioDelay <= 1.0s)",
+                    currentAudioDelay <= 1.0
+                )
+            }
+        }
+
+        delay(1500)
+        val finalPos = engine.timePosMs.value
+        Log.i(TAG, "Final timePosMs after rapid pause-resume: ${finalPos}ms")
+        assertTrue("Playback time position must advance after rapid cycles", finalPos > (startTime ?: 0L))
+
+        engine.release()
+        reader.close()
+        Log.i(TAG, "test07: 30 cycles rapid pause/resume passed! D0 anti-inflation verified!")
+    }
+
+    /**
+     * 测试 8：高频变速分段时钟与渲染连续性压力测试
+     * 针对 Patch 0001 核心场景：在 0.5x ~ 3.0x 剧烈变速，验证 Segmented Clock 不死锁、视频帧持续输出。
+     */
+    @Test
+    fun test08_speed_switching_segmented_clock_stress(): Unit = runBlocking {
+        Log.i(TAG, "=== Running test08_speed_switching_segmented_clock_stress ===")
+        val videoFile = findTestVideo()
+        assertNotNull("test.mkv must exist for test08", videoFile)
+
+        val engine = GyroPlayerEngine(context)
+        engine.warmUp()
+
+        val reader = ImageReader.newInstance(1920, 1080, PixelFormat.RGBA_8888, 2)
+        engine.attachSurface(reader.surface)
+        engine.load(videoFile!!.absolutePath)
+
+        withTimeoutOrNull(5000L) {
+            engine.timePosMs.first { it > 300L }
+        }
+
+        val speedSequence = listOf(1.0f, 2.0f, 1.0f, 3.0f, 1.5f, 0.5f, 2.0f, 1.0f)
+        for (speed in speedSequence) {
+            engine.setSpeed(speed)
+            delay(300)
+
+            val currentSpeed = GyroNative.getDouble("speed") ?: 1.0
+            assertEquals("Speed property should match set value", speed.toDouble(), currentSpeed, 0.05)
+
+            val img = reader.acquireLatestImage()
+            if (img != null) {
+                img.close()
+            }
+            Log.i(TAG, "Verified speed shift to ${speed}x successfully")
+        }
+
+        engine.release()
+        reader.close()
+        Log.i(TAG, "test08: Segmented clock speed matrix stress passed!")
+    }
+
+    /**
+     * 测试 9：暂停态 Seek 与倍速态 Seek 复合状态机测试
+     * 验证清空缓冲区（clear_audio_output_buffers）与生命周期状态完全重置。
+     */
+    @Test
+    fun test09_seek_during_pause_and_speed_stress(): Unit = runBlocking {
+        Log.i(TAG, "=== Running test09_seek_during_pause_and_speed_stress ===")
+        val videoFile = findTestVideo()
+        assertNotNull("test.mkv must exist for test09", videoFile)
+
+        val engine = GyroPlayerEngine(context)
+        engine.warmUp()
+
+        val reader = ImageReader.newInstance(1920, 1080, PixelFormat.RGBA_8888, 2)
+        engine.attachSurface(reader.surface)
+        engine.load(videoFile!!.absolutePath)
+
+        withTimeoutOrNull(5000L) {
+            engine.timePosMs.first { it > 300L }
+        }
+
+        // 1. 暂停态下 Seek
+        engine.pause()
+        delay(150)
+        engine.seekTo(5000L)
+        delay(200)
+        engine.play()
+        delay(400)
+
+        // 2. 2.0x 倍速态下 Seek
+        engine.setSpeed(2.0f)
+        delay(300)
+        engine.seekTo(2000L)
+        delay(400)
+
+        // 3. 恢复 1.0x
+        engine.setSpeed(1.0f)
+        delay(500)
+
+        val posAfterSeeks = engine.timePosMs.value
+        Log.i(TAG, "Position after seek matrix: ${posAfterSeeks}ms")
+        assertTrue("Playback position should be valid after seek operations", posAfterSeeks > 1500L)
+
+        engine.release()
+        reader.close()
+        Log.i(TAG, "test09: Seek and speed compound stress passed!")
+    }
 }

@@ -1,0 +1,170 @@
+diff --git a/audio/out/ao_aaudio.c b/audio/out/ao_aaudio.c
+index ef21762a4f..12725b4335 100644
+--- a/audio/out/ao_aaudio.c
++++ b/audio/out/ao_aaudio.c
+@@ -44,6 +44,12 @@ struct priv {
+ 
+     int64_t presented;
+     int64_t discarded;
++    int64_t last_end_time_ns;
++    int64_t last_real_end_time_ns;
++    int64_t prepause_delay_ns;
++    int64_t resume_end_time_ns;
++    int64_t resume_time_ns;
++    bool resuming;
+ 
+     int device_api;
+     void *lib_handle;
+@@ -243,10 +249,35 @@ static aaudio_data_callback_result_t data_callback(AAudioStream *stream, void *c
+         p->presented = presented;
+     }
+ 
+-    int64_t end_time = mp_time_ns();
+-    end_time += MP_TIME_S_TO_NS(nframes) / ao->samplerate;
+-    end_time += MP_TIME_S_TO_NS(written - (presented + p->discarded)) / ao->samplerate;
++    int64_t now = mp_time_ns();
++    int64_t frame_ns = MP_TIME_S_TO_NS(nframes) / ao->samplerate;
++    int64_t real_end_time = now + frame_ns +
++                       MP_TIME_S_TO_NS(written - (presented + p->discarded)) / ao->samplerate;
++    int64_t end_time = real_end_time;
++
++    if (p->resuming) {
++        static int resume_cb_count = 0;
++        resume_cb_count++;
++        if (resume_cb_count <= 2) {
++            MP_INFO(ao, "QUANT_CALLBACK: cb#%d after resume: t+%.1fms, real_driver_delay=%.1fms, reported_delay=%.1fms\n",
++                    resume_cb_count,
++                    (double)(now - p->resume_time_ns) / 1000000.0,
++                    (double)(real_end_time - now) / 1000000.0,
++                    (double)(end_time - now) / 1000000.0);
++        }
++        p->resume_end_time_ns += frame_ns;
++        if (end_time >= p->resume_end_time_ns ||
++            now - p->resume_time_ns > MP_TIME_S_TO_NS(1))
++        {
++            p->resuming = false;
++            resume_cb_count = 0;
++        } else {
++            end_time = p->resume_end_time_ns;
++        }
++    }
+ 
++    p->last_end_time_ns = end_time;
++    p->last_real_end_time_ns = real_end_time;
+     ao_read_data(ao, &data, nframes, end_time, NULL, true, true);
+ 
+     return AAUDIO_CALLBACK_RESULT_CONTINUE;
+@@ -398,6 +429,10 @@ static void start(struct ao *ao)
+ 
+     aaudio_result_t result;
+     p->discarded = p->AAudioStream_getFramesWritten(p->stream) - p->presented;
++    p->resuming = false;
++    p->prepause_delay_ns = 0;
++    p->last_end_time_ns = 0;
++    p->last_real_end_time_ns = 0;
+ 
+     if ((result = p->AAudioStream_requestStart(p->stream)) < 0) {
+         MP_ERR(ao, "AAudioStream_requestStart() returned %s\n",
+@@ -409,26 +444,91 @@ static void start(struct ao *ao)
+ static bool set_pause(struct ao *ao, bool paused)
+ {
+     struct priv *p = ao->priv;
++    int64_t t0 = mp_time_ns();
++
++    if (paused) {
++        int64_t written = p->AAudioStream_getFramesWritten(p->stream);
++        int64_t presented = p->presented;
++        int64_t queued_frames = written - (presented + p->discarded);
++        double queued_ms = ao->samplerate > 0 ? (double)queued_frames / ao->samplerate * 1000.0 : 0.0;
++
++        p->prepause_delay_ns = p->last_real_end_time_ns > 0
++            ? MPMAX(0, p->last_real_end_time_ns - t0)
++            : 0;
++        p->resuming = false;
++
++        aaudio_result_t result = p->AAudioStream_requestPause(p->stream);
++        if (result < 0) {
++            MP_ERR(ao, "AAudioStream_requestPause() returned %s\n",
++                   p->AAudio_convertResultToText(result));
++            ao_request_reload(ao);
++            return false;
++        }
+ 
+-    aaudio_result_t result = paused
+-                    ? p->AAudioStream_requestPause(p->stream)
+-                    : p->AAudioStream_requestStart(p->stream);
++        aaudio_stream_state_t state = AAUDIO_STREAM_STATE_UNKNOWN;
++        result = p->AAudioStream_waitForStateChange(p->stream,
++                    AAUDIO_STREAM_STATE_PAUSING, &state, MP_TIME_MS_TO_NS(100));
++
++        int64_t t_flush_start = mp_time_ns();
++        aaudio_result_t flush_res = -1;
++        if (result >= 0) {
++            flush_res = p->AAudioStream_requestFlush(p->stream);
++            if (flush_res < 0) {
++                MP_WARN(ao, "AAudioStream_requestFlush() returned %s\n",
++                        p->AAudio_convertResultToText(flush_res));
++            }
++        }
++        int64_t t1 = mp_time_ns();
++        double total_pause_ms = (double)(t1 - t0) / 1000000.0;
++        double wait_ms = (double)(t_flush_start - t0) / 1000000.0;
++        double flush_ms = (double)(t1 - t_flush_start) / 1000000.0;
++
++        MP_INFO(ao, "QUANT_PAUSE: buffer_tail=%.1fms (%lld frames purged), state=%d, flush_res=%d, wait=%.2fms, flush=%.2fms, pause_latency=%.2fms\n",
++                queued_ms, (long long)queued_frames, state, flush_res, wait_ms, flush_ms, total_pause_ms);
++        return true;
++    } else {
++        int64_t written = p->AAudioStream_getFramesWritten(p->stream);
++        int64_t presented = p->presented;
++        int64_t discarded_before = p->discarded;
++        p->discarded = written - presented;
++        int64_t flushed_frames = p->discarded - discarded_before;
++        double flushed_ms = ao->samplerate > 0 ? (double)flushed_frames / ao->samplerate * 1000.0 : 0.0;
++
++        if (p->prepause_delay_ns > 0) {
++            p->resume_time_ns = t0;
++            p->resume_end_time_ns = p->resume_time_ns + p->prepause_delay_ns;
++            p->resuming = true;
++        } else {
++            p->resuming = false;
++        }
+ 
+-    if (result < 0) {
+-        MP_ERR(ao, "AAudioStream_request%s() returned %s\n",
+-               paused ? "Pause" : "Start",
+-               p->AAudio_convertResultToText(result));
+-        ao_request_reload(ao);
+-        return false;
+-    }
++        aaudio_result_t result = p->AAudioStream_requestStart(p->stream);
++        int64_t t1 = mp_time_ns();
++        double start_ms = (double)(t1 - t0) / 1000000.0;
++        double prepause_ms = (double)p->prepause_delay_ns / 1000000.0;
+ 
+-    return true;
++        MP_INFO(ao, "QUANT_RESUME: flushed_discarded=%.1fms (%lld frames), prepause_delay=%.1fms, start_cost=%.2fms\n",
++                flushed_ms, (long long)flushed_frames, prepause_ms, start_ms);
++
++        if (result < 0) {
++            MP_ERR(ao, "AAudioStream_requestStart() returned %s\n",
++                   p->AAudio_convertResultToText(result));
++            ao_request_reload(ao);
++            return false;
++        }
++        return true;
++    }
+ }
+ 
+ static void reset(struct ao *ao)
+ {
+     struct priv *p = ao->priv;
+ 
++    p->resuming = false;
++    p->prepause_delay_ns = 0;
++    p->last_end_time_ns = 0;
++    p->last_real_end_time_ns = 0;
++
+     aaudio_result_t result;
+     aaudio_stream_state_t state = p->AAudioStream_getState(p->stream);
+ 
