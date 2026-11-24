@@ -6,46 +6,39 @@
 # needs them: libmpv is loaded with dlopen at runtime rather than through the prebuilt AAR, because
 # that AAR ships a 138 KB libavfilter without the audio filters the equaliser needs.
 #
-# Source: mpv-android's official release, which is built against mpv v0.41.0 - the same version the
-# Rust side's dlsym table targets. Bumping MPV_RELEASE requires re-checking that table.
+# Source: Gyro's own build-mpv-libs workflow release (built from official mpv-android buildscripts
+# + mpv master + patches/mpv/*.patch). Override MPV_RELEASE or MPV_REPO if needed.
 
 set -euo pipefail
 
-MPV_RELEASE="${MPV_RELEASE:-2026-09-17}"
+MPV_REPO="${MPV_REPO:-infinitezerone/Gyro}"
+MPV_RELEASE="${MPV_RELEASE:-mpv-libs-latest}"
+FORCE="${FORCE:-0}"
+if [ "${1:-}" = "--force" ] || [ "${1:-}" = "-f" ]; then
+  FORCE=1
+fi
+
 ABIS=(arm64-v8a x86_64)
-LIBS=(
-  libmpv.so
-  libavcodec.so
-  libavdevice.so
-  libavfilter.so
-  libavformat.so
-  libavutil.so
-  libswresample.so
-  libswscale.so
-  libc++_shared.so
-)
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$repo_root/app/src/main/jniLibs"
-base="https://github.com/mpv-android/mpv-android/releases/download/$MPV_RELEASE"
+base="https://github.com/$MPV_REPO/releases/download/$MPV_RELEASE"
 
 for abi in "${ABIS[@]}"; do
   target="$dest/$abi"
-  if [ -f "$target/libavfilter.so" ] && [ "$(wc -c <"$target/libavfilter.so")" -gt 1000000 ]; then
-    echo "== $abi already present, skipping"
+  if [ "$FORCE" -ne 1 ] && [ -f "$target/libavfilter.so" ] && [ "$(wc -c <"$target/libavfilter.so")" -gt 1000000 ]; then
+    echo "== $abi already present, skipping (pass --force to re-download)"
     continue
   fi
 
-  apk="$(mktemp -t "mpv-$abi-XXXXXX.apk")"
-  trap 'rm -f "$apk"' EXIT
-  echo "== $abi: downloading $MPV_RELEASE"
-  curl -fL --retry 3 --retry-delay 2 -m 600 -o "$apk" \
-    "$base/app-default-$abi-release.apk"
+  archive="$(mktemp -t "mpv-libs-$abi-XXXXXX.tar.gz")"
+  trap 'rm -f "$archive"' EXIT
+  echo "== $abi: downloading $MPV_RELEASE from $MPV_REPO"
+  curl -fL --retry 3 --retry-delay 2 -m 600 -o "$archive" \
+    "$base/mpv-libs-$abi.tar.gz"
 
   mkdir -p "$target"
-  for lib in "${LIBS[@]}"; do
-    unzip -o -j "$apk" "lib/$abi/$lib" -d "$target" >/dev/null
-  done
+  tar -xzf "$archive" -C "$target"
 
   # The AAR it replaces had a 138 KB libavfilter; anything that small again means the wrong build.
   filter_size="$(wc -c <"$target/libavfilter.so")"

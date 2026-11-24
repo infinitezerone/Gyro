@@ -1,0 +1,130 @@
+name: Build mpv native libraries
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'patches/mpv/**'
+      - '.github/workflows/build-mpv-libs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-mpv-libs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-mpv:
+    name: Build libmpv (arm64-v8a, x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf pkgconf libtool ninja-build gperf nasm meson
+
+      - name: Clone official mpv-android buildscripts
+        run: |
+          git clone --depth 1 https://github.com/mpv-android/mpv-android.git mpv-android-src
+          sed -i 's/v_ci_archs="armv7l arm64"/v_ci_archs="arm64 x86_64"/' mpv-android-src/buildscripts/include/ci.sh
+
+      - name: Export cache identifier
+        run: |
+          mpv-android-src/buildscripts/include/ci.sh export >> "$GITHUB_ENV"
+
+      - name: Cache mpv-android dependency prefix
+        uses: actions/cache@v4
+        with:
+          path: mpv-android-src/buildscripts/gh-cache
+          key: mpv-prefix-arm64-x86_64-${{ env.CACHE_IDENTIFIER }}
+
+      - name: Download SDK/NDK, mpv master, and build/restore deps
+        env:
+          CACHE_MODE: folder
+          CACHE_FOLDER: ${{ github.workspace }}/mpv-android-src/buildscripts/gh-cache
+        run: |
+          mkdir -p "$CACHE_FOLDER"
+          mpv-android-src/buildscripts/include/ci.sh install
+
+      - name: Apply Gyro mpv patches
+        run: |
+          cd mpv-android-src/buildscripts/deps/mpv
+          for p in "${{ github.workspace }}"/patches/mpv/*.patch; do
+            echo "== Applying $(basename "$p")"
+            git apply "$p"
+          done
+
+      - name: Build libmpv for arm64 and x86_64
+        run: |
+          cd mpv-android-src/buildscripts
+          for arch in arm64 x86_64; do
+            echo "== Building mpv ($arch)"
+            ./buildall.sh -n mpv --arch "$arch" || {
+              build_dir="deps/mpv/_build_$arch"
+              [ ! -f "$build_dir/config.h" ] && cat "$build_dir/meson-logs/meson-log.txt"
+              exit 1
+            }
+          done
+
+      - name: Package .so libraries per ABI
+        run: |
+          mkdir -p dist
+          . mpv-android-src/buildscripts/include/depinfo.sh
+          ndk_lib_root="$PWD/mpv-android-src/buildscripts/sdk/android-ndk-${v_ndk}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+
+          package_abi() {
+            local arch="$1"
+            local abi="$2"
+            local triple="$3"
+            local stage="dist/stage-$abi"
+            local prefix_lib="mpv-android-src/buildscripts/prefix/$arch/lib"
+
+            mkdir -p "$stage"
+            cp -f \
+              "$prefix_lib/libmpv.so" \
+              "$prefix_lib/libavcodec.so" \
+              "$prefix_lib/libavdevice.so" \
+              "$prefix_lib/libavfilter.so" \
+              "$prefix_lib/libavformat.so" \
+              "$prefix_lib/libavutil.so" \
+              "$prefix_lib/libswresample.so" \
+              "$prefix_lib/libswscale.so" \
+              "$ndk_lib_root/$triple/libc++_shared.so" \
+              "$stage/"
+
+            local filter_size
+            filter_size="$(wc -c < "$stage/libavfilter.so")"
+            if [ "$filter_size" -lt 1000000 ]; then
+              echo "!! $abi libavfilter.so is only $filter_size bytes - missing audio filters" >&2
+              exit 1
+            fi
+
+            tar -czf "dist/mpv-libs-$abi.tar.gz" -C "$stage" .
+            rm -rf "$stage"
+          }
+
+          package_abi arm64 arm64-v8a aarch64-linux-android
+          package_abi x86_64 x86_64 x86_64-linux-android
+          ls -lh dist/
+
+      - name: Publish to GitHub Release (mpv-libs-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mpv-libs-latest"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz --clobber
+          else
+            gh release create "$tag" dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz \
+              --title "mpv native libraries (latest)" \
+              --notes "Prebuilt libmpv + FFmpeg + libc++_shared for Gyro (arm64-v8a, x86_64) built from mpv master with patches/mpv applied."
+          fi
