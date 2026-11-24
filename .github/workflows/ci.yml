@@ -3,7 +3,13 @@ name: CI
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - 'patches/mpv/**'
+      - '.github/workflows/build-mpv-libs.yml'
   pull_request:
+    paths-ignore:
+      - 'patches/mpv/**'
+      - '.github/workflows/build-mpv-libs.yml'
   workflow_dispatch:
 
 concurrency:
