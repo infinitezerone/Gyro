@@ -80,7 +80,8 @@ jobs:
         run: |
           mkdir -p dist
           . mpv-android-src/buildscripts/include/depinfo.sh
-          ndk_lib_root="$PWD/mpv-android-src/buildscripts/sdk/android-ndk-${v_ndk}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          ndk_toolchain="$PWD/mpv-android-src/buildscripts/sdk/android-ndk-${v_ndk}/toolchains/llvm/prebuilt/linux-x86_64"
+          ndk_lib_root="$ndk_toolchain/sysroot/usr/lib"
 
           package_abi() {
             local arch="$1"
@@ -101,6 +102,8 @@ jobs:
               "$prefix_lib/libswscale.so" \
               "$ndk_lib_root/$triple/libc++_shared.so" \
               "$stage/"
+
+            "$ndk_toolchain/bin/llvm-strip" --strip-unneeded "$stage"/*.so
 
             local filter_size
             filter_size="$(wc -c < "$stage/libavfilter.so")"
