@@ -1,8 +1,16 @@
 package dev.gyro.feature.player.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,9 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,7 +95,9 @@ fun PlayerBottomBar(
     onToggleLock: () -> Unit = {},
     onScreenshot: () -> Unit = {},
     chapters: List<ChapterInfo> = emptyList(),
-    onEnterPreciseSeeking: (Long) -> Unit = {}
+    onEnterPreciseSeeking: (Long) -> Unit = {},
+    isScreenTransformed: Boolean = false,
+    onResetScreenTransform: () -> Unit = {}
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
     val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
@@ -127,14 +140,19 @@ fun PlayerBottomBar(
 
         // 1. 竖屏下半区左右辅助行（无圆底纯白极简 锁屏 / 截图；横屏保留在画面两侧）
         if (!isLandscape) {
+            val effectiveSideRowBottomPadding = if (isScreenTransformed) {
+                (sideRowBottomPadding - 40.dp).coerceAtLeast(0.dp)
+            } else {
+                sideRowBottomPadding
+            }
             if (!isVisible) {
-                Spacer(modifier = Modifier.height(sideRowHeight + sideRowBottomPadding))
+                Spacer(modifier = Modifier.height(sideRowHeight + effectiveSideRowBottomPadding))
             } else {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = PortraitSideRowHorizontalPadding)
-                        .padding(bottom = sideRowBottomPadding)
+                        .padding(bottom = effectiveSideRowBottomPadding)
                         .height(sideRowHeight),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -160,6 +178,49 @@ fun PlayerBottomBar(
                         containerColor = Color.Transparent,
                         contentColor = Color.White,
                         border = null
+                    )
+                }
+            }
+        }
+
+        // 还原屏幕悬浮胶囊按钮（当画面发生缩放/旋转/平移且控制层可见时，浮现在进度条正上方居中）
+        AnimatedVisibility(
+            visible = isVisible && isScreenTransformed,
+            enter = fadeIn(animationSpec = tween(180)) + scaleIn(
+                animationSpec = tween(180),
+                initialScale = 0.85f
+            ),
+            exit = fadeOut(animationSpec = tween(180)) + scaleOut(
+                animationSpec = tween(180),
+                targetScale = 0.85f
+            ),
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 8.dp)
+        ) {
+            Surface(
+                onClick = onResetScreenTransform,
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Black.copy(alpha = 0.70f),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
+                shadowElevation = 4.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.FitScreen,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.action_restore_screen),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }

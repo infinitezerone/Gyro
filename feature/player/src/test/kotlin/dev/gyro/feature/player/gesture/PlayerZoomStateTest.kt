@@ -441,4 +441,29 @@ class PlayerZoomStateTest {
         assertFalse(restored)
         assertEquals(1.0f, zoomState.scale, 0.001f)
     }
+
+    @Test
+    fun testRotationAndIsTransformed() {
+        val zoomState = PlayerZoomState()
+        val viewport = Size(1000f, 600f)
+
+        assertFalse(zoomState.isTransformed)
+
+        // Pinch with rotation
+        zoomState.onGesture(
+            zoomChange = 1.0f,
+            panDelta = Offset.Zero,
+            centroid = Offset(500f, 300f),
+            viewportSize = viewport,
+            isPinch = true,
+            rotationChange = 45f
+        )
+        assertEquals(45f, zoomState.rotation, 0.01f)
+        assertTrue(zoomState.isTransformed)
+
+        // Reset clears rotation
+        zoomState.reset()
+        assertEquals(0f, zoomState.rotation, 0.01f)
+        assertFalse(zoomState.isTransformed)
+    }
 }

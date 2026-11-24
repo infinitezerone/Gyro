@@ -26,7 +26,7 @@ interface PlayerGestureCallbacks {
     fun onDoubleTapPlayPause() {}
     fun onFastForwardStart(speed: Float) {}
     fun onFastForwardEnd() {}
-    fun onZoomPan(zoomChange: Float, panDelta: Offset, centroid: Offset, isPinch: Boolean) {}
+    fun onZoomPan(zoomChange: Float, panDelta: Offset, centroid: Offset, isPinch: Boolean, rotationChange: Float = 0f) {}
     fun onResetZoom() {}
     fun onSettleZoom() {}
     fun onSeekStart(currentPosMs: Long) {}
@@ -64,7 +64,7 @@ class DefaultPlayerGestureCallbacks(
     private val durationMs: () -> Long,
     private val scrubState: PlayerScrubState?,
     private val zoomScale: () -> Float,
-    private val onZoomChange: (zoom: Float, pan: Offset, centroid: Offset, isPinch: Boolean) -> Unit,
+    private val onZoomChange: (zoom: Float, pan: Offset, centroid: Offset, isPinch: Boolean, rotationChange: Float) -> Unit,
     private val onResetZoom: () -> Unit,
     private val onSettleZoom: () -> Unit,
     private val onSingleTap: () -> Unit,
@@ -204,8 +204,8 @@ class DefaultPlayerGestureCallbacks(
         onVerticalSwitchDragEnd?.invoke(deltaY)
     }
 
-    override fun onZoomPan(zoomChange: Float, panDelta: Offset, centroid: Offset, isPinch: Boolean) {
-        onZoomChange.invoke(zoomChange, panDelta, centroid, isPinch)
+    override fun onZoomPan(zoomChange: Float, panDelta: Offset, centroid: Offset, isPinch: Boolean, rotationChange: Float) {
+        onZoomChange.invoke(zoomChange, panDelta, centroid, isPinch, rotationChange)
     }
 
     override fun onResetZoom() = onResetZoom.invoke()

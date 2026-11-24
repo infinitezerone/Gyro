@@ -95,7 +95,7 @@ class PlayerGestureTest {
             durationMs = { 100_000L },
             scrubState = scrubState,
             zoomScale = { 1.0f },
-            onZoomChange = { _, _, _, _ -> },
+            onZoomChange = { _, _, _, _, _ -> },
             onResetZoom = {},
             onSettleZoom = {},
             onSingleTap = {},
@@ -141,7 +141,7 @@ class PlayerGestureTest {
             durationMs = { 0L },
             scrubState = null,
             zoomScale = { 2.5f },
-            onZoomChange = { zoom, pan, centroid, isPinch ->
+            onZoomChange = { zoom, pan, centroid, isPinch, _ ->
                 recordedZoom = zoom
                 recordedPan = pan
                 recordedCentroid = centroid
@@ -184,7 +184,7 @@ class PlayerGestureTest {
             durationMs = { 0L },
             scrubState = null,
             zoomScale = { 1.0f },
-            onZoomChange = { _, _, _, _ -> },
+            onZoomChange = { _, _, _, _, _ -> },
             onResetZoom = {},
             onSettleZoom = {},
             onSingleTap = {},
@@ -229,7 +229,7 @@ class PlayerGestureTest {
             durationMs = { 0L },
             scrubState = null,
             zoomScale = { 1.0f },
-            onZoomChange = { _, _, _, _ -> },
+            onZoomChange = { _, _, _, _, _ -> },
             onResetZoom = {},
             onSettleZoom = {},
             onSingleTap = {},
@@ -269,7 +269,7 @@ class PlayerGestureTest {
             durationMs = { 0L },
             scrubState = null,
             zoomScale = { 1.0f },
-            onZoomChange = { _, _, _, _ -> },
+            onZoomChange = { _, _, _, _, _ -> },
             onResetZoom = {},
             onSettleZoom = {},
             onSingleTap = {},

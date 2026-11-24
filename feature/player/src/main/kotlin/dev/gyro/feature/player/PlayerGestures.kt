@@ -91,7 +91,7 @@ internal fun rememberPlayerGestureModifier(
         durationMs = { durationMs },
         scrubState = scrubState,
         zoomScale = { zoomState.scale },
-        onZoomChange = { zoom, pan, centroid, isPinch ->
+        onZoomChange = { zoom, pan, centroid, isPinch, rotation ->
             resetJob?.cancel()
             resetJob = null
             val vpSize = containerSize.toSize()
@@ -101,7 +101,8 @@ internal fun rememberPlayerGestureModifier(
                 centroid = centroid,
                 viewportSize = vpSize,
                 contentBounds = composeVideoBounds,
-                isPinch = isPinch
+                isPinch = isPinch,
+                rotationChange = rotation
             )
         },
         onResetZoom = {

@@ -105,7 +105,9 @@ fun BoxScope.PlayerControlsOverlay(
     posterBitmap: android.graphics.Bitmap? = null,
     loadFilmstripThumbnail: (suspend (Long) -> android.graphics.Bitmap?)? = null,
     framePreviewAvailable: Boolean = true,
-    videoAspectRatio: Float = 16f / 9f
+    videoAspectRatio: Float = 16f / 9f,
+    isScreenTransformed: Boolean = false,
+    onResetScreenTransform: () -> Unit = {}
 ) {
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
     // into [PlayerOverlayActions].
@@ -292,6 +294,8 @@ fun BoxScope.PlayerControlsOverlay(
                     onOpenSheetTab = onOpenSheetTab,
                     onToggleOrientation = onToggleOrientation,
                     chapters = chapters,
+                    isScreenTransformed = isScreenTransformed,
+                    onResetScreenTransform = onResetScreenTransform,
                     onEnterPreciseSeeking = { originMs ->
                         scrubState.enterPreciseSeeking(originMs, isPlaying)
                         onPausePlayback()

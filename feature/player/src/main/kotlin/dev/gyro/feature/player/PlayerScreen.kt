@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.launch
 import dev.gyro.core.common.toUri
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
@@ -604,7 +606,17 @@ fun PlayerScreen(
                 posterBitmap = currentPosterBitmap,
                 loadFilmstripThumbnail = { timeMs -> viewModel.getFilmstripThumbnail(timeMs) },
                 framePreviewAvailable = framePreviewAvailable,
-                videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f
+                videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
+                isScreenTransformed = zoomState.isTransformed,
+                onResetScreenTransform = {
+                    playerState.resetControlsTimeout()
+                    scope.launch {
+                        zoomState.animateReset(
+                            viewportSize = viewport.containerSize.toSize(),
+                            contentBounds = composeVideoBounds
+                        )
+                    }
+                }
             )
         }
 

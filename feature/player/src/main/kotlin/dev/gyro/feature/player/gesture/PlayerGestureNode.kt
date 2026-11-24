@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.Modifier
@@ -228,15 +229,16 @@ class PlayerGestureNode(
                     if (config.isZoomEnabled) {
                         val zoomChange = event.calculateZoom()
                         val panChange = event.calculatePan()
+                        val rotationChange = event.calculateRotation()
                         val centroid = event.calculateCentroid(useCurrent = false)
 
-                        if (zoomChange != 1f || panChange != Offset.Zero) {
+                        if (zoomChange != 1f || panChange != Offset.Zero || rotationChange != 0f) {
                             val effectiveCentroid = if (centroid != Offset.Unspecified) {
                                 centroid
                             } else {
                                 Offset(size.width / 2f, size.height / 2f)
                             }
-                            callbacks.onZoomPan(zoomChange, panChange, effectiveCentroid, true)
+                            callbacks.onZoomPan(zoomChange, panChange, effectiveCentroid, true, rotationChange)
                         }
                     }
 
@@ -507,12 +509,6 @@ class PlayerGestureNode(
                 singleTapJob?.cancel()
                 singleTapJob = null
                 lastTapTimestamp = 0L
-
-                if (config.isZoomEnabled && callbacks.getZoomScale() > 1.05f) {
-                    // Zoomed in: smoothly reset scale & pan to 1.0x
-                    callbacks.onResetZoom()
-                    return@awaitEachGesture
-                }
 
                 if (isOutsidePortraitActiveZone) {
                     // 竖屏黑边区域双击不触发快进快退，保持画面静止

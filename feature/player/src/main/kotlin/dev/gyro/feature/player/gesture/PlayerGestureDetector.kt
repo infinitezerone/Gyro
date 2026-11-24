@@ -62,7 +62,7 @@ fun Modifier.playerGestures(
     durationMs: () -> Long,
     scrubState: PlayerScrubState,
     zoomScale: () -> Float,
-    onZoomChange: (zoom: Float, pan: Offset, centroid: Offset, isPinch: Boolean) -> Unit,
+    onZoomChange: (zoom: Float, pan: Offset, centroid: Offset, isPinch: Boolean, rotationChange: Float) -> Unit,
     onResetZoom: () -> Unit,
     onSettleZoom: () -> Unit,
     onSingleTap: () -> Unit,
@@ -146,8 +146,8 @@ fun Modifier.playerGestures(
             durationMs = { durationMsState() },
             scrubState = scrubState,
             zoomScale = { zoomScaleState() },
-            onZoomChange = { zoom, pan, centroid, isPinch ->
-                currentOnZoomChange(zoom, pan, centroid, isPinch)
+            onZoomChange = { zoom, pan, centroid, isPinch, rotation ->
+                currentOnZoomChange(zoom, pan, centroid, isPinch, rotation)
             },
             onResetZoom = { currentOnResetZoom() },
             onSettleZoom = { currentOnSettleZoom() },

@@ -591,5 +591,6 @@
     <string name="action_switch_to_grid">Grid view</string>
     <string name="action_switch_to_list">List view</string>
     <string name="home_folder_count_fmt">%d Folders</string>
+    <string name="action_restore_screen">Reset screen</string>
 
 </resources>

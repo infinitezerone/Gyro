@@ -339,7 +339,7 @@ class ControlsGestureGuardTest {
             durationMs = { 0L },
             scrubState = null,
             zoomScale = { 1.0f },
-            onZoomChange = { _, _, _, _ -> },
+            onZoomChange = { _, _, _, _, _ -> },
             onResetZoom = {},
             onSettleZoom = {},
             onSingleTap = {},

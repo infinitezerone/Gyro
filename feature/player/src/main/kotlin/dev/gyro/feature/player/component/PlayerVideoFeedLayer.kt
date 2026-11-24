@@ -175,6 +175,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                 val offsetY = if (containerH > 0f) pageOffset * containerH else 0f
                 scaleX = zoomState.scale
                 scaleY = zoomState.scale
+                rotationZ = zoomState.rotation
                 translationX = (viewport.videoContainerOrigin.x - zoomState.contentOffset.x) * zoomState.scale - viewport.videoContainerOrigin.x
                 translationY = offsetY +
                     ((viewport.videoContainerOrigin.y - zoomState.contentOffset.y) * zoomState.scale - viewport.videoContainerOrigin.y)

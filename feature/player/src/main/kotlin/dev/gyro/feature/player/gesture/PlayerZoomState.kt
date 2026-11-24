@@ -32,14 +32,26 @@ class PlayerZoomState(
     var scale by mutableFloatStateOf(initialScale)
         private set
 
+    /** Rotation in degrees around the viewport center */
+    var rotation by mutableFloatStateOf(0f)
+        private set
+
     /** Viewport top-left origin in content coordinate space */
     var contentOffset by mutableStateOf(Offset.Zero)
         private set
+
+    val isTransformed: Boolean
+        get() = kotlin.math.abs(scale - 1.0f) > 0.02f ||
+            contentOffset != Offset.Zero ||
+            kotlin.math.abs(rotation) > 1.0f
 
     val isZoomed: Boolean
         get() = scale > 1.05f
 
     var savedScale: Float? = null
+        private set
+
+    var savedRotation: Float? = null
         private set
 
     var savedContentOffset: Offset? = null
@@ -63,7 +75,8 @@ class PlayerZoomState(
         centroid: Offset,
         viewportSize: Size,
         contentBounds: Rect? = null,
-        isPinch: Boolean = false
+        isPinch: Boolean = false,
+        rotationChange: Float = 0f
     ) {
         if (viewportSize.width <= 0f || viewportSize.height <= 0f) return
 
@@ -82,6 +95,9 @@ class PlayerZoomState(
         }
 
         scale = targetScale
+        if (isPinch && rotationChange != 0f) {
+            rotation += rotationChange
+        }
         contentOffset = if (isPinch) {
             // Keep anchor locked to fingers during pinch gesture (even across 1.0f or below 1.0f)
             nextOffset
@@ -149,9 +165,11 @@ class PlayerZoomState(
     ) {
         if (clearSaved) {
             savedScale = null
+            savedRotation = null
             savedContentOffset = null
         }
         scale = 1.0f
+        rotation = 0f
         contentOffset = if (viewportSize != null && viewportSize.width > 0f && viewportSize.height > 0f) {
             clampOffset(Offset.Zero, 1.0f, viewportSize, contentBounds)
         } else {
@@ -160,15 +178,16 @@ class PlayerZoomState(
     }
 
     /**
-     * Stashes current zoom & pan (if currently zoomed in) and resets to identity (1.0x).
+     * Stashes current zoom & pan & rotation (if currently transformed) and resets to identity (1.0x, 0°).
      * Used when entering Picture-in-Picture mode so the floating window displays full video context.
      */
     fun saveAndReset(
         viewportSize: Size? = null,
         contentBounds: Rect? = null
     ) {
-        if (isZoomed) {
+        if (isTransformed) {
             savedScale = scale
+            savedRotation = rotation
             savedContentOffset = contentOffset
         }
         reset(viewportSize, contentBounds, clearSaved = false)
@@ -184,9 +203,12 @@ class PlayerZoomState(
     ): Boolean {
         val stashedScale = savedScale ?: return false
         val stashedOffset = savedContentOffset ?: return false
+        val stashedRotation = savedRotation ?: 0f
         savedScale = null
+        savedRotation = null
         savedContentOffset = null
         scale = stashedScale
+        rotation = stashedRotation
         contentOffset = if (viewportSize != null && viewportSize.width > 0f && viewportSize.height > 0f) {
             clampOffset(stashedOffset, stashedScale, viewportSize, contentBounds)
         } else {
@@ -196,16 +218,17 @@ class PlayerZoomState(
     }
 
     /**
-     * Smoothly animates scale and screen translation back to 1.0x resting center,
-     * maintaining 1:1 visual synchronization between scale expansion and translation movement on screen.
+     * Smoothly animates scale, rotation, and screen translation back to 1.0x / 0° resting center.
      */
     suspend fun animateReset(
         viewportSize: Size? = null,
         contentBounds: Rect? = null
     ) {
         savedScale = null
+        savedRotation = null
         savedContentOffset = null
         val startScale = scale
+        val startRotation = rotation
         val startTransX = translationX
         val startTransY = translationY
 
@@ -217,7 +240,7 @@ class PlayerZoomState(
         val targetTransX = -targetOffset.x * 1.0f
         val targetTransY = -targetOffset.y * 1.0f
 
-        if (startScale == 1.0f && startTransX == targetTransX && startTransY == targetTransY) return
+        if (startScale == 1.0f && startRotation == 0f && startTransX == targetTransX && startTransY == targetTransY) return
 
         val anim = Animatable(0f)
         anim.animateTo(
@@ -226,10 +249,12 @@ class PlayerZoomState(
         ) {
             val progress = value
             val curScale = startScale + (1.0f - startScale) * progress
+            val curRotation = startRotation * (1f - progress)
             val curTransX = startTransX + (targetTransX - startTransX) * progress
             val curTransY = startTransY + (targetTransY - startTransY) * progress
 
             scale = curScale
+            rotation = curRotation
             contentOffset = if (curScale > 0f) {
                 Offset(-curTransX / curScale, -curTransY / curScale)
             } else {
@@ -237,21 +262,37 @@ class PlayerZoomState(
             }
         }
         scale = 1.0f
+        rotation = 0f
         contentOffset = targetOffset
     }
 
     /**
      * Smoothly springs contentOffset back into valid resting boundaries,
-     * used when multi-touch release occurs at scale >= 1.0f.
+     * and snaps rotation to nearest 90-degree angle or 0 degrees.
      */
     suspend fun animateSettle(
         viewportSize: Size,
         contentBounds: Rect? = null
     ) {
+        // Snap rotation: if close to 0/90/180/270/360, snap to it. If small (< 10 deg), return to 0.
+        val normalizedRot = ((rotation % 360f) + 360f) % 360f
+        val nearestMultiple = kotlin.math.round(normalizedRot / 90f) * 90f
+        val diffFromNearest = kotlin.math.abs(normalizedRot - nearestMultiple)
+        val targetRot = when {
+            normalizedRot < 12f || normalizedRot > 348f -> 0f
+            diffFromNearest <= 16f -> {
+                // Keep the target in the same revolution as current rotation
+                val rev = kotlin.math.floor(rotation / 360f)
+                rev * 360f + (nearestMultiple % 360f)
+            }
+            else -> rotation
+        }
+
         val targetOffset = clampOffset(contentOffset, scale, viewportSize, contentBounds)
-        if (targetOffset == contentOffset) return
+        if (targetOffset == contentOffset && targetRot == rotation) return
 
         val startOffset = contentOffset
+        val startRot = rotation
         val anim = Animatable(0f)
         anim.animateTo(
             targetValue = 1f,
@@ -262,8 +303,10 @@ class PlayerZoomState(
                 x = startOffset.x + (targetOffset.x - startOffset.x) * progress,
                 y = startOffset.y + (targetOffset.y - startOffset.y) * progress
             )
+            rotation = startRot + (targetRot - startRot) * progress
         }
         contentOffset = targetOffset
+        rotation = targetRot
     }
 
     /**
