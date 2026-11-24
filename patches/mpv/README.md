@@ -15,7 +15,7 @@
 2. **`0002-ao_aaudio-preserve-delay-continuity-across-pause-resume.patch`**
    - **修改文件**: `audio/out/ao_aaudio.c`
    - **解决的问题**: Android `AAudio` 后端在蓝牙 A2DP 场景下暂停后恢复播放时的二次卡顿与丢帧（实测约 568~583ms `RENDER: GAP` + `discardFps=9~10`）。
-   - **修复原理**: 保持标准 `AAudio` 暂停语义（不 `flush` 丢弃已入队音频帧），在 `set_pause(true)` 记录暂停前延迟基线 `prepause_delay_ns`；恢复后在流进入 `AAUDIO_STREAM_STATE_STARTED` 且 `AAudioStream_getTimestamp()` 返回 `present_time >= resume_mono_ns` 的有效新硬件时间戳之前，按 `frame_ns` 推进 `resume_end_time_ns` 并双向钳制 `STARTING` 预填飙升与回灌跌穿；流就绪且时间戳有效后，按每帧 `±frame_ns / 8` 的限幅步长双向平滑收敛至真实延迟，无需硬编码超时或人工 `flush`。
+   - **修复原理**: 暂停期间 AudioFlinger/A2DP 仍会继续排空管道，导致恢复初期回调里的 `written - presented` 瞬间跌低，随后 0.4s 内又突击回灌推高延迟，引发 `mpv` 先追帧丢弃再反向冻结的震荡。补丁在 `set_pause(true)` 基于纯硬件真实排空计算出的 `last_real_end_time_ns` 记录暂停前真实延迟基线 `prepause_delay_ns`（阻断连续快速暂停时的虚拟延迟累积膨胀），等待流进入 `AAUDIO_STREAM_STATE_PAUSED` 后执行 `requestFlush()` 清空残余缓冲，确保恢复时立即触发首次回灌回调；恢复期仅在有效硬件时间戳（`timestamp_ok`）下让 `real_end_time` 追上 `resume_end_time_ns` 时自然退出保护，若超过 1s 仍未追上则以每帧上限 `frame_ns / 4` 平缓收敛（4s 兜底上限），避免硬切阶跃并去除跨实例静态状态与调试日志。
 
 ## 应用与重新编译流程
 

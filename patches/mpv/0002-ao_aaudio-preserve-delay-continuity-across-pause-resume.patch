@@ -1,41 +1,31 @@
 diff --git a/audio/out/ao_aaudio.c b/audio/out/ao_aaudio.c
-index ef21762..1cc57ac 100644
+index ef21762..a8b0de7 100644
 --- a/audio/out/ao_aaudio.c
 +++ b/audio/out/ao_aaudio.c
-@@ -22,6 +22,7 @@
- #include <assert.h>
- #include <dlfcn.h>
- #include <stdint.h>
-+#include <time.h>
- 
- #include <aaudio/AAudio.h>
- #include <android/api-level.h>
-@@ -44,6 +45,12 @@ struct priv {
+@@ -44,6 +44,11 @@ struct priv {
  
      int64_t presented;
      int64_t discarded;
 +    int64_t last_real_end_time_ns;
 +    int64_t prepause_delay_ns;
 +    int64_t resume_end_time_ns;
-+    int64_t resume_mono_ns;
-+    bool has_timestamp;
++    int64_t resume_time_ns;
 +    bool resuming;
  
      int device_api;
      void *lib_handle;
-@@ -235,18 +242,44 @@ static aaudio_data_callback_result_t data_callback(AAudioStream *stream, void *c
+@@ -235,18 +240,40 @@ static aaudio_data_callback_result_t data_callback(AAudioStream *stream, void *c
      int64_t presented, present_time;
      int64_t written = p->AAudioStream_getFramesWritten(stream);
  
-+    bool timestamp_ok = false;
++    bool timestamp_ok = true;
      if ((result = p->AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &presented, &present_time)) < 0) {
          MP_TRACE(ao, "AAudioStream_getTimestamp() returned %s\n",
                   p->AAudio_convertResultToText(result));
          presented = p->presented;
++        timestamp_ok = false;
      } else {
          p->presented = presented;
-+        p->has_timestamp = true;
-+        timestamp_ok = true;
      }
  
 -    int64_t end_time = mp_time_ns();
@@ -49,19 +39,16 @@ index ef21762..1cc57ac 100644
 +
 +    if (p->resuming) {
 +        p->resume_end_time_ns += frame_ns;
-+        bool stream_started =
-+            p->AAudioStream_getState(stream) == AAUDIO_STREAM_STATE_STARTED;
-+        bool fresh_ts = !p->has_timestamp ||
-+                        (timestamp_ok && present_time >= p->resume_mono_ns);
-+        if (stream_started && fresh_ts) {
-+            int64_t diff = real_end_time - p->resume_end_time_ns;
-+            int64_t step = MPMAX(frame_ns / 8, (int64_t)1);
-+            if (diff >= -step && diff <= step) {
-+                p->resuming = false;
-+            } else {
-+                p->resume_end_time_ns += diff > 0 ? step : -step;
-+                end_time = p->resume_end_time_ns;
-+            }
++        if (now - p->resume_time_ns > MP_TIME_S_TO_NS(1) &&
++            p->resume_end_time_ns > real_end_time)
++        {
++            int64_t excess = p->resume_end_time_ns - real_end_time;
++            p->resume_end_time_ns -= MPMIN(excess, MPMAX(frame_ns / 4, (int64_t)1));
++        }
++        if ((timestamp_ok && real_end_time >= p->resume_end_time_ns) ||
++            now - p->resume_time_ns > MP_TIME_S_TO_NS(4))
++        {
++            p->resuming = false;
 +        } else {
 +            end_time = p->resume_end_time_ns;
 +        }
@@ -71,7 +58,7 @@ index ef21762..1cc57ac 100644
      ao_read_data(ao, &data, nframes, end_time, NULL, true, true);
  
      return AAUDIO_CALLBACK_RESULT_CONTINUE;
-@@ -398,6 +431,9 @@ static void start(struct ao *ao)
+@@ -398,6 +425,9 @@ static void start(struct ao *ao)
  
      aaudio_result_t result;
      p->discarded = p->AAudioStream_getFramesWritten(p->stream) - p->presented;
@@ -81,45 +68,73 @@ index ef21762..1cc57ac 100644
  
      if ((result = p->AAudioStream_requestStart(p->stream)) < 0) {
          MP_ERR(ao, "AAudioStream_requestStart() returned %s\n",
-@@ -406,15 +442,37 @@ static void start(struct ao *ao)
-     }
- }
- 
-+static int64_t monotonic_now_ns(void)
-+{
-+    struct timespec ts;
-+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
-+        return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
-+    return 0;
-+}
-+
+@@ -409,26 +439,65 @@ static void start(struct ao *ao)
  static bool set_pause(struct ao *ao, bool paused)
  {
      struct priv *p = ao->priv;
 +    int64_t now = mp_time_ns();
-+
+ 
+-    aaudio_result_t result = paused
+-                    ? p->AAudioStream_requestPause(p->stream)
+-                    : p->AAudioStream_requestStart(p->stream);
 +    if (paused) {
-+        int64_t ref_end = p->resuming ? p->resume_end_time_ns : p->last_real_end_time_ns;
-+        p->prepause_delay_ns = ref_end > now ? ref_end - now : 0;
++        p->prepause_delay_ns = p->last_real_end_time_ns > now
++            ? p->last_real_end_time_ns - now
++            : 0;
 +        p->resuming = false;
-+    } else if (p->prepause_delay_ns > 0) {
-+        p->resume_mono_ns = monotonic_now_ns();
-+        p->resume_end_time_ns = now + p->prepause_delay_ns;
-+        p->resuming = true;
+ 
+-    if (result < 0) {
+-        MP_ERR(ao, "AAudioStream_request%s() returned %s\n",
+-               paused ? "Pause" : "Start",
+-               p->AAudio_convertResultToText(result));
+-        ao_request_reload(ao);
+-        return false;
+-    }
++        aaudio_result_t result = p->AAudioStream_requestPause(p->stream);
++        if (result < 0) {
++            MP_ERR(ao, "AAudioStream_requestPause() returned %s\n",
++                   p->AAudio_convertResultToText(result));
++            ao_request_reload(ao);
++            return false;
++        }
+ 
+-    return true;
++        aaudio_stream_state_t state = AAUDIO_STREAM_STATE_UNKNOWN;
++        result = p->AAudioStream_waitForStateChange(p->stream,
++                    AAUDIO_STREAM_STATE_PAUSING, &state, MP_TIME_MS_TO_NS(100));
++        if (result >= 0 && state == AAUDIO_STREAM_STATE_PAUSED) {
++            aaudio_result_t flush_res = p->AAudioStream_requestFlush(p->stream);
++            if (flush_res < 0) {
++                MP_WARN(ao, "AAudioStream_requestFlush() returned %s\n",
++                        p->AAudio_convertResultToText(flush_res));
++            }
++        }
++        return true;
 +    } else {
-+        p->resuming = false;
++        int64_t written = p->AAudioStream_getFramesWritten(p->stream);
++        p->discarded = written - p->presented;
++
++        if (p->prepause_delay_ns > 0) {
++            p->resume_time_ns = now;
++            p->resume_end_time_ns = p->resume_time_ns + p->prepause_delay_ns;
++            p->resuming = true;
++        } else {
++            p->resuming = false;
++        }
++
++        aaudio_result_t result = p->AAudioStream_requestStart(p->stream);
++        if (result < 0) {
++            p->resuming = false;
++            MP_ERR(ao, "AAudioStream_requestStart() returned %s\n",
++                   p->AAudio_convertResultToText(result));
++            ao_request_reload(ao);
++            return false;
++        }
++        return true;
 +    }
+ }
  
-     aaudio_result_t result = paused
-                     ? p->AAudioStream_requestPause(p->stream)
-                     : p->AAudioStream_requestStart(p->stream);
- 
-     if (result < 0) {
-+        p->resuming = false;
-         MP_ERR(ao, "AAudioStream_request%s() returned %s\n",
-                paused ? "Pause" : "Start",
-                p->AAudio_convertResultToText(result));
-@@ -429,6 +487,10 @@ static void reset(struct ao *ao)
+ static void reset(struct ao *ao)
  {
      struct priv *p = ao->priv;
  
