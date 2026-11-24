@@ -59,10 +59,14 @@ jobs:
       - name: Apply Gyro mpv patches
         run: |
           cd mpv-android-src/buildscripts/deps/mpv
+          # Prevent git apply from walking up to mpv-android-src/.git (which gitignores buildscripts/deps).
+          git init -q
           for p in "${{ github.workspace }}"/patches/mpv/*.patch; do
             echo "== Applying $(basename "$p")"
-            git apply "$p"
+            git apply --verbose "$p"
           done
+          grep -q "speed_segs" player/audio.c
+          grep -q "prepause_delay_ns" audio/out/ao_aaudio.c
 
       - name: Build libmpv for arm64 and x86_64
         run: |
