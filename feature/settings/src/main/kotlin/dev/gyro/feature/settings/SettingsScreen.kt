@@ -55,6 +55,7 @@ import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
+import kotlin.math.abs
 
 @Composable
 fun SettingsScreen(
@@ -63,7 +64,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
-    onNavigateToVideoRendering: () -> Unit = {}
+    onNavigateToVideoRendering: () -> Unit = {},
+    onNavigateToAudioSubtitle: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     SettingsContent(
@@ -72,12 +74,11 @@ fun SettingsScreen(
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
         onNavigateToVideoRendering = onNavigateToVideoRendering,
+        onNavigateToAudioSubtitle = onNavigateToAudioSubtitle,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
-        onUpdateSubAutoLoad = { viewModel.setSubAutoLoad(it) },
-        onUpdateNightMode = { viewModel.setNightMode(it) },
         onUpdateGestures = { viewModel.setGesturesEnabled(it) },
         modifier = modifier,
     )
@@ -89,15 +90,14 @@ fun SettingsContent(
     settings: UserSettings,
     onBack: () -> Unit,
     onUpdateAutoResume: (Boolean) -> Unit,
-    onUpdateSubAutoLoad: (Boolean) -> Unit,
     onUpdateGestures: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
+    onNavigateToAudioSubtitle: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
-    onUpdateNightMode: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
 ) {
     var showThemePicker by remember { mutableStateOf(false) }
@@ -216,22 +216,6 @@ fun SettingsContent(
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
                         GyroGroupDivider(insetStart = 46.dp)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_sub_autoload),
-                            subtitle = stringResource(R.string.settings_sub_autoload_desc),
-                            icon = GyroIcons.Subtitles,
-                            checked = settings.subAutoLoad,
-                            onCheckedChange = onUpdateSubAutoLoad,
-                        )
-                        GyroGroupDivider(insetStart = 46.dp)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.audio_loudness_leveling),
-                            subtitle = stringResource(R.string.audio_loudness_leveling_desc),
-                            icon = GyroIcons.GraphicEq,
-                            checked = settings.nightMode,
-                            onCheckedChange = onUpdateNightMode,
-                        )
-                        GyroGroupDivider(insetStart = 46.dp)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_folders_manage),
                             subtitle = stringResource(R.string.settings_folders_manage_desc),
@@ -278,7 +262,53 @@ fun SettingsContent(
                 }
             }
 
-            // 2. 手势控制（开关联动：关闭总开关时平滑收起明细入口）
+            // 2. 音频与字幕（渐进式披露：1 行带摘要入口，细节收进二级页）
+            item {
+                val isAudioSubCustomized = settings.nightMode ||
+                    settings.audioPassthrough ||
+                    !settings.subAutoLoad ||
+                    settings.preferredAudioLanguages.isNotBlank() ||
+                    settings.preferredSubtitleLanguages.isNotBlank() ||
+                    abs(settings.subtitleScale - 1.0) >= 0.05 ||
+                    settings.subtitlePositionPercent != 100L ||
+                    settings.subAssOverride
+                val audioSubSummary = if (!isAudioSubCustomized) {
+                    stringResource(R.string.settings_audio_subtitle_summary_default)
+                } else {
+                    buildList {
+                        if (settings.preferredAudioLanguages.isNotBlank()) {
+                            add(languageDisplayLabel(settings.preferredAudioLanguages))
+                        }
+                        if (settings.preferredSubtitleLanguages.isNotBlank()) {
+                            add(languageDisplayLabel(settings.preferredSubtitleLanguages))
+                        }
+                        if (settings.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
+                        if (settings.nightMode) add(stringResource(R.string.audio_loudness_leveling))
+                        if (abs(settings.subtitleScale - 1.0) >= 0.05) {
+                            add(String.format(java.util.Locale.US, "%.1fx", settings.subtitleScale))
+                        }
+                        if (!settings.subAutoLoad) add(stringResource(R.string.sheet_status_custom))
+                    }.ifEmpty {
+                        listOf(stringResource(R.string.sheet_status_custom))
+                    }.take(2).joinToString(" · ")
+                }
+
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_audio_subtitle))
+                    GyroSettingsGroup {
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_audio_subtitle_entry_title),
+                            subtitle = stringResource(R.string.settings_audio_subtitle_entry_desc),
+                            icon = GyroIcons.Subtitles,
+                            value = audioSubSummary,
+                            valueHighlighted = isAudioSubCustomized,
+                            onClick = onNavigateToAudioSubtitle,
+                        )
+                    }
+                }
+            }
+
+            // 3. 手势控制（开关联动：关闭总开关时平滑收起明细入口）
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_gestures))

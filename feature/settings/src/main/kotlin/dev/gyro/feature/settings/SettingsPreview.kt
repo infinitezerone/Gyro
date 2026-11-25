@@ -41,10 +41,10 @@ fun SettingsScreenPreview() {
             onOpenFolderManagement = {},
             onNavigateToGestures = {},
             onNavigateToVideoRendering = {},
+            onNavigateToAudioSubtitle = {},
             onUpdateAutoResume = {},
             onUpdateAutoPip = {},
             onUpdateBackgroundAudio = {},
-            onUpdateSubAutoLoad = {},
             onUpdateGestures = {},
         )
     }

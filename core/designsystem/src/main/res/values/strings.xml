@@ -510,6 +510,23 @@
     <string name="settings_gesture_summary_fmt">双击 %1$d 秒 · 长按 %2$.1fX</string>
     <string name="settings_rendering_entry_title">解码与画质</string>
     <string name="settings_rendering_entry_desc">解码器、HDR 与画质参数</string>
+    <string name="settings_group_audio_subtitle">音频与字幕</string>
+    <string name="settings_audio_subtitle_entry_title">音频与字幕</string>
+    <string name="settings_audio_subtitle_entry_desc">首选语言、源码透传与默认字幕样式</string>
+    <string name="settings_audio_subtitle_summary_default">默认</string>
+    <string name="settings_group_audio_prefs">音频偏好</string>
+    <string name="settings_group_subtitle_prefs">字幕加载与语言</string>
+    <string name="settings_sub_default_style">默认字幕样式</string>
+    <string name="settings_audio_passthrough_desc">直出 AC3 / E-AC3 / DTS-HD / TrueHD 码流至功放</string>
+    <string name="settings_preferred_audio_lang">首选音轨语言</string>
+    <string name="settings_preferred_sub_lang">首选字幕语言</string>
+    <string name="settings_lang_auto">自动（跟随片源默认）</string>
+    <string name="settings_lang_auto_short">自动</string>
+    <string name="settings_lang_zh">中文优先</string>
+    <string name="settings_lang_en">英语优先</string>
+    <string name="settings_lang_ja">日语优先</string>
+    <string name="settings_lang_custom">自定义语言代码</string>
+    <string name="settings_lang_custom_hint">逗号分隔 ISO 639 代码，如 zh,chi,en,eng</string>
 
     <!-- Remote sources (SMB / WebDAV) -->
     <string name="remote_sources_title">远程来源</string>

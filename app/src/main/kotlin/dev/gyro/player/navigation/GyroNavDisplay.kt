@@ -33,6 +33,7 @@ import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
 import dev.gyro.feature.remote.RemoteBrowserScreen
 import dev.gyro.feature.remote.RemoteSourceEditorScreen
+import dev.gyro.feature.settings.AudioSubtitleSettingsScreen
 import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
@@ -280,6 +281,18 @@ fun GyroNavDisplay(
                     },
                     onNavigateToVideoRendering = {
                         appState.navigateToVideoRenderingSettings()
+                    },
+                    onNavigateToAudioSubtitle = {
+                        appState.navigateToAudioSubtitleSettings()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.AudioSubtitleSettings> {
+                AudioSubtitleSettingsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        appState.popBack()
                     },
                     modifier = Modifier.fillMaxSize()
                 )

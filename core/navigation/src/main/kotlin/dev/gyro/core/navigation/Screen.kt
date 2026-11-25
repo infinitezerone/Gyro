@@ -58,6 +58,9 @@ sealed interface Screen : NavKey {
     @Serializable
     data object VideoRenderingSettings : Screen
 
+    @Serializable
+    data object AudioSubtitleSettings : Screen
+
     /** 远程来源目录浏览页（SMB / WebDAV）；[initialPath] 用于收藏夹的目录快捷方式直达。 */
     @Serializable
     data class RemoteBrowser(

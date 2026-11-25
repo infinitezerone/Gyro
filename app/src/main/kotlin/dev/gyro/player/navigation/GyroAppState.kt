@@ -99,6 +99,10 @@ class GyroAppState(
         backStack.add(Screen.VideoRenderingSettings)
     }
 
+    fun navigateToAudioSubtitleSettings() {
+        backStack.add(Screen.AudioSubtitleSettings)
+    }
+
     /**
      * Pops the top destination from the back stack.
      * Returns the popped [NavKey] if the stack had more than 1 item, or null if at root.

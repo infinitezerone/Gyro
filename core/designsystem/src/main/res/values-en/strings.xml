@@ -503,6 +503,23 @@
     <string name="settings_gesture_summary_fmt">Double-tap %1$ds · Hold %2$.1fx</string>
     <string name="settings_rendering_entry_title">Decoder &amp; Rendering</string>
     <string name="settings_rendering_entry_desc">Decoder, HDR, and rendering</string>
+    <string name="settings_group_audio_subtitle">Audio &amp; Subtitles</string>
+    <string name="settings_audio_subtitle_entry_title">Audio &amp; Subtitles</string>
+    <string name="settings_audio_subtitle_entry_desc">Preferred languages, passthrough, and subtitle style</string>
+    <string name="settings_audio_subtitle_summary_default">Default</string>
+    <string name="settings_group_audio_prefs">Audio Preferences</string>
+    <string name="settings_group_subtitle_prefs">Subtitle Loading &amp; Language</string>
+    <string name="settings_sub_default_style">Default Subtitle Style</string>
+    <string name="settings_audio_passthrough_desc">Pass AC3 / E-AC3 / DTS-HD / TrueHD bitstreams directly to receiver</string>
+    <string name="settings_preferred_audio_lang">Preferred Audio Language</string>
+    <string name="settings_preferred_sub_lang">Preferred Subtitle Language</string>
+    <string name="settings_lang_auto">Auto (video default)</string>
+    <string name="settings_lang_auto_short">Auto</string>
+    <string name="settings_lang_zh">Chinese</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_ja">Japanese</string>
+    <string name="settings_lang_custom">Custom language codes</string>
+    <string name="settings_lang_custom_hint">Comma-separated ISO 639 codes, e.g. zh,chi,en,eng</string>
 
     <!-- Remote sources (SMB / WebDAV) -->
     <string name="remote_sources_title">Remote Sources</string>

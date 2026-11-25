@@ -107,6 +107,42 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAudioPassthrough(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAudioPassthrough(enabled)
+        }
+    }
+
+    fun setPreferredAudioLanguages(languages: String) {
+        viewModelScope.launch {
+            repository.setPreferredAudioLanguages(languages)
+        }
+    }
+
+    fun setPreferredSubtitleLanguages(languages: String) {
+        viewModelScope.launch {
+            repository.setPreferredSubtitleLanguages(languages)
+        }
+    }
+
+    fun setSubtitleScale(scale: Double) {
+        viewModelScope.launch {
+            repository.setSubtitleScale(scale)
+        }
+    }
+
+    fun setSubtitlePositionPercent(percent: Long) {
+        viewModelScope.launch {
+            repository.setSubtitlePositionPercent(percent)
+        }
+    }
+
+    fun setSubAssOverride(force: Boolean) {
+        viewModelScope.launch {
+            repository.setSubAssOverride(force)
+        }
+    }
+
     fun setDeband(enabled: Boolean) {
         viewModelScope.launch {
             repository.setDeband(enabled)

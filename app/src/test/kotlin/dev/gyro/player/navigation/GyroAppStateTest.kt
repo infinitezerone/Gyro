@@ -115,6 +115,18 @@ class GyroAppStateTest {
     }
 
     @Test
+    fun navigateToAudioSubtitleSettings_pushesAudioSubtitleRoute() {
+        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings)
+        val appState = GyroAppState(backStack, testScope)
+
+        appState.navigateToAudioSubtitleSettings()
+
+        assertEquals(3, backStack.size)
+        assertEquals(Screen.AudioSubtitleSettings, backStack[2])
+        assertFalse(appState.isPlayerOnStack)
+    }
+
+    @Test
     fun removePlayerScreens_removesPlayerAndPreservesNonPlayerEntries() {
         val uri1 = TestUri("file:///test/video1.mp4")
 
