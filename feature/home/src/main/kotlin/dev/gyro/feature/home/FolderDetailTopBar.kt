@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,10 +27,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
 
 @Composable
 fun FolderDetailTopBar(
@@ -43,32 +45,42 @@ fun FolderDetailTopBar(
     modifier: Modifier = Modifier,
 ) {
     if (isSearching) {
-        Surface(
+        Row(
             modifier = modifier
                 .fillMaxWidth()
-                .statusBarsPadding(),
-            color = GyroColors.TopBarBackground,
+                .statusBarsPadding()
+                .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            GyroFloatingTopBarActionButton(
+                onClick = { onToggleSearch(false) },
+                icon = GyroIcons.Back,
+                contentDescription = stringResource(R.string.cd_close_search),
+            )
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .height(42.dp),
+                shape = RoundedCornerShape(21.dp),
+                color = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
             ) {
-                IconButton(onClick = { onToggleSearch(false) }) {
-                    Icon(
-                        GyroIcons.Back,
-                        contentDescription = stringResource(R.string.cd_close_search),
-                        tint = GyroColors.TextPrimary,
-                    )
-                }
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
-                    placeholder = { Text(stringResource(R.string.home_search_hint)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.home_search_hint),
+                            color = GyroColors.TextMuted,
+                            fontSize = 14.sp,
+                        )
+                    },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = GyroColors.TextPrimary,
+                        unfocusedTextColor = GyroColors.TextPrimary,
                     ),
                     singleLine = true,
                     trailingIcon = {
@@ -82,7 +94,7 @@ fun FolderDetailTopBar(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -100,22 +112,16 @@ fun FolderDetailTopBar(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GyroCircleActionButton(
+                GyroFloatingTopBarActionButton(
                     onClick = onBack,
                     icon = GyroIcons.Back,
                     contentDescription = stringResource(R.string.action_back),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayTitle,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
+                        style = GyroTypography.TopBarTitle,
                         color = GyroColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -123,7 +129,7 @@ fun FolderDetailTopBar(
                     if (totalCount > 0) {
                         Text(
                             text = pluralStringResource(R.plurals.home_video_count, totalCount, totalCount),
-                            fontSize = 11.5.sp,
+                            style = GyroTypography.Caption,
                             color = GyroColors.TextSecondary,
                             maxLines = 1,
                         )
@@ -135,15 +141,10 @@ fun FolderDetailTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                GyroCircleActionButton(
+                GyroFloatingTopBarActionButton(
                     onClick = { onToggleSearch(true) },
                     icon = GyroIcons.Search,
                     contentDescription = stringResource(R.string.action_search),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
                 )
             }
         }

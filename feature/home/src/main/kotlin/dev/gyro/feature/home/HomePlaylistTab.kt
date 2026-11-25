@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 
@@ -178,7 +178,7 @@ fun HomePlaylistTab(
                                 onClick = { showCreatePlaylistDialog = true },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = GyroColors.Primary,
-                                    contentColor = if (GyroColors.IsDark) Color(0xFF1E085A) else Color.White,
+                                    contentColor = GyroColors.OnPrimary,
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
@@ -392,17 +392,12 @@ private fun ImportM3uDialog(
         if (raw == "EMPTY_PLAYLIST") emptyErrorMsg else raw
     }
 
-    AlertDialog(
+    GyroAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = GyroColors.SurfaceVariant,
-        titleContentColor = GyroColors.TextPrimary,
-        textContentColor = GyroColors.TextSecondary,
-        shape = RoundedCornerShape(20.dp),
         title = {
             Text(
                 text = stringResource(R.string.playlist_import_dialog_title),
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                style = GyroTypography.DialogTitle,
             )
         },
         text = {
@@ -512,7 +507,7 @@ private fun ImportM3uDialog(
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GyroColors.Primary,
-                    contentColor = Color.White,
+                    contentColor = GyroColors.OnPrimary,
                 ),
                 shape = RoundedCornerShape(10.dp),
             ) {

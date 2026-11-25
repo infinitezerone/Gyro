@@ -3,8 +3,6 @@ package dev.gyro.feature.home.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,16 +12,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.feature.home.VideoThumbnail
@@ -124,7 +125,7 @@ internal fun VideoCard(
     }
 
     if (showConfirmDialog) {
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = { showConfirmDialog = false },
             title = { Text(item.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = { Text(stringResource(R.string.home_delete_video_confirm)) },
@@ -135,12 +136,12 @@ internal fun VideoCard(
                         onDelete()
                     }
                 ) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_delete), color = GyroColors.Error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
                 }
             }
         )
@@ -185,9 +186,14 @@ internal fun VideoDetailsDialog(
         formatBadge?.let { stringResource(R.string.video_details_format) to it },
     )
 
-    AlertDialog(
+    GyroAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.video_details_title)) },
+        title = {
+            Text(
+                text = stringResource(R.string.video_details_title),
+                style = GyroTypography.DialogTitle,
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 detailRows.forEach { (label, value) ->
@@ -208,7 +214,7 @@ internal fun VideoDetailsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_confirm))
+                Text(stringResource(R.string.action_confirm), color = GyroColors.PrimaryLight)
             }
         },
     )

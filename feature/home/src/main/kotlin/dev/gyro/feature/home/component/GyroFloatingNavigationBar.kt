@@ -148,7 +148,7 @@ private fun GyroFloatingNavItem(
     )
 
     val textColor by animateColorAsState(
-        targetValue = if (isSelected) GyroColors.Primary else GyroColors.TextSecondary,
+        targetValue = if (isSelected) GyroColors.PrimaryLight else GyroColors.TextSecondary,
         animationSpec = spring(
             dampingRatio = 0.8f,
             stiffness = 500f,

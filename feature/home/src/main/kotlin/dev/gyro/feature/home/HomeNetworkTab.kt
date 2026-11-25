@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -32,12 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
@@ -111,7 +110,7 @@ fun HomeNetworkTab(
     }
 
     sourceDeleteTarget?.let { source ->
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = { sourceDeleteTarget = null },
             title = { Text(stringResource(R.string.remote_delete_confirm_title)) },
             text = {
@@ -129,12 +128,12 @@ fun HomeNetworkTab(
                         onDeleteRemoteSource(source.id)
                     }
                 ) {
-                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_delete), color = GyroColors.Error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { sourceDeleteTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
                 }
             }
         )
@@ -294,7 +293,7 @@ fun HomeNetworkTab(
                             onClick = { onEditRemoteSource(null) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GyroColors.Primary,
-                                contentColor = if (GyroColors.IsDark) Color(0xFF1E085A) else Color.White,
+                                contentColor = GyroColors.OnPrimary,
                             ),
                             shape = RoundedCornerShape(12.dp),
                         ) {

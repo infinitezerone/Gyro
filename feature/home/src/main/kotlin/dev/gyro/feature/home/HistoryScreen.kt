@@ -1,38 +1,23 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 
@@ -57,32 +42,10 @@ fun HistoryScreen(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GyroCircleActionButton(
-                    onClick = onBack,
-                    icon = GyroIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.home_history_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = GyroColors.TextPrimary,
-                )
-            }
+            GyroFloatingTopBar(
+                title = stringResource(R.string.home_history_title),
+                onBack = onBack,
+            )
         },
         content = {
             val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +

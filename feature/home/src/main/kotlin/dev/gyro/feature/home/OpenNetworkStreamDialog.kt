@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -39,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,8 +46,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.PlaybackProgress
 
@@ -96,12 +97,8 @@ fun OpenNetworkStreamDialog(
         }
     }
 
-    AlertDialog(
+    GyroAlertDialog(
         onDismissRequest = onDismissRequest,
-        containerColor = GyroColors.SurfaceVariant,
-        titleContentColor = GyroColors.TextPrimary,
-        textContentColor = GyroColors.TextSecondary,
-        shape = RoundedCornerShape(20.dp),
         icon = {
             Icon(
                 imageVector = GyroIcons.Link,
@@ -113,8 +110,7 @@ fun OpenNetworkStreamDialog(
         title = {
             Text(
                 text = stringResource(R.string.network_stream_dialog_title),
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                style = GyroTypography.DialogTitle,
             )
         },
         text = {
@@ -361,7 +357,7 @@ fun OpenNetworkStreamDialog(
                 enabled = inputUrl.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GyroColors.Primary,
-                    contentColor = Color.White,
+                    contentColor = GyroColors.OnPrimary,
                 ),
                 shape = RoundedCornerShape(10.dp),
             ) {

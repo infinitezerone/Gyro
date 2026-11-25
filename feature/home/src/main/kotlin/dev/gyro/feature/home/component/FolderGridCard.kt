@@ -211,13 +211,13 @@ fun FolderGridCard(
 
     val isDark = GyroColors.IsDark
     val highlightAlpha = if (isDark) 0.35f else 0.65f
-    val frontFlapTopColor = if (isDark) Color(0xFF2C3548) else Color(0xFFEFF4FA)
+    val frontFlapTopColor = if (isDark) Color(0xFF2C2C32) else Color(0xFFF5F5F7)
 
-    // 色彩层次（前盖更明亮、后背板深邃，形成真实的前后透视深度）
-    val folderBackColor = if (isDark) Color(0xFF191D26) else Color(0xFFC8D3E0)
-    val folderFrontColor = if (isDark) Color(0xFF252D3D) else Color(0xFFE4ECF5)
-    val dividerColor = if (isDark) Color(0xFF333C50) else Color(0xFFB0BDCE)
-    val frontBorderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.70f)
+    // 中性白黑灰色彩层次（前盖更明亮、后背板深邃，形成真实的前后透视深度，去除旧蓝灰偏色）
+    val folderBackColor = if (isDark) Color(0xFF1A1A1E) else Color(0xFFD4D4DC)
+    val folderFrontColor = if (isDark) Color(0xFF242429) else Color(0xFFEAEAEF)
+    val dividerColor = if (isDark) Color(0xFF33333A) else Color(0xFFC0C0CA)
+    val frontBorderColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.72f)
 
     Column(
         modifier = modifier
@@ -269,7 +269,7 @@ fun FolderGridCard(
                         clip = false,
                     )
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF11141C))
+                    .background(GyroColors.Background)
                     .border(
                         BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
                         RoundedCornerShape(6.dp)
@@ -286,10 +286,14 @@ fun FolderGridCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF282F40), Color(0xFF141720))
-                            )
-                        ),
+                                Brush.linearGradient(
+                                    if (isDark) {
+                                        listOf(Color(0xFF28282E), Color(0xFF141417))
+                                    } else {
+                                        listOf(Color(0xFFE4E4EA), Color(0xFFD0D0D8))
+                                    }
+                                )
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

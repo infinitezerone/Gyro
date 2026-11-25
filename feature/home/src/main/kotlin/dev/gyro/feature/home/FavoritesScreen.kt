@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,9 +40,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -55,6 +53,8 @@ import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoFileTypes
@@ -92,55 +92,18 @@ fun FavoritesScreen(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GyroCircleActionButton(
-                    onClick = { if (state.stack.isEmpty()) onBack() else viewModel.goUp() },
-                    icon = GyroIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = currentTitle,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = GyroColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            GyroFloatingTopBar(
+                title = currentTitle,
+                subtitle = if (state.stack.isNotEmpty()) breadcrumb else null,
+                onBack = { if (state.stack.isEmpty()) onBack() else viewModel.goUp() },
+                actions = {
+                    GyroFloatingTopBarActionButton(
+                        onClick = { showCreateFolder = true },
+                        icon = GyroIcons.CreateNewFolder,
+                        contentDescription = stringResource(R.string.favorite_new_folder),
                     )
-                    if (state.stack.isNotEmpty()) {
-                        Text(
-                            text = breadcrumb,
-                            fontSize = 11.sp,
-                            color = GyroColors.TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                GyroCircleActionButton(
-                    onClick = { showCreateFolder = true },
-                    icon = GyroIcons.CreateNewFolder,
-                    contentDescription = stringResource(R.string.favorite_new_folder),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
-                )
-            }
+                },
+            )
         },
         content = {
             LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)) {
@@ -352,7 +315,7 @@ fun FavoritesScreen(
         )
     }
     deleteTarget?.let { node ->
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.favorite_remove)) },
             text = {
@@ -365,12 +328,12 @@ fun FavoritesScreen(
                         viewModel.delete(node.id)
                     }
                 ) {
-                    Text(stringResource(R.string.action_confirm), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_confirm), color = GyroColors.Error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
                 }
             },
         )
@@ -495,23 +458,23 @@ internal fun NameInputDialog(
     onDismiss: () -> Unit,
 ) {
     var text by remember(initialText) { mutableStateOf(initialText) }
-    AlertDialog(
+    GyroAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, style = GyroTypography.DialogTitle) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text(hint) },
+                placeholder = { Text(hint, color = GyroColors.TextMuted) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = GyroColors.TextPrimary,
                     unfocusedTextColor = GyroColors.TextPrimary,
                     focusedBorderColor = GyroColors.Primary,
                     unfocusedBorderColor = GyroColors.PanelBorder,
-                    focusedLabelColor = GyroColors.Primary,
+                    focusedLabelColor = GyroColors.PrimaryLight,
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = GyroShapes.Group,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -520,12 +483,12 @@ internal fun NameInputDialog(
                 enabled = text.isNotBlank(),
                 onClick = { onConfirm(text.trim()) },
             ) {
-                Text(stringResource(R.string.action_confirm))
+                Text(stringResource(R.string.action_confirm), color = GyroColors.PrimaryLight)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
             }
         },
     )
