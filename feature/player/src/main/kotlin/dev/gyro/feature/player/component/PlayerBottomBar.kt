@@ -138,92 +138,63 @@ fun PlayerBottomBar(
             rawPos
         }
 
-        // 1. 竖屏下半区左右辅助行（无圆底纯白极简 锁屏 / 截图；横屏保留在画面两侧）
+        // 1. 竖屏下半区左右辅助行与「还原屏幕」胶囊叠放在同一个 Box 中：
+        // 胶囊浮在底部不影响锁屏/截图的垂直流式高度，避免画面变换切换时按钮上下跳动。
         if (!isLandscape) {
-            val effectiveSideRowBottomPadding = if (isScreenTransformed) {
-                (sideRowBottomPadding - 40.dp).coerceAtLeast(0.dp)
-            } else {
-                sideRowBottomPadding
-            }
-            if (!isVisible) {
-                Spacer(modifier = Modifier.height(sideRowHeight + effectiveSideRowBottomPadding))
-            } else {
-                Row(
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (!isVisible) {
+                    Spacer(modifier = Modifier.height(sideRowHeight + sideRowBottomPadding))
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PortraitSideRowHorizontalPadding)
+                            .padding(bottom = sideRowBottomPadding)
+                            .height(sideRowHeight),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GyroCircleActionButton(
+                            onClick = onToggleLock,
+                            icon = GyroIcons.LockOpen,
+                            contentDescription = stringResource(R.string.cd_lock),
+                            size = actionSize,
+                            iconSize = 25.dp,
+                            containerColor = Color.Transparent,
+                            contentColor = Color.White,
+                            border = null
+                        )
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        GyroCircleActionButton(
+                            onClick = onScreenshot,
+                            icon = GyroIcons.Screenshot,
+                            contentDescription = stringResource(R.string.cd_screenshot),
+                            size = actionSize,
+                            iconSize = 26.dp,
+                            containerColor = Color.Transparent,
+                            contentColor = Color.White,
+                            border = null
+                        )
+                    }
+                }
+
+                RestoreScreenTransformPill(
+                    visible = isVisible && isScreenTransformed,
+                    onClick = onResetScreenTransform,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PortraitSideRowHorizontalPadding)
-                        .padding(bottom = effectiveSideRowBottomPadding)
-                        .height(sideRowHeight),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GyroCircleActionButton(
-                        onClick = onToggleLock,
-                        icon = GyroIcons.LockOpen,
-                        contentDescription = stringResource(R.string.cd_lock),
-                        size = actionSize,
-                        iconSize = 25.dp,
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White,
-                        border = null
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    GyroCircleActionButton(
-                        onClick = onScreenshot,
-                        icon = GyroIcons.Screenshot,
-                        contentDescription = stringResource(R.string.cd_screenshot),
-                        size = actionSize,
-                        iconSize = 26.dp,
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White,
-                        border = null
-                    )
-                }
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp),
+                )
             }
-        }
-
-        // 还原屏幕悬浮胶囊按钮（当画面发生缩放/旋转/平移且控制层可见时，浮现在进度条正上方居中）
-        AnimatedVisibility(
-            visible = isVisible && isScreenTransformed,
-            enter = fadeIn(animationSpec = tween(180)) + scaleIn(
-                animationSpec = tween(180),
-                initialScale = 0.85f
-            ),
-            exit = fadeOut(animationSpec = tween(180)) + scaleOut(
-                animationSpec = tween(180),
-                targetScale = 0.85f
-            ),
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(bottom = 8.dp)
-        ) {
-            Surface(
+        } else {
+            RestoreScreenTransformPill(
+                visible = isVisible && isScreenTransformed,
                 onClick = onResetScreenTransform,
-                shape = RoundedCornerShape(16.dp),
-                color = Color.Black.copy(alpha = 0.70f),
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.FitScreen,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.action_restore_screen),
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp),
+            )
         }
 
         // 2. 时间 + 通栏进度条 + 时间（左右同行，两侧等宽，点击右侧切换总时长/剩余时间）
@@ -438,5 +409,52 @@ private fun PlayerTextActionButton(
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+@Composable
+private fun RestoreScreenTransformPill(
+    visible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(180)) + scaleIn(
+            animationSpec = tween(180),
+            initialScale = 0.85f
+        ),
+        exit = fadeOut(animationSpec = tween(180)) + scaleOut(
+            animationSpec = tween(180),
+            targetScale = 0.85f
+        ),
+        modifier = modifier
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Black.copy(alpha = 0.70f),
+            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = GyroIcons.FitScreen,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = stringResource(R.string.action_restore_screen),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
     }
 }

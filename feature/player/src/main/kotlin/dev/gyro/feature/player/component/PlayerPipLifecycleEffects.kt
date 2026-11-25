@@ -10,11 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import dev.gyro.feature.player.PipBroadcastReceiver
 import dev.gyro.feature.player.PlayerState
-import dev.gyro.feature.player.PlayerViewportState
 import dev.gyro.feature.player.gesture.PlayerZoomState
 
 /**
@@ -22,15 +19,13 @@ import dev.gyro.feature.player.gesture.PlayerZoomState
  * - BroadcastReceiver registration for notification play/pause toggles
  * - Sensor orientation memory across PiP transitions
  * - Screen lock release on PiP entry
- * - Zoom/pan save on PiP entry and restore on full-screen exit
+ * - Reset zoom/pan/rotation to identity when entering or exiting PiP
  */
 @Composable
 internal fun PlayerPipLifecycleEffects(
     activity: Activity?,
     playerState: PlayerState,
     zoomState: PlayerZoomState,
-    viewport: PlayerViewportState,
-    composeVideoBounds: Rect?,
     isPipLayout: Boolean,
     hideChrome: Boolean,
     isLandscape: Boolean,
@@ -80,30 +75,12 @@ internal fun PlayerPipLifecycleEffects(
         }
     }
 
-    // PiP Zoom lifecycle: reset to 1.0x on enter so small floating window shows full video context;
-    // restore previous user zoom & pan seamlessly on return to full screen.
+    // PiP Zoom lifecycle: reset to identity on enter so small floating window shows full video context,
+    // and stay reset when returning to full screen.
     LaunchedEffect(hideChrome, isPipLayout) {
         val inPip = hideChrome || isPipLayout
-        if (inPip) {
-            if (zoomState.isTransformed) {
-                zoomState.saveAndReset(
-                    viewportSize = viewport.containerSize.takeIf { it.width > 0 && it.height > 0 }?.let {
-                        Size(it.width.toFloat(), it.height.toFloat())
-                    },
-                    contentBounds = composeVideoBounds
-                )
-            }
-        } else {
-            if (zoomState.hasSavedZoom) {
-                zoomState.restore(
-                    viewportSize = viewport.fullscreenContainerSize.takeIf { it.width > 0 && it.height > 0 }?.let {
-                        Size(it.width.toFloat(), it.height.toFloat())
-                    } ?: viewport.containerSize.takeIf { it.width > 0 && it.height > 0 }?.let {
-                        Size(it.width.toFloat(), it.height.toFloat())
-                    },
-                    contentBounds = composeVideoBounds
-                )
-            }
+        if (inPip && zoomState.isTransformed) {
+            zoomState.reset()
         }
     }
 }

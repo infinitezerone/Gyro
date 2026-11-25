@@ -123,7 +123,6 @@
     <string name="video_transform_title">画面方向</string>
     <string name="video_mirror_flip">镜像翻转</string>
     <string name="video_mirror_flip_desc">水平镜像画面（适合练舞与跟练）</string>
-    <string name="video_rotation_title">旋转</string>
     <string name="sub_pos_title">垂直位置</string>
     <string name="sub_pos_bottom">底端</string>
     <string name="sub_pos_raised">微升</string>

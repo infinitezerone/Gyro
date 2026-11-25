@@ -54,8 +54,8 @@ internal fun rememberPlayerGestureModifier(
     var resetJob by remember { mutableStateOf<Job?>(null) }
     var priorSpeedBeforeBoost by remember { mutableStateOf<Float?>(null) }
 
-    // Reset zoom state on orientation change so portrait pan offsets don't displace video in landscape
-    // Ignored while PiP is active so floating window dimensions or restore transitions don't discard zoom.
+    // Reset zoom state on orientation change and when returning from PiP so portrait pan offsets
+    // don't displace video in landscape and exited PiP returns to the default resting view.
     LaunchedEffect(isLandscape, isPipActive) {
         if (!isPipActive) {
             resetJob?.cancel()

@@ -6,7 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import dev.gyro.engine.model.ResizeMode
 
 /**
  * Single owner of the player viewport's measured geometry - the state cluster that gestures,
@@ -33,6 +36,10 @@ internal class PlayerViewportState {
      * makes the system run the resize again - that second pass is the flash seen on entering PiP.
      */
     var fullscreenContainerSize by mutableStateOf(IntSize.Zero)
+        private set
+
+    /** Window-space origin of the fullscreen player Box, frozen during PiP transitions. */
+    var fullscreenContainerOriginInWindow by mutableStateOf(IntOffset.Zero)
         private set
 
     /** Position of the video container inside the screen Box, from `onGloballyPositioned`. */
@@ -66,6 +73,10 @@ internal class PlayerViewportState {
         if (!freezeFullscreen) fullscreenContainerSize = size
     }
 
+    fun onContainerPositionedInWindow(origin: IntOffset, freezeFullscreen: Boolean) {
+        if (!freezeFullscreen) fullscreenContainerOriginInWindow = origin
+    }
+
     /** @return true when the container's layout size changed (drives the CONTAINER_LAYOUT trace). */
     fun onVideoContainerPlaced(
         origin: Offset,
@@ -88,3 +99,38 @@ internal class PlayerViewportState {
 
 @Composable
 internal fun rememberPlayerViewportState(): PlayerViewportState = remember { PlayerViewportState() }
+
+/**
+ * Purely computes the centered resting video rectangle in container-local coordinates from
+ * [containerSize], [videoAspect], and [resizeMode], decoupled from the underlying SurfaceView's
+ * layout bounds.
+ */
+internal fun computeRestingVideoBounds(
+    containerSize: IntSize,
+    videoAspect: Float,
+    resizeMode: ResizeMode,
+): Rect? {
+    val cw = containerSize.width.toFloat()
+    val ch = containerSize.height.toFloat()
+    if (cw <= 0f || ch <= 0f) return null
+
+    val (w, h) = when (resizeMode) {
+        ResizeMode.FIT -> fitSizeInBox(cw, ch, videoAspect)
+        ResizeMode.ASPECT_16_9 -> fitSizeInBox(cw, ch, 16f / 9f)
+        ResizeMode.ASPECT_4_3 -> fitSizeInBox(cw, ch, 4f / 3f)
+        ResizeMode.CROP,
+        ResizeMode.STRETCH -> cw to ch
+    }
+    val left = (cw - w) / 2f
+    val top = (ch - h) / 2f
+    return Rect(left = left, top = top, right = left + w, bottom = top + h)
+}
+
+private fun fitSizeInBox(boxW: Float, boxH: Float, aspect: Float): Pair<Float, Float> {
+    if (aspect <= 0f) return boxW to boxH
+    return if (boxW / boxH > aspect) {
+        (boxH * aspect) to boxH
+    } else {
+        boxW to (boxW / aspect)
+    }
+}

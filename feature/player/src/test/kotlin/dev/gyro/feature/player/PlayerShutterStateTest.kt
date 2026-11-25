@@ -75,6 +75,29 @@ class PlayerShutterStateTest {
     }
 
     @Test
+    fun resizeModeChangeAfterRevealNeverReclosesShutter() = runTest {
+        val state = PlayerShutterState()
+        state.revealPath()
+        assertTrue(state.isReady)
+
+        // Switching to 4:3 transiently mismatches container vs buffer before SurfaceView re-layouts.
+        state.evaluate(
+            isSwitching = false,
+            firstFrameRendered = true,
+            geometryReady = true,
+            videoAspect = 16f / 9f,
+            videoWidth = 1920,
+            videoHeight = 1080,
+            resizeMode = ResizeMode.ASPECT_4_3,
+            containerSize = IntSize(1272, 954),
+            bufferSize = IntSize(1920, 1080),
+            awaitFrame = {},
+        )
+
+        assertTrue(state.isReady)
+    }
+
+    @Test
     fun stuckGeometryRevealsAfterTheDeadline() = runTest {
         val state = PlayerShutterState()
 

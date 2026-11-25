@@ -66,7 +66,6 @@ data class PlayerSheetUiState(
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
     val subAssOverride: Boolean = false,
-    val videoRotation: Int = 0,
     val videoHFlip: Boolean = false
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
@@ -125,7 +124,6 @@ class PlayerSheetCallbacks(
     val onSetSubAssOverride: (Boolean) -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
-    val onSetVideoRotation: (Int) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
     val onAddExternalAudio: () -> Unit = {}
 )

@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.AttributeSet
 import android.view.Display
 import android.view.Surface
+import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.getValue
@@ -15,10 +16,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.trace.SwitchTrace
-import kotlin.math.abs
-
-/** A stored buffer whose aspect has drifted from a newly reported one by more than this is re-locked. */
-private const val ASPECT_EPSILON = 0.01
 
 /**
  * High-performance, zero-overhead SurfaceView for Gyro playback engines.
@@ -38,16 +35,10 @@ class GyroSurfaceView @JvmOverloads constructor(
 
     var renderController: RenderController? = null
 
-    /** Buffer size currently fixed on the holder; 0 until the first lock. */
-    private var lockedWidth = 0
-    private var lockedHeight = 0
-
     /**
-     * Buffer dims actually applied by the platform, as of the last [surfaceChanged]. Unlike
-     * [lockedWidth]/[lockedHeight] (the *requested* lock), these reflect the live BufferQueue:
-     * `setFixedSize` is an async transaction, so between a re-lock and the matching
-     * [surfaceChanged] the backend still draws into the previous file's buffer. The shutter-reveal
-     * policy consumes this to avoid revealing the new video through stale buffer geometry.
+     * Buffer dims actually applied by the platform, as of the last [surfaceChanged].
+     * The shutter-reveal policy consumes this to ensure the live BufferQueue matches
+     * the layout's target aspect before uncovering a new video.
      */
     var appliedBufferWidth by mutableIntStateOf(0)
         private set
@@ -58,6 +49,8 @@ class GyroSurfaceView @JvmOverloads constructor(
      * Pixel format the platform last reported through [surfaceChanged], 0 before the first call.
      */
     private var appliedFormat = 0
+    private var requestedFormat = 0
+    private var appliedHdrHeadroom = 0f
 
     private val frameRateController = ContentFrameRateController(
         currentSurface = { attachedSurface ?: holder.surface },
@@ -85,17 +78,6 @@ class GyroSurfaceView @JvmOverloads constructor(
     /** Surface whose window the engine currently holds, for the ownership check in `surfaceDestroyed`. */
     private var attachedSurface: Surface? = null
 
-    /**
-     * Set to true while entering or settling after exiting PiP mode.
-     * Prevents buffer reallocation and redraw churn during transition animation.
-     */
-    @Volatile
-    var pipTransitionActive: Boolean = false
-        set(value) {
-            field = value
-            SurfaceLog.d(TAG, "pipTransitionActive = $value")
-        }
-
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -114,26 +96,6 @@ class GyroSurfaceView @JvmOverloads constructor(
     }
 
     /**
-     * Locks the buffer to the video's display size. Called whenever the engine reports new video
-     * dimensions - a new file, or a file whose display rotation flips the aspect.
-     *
-     * Same-aspect sizes skip the re-lock: an equally shaped buffer renders any resolution without
-     * distortion, and skipping keeps file-to-file switches on one BufferQueue.
-     */
-    fun lockBufferSizeToVideo(width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        if (pipTransitionActive) return
-        if (width == lockedWidth && height == lockedHeight) return
-        if (lockedWidth > 0 && lockedHeight > 0) {
-            val lockedAspect = lockedWidth.toDouble() / lockedHeight
-            val sameAspect = abs(width.toDouble() / height - lockedAspect) <= lockedAspect * ASPECT_EPSILON
-            val sameOrSmaller = width.toLong() * height <= lockedWidth.toLong() * lockedHeight
-            if (sameAspect && sameOrSmaller) return
-        }
-        lockBufferSize(holder, width, height)
-    }
-
-    /**
      * Sets the buffer format to 10-bit RGBA_1010102 when HDR output is enabled,
      * or standard RGBA_8888 for SDR content.
      *
@@ -144,14 +106,36 @@ class GyroSurfaceView @JvmOverloads constructor(
      */
     fun setHdrOutput(enabled: Boolean) {
         val format = if (enabled) PixelFormat.RGBA_1010102 else PixelFormat.RGBA_8888
+        if (format == requestedFormat ||
+            (!enabled && requestedFormat == 0 && (appliedFormat == 0 || appliedFormat == PixelFormat.RGBA_8888))
+        ) {
+            requestedFormat = format
+            return
+        }
+        requestedFormat = format
         holder?.setFormat(format)
         SurfaceLog.i(TAG, "setHdrOutput: enabled=$enabled, format=$format")
+    }
+
+    /**
+     * Clamps/ramps desired HDR headroom on this SurfaceView's own SurfaceControl (API 35+) so
+     * hardware HDR brightness rises smoothly alongside the window instead of jumping to peak.
+     */
+    fun applyHdrHeadroom(headroom: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        if (headroom == appliedHdrHeadroom) return
+        val sc = surfaceControl
+        if (sc == null || !sc.isValid) return
+        runCatching {
+            SurfaceControl.Transaction().setDesiredHdrHeadroom(sc, headroom).apply()
+            appliedHdrHeadroom = headroom
+        }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         SurfaceLog.i(
             TAG,
-            "surfaceCreated -> attachSurface (renderController=$renderController, buffer=${lockedWidth}x$lockedHeight)"
+            "surfaceCreated -> attachSurface (renderController=$renderController)"
         )
         attach(holder.surface)
     }
@@ -161,11 +145,8 @@ class GyroSurfaceView @JvmOverloads constructor(
         appliedBufferHeight = height
         val formatChanged = appliedFormat != 0 && appliedFormat != format
         appliedFormat = format
-        SwitchTrace.log("SURFACE_CHANGED", "view=${width}x$height buffer=${lockedWidth}x$lockedHeight format=$format")
-        SurfaceLog.d(TAG, "surfaceChanged: window=${width}x$height buffer=${lockedWidth}x$lockedHeight format=$format")
-        if (lockedWidth <= 0 || lockedHeight <= 0) {
-            lockBufferSize(holder, width, height)
-        }
+        SwitchTrace.log("SURFACE_CHANGED", "buffer=${width}x$height format=$format")
+        SurfaceLog.d(TAG, "surfaceChanged: buffer=${width}x$height format=$format")
 
         val target = renderController ?: return
         if (!target.isSurfaceAttached && holder.surface?.isValid == true) {
@@ -178,7 +159,7 @@ class GyroSurfaceView @JvmOverloads constructor(
             target.requestSurfaceRebuild()
             return
         }
-        if (!pipTransitionActive && target.isFirstFrameRendered) {
+        if (target.isFirstFrameRendered) {
             target.redraw()
         }
     }
@@ -196,15 +177,6 @@ class GyroSurfaceView @JvmOverloads constructor(
     )
 
     fun applyContentFrameRate(fps: Float) = frameRateController.apply(fps)
-
-    private fun lockBufferSize(holder: SurfaceHolder?, w: Int, h: Int) {
-        if (holder == null || w <= 0 || h <= 0) return
-        SwitchTrace.log("LOCK_BUFFER_SIZE", "${w}x$h (was ${lockedWidth}x$lockedHeight)")
-        lockedWidth = w
-        lockedHeight = h
-        holder.setFixedSize(w, h)
-        SurfaceLog.i(TAG, "lockBufferSize: ${w}x$h")
-    }
 
     private fun attach(surface: Surface?) {
         if (surface == null || !surface.isValid) return
@@ -260,8 +232,7 @@ class GyroSurfaceView @JvmOverloads constructor(
         }
         val surfaceToDetach = current ?: holder.surface
         attachedSurface = null
-        lockedWidth = 0
-        lockedHeight = 0
+        appliedHdrHeadroom = 0f
         SurfaceLog.i(TAG, "surfaceDestroyed -> detachSurface")
         if (surfaceToDetach != null) {
             renderController?.detachSurface(surfaceToDetach)

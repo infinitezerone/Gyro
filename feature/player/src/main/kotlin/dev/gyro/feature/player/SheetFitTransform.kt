@@ -1,36 +1,25 @@
 package dev.gyro.feature.player
 
+import kotlin.math.roundToInt
+
+/** Lower bound ratio so a degenerate sheet height cannot collapse the surface to nothing. */
+private const val MIN_SHEET_AVAILABLE_RATIO = 0.2f
+
 /**
- * How the persistent video surface is fitted into the space left above the portrait bottom sheet.
+ * Computes the available viewport height (in pixels) above the portrait bottom sheet for the
+ * GLES viewport projection while keeping the underlying [GyroSurfaceView] permanently full-screen.
  *
- * [scale] is 1 for a picture that already fits in the remaining height (a 16:9 clip on a tall
- * phone) and shrinks it only when it would otherwise be covered - the vertical-video case, where
- * the picture is taller than the gap. [shiftY] moves the picture up so its centre lands in the
- * middle of the remaining space; that is half the sheet height regardless of scale, because the
- * picture is centred in the full container to begin with.
+ * Keeping full width and shrinking only the projected viewport height lets the picture fill the
+ * entire space above the sheet (no side letterboxing or shrinking) without triggering
+ * BufferQueue / EGLSurface resize transitions.
  */
-internal data class SheetFitTransform(
-    val scale: Float,
-    val shiftY: Float,
-)
-
-/** Lower bound so a degenerate sheet height cannot collapse the picture to nothing. */
-private const val MIN_SHEET_FIT_SCALE = 0.2f
-
-internal fun sheetFitTransform(
-    videoHeightPx: Float,
-    screenHeightPx: Float,
+internal fun computeSheetAvailableHeightPx(
+    screenHeightPx: Int,
     sheetHeightPx: Float,
     active: Boolean,
-): SheetFitTransform {
-    if (!active || screenHeightPx <= 0f || sheetHeightPx <= 0f) {
-        return SheetFitTransform(scale = 1f, shiftY = 0f)
-    }
-    val available = (screenHeightPx - sheetHeightPx).coerceAtLeast(0f)
-    val scale = if (videoHeightPx > available && videoHeightPx > 0f) {
-        (available / videoHeightPx).coerceAtLeast(MIN_SHEET_FIT_SCALE)
-    } else {
-        1f
-    }
-    return SheetFitTransform(scale = scale, shiftY = -sheetHeightPx / 2f)
+): Int {
+    if (screenHeightPx <= 0) return 0
+    if (!active || sheetHeightPx <= 0f) return screenHeightPx
+    val minHeight = (screenHeightPx * MIN_SHEET_AVAILABLE_RATIO).roundToInt().coerceAtLeast(1)
+    return (screenHeightPx - sheetHeightPx.roundToInt()).coerceIn(minHeight, screenHeightPx)
 }

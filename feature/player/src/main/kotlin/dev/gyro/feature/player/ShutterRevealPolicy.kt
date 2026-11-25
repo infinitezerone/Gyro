@@ -56,26 +56,17 @@ object ShutterRevealPolicy {
         val isFlexibleMode = resizeMode == ResizeMode.CROP || resizeMode == ResizeMode.STRETCH
         if (isFlexibleMode) return Decision.Reveal
 
-        val targetAspect = when (resizeMode) {
-            ResizeMode.FIT, ResizeMode.CROP, ResizeMode.STRETCH -> videoAspect
-            ResizeMode.ASPECT_16_9 -> 16f / 9f
-            ResizeMode.ASPECT_4_3 -> 4f / 3f
-        }
         val containerAspect = if (containerHeight > 0) {
             containerWidth.toFloat() / containerHeight
         } else 0f
-        val isLayoutSettled = containerWidth > 0 && containerHeight > 0 &&
-            kotlin.math.abs(containerAspect - targetAspect) <= targetAspect * ASPECT_TOLERANCE
+        val isLayoutSettled = containerWidth > 0 && containerHeight > 0
 
-        // Fact 3 (the surface buffer itself): `setFixedSize` is an async transaction, so the buffer can
-        // still carry the previous geometry when the first frame lands. Revealing then shows a picture
-        // drawn into a mismatched buffer — on the single-file VIEW-intent path that is the full-screen
-        // portrait buffer from before the video size is known, and the result is a black picture.
-        // NOTE: The hardware buffer is locked to the video's native dimensions, not forced aspect modes.
-        // Therefore, the buffer settles against `videoAspect`, whereas the Compose container settles against `targetAspect`.
+        // Fact 3 (the surface buffer itself): SurfaceView is full-screen (`fillMaxSize()`), so its
+        // buffer settles against `containerAspect` (e.g. after portrait <-> landscape rotation)
+        // rather than individual video aspects.
         val bufferAspect = if (bufferHeight > 0) bufferWidth.toFloat() / bufferHeight else 0f
         val isBufferSettled = bufferWidth > 0 && bufferHeight > 0 &&
-            kotlin.math.abs(bufferAspect - videoAspect) <= videoAspect * ASPECT_TOLERANCE
+            kotlin.math.abs(bufferAspect - containerAspect) <= containerAspect * ASPECT_TOLERANCE
 
         return if (isLayoutSettled && isBufferSettled) Decision.Reveal else Decision.Hold
     }

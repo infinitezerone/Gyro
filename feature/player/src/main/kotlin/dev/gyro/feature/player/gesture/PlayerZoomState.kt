@@ -18,10 +18,10 @@ import kotlinx.coroutines.CancellationException
 /**
  * Center-based 2D similarity transform state (scale, rotation, translation) in screen pixels.
  *
- * All gestures operate around the resting video center `bounds.center` with `TransformOrigin.Center`.
- * Compose `graphicsLayer` handles uniform scale, translation, horizontal flip, and AABB expansion
- * for arbitrary rotations, while native GLES `BlitPipeline` executes only the pure rotation within
- * the AABB (staying bypassed on zero-copy FBO 0 when `rotation == 0°`).
+ * All gestures operate around the resting video center `bounds.center`. When untransformed
+ * (`!isTransformed`), native GLES `BlitPipeline` stays bypassed on zero-copy FBO 0; when
+ * transformed, `BlitPipeline` renders the upright high-resolution offscreen FBO into the
+ * full-screen SurfaceView via [buildViewportTransformMatrix].
  */
 class PlayerZoomState(
     initialScale: Float = 1.0f,
@@ -58,18 +58,6 @@ class PlayerZoomState(
             isRotated ||
             kotlin.math.abs(translation.x) > 0.5f ||
             kotlin.math.abs(translation.y) > 0.5f
-
-    var savedScale: Float? = null
-        private set
-
-    var savedRotation: Float? = null
-        private set
-
-    var savedTranslation: Offset? = null
-        private set
-
-    val hasSavedZoom: Boolean
-        get() = savedScale != null && savedTranslation != null
 
     private var pinchInProgress = false
     private var gestureStartScale = initialScale
@@ -245,16 +233,10 @@ class PlayerZoomState(
      */
     fun reset(
         viewportSize: Size? = null,
-        contentBounds: Rect? = null,
-        clearSaved: Boolean = true
+        contentBounds: Rect? = null
     ) {
         transformVersion++
         pinchInProgress = false
-        if (clearSaved) {
-            savedScale = null
-            savedRotation = null
-            savedTranslation = null
-        }
         scale = 1.0f
         rotation = 0f
         translation = if (viewportSize != null && viewportSize.width > 0f && viewportSize.height > 0f) {
@@ -262,48 +244,6 @@ class PlayerZoomState(
         } else {
             Offset.Zero
         }
-    }
-
-    /**
-     * Stashes current zoom, rotation, and translation (if transformed) and resets to identity.
-     */
-    fun saveAndReset(
-        viewportSize: Size? = null,
-        contentBounds: Rect? = null
-    ) {
-        if (isTransformed) {
-            savedScale = scale
-            savedRotation = normalizedRotationDegrees(rotation)
-            savedTranslation = translation
-        }
-        reset(viewportSize, contentBounds, clearSaved = false)
-    }
-
-    /**
-     * Restores previously stashed zoom, rotation, and translation upon exiting PiP.
-     */
-    fun restore(
-        viewportSize: Size? = null,
-        contentBounds: Rect? = null
-    ): Boolean {
-        val stashedScale = savedScale ?: return false
-        val stashedTrans = savedTranslation ?: return false
-        val stashedRotation = savedRotation ?: 0f
-
-        transformVersion++
-        pinchInProgress = false
-        savedScale = null
-        savedRotation = null
-        savedTranslation = null
-
-        scale = stashedScale
-        rotation = stashedRotation
-        translation = if (viewportSize != null && viewportSize.width > 0f && viewportSize.height > 0f) {
-            clampTranslation(stashedTrans, stashedScale, stashedRotation, viewportSize, contentBounds)
-        } else {
-            stashedTrans
-        }
-        return true
     }
 
     /**
@@ -316,9 +256,6 @@ class PlayerZoomState(
     ) {
         val myVersion = ++transformVersion
         pinchInProgress = false
-        savedScale = null
-        savedRotation = null
-        savedTranslation = null
 
         val startScale = scale
         val startTrans = translation
@@ -434,65 +371,40 @@ class PlayerZoomState(
     }
 
     /**
-     * Compose `graphicsLayer` AABB expansion multipliers `(scaleXFactor, scaleYFactor)` so a
-     * SurfaceView rotated by [rotation] fills its axis-aligned bounding box without clipping.
+     * Builds a column-major 4x4 OpenGL MVP matrix mapping the untransformed video quad
+     * ([contentSize] centered at [contentCenter], after [hFlip], [scale], clockwise [rotation],
+     * and [translation]) directly into [targetRect]'s OpenGL NDC `[-1, 1]²`.
      */
-    fun computeAabbScale(videoWidth: Float, videoHeight: Float): Pair<Float, Float> {
-        if (!isRotated || videoWidth <= 0f || videoHeight <= 0f) {
-            return 1.0f to 1.0f
-        }
-        val aspect = videoWidth / videoHeight
-        val rad = Math.toRadians(rotation.toDouble())
-        val absC = kotlin.math.abs(kotlin.math.cos(rad)).toFloat()
-        val absS = kotlin.math.abs(kotlin.math.sin(rad)).toFloat()
-        return (absC + absS / aspect) to (absC + absS * aspect)
-    }
-
-    /**
-     * Builds a column-major 4x4 OpenGL MVP matrix encoding ONLY the pure rotation inside the
-     * expanded AABB. Compose `graphicsLayer` owns uniform [scale], [translation], and [hFlip].
-     */
-    fun buildContentTransformMatrix(
-        videoWidth: Float,
-        videoHeight: Float,
+    fun buildViewportTransformMatrix(
+        contentSize: Size,
+        contentCenter: Offset,
+        targetRect: Rect,
         hFlip: Boolean = false
     ): FloatArray {
-        if (!isRotated || videoWidth <= 0f || videoHeight <= 0f) {
+        val tw = targetRect.width
+        val th = targetRect.height
+        if (contentSize.width <= 0f || contentSize.height <= 0f || tw <= 0f || th <= 0f) {
             return IDENTITY_MATRIX
         }
 
-        val aspect = videoWidth / videoHeight
-        val effectiveRotDeg = if (hFlip) -rotation else rotation
-        // Y-up OpenGL convention: screen clockwise matches negative math angle.
-        val rad = Math.toRadians(-effectiveRotDeg.toDouble())
-        val c = kotlin.math.cos(rad).toFloat()
-        val s = kotlin.math.sin(rad).toFloat()
-        val denomX = aspect * kotlin.math.abs(c) + kotlin.math.abs(s)
-        val denomY = aspect * kotlin.math.abs(s) + kotlin.math.abs(c)
-        if (denomX <= 0f || denomY <= 0f) {
-            return IDENTITY_MATRIX
-        }
+        val flip = if (hFlip) -1f else 1f
+        val rad = Math.toRadians(rotation.toDouble())
+        val cosCw = kotlin.math.cos(rad).toFloat()
+        val sinCw = kotlin.math.sin(rad).toFloat()
+
+        val a00 = (scale * flip * contentSize.width * cosCw) / tw
+        val a01 = (scale * contentSize.height * sinCw) / tw
+        val a03 = 2f * (contentCenter.x + translation.x - targetRect.center.x) / tw
+
+        val a10 = -(scale * flip * contentSize.width * sinCw) / th
+        val a11 = (scale * contentSize.height * cosCw) / th
+        val a13 = -2f * (contentCenter.y + translation.y - targetRect.center.y) / th
 
         return floatArrayOf(
-            (aspect * c) / denomX,
-            (aspect * s) / denomY,
-            0f,
-            0f,
-
-            -s / denomX,
-            c / denomY,
-            0f,
-            0f,
-
-            0f,
-            0f,
-            1f,
-            0f,
-
-            0f,
-            0f,
-            0f,
-            1f
+            a00, a10, 0f, 0f,
+            a01, a11, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            a03, a13, 0f, 1f
         )
     }
 

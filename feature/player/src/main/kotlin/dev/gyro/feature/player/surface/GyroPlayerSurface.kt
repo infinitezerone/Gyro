@@ -3,7 +3,6 @@ package dev.gyro.feature.player.surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -12,7 +11,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.VideoDimensions
-import dev.gyro.engine.model.computeDisplayFittedBufferSize
 
 /**
  * Jetpack Compose wrapper for [GyroSurfaceView].
@@ -26,7 +24,6 @@ fun GyroPlayerSurface(
     videoDimensions: VideoDimensions = VideoDimensions(),
     videoFrameRate: Float = 0f,
     firstFrameRendered: Boolean = false,
-    pipTransitionActive: Boolean = false,
     onAppliedBufferSizeChanged: ((IntSize) -> Unit)? = null,
     onSurfaceViewAvailable: ((GyroSurfaceView) -> Unit)? = null
 ) {
@@ -39,10 +36,6 @@ fun GyroPlayerSurface(
     }
     LaunchedEffect(surfaceView) {
         onSurfaceViewAvailable?.invoke(surfaceView)
-    }
-
-    SideEffect {
-        surfaceView.pipTransitionActive = pipTransitionActive
     }
 
     // The panel's HDR ability, read once and handed over as a whole table: the engine has to know
@@ -84,32 +77,8 @@ fun GyroPlayerSurface(
         }
     }
 
-    LaunchedEffect(videoDimensions.width, videoDimensions.height) {
-        if (videoDimensions.width <= 0 || videoDimensions.height <= 0) return@LaunchedEffect
-        val (displayW, displayH) = resolvePhysicalDisplaySize(context)
-        val (targetW, targetH) = computeDisplayFittedBufferSize(
-            videoWidth = videoDimensions.width,
-            videoHeight = videoDimensions.height,
-            displayWidth = displayW,
-            displayHeight = displayH
-        )
-        surfaceView.lockBufferSizeToVideo(targetW, targetH)
-    }
-
     AndroidView(
-        factory = {
-            if (videoDimensions.width > 0 && videoDimensions.height > 0) {
-                val (displayW, displayH) = resolvePhysicalDisplaySize(context)
-                val (targetW, targetH) = computeDisplayFittedBufferSize(
-                    videoWidth = videoDimensions.width,
-                    videoHeight = videoDimensions.height,
-                    displayWidth = displayW,
-                    displayHeight = displayH
-                )
-                surfaceView.lockBufferSizeToVideo(targetW, targetH)
-            }
-            surfaceView
-        },
+        factory = { surfaceView },
         update = { view ->
             view.renderController = renderController
         },

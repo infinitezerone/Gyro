@@ -490,143 +490,6 @@ class PlayerZoomStateTest {
     }
 
     @Test
-    fun testGlesMatrixAndAabbCornerAccuracy() {
-        val viewport = Size(1080f, 2400f)
-        val videoW = 1080f
-        val videoH = 607.5f // 16:9
-        val corners = listOf(
-            -1f to -1f,
-            1f to -1f,
-            -1f to 1f,
-            1f to 1f
-        )
-
-        for (angle in listOf(0f, 30f, 45f, 90f, 180f, 270f)) {
-            val zoomState = PlayerZoomState()
-            if (angle != 0f) {
-                zoomState.onGesture(
-                    zoomChange = 1.0f,
-                    panDelta = Offset.Zero,
-                    centroid = Offset(540f, 1200f),
-                    viewportSize = viewport,
-                    isPinch = true,
-                    rotationChange = angle
-                )
-            }
-
-            val aabb = zoomState.computeAabbScale(videoW, videoH)
-            val radCw = Math.toRadians(angle.toDouble())
-            val cosCw = kotlin.math.cos(radCw).toFloat()
-            val sinCw = kotlin.math.sin(radCw).toFloat()
-
-            for (hFlip in listOf(false, true)) {
-                val mat = zoomState.buildContentTransformMatrix(videoW, videoH, hFlip = hFlip)
-                val flipSign = if (hFlip) -1f else 1f
-
-                for ((u, v) in corners) {
-                    val xNdc = mat[0] * u + mat[4] * v
-                    val yNdc = mat[1] * u + mat[5] * v
-                    assertTrue("xNdc out of [-1, 1] at angle=$angle hFlip=$hFlip: $xNdc", xNdc in -1.0001f..1.0001f)
-                    assertTrue("yNdc out of [-1, 1] at angle=$angle hFlip=$hFlip: $yNdc", yNdc in -1.0001f..1.0001f)
-
-                    // Compose graphicsLayer outputs (screen coordinates relative to resting center)
-                    val dx = xNdc * (videoW / 2f) * aabb.first * flipSign
-                    val dy = -yNdc * (videoH / 2f) * aabb.second
-
-                    // Expected screen point: flip horizontally first, then rotate clockwise by angle
-                    val rx = (u * videoW / 2f) * flipSign
-                    val ry = -v * videoH / 2f
-                    val ex = rx * cosCw - ry * sinCw
-                    val ey = rx * sinCw + ry * cosCw
-
-                    assertEquals("dx mismatch at angle=$angle hFlip=$hFlip u=$u v=$v", ex, dx, 0.05f)
-                    assertEquals("dy mismatch at angle=$angle hFlip=$hFlip u=$u v=$v", ey, dy, 0.05f)
-                }
-            }
-        }
-    }
-
-    @Test
-    fun testSaveAndResetStashesZoomAndResetsToIdentity() {
-        val zoomState = PlayerZoomState()
-        val viewport = Size(1000f, 600f)
-
-        zoomState.onGesture(2.5f, Offset.Zero, Offset(500f, 300f), viewport, isPinch = true)
-        assertTrue(zoomState.isZoomed)
-        assertEquals(2.5f, zoomState.scale, 0.001f)
-        assertFalse(zoomState.hasSavedZoom)
-
-        zoomState.saveAndReset(viewport)
-        assertEquals(1.0f, zoomState.scale, 0.001f)
-        assertFalse(zoomState.isZoomed)
-        assertTrue(zoomState.hasSavedZoom)
-        assertEquals(2.5f, zoomState.savedScale ?: 0f, 0.001f)
-
-        val restored = zoomState.restore(viewport)
-        assertTrue(restored)
-        assertEquals(2.5f, zoomState.scale, 0.001f)
-        assertTrue(zoomState.isZoomed)
-        assertFalse(zoomState.hasSavedZoom)
-    }
-
-    @Test
-    fun testSaveAndRestorePureRotation() {
-        val zoomState = PlayerZoomState()
-        val viewport = Size(1000f, 600f)
-
-        zoomState.onGesture(1.0f, Offset.Zero, Offset(500f, 300f), viewport, isPinch = true, rotationChange = 90f)
-        assertEquals(1.0f, zoomState.scale, 0.001f)
-        assertFalse(zoomState.isZoomed)
-        assertTrue(zoomState.isRotated)
-        assertTrue(zoomState.isTransformed)
-
-        zoomState.saveAndReset(viewport)
-        assertEquals(0f, zoomState.rotation, 0.001f)
-        assertFalse(zoomState.isTransformed)
-        assertTrue(zoomState.hasSavedZoom)
-
-        assertTrue(zoomState.restore(viewport))
-        assertEquals(90f, zoomState.rotation, 0.001f)
-        assertEquals(1.0f, zoomState.scale, 0.001f)
-        assertTrue(zoomState.isRotated)
-        assertFalse(zoomState.hasSavedZoom)
-    }
-
-    @Test
-    fun testSaveAndResetWhenNotZoomedDoesNotStash() {
-        val zoomState = PlayerZoomState()
-        val viewport = Size(1000f, 600f)
-
-        assertFalse(zoomState.isZoomed)
-        assertFalse(zoomState.isTransformed)
-        zoomState.saveAndReset(viewport)
-        assertFalse(zoomState.hasSavedZoom)
-        assertEquals(null, zoomState.savedScale)
-
-        val restored = zoomState.restore(viewport)
-        assertFalse(restored)
-        assertEquals(1.0f, zoomState.scale, 0.001f)
-    }
-
-    @Test
-    fun testResetClearsStashedZoom() {
-        val zoomState = PlayerZoomState()
-        val viewport = Size(1000f, 600f)
-
-        zoomState.onGesture(2.0f, Offset.Zero, Offset(500f, 300f), viewport, isPinch = true)
-        zoomState.saveAndReset(viewport)
-        assertTrue(zoomState.hasSavedZoom)
-
-        zoomState.reset()
-        assertFalse(zoomState.hasSavedZoom)
-        assertEquals(null, zoomState.savedScale)
-
-        val restored = zoomState.restore(viewport)
-        assertFalse(restored)
-        assertEquals(1.0f, zoomState.scale, 0.001f)
-    }
-
-    @Test
     fun testRotationAndIsTransformed() {
         val zoomState = PlayerZoomState()
         val viewport = Size(1000f, 600f)
@@ -645,11 +508,67 @@ class PlayerZoomStateTest {
     }
 
     @Test
-    fun testBuildContentTransformMatrixIdentity() {
-        val zoomState = PlayerZoomState()
-        val matrix = zoomState.buildContentTransformMatrix(1080f, 1920f)
+    fun testBuildViewportTransformMatrixAccuracyAndCropContinuity() {
+        val viewport = Size(1080f, 2400f)
+        val bounds16x9 = Rect(0f, 896.25f, 1080f, 1503.75f)
+        val targetRect = Rect(0f, 0f, viewport.width, viewport.height)
+        val corners = listOf(-1f to -1f, 1f to -1f, -1f to 1f, 1f to 1f)
+
+        // Resting state inside its own bounds yields identity matrix
+        val identityMat = PlayerZoomState().buildViewportTransformMatrix(bounds16x9.size, bounds16x9.center, bounds16x9)
         for (i in 0 until 16) {
-            assertEquals(PlayerZoomState.IDENTITY_MATRIX[i], matrix[i], 0.001f)
+            assertEquals(PlayerZoomState.IDENTITY_MATRIX[i], identityMat[i], 0.001f)
         }
+
+        for (angle in listOf(0f, 45f, 90f, 180f, 270f)) {
+            val zoomState = PlayerZoomState()
+            zoomState.onGesture(
+                zoomChange = 1.8f,
+                panDelta = Offset(65f, -90f),
+                centroid = Offset(420f, 1100f),
+                viewportSize = viewport,
+                contentBounds = bounds16x9,
+                isPinch = true,
+                rotationChange = angle
+            )
+
+            val radCw = Math.toRadians(angle.toDouble())
+            val cosCw = kotlin.math.cos(radCw).toFloat()
+            val sinCw = kotlin.math.sin(radCw).toFloat()
+
+            for (hFlip in listOf(false, true)) {
+                val mat = zoomState.buildViewportTransformMatrix(
+                    contentSize = bounds16x9.size,
+                    contentCenter = bounds16x9.center,
+                    targetRect = targetRect,
+                    hFlip = hFlip
+                )
+                val flipSign = if (hFlip) -1f else 1f
+
+                for ((u, v) in corners) {
+                    val xNdc = mat[0] * u + mat[4] * v + mat[12]
+                    val yNdc = mat[1] * u + mat[5] * v + mat[13]
+
+                    val screenX = targetRect.center.x + xNdc * (targetRect.width / 2f)
+                    val screenY = targetRect.center.y - yNdc * (targetRect.height / 2f)
+
+                    val rx = (u * bounds16x9.width / 2f) * flipSign
+                    val ry = -v * bounds16x9.height / 2f
+                    val ex = bounds16x9.center.x + zoomState.translation.x + zoomState.scale * (rx * cosCw - ry * sinCw)
+                    val ey = bounds16x9.center.y + zoomState.translation.y + zoomState.scale * (rx * sinCw + ry * cosCw)
+
+                    assertEquals("screenX mismatch angle=$angle hFlip=$hFlip", ex, screenX, 0.1f)
+                    assertEquals("screenY mismatch angle=$angle hFlip=$hFlip", ey, screenY, 0.1f)
+                }
+            }
+        }
+
+        // CROP coverSize continuity: at 0° inside 1080x2400 viewport, 16:9 coverSize (4266.67 x 2400)
+        // maps vertical edges [-1, 1] -> [-1, 1] and horizontal edges to ±(4266.67 / 1080), matching panscan=1.0.
+        val cropZoom = PlayerZoomState()
+        val coverSize = Size(2400f * (16f / 9f), 2400f)
+        val cropMat = cropZoom.buildViewportTransformMatrix(coverSize, targetRect.center, targetRect, hFlip = false)
+        assertEquals(coverSize.width / 1080f, cropMat[0], 0.001f)
+        assertEquals(1.0f, cropMat[5], 0.001f)
     }
 }

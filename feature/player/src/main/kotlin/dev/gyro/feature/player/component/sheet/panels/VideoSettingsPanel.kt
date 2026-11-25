@@ -3,11 +3,7 @@ package dev.gyro.feature.player.component.sheet.panels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -68,9 +64,7 @@ internal fun VideoSettingsPanelContent(
         VideoGeometryCard(
             currentMode = state.currentResizeMode,
             onSelectMode = callbacks.onSelectResizeMode,
-            videoRotation = state.videoRotation,
             videoHFlip = state.videoHFlip,
-            onSetRotation = callbacks.onSetVideoRotation,
             onToggleHFlip = callbacks.onToggleVideoHFlip,
         )
 
@@ -101,9 +95,7 @@ internal fun VideoSettingsPanelContent(
 private fun VideoGeometryCard(
     currentMode: ResizeMode,
     onSelectMode: (ResizeMode) -> Unit,
-    videoRotation: Int,
     videoHFlip: Boolean,
-    onSetRotation: (Int) -> Unit,
     onToggleHFlip: () -> Unit,
 ) {
     val options = listOf(
@@ -147,63 +139,7 @@ private fun VideoGeometryCard(
 
         GyroGroupDivider()
 
-        // 2. 旋转 (0°, 90°, 180°, 270°)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = GyroIcons.ScreenRotation,
-                    contentDescription = null,
-                    tint = if (videoRotation != 0) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.video_rotation_title),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (videoRotation != 0) {
-                    Text(
-                        text = "${videoRotation}°",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = GyroColors.PrimaryLight,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(0, 90, 180, 270).forEach { deg ->
-                    val isSelected = videoRotation == deg
-                    GyroChip(
-                        label = "${deg}°",
-                        selected = isSelected,
-                        onClick = { onSetRotation(deg) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        GyroGroupDivider(insetStart = 46.dp)
-
-        // 3. 水平镜像翻转
+        // 2. 水平镜像翻转
         GyroSwitchRow(
             title = stringResource(R.string.video_mirror_flip),
             icon = GyroIcons.Flip,

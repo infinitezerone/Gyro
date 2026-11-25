@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":core:engine-api"))
     // Session business logic is app-scoped and lives outside the feature layer.
     implementation(project(":core:domain"))
+    implementation(libs.coil.compose)
 
     testImplementation(project(":core:datastore"))
     testImplementation(project(":core:engine"))

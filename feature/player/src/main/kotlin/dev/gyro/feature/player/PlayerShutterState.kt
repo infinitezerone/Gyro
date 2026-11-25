@@ -75,6 +75,7 @@ class PlayerShutterState {
             isReady = false
             return
         }
+        if (isReady) return
         val decision = ShutterRevealPolicy.evaluate(
             firstFrameRendered = firstFrameRendered,
             geometryReady = geometryReady,

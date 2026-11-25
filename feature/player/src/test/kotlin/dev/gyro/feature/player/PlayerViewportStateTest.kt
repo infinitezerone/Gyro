@@ -1,9 +1,13 @@
 package dev.gyro.feature.player
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import dev.gyro.engine.model.ResizeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,5 +110,41 @@ class PlayerViewportStateTest {
         // The container report must not clobber the buffer report.
         state.onVideoContainerPlaced(Offset.Zero, IntSize(101, 100))
         assertEquals(IntSize(2261, 1272), state.appliedBufferSize)
+    }
+
+    @Test
+    fun onContainerPositionedInWindowRespectsFreezeFullscreen() {
+        val state = PlayerViewportState()
+        state.onContainerPositionedInWindow(IntOffset(12, 34), freezeFullscreen = false)
+        assertEquals(IntOffset(12, 34), state.fullscreenContainerOriginInWindow)
+
+        state.onContainerPositionedInWindow(IntOffset(200, 400), freezeFullscreen = true)
+        assertEquals(IntOffset(12, 34), state.fullscreenContainerOriginInWindow)
+    }
+
+    @Test
+    fun computeRestingVideoBoundsCoversAllResizeModes() {
+        assertNull(computeRestingVideoBounds(IntSize.Zero, 16f / 9f, ResizeMode.FIT))
+
+        // Portrait FIT 16:9 letterbox
+        val portraitFit = computeRestingVideoBounds(IntSize(1080, 2400), 16f / 9f, ResizeMode.FIT)!!
+        assertEquals(Rect(0f, 896.25f, 1080f, 1503.75f), portraitFit)
+
+        // Landscape FIT 16:9 pillarbox inside 2400x1080
+        val landscapeFit = computeRestingVideoBounds(IntSize(2400, 1080), 16f / 9f, ResizeMode.FIT)!!
+        assertEquals(Rect(240f, 0f, 2160f, 1080f), landscapeFit)
+
+        // Forced 16:9 and 4:3 in portrait 1080x2400
+        val forced16x9 = computeRestingVideoBounds(IntSize(1080, 2400), 4f / 3f, ResizeMode.ASPECT_16_9)!!
+        assertEquals(Rect(0f, 896.25f, 1080f, 1503.75f), forced16x9)
+        val forced4x3 = computeRestingVideoBounds(IntSize(1080, 2400), 16f / 9f, ResizeMode.ASPECT_4_3)!!
+        assertEquals(Rect(0f, 795f, 1080f, 1605f), forced4x3)
+
+        // CROP and STRETCH both fill the container cleanly (mpv handles panscan cropping inside CROP)
+        val portraitCrop = computeRestingVideoBounds(IntSize(1080, 2400), 16f / 9f, ResizeMode.CROP)!!
+        assertEquals(Rect(0f, 0f, 1080f, 2400f), portraitCrop)
+
+        val stretch = computeRestingVideoBounds(IntSize(1080, 2400), 16f / 9f, ResizeMode.STRETCH)!!
+        assertEquals(Rect(0f, 0f, 1080f, 2400f), stretch)
     }
 }

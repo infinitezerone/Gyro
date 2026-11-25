@@ -3,6 +3,7 @@ package dev.gyro.feature.player
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.SystemClock
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.SheetNavState
@@ -178,11 +179,29 @@ class PlayerState(
         window.colorMode = colorMode
     }
 
+    fun applyWindowHdrHeadroom(headroom: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        if (isSystemUiReleased && headroom != 0f) return
+        val window = activity?.window ?: return
+        val params = window.attributes
+        if (params.desiredHdrHeadroom != headroom) {
+            params.desiredHdrHeadroom = headroom
+            window.attributes = params
+        }
+    }
+
     @SuppressLint("WrongConstant")
     fun restoreWindowColorMode() {
         val window = activity?.window ?: return
         colorModeBeforeImmersive?.let {
             window.colorMode = it
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            val params = window.attributes
+            if (params.desiredHdrHeadroom != 0f) {
+                params.desiredHdrHeadroom = 0f
+                window.attributes = params
+            }
         }
     }
 

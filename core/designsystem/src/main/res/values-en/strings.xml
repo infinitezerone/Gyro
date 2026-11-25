@@ -120,7 +120,6 @@
     <string name="video_transform_title">Orientation</string>
     <string name="video_mirror_flip">Mirror Flip</string>
     <string name="video_mirror_flip_desc">Flip horizontally (dance &amp; fitness)</string>
-    <string name="video_rotation_title">Rotation</string>
     <string name="sub_pos_title">Vertical Position</string>
     <string name="sub_pos_bottom">Bottom</string>
     <string name="sub_pos_raised">Raised</string>

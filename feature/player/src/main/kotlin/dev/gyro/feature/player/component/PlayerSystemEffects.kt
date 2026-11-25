@@ -7,14 +7,23 @@ import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerState
+import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /**
  * Handles window, display, and OS-level side effects for [dev.gyro.feature.player.PlayerScreen]:
@@ -37,6 +46,7 @@ internal fun PlayerSystemEffects(
     scrubState: PlayerScrubState,
     onBack: () -> Unit,
     onResetAudioGain: () -> Unit,
+    onHdrHeadroomChanged: (Float) -> Unit = {},
 ) {
     // 1. Predictive back handler for system back gesture
     PredictiveBackHandler { progress ->
@@ -54,11 +64,19 @@ internal fun PlayerSystemEffects(
     // 2. Authoritative window color space management (restores original colorMode on committed back or exit)
     DisposableEffect(componentActivity) {
         onDispose {
+            onHdrHeadroomChanged(0f)
             playerState.restoreWindowColorMode()
         }
     }
 
-    LaunchedEffect(componentActivity, isHdr) {
+    var wasHdr by remember { mutableStateOf(false) }
+    var enterTransitionSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(320L)
+        enterTransitionSettled = true
+    }
+
+    LaunchedEffect(componentActivity, isHdr, enterTransitionSettled) {
         val act = componentActivity ?: return@LaunchedEffect
         @Suppress("DEPRECATION")
         val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -78,7 +96,67 @@ internal fun PlayerSystemEffects(
             supportsWideGamut -> ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
             else -> ActivityInfo.COLOR_MODE_DEFAULT
         }
-        playerState.applyWindowColorMode(targetColorMode)
+        val headroomEasing = CubicBezierEasing(0.35f, 0.0f, 0.2f, 1.0f)
+
+        if (isHdr && supportsHdr) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                // Clamp headroom to 1.0x on both Window and SurfaceView before enabling HDR
+                // colorMode so initial frames match SDR brightness, then rise gently like gallery.
+                playerState.applyWindowHdrHeadroom(1.0f)
+                onHdrHeadroomChanged(1.0f)
+                playerState.applyWindowColorMode(targetColorMode)
+                wasHdr = true
+                val targetRatio = if (display != null && display.isHdrSdrRatioAvailable) {
+                    display.hdrSdrRatio.coerceIn(1.5f, 8.0f)
+                } else {
+                    3.0f
+                }
+                var lastApplied = 1.0f
+                animate(
+                    initialValue = 1.0f,
+                    targetValue = targetRatio,
+                    animationSpec = tween(durationMillis = 850, easing = headroomEasing),
+                ) { value, _ ->
+                    if (abs(value - lastApplied) >= 0.01f || value == targetRatio) {
+                        lastApplied = value
+                        playerState.applyWindowHdrHeadroom(value)
+                        onHdrHeadroomChanged(value)
+                    }
+                }
+                playerState.applyWindowHdrHeadroom(0f)
+                onHdrHeadroomChanged(0f)
+            } else {
+                playerState.applyWindowColorMode(targetColorMode)
+                wasHdr = true
+            }
+        } else {
+            if (wasHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                val startRatio = if (display != null && display.isHdrSdrRatioAvailable) {
+                    display.hdrSdrRatio.coerceIn(1.5f, 8.0f)
+                } else {
+                    3.0f
+                }
+                var lastApplied = startRatio
+                animate(
+                    initialValue = startRatio,
+                    targetValue = 1.0f,
+                    animationSpec = tween(durationMillis = 450, easing = headroomEasing),
+                ) { value, _ ->
+                    if (abs(value - lastApplied) >= 0.01f || value == 1.0f) {
+                        lastApplied = value
+                        playerState.applyWindowHdrHeadroom(value)
+                        onHdrHeadroomChanged(value)
+                    }
+                }
+            }
+            if (!wasHdr && !enterTransitionSettled) {
+                return@LaunchedEffect
+            }
+            playerState.applyWindowColorMode(targetColorMode)
+            playerState.applyWindowHdrHeadroom(0f)
+            onHdrHeadroomChanged(0f)
+            wasHdr = false
+        }
     }
 
     // 3. Keep screen on while playing; release flag on pause or disposal
@@ -96,8 +174,10 @@ internal fun PlayerSystemEffects(
 
     // 4. Sticky immersive system bars (Transient Swipe) — 横竖屏均常驻隐藏，不随控制层显隐跳动
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(isPipLayout, isLandscape) {
-        playerState.applySystemBars(isPipLayout = isPipLayout)
+    LaunchedEffect(isPipLayout, isLandscape, enterTransitionSettled) {
+        if (enterTransitionSettled || isPipLayout) {
+            playerState.applySystemBars(isPipLayout = isPipLayout)
+        }
     }
     DisposableEffect(lifecycleOwner, isPipLayout) {
         val observer = LifecycleEventObserver { _, event ->

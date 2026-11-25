@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,19 +36,27 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import coil3.request.ImageRequest
 import dev.gyro.core.common.toUri
+import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.surface.GyroSurfaceView
@@ -177,43 +186,9 @@ fun PlayerScreen(
     val hasNext = playlistMgr.hasNext ||
         (playlistRepeatMode == PlaylistRepeatMode.LOOP_ALL && playlist.size > 1)
 
-    val loadPosterForUriString: suspend (String) -> android.graphics.Bitmap? = remember(viewModel) {
-        { uriStr ->
-            val parsed = runCatching { uriStr.toUri() }.getOrNull()
-            if (parsed != null) viewModel.loadPosterBitmap(parsed) else null
-        }
+    val currentPosterBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, activeUri) {
+        value = activeUri?.let { viewModel.loadPosterBitmap(it) }
     }
-
-    // Thumbnail cache (bounded sliding-window preloader around active item)
-    val thumbnailCache = rememberThumbnailCache()
-    LaunchedEffect(playlist, currentPlaylistIndex, activeUri) {
-        val activeStr = activeUri?.toString()
-        val candidateUris = buildList {
-            if (activeStr != null) add(activeStr)
-            val center = currentPlaylistIndex.coerceIn(0, (playlist.size - 1).coerceAtLeast(0))
-            for (offset in listOf(0, 1, -1, 2, -2)) {
-                val idx = center + offset
-                if (idx in playlist.indices) {
-                    add(playlist[idx].uriString)
-                }
-            }
-        }.distinct()
-
-        for (uriStr in candidateUris) {
-            if (!thumbnailCache.containsKey(uriStr)) {
-                loadPosterForUriString(uriStr)?.let { bitmap ->
-                    if (thumbnailCache.size >= MAX_POSTER_CACHE_SIZE) {
-                        val evictKey = thumbnailCache.keys.firstOrNull { it !in candidateUris }
-                        if (evictKey != null) {
-                            thumbnailCache.remove(evictKey)
-                        }
-                    }
-                    thumbnailCache[uriStr] = bitmap
-                }
-            }
-        }
-    }
-    val currentPosterBitmap = activeUri?.let { thumbnailCache[it.toString()] }
 
     fun openUri(uri: Uri) {
         val item = playlist.firstOrNull { it.uriString == uri.toString() }
@@ -235,14 +210,21 @@ fun PlayerScreen(
     }
 
     val viewport = rememberPlayerViewportState()
-    val videoSourceRect = remember(viewport.videoBoundsInWindow, viewport.fullscreenContainerSize, targetAspectRatio, resizeMode) {
-        viewport.videoBoundsInWindow ?: if (viewport.fullscreenContainerSize.width > 0 && viewport.fullscreenContainerSize.height > 0) {
+    val videoSourceRect = remember(
+        viewport.fullscreenContainerOriginInWindow,
+        viewport.fullscreenContainerSize,
+        targetAspectRatio,
+        resizeMode,
+    ) {
+        val fs = viewport.fullscreenContainerSize
+        if (fs.width > 0 && fs.height > 0) {
+            val origin = viewport.fullscreenContainerOriginInWindow
             calculateVideoSourceRect(
                 Rect(
-                    0,
-                    0,
-                    viewport.fullscreenContainerSize.width,
-                    viewport.fullscreenContainerSize.height
+                    origin.x,
+                    origin.y,
+                    origin.x + fs.width,
+                    origin.y + fs.height
                 ),
                 targetAspectRatio,
                 resizeMode
@@ -332,30 +314,41 @@ fun PlayerScreen(
     }
 
     val density = LocalDensity.current
-    val videoBottomDp = remember(viewport.videoContainerOrigin, viewport.videoContainerSize, density) {
-        if (viewport.videoContainerSize.height > 0) {
-            with(density) { (viewport.videoContainerOrigin.y + viewport.videoContainerSize.height).toDp() }
-        } else null
-    }
-
-    val composeVideoBounds = remember(viewport.videoContainerOrigin, viewport.videoContainerSize, videoSourceRect) {
-        if (viewport.videoContainerSize.width > 0 && viewport.videoContainerSize.height > 0) {
-            androidx.compose.ui.geometry.Rect(
-                left = viewport.videoContainerOrigin.x,
-                top = viewport.videoContainerOrigin.y,
-                right = viewport.videoContainerOrigin.x + viewport.videoContainerSize.width.toFloat(),
-                bottom = viewport.videoContainerOrigin.y + viewport.videoContainerSize.height.toFloat()
-            )
-        } else {
-            videoSourceRect?.let {
-                androidx.compose.ui.geometry.Rect(
-                    left = it.left.toFloat(),
-                    top = it.top.toFloat(),
-                    right = it.right.toFloat(),
-                    bottom = it.bottom.toFloat()
-                )
-            }
+    val effectiveVideoAspect = remember(videoAspect, videoDimensions) {
+        when {
+            videoAspect > 0f -> videoAspect
+            videoDimensions.height > 0 -> videoDimensions.width.toFloat() / videoDimensions.height
+            else -> 0f
         }
+    }
+    val composeVideoBounds = remember(viewport.containerSize, effectiveVideoAspect, resizeMode, videoSourceRect) {
+        computeRestingVideoBounds(
+            containerSize = viewport.containerSize,
+            videoAspect = effectiveVideoAspect,
+            resizeMode = resizeMode,
+        ) ?: videoSourceRect?.let {
+            androidx.compose.ui.geometry.Rect(
+                left = it.left.toFloat(),
+                top = it.top.toFloat(),
+                right = it.right.toFloat(),
+                bottom = it.bottom.toFloat()
+            )
+        }
+    }
+    val videoBottomDp = remember(
+        composeVideoBounds,
+        viewport.containerSize,
+        viewport.videoContainerOrigin,
+        viewport.videoContainerSize,
+        density,
+    ) {
+        val bottomPx = composeVideoBounds?.let { bounds ->
+            val maxH = viewport.containerSize.height.toFloat()
+            if (maxH > 0f) bounds.bottom.coerceAtMost(maxH) else bounds.bottom
+        } ?: if (viewport.videoContainerSize.height > 0) {
+            viewport.videoContainerOrigin.y + viewport.videoContainerSize.height
+        } else null
+        bottomPx?.let { with(density) { it.toDp() } }
     }
 
     val dynamicConfig = liveSettings.gestureConfig
@@ -373,6 +366,27 @@ fun PlayerScreen(
             )
         } else {
             dynamicConfig.copy(isLocked = playerState.isLocked)
+        }
+    }
+
+    LaunchedEffect(playlist, currentPlaylistIndex, gestureConfig.verticalSwipeMode) {
+        if (gestureConfig.verticalSwipeMode != VerticalSwipeMode.SWITCH_VIDEO || playlist.size <= 1) {
+            return@LaunchedEffect
+        }
+        delay(350L)
+        val imageLoader = VideoThumbnailLoader.get(context)
+        val center = currentPlaylistIndex.coerceIn(0, playlist.lastIndex)
+        for (offset in intArrayOf(1, -1)) {
+            val idx = center + offset
+            if (idx in playlist.indices) {
+                val neighborUri = runCatching { playlist[idx].uriString.toUri() }.getOrNull() ?: continue
+                imageLoader.enqueue(
+                    ImageRequest.Builder(context)
+                        .data(neighborUri)
+                        .size(720, 1280)
+                        .build()
+                )
+            }
         }
     }
 
@@ -455,7 +469,8 @@ fun PlayerScreen(
         isHdr = snapshot.isHdr,
         scrubState = scrubState,
         onBack = onBackCommitted,
-        onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() }
+        onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() },
+        onHdrHeadroomChanged = { surfaceViewRef?.applyHdrHeadroom(it) },
     )
 
     // 3. Delegate PiP Lifecycle Effects
@@ -463,8 +478,6 @@ fun PlayerScreen(
         activity = activity,
         playerState = playerState,
         zoomState = zoomState,
-        viewport = viewport,
-        composeVideoBounds = composeVideoBounds,
         isPipLayout = isPipLayout,
         hideChrome = hideChrome,
         isLandscape = isLandscape,
@@ -501,6 +514,20 @@ fun PlayerScreen(
                 } else false
             }
             .clipToBounds()
+            .onGloballyPositioned { coords ->
+                if (!freezeViewportFullscreen && !isPipLayout &&
+                    (viewport.fullscreenContainerSize == androidx.compose.ui.unit.IntSize.Zero ||
+                        coords.size == viewport.fullscreenContainerSize)
+                ) {
+                    val pos = coords.positionInWindow()
+                    if (kotlin.math.abs(pos.x) < 1f) {
+                        viewport.onContainerPositionedInWindow(
+                            IntOffset(pos.x.roundToInt(), pos.y.roundToInt()),
+                            freezeFullscreen = false
+                        )
+                    }
+                }
+            }
             .onSizeChanged { viewport.onContainerSized(it, freezeViewportFullscreen) }
     ) {
         // 1. Video Canvas & Vertical Pager Feed
@@ -514,15 +541,12 @@ fun PlayerScreen(
             viewport = viewport,
             zoomState = zoomState,
             pagerState = pagerState,
-            thumbnailCache = thumbnailCache,
             gestureConfig = gestureConfig,
             gestureModifier = gestureModifier,
             isPipLayout = isPipLayout,
             isLandscape = isLandscape,
-            pipTransitionActive = pipState.isTransitionActive,
             freezeViewportFullscreen = freezeViewportFullscreen,
             failureReason = failureReason,
-            onLoadPoster = loadPosterForUriString,
             onSurfaceViewAvailable = { surfaceViewRef = it },
             onRetryPlayback = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,

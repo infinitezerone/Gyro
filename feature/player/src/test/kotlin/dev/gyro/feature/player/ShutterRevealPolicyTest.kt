@@ -94,21 +94,35 @@ class ShutterRevealPolicyTest {
     }
 
     @Test
-    fun fitRevealsOnceContainerMatchesVideoAspect() {
-        assertEquals(ShutterRevealPolicy.Decision.Reveal, evaluate())
+    fun fitRevealsOnceBufferMatchesFullscreenContainer() {
+        // Portrait fullscreen 1272x2772 SurfaceView playing 16:9 video -> buffer matches container.
+        assertEquals(
+            ShutterRevealPolicy.Decision.Reveal,
+            evaluate(
+                containerWidth = 1272,
+                containerHeight = 2772,
+                bufferWidth = 1272,
+                bufferHeight = 2772,
+            )
+        )
     }
 
     @Test
-    fun fitHoldsWhileContainerStillConverging() {
-        // 4:3 container vs 16:9 video target: layout has not settled, keep the shutter up.
-        assertEquals(ShutterRevealPolicy.Decision.Hold, evaluate(containerWidth = 1440, containerHeight = 1080))
+    fun holdsWhileBufferAspectDiffersFromContainerAfterOrientationFlip() {
+        // Landscape container (2772x1272) while buffer is still portrait (1272x2772): hold.
+        assertEquals(
+            ShutterRevealPolicy.Decision.Hold,
+            evaluate(
+                containerWidth = 2772,
+                containerHeight = 1272,
+                bufferWidth = 1272,
+                bufferHeight = 2772,
+            )
+        )
     }
 
     @Test
-    fun aspectOverrideModesConvergeOnTargetAspectNotVideoAspect() {
-        // 4:3 video forced into a 16:9 container with ASPECT_16_9: the container matches the
-        // override target, so reveal even though the container diverges from the video's own aspect.
-        // The hardware buffer stays locked to native video dimensions (1440x1080).
+    fun aspectOverrideModesRevealOnFullscreenContainerAndBuffer() {
         assertEquals(
             ShutterRevealPolicy.Decision.Reveal,
             evaluate(
@@ -116,18 +130,16 @@ class ShutterRevealPolicyTest {
                 videoWidth = 1440,
                 videoHeight = 1080,
                 resizeMode = ResizeMode.ASPECT_16_9,
-                containerWidth = 1920,
-                containerHeight = 1080,
-                bufferWidth = 1440,
-                bufferHeight = 1080,
+                containerWidth = 1272,
+                containerHeight = 2772,
+                bufferWidth = 1272,
+                bufferHeight = 2772,
             )
         )
     }
 
     @Test
-    fun aspect43ModeRevealsFor169VideoWithoutBufferMismatchBlock() {
-        // 16:9 video forced into 4:3 container: container is 1272x954 (4:3), buffer is 2261x1272 (16:9).
-        // Must reveal immediately without waiting for 1.5s timeout.
+    fun aspect43ModeRevealsOnFullscreenContainerAndBuffer() {
         assertEquals(
             ShutterRevealPolicy.Decision.Reveal,
             evaluate(
@@ -136,26 +148,36 @@ class ShutterRevealPolicyTest {
                 videoHeight = 1080,
                 resizeMode = ResizeMode.ASPECT_4_3,
                 containerWidth = 1272,
-                containerHeight = 954,
-                bufferWidth = 2261,
-                bufferHeight = 1272,
+                containerHeight = 2772,
+                bufferWidth = 1272,
+                bufferHeight = 2772,
             )
         )
     }
 
     @Test
     fun toleranceBoundaryMatchesFixedThreshold() {
-        // Exactly at the 5% tolerance edge (inclusive) reveals; beyond it holds.
-        val target = 16f / 9f
-        val atEdge = target * (1f + ShutterRevealPolicy.ASPECT_TOLERANCE)
+        // Exactly at the 5% tolerance edge between buffer and container reveals; beyond it holds.
+        val containerAspect = 16f / 9f
+        val atEdge = containerAspect * (1f + ShutterRevealPolicy.ASPECT_TOLERANCE)
         assertEquals(
             ShutterRevealPolicy.Decision.Reveal,
-            evaluate(containerWidth = (atEdge * 1080f).toInt(), containerHeight = 1080)
+            evaluate(
+                containerWidth = 1920,
+                containerHeight = 1080,
+                bufferWidth = (atEdge * 1080f).toInt(),
+                bufferHeight = 1080,
+            )
         )
-        val beyondEdge = target * (1f + ShutterRevealPolicy.ASPECT_TOLERANCE + 0.01f)
+        val beyondEdge = containerAspect * (1f + ShutterRevealPolicy.ASPECT_TOLERANCE + 0.01f)
         assertEquals(
             ShutterRevealPolicy.Decision.Hold,
-            evaluate(containerWidth = (beyondEdge * 1080f).toInt(), containerHeight = 1080)
+            evaluate(
+                containerWidth = 1920,
+                containerHeight = 1080,
+                bufferWidth = (beyondEdge * 1080f).toInt(),
+                bufferHeight = 1080,
+            )
         )
     }
 

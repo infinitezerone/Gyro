@@ -131,7 +131,6 @@ internal fun PlayerSheetsHost(
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
         subAssOverride = snapshot.subAssOverride,
-        videoRotation = snapshot.videoRotation,
         videoHFlip = snapshot.videoHFlip
     )
 
@@ -249,7 +248,6 @@ internal fun createPlayerSheetCallbacks(
         onSetSubAssOverride = { force -> session.tuning.setSubAssOverride(force) },
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
-        onSetVideoRotation = { rot -> session.setVideoRotation(rot) },
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
         onAddExternalAudio = onAddExternalAudio,
     )
