@@ -38,6 +38,9 @@ interface FavoriteNodeDao {
     @Upsert
     suspend fun upsert(entity: FavoriteNodeEntity)
 
+    @Upsert
+    suspend fun upsertAll(entities: List<FavoriteNodeEntity>)
+
     @Query("DELETE FROM favorite_nodes WHERE id = :id")
     suspend fun deleteById(id: String)
 }

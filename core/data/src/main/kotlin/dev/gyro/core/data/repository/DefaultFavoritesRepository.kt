@@ -65,6 +65,31 @@ class DefaultFavoritesRepository @Inject constructor(
             }
         }
 
+    override suspend fun addItems(parentId: String?, items: List<Pair<String, String>>): Int =
+        withContext(ioDispatcher) {
+            if (items.isEmpty()) return@withContext 0
+            val seenUris = dao.getChildren(parentId)
+                .mapTo(HashSet()) { it.targetUri }
+            val baseEpoch = System.currentTimeMillis()
+            val entities = ArrayList<FavoriteNodeEntity>(items.size)
+            items.forEachIndexed { index, (rawUri, rawTitle) ->
+                val trimmedUri = rawUri.trim()
+                if (trimmedUri.isEmpty() || !seenUris.add(trimmedUri)) return@forEachIndexed
+                entities += FavoriteNodeEntity(
+                    id = UUID.randomUUID().toString(),
+                    parentId = parentId,
+                    isFolder = false,
+                    title = rawTitle.trim().ifEmpty { trimmedUri },
+                    targetUri = trimmedUri,
+                    createdAtEpochMs = baseEpoch + index,
+                )
+            }
+            if (entities.isNotEmpty()) {
+                dao.upsertAll(entities)
+            }
+            entities.size
+        }
+
     override suspend fun rename(id: String, title: String): Unit = withContext(ioDispatcher) {
         val node = dao.getById(id) ?: return@withContext
         val trimmed = title.trim()

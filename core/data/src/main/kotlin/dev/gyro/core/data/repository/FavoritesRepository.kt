@@ -22,6 +22,9 @@ interface FavoritesRepository {
     /** 收藏一条内容快捷方式；同一父目录下同 URI 自动去重（返回已存在节点）。 */
     suspend fun addItem(parentId: String?, targetUri: String, title: String): FavoriteNode
 
+    /** 批量导入条目到同一父目录，保留顺序并对已有 URI 去重，返回实际新增条数。 */
+    suspend fun addItems(parentId: String?, items: List<Pair<String, String>>): Int = 0
+
     suspend fun rename(id: String, title: String)
 
     /** 移动节点；目标为自身子树时拒绝（no-op）。 */
