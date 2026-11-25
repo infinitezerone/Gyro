@@ -158,6 +158,8 @@ extern "C" {
     pub fn ANativeWindow_release(window: *mut ANativeWindow);
     /// 当前 window 的 buffer 格式（`WINDOW_FORMAT_*`），用于判断是否已切到 10-bit。
     pub fn ANativeWindow_getFormat(window: *mut ANativeWindow) -> i32;
+    pub fn ANativeWindow_getWidth(window: *mut ANativeWindow) -> i32;
+    pub fn ANativeWindow_getHeight(window: *mut ANativeWindow) -> i32;
 }
 
 #[cfg(target_os = "android")]

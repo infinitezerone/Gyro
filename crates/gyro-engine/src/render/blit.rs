@@ -11,6 +11,33 @@ use super::types::*;
 #[cfg(target_os = "android")]
 use crate::nlog;
 
+pub const MAX_OFFSCREEN_FBO_DIM: i32 = 3840;
+
+pub fn compute_offscreen_fbo_size(
+    surface_w: i32,
+    surface_h: i32,
+    dwidth: i64,
+    dheight: i64,
+    rotate: i64,
+) -> (i32, i32) {
+    if dwidth <= 0 || dheight <= 0 {
+        return (surface_w.max(1), surface_h.max(1));
+    }
+    let (vid_w, vid_h) = if rotate % 180 != 0 {
+        (dheight as f64, dwidth as f64)
+    } else {
+        (dwidth as f64, dheight as f64)
+    };
+    let vid_long = vid_w.max(vid_h);
+    let surface_long = surface_w.max(surface_h).max(1) as f64;
+    let target_long = vid_long.max(surface_long).min(MAX_OFFSCREEN_FBO_DIM as f64);
+    let scale = target_long / vid_long;
+    (
+        (vid_w * scale).round().max(1.0) as i32,
+        (vid_h * scale).round().max(1.0) as i32,
+    )
+}
+
 pub struct BlitPipeline {
     #[cfg(target_os = "android")]
     fbo: u32,
@@ -200,7 +227,11 @@ void main() {\n\
 }\n";
 
             const FS_SRC: &str = "\
+#ifdef GL_FRAGMENT_PRECISION_HIGH\n\
+precision highp float;\n\
+#else\n\
 precision mediump float;\n\
+#endif\n\
 varying vec2 v_texcoord;\n\
 uniform sampler2D u_texture;\n\
 void main() {\n\
@@ -528,4 +559,43 @@ void main() {\n\
 
     #[cfg(not(target_os = "android"))]
     pub fn destroy(&mut self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offscreen_fbo_size_keeps_upright_video_resolution_and_clamps() {
+        // 16:9 1080p video with 90°-rotated 1080x1920 surface -> upright 1920x1080
+        assert_eq!(
+            compute_offscreen_fbo_size(1080, 1920, 1920, 1080, 0),
+            (1920, 1080)
+        );
+        // Portrait video (dwidth=1920, dheight=1080, rotate=90) with 1920x1080 surface -> 1080x1920
+        assert_eq!(
+            compute_offscreen_fbo_size(1920, 1080, 1920, 1080, 90),
+            (1080, 1920)
+        );
+        // 4K video with 1080x2400 surface -> 3840x2160
+        assert_eq!(
+            compute_offscreen_fbo_size(1080, 2400, 3840, 2160, 0),
+            (3840, 2160)
+        );
+        // 8K video clamped to MAX_OFFSCREEN_FBO_DIM (3840)
+        assert_eq!(
+            compute_offscreen_fbo_size(1080, 2400, 7680, 4320, 0),
+            (3840, 2160)
+        );
+        // Low-res 360p upscaled to screen long edge
+        assert_eq!(
+            compute_offscreen_fbo_size(1080, 1920, 640, 360, 0),
+            (1920, 1080)
+        );
+        // Unknown dimensions fall back to surface size
+        assert_eq!(
+            compute_offscreen_fbo_size(1080, 607, 0, 0, 0),
+            (1080, 607)
+        );
+    }
 }

@@ -484,8 +484,17 @@ pub unsafe fn draw_frame_native(
         let transform = super::transform::get_content_transform();
         let use_fbo_blit = !transform.is_identity;
 
+        let (offscreen_w, offscreen_h) = if use_fbo_blit {
+            let dwidth = G_SESSION.cached_dwidth.load(Ordering::Acquire);
+            let dheight = G_SESSION.cached_dheight.load(Ordering::Acquire);
+            let rotate = G_SESSION.cached_rotate.load(Ordering::Acquire);
+            super::blit::compute_offscreen_fbo_size(w, h, dwidth, dheight, rotate)
+        } else {
+            (w, h)
+        };
+
         let target_fbo = if use_fbo_blit {
-            if !blit.ensure_resources(w, h, prefer_hdr, context_major) {
+            if !blit.ensure_resources(offscreen_w, offscreen_h, prefer_hdr, context_major) {
                 0
             } else {
                 blit.fbo()
@@ -535,10 +544,16 @@ pub unsafe fn draw_frame_native(
             nlog("RENDER: 换片中的重绘帧（内容仍是上一部），继续等待首帧");
         }
 
+        let (render_w, render_h) = if target_fbo != 0 {
+            (offscreen_w, offscreen_h)
+        } else {
+            (w, h)
+        };
+
         let fbo = MpvOpenGLFbo {
             fbo: target_fbo as c_int,
-            w,
-            h,
+            w: render_w,
+            h: render_h,
             internal_format: if target_fbo != 0 {
                 blit.fbo_internal_format()
             } else if prefer_hdr {
@@ -600,26 +615,9 @@ pub unsafe fn draw_frame_native(
         }
 
         let file_loaded = G_SESSION.file_loaded_reached.load(Ordering::Acquire);
-        let (final_w, final_h) = if awaiting_first_frame && file_loaded {
-            let dwidth = G_SESSION.cached_dwidth.load(Ordering::Acquire);
-            let dheight = G_SESSION.cached_dheight.load(Ordering::Acquire);
-            let rotate = G_SESSION.cached_rotate.load(Ordering::Acquire);
-            if rotate % 180 != 0 {
-                (dheight, dwidth)
-            } else {
-                (dwidth, dheight)
-            }
-        } else {
-            (0, 0)
-        };
-
-        let aspect_mismatch = if final_w > 0 && final_h > 0 && w > 0 && h > 0 {
-            let vid_aspect = final_w as f64 / final_h as f64;
-            let buf_aspect = w as f64 / h as f64;
-            (buf_aspect / vid_aspect - 1.0).abs() > 0.08
-        } else {
-            true
-        };
+        // SurfaceView stays full-screen and mpv renders letterboxed/fitted inside it, so the
+        // hardware buffer aspect matches the display viewport rather than individual video clips.
+        let aspect_mismatch = w <= 0 || h <= 0;
         let load_start = G_SESSION.load_started_ms.load(Ordering::Relaxed);
         let now_ms = monotonic_ms() as u64;
         let waited_ms = now_ms.saturating_sub(load_start);

@@ -805,7 +805,19 @@ impl RenderStrategy for EglRenderStrategy {
             return DrawOutcome::Skipped;
         }
         unsafe {
-            let outcome = draw_frame_native(
+            #[cfg(target_os = "android")]
+            let (pre_w, pre_h) = if force {
+                let mut pw: EGLint = 0;
+                let mut ph: EGLint = 0;
+                eglQuerySurface(self.core.display, self.slot.surface(), EGL_WIDTH, &mut pw);
+                eglQuerySurface(self.core.display, self.slot.surface(), EGL_HEIGHT, &mut ph);
+                (pw, ph)
+            } else {
+                (0, 0)
+            };
+
+            #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
+            let mut outcome = draw_frame_native(
                 self.core.display,
                 self.slot.surface(),
                 mpv_render_ctx,
@@ -828,6 +840,35 @@ impl RenderStrategy for EglRenderStrategy {
                     );
                 }
             }
+
+            #[cfg(target_os = "android")]
+            if outcome == DrawOutcome::Presented && force {
+                let mut post_w: EGLint = 0;
+                let mut post_h: EGLint = 0;
+                eglQuerySurface(self.core.display, self.slot.surface(), EGL_WIDTH, &mut post_w);
+                eglQuerySurface(self.core.display, self.slot.surface(), EGL_HEIGHT, &mut post_h);
+                let (win_w, win_h) = if !self.slot.window.is_null() {
+                    (
+                        ANativeWindow_getWidth(self.slot.window),
+                        ANativeWindow_getHeight(self.slot.window),
+                    )
+                } else {
+                    (0, 0)
+                };
+                if (post_w, post_h) != (pre_w, pre_h)
+                    || (win_w > 0 && win_h > 0 && (pre_w != win_w || pre_h != win_h))
+                {
+                    outcome = draw_frame_native(
+                        self.core.display,
+                        self.slot.surface(),
+                        mpv_render_ctx,
+                        true,
+                        &mut self.blit,
+                        self.core.context_major,
+                    );
+                }
+            }
+
             outcome
         }
     }
