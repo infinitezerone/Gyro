@@ -126,7 +126,9 @@ object HdrOutputPlanner {
             return HdrOutputTarget(
                 transfer = OutputTransfer.HLG,
                 primaries = "bt.2020",
-                peakNits = peak,
+                // HLG is relative/display-referred and the panel applies its own OOTF, so leaving
+                // `target-peak=auto` avoids redundant brightness scaling in mpv.
+                peakNits = 0f,
                 reason = "hlg-pass-through",
             )
         }

@@ -359,6 +359,7 @@ class VideoGeometryCoordinatorTest {
         // 用户选了 HLG 且两端都支持：这次不再被写死成 pq
         assertEquals("hlg", bridge.properties["hdr-output"])
         assertEquals("hlg", bridge.properties["target-trc"])
+        assertEquals("auto", bridge.properties["target-peak"])
     }
 
     @Test

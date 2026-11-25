@@ -63,6 +63,7 @@ class HdrOutputPlannerTest {
         )
 
         assertEquals(OutputTransfer.HLG, target.transfer)
+        assertEquals(0f, target.peakNits)
         assertEquals("hlg-pass-through", target.reason)
     }
 
