@@ -69,6 +69,9 @@ class TrackAndChapterManagerTest {
     fun testAddSubtitle() {
         manager.addSubtitle("/sdcard/sub.srt")
         assertTrue(bridge.hasCommand("sub-add", "/sdcard/sub.srt", "select"))
+
+        manager.addSubtitle("/sdcard/sub_en.srt", select = false, title = "English")
+        assertTrue(bridge.hasCommand("sub-add", "/sdcard/sub_en.srt", "auto", "English"))
     }
 
     @Test

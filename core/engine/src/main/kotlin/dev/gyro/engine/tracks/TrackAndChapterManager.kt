@@ -174,8 +174,14 @@ class TrackAndChapterManager(
         }
     }
 
-    override fun addSubtitle(path: String) {
-        bridge.command(arrayOf("sub-add", path, "select"))
+    override fun addSubtitle(path: String, select: Boolean, title: String?) {
+        val flag = if (select) "select" else "auto"
+        val args = if (!title.isNullOrBlank()) {
+            arrayOf("sub-add", path, flag, title)
+        } else {
+            arrayOf("sub-add", path, flag)
+        }
+        bridge.command(args)
         // sub-add 命令由 mpv 执行后会发布 TRACKS_CHANGED 事件，自动触发后台权威刷新
     }
 

@@ -368,7 +368,8 @@ class GyroPlayerEngine(
         displayTitle: String? = null,
         initialDurationMs: Long = 0L,
         initialWidth: Int = 0,
-        initialHeight: Int = 0
+        initialHeight: Int = 0,
+        httpHeaders: Map<String, String> = emptyMap()
     ) = load(
         MediaItem(
             target = target,
@@ -376,7 +377,8 @@ class GyroPlayerEngine(
             startPositionMs = startPositionMs,
             initialDurationMs = initialDurationMs,
             initialWidth = initialWidth,
-            initialHeight = initialHeight
+            initialHeight = initialHeight,
+            httpHeaders = httpHeaders
         )
     )
 
@@ -386,7 +388,8 @@ class GyroPlayerEngine(
         displayTitle: String?,
         initialDurationMs: Long,
         initialWidth: Int,
-        initialHeight: Int
+        initialHeight: Int,
+        httpHeaders: Map<String, String>
     ) = load(
         MediaItem(
             uri = uri,
@@ -394,7 +397,8 @@ class GyroPlayerEngine(
             startPositionMs = startPositionMs,
             initialDurationMs = initialDurationMs,
             initialWidth = initialWidth,
-            initialHeight = initialHeight
+            initialHeight = initialHeight,
+            httpHeaders = httpHeaders
         )
     )
 

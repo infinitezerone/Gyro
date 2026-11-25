@@ -1,0 +1,121 @@
+package dev.gyro.core.model
+
+import java.io.ByteArrayOutputStream
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
+/** Extracts a filename from URL query or content-disposition parameters when the path lacks one. */
+object MediaUrlTitleExtractor {
+
+    private val DISPOSITION_PARAM_KEYS = setOf(
+        "response-content-disposition",
+        "content-disposition",
+        "rscd",
+    )
+
+    private val FILENAME_PARAM_PRIORITY = listOf(
+        "filename",
+        "fn",
+        "file",
+        "name",
+        "title",
+    )
+
+    private val FILENAME_STAR_REGEX = Regex(
+        """filename\*\s*=\s*[^']*'[^']*'([^;\r\n]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val FILENAME_QUOTED_REGEX = Regex(
+        """filename\s*=\s*"([^"]+)"""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val FILENAME_UNQUOTED_REGEX = Regex(
+        """filename\s*=\s*([^;\r\n]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun extractFromUrl(url: String): String? {
+        val queryStart = url.indexOf('?')
+        if (queryStart < 0 || queryStart == url.lastIndex) return null
+        val fragmentStart = url.indexOf('#', startIndex = queryStart + 1)
+        val rawQuery = if (fragmentStart >= 0) {
+            url.substring(queryStart + 1, fragmentStart)
+        } else {
+            url.substring(queryStart + 1)
+        }
+        if (rawQuery.isBlank()) return null
+
+        val params = LinkedHashMap<String, String>()
+        for (pair in rawQuery.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val rawKey = if (eq >= 0) pair.substring(0, eq) else pair
+            val rawValue = if (eq >= 0) pair.substring(eq + 1) else ""
+            val key = decodeQueryComponent(rawKey).trim().lowercase()
+            if (key.isEmpty() || rawValue.isEmpty()) continue
+            val decodedValue = decodeQueryComponent(rawValue)
+            params.putIfAbsent(key, decodedValue)
+        }
+
+        for (dispKey in DISPOSITION_PARAM_KEYS) {
+            val disposition = params[dispKey] ?: continue
+            extractFromContentDisposition(disposition)?.let { return it }
+        }
+
+        for (paramKey in FILENAME_PARAM_PRIORITY) {
+            val value = params[paramKey] ?: continue
+            sanitizeFilename(value)?.let { return it }
+        }
+
+        return null
+    }
+
+    private fun extractFromContentDisposition(disposition: String): String? {
+        FILENAME_STAR_REGEX.find(disposition)?.groupValues?.getOrNull(1)?.let { encoded ->
+            sanitizeFilename(decodePercent(encoded))?.let { return it }
+        }
+        FILENAME_QUOTED_REGEX.find(disposition)?.groupValues?.getOrNull(1)?.let { quoted ->
+            sanitizeFilename(quoted)?.let { return it }
+        }
+        FILENAME_UNQUOTED_REGEX.find(disposition)?.groupValues?.getOrNull(1)?.let { unquoted ->
+            sanitizeFilename(unquoted)?.let { return it }
+        }
+        return null
+    }
+
+    private fun sanitizeFilename(raw: String): String? {
+        val trimmed = raw.trim().trim('"', '\'')
+        if (trimmed.isEmpty()) return null
+        val leaf = trimmed.substringAfterLast('/').substringAfterLast('\\').trim()
+        return leaf.takeIf { it.isNotEmpty() }
+    }
+
+    private fun decodeQueryComponent(input: String): String =
+        try {
+            URLDecoder.decode(input, StandardCharsets.UTF_8.name())
+        } catch (_: IllegalArgumentException) {
+            decodePercent(input)
+        }
+
+    private fun decodePercent(input: String): String {
+        if ('%' !in input) return input
+        val out = ByteArrayOutputStream(input.length)
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            if (ch == '%' && i + 2 < input.length) {
+                val byteVal = input.substring(i + 1, i + 3).toIntOrNull(16)
+                if (byteVal != null) {
+                    out.write(byteVal)
+                    i += 3
+                    continue
+                }
+            }
+            out.write(ch.toString().toByteArray(StandardCharsets.UTF_8))
+            i++
+        }
+        return String(out.toByteArray(), StandardCharsets.UTF_8)
+    }
+}

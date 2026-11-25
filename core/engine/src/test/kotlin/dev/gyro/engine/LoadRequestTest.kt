@@ -127,4 +127,44 @@ class LoadRequestTest {
         assertEquals("file:///tmp/ep5.mp4", commands.single()[1])
         assertEquals(latestEpoch, fakeBridge.currentEpoch())
     }
+
+    @Test
+    fun httpHeadersApplyToLoadAndResetOnSubsequentLoad() {
+        engine.attachSurface(Surface(SurfaceTexture(0)))
+        engine.load(
+            uri = TestUri("https://cdn.example.com/video.mp4"),
+            httpHeaders = linkedMapOf(
+                "User-Agent" to "CustomAgent/2.0",
+                "Referer" to "https://player.example.com/",
+                "Cookie" to "sid=abc,123",
+                "X-Token" to "xyz",
+            ),
+        )
+
+        assertEquals("CustomAgent/2.0", fakeBridge.properties["user-agent"])
+        assertEquals("https://player.example.com/", fakeBridge.properties["referrer"])
+        val cookieLine = "Cookie: sid=abc,123"
+        val tokenLine = "X-Token: xyz"
+        val expectedFields = "%${cookieLine.toByteArray().size}%$cookieLine,%${tokenLine.toByteArray().size}%$tokenLine"
+        assertEquals(expectedFields, fakeBridge.properties["http-header-fields"])
+
+        engine.load(uri = TestUri("https://cdn.example.com/plain.mp4"))
+
+        assertEquals("GyroPlayer/1.0 (Android; Linux)", fakeBridge.properties["user-agent"])
+        assertEquals("", fakeBridge.properties["referrer"])
+        assertEquals("", fakeBridge.properties["http-header-fields"])
+    }
+
+    @Test
+    fun forceMediaTitleOnlyForcedForExplicitOrExtractedUrlTitles() {
+        engine.attachSurface(Surface(SurfaceTexture(0)))
+
+        engine.load(uri = TestUri("https://cdn.example.com/download"))
+        assertEquals("", fakeBridge.properties["force-media-title"])
+        assertEquals("download", engine.mediaTitle.value)
+
+        engine.load(uri = TestUri("https://cdn.example.com/download?filename=Movie.mkv"))
+        assertEquals("Movie.mkv", fakeBridge.properties["force-media-title"])
+        assertEquals("Movie.mkv", engine.mediaTitle.value)
+    }
 }

@@ -12,7 +12,8 @@ data class MediaItem(
     val initialDurationMs: Long = 0L,
     val initialWidth: Int = 0,
     val initialHeight: Int = 0,
-    val target: String = uri?.toString().orEmpty()
+    val target: String = uri?.toString().orEmpty(),
+    val httpHeaders: Map<String, String> = emptyMap()
 ) {
     constructor(
         target: String,
@@ -20,7 +21,8 @@ data class MediaItem(
         startPositionMs: Long = 0L,
         initialDurationMs: Long = 0L,
         initialWidth: Int = 0,
-        initialHeight: Int = 0
+        initialHeight: Int = 0,
+        httpHeaders: Map<String, String> = emptyMap()
     ) : this(
         uri = null,
         title = title,
@@ -28,6 +30,7 @@ data class MediaItem(
         initialDurationMs = initialDurationMs,
         initialWidth = initialWidth,
         initialHeight = initialHeight,
-        target = target
+        target = target,
+        httpHeaders = httpHeaders
     )
 }

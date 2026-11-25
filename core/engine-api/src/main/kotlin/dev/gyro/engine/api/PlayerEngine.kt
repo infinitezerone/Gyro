@@ -99,7 +99,8 @@ interface PlayerEngine {
         displayTitle: String? = null,
         initialDurationMs: Long = 0L,
         initialWidth: Int = 0,
-        initialHeight: Int = 0
+        initialHeight: Int = 0,
+        httpHeaders: Map<String, String> = emptyMap()
     )
 
     fun setSpeed(speed: Float)

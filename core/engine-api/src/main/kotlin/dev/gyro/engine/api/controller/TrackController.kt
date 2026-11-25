@@ -16,6 +16,6 @@ interface TrackController {
 
     fun selectTrack(type: TrackType, id: Int)
     fun selectSecondarySubtitle(id: Int) = selectTrack(TrackType.SECONDARY_SUBTITLE, id)
-    fun addSubtitle(path: String)
+    fun addSubtitle(path: String, select: Boolean = true, title: String? = null)
     fun addAudioTrack(path: String)
 }

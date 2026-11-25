@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
+import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
@@ -88,6 +89,9 @@ class MediaLoadCoordinator(
     @Volatile
     private var currentLoadJob: Job? = null
 
+    @Volatile
+    private var hasExternalHttpHeaders: Boolean = false
+
     private fun discardPending() {
         synchronized(surfaceLock) {
             pendingSource?.close()
@@ -120,6 +124,7 @@ class MediaLoadCoordinator(
             initialDurationMs = item.initialDurationMs,
             initialWidth = item.initialWidth,
             initialHeight = item.initialHeight,
+            httpHeaders = item.httpHeaders,
             epoch = epoch
         )
 
@@ -249,6 +254,63 @@ class MediaLoadCoordinator(
         }
     }
 
+    private fun applyHttpHeaders(headers: Map<String, String>) {
+        if (headers.isEmpty()) {
+            if (!hasExternalHttpHeaders) return
+            restoreBaselineHttpHeaders()
+            return
+        }
+
+        var userAgent: String? = null
+        var referrer: String? = null
+        val customLines = mutableListOf<String>()
+        for ((rawKey, rawValue) in headers) {
+            val key = rawKey.replace("\r", "").replace("\n", "").trim()
+            if (key.isEmpty()) continue
+            val value = rawValue.replace("\r", "").replace("\n", "").trim()
+            when {
+                key.equals("user-agent", ignoreCase = true) -> userAgent = value
+                key.equals("referer", ignoreCase = true) ||
+                    key.equals("referrer", ignoreCase = true) -> referrer = value
+                else -> customLines += "$key: $value"
+            }
+        }
+
+        if (userAgent == null && referrer == null && customLines.isEmpty()) {
+            if (hasExternalHttpHeaders) restoreBaselineHttpHeaders()
+            return
+        }
+
+        val baseline = configurator.resolveEffectiveOptions()
+        bridge.setPropertyString(
+            MpvOption.USER_AGENT.key,
+            userAgent ?: baseline[MpvOption.USER_AGENT.key].orEmpty()
+        )
+        bridge.setPropertyString(
+            "referrer",
+            referrer ?: baseline["referrer"].orEmpty()
+        )
+        val headerFieldsValue = if (customLines.isNotEmpty()) {
+            // Length-prefixed mpv string-list syntax avoids delimiter collisions inside cookies/URLs.
+            customLines.joinToString(",") { line ->
+                val byteLen = line.toByteArray(Charsets.UTF_8).size
+                "%$byteLen%$line"
+            }
+        } else {
+            baseline["http-header-fields"].orEmpty()
+        }
+        bridge.setPropertyString("http-header-fields", headerFieldsValue)
+        hasExternalHttpHeaders = true
+    }
+
+    private fun restoreBaselineHttpHeaders() {
+        val baseline = configurator.resolveEffectiveOptions()
+        bridge.setPropertyString(MpvOption.USER_AGENT.key, baseline[MpvOption.USER_AGENT.key].orEmpty())
+        bridge.setPropertyString("referrer", baseline["referrer"].orEmpty())
+        bridge.setPropertyString("http-header-fields", baseline["http-header-fields"].orEmpty())
+        hasExternalHttpHeaders = false
+    }
+
     private fun beginLoad(
         target: String,
         title: String?,
@@ -258,11 +320,13 @@ class MediaLoadCoordinator(
         initialDurationMs: Long = 0L,
         initialWidth: Int = 0,
         initialHeight: Int = 0,
+        httpHeaders: Map<String, String> = emptyMap(),
         epoch: Long = bridge.currentEpoch()
     ) {
         SwitchTrace.start("LOAD_URI", "uri=$target, startPos=$startPositionMs, epoch=$epoch")
         ensureInitialized()
         applyCacheProfile(target)
+        applyHttpHeaders(httpHeaders)
 
         val activeUri = uri ?: effectiveUri
         store.batch {
@@ -280,13 +344,15 @@ class MediaLoadCoordinator(
             timeline.onLoadStarted(startPositionMs, initialDurationMs)
 
             requestedTitle = title?.trim().orEmpty()
+            val urlTitle = MediaUrlTitleExtractor.extractFromUrl(target)
             val resolvedTitle = requestedTitle.ifBlank {
-                (activeUri?.lastPathSegment ?: target.substringAfterLast('/').substringAfterLast('\\'))
-                    .takeIf { candidate -> candidate.isNotBlank() && !candidate.startsWith("fdclose://") }
-                    .orEmpty()
+                urlTitle
+                    ?: (activeUri?.lastPathSegment ?: target.substringAfterLast('/').substringAfterLast('\\'))
+                        .takeIf { candidate -> candidate.isNotBlank() && !candidate.startsWith("fdclose://") }
+                        .orEmpty()
             }
             store.update { it.copy(mediaTitle = resolvedTitle) }
-            bridge.setPropertyString("force-media-title", resolvedTitle)
+            bridge.setPropertyString("force-media-title", requestedTitle.ifBlank { urlTitle.orEmpty() })
         }
         SwitchTrace.log("SHUTTER_ARMED", "firstFrame=false, geometryReady=false")
     }
@@ -454,7 +520,12 @@ class MediaLoadCoordinator(
         }
         detachSurface(null)
         if (sendStopCommand) {
+            if (hasExternalHttpHeaders) {
+                restoreBaselineHttpHeaders()
+            }
             bridge.command(arrayOf("stop"))
+        } else {
+            hasExternalHttpHeaders = false
         }
     }
 
