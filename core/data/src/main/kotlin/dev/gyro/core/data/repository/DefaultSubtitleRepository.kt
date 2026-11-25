@@ -250,7 +250,13 @@ class DefaultSubtitleRepository @Inject constructor(
         consume: suspend (String) -> Boolean,
     ): Boolean {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
-            val target = uri.path ?: uri.toString()
+            val target = if (uri.scheme.equals("http", ignoreCase = true) ||
+                uri.scheme.equals("https", ignoreCase = true)
+            ) {
+                uri.toString()
+            } else {
+                uri.path ?: uri.toString()
+            }
             return consume(target)
         }
 

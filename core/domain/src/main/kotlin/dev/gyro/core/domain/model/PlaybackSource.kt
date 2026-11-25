@@ -3,6 +3,13 @@ package dev.gyro.core.domain.model
 import android.net.Uri
 import dev.gyro.core.model.VideoMediaItem
 
+/** External subtitle attachment carried by a playback launch (e.g. MX Player `subs`). */
+data class ExternalSubtitle(
+    val uri: Uri,
+    val title: String? = null,
+    val select: Boolean = false,
+)
+
 /**
  * Describes the media source and queue strategy for [dev.gyro.core.domain.usecase.LoadMediaUseCase].
  */
@@ -11,6 +18,9 @@ sealed interface PlaybackSource {
     data class FromPlaylist(
         val playlist: List<VideoMediaItem>,
         val targetItem: VideoMediaItem,
+        val startPositionOverrideMs: Long? = null,
+        val httpHeaders: Map<String, String> = emptyMap(),
+        val externalSubtitles: List<ExternalSubtitle> = emptyList(),
     ) : PlaybackSource
 
     /**
@@ -22,6 +32,9 @@ sealed interface PlaybackSource {
         val uri: Uri,
         val displayTitle: String? = null,
         val skipIfAlreadyActive: Boolean = false,
+        val startPositionOverrideMs: Long? = null,
+        val httpHeaders: Map<String, String> = emptyMap(),
+        val externalSubtitles: List<ExternalSubtitle> = emptyList(),
     ) : PlaybackSource
 
     /**

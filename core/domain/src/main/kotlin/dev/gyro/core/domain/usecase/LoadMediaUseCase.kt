@@ -86,7 +86,21 @@ class LoadMediaUseCase @Inject constructor(
         }
 
         val preserveHwdecOverride = (source as? PlaybackSource.UriItem)?.preserveHwdecOverride == true
-        val startPosOverrideMs = (source as? PlaybackSource.UriItem)?.startPositionOverrideMs
+        val startPosOverrideMs = when (source) {
+            is PlaybackSource.FromPlaylist -> source.startPositionOverrideMs
+            is PlaybackSource.Single -> source.startPositionOverrideMs
+            is PlaybackSource.UriItem -> source.startPositionOverrideMs
+        }
+        val httpHeaders = when (source) {
+            is PlaybackSource.FromPlaylist -> source.httpHeaders
+            is PlaybackSource.Single -> source.httpHeaders
+            is PlaybackSource.UriItem -> emptyMap()
+        }
+        val externalSubtitles = when (source) {
+            is PlaybackSource.FromPlaylist -> source.externalSubtitles
+            is PlaybackSource.Single -> source.externalSubtitles
+            is PlaybackSource.UriItem -> emptyList()
+        }
         if (!preserveHwdecOverride) {
             engine.geometry.resetZoomAndPan()
         }
@@ -166,6 +180,7 @@ class LoadMediaUseCase @Inject constructor(
                 initialDurationMs = initialDuration,
                 initialWidth = effectiveWidth,
                 initialHeight = effectiveHeight,
+                httpHeaders = httpHeaders,
             )
 
             // Restore this file's own A/V sync, speed and A-B loop state once mpv actually has the
@@ -181,21 +196,38 @@ class LoadMediaUseCase @Inject constructor(
                 }
             }
 
-            if (settings.subAutoLoad && isCurrentLoad()) {
+            if ((settings.subAutoLoad || externalSubtitles.isNotEmpty()) && isCurrentLoad()) {
                 if (awaitLoadSettled(targetUri, isCurrentLoad)) {
-                    val subUris = subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)
-                    currentCoroutineContext().ensureActive()
-                    for (subUri in subUris) {
+                    suspend fun mountSubtitle(subUri: Uri, select: Boolean, title: String?) {
                         currentCoroutineContext().ensureActive()
-                        if (!isCurrentLoad()) break
+                        if (!isCurrentLoad()) return
                         subtitleRepository.openSubtitle(subUri) { subTarget ->
                             if (!isCurrentLoad() || engine.currentUri.value != targetUri) {
                                 false
                             } else {
-                                engine.trackManager.addSubtitle(subTarget)
+                                engine.trackManager.addSubtitle(
+                                    path = subTarget,
+                                    select = select,
+                                    title = title,
+                                )
                                 true
                             }
                         }
+                    }
+
+                    if (settings.subAutoLoad) {
+                        val subUris = subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)
+                        for (subUri in subUris) {
+                            if (!isCurrentLoad()) break
+                            mountSubtitle(subUri, select = true, title = null)
+                        }
+                    }
+                    // Mount non-selected external subtitles first and selected ones last so
+                    // caller-specified `subs.enable` takes precedence.
+                    val orderedSubs = externalSubtitles.filter { !it.select } + externalSubtitles.filter { it.select }
+                    for (sub in orderedSubs) {
+                        if (!isCurrentLoad()) break
+                        mountSubtitle(sub.uri, select = sub.select, title = sub.title)
                     }
                 }
             }

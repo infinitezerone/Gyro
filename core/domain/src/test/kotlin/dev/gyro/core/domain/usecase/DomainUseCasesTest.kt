@@ -1213,6 +1213,59 @@ class DomainUseCasesTest {
         assertEquals(1, fakeEngine.preloadCalls)
         assertEquals(0, fakeEngine.warmUpCalls)
     }
+
+    @Test
+    fun testLoadMediaUseCase_forwardsExternalHeadersPositionAndSubtitles() = runCaseTest {
+        val useCase = LoadMediaUseCase(
+            engine = engine,
+            mediaRepository = mediaRepo,
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            subtitleRepository = subtitleRepo,
+            serviceLauncher = fakeServiceLauncher,
+            sessionStateHolder = sessionStateHolder,
+            playlistStateHolder = playlistStateHolder,
+            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+            scope = testScope,
+        )
+        engine.setBackgroundPlaybackAllowed(true)
+
+        val videoUri = TestUri("https://cdn.example.com/movie.mkv")
+        val sub1 = TestUri("https://cdn.example.com/en.srt")
+        val sub2 = TestUri("https://cdn.example.com/zh.ass")
+        useCase(
+            PlaybackSource.Single(
+                uri = videoUri,
+                displayTitle = "External Movie",
+                startPositionOverrideMs = 42_000L,
+                httpHeaders = mapOf(
+                    "User-Agent" to "EmbyClient/1.0",
+                    "Referer" to "https://emby.example.com",
+                    "Authorization" to "Bearer secret",
+                ),
+                externalSubtitles = listOf(
+                    dev.gyro.core.domain.model.ExternalSubtitle(sub2, title = "Chinese", select = true),
+                    dev.gyro.core.domain.model.ExternalSubtitle(sub1, title = "English", select = false),
+                ),
+            )
+        )
+        runCurrent()
+
+        assertEquals("EmbyClient/1.0", fakeBridge.properties["user-agent"])
+        assertEquals("https://emby.example.com", fakeBridge.properties["referrer"])
+        assertEquals("%28%Authorization: Bearer secret", fakeBridge.properties["http-header-fields"])
+        val loadfile = fakeBridge.commands.last { it.firstOrNull() == "loadfile" }
+        assertTrue(loadfile.last().contains("start=+42.000"))
+
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        val subAdds = fakeBridge.commands.filter { it.firstOrNull() == "sub-add" }
+        assertEquals(2, subAdds.size)
+        // Non-selected subtitle mounted first with "auto", selected subtitle last with "select".
+        assertEquals(listOf("sub-add", sub1.toString(), "auto", "English"), subAdds[0])
+        assertEquals(listOf("sub-add", sub2.toString(), "select", "Chinese"), subAdds[1])
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */
