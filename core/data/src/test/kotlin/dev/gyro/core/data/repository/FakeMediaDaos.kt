@@ -43,6 +43,7 @@ internal class FakeMediaItemDao : MediaItemDao {
                     videoCount = items.size,
                     totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0) },
                     latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
+                    previewUriString = items.maxByOrNull { it.dateModified }?.uri,
                 )
             }
         }

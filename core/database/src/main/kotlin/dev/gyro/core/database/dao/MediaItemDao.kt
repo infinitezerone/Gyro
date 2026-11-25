@@ -25,7 +25,10 @@ interface MediaItemDao {
         SELECT folderName AS folderName,
                COUNT(*) AS videoCount,
                SUM(sizeBytes) AS totalSizeBytes,
-               MAX(dateModified) AS latestModified
+               MAX(dateModified) AS latestModified,
+               (SELECT m2.uri FROM media_item AS m2
+                WHERE m2.isVisible = 1 AND m2.folderName = media_item.folderName
+                ORDER BY m2.dateModified DESC LIMIT 1) AS previewUriString
         FROM media_item
         WHERE isVisible = 1
         GROUP BY folderName

@@ -16,6 +16,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -36,6 +37,7 @@ class DefaultSubtitleRepositoryTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var resolver: ContentResolver
     private lateinit var context: Context
+    private lateinit var customFolderRepository: CustomFolderRepository
     private lateinit var repository: DefaultSubtitleRepository
 
     @Before
@@ -44,10 +46,14 @@ class DefaultSubtitleRepositoryTest {
         context = mockk(relaxed = true) {
             every { contentResolver } returns resolver
         }
+        customFolderRepository = mockk {
+            every { savedFolderUris } returns flowOf(emptySet())
+        }
         repository = DefaultSubtitleRepository(
             context,
             testDispatcher,
             mockk<dev.gyro.core.data.remote.RemoteSubtitleFetcher>(relaxed = true),
+            customFolderRepository,
         )
     }
 
@@ -89,7 +95,7 @@ class DefaultSubtitleRepositoryTest {
         val videoUri = TestUri("gyrodav://src1/gyro_test_a.mp4")
         val cachedSub = TestUri("file:///cache/remote-subtitles/src1/gyro_test_a.srt")
         coEvery { fetcher.fetchCompanionSubtitles(videoUri, null) } returns listOf(cachedSub)
-        repository = DefaultSubtitleRepository(context, testDispatcher, fetcher)
+        repository = DefaultSubtitleRepository(context, testDispatcher, fetcher, customFolderRepository)
 
         val found = repository.findCompanionSubtitles(videoUri, videoDisplayName = null)
 
@@ -235,6 +241,61 @@ class DefaultSubtitleRepositoryTest {
         val found = repository.findCompanionSubtitles(videoUri, videoDisplayName = null)
 
         assertEquals(listOf(expectedSubUri), found)
+    }
+
+    @Test
+    fun findCompanionSubtitles_mediaStoreEmpty_fallsBackToAuthorizedSafTree() = runTest(testDispatcher) {
+        val videoUri = TestUri("content://media/external/video/media/9")
+        val filesCollection = TestUri("content://media/external/file")
+        val treeUri = TestUri("content://com.android.externalstorage.documents/tree/primary%3AMovies")
+        val childrenUri = TestUri("content://children/primary%3AMovies%2FAnime")
+        val safSubUri = TestUri("content://doc/primary%3AMovies%2FAnime%2Fep01.ass")
+
+        mockkStatic(MediaStore.Files::class)
+        mockkStatic(DocumentsContract::class)
+        every { MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL) } returns filesCollection
+        every { customFolderRepository.savedFolderUris } returns flowOf(setOf(treeUri))
+        every { DocumentsContract.getTreeDocumentId(treeUri) } returns "primary:Movies"
+        every {
+            DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "primary:Movies/Anime")
+        } returns childrenUri
+        every {
+            DocumentsContract.buildDocumentUriUsingTree(treeUri, "primary:Movies/Anime/ep01.ass")
+        } returns safSubUri
+
+        @Suppress("DEPRECATION")
+        val videoCursor = fakeCursor(
+            columns = arrayOf(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA,
+            ),
+            rows = listOf(arrayOf("Movies/Anime/", "ep01.mkv", "/storage/emulated/0/Movies/Anime/ep01.mkv")),
+        )
+        val emptyFilesCursor = fakeCursor(
+            columns = arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+            ),
+            rows = emptyList(),
+        )
+        val safChildrenCursor = fakeCursor(
+            columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            rows = listOf(
+                arrayOf("primary:Movies/Anime/ep01.ass", "ep01.ass"),
+                arrayOf("primary:Movies/Anime/ep02.ass", "ep02.ass"),
+            ),
+        )
+        every { resolver.query(videoUri, any(), null, null, null) } returns videoCursor
+        every { resolver.query(filesCollection, any(), any(), any(), null) } returns emptyFilesCursor
+        every { resolver.query(childrenUri, any(), null, null, null) } returns safChildrenCursor
+
+        val found = repository.findCompanionSubtitles(videoUri, videoDisplayName = null)
+
+        assertEquals(listOf(safSubUri), found)
     }
 
     private fun fakeCursor(

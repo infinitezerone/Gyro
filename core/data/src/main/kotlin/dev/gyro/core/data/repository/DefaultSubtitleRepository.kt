@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -29,6 +30,7 @@ class DefaultSubtitleRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     private val remoteSubtitleFetcher: RemoteSubtitleFetcher,
+    private val customFolderRepository: CustomFolderRepository,
 ) : SubtitleRepository {
 
     override suspend fun findCompanionSubtitles(
@@ -228,6 +230,115 @@ class DefaultSubtitleRepository @Inject constructor(
                     scanLocalDirectory(File(parentPath), videoBase, results)
                 }
             }
+        }
+
+        if (results.isEmpty()) {
+            findCompanionSubtitlesInSafTrees(
+                relativePath = relativePath,
+                dataPath = dataPath,
+                videoBase = videoBase,
+                results = results,
+            )
+        }
+    }
+
+    private suspend fun findCompanionSubtitlesInSafTrees(
+        relativePath: String?,
+        dataPath: String?,
+        videoBase: String,
+        results: MutableList<Uri>,
+    ) {
+        val (targetVolume, videoRelDir) = resolveStorageRelativeLocation(relativePath, dataPath) ?: return
+        val savedUris = customFolderRepository.savedFolderUris.first()
+        if (savedUris.isEmpty()) return
+
+        for (treeUri in savedUris) {
+            currentCoroutineContext().ensureActive()
+            val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: continue
+            val targetDocId = resolveMatchingTreeDocumentId(treeDocId, targetVolume, videoRelDir) ?: continue
+            val childrenUri = runCatching {
+                DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetDocId)
+            }.getOrNull() ?: continue
+
+            try {
+                context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    while (cursor.moveToNext()) {
+                        currentCoroutineContext().ensureActive()
+                        val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                        val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                        if (docId != null && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
+                            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                            if (docUri !in results) {
+                                results.add(docUri)
+                                Log.i(TAG, "Found MediaStore companion subtitle via SAF fallback: $name -> $docUri")
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "SAF subtitle fallback query failed for $targetDocId", e)
+            }
+        }
+    }
+
+    private fun resolveStorageRelativeLocation(
+        relativePath: String?,
+        dataPath: String?,
+    ): Pair<String, String>? {
+        if (!dataPath.isNullOrBlank()) {
+            val normalizedParent = dataPath.replace('\\', '/').substringBeforeLast('/', "")
+            if (normalizedParent == "/storage/emulated/0") {
+                return "primary" to ""
+            }
+            if (normalizedParent.startsWith("/storage/emulated/0/")) {
+                return "primary" to normalizedParent.removePrefix("/storage/emulated/0/").trim('/')
+            }
+            if (normalizedParent.startsWith("/storage/")) {
+                val remainder = normalizedParent.removePrefix("/storage/")
+                val volume = remainder.substringBefore('/')
+                if (volume.isNotEmpty()) {
+                    val rel = remainder.substringAfter('/', "").trim('/')
+                    return volume to rel
+                }
+            }
+        }
+        if (!relativePath.isNullOrBlank()) {
+            return "primary" to relativePath.replace('\\', '/').trim('/')
+        }
+        return null
+    }
+
+    private fun resolveMatchingTreeDocumentId(
+        treeDocId: String,
+        targetVolume: String,
+        videoRelDir: String,
+    ): String? {
+        val colonIdx = treeDocId.indexOf(':')
+        if (colonIdx <= 0) return null
+        val treeVolume = treeDocId.substring(0, colonIdx)
+        if (treeVolume != targetVolume) return null
+        val treeRelDir = treeDocId.substring(colonIdx + 1).trim('/')
+        return when {
+            treeRelDir.isEmpty() -> if (videoRelDir.isEmpty()) treeDocId else "$treeVolume:$videoRelDir"
+            videoRelDir == treeRelDir -> treeDocId
+            videoRelDir.startsWith("$treeRelDir/") -> {
+                val subRel = videoRelDir.removePrefix("$treeRelDir/")
+                "$treeDocId/$subRel"
+            }
+            else -> null
         }
     }
 

@@ -141,6 +141,7 @@ class DefaultMediaRepository @Inject constructor(
                     videoCount = it.videoCount,
                     totalSizeBytes = it.totalSizeBytes.coerceAtLeast(0L),
                     latestModified = it.latestModified,
+                    previewUriString = it.previewUriString,
                 )
             }
         }
@@ -225,6 +226,7 @@ class DefaultMediaRepository @Inject constructor(
     private suspend fun sync() {
         syncMutex.withLock {
             val now = System.currentTimeMillis()
+            val hasCustomFolders = customFolderRepository.savedFolderUris.first().isNotEmpty()
 
             val fromStore = queryMediaStore()
             if (fromStore != null) {
@@ -236,6 +238,12 @@ class DefaultMediaRepository @Inject constructor(
                 )
             } else {
                 Log.w(TAG, "MediaStore sync skipped: provider unavailable or permission missing")
+            }
+
+            // 未授媒体权限且未添加任何 SAF 目录时，不要写入 SAF 空同步时间戳，
+            // 否则会把首次“未扫描 (null)”提前污染成“已扫描为空 (Ready(empty))”，导致授权后先闪一帧暂无视频。
+            if (fromStore == null && !hasCustomFolders && syncStateDao.get(MediaSource.SAF) == null) {
+                return
             }
 
             val storeBaseline = fromStore ?: mediaItemDao.getBySource(MediaSource.MEDIASTORE).map { it.toModel() }

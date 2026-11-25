@@ -181,7 +181,7 @@ class DefaultCustomFolderRepository @Inject constructor(
                         val sizeBytes = cursor.getLong(sizeCol)
                         val lastModified = cursor.getLong(dateCol)
 
-                        if (displayName.startsWith(".")) {
+                        if (isIgnoredSystemEntry(displayName, isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR)) {
                             continue
                         }
 
@@ -232,6 +232,18 @@ class DefaultCustomFolderRepository @Inject constructor(
                 Log.w(TAG, "Failed querying children of $currentDocId", e)
             }
         }
+    }
+
+    private fun isIgnoredSystemEntry(displayName: String, isDirectory: Boolean): Boolean {
+        if (!displayName.startsWith(".")) return false
+        if (isDirectory) {
+            return displayName == ".thumbnails" ||
+                displayName == ".Trash" ||
+                displayName.startsWith(".Trash-")
+        }
+        return displayName == ".nomedia" ||
+            displayName.startsWith(".trashed-") ||
+            displayName.startsWith("._")
     }
 
     private fun isVideoFile(fileName: String): Boolean {

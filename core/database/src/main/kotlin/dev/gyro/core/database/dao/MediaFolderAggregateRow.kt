@@ -6,4 +6,5 @@ data class MediaFolderAggregateRow(
     val videoCount: Int,
     val totalSizeBytes: Long,
     val latestModified: Long,
+    val previewUriString: String? = null,
 )

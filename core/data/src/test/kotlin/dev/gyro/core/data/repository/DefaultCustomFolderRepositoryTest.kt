@@ -83,6 +83,57 @@ class DefaultCustomFolderRepositoryTest {
         assertEquals(listOf(sharedDocUri.toString(), uniqueDocUri.toString()), items.map { it.uriString })
     }
 
+    @Test
+    fun scanCustomFolders_scansHiddenSubdirsAndSkipsSystemJunk() = runTest(testDispatcher) {
+        val treeUri = TestUri("content://com.android.externalstorage.documents/tree/primary%3AVault")
+        val rootChildrenUri = TestUri("content://children/root")
+        val hiddenChildrenUri = TestUri("content://children/hidden")
+        val thumbsChildrenUri = TestUri("content://children/thumbs")
+        val validHiddenVideoUri = TestUri("content://doc/secret_ep01.mkv")
+
+        mockkStatic(Uri::class)
+        mockkStatic(DocumentsContract::class)
+        every { Uri.parse(treeUri.toString()) } returns treeUri
+        every { DocumentsContract.getTreeDocumentId(treeUri) } returns "primary:Vault"
+        every { DocumentsContract.buildDocumentUriUsingTree(treeUri, "primary:Vault") } returns TestUri("content://doc/root")
+        every { DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "primary:Vault") } returns rootChildrenUri
+        every { DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "doc_hidden_dir") } returns hiddenChildrenUri
+        every { DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "doc_thumbs_dir") } returns thumbsChildrenUri
+        every { DocumentsContract.buildDocumentUriUsingTree(treeUri, "doc_secret_video") } returns validHiddenVideoUri
+
+        val resolver = mockk<ContentResolver>(relaxed = true)
+        every { resolver.query(TestUri("content://doc/root"), any(), null, null, null) } returns null
+        every { resolver.query(rootChildrenUri, any(), null, null, null) } returns fakeDocCursor(
+            listOf(
+                arrayOf("doc_hidden_dir", ".hidden_anime", DocumentsContract.Document.MIME_TYPE_DIR, 0L, 1_000_000L),
+                arrayOf("doc_thumbs_dir", ".thumbnails", DocumentsContract.Document.MIME_TYPE_DIR, 0L, 1_000_000L),
+                arrayOf("doc_nomedia", ".nomedia", "application/octet-stream", 0L, 1_000_000L),
+                arrayOf("doc_trashed", ".trashed-1700-clip.mp4", "video/mp4", 1024L, 1_000_000L),
+                arrayOf("doc_apple", "._ep01.mkv", "video/x-matroska", 512L, 1_000_000L),
+            )
+        )
+        every { resolver.query(hiddenChildrenUri, any(), null, null, null) } returns fakeDocCursor(
+            listOf(arrayOf("doc_secret_video", "secret_ep01.mkv", "video/x-matroska", 2048L, 2_000_000L))
+        )
+        every { resolver.query(thumbsChildrenUri, any(), null, null, null) } returns fakeDocCursor(
+            listOf(arrayOf("doc_thumb_video", "thumb.mp4", "video/mp4", 128L, 2_000_000L))
+        )
+
+        val context = mockk<Context>(relaxed = true) {
+            every { contentResolver } returns resolver
+        }
+        val fakeStore = object : DataStore<List<String>> {
+            private val state = MutableStateFlow(listOf(treeUri.toString()))
+            override val data: Flow<List<String>> = state
+            override suspend fun updateData(transform: suspend (t: List<String>) -> List<String>): List<String> = state.value
+        }
+        val repository = DefaultCustomFolderRepository(context, fakeStore, testDispatcher)
+
+        val items = repository.scanCustomFolders()
+
+        assertEquals(listOf(validHiddenVideoUri.toString()), items.map { it.uriString })
+    }
+
     private fun fakeDocCursor(rows: List<Array<Any?>>): Cursor {
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
