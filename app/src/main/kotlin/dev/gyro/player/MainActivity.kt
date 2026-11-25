@@ -1,10 +1,8 @@
 package dev.gyro.player
 
 import android.content.pm.ActivityInfo
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
-import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -32,7 +29,6 @@ import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.player.navigation.GyroNavDisplay
 import dev.gyro.player.navigation.rememberGyroAppState
-import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Single-Activity host adhering to Now in Android architecture guidelines.
@@ -43,7 +39,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainActivityViewModel by viewModels()
-    private val incomingIntentUri = MutableStateFlow<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,13 +56,6 @@ class MainActivity : ComponentActivity() {
             } else {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
-
-        // Only consume the launching intent on a fresh start. On process-death restoration the back
-        // stack is rebuilt from saved state, and getIntent() returns the original launching intent
-        // again; replaying it here would push a duplicate Player onto the restored stack.
-        if (savedInstanceState == null) {
-            handleIntent(intent)
-        }
 
         setContent {
             val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
@@ -101,7 +89,6 @@ class MainActivity : ComponentActivity() {
                 initialSessionActive = sessionInfo.isActive,
                 initialActiveUri = sessionInfo.activeUri,
             )
-            val intentUri by incomingIntentUri.collectAsStateWithLifecycle()
 
             var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }
             LaunchedEffect(sessionInfo.isActive) {
@@ -125,14 +112,6 @@ class MainActivity : ComponentActivity() {
                     ) != android.content.pm.PackageManager.PERMISSION_GRANTED
                 ) {
                     notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-
-            LaunchedEffect(intentUri) {
-                intentUri?.let { uri ->
-                    viewModel.onOpenExternalUri(uri)
-                    appState.handleIncomingUri(uri)
-                    incomingIntentUri.value = null
                 }
             }
 
@@ -160,40 +139,11 @@ class MainActivity : ComponentActivity() {
                             if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
                                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             }
-                            incomingIntentUri.value = null
                         },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
-        }
-    }
-
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleIntent(intent)
-    }
-
-    private fun handleIntent(intent: android.content.Intent?) {
-        if (intent == null) return
-        val uri: Uri? = when (intent.action) {
-            android.content.Intent.ACTION_SEND -> {
-                IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, Uri::class.java)
-                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            }
-            android.content.Intent.ACTION_SEND_MULTIPLE -> {
-                val list = IntentCompat.getParcelableArrayListExtra(intent, android.content.Intent.EXTRA_STREAM, Uri::class.java)
-                list?.firstOrNull() ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            }
-            else -> {
-                intent.data ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            }
-        }
-
-        Log.i("MainActivity", "handleIntent: action=${intent.action}, uri=$uri")
-        uri?.let {
-            incomingIntentUri.value = it
         }
     }
 

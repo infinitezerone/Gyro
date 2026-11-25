@@ -75,34 +75,6 @@ class GyroAppStateTest {
     }
 
     @Test
-    fun handleIncomingUri_replacesWhenAlreadyOnPlayer() {
-        val uri1 = TestUri("file:///test/video1.mp4")
-        val uri2 = TestUri("file:///test/video2.mp4")
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Player(uri1))
-        val appState = GyroAppState(backStack, testScope)
-
-        appState.handleIncomingUri(uri2)
-
-        assertEquals(2, backStack.size)
-        assertEquals(Screen.Home, backStack[0])
-        assertEquals(Screen.Player(uri2), backStack[1])
-    }
-
-    @Test
-    fun handleIncomingUri_buildsSyntheticBackStackWhenOnOtherScreen() {
-        val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings, Screen.FolderManagement)
-        val appState = GyroAppState(backStack, testScope)
-
-        val uri = TestUri("file:///test/video.mp4")
-        appState.handleIncomingUri(uri)
-
-        // Synthetic backstack strictly resets to canonical [Home, Player(uri)]
-        assertEquals(2, backStack.size)
-        assertEquals(Screen.Home, backStack[0])
-        assertEquals(Screen.Player(uri), backStack[1])
-    }
-
-    @Test
     fun popBack_popsUntilRoot() {
         val backStack = NavBackStack<NavKey>(Screen.Home, Screen.Settings)
         val appState = GyroAppState(backStack, testScope)

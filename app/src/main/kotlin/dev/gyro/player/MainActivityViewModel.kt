@@ -53,10 +53,6 @@ class MainActivityViewModel @Inject constructor(
         session.load(PlaybackSource.Single(uri = uri))
     }
 
-    fun onOpenExternalUri(uri: Uri) {
-        session.load(PlaybackSource.Single(uri = uri, skipIfAlreadyActive = true))
-    }
-
     fun handleAppStop(isPip: Boolean) {
         session.handleAppBackground(isPip)
     }

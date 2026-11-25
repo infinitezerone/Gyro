@@ -38,7 +38,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
 
+        <!-- Dedicated external playback entry (`standard` launchMode) so external callers get a
+             clean return stack and `startActivityForResult` receives MX Player `return_result`. -->
+        <activity
+            android:name=".ExternalPlaybackActivity"
+            android:exported="true"
+            android:launchMode="standard"
+            android:taskAffinity=""
+            android:supportsPictureInPicture="true"
+            android:colorMode="wideColorGamut"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.Gyro">
             <!-- Share Target Intent Filter (System Gallery / File Manager "Share") -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

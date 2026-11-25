@@ -100,28 +100,6 @@ class GyroAppState(
     }
 
     /**
-     * Handles external intent URIs using single-top and synthetic backstack principles.
-     * - If the player is already showing at the top with the same URI, avoids redundant work.
-     * - If the player is already showing with a different URI, replaces the URI in place (single-top).
-     * - If the player is not at the top (e.g. user was on Home, Settings, or a sub-editor),
-     *   rebuilds the back stack into the canonical synthetic backstack [Screen.Home, Screen.Player(uri)].
-     *   This guarantees a clean single-level back path to Home, preventing orphaned playback sessions,
-     *   duplicate player instances, or unexpected back-navigation into stale sub-settings.
-     */
-    fun handleIncomingUri(uri: Uri) {
-        val top = backStack.lastOrNull()
-        if (top is Screen.Player) {
-            if (top.uri != uri) {
-                backStack[backStack.lastIndex] = Screen.Player(uri)
-            }
-        } else {
-            backStack.clear()
-            backStack.add(Screen.Home)
-            backStack.add(Screen.Player(uri))
-        }
-    }
-
-    /**
      * Pops the top destination from the back stack.
      * Returns the popped [NavKey] if the stack had more than 1 item, or null if at root.
      */
