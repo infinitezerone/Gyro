@@ -6,7 +6,8 @@
     <string name="action_add_folder_desc">挂载本地或存储卡目录</string>
     <string name="action_remote_source_desc">连接 SMB / WebDAV NAS</string>
     <string name="action_open_stream_desc">输入直播或网络流直链</string>
-    <string name="action_grant_permission">去授权</string>
+    <string name="action_grant_permission">允许访问</string>
+    <string name="action_open_app_settings">打开设置</string>
     <string name="action_reset">重置</string>
     <string name="action_refresh">刷新</string>
     <string name="action_search">搜索</string>
@@ -77,11 +78,15 @@
     <string name="home_search_hint">搜索视频</string>
     <string name="home_folder_all_count">全部 (%d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
-    <string name="home_permission_title">需要媒体存储权限</string>
-    <string name="home_permission_desc">需要访问权限以浏览设备中的本地视频</string>
+    <string name="home_permission_title">需要访问本地视频</string>
+    <string name="home_permission_desc">授权后即可浏览并播放设备中的视频</string>
+    <string name="home_permission_denied_note">请在系统设置中开启媒体访问权限</string>
     <string name="home_partial_permission_title">当前仅授权了部分视频</string>
     <string name="home_partial_permission_desc">部分视频可能无法在本地库中显示</string>
     <string name="home_partial_permission_action">管理授权</string>
+    <string name="permission_partial_manage_title">管理媒体授权</string>
+    <string name="permission_partial_select_more">添加或重新选择视频</string>
+    <string name="permission_partial_open_settings">前往系统设置更改权限</string>
     <string name="settings_permission_media">媒体库访问权限</string>
     <string name="settings_permission_full">全部允许</string>
     <string name="settings_permission_partial">部分授权</string>
@@ -209,8 +214,9 @@
 
     <!-- Folders Management Screen -->
     <string name="folders_title">已授权目录</string>
+    <string name="folders_scope_hint">用于扫描含 .nomedia 的隐藏目录，或加载同目录外挂字幕</string>
     <string name="folders_empty_title">暂无外部授权目录</string>
-    <string name="folders_empty_desc">点击下方按钮可添加需要纳入媒体库的文件夹</string>
+    <string name="folders_empty_desc">可单独授权含 .nomedia 的隐藏目录，或为本地目录解锁同目录外挂字幕</string>
     <plurals name="folders_item_videos">
         <item quantity="other">%d 个视频</item>
     </plurals>
@@ -629,6 +635,15 @@
     <string name="action_switch_to_grid">网格模式</string>
     <string name="action_switch_to_list">列表模式</string>
     <string name="home_folder_count_fmt">%d 个文件夹</string>
+    <string name="home_permission_saf_link">或仅添加指定/隐藏文件夹</string>
+    <string name="cd_manage_authorized_folders">管理已授权目录</string>
+    <string name="cd_local_library_actions">本地媒体库操作</string>
+    <string name="home_local_actions_title">本地媒体库操作</string>
+    <string name="home_local_add_saf_folder">添加指定 / 隐藏文件夹</string>
+    <string name="home_local_rescan">重新扫描媒体库</string>
+    <string name="home_local_grant_media_access">授予全部媒体权限</string>
+    <string name="home_local_saf_added_scanning">已添加授权目录，正在扫描…</string>
+    <string name="home_local_rescanning">正在重新扫描本地媒体库…</string>
     <string name="action_restore_screen">还原屏幕</string>
 
 </resources>

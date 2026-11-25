@@ -1,0 +1,71 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
+
+/**
+ * 统一规范的弹窗容器，收口圆角（20dp）、表面底色与标题/正文色阶，
+ * 避免业务页面各自调用默认 Material3 [AlertDialog] 造成暗/浅色割裂。
+ */
+@Composable
+fun GyroAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    shape: Shape = GyroShapes.Dialog,
+    containerColor: Color = GyroColors.PanelCardElevated,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        shape = shape,
+        containerColor = containerColor,
+        iconContentColor = GyroColors.PrimaryLight,
+        titleContentColor = GyroColors.TextPrimary,
+        textContentColor = GyroColors.TextSecondary,
+    )
+}
+
+/**
+ * 技术/引擎状态柔和胶囊徽标（如 HW+、Anime4K、HDR、Live）：
+ * 使用薄荷绿软透明底 + 高对比翡翠绿文字，兼顾舒适观感与技术辨识度。
+ */
+@Composable
+fun GyroTechBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = GyroShapes.Badge,
+        color = GyroColors.AccentGreenContainer,
+    ) {
+        Text(
+            text = text,
+            style = GyroTypography.Badge,
+            color = GyroColors.AccentGreenStrong,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}

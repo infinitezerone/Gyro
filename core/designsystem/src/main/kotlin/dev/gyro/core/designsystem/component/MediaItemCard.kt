@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 
 /**
  * 本地视频与远程来源（SMB / WebDAV）共用的全幅平铺媒体行。
@@ -102,7 +104,7 @@ fun MediaItemCard(
                 modifier = Modifier
                     .width(128.dp)
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(GyroShapes.Chip)
                     .background(GyroColors.SurfaceVariant),
             ) {
                 thumbnail()
@@ -118,7 +120,7 @@ fun MediaItemCard(
                         Icon(
                             imageVector = GyroIcons.Check,
                             contentDescription = null,
-                            tint = GyroColors.Primary,
+                            tint = Color.White,
                             modifier = Modifier.size(10.dp),
                         )
                     }
@@ -167,9 +169,7 @@ fun MediaItemCard(
             ) {
                 Text(
                     text = title,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = GyroTypography.ItemTitle,
                     color = GyroColors.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -182,9 +182,8 @@ fun MediaItemCard(
                     if (!accentBadge.isNullOrBlank()) {
                         Text(
                             text = accentBadge,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GyroColors.Primary,
+                            style = GyroTypography.Badge,
+                            color = GyroColors.PrimaryLight,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier
@@ -196,11 +195,10 @@ fun MediaItemCard(
 
                     Text(
                         text = subtitle,
-                        fontSize = 12.sp,
+                        style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
                         color = GyroColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
@@ -255,6 +253,7 @@ fun MediaActionBottomSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        shape = GyroShapes.Sheet,
         containerColor = GyroColors.PanelBackground,
         contentColor = GyroColors.TextPrimary,
     ) {
@@ -265,8 +264,7 @@ fun MediaActionBottomSheet(
         ) {
             Text(
                 text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                style = GyroTypography.SheetTitle,
                 color = GyroColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -275,7 +273,7 @@ fun MediaActionBottomSheet(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.5.sp,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

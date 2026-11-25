@@ -6,7 +6,8 @@
     <string name="action_add_folder_desc">Mount device or SD card directory</string>
     <string name="action_remote_source_desc">Connect SMB or WebDAV NAS</string>
     <string name="action_open_stream_desc">Play live streams or online URLs</string>
-    <string name="action_grant_permission">Grant Permission</string>
+    <string name="action_grant_permission">Allow Access</string>
+    <string name="action_open_app_settings">Open Settings</string>
     <string name="action_reset">Reset</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_search">Search</string>
@@ -77,11 +78,15 @@
     <string name="home_search_hint">Search videos</string>
     <string name="home_folder_all_count">All (%d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
-    <string name="home_permission_title">Media Storage Permission Required</string>
-    <string name="home_permission_desc">Storage access is required to browse local video files on device</string>
+    <string name="home_permission_title">Local Video Access</string>
+    <string name="home_permission_desc">Allow access to browse and play videos on your device</string>
+    <string name="home_permission_denied_note">Enable media access in system settings</string>
     <string name="home_partial_permission_title">Limited video access granted</string>
     <string name="home_partial_permission_desc">Some videos on your device may not appear</string>
     <string name="home_partial_permission_action">Manage</string>
+    <string name="permission_partial_manage_title">Manage Media Access</string>
+    <string name="permission_partial_select_more">Add or Reselect Videos</string>
+    <string name="permission_partial_open_settings">Change Permission in Settings</string>
     <string name="settings_permission_media">Media Access Permission</string>
     <string name="settings_permission_full">All allowed</string>
     <string name="settings_permission_partial">Limited</string>
@@ -197,8 +202,9 @@
     <string name="settings_folders_manage_desc">Manage SAF authorized external directories and scan sources</string>
     <!-- Folders Management Screen -->
     <string name="folders_title">Authorized Folders</string>
+    <string name="folders_scope_hint">Scan hidden / .nomedia folders or load companion subtitles</string>
     <string name="folders_empty_title">No External Folders</string>
-    <string name="folders_empty_desc">Tap button below to authorize folders for the media library</string>
+    <string name="folders_empty_desc">Authorize hidden / .nomedia folders, or unlock local companion subtitles</string>
     <plurals name="folders_item_videos">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
@@ -622,6 +628,15 @@
     <string name="action_switch_to_grid">Grid view</string>
     <string name="action_switch_to_list">List view</string>
     <string name="home_folder_count_fmt">%d Folders</string>
+    <string name="home_permission_saf_link">Or add specific / hidden folders</string>
+    <string name="cd_manage_authorized_folders">Manage authorized folders</string>
+    <string name="cd_local_library_actions">Local library actions</string>
+    <string name="home_local_actions_title">Local Library Actions</string>
+    <string name="home_local_add_saf_folder">Add Specific / Hidden Folder</string>
+    <string name="home_local_rescan">Rescan Media Library</string>
+    <string name="home_local_grant_media_access">Grant Full Media Access</string>
+    <string name="home_local_saf_added_scanning">Folder added, scanning…</string>
+    <string name="home_local_rescanning">Rescanning local media library…</string>
     <string name="action_restore_screen">Reset screen</string>
 
 </resources>

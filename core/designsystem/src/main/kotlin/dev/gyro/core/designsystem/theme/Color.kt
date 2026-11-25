@@ -1,6 +1,9 @@
 package dev.gyro.core.designsystem.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -8,28 +11,42 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// —— JoJo Gyro 齐贝林紫罗兰 (Zeppeli Violet) & 黄金回旋 (Spin Gold) ——
-// 灵感溯源：集英社全彩版《JoJo Part 7: Steel Ball Run》杰洛·齐贝林标志性紫罗兰服饰与黄金长方形
-val ZeppeliViolet = Color(0xFFA78BFA) // M3 Tone 80: 优雅低彩度暗色主色，柔和不刺眼
-val ZeppeliVioletLight = Color(0xFFDDD6FE) // M3 Tone 90
-val ZeppeliVioletDeep = Color(0xFF7C3AED) // M3 Tone 40: 浅色模式高对比主色 (5.8:1 WCAG 对比度)
-val ZeppeliVioletDeepLight = Color(0xFF8B5CF6)
+// —— Gyro 品牌色阶：中性白黑灰基底 + 暮光灰紫 Dusk Lavender（mpv / 杰洛）+ 赛博薄荷绿（铁球 / 技术引擎） ——
+val DuskLavender = Color(0xFF8F72CC) // 暗色主交互 / 进度条 / 开关轨道（低饱和雾感紫，耐看不刺眼）
+val DuskLavenderSoft = Color(0xFFB59CE6) // 暗色文本与细图标高亮（7.17:1 on #1C1C20）
+val DuskLavenderDeep = Color(0xFF6B4FA8) // 浅色高对比主色（6.35:1 on white & white-on-primary）
+val DuskLavenderTint = Color(0xFFE4DCF5)
 
-val SpinGold = Color(0xFFFBBF24) // 黄金回旋 / 黄金长方形点缀色 (Amber 400)
-val SpinGoldDark = Color(0xFFD97706) // 浅色模式黄金点缀色 (Amber 600)
+val CyberMint = Color(0xFF34D399) // 暗色技术状态徽标（HW+ / Anime4K / 性能健康）
+val CyberMintDark = Color(0xFF047857) // 浅色高对比技术状态徽标（5.48:1 on white）
+val CyberMintTint = Color(0xFF10B981) // 浅色软胶囊底衬基色
 
-val TechBadgeEmerald = Color(0xFF34D399) // 媒体技术参数徽标 (1080P/4K)
-val TechBadgeEmeraldDark = Color(0xFF059669)
+val SpinGold = Color(0xFFFBBF24) // 警示 / Dolby Vision / 未保存标记点缀
+val SpinGoldDark = Color(0xFFD97706)
+
+// 向后兼容别名
+val ElectricIris = DuskLavender
+val SoftIris = DuskLavenderSoft
+val DeepIris = DuskLavenderDeep
+val SoftIrisTint = DuskLavenderTint
+val ZeppeliViolet = DuskLavenderSoft
+val ZeppeliVioletLight = DuskLavenderTint
+val ZeppeliVioletDeep = DuskLavenderDeep
+val ZeppeliVioletDeepLight = DuskLavender
+val TechBadgeEmerald = CyberMint
+val TechBadgeEmeraldDark = CyberMintDark
 
 @Immutable
 data class GyroColorScheme(
     val isDark: Boolean,
+    val isMonochrome: Boolean,
     val background: Color,
     val surface: Color,
     val surfaceVariant: Color,
     val topBarBackground: Color,
     val primary: Color,
     val primaryLight: Color,
+    val onPrimary: Color,
     val secondary: Color,
     val accentOrange: Color,
     val error: Color,
@@ -43,70 +60,110 @@ data class GyroColorScheme(
     val panelDivider: Color,
     val panelBorder: Color,
     val accentGreenStrong: Color,
+    val accentGreenContainer: Color,
     val overlayFill: Color,
     val overlayStroke: Color,
 )
 
 val DarkGyroColorScheme = GyroColorScheme(
     isDark = true,
-    background = Color(0xFF0F0E17), // 沉浸式微紫深黑
-    surface = Color(0xFF161424),
-    surfaceVariant = Color(0xFF1F1B30),
-    topBarBackground = Color(0xFF13111E),
-    primary = ZeppeliViolet,
-    primaryLight = ZeppeliVioletLight,
+    isMonochrome = false,
+    background = Color(0xFF0B0B0D), // 纯净中性深黑基底
+    surface = Color(0xFF141417),
+    surfaceVariant = Color(0xFF1C1C20),
+    topBarBackground = Color(0xFF0B0B0D),
+    primary = DuskLavender,
+    primaryLight = DuskLavenderSoft,
+    onPrimary = Color.White,
     secondary = SpinGold,
     accentOrange = SpinGold,
-    error = Color(0xFFFF5252),
-    textPrimary = Color.White,
-    textSecondary = Color.White.copy(alpha = 0.65f),
-    textMuted = Color.White.copy(alpha = 0.40f),
-    panelBackground = Color(0xFF13111F),
-    panelCard = Color(0xFF1C192E),
-    panelCardElevated = Color(0xFF26223D),
-    panelTrack = Color(0xFF352F52),
+    error = Color(0xFFFF5A5F),
+    textPrimary = Color(0xFFF4F4F6),
+    textSecondary = Color(0xFFF4F4F6).copy(alpha = 0.68f),
+    textMuted = Color(0xFFF4F4F6).copy(alpha = 0.42f),
+    panelBackground = Color(0xFF121215),
+    panelCard = Color(0xFF1A1A1E),
+    panelCardElevated = Color(0xFF232329),
+    panelTrack = Color(0xFF2E2E35),
     panelDivider = Color.White.copy(alpha = 0.08f),
     panelBorder = Color.White.copy(alpha = 0.08f),
-    accentGreenStrong = TechBadgeEmerald,
-    overlayFill = Color.Black.copy(alpha = 0.60f),
-    overlayStroke = Color.White.copy(alpha = 0.10f),
+    accentGreenStrong = CyberMint,
+    accentGreenContainer = CyberMint.copy(alpha = 0.12f),
+    overlayFill = Color.Black.copy(alpha = 0.58f),
+    overlayStroke = Color.White.copy(alpha = 0.12f),
 )
 
 val LightGyroColorScheme = GyroColorScheme(
     isDark = false,
-    background = Color(0xFFF8F7FC), // 清透微紫灰白
+    isMonochrome = false,
+    background = Color(0xFFF7F7F9), // 纯净中性浅灰白基底
     surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFF1EFF8),
+    surfaceVariant = Color(0xFFEFEFF3),
     topBarBackground = Color(0xFFFFFFFF),
-    primary = ZeppeliVioletDeep,
-    primaryLight = ZeppeliVioletDeepLight,
+    primary = DuskLavenderDeep,
+    primaryLight = DuskLavenderDeep, // 浅色小字与图标统一使用高对比 DuskLavenderDeep (6.35:1)
+    onPrimary = Color.White,
     secondary = SpinGoldDark,
     accentOrange = SpinGoldDark,
     error = Color(0xFFD32F2F),
-    textPrimary = Color(0xFF15141F),
-    textSecondary = Color(0xFF15141F).copy(alpha = 0.65f),
-    textMuted = Color(0xFF15141F).copy(alpha = 0.40f),
-    panelBackground = Color(0xFFF2F0F9),
+    textPrimary = Color(0xFF141416),
+    textSecondary = Color(0xFF141416).copy(alpha = 0.65f),
+    textMuted = Color(0xFF141416).copy(alpha = 0.42f),
+    panelBackground = Color(0xFFF3F3F6),
     panelCard = Color(0xFFFFFFFF),
     panelCardElevated = Color(0xFFFFFFFF),
-    panelTrack = Color(0xFFE5E1F0),
+    panelTrack = Color(0xFFE4E4E9),
     panelDivider = Color.Black.copy(alpha = 0.08f),
     panelBorder = Color.Black.copy(alpha = 0.06f),
-    accentGreenStrong = TechBadgeEmeraldDark,
-    overlayFill = Color.Black.copy(alpha = 0.60f),
-    overlayStroke = Color.White.copy(alpha = 0.10f),
+    accentGreenStrong = CyberMintDark,
+    accentGreenContainer = CyberMintTint.copy(alpha = 0.12f),
+    overlayFill = Color.Black.copy(alpha = 0.58f),
+    overlayStroke = Color.White.copy(alpha = 0.12f),
+)
+
+/**
+ * 播放页专用光学中性纯黑白灰主题：去除所有品牌色相偏色，保证 HDR / 电影画面白平衡零干扰。
+ */
+val MonochromePlayerColorScheme = GyroColorScheme(
+    isDark = true,
+    isMonochrome = true,
+    background = Color(0xFF000000),
+    surface = Color(0xFF121214),
+    surfaceVariant = Color(0xFF1C1C1F),
+    topBarBackground = Color(0xFF101012),
+    primary = Color.White,
+    primaryLight = Color.White,
+    onPrimary = Color(0xFF111114),
+    secondary = Color(0xFFD4D4D8),
+    accentOrange = Color(0xFFD4D4D8),
+    error = Color(0xFFEF5350),
+    textPrimary = Color(0xFFF5F5F7),
+    textSecondary = Color(0xFFF5F5F7).copy(alpha = 0.68f),
+    textMuted = Color(0xFFF5F5F7).copy(alpha = 0.42f),
+    panelBackground = Color(0xFF121214),
+    panelCard = Color(0xFF1B1B1E),
+    panelCardElevated = Color(0xFF252529),
+    panelTrack = Color(0xFF323237),
+    panelDivider = Color.White.copy(alpha = 0.09f),
+    panelBorder = Color.White.copy(alpha = 0.08f),
+    accentGreenStrong = Color(0xFFE4E4E7),
+    accentGreenContainer = Color.White.copy(alpha = 0.12f),
+    overlayFill = Color.Black.copy(alpha = 0.58f),
+    overlayStroke = Color.White.copy(alpha = 0.14f),
 )
 
 val LocalGyroColorScheme = staticCompositionLocalOf { DarkGyroColorScheme }
 
 object GyroColors {
     val IsDark: Boolean @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.isDark
+    val IsMonochrome: Boolean @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.isMonochrome
     val Background: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.background
     val Surface: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.surface
     val SurfaceVariant: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.surfaceVariant
     val TopBarBackground: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.topBarBackground
     val Primary: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.primary
     val PrimaryLight: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.primaryLight
+    val OnPrimary: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.onPrimary
     val Secondary: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.secondary
     val AccentOrange: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.accentOrange
     val Error: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.error
@@ -120,18 +177,109 @@ object GyroColors {
     val PanelDivider: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.panelDivider
     val PanelBorder: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.panelBorder
     val AccentGreenStrong: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.accentGreenStrong
+    val AccentGreenContainer: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.accentGreenContainer
     val OverlayFill: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.overlayFill
     val OverlayStroke: Color @Composable @ReadOnlyComposable get() = LocalGyroColorScheme.current.overlayStroke
+}
+
+/**
+ * 基于中性白黑灰基底生成自定义强调色主题，供后续“自定义主题色”功能直接复用：
+ * 背景、文字、分割线与播放页光学中性面板保持不变，仅替换交互主色与状态徽标色阶。
+ */
+fun createGyroColorScheme(
+    darkTheme: Boolean,
+    primary: Color,
+    primaryLight: Color = primary,
+    onPrimary: Color = Color.White,
+    accentGreen: Color = if (darkTheme) CyberMint else CyberMintDark,
+    accentGreenContainer: Color = (if (darkTheme) CyberMint else CyberMintTint).copy(alpha = 0.12f),
+    secondary: Color = if (darkTheme) SpinGold else SpinGoldDark,
+): GyroColorScheme {
+    val base = if (darkTheme) DarkGyroColorScheme else LightGyroColorScheme
+    return base.copy(
+        primary = primary,
+        primaryLight = primaryLight,
+        onPrimary = onPrimary,
+        secondary = secondary,
+        accentOrange = secondary,
+        accentGreenStrong = accentGreen,
+        accentGreenContainer = accentGreenContainer,
+    )
 }
 
 @Composable
 fun GyroTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    monochrome: Boolean = false,
+    customColorScheme: GyroColorScheme? = null,
+    typography: GyroTypographySpec = DefaultGyroTypographySpec,
+    shapes: GyroShapeSpec = DefaultGyroShapeSpec,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkGyroColorScheme else LightGyroColorScheme
+    val colorScheme = when {
+        monochrome -> MonochromePlayerColorScheme
+        customColorScheme != null -> customColorScheme
+        darkTheme -> DarkGyroColorScheme
+        else -> LightGyroColorScheme
+    }
+    val materialColorScheme = if (colorScheme.isDark) {
+        darkColorScheme(
+            primary = colorScheme.primary,
+            onPrimary = colorScheme.onPrimary,
+            primaryContainer = colorScheme.primary.copy(alpha = 0.18f),
+            onPrimaryContainer = colorScheme.primaryLight,
+            secondary = colorScheme.secondary,
+            onSecondary = Color(0xFF141416),
+            background = colorScheme.background,
+            onBackground = colorScheme.textPrimary,
+            surface = colorScheme.surface,
+            onSurface = colorScheme.textPrimary,
+            surfaceVariant = colorScheme.surfaceVariant,
+            onSurfaceVariant = colorScheme.textSecondary,
+            surfaceContainerLow = colorScheme.panelBackground,
+            surfaceContainer = colorScheme.panelCard,
+            surfaceContainerHigh = colorScheme.panelCardElevated,
+            surfaceContainerHighest = colorScheme.panelTrack,
+            outline = colorScheme.panelBorder,
+            outlineVariant = colorScheme.panelDivider,
+            error = colorScheme.error,
+            onError = Color.White,
+        )
+    } else {
+        lightColorScheme(
+            primary = colorScheme.primary,
+            onPrimary = colorScheme.onPrimary,
+            primaryContainer = colorScheme.primary.copy(alpha = 0.12f),
+            onPrimaryContainer = colorScheme.primary,
+            secondary = colorScheme.secondary,
+            onSecondary = Color.White,
+            background = colorScheme.background,
+            onBackground = colorScheme.textPrimary,
+            surface = colorScheme.surface,
+            onSurface = colorScheme.textPrimary,
+            surfaceVariant = colorScheme.surfaceVariant,
+            onSurfaceVariant = colorScheme.textSecondary,
+            surfaceContainerLow = colorScheme.panelBackground,
+            surfaceContainer = colorScheme.panelCard,
+            surfaceContainerHigh = colorScheme.surfaceVariant,
+            surfaceContainerHighest = colorScheme.panelTrack,
+            outline = colorScheme.panelBorder,
+            outlineVariant = colorScheme.panelDivider,
+            error = colorScheme.error,
+            onError = Color.White,
+        )
+    }
+
     CompositionLocalProvider(
         LocalGyroColorScheme provides colorScheme,
-        content = content,
-    )
+        LocalGyroTypography provides typography,
+        LocalGyroShapes provides shapes,
+    ) {
+        MaterialTheme(
+            colorScheme = materialColorScheme,
+            typography = typography.toMaterialTypography(),
+            shapes = shapes.toMaterialShapes(),
+            content = content,
+        )
+    }
 }

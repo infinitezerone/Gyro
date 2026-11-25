@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
 
 /**
  * 统一内容卡片默认参数。
@@ -42,7 +43,7 @@ fun GyroCard(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    shape: Shape = GyroCardDefaults.Shape,
+    shape: Shape = GyroShapes.Card,
     containerColor: Color = GyroColors.Surface,
     contentColor: Color = GyroColors.TextPrimary,
     border: BorderStroke? = null,

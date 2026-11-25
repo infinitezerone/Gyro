@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 import kotlin.math.abs
 
 /**
@@ -72,9 +74,8 @@ fun GyroSettingsGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = GyroShapes.Group,
         color = GyroColors.PanelCard,
-        border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
@@ -123,8 +124,7 @@ fun GyroSectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = GyroTypography.SectionHeader,
             color = GyroColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -132,8 +132,7 @@ fun GyroSectionHeader(
         if (actionLabel != null && onActionClick != null && actionEnabled) {
             Text(
                 text = actionLabel,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = GyroTypography.SectionHeader,
                 color = GyroColors.PrimaryLight,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -159,12 +158,12 @@ fun GyroSwitch(
         onCheckedChange = onCheckedChange,
         enabled = enabled,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
+            checkedThumbColor = GyroColors.OnPrimary,
             checkedTrackColor = GyroColors.Primary,
             uncheckedThumbColor = GyroColors.TextSecondary,
             uncheckedTrackColor = GyroColors.PanelTrack,
             uncheckedBorderColor = Color.Transparent,
-            disabledCheckedThumbColor = Color.White.copy(alpha = 0.6f),
+            disabledCheckedThumbColor = GyroColors.OnPrimary.copy(alpha = 0.6f),
             disabledCheckedTrackColor = GyroColors.Primary.copy(alpha = 0.4f),
             disabledUncheckedThumbColor = GyroColors.TextMuted,
             disabledUncheckedTrackColor = GyroColors.PanelTrack.copy(alpha = 0.5f),
@@ -256,7 +255,7 @@ fun GyroNavigationRow(
                 if (value != null) {
                     Text(
                         text = value,
-                        fontSize = 13.sp,
+                        style = GyroTypography.RowValue,
                         fontWeight = if (valueHighlighted) FontWeight.Medium else FontWeight.Normal,
                         color = if (valueHighlighted) {
                             GyroColors.PrimaryLight
@@ -340,12 +339,9 @@ fun GyroChip(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(10.dp),
+        shape = GyroShapes.Chip,
         color = if (selected) GyroColors.Primary.copy(alpha = 0.20f) else GyroColors.PanelCardElevated,
-        border = BorderStroke(
-            width = if (selected) 1.dp else 0.5.dp,
-            color = if (selected) GyroColors.Primary else GyroColors.PanelBorder,
-        ),
+        border = if (selected) BorderStroke(1.dp, GyroColors.Primary) else null,
         modifier = modifier.height(34.dp),
     ) {
         Row(
@@ -363,7 +359,7 @@ fun GyroChip(
             }
             Text(
                 text = label,
-                fontSize = 12.sp,
+                style = GyroTypography.Subtitle,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) GyroColors.PrimaryLight else GyroColors.TextPrimary,
                 maxLines = 1,
@@ -420,7 +416,7 @@ fun GyroExpandableSection(
                 if (summary != null) {
                     Text(
                         text = summary,
-                        fontSize = 13.sp,
+                        style = GyroTypography.RowValue,
                         fontWeight = if (summaryHighlighted) FontWeight.Medium else FontWeight.Normal,
                         color = if (summaryHighlighted) {
                             GyroColors.PrimaryLight
@@ -495,18 +491,15 @@ fun GyroFineTuneSliderRow(
         ) {
             Text(
                 text = label,
-                fontSize = 13.sp,
+                style = GyroTypography.RowValue,
                 fontWeight = FontWeight.Medium,
                 color = GyroColors.TextPrimary,
             )
             Text(
                 text = valueText,
-                style = TextStyle(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = GyroTypography.RowValue,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
             )
         }
 
@@ -588,10 +581,6 @@ fun GyroQuickTile(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = if (selected) GyroColors.Primary.copy(alpha = 0.18f) else GyroColors.PanelCard,
-        border = BorderStroke(
-            width = if (selected) 1.dp else 0.5.dp,
-            color = if (selected) GyroColors.Primary else GyroColors.PanelBorder,
-        ),
         modifier = modifier.height(62.dp),
     ) {
         Column(
@@ -646,11 +635,8 @@ fun GyroInfoRow(
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = value,
-            style = TextStyle(
-                fontSize = 13.sp,
-                color = GyroColors.TextSecondary,
-                fontFeatureSettings = "tnum",
-            ),
+            style = GyroTypography.RowValue,
+            color = GyroColors.TextSecondary,
             textAlign = TextAlign.End,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -684,6 +670,7 @@ fun GyroOptionBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = GyroShapes.Sheet,
         containerColor = GyroColors.PanelBackground,
         contentColor = GyroColors.TextPrimary,
         dragHandle = {
@@ -698,7 +685,7 @@ fun GyroOptionBottomSheet(
                         .width(36.dp)
                         .height(4.dp)
                         .background(
-                            color = Color.White.copy(alpha = 0.25f),
+                            color = GyroColors.TextMuted.copy(alpha = 0.45f),
                             shape = RoundedCornerShape(2.dp),
                         ),
                 )
@@ -718,8 +705,7 @@ fun GyroOptionBottomSheet(
             ) {
                 Text(
                     text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = GyroTypography.SheetTitle,
                     color = GyroColors.TextPrimary,
                     modifier = Modifier.weight(1f),
                 )
@@ -781,8 +767,7 @@ private fun GyroRowIconAndLabel(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 14.sp,
-                fontWeight = titleWeight,
+                style = GyroTypography.RowTitle.copy(fontWeight = titleWeight),
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -791,8 +776,7 @@ private fun GyroRowIconAndLabel(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -811,7 +795,6 @@ private fun FineTuneStepButton(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
         color = GyroColors.PanelCardElevated,
-        border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
         modifier = Modifier.size(30.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {

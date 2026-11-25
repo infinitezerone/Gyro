@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 
 @Composable
 private fun DefaultMediaFolderIcon() {
@@ -93,7 +95,7 @@ fun MediaFolderRow(
                 modifier = if (hasIconBackground) {
                     Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(GyroShapes.Group)
                         .background(GyroColors.Primary.copy(alpha = 0.12f))
                 } else {
                     Modifier.size(40.dp)
@@ -111,8 +113,7 @@ fun MediaFolderRow(
             ) {
                 Text(
                     text = name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = GyroTypography.CardTitle,
                     color = GyroColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -120,11 +121,10 @@ fun MediaFolderRow(
 
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
                     color = GyroColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
                 )
             }
 

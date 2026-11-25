@@ -53,6 +53,7 @@ fun GyroFloatingPageScaffold(
     topBar: @Composable () -> Unit = {},
     floatingBottomBar: (@Composable () -> Unit)? = null,
     floatingBottomBarSink: Dp = GyroFloatingPageScaffoldDefaults.FloatingChromeSink,
+    floatingActionButton: (@Composable () -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -91,9 +92,22 @@ fun GyroFloatingPageScaffold(
             }
         }
 
+        if (floatingActionButton != null) {
+            val fabBottom = if (floatingBottomBar != null) floatingBottomBarSink else 16.dp
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = fabBottom),
+            ) {
+                floatingActionButton()
+            }
+        }
+
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .fillMaxWidth(),
         ) {
             snackbarHost()
