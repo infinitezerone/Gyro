@@ -23,6 +23,7 @@ import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.MediaSort
+import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
@@ -227,11 +228,12 @@ class HomeViewModel @Inject constructor(
     }
 
     fun recordNetworkStream(uri: Uri) {
+        val extractedTitle = MediaUrlTitleExtractor.extractFromUrl(uri.toString()).orEmpty()
         playbackHistoryRepository.saveProgress(
             uri = uri,
             positionMs = 0L,
             durationMs = 0L,
-            title = "",
+            title = extractedTitle,
         )
     }
 

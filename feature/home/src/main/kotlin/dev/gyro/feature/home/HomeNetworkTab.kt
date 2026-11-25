@@ -65,6 +65,7 @@ fun HomeNetworkTab(
     onAddFavoriteToNewFolder: (String, String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onPlayNetworkStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onPlayNetworkStream(uri) },
 ) {
     var showStreamDialog by remember { mutableStateOf(false) }
     var sourceActionTarget by remember { mutableStateOf<RemoteSource?>(null) }
@@ -143,6 +144,7 @@ fun HomeNetworkTab(
         OpenNetworkStreamDialog(
             recentStreams = history.filter { it.isNetworkStream },
             onPlayStream = onPlayNetworkStream,
+            onPlayStreamWithHeaders = onPlayNetworkStreamWithHeaders,
             onPlayExistingStream = onPlayExistingStream,
             onDeleteStream = { onDeletePlaybackRecord(it.toString()) },
             onDismissRequest = { showStreamDialog = false },

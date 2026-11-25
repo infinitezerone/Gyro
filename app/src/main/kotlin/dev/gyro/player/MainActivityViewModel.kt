@@ -49,8 +49,8 @@ class MainActivityViewModel @Inject constructor(
         session.load(PlaybackSource.FromPlaylist(playlist = currentList, targetItem = item))
     }
 
-    fun onPlaySingleUri(uri: Uri) {
-        session.load(PlaybackSource.Single(uri = uri))
+    fun onPlaySingleUri(uri: Uri, httpHeaders: Map<String, String> = emptyMap()) {
+        session.load(PlaybackSource.Single(uri = uri, httpHeaders = httpHeaders))
     }
 
     fun handleAppStop(isPip: Boolean) {

@@ -64,6 +64,7 @@ fun HomeScreen(
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
     onOpenSingleUri: (Uri) -> Unit = {},
+    onOpenStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onOpenSingleUri(uri) },
     onOpenSettings: () -> Unit = {},
     onOpenRemoteSource: (String) -> Unit = {},
     onEditRemoteSource: (String?) -> Unit = {},
@@ -189,6 +190,13 @@ fun HomeScreen(
             viewModel.recordNetworkStream(uri)
             onOpenSingleUri(uri)
         },
+        onPlayNetworkStreamWithHeaders = { uri, headers ->
+            viewModel.recordNetworkStream(uri)
+            onOpenStreamWithHeaders(uri, headers)
+        },
+        onShowMessage = { message ->
+            coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+        },
         onDeletePlaybackRecord = { uriString ->
             viewModel.deletePlaybackRecord(uriString.toUri())
         },
@@ -230,6 +238,8 @@ fun HomeContent(
     favoriteFolders: List<FavoriteNode> = emptyList(),
     onOpenUri: (Uri) -> Unit = {},
     onPlayNetworkStream: (Uri) -> Unit = {},
+    onPlayNetworkStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onPlayNetworkStream(uri) },
+    onShowMessage: (String) -> Unit = {},
     onDeletePlaybackRecord: (String) -> Unit = {},
     onPlayRecordFromStart: (PlaybackProgress) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -307,6 +317,7 @@ fun HomeContent(
                     onEditRemoteSource = onEditRemoteSource,
                     onDeleteRemoteSource = onDeleteRemoteSource,
                     onPlayNetworkStream = onPlayNetworkStream,
+                    onPlayNetworkStreamWithHeaders = onPlayNetworkStreamWithHeaders,
                     onPlayExistingStream = onOpenUri,
                     onDeletePlaybackRecord = onDeletePlaybackRecord,
                     onAddFavorite = onAddFavorite,
@@ -321,6 +332,7 @@ fun HomeContent(
                     onPlayVideo = onPlayVideo,
                     onOpenUri = onOpenUri,
                     onOpenRemoteSource = onOpenRemoteSource,
+                    onShowMessage = onShowMessage,
                     contentPadding = contentPadding,
                 )
             }

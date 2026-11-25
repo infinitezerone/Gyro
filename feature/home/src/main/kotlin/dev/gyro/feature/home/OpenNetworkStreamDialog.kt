@@ -1,6 +1,7 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.PlaybackProgress
 
 private val STREAM_SCHEMES = setOf("http", "https", "rtsp", "rtmp", "mms", "ftp")
@@ -69,15 +71,20 @@ fun OpenNetworkStreamDialog(
     onDeleteStream: (Uri) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     /** 重播列表里的已有流：不重置进度（重置会把历史续播点清零），仅新输入的 URL 走 [onPlayStream]。 */
     onPlayExistingStream: ((Uri) -> Unit)? = null,
     /** 勾选收藏时回调（URI, 标题）；为 null 时隐藏收藏勾选。 */
     onAddFavorite: ((uri: String, title: String) -> Unit)? = null,
 ) {
     var inputUrl by remember { mutableStateOf("") }
+    var headersInput by remember { mutableStateOf("") }
+    var headersExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var headersErrorMessage by remember { mutableStateOf<String?>(null) }
     var favoriteChecked by remember { mutableStateOf(false) }
     val invalidUrlMessage = stringResource(R.string.network_stream_invalid_url)
+    val invalidHeadersMessage = stringResource(R.string.network_stream_headers_error)
 
     val clipboardManager = LocalClipboardManager.current
     var clipboardUrl by remember { mutableStateOf<String?>(null) }
@@ -206,6 +213,53 @@ fun OpenNetworkStreamDialog(
                     }
                 }
 
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = (if (headersExpanded) "▾ " else "▸ ") +
+                        stringResource(R.string.network_stream_headers_toggle),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GyroColors.Primary,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { headersExpanded = !headersExpanded }
+                        .padding(vertical = 6.dp),
+                )
+                AnimatedVisibility(visible = headersExpanded) {
+                    OutlinedTextField(
+                        value = headersInput,
+                        onValueChange = {
+                            headersInput = it
+                            if (headersErrorMessage != null) headersErrorMessage = null
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.network_stream_headers_hint),
+                                fontSize = 12.sp,
+                                color = GyroColors.TextSecondary,
+                            )
+                        },
+                        minLines = 2,
+                        maxLines = 4,
+                        isError = headersErrorMessage != null,
+                        supportingText = headersErrorMessage?.let { msg ->
+                            { Text(msg, color = GyroColors.Error) }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = GyroColors.TextPrimary,
+                            unfocusedTextColor = GyroColors.TextPrimary,
+                            focusedBorderColor = GyroColors.Primary,
+                            unfocusedBorderColor = GyroColors.PanelDivider,
+                            focusedLabelColor = GyroColors.Primary,
+                            unfocusedLabelColor = GyroColors.TextSecondary,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    )
+                }
+
                 if (recentStreams.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     Text(
@@ -283,15 +337,26 @@ fun OpenNetworkStreamDialog(
             Button(
                 onClick = {
                     val trimmed = inputUrl.trim()
-                    if (isValidStreamUrl(trimmed)) {
-                        onPlayStream(trimmed.toUri())
-                        if (favoriteChecked) {
-                            onAddFavorite?.invoke(trimmed, "")
-                        }
-                        onDismissRequest()
-                    } else {
+                    if (!isValidStreamUrl(trimmed)) {
                         errorMessage = invalidUrlMessage
+                        return@Button
                     }
+                    if (CustomHttpHeaders.validate(headersInput) != null) {
+                        headersExpanded = true
+                        headersErrorMessage = invalidHeadersMessage
+                        return@Button
+                    }
+                    val headers = CustomHttpHeaders.parse(headersInput)
+                    val targetUri = trimmed.toUri()
+                    if (onPlayStreamWithHeaders != null) {
+                        onPlayStreamWithHeaders(targetUri, headers)
+                    } else {
+                        onPlayStream(targetUri)
+                    }
+                    if (favoriteChecked) {
+                        onAddFavorite?.invoke(trimmed, "")
+                    }
+                    onDismissRequest()
                 },
                 enabled = inputUrl.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(

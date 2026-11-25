@@ -148,6 +148,10 @@ fun GyroNavDisplay(
                         viewModel.onPlaySingleUri(uri)
                         appState.navigateToPlayer(uri)
                     },
+                    onOpenStreamWithHeaders = { uri, headers ->
+                        viewModel.onPlaySingleUri(uri, headers)
+                        appState.navigateToPlayer(uri)
+                    },
                     onOpenSettings = {
                         appState.navigateToSettings()
                     },

@@ -216,6 +216,7 @@ fun FavoritesScreen(
                                             onPlayVideo = onPlayVideo,
                                             onOpenUri = onOpenUri,
                                             onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                            siblings = state.children,
                                         )
                                     },
                                     onMoreClick = { actionTarget = node },
@@ -271,7 +272,13 @@ fun FavoritesScreen(
                         icon = if (isDirectoryShortcut(node)) GyroIcons.FolderOpen else GyroIcons.Play,
                         onClick = {
                             actionTarget = null
-                            playFavoriteItem(node, onPlayVideo, onOpenUri, onOpenRemoteBrowser)
+                            playFavoriteItem(
+                                node = node,
+                                onPlayVideo = onPlayVideo,
+                                onOpenUri = onOpenUri,
+                                onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                siblings = state.children,
+                            )
                         },
                     ),
                 )
@@ -381,12 +388,13 @@ internal fun playFavoriteItem(
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenUri: (Uri) -> Unit,
     onOpenRemoteBrowser: (String, String?) -> Unit,
+    siblings: List<FavoriteNode> = emptyList(),
 ) {
     val uri = node.targetUri
-    val mediaItem = VideoMediaItem(
-        id = uri.hashCode().toLong(),
-        uriString = uri,
-        displayName = node.title,
+    fun FavoriteNode.toPlayableMediaItem(): VideoMediaItem = VideoMediaItem(
+        id = targetUri.hashCode().toLong(),
+        uriString = targetUri,
+        displayName = title,
         durationMs = 0,
         sizeBytes = 0,
         width = 0,
@@ -394,20 +402,36 @@ internal fun playFavoriteItem(
         dateModified = 0,
         folderName = "",
     )
+
+    val mediaItem = node.toPlayableMediaItem()
     when {
         RemoteUri.isRemoteUri(uri) -> {
             val fileName = RemoteUri.path(uri)?.substringAfterLast('/').orEmpty()
             if (VideoFileTypes.isPlayableVideo(fileName)) {
-                onPlayVideo(mediaItem, listOf(mediaItem))
+                val queue = playableSiblingQueue(mediaItem, siblings) { it.toPlayableMediaItem() }
+                onPlayVideo(mediaItem, queue)
             } else {
                 val sourceId = RemoteUri.sourceId(uri) ?: return
                 onOpenRemoteBrowser(sourceId, RemoteUri.path(uri))
             }
         }
         uri.startsWith("content://", ignoreCase = true) ||
-            uri.startsWith("file://", ignoreCase = true) -> onPlayVideo(mediaItem, listOf(mediaItem))
+            uri.startsWith("file://", ignoreCase = true) ||
+            siblings.count { !it.isFolder && !isDirectoryShortcut(it) } > 1 -> {
+            val queue = playableSiblingQueue(mediaItem, siblings) { it.toPlayableMediaItem() }
+            onPlayVideo(mediaItem, queue)
+        }
         else -> onOpenUri(uri.toUri())
     }
+}
+
+private inline fun playableSiblingQueue(
+    target: VideoMediaItem,
+    siblings: List<FavoriteNode>,
+    toItem: (FavoriteNode) -> VideoMediaItem,
+): List<VideoMediaItem> {
+    val queue = siblings.filter { !it.isFolder && !isDirectoryShortcut(it) }.map(toItem)
+    return if (queue.any { it.uriString == target.uriString }) queue else listOf(target)
 }
 
 @Composable

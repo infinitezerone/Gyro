@@ -1,10 +1,13 @@
 package dev.gyro.feature.home
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
 import dev.gyro.core.domain.usecase.DeleteFavoriteUseCase
+import dev.gyro.core.domain.usecase.ImportM3uPlaylistUseCase
+import dev.gyro.core.domain.usecase.ImportM3uResult
 import dev.gyro.core.domain.usecase.MoveFavoriteUseCase
 import dev.gyro.core.domain.usecase.ObserveFavoriteChildrenUseCase
 import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
@@ -32,6 +35,11 @@ data class FavoritesUiState(
     val allFolders: List<FavoriteNode> = emptyList(),
 )
 
+data class M3uImportUiState(
+    val isImporting: Boolean = false,
+    val errorMessage: String? = null,
+)
+
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
     observeChildren: ObserveFavoriteChildrenUseCase,
@@ -40,7 +48,11 @@ class FavoritesViewModel @Inject constructor(
     private val rename: RenameFavoriteUseCase,
     private val move: MoveFavoriteUseCase,
     private val delete: DeleteFavoriteUseCase,
+    private val importM3uPlaylist: ImportM3uPlaylistUseCase,
 ) : ViewModel() {
+
+    private val _m3uImportState = MutableStateFlow(M3uImportUiState())
+    val m3uImportState: StateFlow<M3uImportUiState> = _m3uImportState.asStateFlow()
 
     data class StackNode(val id: String, val title: String)
 
@@ -89,6 +101,57 @@ class FavoritesViewModel @Inject constructor(
 
     fun delete(id: String) {
         viewModelScope.launch { delete(id) }
+    }
+
+    fun clearM3uImportError() {
+        _m3uImportState.update { it.copy(errorMessage = null) }
+    }
+
+    fun importM3uFromUrl(
+        url: String,
+        playlistTitle: String?,
+        onSuccess: (ImportM3uResult) -> Unit,
+    ) {
+        runM3uImport(
+            playlistTitle = playlistTitle,
+            block = { importM3uPlaylist.fromUrl(url, playlistTitle) },
+            onSuccess = onSuccess,
+        )
+    }
+
+    fun importM3uFromUri(
+        uri: Uri,
+        playlistTitle: String?,
+        onSuccess: (ImportM3uResult) -> Unit,
+    ) {
+        runM3uImport(
+            playlistTitle = playlistTitle,
+            block = { importM3uPlaylist.fromUri(uri, playlistTitle) },
+            onSuccess = onSuccess,
+        )
+    }
+
+    private fun runM3uImport(
+        playlistTitle: String?,
+        block: suspend () -> Result<ImportM3uResult>,
+        onSuccess: (ImportM3uResult) -> Unit,
+    ) {
+        if (_m3uImportState.value.isImporting) return
+        viewModelScope.launch {
+            _m3uImportState.value = M3uImportUiState(isImporting = true, errorMessage = null)
+            block().fold(
+                onSuccess = { result ->
+                    _m3uImportState.value = M3uImportUiState()
+                    onSuccess(result)
+                },
+                onFailure = { error ->
+                    _m3uImportState.value = M3uImportUiState(
+                        isImporting = false,
+                        errorMessage = error.message ?: error.javaClass.simpleName,
+                    )
+                },
+            )
+        }
     }
 
     /** 「移动到」候选文件夹：排除自身与其整棵子树（仓库层也有环兜底，这里只管展示）。 */
