@@ -486,8 +486,8 @@ fun PlayerScreen(
         onConsumeShowControlsAfterPipDismiss = { showControlsAfterPipDismiss = false },
     )
 
-    // 4. Main Player Canvas Box (Always immersive dark mode for playback)
-    GyroTheme(darkTheme = true) {
+    // 4. Main Player Canvas Box (Optical-neutral monochrome dark mode for color-accurate playback)
+    GyroTheme(darkTheme = true, monochrome = true) {
         Box(
             modifier = modifier
                 .fillMaxSize()

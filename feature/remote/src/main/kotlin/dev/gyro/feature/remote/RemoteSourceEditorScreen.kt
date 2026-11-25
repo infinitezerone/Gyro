@@ -21,13 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -54,11 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroCard
 import dev.gyro.core.designsystem.component.GyroChip
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -101,39 +100,14 @@ fun RemoteSourceEditorScreen(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GyroCircleActionButton(
-                    onClick = onBack,
-                    icon = GyroIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = if (state.isNew) {
-                        stringResource(R.string.remote_editor_new_title)
-                    } else {
-                        form.name.ifBlank { stringResource(R.string.remote_sources_title) }
-                    },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = GyroColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            GyroFloatingTopBar(
+                title = if (state.isNew) {
+                    stringResource(R.string.remote_editor_new_title)
+                } else {
+                    form.name.ifBlank { stringResource(R.string.remote_sources_title) }
+                },
+                onBack = onBack,
+            )
         },
         content = {
             Column(
@@ -379,7 +353,7 @@ fun RemoteSourceEditorScreen(
                     onClick = { scope.launch { if (viewModel.save()) onBack() } },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = GyroColors.Primary,
-                        contentColor = if (GyroColors.IsDark) Color(0xFF1E085A) else Color.White,
+                        contentColor = GyroColors.OnPrimary,
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -405,7 +379,7 @@ fun RemoteSourceEditorScreen(
     )
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.remote_delete_confirm_title)) },
             text = {
@@ -426,12 +400,12 @@ fun RemoteSourceEditorScreen(
                         }
                     }
                 ) {
-                    Text(stringResource(R.string.remote_delete), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.remote_delete), color = GyroColors.Error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
                 }
             },
         )

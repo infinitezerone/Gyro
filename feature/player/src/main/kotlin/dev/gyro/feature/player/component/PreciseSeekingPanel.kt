@@ -263,7 +263,7 @@ fun PreciseSeekingPanel(
                         style = TextStyle(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF64B5F6),
+                            color = Color.White.copy(alpha = 0.88f),
                             shadow = Shadow(color = Color.Black, blurRadius = 4f)
                         ),
                         maxLines = 1,
@@ -422,7 +422,7 @@ fun PreciseSeekingPanel(
                         .height(itemHeightDp + 6.dp)
                 ) {
                     drawLine(
-                        color = Color(0xFF64B5F6),
+                        color = Color.White,
                         start = Offset(size.width / 2, 0f),
                         end = Offset(size.width / 2, size.height),
                         strokeWidth = 2.5.dp.toPx(),
@@ -541,7 +541,7 @@ private fun FilmstripThumbnailCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF1E1F29)),
+                    .background(Color(0xFF1A1A1D)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

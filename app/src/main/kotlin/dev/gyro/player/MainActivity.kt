@@ -1,17 +1,17 @@
 package dev.gyro.player
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -42,11 +41,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 应用 UI 恒为深色，系统栏图标固定用浅色；不能跟随系统深浅模式，
-        // 否则浅色系统模式下会给出深色图标，压在深色背景上看起来像“状态栏是黑的”。
+        val initialSystemDark =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            statusBarStyle = if (initialSystemDark) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            },
+            navigationBarStyle = if (initialSystemDark) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            },
         )
 
         // Extend completely into display cutout (camera hole) in both portrait and landscape
@@ -98,23 +105,6 @@ class MainActivity : ComponentActivity() {
                 wasSessionActive = sessionInfo.isActive
             }
 
-            // Background playback posts a media notification via Media3; without POST_NOTIFICATIONS
-            // (Android 13+) the notification is suppressed and the foreground service never calls
-            // startForeground, crashing with ForegroundServiceDidNotStartInTimeException.
-            val notificationPermissionLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { }
-            LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    ContextCompat.checkSelfPermission(
-                        this@MainActivity,
-                        android.Manifest.permission.POST_NOTIFICATIONS
-                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-
             // Restoration guard only: a session that is active while no Player destination exists
             // (e.g. restored state that no longer shows the player) must not outlive its UI. Runtime
             // exits are detected by the player entry's disposal in GyroNavDisplay, which happens after
@@ -130,18 +120,22 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = GyroColors.Background
                 ) {
-                    GyroNavDisplay(
-                        appState = appState,
-                        viewModel = viewModel,
-                        onFinish = { finish() },
-                        onPlayerExited = {
-                            viewModel.onPlayerDestinationRemoved()
-                            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (uiState is MainActivityUiState.Success) {
+                        GyroNavDisplay(
+                            appState = appState,
+                            viewModel = viewModel,
+                            onFinish = { finish() },
+                            onPlayerExited = {
+                                viewModel.onPlayerDestinationRemoved()
+                                if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
         }

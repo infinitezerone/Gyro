@@ -45,14 +45,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCard
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.VideoMediaItem
 import java.util.Locale
@@ -99,21 +100,15 @@ fun RemoteBrowserScreen(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                GyroCircleActionButton(
+                GyroFloatingTopBarActionButton(
                     onClick = onHeaderBack,
                     icon = GyroIcons.Back,
                     contentDescription = stringResource(R.string.action_back),
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-                    contentColor = GyroColors.TextPrimary,
-                    border = null,
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = headerTitle,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    style = GyroTypography.TopBarTitle,
                     color = GyroColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

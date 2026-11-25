@@ -27,12 +27,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.VideoDimensions
 import kotlinx.coroutines.flow.StateFlow
-import dev.gyro.core.designsystem.icon.GyroIcons
 
 /**
  * Full-screen state cards that sit above the video surface: load failure, empty library, and the
@@ -62,7 +63,6 @@ fun PlayerPlaybackErrorCard(
     Surface(
         color = Color.Black.copy(alpha = 0.82f),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFFE57373).copy(alpha = 0.35f)),
         modifier = modifier
     ) {
         Column(
@@ -73,7 +73,7 @@ fun PlayerPlaybackErrorCard(
             Icon(
                 imageVector = GyroIcons.Error,
                 contentDescription = null,
-                tint = Color(0xFFE57373),
+                tint = GyroColors.Error,
                 modifier = Modifier.size(54.dp)
             )
             Text(
@@ -93,7 +93,10 @@ fun PlayerPlaybackErrorCard(
             ) {
                 Button(
                     onClick = onRetry,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GyroColors.Primary,
+                        contentColor = GyroColors.OnPrimary,
+                    )
                 ) {
                     Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -118,7 +121,7 @@ fun PlayerPlaybackErrorCard(
 @Composable
 fun PlayerBufferingSpinner(modifier: Modifier = Modifier) {
     CircularProgressIndicator(
-        color = Color(0xFF64B5F6),
+        color = Color.White,
         modifier = modifier
     )
 }
@@ -131,7 +134,6 @@ fun PlayerEmptyStateCard(
     Surface(
         color = Color.Black.copy(alpha = 0.82f),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
         modifier = modifier
     ) {
         Column(
@@ -142,7 +144,7 @@ fun PlayerEmptyStateCard(
             Icon(
                 imageVector = GyroIcons.VideoLibrary,
                 contentDescription = null,
-                tint = Color(0xFF64B5F6),
+                tint = Color.White.copy(alpha = 0.88f),
                 modifier = Modifier.size(54.dp)
             )
             Text(
@@ -158,7 +160,10 @@ fun PlayerEmptyStateCard(
             )
             Button(
                 onClick = onOpenFile,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2))
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GyroColors.Primary,
+                    contentColor = GyroColors.OnPrimary,
+                )
             ) {
                 Icon(GyroIcons.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))

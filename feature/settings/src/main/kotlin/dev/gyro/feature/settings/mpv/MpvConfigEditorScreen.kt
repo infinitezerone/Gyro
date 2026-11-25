@@ -8,25 +8,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
@@ -34,8 +34,6 @@ import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +54,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.theme.GyroColors
 import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -122,7 +126,6 @@ fun MpvConfigEditorScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MpvConfigEditorContent(
     uiState: MpvConfigEditorUiState,
@@ -141,74 +144,50 @@ fun MpvConfigEditorContent(
     onDismissHelpDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
+    GyroFloatingPageScaffold(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
-        containerColor = GyroColors.Background,
+        topBarMode = GyroTopBarMode.Immersive,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.mpv_config_title),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = GyroColors.TextPrimary
-                        )
-                        if (uiState.isModified) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = GyroColors.AccentOrange.copy(alpha = 0.2f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.mpv_config_unsaved),
-                                    color = GyroColors.AccentOrange,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+            GyroFloatingTopBar(
+                title = stringResource(R.string.mpv_config_title),
+                onBack = onBack,
+                titleTrailing = {
+                    if (uiState.isModified) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = GyroColors.AccentOrange.copy(alpha = 0.2f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mpv_config_unsaved),
+                                color = GyroColors.AccentOrange,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         }
                     }
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = GyroIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = GyroColors.TextPrimary
-                        )
-                    }
-                },
                 actions = {
-                    IconButton(onClick = onCopy) {
-                        Icon(
-                            imageVector = GyroIcons.ContentCopy,
-                            contentDescription = stringResource(R.string.mpv_config_copy),
-                            tint = GyroColors.TextPrimary
-                        )
-                    }
-                    IconButton(onClick = onReset) {
-                        Icon(
-                            imageVector = GyroIcons.RestartAlt,
-                            contentDescription = stringResource(R.string.mpv_config_reset_default),
-                            tint = GyroColors.TextPrimary
-                        )
-                    }
-                    IconButton(onClick = onHelp) {
-                        Icon(
-                            imageVector = GyroIcons.Help,
-                            contentDescription = stringResource(R.string.mpv_config_help_title),
-                            tint = GyroColors.TextPrimary
-                        )
-                    }
+                    GyroFloatingTopBarActionButton(
+                        onClick = onCopy,
+                        icon = GyroIcons.ContentCopy,
+                        contentDescription = stringResource(R.string.mpv_config_copy),
+                    )
+                    GyroFloatingTopBarActionButton(
+                        onClick = onReset,
+                        icon = GyroIcons.RestartAlt,
+                        contentDescription = stringResource(R.string.mpv_config_reset_default),
+                    )
+                    GyroFloatingTopBarActionButton(
+                        onClick = onHelp,
+                        icon = GyroIcons.Help,
+                        contentDescription = stringResource(R.string.mpv_config_help_title),
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = GyroColors.TopBarBackground
-                )
             )
         },
         floatingActionButton = {
@@ -216,13 +195,13 @@ fun MpvConfigEditorContent(
                 onClick = onSave,
                 expanded = true,
                 containerColor = if (uiState.isModified) GyroColors.Primary else GyroColors.SurfaceVariant,
-                contentColor = if (uiState.isModified) Color.White else GyroColors.TextMuted,
+                contentColor = if (uiState.isModified) GyroColors.OnPrimary else GyroColors.TextMuted,
                 shape = CircleShape,
                 icon = {
                     if (uiState.isSaving) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = Color.White,
+                            color = GyroColors.OnPrimary,
                             strokeWidth = 2.dp
                         )
                     } else {
@@ -240,12 +219,20 @@ fun MpvConfigEditorContent(
                 }
             )
         }
-    ) { innerPadding ->
+    ) {
+        val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+            GyroFloatingPageScaffoldDefaults.ContentTopClearance + 4.dp
+        val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 84.dp
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = topClearance,
+                    bottom = bottomClearance,
+                )
         ) {
             // Quick Presets Row (Pure floating style)
             Text(
@@ -360,13 +347,11 @@ fun MpvConfigEditorContent(
 
     // Reset Confirmation Dialog
     if (uiState.showResetDialog) {
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = onDismissResetDialog,
-            containerColor = GyroColors.SurfaceVariant,
             title = {
                 Text(
                     text = stringResource(R.string.mpv_config_reset_dialog_title),
-                    color = GyroColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
@@ -374,7 +359,6 @@ fun MpvConfigEditorContent(
             text = {
                 Text(
                     text = stringResource(R.string.mpv_config_reset_dialog_desc),
-                    color = GyroColors.TextSecondary,
                     fontSize = 14.sp
                 )
             },
@@ -400,13 +384,11 @@ fun MpvConfigEditorContent(
 
     // Discard Changes Confirmation Dialog
     if (uiState.showDiscardDialog) {
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = onDismissDiscardDialog,
-            containerColor = GyroColors.SurfaceVariant,
             title = {
                 Text(
                     text = stringResource(R.string.mpv_config_discard_dialog_title),
-                    color = GyroColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
@@ -414,7 +396,6 @@ fun MpvConfigEditorContent(
             text = {
                 Text(
                     text = stringResource(R.string.mpv_config_discard_dialog_desc),
-                    color = GyroColors.TextSecondary,
                     fontSize = 14.sp
                 )
             },
@@ -440,13 +421,11 @@ fun MpvConfigEditorContent(
 
     // Configuration Help Dialog
     if (uiState.showHelpDialog) {
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = onDismissHelpDialog,
-            containerColor = GyroColors.SurfaceVariant,
             title = {
                 Text(
                     text = stringResource(R.string.mpv_config_help_title),
-                    color = GyroColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )

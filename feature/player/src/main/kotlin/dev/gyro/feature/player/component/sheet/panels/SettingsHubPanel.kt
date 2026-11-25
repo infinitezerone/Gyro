@@ -554,7 +554,6 @@ private fun SleepTimerCustomDialog(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = GyroColors.PanelCardElevated,
-            border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),

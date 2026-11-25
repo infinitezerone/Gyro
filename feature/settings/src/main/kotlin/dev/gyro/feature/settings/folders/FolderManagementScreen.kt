@@ -11,30 +11,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,11 +49,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.model.CustomFolderDetail
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroCard
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
-import androidx.compose.ui.res.pluralStringResource
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.CustomFolderDetail
 
 @Composable
 fun FolderManagementScreen(
@@ -81,7 +87,6 @@ fun FolderManagementScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderManagementContent(
     uiState: FolderManagementUiState,
@@ -93,40 +98,20 @@ fun FolderManagementContent(
 ) {
     var pendingRevokeFolder by remember { mutableStateOf<CustomFolderDetail?>(null) }
 
-    Scaffold(
+    GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = GyroColors.Background,
+        topBarMode = GyroTopBarMode.Immersive,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.folders_title),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = GyroColors.TextPrimary
+            GyroFloatingTopBar(
+                title = stringResource(R.string.folders_title),
+                onBack = onBack,
+                actions = {
+                    GyroFloatingTopBarActionButton(
+                        onClick = onRefresh,
+                        icon = GyroIcons.Refresh,
+                        contentDescription = stringResource(R.string.action_refresh),
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = GyroIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = GyroColors.TextPrimary
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = GyroIcons.Refresh,
-                            contentDescription = stringResource(R.string.action_refresh),
-                            tint = GyroColors.TextPrimary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = GyroColors.TopBarBackground
-                )
             )
         },
         floatingActionButton = {
@@ -134,7 +119,7 @@ fun FolderManagementContent(
                 ExtendedFloatingActionButton(
                     onClick = onAddFolder,
                     containerColor = GyroColors.Primary,
-                    contentColor = Color.White,
+                    contentColor = GyroColors.OnPrimary,
                     shape = CircleShape,
                     icon = {
                         Icon(
@@ -151,12 +136,12 @@ fun FolderManagementContent(
                 )
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+    ) {
+        val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+            GyroFloatingPageScaffoldDefaults.ContentTopClearance + 4.dp
+        val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 88.dp
+
+        Box(modifier = Modifier.fillMaxSize()) {
             when {
                 uiState.isLoading -> {
                     CircularProgressIndicator(
@@ -173,9 +158,22 @@ fun FolderManagementContent(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = topClearance,
+                            bottom = bottomClearance,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        item(key = "folders_scope_hint") {
+                            Text(
+                                text = stringResource(R.string.folders_scope_hint),
+                                style = GyroTypography.Subtitle,
+                                color = GyroColors.TextSecondary,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
                         items(uiState.folders, key = { it.uriString }) { folder ->
                             FolderItemCard(
                                 folder = folder,
@@ -189,13 +187,11 @@ fun FolderManagementContent(
     }
 
     pendingRevokeFolder?.let { folder ->
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = { pendingRevokeFolder = null },
-            containerColor = GyroColors.SurfaceVariant,
             title = {
                 Text(
                     text = stringResource(R.string.folders_revoke_dialog_title),
-                    color = GyroColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
@@ -203,7 +199,6 @@ fun FolderManagementContent(
             text = {
                 Text(
                     text = stringResource(R.string.folders_revoke_dialog_desc),
-                    color = GyroColors.TextSecondary,
                     fontSize = 14.sp
                 )
             },
@@ -239,16 +234,14 @@ private fun FolderItemCard(
     onRevokeClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    GyroCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = GyroColors.PanelCard,
-        border = BorderStroke(0.5.dp, GyroColors.PanelBorder)
+        shape = GyroShapes.Group,
+        containerColor = GyroColors.PanelCard,
+        contentPadding = PaddingValues(16.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -270,8 +263,7 @@ private fun FolderItemCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = folder.displayName,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = GyroTypography.CardTitle,
                     color = GyroColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -281,7 +273,7 @@ private fun FolderItemCard(
                 val sizeText = folder.formattedTotalSize
                 Text(
                     text = "$videoCountText · $sizeText",
-                    fontSize = 13.sp,
+                    style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
                     color = GyroColors.TextSecondary
                 )
             }

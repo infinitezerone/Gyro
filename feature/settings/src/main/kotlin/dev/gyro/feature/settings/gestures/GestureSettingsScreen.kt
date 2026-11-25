@@ -10,19 +10,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,12 +33,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
+import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlayerGestureConfig
@@ -81,7 +84,6 @@ fun GestureSettingsScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GestureSettingsContent(
     config: PlayerGestureConfig,
@@ -107,48 +109,31 @@ fun GestureSettingsContent(
 ) {
     var showResetConfirmDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
+    GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = GyroColors.Background,
+        topBarMode = GyroTopBarMode.Immersive,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.gesture_settings_title),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = GyroColors.TextPrimary,
+            GyroFloatingTopBar(
+                title = stringResource(R.string.gesture_settings_title),
+                onBack = onBack,
+                actions = {
+                    GyroFloatingTopBarActionButton(
+                        onClick = { showResetConfirmDialog = true },
+                        icon = GyroIcons.RestartAlt,
+                        contentDescription = stringResource(R.string.settings_gesture_reset_defaults),
+                        tint = GyroColors.TextSecondary,
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = GyroIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = GyroColors.TextPrimary,
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showResetConfirmDialog = true }) {
-                        Icon(
-                            imageVector = GyroIcons.RestartAlt,
-                            contentDescription = stringResource(R.string.settings_gesture_reset_defaults),
-                            tint = GyroColors.TextSecondary,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = GyroColors.TopBarBackground,
-                ),
             )
         },
-    ) { innerPadding ->
+    ) {
+        val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+            GyroFloatingPageScaffoldDefaults.ContentTopClearance + 4.dp
+        val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(vertical = 12.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = topClearance, bottom = bottomClearance),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 1. 垂直滑动手势（芯片选择模式 + 条件显示音量/亮度细项）
@@ -392,22 +377,19 @@ fun GestureSettingsContent(
 
     // 破坏性重置保留二次确认对话框
     if (showResetConfirmDialog) {
-        AlertDialog(
+        GyroAlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
-            containerColor = GyroColors.SurfaceVariant,
             title = {
                 Text(
                     text = stringResource(R.string.settings_gesture_reset_dialog_title),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = GyroColors.TextPrimary,
                 )
             },
             text = {
                 Text(
                     text = stringResource(R.string.settings_gesture_reset_dialog_desc),
                     fontSize = 14.sp,
-                    color = GyroColors.TextSecondary,
                 )
             },
             confirmButton = {
