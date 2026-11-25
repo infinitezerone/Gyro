@@ -1,11 +1,12 @@
-package dev.gyro.feature.home.thumbnail
+package dev.gyro.core.data.thumbnail
 
 import android.content.Context
 import coil3.ImageLoader
 import coil3.video.VideoFrameDecoder
 
 /**
- * Creates or retrieves a process-level [ImageLoader] optimized specifically for video thumbnails:
+ * Process-level Coil 3 [ImageLoader] shared across library grids, the player poster layer, and
+ * media notification artwork:
  *
  * 1. [ContentThumbnailFetcher] fetches pre-rendered system thumbnails (MediaStore and SAF) in
  *    milliseconds with zero [android.media.MediaMetadataRetriever] overhead.

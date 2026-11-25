@@ -21,8 +21,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.feature.home.thumbnail.ContentThumbnailFetcher
-import dev.gyro.feature.home.thumbnail.VideoThumbnailLoader
+import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
+import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.icon.GyroIcons
 
 /**

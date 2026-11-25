@@ -1,4 +1,4 @@
-package dev.gyro.feature.home.thumbnail
+package dev.gyro.core.data.thumbnail
 
 import android.content.ContentResolver
 import android.content.Context

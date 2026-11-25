@@ -1,9 +1,8 @@
-package dev.gyro.feature.home.thumbnail
+package dev.gyro.core.data.thumbnail
 
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.CancellationSignal
 import android.util.Size
 import coil3.ImageLoader

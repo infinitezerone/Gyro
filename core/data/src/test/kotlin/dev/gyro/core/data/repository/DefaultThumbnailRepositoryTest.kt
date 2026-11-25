@@ -5,21 +5,30 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.TestUri
+import coil3.ImageLoader
+import coil3.asImage
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import io.mockk.Runs
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkConstructor
+import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
-import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultThumbnailRepositoryTest {
@@ -76,51 +85,39 @@ class DefaultThumbnailRepositoryTest {
     }
 
     @Test
-    fun getArtwork_contentUriLoadThumbnailThrows_fallsBackToMediaMetadataRetriever() = runTest(testDispatcher) {
-        val uri = TestUri("content://com.android.externalstorage.documents/tree/primary%3AMovies/document/ep01.mkv")
-        val fallbackBitmap = mockk<Bitmap>(relaxed = true) {
-            every { isRecycled } returns false
-            every { allocationByteCount } returns 8192
+    fun getArtwork_delegatesToSharedImageLoaderAndReturnsBitmapOnSuccess() = runTest(testDispatcher) {
+        val uri = TestUri("content://media/external/video/media/42")
+        val artworkBitmap = mockk<Bitmap>(relaxed = true)
+        val imageLoader = mockk<ImageLoader>()
+        val requestSlot = slot<ImageRequest>()
+        val successResult = mockk<SuccessResult> {
+            every { image } returns artworkBitmap.asImage()
         }
-        every { resolver.loadThumbnail(uri, any(), isNull()) } throws IOException("Unsupported SAF thumbnail")
-        every {
-            anyConstructed<MediaMetadataRetriever>().getScaledFrameAtTime(
-                0L,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                320,
-                180,
-            )
-        } returns fallbackBitmap
+        coEvery { imageLoader.execute(capture(requestSlot)) } returns successResult
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
-        val result = repository.getArtwork(uri, width = 320, height = 180)
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher) { imageLoader }
+        val result = repository.getArtwork(uri, width = 720, height = 1280)
 
-        assertSame(fallbackBitmap, result)
-        verify(exactly = 1) { anyConstructed<MediaMetadataRetriever>().setDataSource(context, uri) }
-        verify(exactly = 1) { anyConstructed<MediaMetadataRetriever>().release() }
+        assertSame(artworkBitmap, result)
+        assertEquals(uri, requestSlot.captured.data)
+        coVerify(exactly = 1) { imageLoader.execute(any()) }
     }
 
     @Test
-    fun getArtwork_contentUriLoadThumbnailReturnsNull_fallsBackToMediaMetadataRetriever() = runTest(testDispatcher) {
-        val uri = TestUri("content://com.android.externalstorage.documents/tree/primary%3AMovies/document/ep02.mkv")
-        val fallbackBitmap = mockk<Bitmap>(relaxed = true) {
-            every { isRecycled } returns false
-            every { allocationByteCount } returns 8192
-        }
-        every<Bitmap?> { resolver.loadThumbnail(uri, any(), isNull()) } returns null
-        every {
-            anyConstructed<MediaMetadataRetriever>().getScaledFrameAtTime(
-                0L,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                320,
-                180,
-            )
-        } returns fallbackBitmap
+    fun getArtwork_returnsNullOnErrorResultOrInvalidInput() = runTest(testDispatcher) {
+        val uri = TestUri("content://media/external/video/media/99")
+        val imageLoader = mockk<ImageLoader>()
+        val errorResult = mockk<ErrorResult>()
+        coEvery { imageLoader.execute(any()) } returns errorResult
 
-        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
-        val result = repository.getArtwork(uri, width = 320, height = 180)
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher) { imageLoader }
 
-        assertSame(fallbackBitmap, result)
-        verify(exactly = 1) { anyConstructed<MediaMetadataRetriever>().release() }
+        assertNull(repository.getArtwork(null, width = 720, height = 1280))
+        assertNull(repository.getArtwork(uri, width = 0, height = 1280))
+        assertNull(repository.getArtwork(uri, width = 720, height = 0))
+        coVerify(exactly = 0) { imageLoader.execute(any()) }
+
+        assertNull(repository.getArtwork(uri, width = 320, height = 180))
+        coVerify(exactly = 1) { imageLoader.execute(any()) }
     }
 }
