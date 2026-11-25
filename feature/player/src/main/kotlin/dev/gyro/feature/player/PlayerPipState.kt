@@ -462,23 +462,26 @@ fun rememberPlayerPipState(
     }
 
     val context = LocalContext.current
-    var lastAppliedCoreParams by remember { mutableStateOf<Triple<Boolean, Boolean, Rational>?>(null) }
-    LaunchedEffect(activity, isPlaying, autoPipEnabled, targetAspectRatio, videoSourceRect) {
+    var lastAppliedCoreParams by remember {
+        mutableStateOf<Pair<Triple<Boolean, Boolean, Rational>, Boolean>?>(null)
+    }
+    LaunchedEffect(activity, isInPipMode, isPlaying, autoPipEnabled, targetAspectRatio, videoSourceRect) {
         if (activity != null) {
-            val coreParams = Triple(isPlaying, autoPipEnabled, targetAspectRatio)
+            val coreParams = Pair(Triple(isPlaying, autoPipEnabled, targetAspectRatio), isInPipMode)
             if (lastAppliedCoreParams == coreParams) {
                 delay(PIP_PARAMS_RECT_DEBOUNCE_MS)
             }
             lastAppliedCoreParams = coreParams
+            val effectiveSourceRect = if (isInPipMode) null else videoSourceRect
             dev.gyro.engine.trace.SwitchTrace.log(
                 "PIP_PARAMS_APPLY",
-                "aspect=$targetAspectRatio, sourceRect=$videoSourceRect, autoEnter=${isPlaying && autoPipEnabled}"
+                "aspect=$targetAspectRatio, sourceRect=$effectiveSourceRect, autoEnter=${isPlaying && autoPipEnabled}, inPip=$isInPipMode"
             )
             val params = buildPipParams(
                 context = context,
                 isPlaying = isPlaying,
                 aspectRatio = targetAspectRatio,
-                sourceRect = videoSourceRect,
+                sourceRect = effectiveSourceRect,
                 autoEnter = isPlaying && autoPipEnabled
             )
             activity.setPictureInPictureParams(params)
