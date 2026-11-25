@@ -145,7 +145,9 @@ class VideoGeometryCoordinator(
         bridge.observeProperty("video-params", MpvNativeBridge.Format.NONE)
         bridge.observeProperty("video-params/gamma", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("video-params/colormatrix", MpvNativeBridge.Format.STRING)
+        bridge.observeProperty("video-params/rotate", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("video-out-params", MpvNativeBridge.Format.NONE)
+        bridge.observeProperty("video-out-params/rotate", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("track-list", MpvNativeBridge.Format.NONE)
     }
 
@@ -185,7 +187,12 @@ class VideoGeometryCoordinator(
                 "video-params/gamma", "video-params/colormatrix" -> updateHdrState()
             }
             is MpvEvent.LongProperty -> when (event.name) {
-                "width", "height", "dwidth", "dheight" -> onVoParamsChanged()
+                "width",
+                "height",
+                "dwidth",
+                "dheight",
+                "video-params/rotate",
+                "video-out-params/rotate" -> onVoParamsChanged()
             }
             is MpvEvent.DoubleProperty -> when (event.name) {
                 "container-fps" -> onFpsUpdated(event.value.toFloat(), isEstimated = false)
@@ -416,11 +423,14 @@ class VideoGeometryCoordinator(
         val gamma = bridge.getPropertyString("video-params/gamma")?.lowercase()?.trim() ?: ""
         val colormatrix = bridge.getPropertyString("video-params/colormatrix")?.lowercase()?.trim() ?: ""
         val isDoviTrack = cachedIsDoviTrack ?: queryIsDoviTrack().also { cachedIsDoviTrack = it }
-        val isDovi = colormatrix.contains("dolby") || colormatrix.contains("dovi") || isDoviTrack
+        val isIctcpDovi = colormatrix.contains("dolby") || colormatrix.contains("dovi")
         return when {
-            isDovi -> HdrFormat.DOLBY_VISION
+            // Profile 5 uses ICtCp (`dolbyvision` colormatrix), which vo=gpu cannot decode cleanly.
+            isIctcpDovi -> HdrFormat.DOLBY_VISION
+            // Profile 8.1/8.4 carries a standard PQ/HLG base layer alongside RPU metadata.
             gamma == "pq" -> HdrFormat.HDR10
             gamma == "hlg" -> HdrFormat.HLG
+            isDoviTrack -> HdrFormat.DOLBY_VISION
             else -> HdrFormat.NONE
         }
     }
@@ -451,6 +461,10 @@ class VideoGeometryCoordinator(
         } else {
             bridge.setPropertyString("target-peak", "auto")
         }
+        bridge.setPropertyString(
+            "hdr-compute-peak",
+            if (target.foldsToSdr && store.current.highQualityRendering) "auto" else "no"
+        )
         applyToneMapping()
 
         SwitchTrace.log(
@@ -468,6 +482,7 @@ class VideoGeometryCoordinator(
         bridge.setPropertyString("target-trc", "auto")
         bridge.setPropertyString("target-prim", "auto")
         bridge.setPropertyString("target-peak", "auto")
+        bridge.setPropertyString("hdr-compute-peak", "no")
     }
 
     /**
@@ -535,6 +550,7 @@ class VideoGeometryCoordinator(
     }
 
     override fun setResizeMode(mode: ResizeMode) {
+        // Keep mpv at native FIT; non-FIT resize modes are projected atomically by the GLES viewport transform.
         _resizeMode.value = mode
     }
 

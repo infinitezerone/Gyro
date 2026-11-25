@@ -17,7 +17,6 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
-import dev.gyro.engine.model.computeDisplayFittedBufferSize
 import dev.gyro.engine.model.normalizeContentFps
 import io.mockk.every
 import io.mockk.mockkStatic
@@ -179,11 +178,20 @@ class GyroPlayerEngineTest {
 
     @Test
     fun testResizeMode() {
-        engine.geometry.setResizeMode(ResizeMode.CROP)
-        assertEquals(ResizeMode.CROP, engine.geometry.resizeMode.value)
-
-        engine.geometry.setResizeMode(ResizeMode.ASPECT_16_9)
-        assertEquals(ResizeMode.ASPECT_16_9, engine.geometry.resizeMode.value)
+        // Resize modes are projected atomically in the GLES viewport; mpv stays at native FIT defaults.
+        listOf(
+            ResizeMode.CROP,
+            ResizeMode.ASPECT_16_9,
+            ResizeMode.ASPECT_4_3,
+            ResizeMode.STRETCH,
+            ResizeMode.FIT,
+        ).forEach { mode ->
+            engine.geometry.setResizeMode(mode)
+            assertEquals(mode, engine.geometry.resizeMode.value)
+        }
+        assertEquals(null, fakeBridge.properties["video-aspect-override"])
+        assertEquals(null, fakeBridge.properties["keepaspect"])
+        assertEquals(null, fakeBridge.properties["panscan"])
     }
 
     @Test
@@ -501,23 +509,6 @@ class GyroPlayerEngineTest {
 
         engine.load(uri2)
         assertEquals(uri2, engine.currentUri.value)
-    }
-
-    @Test
-    fun testComputeDisplayFittedBufferSize_fitsDisplayResolutionAcrossAllVideoSizes() {
-        // Low-res 360p (16:9) and 4K (16:9) both map to the exact same 2261x1272 native screen FBO
-        val from360p = computeDisplayFittedBufferSize(640, 360, 1272, 2772)
-        val from4k = computeDisplayFittedBufferSize(3840, 2160, 1272, 2772)
-        assertEquals(Pair(2261, 1272), from360p)
-        assertEquals(from360p, from4k)
-
-        // Portrait 9:16 maps to 1272x2261
-        val portrait = computeDisplayFittedBufferSize(1080, 1920, 1272, 2772)
-        assertEquals(Pair(1272, 2261), portrait)
-
-        // Ultrawide 21:9 (2560x1080) fits long edge 2772
-        val ultrawide = computeDisplayFittedBufferSize(2560, 1080, 1272, 2772)
-        assertEquals(Pair(2772, 1169), ultrawide)
     }
 
     @Test

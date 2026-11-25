@@ -333,6 +333,31 @@ class DomainEventSubscriptionTest {
         assertEquals(29.8f, geometry.videoFrameRate.value, 0.001f)
     }
 
+    @Test
+    fun geometryRegistersAndReactsToRotationObservers() = runTest {
+        val fake = FakeMpvNativeBridge()
+        val geometry = VideoGeometryCoordinator(fake)
+        geometry.registerObservers()
+
+        assertEquals(MpvNativeBridge.Format.INT64, fake.observedProperties["video-params/rotate"])
+        assertEquals(MpvNativeBridge.Format.INT64, fake.observedProperties["video-out-params/rotate"])
+
+        val scope = eventScope()
+        geometry.observeEvents(scope)
+        geometry.onSwitchStarted("test://rotated.mp4")
+        fake.properties["video-out-params/dw"] = 1920L
+        fake.properties["video-out-params/dh"] = 1080L
+        fake.properties["video-out-params/rotate"] = 0L
+        fake.emitFileLoaded()
+        fake.emitEvent(MpvNativeBridge.Event.FIRST_FRAME)
+        assertEquals(VideoDimensions(1920, 1080), geometry.videoDimensions.value)
+
+        fake.properties["video-out-params/rotate"] = 90L
+        fake.emitPropertyLong("video-out-params/rotate", 90L)
+        assertEquals(VideoDimensions(1080, 1920), geometry.videoDimensions.value)
+        scope.cancel()
+    }
+
     private fun TestScope.eventScope(): CoroutineScope = CoroutineScope(
         backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + Dispatchers.Unconfined
     )

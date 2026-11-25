@@ -7,6 +7,7 @@ import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.model.HdrDisplayCapabilities
 import dev.gyro.engine.model.HdrDisplayCapabilities.HdrType
 import dev.gyro.engine.model.VideoDimensions
+import dev.gyro.engine.state.PlaybackStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -409,8 +410,9 @@ class VideoGeometryCoordinatorTest {
         }
         assertEquals(0, trackListScanCount)
 
-        // When track-list changes to Dolby Vision, cache refreshes and disables PQ lighting
+        // When track-list changes to Profile 5 Dolby Vision, cache refreshes and disables PQ lighting
         bridge.properties["track-list/0/codec"] = "dvhe"
+        bridge.properties["video-params/colormatrix"] = "dolbyvision"
         coord.onEvent(MpvEvent.PropertyChanged("track-list", bridge.currentEpoch()))
         assertEquals(1, trackListScanCount)
         assertEquals("Dolby Vision", coord.hdrFormat.value)
@@ -418,6 +420,7 @@ class VideoGeometryCoordinatorTest {
 
         // TRACKS_CHANGED also refreshes cached Dolby Vision state
         bridge.properties["track-list/0/codec"] = "hevc"
+        bridge.properties["video-params/colormatrix"] = "bt.2020-ncl"
         coord.onEvent(MpvEvent.Lifecycle(MpvNativeBridge.Event.TRACKS_CHANGED, bridge.currentEpoch()))
         assertEquals(2, trackListScanCount)
         assertEquals("HDR10", coord.hdrFormat.value)
@@ -476,5 +479,67 @@ class VideoGeometryCoordinatorTest {
         assertEquals(0, coordinator.videoRotation.value)
         assertFalse(coordinator.videoHFlip.value)
         assertEquals(0L, bridge.properties["video-rotate"])
+    }
+
+    @Test
+    fun testDolbyVisionCompatibleBaseLayerPassesThroughWhileIctcpFolds() {
+        coordinator.setDisplayCapabilities(HDR_PANEL)
+        bridge.hdrColorSpaceSupportResult = HdrColorSpaceSupport(pq = true, hlg = true)
+        bridge.properties["track-list/count"] = 1L
+        bridge.properties["track-list/0/type"] = "video"
+        bridge.properties["track-list/0/codec"] = "dvhe"
+        bridge.properties["track-list/0/demux-w"] = 1920L
+        bridge.properties["track-list/0/demux-h"] = 1080L
+        bridge.properties["video-out-params/dw"] = 1920L
+        bridge.properties["video-out-params/dh"] = 1080L
+
+        // Profile 5 (ICtCp): must still fold to SDR
+        bridge.properties["video-params/colormatrix"] = "dolbyvision"
+        bridge.properties["video-params/gamma"] = "pq"
+        coordinator.onSwitchStarted("test://dv_p5.mkv", 0L)
+        coordinator.onFileLoaded("test://dv_p5.mkv", hasVideo = true)
+        assertEquals("Dolby Vision", coordinator.hdrFormat.value)
+        assertFalse(coordinator.isHdr.value)
+        assertEquals("no", bridge.properties["hdr-output"])
+
+        // Profile 8.1 (PQ base layer): pass through HDR10 PQ
+        bridge.properties["video-params/colormatrix"] = "bt.2020-ncl"
+        bridge.properties["video-params/gamma"] = "pq"
+        coordinator.onSwitchStarted("test://dv_p81.mkv", 0L)
+        coordinator.onFileLoaded("test://dv_p81.mkv", hasVideo = true)
+        assertEquals("HDR10", coordinator.hdrFormat.value)
+        assertTrue(coordinator.isHdr.value)
+        assertEquals("pq", bridge.properties["hdr-output"])
+
+        // Profile 8.4 (HLG base layer): pass through HLG
+        bridge.properties["track-list/0/codec"] = "dvh1"
+        bridge.properties["video-params/gamma"] = "hlg"
+        coordinator.onSwitchStarted("test://dv_p84.mov", 0L)
+        coordinator.onFileLoaded("test://dv_p84.mov", hasVideo = true)
+        assertEquals("HLG", coordinator.hdrFormat.value)
+        assertTrue(coordinator.isHdr.value)
+        assertEquals("hlg", bridge.properties["hdr-output"])
+    }
+
+    @Test
+    fun testHdrComputePeak_autoOnHighQualityFoldAndNoOnPassThrough() {
+        val store = PlaybackStore()
+        store.update { it.copy(highQualityRendering = true) }
+        val coord = VideoGeometryCoordinator(bridge, store)
+        coord.setDisplayCapabilities(HDR_PANEL)
+        bridge.properties["track-list/count"] = 0L
+        bridge.properties["video-params/gamma"] = "pq"
+        bridge.properties["video-params/colormatrix"] = "bt.2020-ncl"
+        bridge.properties["video-out-params/dw"] = 1920L
+        bridge.properties["video-out-params/dh"] = 1080L
+
+        coord.onSwitchStarted("test://hdr10.mkv", 0L)
+        coord.onFileLoaded("test://hdr10.mkv", hasVideo = true)
+        assertTrue(coord.isHdr.value)
+        assertEquals("no", bridge.properties["hdr-compute-peak"])
+
+        coord.setHdrOutputMode(HdrOutputMode.SDR)
+        assertFalse(coord.isHdr.value)
+        assertEquals("auto", bridge.properties["hdr-compute-peak"])
     }
 }
