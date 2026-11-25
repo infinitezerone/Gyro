@@ -4,6 +4,7 @@ import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MpvOptionConfiguratorTest {
@@ -314,5 +315,14 @@ class MpvOptionConfiguratorTest {
         assertFalse(runtimeBridge.properties.containsKey("hwdec"))
         assertFalse(runtimeBridge.properties.containsKey("sub-auto"))
         assertFalse(runtimeBridge.properties.containsKey("tone-mapping"))
+    }
+
+    @Test
+    fun hdrInternalAndDownscalingHotApplyContractsAreRegistered() {
+        assertTrue("hdr-output" in MpvOption.PROTECTED_KEYS)
+        assertTrue("hdr-capable" in MpvOption.PROTECTED_KEYS)
+        assertTrue("correct-downscaling" in MpvOption.HOT_APPLY_KEYS)
+        assertTrue("linear-downscaling" in MpvOption.HOT_APPLY_KEYS)
+        assertTrue("sigmoid-upscaling" in MpvOption.HOT_APPLY_KEYS)
     }
 }

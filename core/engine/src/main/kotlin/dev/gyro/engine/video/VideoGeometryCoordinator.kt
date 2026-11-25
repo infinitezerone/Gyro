@@ -127,7 +127,9 @@ class VideoGeometryCoordinator(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
-        if (previousSettings.hdrOutputMode != newSettings.hdrOutputMode) {
+        if (previousSettings.hdrOutputMode != newSettings.hdrOutputMode ||
+            previousSettings.highQualityRendering != newSettings.highQualityRendering
+        ) {
             onHdrOutputModeChanged()
         }
         if (previousSettings.interpolation != newSettings.interpolation) {

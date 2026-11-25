@@ -57,12 +57,6 @@ class MediaLoadCoordinator(
     companion object {
         private const val TAG = "MediaLoadCoordinator"
 
-        /** Schemes mpv opens over the network rather than from local storage. */
-        private val NETWORK_SCHEMES = listOf(
-            "http://", "https://", "rtsp://", "rtmp://", "rtp://", "udp://", "tcp://", "ftp://",
-            "gyrodav://", "gyrosmb://",
-        )
-
         /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
         private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
     }
@@ -186,6 +180,10 @@ class MediaLoadCoordinator(
                     )
                     withContext(mainDispatcher) {
                         if (jobEpoch == bridge.currentEpoch()) {
+                            val resolvedHost = DemuxerCacheEvaluator.extractHost(resolved.targetUrl)
+                            if (resolvedHost != null && resolvedHost != "127.0.0.1" && resolvedHost != "localhost") {
+                                applyCacheProfile(resolved.targetUrl)
+                            }
                             submitOrQueue(
                                 ResolvedMediaSource(
                                     resolved.targetUrl,
@@ -231,19 +229,20 @@ class MediaLoadCoordinator(
      * mpv keeps option values across loads, so both directions are written explicitly.
      */
     private fun applyCacheProfile(target: String) {
-        val userOptions = configurator.currentState.userOptions
+        val userOptionKeys = configurator.currentState.userOptions.keys
+            .mapTo(HashSet()) { it.trim().lowercase() }
         val allocation = DemuxerCacheEvaluator.evaluate(target, context)
-        if (!userOptions.containsKey(MpvOption.DEMUXER_MAX_BYTES.key)) {
+        if (MpvOption.DEMUXER_MAX_BYTES.key !in userOptionKeys) {
             val bytesStr = "${allocation.forwardBytes}"
             bridge.setOptionString(MpvOption.DEMUXER_MAX_BYTES.key, bytesStr)
             bridge.setPropertyString(MpvOption.DEMUXER_MAX_BYTES.key, bytesStr)
         }
-        if (!userOptions.containsKey(MpvOption.DEMUXER_MAX_BACK_BYTES.key)) {
+        if (MpvOption.DEMUXER_MAX_BACK_BYTES.key !in userOptionKeys) {
             val bytesStr = "${allocation.backBytes}"
             bridge.setOptionString(MpvOption.DEMUXER_MAX_BACK_BYTES.key, bytesStr)
             bridge.setPropertyString(MpvOption.DEMUXER_MAX_BACK_BYTES.key, bytesStr)
         }
-        if (!userOptions.containsKey(MpvOption.DEMUXER_READAHEAD_SECS.key)) {
+        if (MpvOption.DEMUXER_READAHEAD_SECS.key !in userOptionKeys) {
             val secsStr = "${allocation.readaheadSecs}"
             bridge.setOptionString(MpvOption.DEMUXER_READAHEAD_SECS.key, secsStr)
             bridge.setPropertyString(MpvOption.DEMUXER_READAHEAD_SECS.key, secsStr)

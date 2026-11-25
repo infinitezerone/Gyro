@@ -182,4 +182,30 @@ class DemuxerCacheEvaluatorTest {
             DemuxerCacheEvaluator.sanitizeTargetForLog("/storage/emulated/0/Movies/test.mp4")
         )
     }
+
+    @Test
+    fun testPrivateLanHost_detectsTailscaleCgnatAndIpv6LocalPrefixes() {
+        assertTrue(DemuxerCacheEvaluator.isPrivateLanHost("100.64.0.1"))
+        assertTrue(DemuxerCacheEvaluator.isPrivateLanHost("100.127.255.254"))
+        assertFalse(DemuxerCacheEvaluator.isPrivateLanHost("100.63.255.255"))
+        assertFalse(DemuxerCacheEvaluator.isPrivateLanHost("100.128.0.1"))
+
+        assertTrue(DemuxerCacheEvaluator.isPrivateLanHost("fd7a:115c:a1e0::1"))
+        assertTrue(DemuxerCacheEvaluator.isPrivateLanHost("fc00::1"))
+        assertTrue(DemuxerCacheEvaluator.isPrivateLanHost("fe80::1"))
+    }
+
+    @Test
+    fun testLocalNas_meteredThrottlesDataQuota() {
+        val meteredNas = DemuxerCacheEvaluator.evaluate(
+            target = "gyrodav://nas.local/4k.mkv",
+            context = null,
+            explicitRamTier = DeviceRamTier.HIGH,
+            explicitMetered = true,
+        )
+        assertEquals(32L * MB, meteredNas.forwardBytes)
+        assertEquals(16L * MB, meteredNas.backBytes)
+        assertEquals(10, meteredNas.readaheadSecs)
+        assertTrue(meteredNas.isMetered)
+    }
 }
