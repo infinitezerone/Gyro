@@ -250,6 +250,14 @@ class GyroPlayerEngine(
     ) = configure(userOptions, settings)
 
     /**
+     * Statelessly preloads native shared libraries without creating an mpv context or racing
+     * against initial DataStore / `mpv.conf` configuration loading.
+     */
+    override fun preloadLibraries() {
+        bridge.preloadLibraries()
+    }
+
+    /**
      * Optional pre-warming for native core before media load or surface attachment.
      */
     override fun warmUp() {

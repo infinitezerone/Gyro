@@ -46,6 +46,12 @@ interface PlayerEngine {
     fun setBackgroundPlaybackAllowed(allowed: Boolean)
 
     /**
+     * Statelessly preloads native shared libraries (`libgyro_engine.so`, `libmpv.so`) into memory
+     * without creating or initializing an mpv instance, avoiding configuration startup races.
+     */
+    fun preloadLibraries() {}
+
+    /**
      * Optional pre-warming of the native core before any media load or surface attachment
      * (libmpv load + context creation, ~100ms+ once per process). Idempotent: calling it after
      * initialization — including mid-playback — is a no-op. Default: no-op.

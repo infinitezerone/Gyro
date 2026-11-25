@@ -15,6 +15,10 @@ open class RealMpvNativeBridge : MpvNativeBridge {
     override val events
         get() = GyroNative.events
 
+    override fun preloadLibraries() {
+        GyroNative.preload()
+    }
+
     override fun create(appctx: Context?) {
         requireNotNull(appctx) { "Context is required to initialize native mpv instance" }
         GyroNative.create(appctx)

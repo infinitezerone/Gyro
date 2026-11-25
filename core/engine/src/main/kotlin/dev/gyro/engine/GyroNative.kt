@@ -23,6 +23,23 @@ internal object GyroNative {
         }
     }
 
+    @Volatile
+    private var librariesPreloaded = false
+
+    /**
+     * Statelessly maps native shared libraries (`libgyro_engine.so` via `init` and `libmpv.so`)
+     * into process memory without creating or initializing an mpv context.
+     */
+    fun preload() {
+        if (librariesPreloaded) return
+        librariesPreloaded = true
+        try {
+            System.loadLibrary("mpv")
+        } catch (e: UnsatisfiedLinkError) {
+            EngineLog.d(TAG, "Native library mpv preload skipped: ${e.message}")
+        }
+    }
+
     private val eventPipeline = MpvEventPipeline()
     val events = eventPipeline.events
 

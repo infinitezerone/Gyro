@@ -1193,6 +1193,26 @@ class DomainUseCasesTest {
             sessionScope.cancel()
         }
     }
+
+    @Test
+    fun testWarmUpUseCase_preloadsLibrariesWithoutInitializingEngine() = runCaseTest {
+        val fakeEngine = object : dev.gyro.engine.api.PlayerEngine by engine {
+            var preloadCalls = 0
+            var warmUpCalls = 0
+            override fun preloadLibraries() {
+                preloadCalls++
+            }
+            override fun warmUp() {
+                warmUpCalls++
+            }
+        }
+        val warmUpUseCase = WarmUpPlayerEngineUseCase(fakeEngine, testScope)
+        warmUpUseCase()
+        runCurrent()
+
+        assertEquals(1, fakeEngine.preloadCalls)
+        assertEquals(0, fakeEngine.warmUpCalls)
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */

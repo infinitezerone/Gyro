@@ -16,6 +16,12 @@ interface MpvNativeBridge {
     // ---------- Lifecycle Operations ----------
 
     /**
+     * Statelessly preloads native shared libraries (`libgyro_engine.so`, `libmpv.so`) without
+     * allocating an mpv context or starting threads.
+     */
+    fun preloadLibraries() {}
+
+    /**
      * Creates and initializes the underlying mpv instance context.
      *
      * No default for [appctx]: a silent null would only surface as a runtime failure inside
