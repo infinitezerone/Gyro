@@ -66,6 +66,10 @@ class MpvOptionConfiguratorTest {
         configurator.apply(bridge, emptyMap(), UserSettings())
 
         assertEquals("audio", bridge.options["video-sync"])
+        assertEquals("", bridge.options["alang"])
+        assertEquals("", bridge.options["slang"])
+        assertEquals("1.0", bridge.options["sub-scale"])
+        assertEquals("100", bridge.options["sub-pos"])
         assertEquals("auto", bridge.options["sub-font-provider"])
         assertEquals("no", bridge.options["sub-ass-override"])
         assertEquals("no", bridge.options["blend-subtitles"])

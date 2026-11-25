@@ -239,7 +239,14 @@ class GyroPlayerEngine(
                 )
             }
         } else {
-            store.update { it.copy(nightMode = settings.nightMode) }
+            store.update {
+                it.copy(
+                    nightMode = settings.nightMode,
+                    subtitleScale = settings.subtitleScale.coerceIn(0.5, 3.0),
+                    subtitlePositionPercent = settings.subtitlePositionPercent.coerceIn(0L, 100L),
+                    subAssOverride = settings.subAssOverride,
+                )
+            }
             configurator.updateConfig(userOptions, settings)
         }
     }

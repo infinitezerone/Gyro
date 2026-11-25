@@ -60,7 +60,12 @@ class SettingsConfigurationContractTest {
             highQualityRendering = true,
             interpolation = true,
             audioPassthrough = true,
+            preferredAudioLanguages = "zh,chi",
             subAutoLoad = false,
+            preferredSubtitleLanguages = "en,eng",
+            subtitleScale = 1.2,
+            subtitlePositionPercent = 95L,
+            subAssOverride = true,
             deband = true,
             nightMode = true,
         )
@@ -78,7 +83,12 @@ class SettingsConfigurationContractTest {
         assertEquals("yes", bridge.options["correct-downscaling"])
         assertEquals("yes", bridge.options["linear-downscaling"])
         assertEquals("yes", bridge.options["sigmoid-upscaling"])
+        assertEquals("zh,chi", bridge.options["alang"])
         assertEquals("no", bridge.options["sub-auto"])
+        assertEquals("en,eng", bridge.options["slang"])
+        assertEquals("1.2", bridge.options["sub-scale"])
+        assertEquals("95", bridge.options["sub-pos"])
+        assertEquals("force", bridge.options["sub-ass-override"])
         assertEquals("yes", bridge.options["deband"])
 
         // Subsystem-owned cold-start settings applied post-init
@@ -88,6 +98,9 @@ class SettingsConfigurationContractTest {
         assertEquals("ac3,eac3,dts-hd,truehd,dtse", bridge.properties["audio-spdif"])
         assertEquals(AudioEffectsController.FILTER_DYNAUDNORM, bridge.properties["af"])
         assertTrue(engine.audio.nightMode.value)
+        assertEquals(1.2, engine.tuning.subtitleScale.value, 0.001)
+        assertEquals(95L, engine.tuning.subtitlePositionPercent.value)
+        assertTrue(engine.tuning.subAssOverride.value)
     }
 
     @Test
@@ -115,7 +128,12 @@ class SettingsConfigurationContractTest {
             highQualityRendering = true,
             interpolation = true,
             audioPassthrough = true,
+            preferredAudioLanguages = "ja,jpn",
             subAutoLoad = false,
+            preferredSubtitleLanguages = "zh,chi",
+            subtitleScale = 1.5,
+            subtitlePositionPercent = 90L,
+            subAssOverride = true,
             deband = true,
             nightMode = true,
         )
@@ -130,7 +148,15 @@ class SettingsConfigurationContractTest {
         assertEquals("lanczos", bridge.properties["scale"])
         assertEquals("spline36", bridge.properties["cscale"])
         assertEquals("mitchell", bridge.properties["dscale"])
+        assertEquals("ja,jpn", bridge.properties["alang"])
         assertEquals("no", bridge.properties["sub-auto"])
+        assertEquals("zh,chi", bridge.properties["slang"])
+        assertEquals("1.5", bridge.properties["sub-scale"])
+        assertEquals("90", bridge.properties["sub-pos"])
+        assertEquals("force", bridge.properties["sub-ass-override"])
+        assertEquals(1.5, engine.tuning.subtitleScale.value, 0.001)
+        assertEquals(90L, engine.tuning.subtitlePositionPercent.value)
+        assertTrue(engine.tuning.subAssOverride.value)
         assertEquals("yes", bridge.properties["deband"])
         assertEquals("display-resample", bridge.properties["video-sync"])
         assertEquals("yes", bridge.properties["interpolation"])
@@ -144,6 +170,11 @@ class SettingsConfigurationContractTest {
             settings = updatedSettings.copy(
                 interpolation = false,
                 audioPassthrough = false,
+                preferredAudioLanguages = "",
+                preferredSubtitleLanguages = "",
+                subtitleScale = 1.0,
+                subtitlePositionPercent = 100L,
+                subAssOverride = false,
                 deband = false,
                 nightMode = false,
             )
@@ -152,6 +183,14 @@ class SettingsConfigurationContractTest {
         assertEquals("audio", bridge.properties["video-sync"])
         assertEquals("no", bridge.properties["interpolation"])
         assertEquals("", bridge.properties["audio-spdif"])
+        assertEquals("", bridge.properties["alang"])
+        assertEquals("", bridge.properties["slang"])
+        assertEquals("1.0", bridge.properties["sub-scale"])
+        assertEquals("100", bridge.properties["sub-pos"])
+        assertEquals("no", bridge.properties["sub-ass-override"])
+        assertEquals(1.0, engine.tuning.subtitleScale.value, 0.001)
+        assertEquals(100L, engine.tuning.subtitlePositionPercent.value)
+        assertFalse(engine.tuning.subAssOverride.value)
         assertEquals("no", bridge.properties["deband"])
         assertEquals("", bridge.properties["af"])
         assertFalse(engine.audio.nightMode.value)

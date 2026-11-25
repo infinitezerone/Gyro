@@ -1,5 +1,6 @@
 package dev.gyro.engine.tuning
 
+import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
@@ -53,6 +54,50 @@ class SyncTuningController(
         bridge.observeProperty("sub-scale", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("sub-pos", MpvNativeBridge.Format.INT64)
     }
+
+    override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        syncSubtitleStyleFromConfig(settings, userOptions)
+    }
+
+    override fun onConfigChanged(
+        previousSettings: UserSettings,
+        newSettings: UserSettings,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>
+    ) {
+        if (previousSettings.subtitleScale != newSettings.subtitleScale ||
+            previousUserOptions["sub-scale"] != newUserOptions["sub-scale"]
+        ) {
+            val rawScale = newUserOptions["sub-scale"]?.toDoubleOrNull() ?: newSettings.subtitleScale
+            _subtitleScale.value = (Math.round(rawScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
+        }
+        if (previousSettings.subtitlePositionPercent != newSettings.subtitlePositionPercent ||
+            previousUserOptions["sub-pos"] != newUserOptions["sub-pos"]
+        ) {
+            val rawPos = newUserOptions["sub-pos"]?.toLongOrNull() ?: newSettings.subtitlePositionPercent
+            _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
+        }
+        if (previousSettings.subAssOverride != newSettings.subAssOverride ||
+            previousUserOptions["sub-ass-override"] != newUserOptions["sub-ass-override"]
+        ) {
+            _subAssOverride.value = resolveAssOverride(newSettings, newUserOptions)
+        }
+    }
+
+    private fun syncSubtitleStyleFromConfig(settings: UserSettings, userOptions: Map<String, String>) {
+        val rawScale = userOptions["sub-scale"]?.toDoubleOrNull() ?: settings.subtitleScale
+        _subtitleScale.value = (Math.round(rawScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
+        val rawPos = userOptions["sub-pos"]?.toLongOrNull() ?: settings.subtitlePositionPercent
+        _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
+        _subAssOverride.value = resolveAssOverride(settings, userOptions)
+    }
+
+    private fun resolveAssOverride(settings: UserSettings, userOptions: Map<String, String>): Boolean =
+        when (userOptions["sub-ass-override"]?.trim()?.lowercase()) {
+            "force", "yes", "strip", "scale" -> true
+            "no" -> false
+            else -> settings.subAssOverride
+        }
 
     override fun onEvent(event: MpvEvent) {
         when (event) {

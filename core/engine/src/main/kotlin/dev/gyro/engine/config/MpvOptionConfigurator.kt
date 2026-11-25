@@ -42,7 +42,6 @@ class MpvOptionConfigurator(
             MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,speed,ab-loop-a,ab-loop-b",
             MpvOption.HDR_COMPUTE_PEAK to "no",
             MpvOption.SUB_FONT_PROVIDER to "auto",
-            MpvOption.SUB_ASS_OVERRIDE to "no",
             MpvOption.BLEND_SUBTITLES to "no",
             MpvOption.NETWORK_TIMEOUT to "15",
             MpvOption.STREAM_LAVF_O to "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
@@ -84,6 +83,11 @@ class MpvOptionConfigurator(
         put(MpvOption.DITHER_DEPTH, "auto")
         put(MpvOption.TONE_MAPPING, settings.effectiveToneMapping)
         put(MpvOption.DEBAND, settings.deband.asMpv())
+        put(MpvOption.ALANG, settings.preferredAudioLanguages.trim())
+        put(MpvOption.SLANG, settings.preferredSubtitleLanguages.trim())
+        put(MpvOption.SUB_SCALE, (Math.round(settings.subtitleScale * 100.0) / 100.0).coerceIn(0.5, 3.0).toString())
+        put(MpvOption.SUB_POS, settings.subtitlePositionPercent.coerceIn(0L, 100L).toString())
+        put(MpvOption.SUB_ASS_OVERRIDE, if (settings.subAssOverride) "force" else "no")
         shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
 
         // Layer 3: User Explicit mpv.conf (overrides Layers 1 & 2; drops protected keys)

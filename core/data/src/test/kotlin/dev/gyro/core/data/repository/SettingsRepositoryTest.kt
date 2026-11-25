@@ -238,4 +238,30 @@ class SettingsRepositoryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun audioAndSubtitlePreferencesRoundTripAndClamp() = runBlocking {
+        val scope = newScope()
+        try {
+            val store = newStore(scope, "audio_sub")
+            val repo = newRepo(store, scope)
+
+            repo.setAudioPassthrough(true)
+            repo.setPreferredAudioLanguages("  zh,chi  ")
+            repo.setPreferredSubtitleLanguages("en,eng")
+            repo.setSubtitleScale(9.0)
+            repo.setSubtitlePositionPercent(120L)
+            repo.setSubAssOverride(true)
+
+            val restored = newRepo(store, scope).awaitSettings { it.subAssOverride }
+            assertTrue(restored.audioPassthrough)
+            assertEquals("zh,chi", restored.preferredAudioLanguages)
+            assertEquals("en,eng", restored.preferredSubtitleLanguages)
+            assertEquals(3.0, restored.subtitleScale, 0.001)
+            assertEquals(100L, restored.subtitlePositionPercent)
+            assertTrue(restored.subAssOverride)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

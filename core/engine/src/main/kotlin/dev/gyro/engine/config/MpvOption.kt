@@ -28,6 +28,7 @@ enum class MpvOption(
     AUDIO_PITCH_CORRECTION("audio-pitch-correction"),
     AUDIO_BUFFER("audio-buffer"),
     AF("af"),
+    ALANG("alang", isHotApply = true),
 
     // Video Scaling, Tonemapping & Rendering
     FBO_FORMAT("fbo-format"),
@@ -53,8 +54,11 @@ enum class MpvOption(
 
     // Subtitles Discovery & Styling
     SUB_AUTO("sub-auto", isHotApply = true),
+    SLANG("slang", isHotApply = true),
+    SUB_SCALE("sub-scale", isHotApply = true),
+    SUB_POS("sub-pos", isHotApply = true),
     SUB_FONT_PROVIDER("sub-font-provider"),
-    SUB_ASS_OVERRIDE("sub-ass-override"),
+    SUB_ASS_OVERRIDE("sub-ass-override", isHotApply = true),
     BLEND_SUBTITLES("blend-subtitles"),
 
     // Demuxer Cache & Readahead

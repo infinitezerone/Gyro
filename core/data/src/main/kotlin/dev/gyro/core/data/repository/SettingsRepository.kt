@@ -38,7 +38,12 @@ interface SettingsRepository {
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
+    suspend fun setPreferredAudioLanguages(languages: String): UserSettings
     suspend fun setSubAutoLoad(enabled: Boolean): UserSettings
+    suspend fun setPreferredSubtitleLanguages(languages: String): UserSettings
+    suspend fun setSubtitleScale(scale: Double): UserSettings
+    suspend fun setSubtitlePositionPercent(percent: Long): UserSettings
+    suspend fun setSubAssOverride(force: Boolean): UserSettings
     suspend fun setDeband(enabled: Boolean): UserSettings
     suspend fun setNightMode(enabled: Boolean): UserSettings
     suspend fun setGesturesEnabled(enabled: Boolean): UserSettings

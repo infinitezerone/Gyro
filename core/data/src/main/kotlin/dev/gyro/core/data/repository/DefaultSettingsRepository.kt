@@ -76,8 +76,23 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setAudioPassthrough(enabled: Boolean) =
         updateSettings { it.copy(audioPassthrough = enabled) }
 
+    override suspend fun setPreferredAudioLanguages(languages: String) =
+        updateSettings { it.copy(preferredAudioLanguages = languages.trim()) }
+
     override suspend fun setSubAutoLoad(enabled: Boolean) =
         updateSettings { it.copy(subAutoLoad = enabled) }
+
+    override suspend fun setPreferredSubtitleLanguages(languages: String) =
+        updateSettings { it.copy(preferredSubtitleLanguages = languages.trim()) }
+
+    override suspend fun setSubtitleScale(scale: Double) =
+        updateSettings { it.copy(subtitleScale = (Math.round(scale * 100.0) / 100.0).coerceIn(0.5, 3.0)) }
+
+    override suspend fun setSubtitlePositionPercent(percent: Long) =
+        updateSettings { it.copy(subtitlePositionPercent = percent.coerceIn(0L, 100L)) }
+
+    override suspend fun setSubAssOverride(force: Boolean) =
+        updateSettings { it.copy(subAssOverride = force) }
 
     override suspend fun setDeband(enabled: Boolean) =
         updateSettings { it.copy(deband = enabled) }
