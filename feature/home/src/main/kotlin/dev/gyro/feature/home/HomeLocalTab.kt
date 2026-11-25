@@ -51,6 +51,8 @@ import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.feature.home.component.FolderGridCard
 import dev.gyro.feature.home.component.FolderSortOrder
@@ -67,12 +69,17 @@ fun HomeLocalTab(
     onRequestPermission: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onAddCustomFolder: () -> Unit = {},
+    isPermissionPermanentlyDenied: Boolean = false,
 ) {
     var folderViewMode by rememberSaveable { mutableStateOf(FolderViewMode.GRID) }
     var folderSortOrder by rememberSaveable { mutableStateOf(FolderSortOrder.NAME_ASC) }
     var dismissPartialBanner by rememberSaveable { mutableStateOf(false) }
 
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
+    val hasLocalAccess = uiState.hasPermission ||
+        uiState.hasCustomFolders ||
+        (readyFeed != null && readyFeed.totalCount > 0)
 
     val folderSummaries = remember(readyFeed, folderSortOrder) {
         val previewMap = readyFeed?.rawVideos
@@ -86,7 +93,7 @@ fun HomeLocalTab(
                     videoCount = it.videoCount,
                     totalSizeBytes = it.totalSizeBytes,
                     latestModified = it.latestModified,
-                    previewUriString = previewMap[it.folderName],
+                    previewUriString = it.previewUriString ?: previewMap[it.folderName],
                 )
             }
             ?.let { sortLocalFolderSummaries(it, folderSortOrder) }
@@ -176,15 +183,19 @@ fun HomeLocalTab(
         }
 
         when {
-            !uiState.hasPermission -> {
+            !hasLocalAccess -> {
                 item(key = "local_permission") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp),
+                            .padding(horizontal = 20.dp, vertical = 48.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        PermissionRequiredView(onRequestPermission = onRequestPermission)
+                        PermissionRequiredView(
+                            onRequestPermission = onRequestPermission,
+                            onAddCustomFolder = onAddCustomFolder,
+                            isPermanentlyDenied = isPermissionPermanentlyDenied,
+                        )
                     }
                 }
             }
@@ -206,7 +217,7 @@ fun HomeLocalTab(
                 }
                 is MediaFeedState.Ready -> {
                     when {
-                        feed.rawVideos.isEmpty() -> {
+                        feed.totalCount == 0 -> {
                             item(key = "local_empty") {
                                 Box(
                                     modifier = Modifier
@@ -214,7 +225,7 @@ fun HomeLocalTab(
                                         .padding(vertical = 32.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    EmptyVideosView()
+                                    EmptyVideosView(onAddCustomFolder = onAddCustomFolder)
                                 }
                             }
                         }
@@ -388,49 +399,87 @@ private fun LocalToolbar(
 @Composable
 private fun PermissionRequiredView(
     onRequestPermission: () -> Unit,
-    modifier: Modifier = Modifier
+    onAddCustomFolder: () -> Unit = {},
+    isPermanentlyDenied: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            imageVector = GyroIcons.Error,
-            contentDescription = null,
-            tint = GyroColors.Primary,
-            modifier = Modifier.size(56.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(GyroShapes.Card)
+                .background(GyroColors.Primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = GyroIcons.FolderOpen,
+                contentDescription = null,
+                tint = GyroColors.PrimaryLight,
+                modifier = Modifier.size(28.dp),
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = stringResource(R.string.home_permission_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = GyroColors.TextPrimary
+            style = GyroTypography.SheetTitle,
+            color = GyroColors.TextPrimary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = stringResource(R.string.home_permission_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            text = stringResource(
+                if (isPermanentlyDenied) {
+                    R.string.home_permission_denied_note
+                } else {
+                    R.string.home_permission_desc
+                }
+            ),
+            style = GyroTypography.Body,
             color = GyroColors.TextSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Button(
             onClick = onRequestPermission,
             colors = ButtonDefaults.buttonColors(
                 containerColor = GyroColors.Primary,
-                contentColor = Color.Black
+                contentColor = GyroColors.OnPrimary,
             ),
-            shape = RoundedCornerShape(12.dp)
+            shape = GyroShapes.Group,
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
         ) {
-            Text(stringResource(R.string.action_grant_permission), fontWeight = FontWeight.Bold)
+            Text(
+                text = stringResource(
+                    if (isPermanentlyDenied) {
+                        R.string.action_open_app_settings
+                    } else {
+                        R.string.action_grant_permission
+                    }
+                ),
+                style = GyroTypography.RowTitle,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        TextButton(onClick = onAddCustomFolder) {
+            Text(
+                text = stringResource(R.string.home_permission_saf_link),
+                style = GyroTypography.Subtitle,
+                color = GyroColors.TextSecondary,
+            )
         }
     }
 }
 
 @Composable
 private fun EmptyVideosView(
+    onAddCustomFolder: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -458,6 +507,14 @@ private fun EmptyVideosView(
             color = GyroColors.TextSecondary,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
+        Spacer(modifier = Modifier.height(8.dp))
+        TextButton(onClick = onAddCustomFolder) {
+            Text(
+                text = stringResource(R.string.home_permission_saf_link),
+                style = GyroTypography.Subtitle,
+                color = GyroColors.PrimaryLight,
+            )
+        }
     }
 }
 
@@ -472,13 +529,8 @@ private fun PartialPermissionBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isDark) Color(0xFF202634) else Color(0xFFEDF2FA))
-            .border(
-                0.8.dp,
-                if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
-                RoundedCornerShape(12.dp),
-            )
+            .clip(GyroShapes.Group)
+            .background(GyroColors.SurfaceVariant)
             .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -495,13 +547,12 @@ private fun PartialPermissionBanner(
         ) {
             Text(
                 text = stringResource(R.string.home_partial_permission_title),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = GyroTypography.RowTitle,
                 color = GyroColors.TextPrimary,
             )
             Text(
                 text = stringResource(R.string.home_partial_permission_desc),
-                fontSize = 11.sp,
+                style = GyroTypography.Caption,
                 color = GyroColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -514,7 +565,7 @@ private fun PartialPermissionBanner(
             modifier = Modifier.height(30.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = GyroColors.Primary,
-                contentColor = if (isDark) Color(0xFF0F141C) else Color.White,
+                contentColor = GyroColors.OnPrimary,
             ),
             shape = RoundedCornerShape(8.dp),
         ) {

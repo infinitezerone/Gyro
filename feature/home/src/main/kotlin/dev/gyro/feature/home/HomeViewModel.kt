@@ -51,6 +51,7 @@ data class HomeUiState(
     val mediaFeed: MediaFeedState = MediaFeedState.Loading,
     val hasPermission: Boolean = false,
     val isPartialPermission: Boolean = false,
+    val hasCustomFolders: Boolean = false,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
@@ -131,11 +132,13 @@ class HomeViewModel @Inject constructor(
         _query,
         _isSearching,
         _isPartialPermission,
-    ) { feed, query, isSearching, isPartial ->
+        customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
+    ) { feed, query, isSearching, isPartial, hasCustomFolders ->
         HomeUiState(
             mediaFeed = feed,
             hasPermission = query.hasPermission,
             isPartialPermission = isPartial,
+            hasCustomFolders = hasCustomFolders,
             searchQuery = query.searchQuery,
             isSearching = isSearching,
             sortOrder = query.sortOrder,

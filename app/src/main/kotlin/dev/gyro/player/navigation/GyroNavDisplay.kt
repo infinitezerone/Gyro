@@ -155,6 +155,9 @@ fun GyroNavDisplay(
                     onOpenSettings = {
                         appState.navigateToSettings()
                     },
+                    onOpenFolderManagement = {
+                        appState.backStack.add(Screen.FolderManagement)
+                    },
                     onOpenRemoteSource = { sourceId ->
                         appState.backStack.add(Screen.RemoteBrowser(sourceId))
                     },
