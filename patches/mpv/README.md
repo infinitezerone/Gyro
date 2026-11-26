@@ -10,12 +10,12 @@
 1. **`0001-player-track-segmented-audio-speed-history-for-avsync.patch`**
    - **修改文件**: `player/core.h`、`player/audio.c`、`player/video.c`
    - **解决的问题**: 上游 `mpv-player/mpv` `#13513` / `#13694`。切换播放倍速（如长按 `1.0x <-> 2.0x`）时，原代码用当前全局 `audio_speed` / `video_speed` 换算整个 AO FIFO 缓冲区的延迟与进度，在蓝牙等高延迟后端上会导致增速冻结画面约半个音频延迟（实测约 300~550ms）、减速瞬间丢帧并触发 A/V desynchronisation 警告，以及暂停改倍速时 `audio-pts` 跳变。
-   - **修复原理**: 在 `struct ao_chain` 维护轻量级分段倍速历史队列 `speed_segs`（按每帧真实 `mp_aframe_get_speed(af)` 与物理时长累加，稳态长度为 1），将 `playing_audio_pts()` 与 `update_avsync_before_frame()` 改为分段线性积分/逆积分，并在音频同步主导时用 `playing_audio_speed()` 驱动帧率切换，使视频在硬件尾缓冲排空期间严格同步当前正在出声的音频。
+   - **修复原理**: 在 `struct ao_chain` 维护轻量级分段倍速历史队列 `speed_segs`（按每帧真实 `mp_aframe_get_speed(af)` 与物理时长累加、按 `1e-8` 容差合并相邻同速段，并依当前 AO 缓冲深度与 `mpctx->delay` 动态裁剪淘汰窗口，稳态长度为 1），将 `playing_audio_pts()` 与 `update_avsync_before_frame()` 改为分段线性积分/逆积分，并在音频同步主导时用 `playing_audio_speed()` 驱动帧率切换，使视频在硬件尾缓冲排空期间严格同步当前正在出声的音频。
 
 2. **`0002-ao_aaudio-preserve-delay-continuity-across-pause-resume.patch`**
    - **修改文件**: `audio/out/ao_aaudio.c`
    - **解决的问题**: Android `AAudio` 后端在蓝牙 A2DP 场景下暂停后恢复播放时的二次卡顿与丢帧（实测约 568~583ms `RENDER: GAP` + `discardFps=9~10`）。
-   - **修复原理**: 保持标准 `AAudio` 暂停语义（不 `flush` 丢弃已入队音频帧），在 `set_pause(true)` 记录暂停前延迟基线 `prepause_delay_ns`；恢复后在流进入 `AAUDIO_STREAM_STATE_STARTED` 且 `AAudioStream_getTimestamp()` 返回 `present_time >= resume_mono_ns` 的有效新硬件时间戳之前，按 `frame_ns` 推进 `resume_end_time_ns` 并双向钳制 `STARTING` 预填飙升与回灌跌穿；流就绪且时间戳有效后，按每帧 `±frame_ns / 8` 的限幅步长双向平滑收敛至真实延迟，无需硬编码超时或人工 `flush`。
+   - **修复原理**: 保持标准 `AAudio` 暂停语义（不 `flush` 丢弃已入队音频帧），并通过原子代次序号与时间戳无锁交接消除主线程与音频回调线程的数据竞争。在 `data_callback()` 中利用 `AAudioStream_getTimestamp()` 的 `present_time` 锚定真实硬件基准时刻消除滞后偏差；在 `set_pause(true)` 记录暂停前延迟基线 `prepause_delay_ns`；恢复后在流进入 `AAUDIO_STREAM_STATE_STARTED` 且返回 `present_time >= resume_mono_ns` 的有效新硬件时间戳之前（或在时间戳持续有效但时钟偏移时按 `2 × tau_ns` 自适应兜底），按 `frame_ns` 推进 `cb_end_time_ns`；就绪后参考 `mpv` 原生一阶 RC 滤波（`alpha = frame_ns / (tau_ns + frame_ns)`，`tau_ns` 取自管道自身延迟深度）与 `adjust_sync` 的 `[0.1, 0.4] * frame_ns` 限幅单调收敛至真实延迟。
 
 ## 应用与重新编译流程
 
