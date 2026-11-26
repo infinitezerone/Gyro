@@ -355,6 +355,21 @@ class PlaybackSessionMonitorTest {
         assertEquals(11.0, engine.state.value.abLoopASeconds, 0.001)
         assertEquals(13.0, engine.state.value.abLoopBSeconds, 0.001)
 
+        // Completing B at or behind current playhead immediately seeks back to A
+        session.clearAbLoop()
+        loadMediaUseCase(PlaybackSource.Single(android.net.TestUri("file:///tmp/loop.mp4")))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("time-pos", 20.0)
+        runCurrent()
+        assertEquals(20_000L, engine.timePosMs.value)
+        assertTrue(session.setAbLoopA(10.0))
+        assertTrue(session.setAbLoopB(20.0))
+        assertEquals(listOf("seek", "10.0", "absolute"), fakeBridge.commands.last().toList())
+        fakeBridge.emitPropertyDouble("time-pos", 10.0)
+        runCurrent()
+        assertEquals(10_000L, engine.timePosMs.value)
+
         collectJob.cancel()
     }
 }

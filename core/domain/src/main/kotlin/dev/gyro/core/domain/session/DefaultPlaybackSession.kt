@@ -145,9 +145,11 @@ class DefaultPlaybackSession @Inject constructor(
                 sessionStateHolder.emitEvent(PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS))
                 return false
             }
-            engine.clearAbLoop()
             engine.setAbLoopA(a)
             engine.setAbLoopB(b)
+            if (engine.timePosMs.value >= (b * 1000.0).toLong() - 200L) {
+                engine.seekTo((a * 1000.0).toLong())
+            }
         } else {
             engine.setAbLoopA(seconds)
         }
@@ -163,9 +165,11 @@ class DefaultPlaybackSession @Inject constructor(
                 sessionStateHolder.emitEvent(PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS))
                 return false
             }
-            engine.clearAbLoop()
             engine.setAbLoopA(a)
             engine.setAbLoopB(b)
+            if (engine.timePosMs.value >= (b * 1000.0).toLong() - 200L) {
+                engine.seekTo((a * 1000.0).toLong())
+            }
         } else {
             engine.setAbLoopB(seconds)
         }
