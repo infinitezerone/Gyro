@@ -1,5 +1,5 @@
 diff --git a/audio/out/ao_aaudio.c b/audio/out/ao_aaudio.c
-index ef21762..3892f3b 100644
+index ef21762..cc216ca 100644
 --- a/audio/out/ao_aaudio.c
 +++ b/audio/out/ao_aaudio.c
 @@ -21,7 +21,9 @@
@@ -12,7 +12,7 @@ index ef21762..3892f3b 100644
  
  #include <aaudio/AAudio.h>
  #include <android/api-level.h>
-@@ -44,6 +46,17 @@ struct priv {
+@@ -44,6 +46,18 @@ struct priv {
  
      int64_t presented;
      int64_t discarded;
@@ -22,6 +22,7 @@ index ef21762..3892f3b 100644
 +    uint64_t cb_seen_gen;
 +    bool cb_has_timestamp;
 +    bool cb_resuming;
++    int8_t cb_last_diff_sign;
 +    atomic_int_fast64_t last_end_time_ns;
 +    atomic_int_fast64_t resume_init_end_ns;
 +    atomic_int_fast64_t resume_mono_ns;
@@ -30,7 +31,7 @@ index ef21762..3892f3b 100644
  
      int device_api;
      void *lib_handle;
-@@ -225,29 +238,117 @@ static void error_callback(AAudioStream *stream, void *context, aaudio_result_t
+@@ -225,29 +239,138 @@ static void error_callback(AAudioStream *stream, void *context, aaudio_result_t
      ao_request_reload(ao);
  }
  
@@ -64,15 +65,19 @@ index ef21762..3892f3b 100644
 +    int64_t resume_start_ns = 0;
 +    if ((gen & 1) == 0) {
 +        p->cb_resuming = false;
++        p->cb_init_delay_ns = 0;
++        p->cb_last_diff_sign = 0;
 +    } else {
 +        if (gen != p->cb_seen_gen) {
 +            int64_t init_end =
 +                atomic_load_explicit(&p->resume_init_end_ns, memory_order_acquire);
 +            int64_t start_ns =
 +                atomic_load_explicit(&p->resume_start_ns, memory_order_acquire);
++            int64_t init_delay = init_end > start_ns ? init_end - start_ns : 0;
 +            p->cb_seen_gen = gen;
 +            p->cb_end_time_ns = init_end;
-+            p->cb_init_delay_ns = init_end > start_ns ? init_end - start_ns : 0;
++            p->cb_init_delay_ns = MPMIN(init_delay, MP_TIME_S_TO_NS(5));
++            p->cb_last_diff_sign = 0;
 +            p->cb_resuming = true;
 +        }
 +        if (p->cb_resuming) {
@@ -104,11 +109,26 @@ index ef21762..3892f3b 100644
 -    int64_t end_time = mp_time_ns();
 -    end_time += MP_TIME_S_TO_NS(nframes) / ao->samplerate;
 -    end_time += MP_TIME_S_TO_NS(written - (presented + p->discarded)) / ao->samplerate;
-+    bool ts_fresh = timestamp_ok &&
-+                    (!p->cb_resuming || present_time >= resume_mono_ns);
++    int64_t buf_ns = ao->device_buffer > 0
++        ? MP_TIME_S_TO_NS((int64_t)ao->device_buffer) / ao->samplerate : 0;
++    int64_t pipeline_ns = MPMIN(MPMAX(p->cb_init_delay_ns, buf_ns), MP_TIME_S_TO_NS(5));
++    int64_t tau_ns = MPMAX(pipeline_ns, frame_ns);
++    int64_t max_ts_age_ns = MPMAX(2 * tau_ns, MP_TIME_S_TO_NS(1));
++
++    bool ts_age_ok = false;
 +    int64_t ref_time_ns = now;
-+    if (ts_fresh && now_mono_ns > 0)
-+        ref_time_ns = now - (now_mono_ns - present_time);
++    if (timestamp_ok && now_mono_ns > 0) {
++        int64_t ts_age_ns = now_mono_ns - present_time;
++        if (ts_age_ns >= -MP_TIME_MS_TO_NS(5) && ts_age_ns <= max_ts_age_ns) {
++            ts_age_ok = true;
++            if (ts_age_ns > 0)
++                ref_time_ns = now - ts_age_ns;
++        }
++    }
++    bool ts_fresh = ts_age_ok &&
++                    (!p->cb_resuming || present_time >= resume_mono_ns);
++    if (p->cb_resuming && !ts_fresh)
++        ref_time_ns = now;
 +
 +    int64_t real_end_time = ref_time_ns + frame_ns +
 +                            MP_TIME_S_TO_NS(written - (presented + p->discarded)) / ao->samplerate;
@@ -116,28 +136,30 @@ index ef21762..3892f3b 100644
 +
 +    if (p->cb_resuming) {
 +        p->cb_end_time_ns += frame_ns;
-+        int64_t buf_ns = ao->device_buffer > 0
-+            ? MP_TIME_S_TO_NS((int64_t)ao->device_buffer) / ao->samplerate : 0;
-+        int64_t pipeline_ns = MPMAX(p->cb_init_delay_ns, buf_ns);
-+        int64_t tau_ns = MPMAX(pipeline_ns, frame_ns);
 +        int64_t elapsed_ns = now - resume_start_ns;
 +        bool stream_started =
 +            p->AAudioStream_getState(stream) == AAUDIO_STREAM_STATE_STARTED;
 +        bool fresh_ts = !p->cb_has_timestamp || ts_fresh;
-+        bool clock_fallback = timestamp_ok && elapsed_ns >= 2 * tau_ns;
++        bool clock_fallback = timestamp_ok && elapsed_ns >= max_ts_age_ns;
 +        if (stream_started && (fresh_ts || clock_fallback)) {
 +            int64_t diff = real_end_time - p->cb_end_time_ns;
++            int8_t diff_sign = diff > 0 ? 1 : (diff < 0 ? -1 : 0);
 +            // Match mpv adjust_sync() [0.1, 0.4] slew bounds and
 +            // adjust_audio_drift_compensation() first-order RC law alpha = dt / (tau + dt).
 +            int64_t min_step = MPMAX(frame_ns / 10, (int64_t)1);
 +            int64_t max_step = MPMAX((frame_ns * 2) / 5, min_step);
 +            int64_t abs_diff = diff >= 0 ? diff : -diff;
-+            if (abs_diff <= min_step) {
++            bool crossed = p->cb_last_diff_sign != 0 &&
++                           diff_sign != p->cb_last_diff_sign;
++            if (abs_diff <= min_step ||
++                (crossed && abs_diff <= MPMAX(max_step, MP_TIME_MS_TO_NS(25)))) {
 +                p->cb_resuming = false;
++                p->cb_last_diff_sign = 0;
 +            } else {
 +                double alpha = (double)frame_ns / (double)(tau_ns + frame_ns);
 +                int64_t rc_step = (int64_t)(alpha * (double)abs_diff);
 +                int64_t step = MPCLAMP(rc_step, min_step, max_step);
++                p->cb_last_diff_sign = diff_sign;
 +                p->cb_end_time_ns += diff > 0 ? step : -step;
 +                end_time = p->cb_end_time_ns;
 +            }
@@ -153,7 +175,7 @@ index ef21762..3892f3b 100644
  
      return AAUDIO_CALLBACK_RESULT_CONTINUE;
  }
-@@ -398,6 +499,9 @@ static void start(struct ao *ao)
+@@ -398,6 +521,9 @@ static void start(struct ao *ao)
  
      aaudio_result_t result;
      p->discarded = p->AAudioStream_getFramesWritten(p->stream) - p->presented;
@@ -163,7 +185,7 @@ index ef21762..3892f3b 100644
  
      if ((result = p->AAudioStream_requestStart(p->stream)) < 0) {
          MP_ERR(ao, "AAudioStream_requestStart() returned %s\n",
-@@ -409,12 +513,32 @@ static void start(struct ao *ao)
+@@ -409,12 +535,33 @@ static void start(struct ao *ao)
  static bool set_pause(struct ao *ao, bool paused)
  {
      struct priv *p = ao->priv;
@@ -173,7 +195,8 @@ index ef21762..3892f3b 100644
 +        deactivate_resume(p);
 +        int64_t ref_end =
 +            atomic_load_explicit(&p->last_end_time_ns, memory_order_acquire);
-+        p->prepause_delay_ns = ref_end > now ? ref_end - now : 0;
++        int64_t delay_ns = ref_end > now ? ref_end - now : 0;
++        p->prepause_delay_ns = delay_ns <= MP_TIME_S_TO_NS(5) ? delay_ns : 0;
 +    } else if (p->prepause_delay_ns > 0) {
 +        int64_t init_end = now + p->prepause_delay_ns;
 +        atomic_store_explicit(&p->resume_init_end_ns, init_end, memory_order_relaxed);
@@ -196,7 +219,7 @@ index ef21762..3892f3b 100644
          MP_ERR(ao, "AAudioStream_request%s() returned %s\n",
                 paused ? "Pause" : "Start",
                 p->AAudio_convertResultToText(result));
-@@ -429,6 +553,10 @@ static void reset(struct ao *ao)
+@@ -429,6 +576,10 @@ static void reset(struct ao *ao)
  {
      struct priv *p = ao->priv;
  
@@ -207,7 +230,7 @@ index ef21762..3892f3b 100644
      aaudio_result_t result;
      aaudio_stream_state_t state = p->AAudioStream_getState(p->stream);
  
-@@ -465,6 +593,10 @@ static void reset(struct ao *ao)
+@@ -465,6 +616,10 @@ static void reset(struct ao *ao)
                 p->AAudio_convertResultToText(result));
          return ao_request_reload(ao);
      }

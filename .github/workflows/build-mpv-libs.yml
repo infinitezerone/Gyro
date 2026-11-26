@@ -19,6 +19,7 @@ jobs:
   build-mpv:
     name: Build libmpv (arm64-v8a, x86_64)
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -29,8 +30,9 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip gperf nasm
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo -E apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 autoconf pkgconf libtool ninja-build python3-pip gperf nasm
           sudo pip3 install --break-system-packages meson
 
       - name: Clone official mpv-android buildscripts
@@ -67,6 +69,7 @@ jobs:
           done
           grep -q "speed_segs" player/audio.c
           grep -q "prepause_delay_ns" audio/out/ao_aaudio.c
+          grep -q "ts_age_ns" audio/out/ao_aaudio.c
 
       - name: Build libmpv for arm64 and x86_64
         run: |

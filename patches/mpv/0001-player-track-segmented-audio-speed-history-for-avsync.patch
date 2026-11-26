@@ -1,5 +1,5 @@
 diff --git a/player/audio.c b/player/audio.c
-index f403e55..5c703b2 100644
+index f403e55..0c68cee 100644
 --- a/player/audio.c
 +++ b/player/audio.c
 @@ -21,6 +21,7 @@
@@ -26,7 +26,7 @@ index f403e55..5c703b2 100644
  }
  
  void reset_audio_state(struct MPContext *mpctx)
-@@ -654,6 +657,114 @@ double written_audio_pts(struct MPContext *mpctx)
+@@ -654,6 +657,129 @@ double written_audio_pts(struct MPContext *mpctx)
      return mpctx->ao_chain ? mpctx->ao_chain->last_out_pts : MP_NOPTS_VALUE;
  }
  
@@ -71,6 +71,23 @@ index f403e55..5c703b2 100644
 +    } else if (ao_c->num_speed_segs > 1 && ao_c->speed_segs[0].duration > keep) {
 +        ao_c->speed_segs[0].duration = keep;
 +    }
++
++    enum { MAX_AO_SPEED_SEGS = 256 };
++    if (ao_c->num_speed_segs > MAX_AO_SPEED_SEGS) {
++        int drop = ao_c->num_speed_segs - MAX_AO_SPEED_SEGS;
++        double merged_dur = 0;
++        double merged_media = 0;
++        for (int i = 0; i <= drop; i++) {
++            merged_dur += ao_c->speed_segs[i].duration;
++            merged_media += ao_c->speed_segs[i].duration * ao_c->speed_segs[i].speed;
++        }
++        ao_c->speed_segs[drop].duration = merged_dur;
++        ao_c->speed_segs[drop].speed = merged_dur > 0 ? merged_media / merged_dur
++                                                      : ao_c->speed_segs[drop].speed;
++        memmove(ao_c->speed_segs, ao_c->speed_segs + drop,
++                MAX_AO_SPEED_SEGS * sizeof(ao_c->speed_segs[0]));
++        ao_c->num_speed_segs = MAX_AO_SPEED_SEGS;
++    }
 +}
 +
 +static double audio_real_to_media_delay(struct MPContext *mpctx, double real_delay)
@@ -97,10 +114,8 @@ index f403e55..5c703b2 100644
 +    struct ao_chain *ao_c = mpctx->ao_chain;
 +    if (!ao_c || ao_c->num_speed_segs == 0)
 +        return media_delay / mpctx->video_speed;
-+    if (media_delay <= 0) {
-+        double speed = mpctx->ao ? playing_audio_speed(mpctx) : mpctx->video_speed;
-+        return media_delay / speed;
-+    }
++    if (media_delay <= 0)
++        return media_delay / ao_c->speed_segs[ao_c->num_speed_segs - 1].speed;
 +
 +    double rem = media_delay;
 +    double real = 0;
@@ -141,7 +156,7 @@ index f403e55..5c703b2 100644
  // Return pts value corresponding to currently playing audio adjusted for AO delay
  // and playback speed.
  double playing_audio_pts(struct MPContext *mpctx)
-@@ -661,7 +772,7 @@ double playing_audio_pts(struct MPContext *mpctx)
+@@ -661,7 +787,7 @@ double playing_audio_pts(struct MPContext *mpctx)
      double pts = written_audio_pts(mpctx);
      if (pts == MP_NOPTS_VALUE || !mpctx->ao)
          return pts;
@@ -150,7 +165,7 @@ index f403e55..5c703b2 100644
  }
  
  // This garbage is needed for untimed AOs. These consume audio infinitely fast,
-@@ -752,9 +863,14 @@ static void ao_process(struct mp_filter *f)
+@@ -752,9 +878,14 @@ static void ao_process(struct mp_filter *f)
          }
  
          mpctx->shown_aframes += samples;
@@ -167,7 +182,7 @@ index f403e55..5c703b2 100644
          ao_c->last_out_pts = mp_aframe_end_pts(af);
          update_throttle(mpctx);
  
-@@ -1023,4 +1139,6 @@ void clear_audio_output_buffers(struct MPContext *mpctx)
+@@ -1023,4 +1154,6 @@ void clear_audio_output_buffers(struct MPContext *mpctx)
  {
      if (mpctx->ao)
          ao_reset(mpctx->ao);

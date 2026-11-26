@@ -85,6 +85,8 @@ jobs:
           key: mpv-libs-${{ hashFiles('scripts/fetch_mpv_libs.sh', 'patches/mpv/**') }}
 
       - name: Fetch mpv native libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/fetch_mpv_libs.sh
 
       # compileSdk 37 may not be in the runner image; licenses are pre-accepted there, so AGP

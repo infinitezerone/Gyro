@@ -24,6 +24,46 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$repo_root/app/src/main/jniLibs"
 base="https://github.com/$MPV_REPO/releases/download/$MPV_RELEASE"
 
+tmpdir="$(mktemp -d -t "mpv-libs-XXXXXX")"
+trap 'rm -rf "$tmpdir"' EXIT
+
+download_asset() {
+  local asset="$1"
+  local out="$2"
+  local token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+
+  if command -v gh >/dev/null 2>&1 && { [ -n "$token" ] || gh auth status >/dev/null 2>&1; }; then
+    gh release download "$MPV_RELEASE" --repo "$MPV_REPO" --pattern "$asset" --output "$out" --clobber
+    return 0
+  fi
+
+  if [ -n "$token" ]; then
+    local release_json asset_url
+    release_json=$(curl -fsSL --retry 3 --retry-delay 2 \
+      -H "Authorization: Bearer $token" \
+      -H "Accept: application/vnd.github+json" \
+      "https://api.github.com/repos/$MPV_REPO/releases/tags/$MPV_RELEASE")
+    asset_url=$(printf '%s' "$release_json" | python3 -c '
+import json, sys
+target = sys.argv[1]
+data = json.load(sys.stdin)
+for a in data.get("assets", []):
+    if a.get("name") == target:
+        print(a["url"])
+        break
+' "$asset")
+    if [ -n "$asset_url" ]; then
+      curl -fL --retry 3 --retry-delay 2 -m 600 \
+        -H "Authorization: Bearer $token" \
+        -H "Accept: application/octet-stream" \
+        -o "$out" "$asset_url"
+      return 0
+    fi
+  fi
+
+  curl -fL --retry 3 --retry-delay 2 -m 600 -o "$out" "$base/$asset"
+}
+
 for abi in "${ABIS[@]}"; do
   target="$dest/$abi"
   if [ "$FORCE" -ne 1 ] && [ -f "$target/libavfilter.so" ] && [ "$(wc -c <"$target/libavfilter.so")" -gt 1000000 ]; then
@@ -31,11 +71,10 @@ for abi in "${ABIS[@]}"; do
     continue
   fi
 
-  archive="$(mktemp -t "mpv-libs-$abi-XXXXXX.tar.gz")"
-  trap 'rm -f "$archive"' EXIT
+  asset="mpv-libs-$abi.tar.gz"
+  archive="$tmpdir/$asset"
   echo "== $abi: downloading $MPV_RELEASE from $MPV_REPO"
-  curl -fL --retry 3 --retry-delay 2 -m 600 -o "$archive" \
-    "$base/mpv-libs-$abi.tar.gz"
+  download_asset "$asset" "$archive"
 
   mkdir -p "$target"
   tar -xzf "$archive" -C "$target"

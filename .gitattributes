@@ -4,3 +4,4 @@
 # hooks fail silently.
 .githooks/* text eol=lf
 scripts/*.py text eol=lf
+scripts/*.sh text eol=lf
