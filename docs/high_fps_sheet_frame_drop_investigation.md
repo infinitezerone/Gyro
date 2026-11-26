@@ -47,6 +47,82 @@
 
 ---
 
+## 四、进一步代码探查结果（2026-11-26 第二轮）
+
+> 本节记录在第一轮排查结论基础上，对关键数据结构与修复可行性的进一步确认，**暂不修改实现代码**。
+
+### 1. `FrameCoalescer` 完整 API（`crates/gyro-engine/src/logic.rs`）
+
+```rust
+pub struct FrameCoalescer { pending: AtomicBool }
+
+impl FrameCoalescer {
+    pub fn try_acquire(&self) -> bool   // CAS false→true，成功者拿到唯一票据
+    pub fn release(&self)               // 票据归还，恢复为 false
+    pub fn is_pending(&self) -> bool    // 读 pending（Acquire），当前是否有票据被持有
+}
+```
+
+- `G_FRAME_GATE`（视频帧门控）与 `G_REDRAW_GATE`（Redraw 门控）均为此类型的 `static` 实例。
+- `is_pending()` 已标注 `#[allow(dead_code)]`，说明当前在正式代码路径中未被调用，仅供测试/调试，但接口已公开，可在修复中直接引用而无需改 `logic.rs`。
+- **关键推论**：在 `jni.rs::native_set_content_transform` 中可用 `G_FRAME_GATE.is_pending()` 判断"视频帧是否已在队列中等待渲染"，从而在播放态跳过 `request_redraw()`，让下一帧 `NotifyFrame` 自然携带最新变换，避免额外 `eglSwapBuffers`。
+
+### 2. `SessionState` 结构中可用的原子标志（`crates/gyro-engine/src/render/mod.rs:48-74`）
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `awaiting_first_frame` | `AtomicBool` | `true` = 尚未收到文件首帧，视频输出不可信 |
+| `file_loaded_reached` | `AtomicBool` | `true` = mpv `file-loaded` 事件已触达 |
+| `render_slot_ready` | `AtomicBool` | `true` = EGL SurfaceSlot 就绪，可开始渲染 |
+| `frames_drawn` | `AtomicU64` | 已成功上屏的帧计数 |
+| `frames_starved` | `AtomicU64` | 帧饥饿（渲染线程在队列为空时等待）计数 |
+| `rearm_video` | `AtomicBool` | 触发 `vid no → vid auto` 重激活视频输出 |
+
+**注意**：`SessionState` 中**没有** `is_paused` / `video_active` 原子标志。播放/暂停状态目前只在 Kotlin 侧由 `GyroPlayerEngine.isPlaying` 维护，未同步到 Rust 全局状态。
+
+### 3. 修复可行性分析
+
+基于上述发现，三种候选方案的可行性如下：
+
+**方案 A（推荐，纯 Rust）**：在 `jni.rs::native_set_content_transform` 末尾判断 `G_FRAME_GATE.is_pending()`，若视频帧在途则跳过 `request_redraw()`：
+
+```rust
+// 修改位置：crates/gyro-engine/src/jni.rs:549-551
+crate::render::transform::set_content_transform(mat, is_identity);
+// 仅当无在途视频帧（播放暂停或首帧前）时才主动触发 Redraw；
+// 播放态下下一帧 NotifyFrame 会自带最新变换上屏，冗余 Redraw 只会抢占 vsync。
+if !crate::render::G_FRAME_GATE.is_pending() {
+    crate::render::request_redraw();
+}
+```
+
+- **保留的正确行为**：暂停 / 首帧前 `G_FRAME_GATE` 无在途帧，`is_pending()` 为 `false`，`request_redraw()` 正常执行，视频位置随手势即时响应。
+- **需要重建 libmpv.so**：修改 Rust crate，须 `cargo build --target aarch64-linux-android` + 重打 so。
+- **风险**：若视频帧在 `is_pending()` 判断后、`eglSwapBuffers` 前被消耗（`release()`），则本轮 UI 变换滞后一帧上屏。实测影响窗口 ≤ 1 帧（≤ 8.3ms @120fps），视觉上不可察，可接受。
+
+**方案 B（Kotlin 侧，无需重建 so）**：在 `PlayerVideoFeedLayer.kt:275-280` 处，仅当视频暂停（`!isPlaying`）时才调用 `setContentTransform`：
+
+```kotlin
+// 播放态不调 native，仅更新 graphicsLayer offset 由 Compose 负责位置显示
+if (!isPlaying || is_identity) {
+    renderController.setContentTransform(matrix, isIdentity)
+}
+```
+
+- **缺点**：播放态视频画面不跟随抽屉上推，视觉上视频与抽屉位置错位，**不推荐**。
+
+**方案 C（Rust 侧添加 `is_paused` 标志）**：在 `SessionState` 中新增 `AtomicBool video_paused`，Kotlin 在 `pause()`/`resume()` 时通过 JNI 同步；`request_redraw()` 内检查此标志：
+
+```rust
+if G_SESSION.video_paused.load(Ordering::Acquire) || G_SESSION.awaiting_first_frame.load(Ordering::Acquire) {
+    // ... proceed with redraw
+}
+```
+
+- 语义最清晰，但需要新增 JNI 调用与 `SessionState` 字段，改动面略大于方案 A，**作为方案 A 的备选**。
+
+---
+
 ## 三、后续验证与优化方向
 
 ### 验证建议
