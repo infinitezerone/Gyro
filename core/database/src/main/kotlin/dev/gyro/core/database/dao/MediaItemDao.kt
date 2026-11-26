@@ -13,8 +13,8 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_item WHERE isVisible = 1 ORDER BY dateModified DESC")
     fun observeVisible(): Flow<List<MediaItemEntity>>
 
-    @Query("SELECT DISTINCT folderName FROM media_item WHERE isVisible = 1 ORDER BY folderName")
-    fun observeFolderNames(): Flow<List<String>>
+    @Query("SELECT DISTINCT folderName FROM media_item WHERE isVisible = 1 AND (:includeMediaStore = 1 OR source != 'mediastore') ORDER BY folderName")
+    fun observeFolderNames(includeMediaStore: Boolean = true): Flow<List<String>>
 
     /**
      * Per-folder totals. The folder rows used to be derived from the whole library in memory, which
@@ -27,14 +27,17 @@ interface MediaItemDao {
                SUM(sizeBytes) AS totalSizeBytes,
                MAX(dateModified) AS latestModified,
                (SELECT m2.uri FROM media_item AS m2
-                WHERE m2.isVisible = 1 AND m2.folderName = media_item.folderName
+                WHERE m2.isVisible = 1
+                  AND (:includeMediaStore = 1 OR m2.source != 'mediastore')
+                  AND m2.folderName = media_item.folderName
                 ORDER BY m2.dateModified DESC LIMIT 1) AS previewUriString
         FROM media_item
         WHERE isVisible = 1
+          AND (:includeMediaStore = 1 OR source != 'mediastore')
         GROUP BY folderName
         """
     )
-    fun observeFolderAggregates(): Flow<List<MediaFolderAggregateRow>>
+    fun observeFolderAggregates(includeMediaStore: Boolean = true): Flow<List<MediaFolderAggregateRow>>
 
     /**
      * Filtered, ordered slice of the library. Both the filter and the order live in SQL so a search
@@ -47,8 +50,9 @@ interface MediaItemDao {
         """
         SELECT * FROM media_item
         WHERE isVisible = 1
+          AND (:includeMediaStore = 1 OR source != 'mediastore')
           AND (:folder IS NULL OR folderName = :folder)
-          AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\\')
+          AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
         ORDER BY
           CASE WHEN :sort = 0 THEN dateModified END DESC,
           CASE WHEN :sort = 1 THEN dateModified END ASC,
@@ -66,17 +70,23 @@ interface MediaItemDao {
         sort: Int,
         limit: Int,
         offset: Int,
+        includeMediaStore: Boolean = true,
     ): Flow<List<MediaItemEntity>>
 
     @Query(
         """
         SELECT COUNT(*) FROM media_item
         WHERE isVisible = 1
+          AND (:includeMediaStore = 1 OR source != 'mediastore')
           AND (:folder IS NULL OR folderName = :folder)
-          AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\\')
+          AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
         """
     )
-    fun observeFilteredCount(folder: String?, search: String): Flow<Int>
+    fun observeFilteredCount(
+        folder: String?,
+        search: String,
+        includeMediaStore: Boolean = true,
+    ): Flow<Int>
 
     @Query("SELECT * FROM media_item WHERE source = :source")
     suspend fun getBySource(source: String): List<MediaItemEntity>

@@ -53,25 +53,45 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 triggerFlow.drop(1).collect { mediaRepository.requestRefresh() }
             }
 
+            val hasPermissionFlow = queryFlow
+                .map { it.hasPermission }
+                .distinctUntilChanged()
+
+            val folderNamesFlow = hasPermissionFlow.flatMapLatest { hasPerm ->
+                mediaRepository.observeFolderNames(includeMediaStore = hasPerm)
+            }
+
+            val folderSummariesFlow = hasPermissionFlow.flatMapLatest { hasPerm ->
+                mediaRepository.observeFolderSummaries(includeMediaStore = hasPerm)
+            }
+
             // The selected folder can disappear (its last file was deleted, a SAF grant was revoked).
             // Validating it against the live folder list before it reaches SQL keeps a stale
             // selection from filtering the whole library down to nothing.
             val effectiveQuery = combine(
                 queryFlow,
-                mediaRepository.observeFolderNames(),
+                folderNamesFlow,
             ) { query, folders ->
                 query.copy(selectedFolder = query.selectedFolder?.takeIf { it in folders })
             }.distinctUntilChanged()
 
             val windowQuery = effectiveQuery
-                .map { it.selectedFolder to it.searchQuery to it.sortOrder }
+                .map { Triple(it.selectedFolder, it.searchQuery, it.hasPermission) }
                 .distinctUntilChanged()
 
             // Each result is shipped together with the request that produced it. Combining the rows
             // with the *current* query instead let the new folder select one frame before SQL
             // answered, so entering a folder briefly rendered the previous list under the new header.
             val filteredFlow = effectiveQuery
-                .map { WindowRequest(it.selectedFolder, it.searchQuery, it.sortOrder, it.loadedPages) }
+                .map {
+                    WindowRequest(
+                        folder = it.selectedFolder,
+                        search = it.searchQuery,
+                        sort = it.sortOrder,
+                        loadedPages = it.loadedPages,
+                        includeMediaStore = it.hasPermission,
+                    )
+                }
                 .distinctUntilChanged()
                 .flatMapLatest { request ->
                     mediaRepository.observeFiltered(
@@ -80,20 +100,22 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         sort = request.sort.toMediaSort(),
                         limit = MEDIA_PAGE_SIZE * request.loadedPages,
                         offset = 0,
+                        includeMediaStore = request.includeMediaStore,
                     ).map { rows -> request to rows }
                 }
 
             val totalFlow = windowQuery
-                .map { (folderAndSearch, _) -> folderAndSearch }
-                .distinctUntilChanged()
-                .flatMapLatest { (folder, search) -> mediaRepository.observeFilteredCount(folder, search) }
+                .flatMapLatest { (folder, search, includeMediaStore) ->
+                    mediaRepository.observeFilteredCount(folder, search, includeMediaStore)
+                }
 
             val feedFlow = combine(
                 mediaRepository.observeVideos(),
                 filteredFlow,
                 totalFlow,
-                mediaRepository.observeFolderSummaries(),
-            ) { videos, window, total, folderSummaries ->
+                folderSummariesFlow,
+                folderNamesFlow,
+            ) { videos, window, total, folderSummaries, folderNames ->
                 val (request, filtered) = window
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
@@ -104,7 +126,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         // user is looking at", and growing the page is what extends either.
                         rawVideos = filtered,
                         filteredVideos = filtered,
-                        folders = videos.map { it.folderName }.distinct().sorted(),
+                        folders = folderNames,
                         effectiveSelectedFolder = request.folder,
                         sortOrder = request.sort,
                         totalCount = total,
@@ -132,6 +154,7 @@ private data class WindowRequest(
     val search: String,
     val sort: VideoSortOrder,
     val loadedPages: Int,
+    val includeMediaStore: Boolean,
 )
 
 private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {

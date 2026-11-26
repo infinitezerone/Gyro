@@ -33,6 +33,55 @@ class DefaultSubtitleRepository @Inject constructor(
     private val customFolderRepository: CustomFolderRepository,
 ) : SubtitleRepository {
 
+    override suspend fun inspectSubtitleFolderCoverage(videoUri: Uri): SubtitleFolderCoverage =
+        withContext(ioDispatcher) {
+            if (RemoteUri.isRemoteUri(videoUri.toString())) {
+                return@withContext SubtitleFolderCoverage(isCovered = true)
+            }
+            if (videoUri.scheme == ContentResolver.SCHEME_FILE ||
+                (videoUri.scheme == null && videoUri.path?.startsWith("/") == true)
+            ) {
+                return@withContext SubtitleFolderCoverage(isCovered = true)
+            }
+            if (DocumentsContract.isTreeUri(videoUri)) {
+                return@withContext SubtitleFolderCoverage(isCovered = true)
+            }
+            if (videoUri.scheme != ContentResolver.SCHEME_CONTENT ||
+                videoUri.authority != MediaStore.AUTHORITY
+            ) {
+                return@withContext SubtitleFolderCoverage(isCovered = true)
+            }
+
+            try {
+                val location = queryMediaStoreLocation(videoUri)
+                val (targetVolume, videoRelDir) = resolveStorageRelativeLocation(
+                    relativePath = location.relativePath,
+                    dataPath = location.dataPath,
+                ) ?: return@withContext SubtitleFolderCoverage(isCovered = true)
+
+                val savedUris = customFolderRepository.savedFolderUris.first()
+                val covered = savedUris.any { treeUri ->
+                    val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                        ?: return@any false
+                    resolveMatchingTreeDocumentId(treeDocId, targetVolume, videoRelDir) != null
+                }
+                if (covered) {
+                    return@withContext SubtitleFolderCoverage(isCovered = true)
+                }
+
+                val docId = if (videoRelDir.isEmpty()) "$targetVolume:" else "$targetVolume:$videoRelDir"
+                val initialDocUri = runCatching {
+                    DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY, docId)
+                }.getOrNull()
+                SubtitleFolderCoverage(isCovered = false, initialDocumentUri = initialDocUri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed inspecting subtitle folder coverage for $videoUri", t)
+                SubtitleFolderCoverage(isCovered = true)
+            }
+        }
+
     override suspend fun findCompanionSubtitles(
         videoUri: Uri,
         videoDisplayName: String?,
@@ -130,11 +179,13 @@ class DefaultSubtitleRepository @Inject constructor(
         }
     }
 
-    private suspend fun findMediaStoreCompanionSubtitles(
-        videoUri: Uri,
-        videoDisplayName: String?,
-        results: MutableList<Uri>,
-    ) {
+    private data class MediaStoreLocation(
+        val relativePath: String?,
+        val queriedName: String?,
+        val dataPath: String?,
+    )
+
+    private fun queryMediaStoreLocation(videoUri: Uri): MediaStoreLocation {
         @Suppress("DEPRECATION")
         val dataColumn = MediaStore.MediaColumns.DATA
         var relativePath: String? = null
@@ -161,6 +212,17 @@ class DefaultSubtitleRepository @Inject constructor(
                 dataPath = if (dataCol >= 0) cursor.getString(dataCol)?.takeIf { it.isNotBlank() } else null
             }
         }
+        return MediaStoreLocation(relativePath = relativePath, queriedName = queriedName, dataPath = dataPath)
+    }
+
+    private suspend fun findMediaStoreCompanionSubtitles(
+        videoUri: Uri,
+        videoDisplayName: String?,
+        results: MutableList<Uri>,
+    ) {
+        @Suppress("DEPRECATION")
+        val dataColumn = MediaStore.MediaColumns.DATA
+        val (relativePath, queriedName, dataPath) = queryMediaStoreLocation(videoUri)
 
         val effectiveName = videoDisplayName ?: queriedName ?: dataPath?.let { File(it).name } ?: return
         val videoBase = SubtitleFileTypes.videoBaseName(effectiveName)
@@ -407,5 +469,6 @@ class DefaultSubtitleRepository @Inject constructor(
 
     private companion object {
         const val TAG = "DefaultSubtitleRepo"
+        const val EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY = "com.android.externalstorage.documents"
     }
 }

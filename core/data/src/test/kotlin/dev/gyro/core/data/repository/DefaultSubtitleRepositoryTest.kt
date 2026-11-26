@@ -298,6 +298,50 @@ class DefaultSubtitleRepositoryTest {
         assertEquals(listOf(safSubUri), found)
     }
 
+    @Test
+    fun inspectSubtitleFolderCoverage_returnsInitialDocumentUriWhenUncovered_andTrueWhenCovered() = runTest(testDispatcher) {
+        val videoUri = TestUri("content://media/external/video/media/99")
+        val initialDocUri = TestUri("content://com.android.externalstorage.documents/document/primary%3AMovies%2FAnime")
+        val treeUri = TestUri("content://com.android.externalstorage.documents/tree/primary%3AMovies")
+
+        mockkStatic(DocumentsContract::class)
+        every { DocumentsContract.isTreeUri(videoUri) } returns false
+        every { DocumentsContract.getTreeDocumentId(treeUri) } returns "primary:Movies"
+        every {
+            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Movies/Anime")
+        } returns initialDocUri
+
+        @Suppress("DEPRECATION")
+        val videoCursor = fakeCursor(
+            columns = arrayOf(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA,
+            ),
+            rows = listOf(arrayOf("Movies/Anime/", "ep01.mkv", "/storage/emulated/0/Movies/Anime/ep01.mkv")),
+        )
+        every { resolver.query(videoUri, any(), null, null, null) } returns videoCursor
+        every { customFolderRepository.savedFolderUris } returns flowOf(emptySet())
+
+        val uncovered = repository.inspectSubtitleFolderCoverage(videoUri)
+        assertEquals(false, uncovered.isCovered)
+        assertEquals(initialDocUri, uncovered.initialDocumentUri)
+
+        every { customFolderRepository.savedFolderUris } returns flowOf(setOf(treeUri))
+        val coveredCursor = fakeCursor(
+            columns = arrayOf(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATA,
+            ),
+            rows = listOf(arrayOf("Movies/Anime/", "ep01.mkv", "/storage/emulated/0/Movies/Anime/ep01.mkv")),
+        )
+        every { resolver.query(videoUri, any(), null, null, null) } returns coveredCursor
+
+        val covered = repository.inspectSubtitleFolderCoverage(videoUri)
+        assertEquals(true, covered.isCovered)
+    }
+
     private fun fakeCursor(
         columns: Array<String>,
         rows: List<Array<Any?>>,

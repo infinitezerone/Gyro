@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSource
 import dev.gyro.core.database.entity.MediaSyncStateEntity
+import dev.gyro.core.model.MediaSort
+import dev.gyro.core.model.VideoMediaItem
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -19,6 +21,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -112,6 +115,43 @@ class MediaLibraryPersistenceTest {
         assertEquals(0, fixture.items.markInvisibleCalls)
     }
 
+    @Test
+    fun missingPermission_safScanIncludesVideosPreviouslyCachedInMediaStore_andHidesMediaStore() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher, permissionGranted = false)
+        // 曾经扫描过但如今无权限或已软删除的 MediaStore 记录不应把 SAF 目录的同名文件去重掉
+        fixture.seedVisible(id = 1L, name = "kept.mkv", durationMs = 10_000L)
+        fixture.seedInvisible(id = 2L, name = "heytap.mp4", durationMs = 20_000L, sizeBytes = 14_432_296L)
+        fixture.markSyncedAt(0L)
+        fixture.safReturns(
+            listOf(
+                VideoMediaItem(
+                    id = 99L,
+                    uriString = "content://com.android.externalstorage.documents/tree/saf/document/heytap.mp4",
+                    displayName = "heytap.mp4",
+                    durationMs = 20_000L,
+                    sizeBytes = 14_432_296L,
+                    width = 1920,
+                    height = 1080,
+                    dateModified = 200L,
+                    folderName = "HeytapHealth",
+                    mimeType = "video/mp4",
+                )
+            )
+        )
+
+        val repo = fixture.repository()
+        repo.requestRefresh()
+        fixture.settle()
+
+        val safFiltered = repo.observeFiltered(
+            folder = null,
+            search = "",
+            sort = MediaSort.DATE_MODIFIED_DESC,
+            includeMediaStore = false,
+        ).first()
+        assertEquals(listOf("heytap.mp4"), safFiltered.map { it.displayName })
+    }
+
     private class Fixture(
         private val scope: TestScope,
         private val dispatcher: CoroutineDispatcher,
@@ -127,8 +167,9 @@ class MediaLibraryPersistenceTest {
 
         private var providerIds: List<Long> = emptyList()
         private var nameOverrides: Map<Long, String> = emptyMap()
+        private var safItems: List<VideoMediaItem> = emptyList()
 
-        fun seedVisible(id: Long, name: String, durationMs: Long) {
+        fun seedVisible(id: Long, name: String, durationMs: Long, sizeBytes: Long = 1_000L) {
             items.seed(
                 listOf(
                     MediaItemEntity(
@@ -137,7 +178,7 @@ class MediaLibraryPersistenceTest {
                         mediaId = id,
                         displayName = name,
                         durationMs = durationMs,
-                        sizeBytes = 1_000L,
+                        sizeBytes = sizeBytes,
                         width = 1920,
                         height = 1080,
                         dateModified = id,
@@ -148,6 +189,32 @@ class MediaLibraryPersistenceTest {
                     )
                 )
             )
+        }
+
+        fun seedInvisible(id: Long, name: String, durationMs: Long, sizeBytes: Long = 1_000L) {
+            items.seed(
+                listOf(
+                    MediaItemEntity(
+                        uri = "content://media/external/video/media/$id",
+                        source = MediaSource.MEDIASTORE,
+                        mediaId = id,
+                        displayName = name,
+                        durationMs = durationMs,
+                        sizeBytes = sizeBytes,
+                        width = 1920,
+                        height = 1080,
+                        dateModified = id,
+                        folderName = "HeytapHealth",
+                        mimeType = "video/mp4",
+                        isVisible = false,
+                        metadataUpdatedAt = 0L,
+                    )
+                )
+            )
+        }
+
+        fun safReturns(items: List<VideoMediaItem>) {
+            safItems = items
         }
 
         fun markSyncedAt(timestamp: Long) {
@@ -184,7 +251,7 @@ class MediaLibraryPersistenceTest {
             }
             val customFolderRepo = mockk<CustomFolderRepository> {
                 every { savedFolderUris } returns grantedFolders
-                coEvery { scanCustomFolders() } returns emptyList()
+                coEvery { scanCustomFolders() } answers { safItems }
             }
             return DefaultMediaRepository(
                 context = context,

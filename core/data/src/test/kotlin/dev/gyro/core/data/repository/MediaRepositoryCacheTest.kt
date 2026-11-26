@@ -99,6 +99,18 @@ class MediaRepositoryCacheTest {
         assertEquals(2, fixture.scanCount)
     }
 
+    @Test
+    fun observeIsSyncing_returnsFalseAfterSyncCompletes() = runTest(dispatcher) {
+        val fixture = Fixture(generation = 10L, scope = this, dispatcher = dispatcher)
+        val repo = fixture.repository()
+
+        assertEquals(false, repo.observeIsSyncing().value)
+        repo.requestRefresh()
+        fixture.settle()
+        assertEquals(false, repo.observeIsSyncing().value)
+        assertEquals(1, fixture.scanCount)
+    }
+
     private class Fixture(
         var generation: Long,
         private val scope: TestScope,

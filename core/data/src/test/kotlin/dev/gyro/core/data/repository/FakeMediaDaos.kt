@@ -32,20 +32,27 @@ internal class FakeMediaItemDao : MediaItemDao {
 
     override fun observeVisible(): StateFlow<List<MediaItemEntity>> = visible
 
-    override fun observeFolderNames(): Flow<List<String>> =
-        visible.map { list -> list.map { it.folderName }.distinct().sorted() }
-
-    override fun observeFolderAggregates(): Flow<List<MediaFolderAggregateRow>> =
+    override fun observeFolderNames(includeMediaStore: Boolean): Flow<List<String>> =
         visible.map { list ->
-            list.groupBy { it.folderName }.map { (folder, items) ->
-                MediaFolderAggregateRow(
-                    folderName = folder,
-                    videoCount = items.size,
-                    totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0) },
-                    latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
-                    previewUriString = items.maxByOrNull { it.dateModified }?.uri,
-                )
-            }
+            list.filter { includeMediaStore || it.source != "mediastore" }
+                .map { it.folderName }
+                .distinct()
+                .sorted()
+        }
+
+    override fun observeFolderAggregates(includeMediaStore: Boolean): Flow<List<MediaFolderAggregateRow>> =
+        visible.map { list ->
+            list.filter { includeMediaStore || it.source != "mediastore" }
+                .groupBy { it.folderName }
+                .map { (folder, items) ->
+                    MediaFolderAggregateRow(
+                        folderName = folder,
+                        videoCount = items.size,
+                        totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0) },
+                        latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,
+                        previewUriString = items.maxByOrNull { it.dateModified }?.uri,
+                    )
+                }
         }
 
     override fun observeFiltered(
@@ -54,18 +61,23 @@ internal class FakeMediaItemDao : MediaItemDao {
         sort: Int,
         limit: Int,
         offset: Int,
+        includeMediaStore: Boolean,
     ): Flow<List<MediaItemEntity>> =
         visible.map { list ->
-            var seq = list.asSequence()
+            var seq = list.asSequence().filter { includeMediaStore || it.source != "mediastore" }
             if (folder != null) seq = seq.filter { it.folderName == folder }
             if (search.isNotBlank()) seq = seq.filter { it.displayName.contains(search, ignoreCase = true) }
             val sorted = seq.toList()
             if (limit >= 0) sorted.drop(offset).take(limit) else sorted.drop(offset)
         }
 
-    override fun observeFilteredCount(folder: String?, search: String): Flow<Int> =
+    override fun observeFilteredCount(
+        folder: String?,
+        search: String,
+        includeMediaStore: Boolean,
+    ): Flow<Int> =
         visible.map { list ->
-            var seq = list.asSequence()
+            var seq = list.asSequence().filter { includeMediaStore || it.source != "mediastore" }
             if (folder != null) seq = seq.filter { it.folderName == folder }
             if (search.isNotBlank()) seq = seq.filter { it.displayName.contains(search, ignoreCase = true) }
             seq.count()

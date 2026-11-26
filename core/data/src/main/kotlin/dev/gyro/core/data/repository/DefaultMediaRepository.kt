@@ -76,6 +76,7 @@ class DefaultMediaRepository @Inject constructor(
     private val refreshSignals = Channel<Unit>(Channel.CONFLATED)
 
     private val syncMutex = Mutex()
+    private val _isSyncing = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /**
      * `null` until the first sync of this install has ever completed: "never scanned" must stay
@@ -130,11 +131,21 @@ class DefaultMediaRepository @Inject constructor(
 
     override fun observeVideos(): StateFlow<List<VideoMediaItem>?> = videos
 
+    override fun observeIsSyncing(): StateFlow<Boolean> = _isSyncing
+
     override fun observeFolderNames(): kotlinx.coroutines.flow.Flow<List<String>> =
-        mediaItemDao.observeFolderNames()
+        observeFolderNames(includeMediaStore = true)
+
+    override fun observeFolderNames(includeMediaStore: Boolean): kotlinx.coroutines.flow.Flow<List<String>> =
+        mediaItemDao.observeFolderNames(includeMediaStore)
 
     override fun observeFolderSummaries(): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
-        mediaItemDao.observeFolderAggregates().map { rows ->
+        observeFolderSummaries(includeMediaStore = true)
+
+    override fun observeFolderSummaries(
+        includeMediaStore: Boolean,
+    ): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
+        mediaItemDao.observeFolderAggregates(includeMediaStore).map { rows ->
             rows.map {
                 MediaFolderSummary(
                     folderName = it.folderName,
@@ -153,7 +164,17 @@ class DefaultMediaRepository @Inject constructor(
         limit: Int,
         offset: Int,
     ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
-        mediaItemDao.observeFiltered(folder, escapeLike(search), sort.code, limit, offset)
+        observeFiltered(folder, search, sort, limit, offset, includeMediaStore = true)
+
+    override fun observeFiltered(
+        folder: String?,
+        search: String,
+        sort: MediaSort,
+        limit: Int,
+        offset: Int,
+        includeMediaStore: Boolean,
+    ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
+        mediaItemDao.observeFiltered(folder, escapeLike(search), sort.code, limit, offset, includeMediaStore)
             .map { rows -> rows.map(MediaItemEntity::toModel) }
 
     override suspend fun getFiltered(
@@ -161,15 +182,30 @@ class DefaultMediaRepository @Inject constructor(
         search: String,
         sort: MediaSort,
         limit: Int,
+    ): List<VideoMediaItem> = getFiltered(folder, search, sort, limit, includeMediaStore = true)
+
+    override suspend fun getFiltered(
+        folder: String?,
+        search: String,
+        sort: MediaSort,
+        limit: Int,
+        includeMediaStore: Boolean,
     ): List<VideoMediaItem> = mediaItemDao
-        .observeFiltered(folder, escapeLike(search), sort.code, limit, offset = 0)
+        .observeFiltered(folder, escapeLike(search), sort.code, limit, offset = 0, includeMediaStore)
         .first()
         .map(MediaItemEntity::toModel)
 
     override fun observeFilteredCount(
         folder: String?,
         search: String,
-    ): kotlinx.coroutines.flow.Flow<Int> = mediaItemDao.observeFilteredCount(folder, escapeLike(search))
+    ): kotlinx.coroutines.flow.Flow<Int> = observeFilteredCount(folder, search, includeMediaStore = true)
+
+    override fun observeFilteredCount(
+        folder: String?,
+        search: String,
+        includeMediaStore: Boolean,
+    ): kotlinx.coroutines.flow.Flow<Int> =
+        mediaItemDao.observeFilteredCount(folder, escapeLike(search), includeMediaStore)
 
     override fun requestRefresh() {
         refreshSignals.trySend(Unit)
@@ -225,35 +261,48 @@ class DefaultMediaRepository @Inject constructor(
 
     private suspend fun sync() {
         syncMutex.withLock {
-            val now = System.currentTimeMillis()
-            val hasCustomFolders = customFolderRepository.savedFolderUris.first().isNotEmpty()
+            _isSyncing.value = true
+            try {
+                val now = System.currentTimeMillis()
+                val hasCustomFolders = customFolderRepository.savedFolderUris.first().isNotEmpty()
 
-            val fromStore = queryMediaStore()
-            if (fromStore != null) {
+                val fromStore = queryMediaStore()
+                if (fromStore != null) {
+                    applySource(
+                        source = MediaSource.MEDIASTORE,
+                        scanned = fromStore,
+                        now = now,
+                        generation = currentGeneration() ?: 0L,
+                    )
+                } else {
+                    Log.w(TAG, "MediaStore sync skipped: provider unavailable or permission missing")
+                }
+
+                // 未授媒体权限且未添加任何 SAF 目录时，不要写入 SAF 空同步时间戳，
+                // 否则会把首次“未扫描 (null)”提前污染成“已扫描为空 (Ready(empty))”，导致授权后先闪一帧暂无视频。
+                if (fromStore == null && !hasCustomFolders && syncStateDao.get(MediaSource.SAF) == null) {
+                    return
+                }
+
+                // 仅在系统媒体权限开启时以活跃的 MediaStore 记录作为去重基线；
+                // 若未授予媒体权限，SAF 不应被历史上软删除或旧缓存的 MediaStore 记录过滤掉。
+                val storeBaseline = when {
+                    fromStore != null -> fromStore
+                    hasMediaPermission() -> mediaItemDao.getBySource(MediaSource.MEDIASTORE)
+                        .filter { it.isVisible }
+                        .map { it.toModel() }
+                    else -> emptyList()
+                }
+                val custom = scanCustomFoldersDeduped(storeBaseline)
                 applySource(
-                    source = MediaSource.MEDIASTORE,
-                    scanned = fromStore,
+                    source = MediaSource.SAF,
+                    scanned = custom,
                     now = now,
-                    generation = currentGeneration() ?: 0L,
+                    generation = 0L,
                 )
-            } else {
-                Log.w(TAG, "MediaStore sync skipped: provider unavailable or permission missing")
+            } finally {
+                _isSyncing.value = false
             }
-
-            // 未授媒体权限且未添加任何 SAF 目录时，不要写入 SAF 空同步时间戳，
-            // 否则会把首次“未扫描 (null)”提前污染成“已扫描为空 (Ready(empty))”，导致授权后先闪一帧暂无视频。
-            if (fromStore == null && !hasCustomFolders && syncStateDao.get(MediaSource.SAF) == null) {
-                return
-            }
-
-            val storeBaseline = fromStore ?: mediaItemDao.getBySource(MediaSource.MEDIASTORE).map { it.toModel() }
-            val custom = scanCustomFoldersDeduped(storeBaseline)
-            applySource(
-                source = MediaSource.SAF,
-                scanned = custom,
-                now = now,
-                generation = 0L,
-            )
         }
     }
 
