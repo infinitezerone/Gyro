@@ -1,13 +1,6 @@
 package dev.gyro.feature.home
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,12 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
@@ -57,9 +44,8 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
-import dev.gyro.core.designsystem.component.PartialPermissionActionSheet
-import dev.gyro.core.designsystem.component.openAppPermissionSettings
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
+import dev.gyro.core.designsystem.component.rememberMediaPermissionController
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
@@ -109,79 +95,25 @@ fun HomeScreen(
         onWarmUpPlayer()
     }
 
-    // Permission Launcher (supports Android 14+ partial media access via READ_MEDIA_VISUAL_USER_SELECTED)
-    val requiredPermissions = remember {
-        when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-                arrayOf(
-                    Manifest.permission.READ_MEDIA_VIDEO,
-                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-                )
-            }
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
-                arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
-            }
-            else -> {
-                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
-        }
-    }
-
-    val initialPermission = remember(context) { readMediaPermission(context) }
-    var permissionSynced by remember { mutableStateOf(false) }
-    var lastObservedPermission by remember { mutableStateOf(initialPermission) }
-    var hasRequestedMediaPermission by rememberSaveable { mutableStateOf(false) }
-    var isPermissionPermanentlyDenied by rememberSaveable { mutableStateOf(false) }
-    var rationaleBeforeLaunch by remember { mutableStateOf<Boolean?>(null) }
-    var showPartialPermissionSheet by remember { mutableStateOf(false) }
-    var refreshOnNextResume by rememberSaveable { mutableStateOf(false) }
-
-    val primaryPermission = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_VIDEO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-    }
-
-    val openAppSettings = remember(context) {
-        {
-            refreshOnNextResume = true
-            openAppPermissionSettings(context)
-        }
-    }
-
-    val checkPermissions: (Boolean) -> Unit = { fromUserPrompt ->
-        val snapshot = readMediaPermission(context)
-        val previous = lastObservedPermission
-        lastObservedPermission = snapshot
-        permissionSynced = true
-        val returningFromSettings = !fromUserPrompt && refreshOnNextResume
-        if (returningFromSettings) {
-            refreshOnNextResume = false
-        }
-        if (snapshot.granted) {
-            isPermissionPermanentlyDenied = false
-            // 从系统设置页更改权限状态或重新挑选部分视频后，主动刷新一次媒体库避免缓存残留
-            if (returningFromSettings || (previous != snapshot && previous.granted)) {
+    // Permission Controller (supports Android 14+ partial media access and persisted permanent-denial state)
+    val permissionController = rememberMediaPermissionController(
+        onStateSynced = { state, prevSnapshot, returnedFromSettings ->
+            viewModel.onPermissionResult(state.snapshot.granted, state.snapshot.isPartial)
+            if (state.snapshot.granted && (returnedFromSettings || state.snapshot != prevSnapshot)) {
                 viewModel.refreshVideos()
             }
-        } else if (hasRequestedMediaPermission) {
-            val activity = context.findActivity()
-            val rationaleAfter = activity != null &&
-                ActivityCompat.shouldShowRequestPermissionRationale(activity, primaryPermission)
-            val permanentlyDenied = activity != null && !rationaleAfter
-            isPermissionPermanentlyDenied = permanentlyDenied
-            // 冷重启后本地无持久标记：若发起授权前 rationale=false 且系统直接静默拒绝（rationaleAfter=false），说明早已永久拒绝，直接跳设置页
-            if (fromUserPrompt && permanentlyDenied && rationaleBeforeLaunch == false) {
-                openAppSettings()
+        },
+        onAfterPermissionPrompt = { state, prevSnapshot ->
+            viewModel.onPermissionResult(state.snapshot.granted, state.snapshot.isPartial)
+            if (state.snapshot.granted && prevSnapshot.granted) {
+                viewModel.refreshVideos()
             }
-        }
-        viewModel.onPermissionResult(snapshot.granted, snapshot.isPartial)
-    }
+        },
+    )
+    val initialPermission = permissionController.state.snapshot
 
     LaunchedEffect(Unit) {
-        checkPermissions(false)
+        viewModel.onPermissionResult(initialPermission.granted, initialPermission.isPartial)
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -189,15 +121,6 @@ fun HomeScreen(
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
     val safAddedMsg = stringResource(R.string.home_local_saf_added_scanning)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        hasRequestedMediaPermission = true
-        checkPermissions(true)
-        rationaleBeforeLaunch = null
-        viewModel.refreshVideos()
-    }
 
     val customFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -210,26 +133,13 @@ fun HomeScreen(
         }
     }
 
-    val effectiveUiState = if (!permissionSynced && initialPermission.granted) {
+    val effectiveUiState = if (!uiState.hasPermission && initialPermission.granted) {
         uiState.copy(
             hasPermission = true,
             isPartialPermission = initialPermission.isPartial,
         )
     } else {
         uiState
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                checkPermissions(false)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
     }
 
     LaunchedEffect(viewModel) {
@@ -241,16 +151,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
-
-    if (showPartialPermissionSheet) {
-        PartialPermissionActionSheet(
-            onSelectMore = {
-                permissionLauncher.launch(requiredPermissions)
-            },
-            onOpenSettings = openAppSettings,
-            onDismiss = { showPartialPermissionSheet = false },
-        )
     }
 
     HomeContent(
@@ -283,24 +183,8 @@ fun HomeScreen(
             viewModel.addFavoriteToNewFolder(uri, title, folderName)
         },
         onOpenSettings = onOpenSettings,
-        onRequestPermission = {
-            when {
-                effectiveUiState.isPartialPermission -> {
-                    showPartialPermissionSheet = true
-                }
-                isPermissionPermanentlyDenied -> {
-                    openAppSettings()
-                }
-                else -> {
-                    val activity = context.findActivity()
-                    rationaleBeforeLaunch = activity?.let {
-                        ActivityCompat.shouldShowRequestPermissionRationale(it, primaryPermission)
-                    }
-                    permissionLauncher.launch(requiredPermissions)
-                }
-            }
-        },
-        isPermissionPermanentlyDenied = isPermissionPermanentlyDenied,
+        onRequestPermission = { permissionController.requestOrManage(openSettingsWhenGranted = false) },
+        isPermissionPermanentlyDenied = permissionController.state.isPermanentlyDenied,
         onAddCustomFolder = { customFolderPicker.launch(null) },
         onOpenFolderManagement = onOpenFolderManagement,
         onRefresh = { viewModel.refreshVideos() },
@@ -374,20 +258,16 @@ fun HomeContent(
     val isPlaylistTab = currentTab == HomeTab.PLAYLIST
     val isInPlaylistFolder = isPlaylistTab && favoritesState.stack.isNotEmpty()
     val showFloatingBottomBar = !isInPlaylistFolder
-    val rescanningMsg = stringResource(R.string.home_local_rescanning)
 
     BackHandler(enabled = isInPlaylistFolder) {
         favoritesViewModel?.goUp()
     }
 
-    val hasLocalAccess = uiState.hasPermission ||
-        uiState.hasCustomFolders ||
-        (uiState.mediaFeed as? MediaFeedState.Ready)?.let { it.totalCount > 0 } == true
+    val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
 
     if (showLocalActionsSheet) {
         val addSafLabel = stringResource(R.string.home_local_add_saf_folder)
         val manageFoldersLabel = stringResource(R.string.cd_manage_authorized_folders)
-        val rescanLabel = stringResource(R.string.home_local_rescan)
         val permissionLabel = when {
             isPermissionPermanentlyDenied -> stringResource(R.string.action_open_app_settings)
             uiState.isPartialPermission -> stringResource(R.string.home_partial_permission_action)
@@ -408,16 +288,6 @@ fun HomeContent(
                     onClick = onOpenFolderManagement,
                 )
             )
-            add(
-                MediaActionItem(
-                    label = rescanLabel,
-                    icon = GyroIcons.Refresh,
-                    onClick = {
-                        onRefresh()
-                        onShowMessage(rescanningMsg)
-                    },
-                )
-            )
             if (!uiState.hasPermission || uiState.isPartialPermission) {
                 add(
                     MediaActionItem(
@@ -430,7 +300,7 @@ fun HomeContent(
         }
         MediaActionBottomSheet(
             title = stringResource(R.string.home_local_actions_title),
-            subtitle = stringResource(R.string.folders_scope_hint),
+            subtitle = stringResource(R.string.home_local_actions_subtitle),
             actions = actions,
             onDismiss = { showLocalActionsSheet = false },
         )
@@ -469,7 +339,7 @@ fun HomeContent(
         } else null,
         floatingActionButton = {
             AnimatedVisibility(
-                visible = currentTab == HomeTab.LOCAL,
+                visible = currentTab == HomeTab.LOCAL && hasLocalAccess,
                 enter = fadeIn(animationSpec = tween(180)) +
                     scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
                 exit = fadeOut(animationSpec = tween(140)) +
@@ -483,7 +353,7 @@ fun HomeContent(
                         onClick = { showLocalActionsSheet = true },
                         icon = GyroIcons.Add,
                         contentDescription = stringResource(R.string.cd_local_library_actions),
-                        size = 52.dp,
+                        size = 56.dp,
                         iconSize = 24.dp,
                         containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface,
                         contentColor = GyroColors.Primary,
@@ -511,6 +381,8 @@ fun HomeContent(
                     onOpenAllVideos = onOpenAllVideos,
                     onRequestPermission = onRequestPermission,
                     onAddCustomFolder = onAddCustomFolder,
+                    onOpenFolderManagement = onOpenFolderManagement,
+                    onRefresh = onRefresh,
                     isPermissionPermanentlyDenied = isPermissionPermanentlyDenied,
                     contentPadding = contentPadding,
                 )
@@ -545,29 +417,4 @@ fun HomeContent(
             }
         }
     }
-}
-
-private data class MediaPermissionSnapshot(
-    val granted: Boolean,
-    val isPartial: Boolean,
-)
-
-private fun readMediaPermission(context: Context): MediaPermissionSnapshot {
-    val hasFull = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-    } else {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-    }
-    val hasPartial = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-
-    val granted = hasFull || hasPartial
-    val isPartial = hasPartial && !hasFull
-    return MediaPermissionSnapshot(granted = granted, isPartial = isPartial)
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

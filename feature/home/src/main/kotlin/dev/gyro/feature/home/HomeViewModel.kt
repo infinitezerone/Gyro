@@ -52,6 +52,7 @@ data class HomeUiState(
     val hasPermission: Boolean = false,
     val isPartialPermission: Boolean = false,
     val hasCustomFolders: Boolean = false,
+    val isRefreshing: Boolean = false,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
@@ -128,21 +129,26 @@ class HomeViewModel @Inject constructor(
     private val _isPartialPermission = MutableStateFlow(false)
 
     val uiState: StateFlow<HomeUiState> = combine(
-        observeMediaFeedUseCase(_query),
-        _query,
-        _isSearching,
-        _isPartialPermission,
-        customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
-    ) { feed, query, isSearching, isPartial, hasCustomFolders ->
-        HomeUiState(
-            mediaFeed = feed,
-            hasPermission = query.hasPermission,
-            isPartialPermission = isPartial,
-            hasCustomFolders = hasCustomFolders,
-            searchQuery = query.searchQuery,
-            isSearching = isSearching,
-            sortOrder = query.sortOrder,
-        )
+        combine(
+            observeMediaFeedUseCase(_query),
+            _query,
+            _isSearching,
+            _isPartialPermission,
+            customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
+        ) { feed, query, isSearching, isPartial, hasCustomFolders ->
+            HomeUiState(
+                mediaFeed = feed,
+                hasPermission = query.hasPermission,
+                isPartialPermission = isPartial,
+                hasCustomFolders = hasCustomFolders,
+                searchQuery = query.searchQuery,
+                isSearching = isSearching,
+                sortOrder = query.sortOrder,
+            )
+        },
+        mediaRepository.observeIsSyncing(),
+    ) { state, isSyncing ->
+        state.copy(isRefreshing = isSyncing)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -193,6 +199,7 @@ class HomeViewModel @Inject constructor(
             search = query.searchQuery,
             sort = query.sortOrder.toMediaSort(),
             limit = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1,
+            includeMediaStore = query.hasPermission,
         )
     }
 

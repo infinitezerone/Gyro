@@ -1,10 +1,5 @@
 package dev.gyro.feature.settings
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -30,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -48,8 +42,7 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.component.PartialPermissionActionSheet
-import dev.gyro.core.designsystem.component.openAppPermissionSettings
+import dev.gyro.core.designsystem.component.readMediaPermission
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
@@ -70,8 +63,10 @@ fun SettingsScreen(
     onNavigateToAudioSubtitle: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
+        customFolderCount = customFolderCount,
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
@@ -93,6 +88,7 @@ fun SettingsContent(
     onUpdateAutoResume: (Boolean) -> Unit,
     onUpdateGestures: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    customFolderCount: Int = 0,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
@@ -201,31 +197,13 @@ fun SettingsContent(
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
                         GyroGroupDivider(insetStart = 46.dp)
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_folders_manage),
-                            subtitle = stringResource(R.string.settings_folders_manage_desc),
-                            icon = GyroIcons.Folder,
-                            onClick = onOpenFolderManagement,
-                        )
-                        GyroGroupDivider(insetStart = 46.dp)
                         val context = LocalContext.current
                         val lifecycleOwner = LocalLifecycleOwner.current
-                        var permissionTick by remember { mutableStateOf(0) }
-                        var showPartialPermissionSheet by remember { mutableStateOf(false) }
-                        val openAppSettings = remember(context) {
-                            {
-                                openAppPermissionSettings(context)
-                            }
-                        }
-                        val partialPermissionLauncher = rememberLauncherForActivityResult(
-                            contract = ActivityResultContracts.RequestMultiplePermissions()
-                        ) {
-                            permissionTick++
-                        }
-                        DisposableEffect(lifecycleOwner) {
+                        var permissionSnapshot by remember(context) { mutableStateOf(readMediaPermission(context)) }
+                        DisposableEffect(lifecycleOwner, context) {
                             val observer = LifecycleEventObserver { _, event ->
                                 if (event == Lifecycle.Event.ON_RESUME) {
-                                    permissionTick++
+                                    permissionSnapshot = readMediaPermission(context)
                                 }
                             }
                             lifecycleOwner.lifecycle.addObserver(observer)
@@ -233,55 +211,28 @@ fun SettingsContent(
                                 lifecycleOwner.lifecycle.removeObserver(observer)
                             }
                         }
-                        val hasFullPermission = remember(context, permissionTick) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-                            } else {
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                            }
-                        }
-                        val hasPartialPermission = remember(context, hasFullPermission, permissionTick) {
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-                                !hasFullPermission &&
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-                        }
-                        if (showPartialPermissionSheet) {
-                            PartialPermissionActionSheet(
-                                onSelectMore = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                        partialPermissionLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.READ_MEDIA_VIDEO,
-                                                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-                                            )
-                                        )
-                                    }
-                                },
-                                onOpenSettings = openAppSettings,
-                                onDismiss = { showPartialPermissionSheet = false },
-                            )
+                        val localSourcesSummary = when {
+                            permissionSnapshot.isPartial && customFolderCount > 0 ->
+                                stringResource(R.string.settings_sources_partial_and_saf_fmt, customFolderCount)
+                            permissionSnapshot.isPartial ->
+                                stringResource(R.string.settings_sources_partial_only)
+                            permissionSnapshot.granted && customFolderCount > 0 ->
+                                stringResource(R.string.settings_sources_mediastore_and_saf_fmt, customFolderCount)
+                            permissionSnapshot.granted ->
+                                stringResource(R.string.settings_sources_mediastore_only)
+                            customFolderCount > 0 ->
+                                stringResource(R.string.settings_sources_saf_only_fmt, customFolderCount)
+                            else ->
+                                stringResource(R.string.settings_sources_none)
                         }
                         GyroNavigationRow(
-                            title = stringResource(R.string.settings_permission_media),
-                            subtitle = when {
-                                hasFullPermission -> stringResource(R.string.settings_permission_full_desc)
-                                hasPartialPermission -> stringResource(R.string.settings_permission_partial_desc)
-                                else -> stringResource(R.string.settings_permission_none_desc)
-                            },
-                            icon = GyroIcons.LockOpen,
-                            value = when {
-                                hasFullPermission -> stringResource(R.string.settings_permission_full)
-                                hasPartialPermission -> stringResource(R.string.settings_permission_partial)
-                                else -> stringResource(R.string.settings_permission_none)
-                            },
-                            valueHighlighted = hasPartialPermission || !hasFullPermission,
-                            onClick = {
-                                if (hasPartialPermission) {
-                                    showPartialPermissionSheet = true
-                                } else {
-                                    openAppSettings()
-                                }
-                            },
+                            title = stringResource(R.string.settings_folders_manage),
+                            subtitle = stringResource(R.string.settings_folders_manage_desc),
+                            icon = GyroIcons.Folder,
+                            value = localSourcesSummary,
+                            valueHighlighted = permissionSnapshot.isPartial ||
+                                (!permissionSnapshot.granted && customFolderCount == 0),
+                            onClick = onOpenFolderManagement,
                         )
                     }
                 }

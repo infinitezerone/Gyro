@@ -43,6 +43,8 @@ fun FolderDetailTopBar(
     totalCount: Int,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    showSubtitleGrantAction: Boolean = false,
+    onRequestSubtitleGrant: () -> Unit = {},
 ) {
     if (isSearching) {
         Row(
@@ -141,6 +143,13 @@ fun FolderDetailTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (showSubtitleGrantAction) {
+                    GyroFloatingTopBarActionButton(
+                        onClick = onRequestSubtitleGrant,
+                        icon = GyroIcons.SubtitlesOutline,
+                        contentDescription = stringResource(R.string.subtitle_auto_match_grant_title),
+                    )
+                }
                 GyroFloatingTopBarActionButton(
                     onClick = { onToggleSearch(true) },
                     icon = GyroIcons.Search,

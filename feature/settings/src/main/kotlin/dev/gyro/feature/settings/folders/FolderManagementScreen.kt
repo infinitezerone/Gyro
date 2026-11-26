@@ -25,8 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -40,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +56,8 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.MediaPermissionSnapshot
+import dev.gyro.core.designsystem.component.rememberMediaPermissionController
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
@@ -77,12 +78,28 @@ fun FolderManagementScreen(
         uri?.let { viewModel.addFolder(it) }
     }
 
+    val permissionController = rememberMediaPermissionController(
+        onStateSynced = { state, prevSnapshot, returnedFromSettings ->
+            if (state.snapshot != prevSnapshot || (returnedFromSettings && state.snapshot.granted)) {
+                viewModel.refreshMediaLibrary()
+            }
+        },
+        onAfterPermissionPrompt = { state, _ ->
+            if (state.snapshot.granted) {
+                viewModel.refreshMediaLibrary()
+            }
+        },
+    )
+
     FolderManagementContent(
         uiState = uiState,
         onBack = onBack,
         onAddFolder = { openFolderLauncher.launch(null) },
         onRevokeFolder = { viewModel.revokeFolder(it.uriString.toUri()) },
-        onRefresh = { viewModel.loadFolders() },
+        onRefresh = { viewModel.refreshMediaLibrary() },
+        permissionSnapshot = permissionController.state.snapshot,
+        isPermissionPermanentlyDenied = permissionController.state.isPermanentlyDenied,
+        onManageMediaPermission = { permissionController.requestOrManage(openSettingsWhenGranted = true) },
         modifier = modifier
     )
 }
@@ -94,7 +111,10 @@ fun FolderManagementContent(
     onAddFolder: () -> Unit,
     onRevokeFolder: (CustomFolderDetail) -> Unit,
     onRefresh: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(granted = true, isPartial = false),
+    isPermissionPermanentlyDenied: Boolean = false,
+    onManageMediaPermission: () -> Unit = {},
 ) {
     var pendingRevokeFolder by remember { mutableStateOf<CustomFolderDetail?>(null) }
 
@@ -115,7 +135,7 @@ fun FolderManagementContent(
             )
         },
         floatingActionButton = {
-            if (uiState.folders.isNotEmpty()) {
+            if (!uiState.isLoading) {
                 ExtendedFloatingActionButton(
                     onClick = onAddFolder,
                     containerColor = GyroColors.Primary,
@@ -142,38 +162,61 @@ fun FolderManagementContent(
         val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 88.dp
 
         Box(modifier = Modifier.fillMaxSize()) {
-            when {
-                uiState.isLoading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        color = GyroColors.Primary
-                    )
-                }
-                uiState.folders.isEmpty() -> {
-                    EmptyFoldersView(
-                        onAddFolder = onAddFolder,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = topClearance,
-                            bottom = bottomClearance,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item(key = "folders_scope_hint") {
+            if (uiState.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = GyroColors.Primary
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = topClearance,
+                        bottom = bottomClearance,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "mediastore_section_header") {
+                        Text(
+                            text = stringResource(R.string.local_source_mediastore_title),
+                            style = GyroTypography.SectionHeader,
+                            color = GyroColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                    item(key = "mediastore_source_card") {
+                        MediaStoreSourceCard(
+                            permissionSnapshot = permissionSnapshot,
+                            isPermanentlyDenied = isPermissionPermanentlyDenied,
+                            onClick = onManageMediaPermission,
+                        )
+                    }
+                    item(key = "saf_section_header") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.local_source_saf_section_title),
+                                style = GyroTypography.SectionHeader,
+                                color = GyroColors.TextSecondary,
+                            )
                             Text(
                                 text = stringResource(R.string.folders_scope_hint),
-                                style = GyroTypography.Subtitle,
-                                color = GyroColors.TextSecondary,
-                                modifier = Modifier.padding(horizontal = 4.dp),
+                                style = GyroTypography.Caption,
+                                color = GyroColors.TextMuted,
                             )
                         }
+                    }
+                    if (uiState.folders.isEmpty()) {
+                        item(key = "saf_empty_card") {
+                            EmptySafFoldersCard(onClick = onAddFolder)
+                        }
+                    } else {
                         items(uiState.folders, key = { it.uriString }) { folder ->
                             FolderItemCard(
                                 folder = folder,
@@ -290,56 +333,138 @@ private fun FolderItemCard(
 }
 
 @Composable
-private fun EmptyFoldersView(
-    onAddFolder: () -> Unit,
-    modifier: Modifier = Modifier
+private fun MediaStoreSourceCard(
+    permissionSnapshot: MediaPermissionSnapshot,
+    isPermanentlyDenied: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    val statusTextRes = when {
+        permissionSnapshot.isPartial -> R.string.local_source_status_partial
+        permissionSnapshot.granted -> R.string.local_source_status_enabled
+        else -> R.string.local_source_status_disabled
+    }
+    val statusColor = when {
+        permissionSnapshot.isPartial -> GyroColors.Secondary
+        permissionSnapshot.granted -> GyroColors.AccentGreenStrong
+        isPermanentlyDenied -> GyroColors.Error
+        else -> GyroColors.TextMuted
+    }
+    val subtitleRes = when {
+        permissionSnapshot.isPartial -> R.string.local_source_mediastore_partial_desc
+        permissionSnapshot.granted -> R.string.local_source_mediastore_desc
+        isPermanentlyDenied -> R.string.local_source_mediastore_denied_desc
+        else -> R.string.local_source_mediastore_disabled_desc
+    }
+
+    GyroCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = GyroShapes.Group,
+        containerColor = GyroColors.PanelCard,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Icon(
-            imageVector = GyroIcons.FolderOff,
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            tint = GyroColors.TextMuted
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.folders_empty_title),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            color = GyroColors.TextPrimary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.folders_empty_desc),
-            fontSize = 13.sp,
-            color = GyroColors.TextSecondary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Button(
-            onClick = onAddFolder,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = GyroColors.Primary
-            ),
-            shape = RoundedCornerShape(8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(GyroColors.Primary.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.VideoLibrary,
+                    contentDescription = null,
+                    tint = GyroColors.PrimaryLight,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.local_source_mediastore_title),
+                        style = GyroTypography.CardTitle,
+                        color = GyroColors.TextPrimary,
+                    )
+                    Text(
+                        text = stringResource(statusTextRes),
+                        style = GyroTypography.Badge,
+                        color = statusColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(statusColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(subtitleRes),
+                    style = GyroTypography.Subtitle,
+                    color = GyroColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Icon(
-                imageVector = GyroIcons.Add,
+                imageVector = GyroIcons.ChevronRight,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                tint = GyroColors.TextMuted,
+                modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.action_add_folder),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
+        }
+    }
+}
+
+@Composable
+private fun EmptySafFoldersCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = GyroShapes.Group,
+        containerColor = GyroColors.PanelCard,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(GyroColors.SurfaceVariant, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.FolderOff,
+                    contentDescription = null,
+                    tint = GyroColors.TextMuted,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.local_source_saf_empty_title),
+                    style = GyroTypography.CardTitle,
+                    color = GyroColors.TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.local_source_saf_empty_desc),
+                    style = GyroTypography.Subtitle,
+                    color = GyroColors.TextSecondary,
+                )
+            }
         }
     }
 }

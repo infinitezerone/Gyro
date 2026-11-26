@@ -3,6 +3,7 @@ package dev.gyro.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
@@ -12,16 +13,22 @@ import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val repository: SettingsRepository
+    private val repository: SettingsRepository,
+    customFolderRepository: CustomFolderRepository,
 ) : ViewModel() {
     val settings: StateFlow<UserSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
+
+    val customFolderCount: StateFlow<Int> = customFolderRepository.savedFolderUris
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {

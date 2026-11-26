@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.model.CustomFolderDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -23,6 +24,7 @@ data class FolderManagementUiState(
 @HiltViewModel
 class FolderManagementViewModel @Inject constructor(
     private val customFolderRepository: CustomFolderRepository,
+    private val mediaRepository: MediaRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FolderManagementUiState(isLoading = true))
@@ -48,9 +50,15 @@ class FolderManagementViewModel @Inject constructor(
         }
     }
 
+    fun refreshMediaLibrary() {
+        mediaRepository.requestRefresh()
+        loadFolders()
+    }
+
     fun addFolder(uri: Uri) {
         viewModelScope.launch {
             if (customFolderRepository.addFolder(uri)) {
+                mediaRepository.requestRefresh()
                 loadFolders()
             }
         }
@@ -59,6 +67,7 @@ class FolderManagementViewModel @Inject constructor(
     fun revokeFolder(uri: Uri) {
         viewModelScope.launch {
             customFolderRepository.removeFolder(uri)
+            mediaRepository.requestRefresh()
             loadFolders()
         }
     }
