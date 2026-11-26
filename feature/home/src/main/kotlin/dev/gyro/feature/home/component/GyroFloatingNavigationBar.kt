@@ -76,7 +76,7 @@ fun GyroFloatingNavigationBar(
     val navModifier = modifier
         .wrapContentWidth()
         .height(56.dp)
-        .widthIn(min = 210.dp, max = 360.dp)
+        .widthIn(min = 182.dp, max = 360.dp)
         .aquamorphicPress(
             interactionSource = dockInteraction,
             pressedScale = 0.95f,
@@ -96,14 +96,15 @@ fun GyroFloatingNavigationBar(
         modifier = navModifier,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 10.dp),
         ) {
             GyroFloatingNavItem(
-                icon = GyroIcons.Folder,
+                selectedIcon = GyroIcons.Folder,
+                unselectedIcon = GyroIcons.FolderOutline,
                 label = stringResource(R.string.home_tab_local),
                 isSelected = currentTab == HomeTab.LOCAL,
                 interactionSource = localInteraction,
@@ -111,7 +112,8 @@ fun GyroFloatingNavigationBar(
             )
 
             GyroFloatingNavItem(
-                icon = GyroIcons.Globe,
+                selectedIcon = GyroIcons.Cloud,
+                unselectedIcon = GyroIcons.CloudOutline,
                 label = stringResource(R.string.home_tab_network),
                 isSelected = currentTab == HomeTab.NETWORK,
                 interactionSource = networkInteraction,
@@ -119,7 +121,8 @@ fun GyroFloatingNavigationBar(
             )
 
             GyroFloatingNavItem(
-                icon = GyroIcons.PlaylistPlay,
+                selectedIcon = GyroIcons.Subscriptions,
+                unselectedIcon = GyroIcons.SubscriptionsOutline,
                 label = stringResource(R.string.home_tab_playlist),
                 isSelected = currentTab == HomeTab.PLAYLIST,
                 interactionSource = playlistInteraction,
@@ -131,7 +134,8 @@ fun GyroFloatingNavigationBar(
 
 @Composable
 private fun GyroFloatingNavItem(
-    icon: ImageVector,
+    selectedIcon: ImageVector,
+    unselectedIcon: ImageVector,
     label: String,
     isSelected: Boolean,
     interactionSource: MutableInteractionSource,
@@ -158,7 +162,7 @@ private fun GyroFloatingNavItem(
 
     val itemModifier = modifier
         .fillMaxHeight()
-        .defaultMinSize(minWidth = 60.dp)
+        .defaultMinSize(minWidth = 50.dp)
         .clip(CircleShape)
         .clickable(
             interactionSource = interactionSource,
@@ -166,7 +170,7 @@ private fun GyroFloatingNavItem(
             role = Role.Tab,
             onClick = onClick,
         )
-        .padding(horizontal = 6.dp)
+        .padding(horizontal = 4.dp)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -181,21 +185,21 @@ private fun GyroFloatingNavItem(
             },
             label = "nav_icon_fade",
             modifier = Modifier.size(24.dp),
-        ) { _ ->
+        ) { selected ->
             Icon(
-                imageVector = icon,
+                imageVector = if (selected) selectedIcon else unselectedIcon,
                 contentDescription = label,
                 tint = iconColor,
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
-            letterSpacing = 0.5.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            letterSpacing = 0.2.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = textColor,
             maxLines = 1,
         )
