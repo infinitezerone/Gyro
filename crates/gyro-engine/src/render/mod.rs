@@ -65,6 +65,8 @@ pub struct SessionState {
     pub active_fences: Mutex<VecDeque<SyncHandle>>,
     pub render_slot_ready: AtomicBool,
     pub pending_vo_check: AtomicBool,
+    pub playback_paused: AtomicBool,
+    pub paused_for_cache: AtomicBool,
     /// 输出色彩空间，见 `OUTPUT_COLORSPACE_*`。替代了原先的 `hdr_output` 布尔量：HLG 与 PQ
     /// 需要不同的 window surface colorspace，一个 bool 表达不了。
     pub output_colorspace: AtomicU8,
@@ -101,6 +103,8 @@ impl SessionState {
             active_fences: Mutex::new(VecDeque::new()),
             render_slot_ready: AtomicBool::new(false),
             pending_vo_check: AtomicBool::new(false),
+            playback_paused: AtomicBool::new(false),
+            paused_for_cache: AtomicBool::new(false),
             output_colorspace: AtomicU8::new(OUTPUT_COLORSPACE_SDR),
             hdr_capable: AtomicBool::new(false),
             hdr_colorspace_support: AtomicU8::new(0),
@@ -129,6 +133,8 @@ impl SessionState {
         }
         self.render_slot_ready.store(false, Ordering::Release);
         self.pending_vo_check.store(false, Ordering::Release);
+        self.playback_paused.store(false, Ordering::Release);
+        self.paused_for_cache.store(false, Ordering::Release);
         self.output_colorspace.store(OUTPUT_COLORSPACE_SDR, Ordering::Release);
         self.hdr_capable.store(false, Ordering::Release);
         self.hdr_colorspace_support.store(0, Ordering::Release);
@@ -214,6 +220,28 @@ pub fn hdr_colorspace_support_mask() -> i32 {
     }
 }
 
+pub const ACTIVE_PLAYBACK_REDRAW_SUPPRESS_MS: u64 = 100;
+
+/// Returns whether a content-transform update should force an extra `RenderCommand::Redraw`.
+/// During active playback, the next `NotifyFrame` carries the updated transform, avoiding
+/// redundant `eglSwapBuffers` calls that compete with vsync at high frame rates.
+pub fn should_redraw_for_transform_update(now_ms: u64, session: &SessionState) -> bool {
+    if session.playback_paused.load(Ordering::Acquire)
+        || session.paused_for_cache.load(Ordering::Acquire)
+        || session.awaiting_first_frame.load(Ordering::Acquire)
+    {
+        return true;
+    }
+    if session.frames_drawn.load(Ordering::Acquire) == 0 {
+        return true;
+    }
+    let last_draw = session.last_draw_ms.load(Ordering::Acquire);
+    if last_draw == 0 {
+        return true;
+    }
+    now_ms.saturating_sub(last_draw) >= ACTIVE_PLAYBACK_REDRAW_SUPPRESS_MS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +268,8 @@ mod tests {
             active_fences: Mutex::new(VecDeque::from([SyncHandle(0xABCD as *mut c_void)])),
             render_slot_ready: AtomicBool::new(true),
             pending_vo_check: AtomicBool::new(true),
+            playback_paused: AtomicBool::new(true),
+            paused_for_cache: AtomicBool::new(true),
             output_colorspace: AtomicU8::new(OUTPUT_COLORSPACE_PQ),
             hdr_capable: AtomicBool::new(true),
             hdr_colorspace_support: AtomicU8::new(COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT),
@@ -269,6 +299,41 @@ mod tests {
         assert!(s.active_fences.lock().unwrap().is_empty());
         assert!(!s.render_slot_ready.load(Ordering::Acquire));
         assert!(!s.pending_vo_check.load(Ordering::Acquire));
+        assert!(!s.playback_paused.load(Ordering::Acquire));
+        assert!(!s.paused_for_cache.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn transform_update_redraw_is_suppressed_during_active_recent_playback() {
+        let s = SessionState::new();
+        s.frames_drawn.store(120, Ordering::Release);
+        s.last_draw_ms.store(1_000, Ordering::Release);
+        assert!(!should_redraw_for_transform_update(1_016, &s));
+    }
+
+    #[test]
+    fn transform_update_redraw_triggers_when_paused_buffering_or_stale() {
+        let s = SessionState::new();
+        s.frames_drawn.store(120, Ordering::Release);
+        s.last_draw_ms.store(1_000, Ordering::Release);
+
+        s.playback_paused.store(true, Ordering::Release);
+        assert!(should_redraw_for_transform_update(1_016, &s));
+        s.playback_paused.store(false, Ordering::Release);
+
+        s.paused_for_cache.store(true, Ordering::Release);
+        assert!(should_redraw_for_transform_update(1_016, &s));
+        s.paused_for_cache.store(false, Ordering::Release);
+
+        s.awaiting_first_frame.store(true, Ordering::Release);
+        assert!(should_redraw_for_transform_update(1_016, &s));
+        s.awaiting_first_frame.store(false, Ordering::Release);
+
+        s.frames_drawn.store(0, Ordering::Release);
+        assert!(should_redraw_for_transform_update(1_016, &s));
+        s.frames_drawn.store(120, Ordering::Release);
+
+        assert!(should_redraw_for_transform_update(1_000 + ACTIVE_PLAYBACK_REDRAW_SUPPRESS_MS, &s));
     }
 
     #[test]

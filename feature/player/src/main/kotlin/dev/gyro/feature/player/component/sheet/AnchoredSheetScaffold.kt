@@ -545,7 +545,7 @@ internal fun AnchoredSheetScaffold(
                 },
                 contentColor = GyroColors.TextPrimary,
                 tonalElevation = 8.dp,
-                shadowElevation = 16.dp,
+                shadowElevation = 0.dp,
             ) {
                 Column(
                     modifier = Modifier

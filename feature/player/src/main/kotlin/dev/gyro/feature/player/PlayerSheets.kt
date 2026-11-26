@@ -6,10 +6,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.feature.player.component.sheet.PlayerPlaylistSheet
 import dev.gyro.feature.player.component.sheet.PlayerSettingsSheet
@@ -45,8 +48,21 @@ internal fun PlayerSheetsHost(
     onEnterPip: () -> Unit,
     onHidden: () -> Unit,
 ) {
-    val timePosMs by viewModel.timePosMs.collectAsStateWithLifecycle()
-    val telemetry by viewModel.diagnostics.collectAsStateWithLifecycle()
+    // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
+    val sheetNav = rememberSheetNavState(tab)
+    val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST || tab == PlayerSheetRoute.CHAPTERS
+    val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
+
+    val timePosMs by if (isPlaylistScene) {
+        viewModel.timePosMs.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableLongStateOf(0L) }
+    }
+    val telemetry by if (isMediaInfoRoute) {
+        viewModel.diagnostics.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(PlaybackDiagnostics()) }
+    }
     val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
     val mediaInfo by viewModel.mediaInfo.collectAsStateWithLifecycle()
@@ -54,14 +70,14 @@ internal fun PlayerSheetsHost(
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
 
-    LaunchedEffect(activeUri, mediaTitle) {
-        viewModel.refreshMediaInfo(
-            fallbackTitle = mediaTitle,
-            fallbackUri = activeUri?.toString() ?: "",
-        )
+    LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {
+        if (isMediaInfoRoute) {
+            viewModel.refreshMediaInfo(
+                fallbackTitle = mediaTitle,
+                fallbackUri = activeUri?.toString() ?: "",
+            )
+        }
     }
-    // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
-    val sheetNav = rememberSheetNavState(tab)
     DisposableEffect(sheetNav) {
         playerState.sheetNav = sheetNav
         onDispose {
@@ -113,8 +129,8 @@ internal fun PlayerSheetsHost(
         displayFps = telemetry.displayFps,
         estimatedDisplayFps = telemetry.estimatedDisplayFps,
         containerFps = telemetry.containerFps,
-        videoBitrate = telemetryState.liveVideoBitrate,
-        bitrateHistory = telemetryState.bitrateHistory.toList(),
+        videoBitrate = if (isMediaInfoRoute) telemetryState.liveVideoBitrate else 0L,
+        bitrateHistory = if (isMediaInfoRoute) telemetryState.bitrateHistory.toList() else emptyList(),
         videoWidth = snapshot.videoDimensions.width,
         videoHeight = snapshot.videoDimensions.height,
         mediaInfo = currentMediaInfo,
@@ -159,7 +175,6 @@ internal fun PlayerSheetsHost(
         )
     }
 
-    val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST || tab == PlayerSheetRoute.CHAPTERS
     if (isPlaylistScene) {
         PlayerPlaylistSheet(
             state = sheetUiState,

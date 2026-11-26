@@ -291,6 +291,20 @@ fn intercept_internal_properties(name: &str, format: c_int, data: *mut c_void) {
         if let Some(counter) = FrameCounter::from_property(name) {
             record_frame_counter(counter, v);
         }
+    } else if format == MPV_FORMAT_FLAG && !data.is_null() {
+        let v = unsafe { *(data as *const c_int) != 0 };
+        match name {
+            "pause" => {
+                let was_paused = G_SESSION.playback_paused.swap(v, Ordering::AcqRel);
+                if v && !was_paused && !crate::render::get_content_transform().is_identity {
+                    crate::render::request_redraw();
+                }
+            }
+            "paused-for-cache" => {
+                G_SESSION.paused_for_cache.store(v, Ordering::Release);
+            }
+            _ => {}
+        }
     }
 }
 

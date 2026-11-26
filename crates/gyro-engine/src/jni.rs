@@ -547,7 +547,10 @@ jni_fn! {
             }
         }
         crate::render::transform::set_content_transform(mat, is_identity);
-        crate::render::request_redraw();
+        let now_ms = crate::monotonic_ms() as u64;
+        if crate::render::should_redraw_for_transform_update(now_ms, &crate::render::G_SESSION) {
+            crate::render::request_redraw();
+        }
     }
 }
 

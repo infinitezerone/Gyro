@@ -2,7 +2,10 @@
 
 > **排查日期**：2026-11-26  
 > **问题现象**：播放高帧率视频（如 60fps / 120fps）时，每次打开播放器底部/侧边抽屉都会瞬时掉几帧（实测约 4 帧），随后恢复正常；低/常规帧率视频（如 24fps / 30fps）无此问题。  
-> **当前状态**：已完成代码链路排查与根因定位，暂未修改实现代码。
+> **当前状态**：已完成修复实现与本地单测验证：
+> 1. 原生渲染侧通过 `SessionState.playback_paused` / `paused_for_cache` + `last_draw_ms` 抑制活跃播放期 `native_set_content_transform` 触发的冗余 `Redraw`（因 `G_FRAME_GATE.is_pending()` 在 `native_render_loop` 取走 `NotifyFrame` 时即归零，不能反映活跃播放状态），并在 `attach_surface` 阶段预热 `BlitPipeline::ensure_program()` 着色器程序与 VBO；
+> 2. Compose 抽屉宿主 `PlayerSheetsHost` 按需订阅 `timePosMs`（仅播放列表/章节场景）与 `diagnostics` / `refreshMediaInfo`（仅媒体信息页）；
+> 3. 移除 `AnchoredSheetScaffold` 横竖屏抽屉 `Surface` 的 `shadowElevation`（设为 `0.dp`）。
 
 ---
 

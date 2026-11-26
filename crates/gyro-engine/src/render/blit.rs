@@ -203,7 +203,7 @@ impl BlitPipeline {
     }
 
     #[cfg(target_os = "android")]
-    unsafe fn ensure_program(&mut self) -> bool {
+    pub(crate) unsafe fn ensure_program(&mut self) -> bool {
         if !self.bind_vao_resolved {
             self.bind_vao_resolved = true;
             let proc_ptr = eglGetProcAddress(c"glBindVertexArray".as_ptr());

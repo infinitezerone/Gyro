@@ -303,6 +303,8 @@ mod tests {
         }
         render::G_SESSION.render_slot_ready.store(true, Ordering::Release);
         render::G_SESSION.pending_vo_check.store(true, Ordering::Release);
+        render::G_SESSION.playback_paused.store(true, Ordering::Release);
+        render::G_SESSION.paused_for_cache.store(true, Ordering::Release);
         render::set_output_colorspace(render::OUTPUT_COLORSPACE_PQ);
         render::set_hdr_capable(true);
         if let Ok(mut health) = events::G_EVENT_PUMP.frame_health.lock() {
@@ -333,6 +335,8 @@ mod tests {
         assert!(render::G_SESSION.active_fences.lock().unwrap().is_empty());
         assert!(!render::G_SESSION.render_slot_ready.load(Ordering::Acquire));
         assert!(!render::G_SESSION.pending_vo_check.load(Ordering::Acquire));
+        assert!(!render::G_SESSION.playback_paused.load(Ordering::Acquire));
+        assert!(!render::G_SESSION.paused_for_cache.load(Ordering::Acquire));
         assert_eq!(0, events::G_EVENT_PUMP.frame_health.lock().unwrap().late_frames());
     }
 
