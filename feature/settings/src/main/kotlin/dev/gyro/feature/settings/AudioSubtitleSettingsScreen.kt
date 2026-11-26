@@ -1,5 +1,9 @@
 package dev.gyro.feature.settings
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,29 +16,45 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +74,8 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SEMI
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SOLID
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
@@ -63,7 +85,11 @@ import dev.gyro.core.model.SUBTITLE_COLOR_CYAN
 import dev.gyro.core.model.SUBTITLE_COLOR_GREEN
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SUBTITLE_COLOR_YELLOW
+import dev.gyro.core.model.SubtitleFont
+import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.UserSettings
+import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.abs
 
 internal object LanguagePresets {
@@ -87,6 +113,50 @@ fun AudioSubtitleSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val subtitleFonts by viewModel.subtitleFonts.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+
+    val showImportToast: (SubtitleFontImportResult) -> Unit = { result ->
+        val skippedOrFailed = result.skippedCount + result.failedCount
+        val message = when {
+            result.importedCount > 0 && skippedOrFailed > 0 -> resources.getString(
+                R.string.sub_fonts_import_partial_fmt,
+                result.importedCount,
+                skippedOrFailed,
+            )
+            result.importedCount > 0 -> resources.getString(
+                R.string.sub_fonts_import_success_fmt,
+                result.importedCount,
+            )
+            else -> resources.getString(R.string.sub_fonts_import_none)
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    val fontFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val result = viewModel.importSubtitleFonts(uris)
+                showImportToast(result)
+            }
+        }
+    }
+
+    val fontFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            scope.launch {
+                val result = viewModel.importSubtitleFontsFromFolder(treeUri)
+                showImportToast(result)
+            }
+        }
+    }
+
     AudioSubtitleSettingsContent(
         settings = settings,
         onBack = onBack,
@@ -102,6 +172,11 @@ fun AudioSubtitleSettingsScreen(
         onUpdateSubtitleColor = viewModel::setSubtitleColor,
         onUpdateSubtitleBorderSize = viewModel::setSubtitleBorderSize,
         onUpdateSubtitleBackColor = viewModel::setSubtitleBackColor,
+        subtitleFonts = subtitleFonts,
+        onImportSubtitleFontFiles = { fontFilesLauncher.launch(arrayOf("*/*")) },
+        onImportSubtitleFontFolder = { fontFolderLauncher.launch(null) },
+        onDeleteSubtitleFont = viewModel::deleteSubtitleFont,
+        onClearAllSubtitleFonts = viewModel::clearAllSubtitleFonts,
         modifier = modifier,
     )
 }
@@ -122,11 +197,17 @@ fun AudioSubtitleSettingsContent(
     onUpdateSubtitleColor: (String) -> Unit = {},
     onUpdateSubtitleBorderSize: (Double) -> Unit = {},
     onUpdateSubtitleBackColor: (String) -> Unit = {},
+    subtitleFonts: List<SubtitleFont> = emptyList(),
+    onImportSubtitleFontFiles: () -> Unit = {},
+    onImportSubtitleFontFolder: () -> Unit = {},
+    onDeleteSubtitleFont: (String) -> Unit = {},
+    onClearAllSubtitleFonts: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var activeLanguageSheet by remember { mutableStateOf<LanguageTarget?>(null) }
     var customDialogTarget by remember { mutableStateOf<LanguageTarget?>(null) }
     var showCodepageSheet by remember { mutableStateOf(false) }
+    var showFontsSheet by remember { mutableStateOf(false) }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -209,6 +290,19 @@ fun AudioSubtitleSettingsContent(
                             ),
                             icon = GyroIcons.SubtitlesOutline,
                             onClick = { showCodepageSheet = true },
+                        )
+                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.sub_fonts_title),
+                            subtitle = stringResource(R.string.sub_fonts_desc),
+                            value = if (subtitleFonts.isEmpty()) {
+                                stringResource(R.string.sub_fonts_empty)
+                            } else {
+                                stringResource(R.string.sub_fonts_count_fmt, subtitleFonts.size)
+                            },
+                            valueHighlighted = subtitleFonts.isNotEmpty(),
+                            icon = GyroIcons.Folder,
+                            onClick = { showFontsSheet = true },
                         )
                     }
                 }
@@ -517,6 +611,224 @@ fun AudioSubtitleSettingsContent(
             },
             onDismiss = { showCodepageSheet = false },
         )
+    }
+
+    if (showFontsSheet) {
+        SubtitleFontsBottomSheet(
+            fonts = subtitleFonts,
+            onImportFiles = onImportSubtitleFontFiles,
+            onImportFolder = onImportSubtitleFontFolder,
+            onDeleteFont = onDeleteSubtitleFont,
+            onClearAll = onClearAllSubtitleFonts,
+            onDismiss = { showFontsSheet = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SubtitleFontsBottomSheet(
+    fonts: List<SubtitleFont>,
+    onImportFiles: () -> Unit,
+    onImportFolder: () -> Unit,
+    onDeleteFont: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = GyroShapes.Sheet,
+        containerColor = GyroColors.PanelBackground,
+        contentColor = GyroColors.TextPrimary,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .background(
+                            color = GyroColors.TextMuted.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(2.dp),
+                        ),
+                )
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.sub_fonts_title),
+                        style = GyroTypography.SheetTitle,
+                        color = GyroColors.TextPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.sub_fonts_applying_hint),
+                        fontSize = 12.sp,
+                        color = GyroColors.TextSecondary,
+                    )
+                }
+                if (fonts.isNotEmpty()) {
+                    TextButton(onClick = { showClearConfirm = true }) {
+                        Text(
+                            text = stringResource(R.string.sub_fonts_clear_all),
+                            color = GyroColors.PrimaryLight,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onImportFiles,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GyroColors.Primary,
+                        contentColor = GyroColors.OnPrimary,
+                    ),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sub_fonts_import_files),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onImportFolder,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sub_fonts_import_folder),
+                        color = GyroColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (fonts.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GyroColors.Surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sub_fonts_empty_sheet_hint),
+                        fontSize = 13.sp,
+                        color = GyroColors.TextSecondary,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GyroColors.Surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp),
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        items(fonts, key = { it.fileName }) { font ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = font.fileName,
+                                        fontSize = 14.sp,
+                                        color = GyroColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = formatFontFileSize(font.sizeBytes),
+                                        fontSize = 12.sp,
+                                        color = GyroColors.TextMuted,
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteFont(font.fileName) }) {
+                                    Icon(
+                                        imageVector = GyroIcons.Delete,
+                                        contentDescription = stringResource(R.string.sub_fonts_delete_cd),
+                                        tint = GyroColors.TextSecondary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            GyroGroupDivider(insetStart = 14.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        GyroAlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.sub_fonts_clear_confirm_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.sub_fonts_clear_confirm_desc, fonts.size),
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirm = false
+                        onClearAll()
+                    },
+                ) {
+                    Text(stringResource(R.string.sub_fonts_clear_all), color = GyroColors.PrimaryLight)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
+                }
+            },
+        )
+    }
+}
+
+private fun formatFontFileSize(sizeBytes: Long): String {
+    val kb = sizeBytes / 1024.0
+    return if (kb >= 1024.0) {
+        String.format(Locale.US, "%.1f MB", kb / 1024.0)
+    } else {
+        String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
     }
 }
 

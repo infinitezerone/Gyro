@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class MpvOptionConfigurator(
     private val tlsCaFile: String? = null,
-    private val shaderCacheDir: String? = null
+    private val shaderCacheDir: String? = null,
+    private val subFontsDir: String? = null,
 ) {
 
     companion object {
@@ -102,6 +103,7 @@ class MpvOptionConfigurator(
             settings.subtitleBackColor.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
         )
         shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
+        subFontsDir?.let { put(MpvOption.SUB_FONTS_DIR, it) }
 
         // Layer 3: User Explicit mpv.conf (overrides Layers 1 & 2; drops protected keys)
         putAll(userOptions.filterSanitized())

@@ -354,4 +354,19 @@ class MpvOptionConfiguratorTest {
         assertEquals("4.0", customBridge.options["sub-border-size"])
         assertEquals("#80000000", customBridge.options["sub-back-color"])
     }
+
+    @Test
+    fun subFontsDir_isAppliedWhenProvidedAndCanBeOverriddenByMpvConf() {
+        configurator.apply(bridge, emptyMap(), UserSettings())
+        assertFalse(bridge.options.containsKey("sub-fonts-dir"))
+
+        val withFontsDir = MpvOptionConfigurator(subFontsDir = "/data/user/0/dev.gyro/files/sub_fonts")
+        val fontsBridge = FakeMpvNativeBridge()
+        withFontsDir.apply(fontsBridge, emptyMap(), UserSettings())
+        assertEquals("/data/user/0/dev.gyro/files/sub_fonts", fontsBridge.options["sub-fonts-dir"])
+
+        val overrideBridge = FakeMpvNativeBridge()
+        withFontsDir.apply(overrideBridge, mapOf("sub-fonts-dir" to "/sdcard/Fonts"), UserSettings())
+        assertEquals("/sdcard/Fonts", overrideBridge.options["sub-fonts-dir"])
+    }
 }

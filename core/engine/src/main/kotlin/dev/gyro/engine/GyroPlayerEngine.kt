@@ -10,6 +10,7 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.audio.AudioEffectsController
@@ -64,6 +65,11 @@ class GyroPlayerEngine(
         shaderCacheDir = context?.let {
             runCatching {
                 File(it.cacheDir, "mpv_shaders").apply { mkdirs() }.absolutePath
+            }.getOrNull()
+        },
+        subFontsDir = context?.let {
+            runCatching {
+                File(it.filesDir, SUBTITLE_FONTS_DIR_NAME).apply { mkdirs() }.absolutePath
             }.getOrNull()
         }
     ),

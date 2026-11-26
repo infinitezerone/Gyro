@@ -58,6 +58,7 @@ enum class MpvOption(
     SUB_SCALE("sub-scale", isHotApply = true),
     SUB_POS("sub-pos", isHotApply = true),
     SUB_FONT_PROVIDER("sub-font-provider"),
+    SUB_FONTS_DIR("sub-fonts-dir"),
     SUB_ASS_OVERRIDE("sub-ass-override", isHotApply = true),
     SUB_CODEPAGE("sub-codepage", isHotApply = true),
     SUB_COLOR("sub-color", isHotApply = true),

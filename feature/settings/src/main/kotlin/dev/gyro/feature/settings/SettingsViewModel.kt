@@ -1,12 +1,16 @@
 package dev.gyro.feature.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SubtitleFont
+import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
@@ -22,6 +26,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
     customFolderRepository: CustomFolderRepository,
+    private val subtitleFontRepository: SubtitleFontRepository,
 ) : ViewModel() {
     val settings: StateFlow<UserSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
@@ -29,6 +34,9 @@ class SettingsViewModel @Inject constructor(
     val customFolderCount: StateFlow<Int> = customFolderRepository.savedFolderUris
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
@@ -189,6 +197,24 @@ class SettingsViewModel @Inject constructor(
     fun setGesturesEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setGesturesEnabled(enabled)
+        }
+    }
+
+    suspend fun importSubtitleFonts(uris: List<Uri>): SubtitleFontImportResult =
+        subtitleFontRepository.importFonts(uris)
+
+    suspend fun importSubtitleFontsFromFolder(treeUri: Uri): SubtitleFontImportResult =
+        subtitleFontRepository.importFontsFromFolder(treeUri)
+
+    fun deleteSubtitleFont(fileName: String) {
+        viewModelScope.launch {
+            subtitleFontRepository.deleteFont(fileName)
+        }
+    }
+
+    fun clearAllSubtitleFonts() {
+        viewModelScope.launch {
+            subtitleFontRepository.clearAllFonts()
         }
     }
 }

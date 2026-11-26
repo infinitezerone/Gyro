@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -43,6 +44,7 @@ internal fun PlayerSheetsHost(
     telemetryState: PlayerTelemetryState,
     onImportCustomShader: () -> Unit,
     onAddExternalSubtitle: () -> Unit,
+    onImportSubtitleFonts: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
@@ -54,6 +56,7 @@ internal fun PlayerSheetsHost(
     val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST || tab == PlayerSheetRoute.CHAPTERS
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
+    val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
 
     val timePosMs by if (isPlaylistScene) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
@@ -69,6 +72,11 @@ internal fun PlayerSheetsHost(
         viewModel.onlineSubtitleState.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(OnlineSubtitleUiState()) }
+    }
+    val subtitleFonts by if (isSubtitlesRoute) {
+        viewModel.subtitleFonts.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(emptyList<SubtitleFont>()) }
     }
     val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
@@ -160,6 +168,7 @@ internal fun PlayerSheetsHost(
         subColor = snapshot.subtitleColor,
         subBorderSize = snapshot.subtitleBorderSize,
         subBackColor = snapshot.subtitleBackColor,
+        subtitleFontCount = subtitleFonts.size,
         videoHFlip = snapshot.videoHFlip,
         isSubtitleFolderCovered = subtitleFolderCoverage.isCovered,
         onlineSubtitleState = onlineSubtitleState,
@@ -174,6 +183,7 @@ internal fun PlayerSheetsHost(
         sheetNav,
         onImportCustomShader,
         onAddExternalSubtitle,
+        onImportSubtitleFonts,
         onGrantSubtitleFolder,
         onAddExternalAudio,
         onOpenFullSettings,
@@ -188,6 +198,7 @@ internal fun PlayerSheetsHost(
             },
             onImportCustomShader = onImportCustomShader,
             onAddExternalSubtitle = onAddExternalSubtitle,
+            onImportSubtitleFonts = onImportSubtitleFonts,
             onGrantSubtitleFolder = onGrantSubtitleFolder,
             onAddExternalAudio = onAddExternalAudio,
             onOpenFullSettings = onOpenFullSettings,
@@ -236,6 +247,7 @@ internal fun createPlayerSheetCallbacks(
     onOpenOnlineSubtitleSearch: () -> Unit = {},
     onImportCustomShader: () -> Unit = {},
     onAddExternalSubtitle: () -> Unit = {},
+    onImportSubtitleFonts: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
@@ -275,6 +287,7 @@ internal fun createPlayerSheetCallbacks(
         onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
         onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
         onAddExternalSubtitle = onAddExternalSubtitle,
+        onImportSubtitleFonts = onImportSubtitleFonts,
         onGrantSubtitleFolder = onGrantSubtitleFolder,
         onToggleAudioPassthrough = { enabled -> session.audio.setAudioPassthrough(enabled) },
         onOpenFullSettings = {

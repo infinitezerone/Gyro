@@ -10,6 +10,7 @@ import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
+import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.domain.model.PlaybackFailureReason
@@ -27,6 +28,8 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.SubtitleFont
+import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.controller.RenderController
@@ -64,6 +67,7 @@ class PlayerViewModel @Inject constructor(
     private val subtitleRepository: SubtitleRepository,
     private val onlineSubtitleRepository: OnlineSubtitleRepository,
     private val customFolderRepository: CustomFolderRepository,
+    private val subtitleFontRepository: SubtitleFontRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
@@ -81,6 +85,12 @@ class PlayerViewModel @Inject constructor(
 
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+
+    val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun importSubtitleFonts(uris: List<Uri>): SubtitleFontImportResult =
+        subtitleFontRepository.importFonts(uris)
 
     val gestureConfig: StateFlow<PlayerGestureConfig> = settings
         .map { it.gestureConfig }

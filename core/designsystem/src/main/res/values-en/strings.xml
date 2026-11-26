@@ -708,5 +708,20 @@
     <string name="subtitle_auto_match_granted_empty">Folder subtitle auto-match enabled</string>
     <string name="subtitle_auto_match_granted_loaded_fmt">Authorized folder and loaded %d companion subtitle(s)</string>
     <string name="action_restore_screen">Reset screen</string>
+    <string name="sub_fonts_title">Custom subtitle fonts</string>
+    <string name="sub_fonts_desc">Import TTF/OTF fonts for ASS subtitles</string>
+    <string name="sub_fonts_empty">None</string>
+    <string name="sub_fonts_count_fmt">%d font(s)</string>
+    <string name="sub_fonts_import_files">Import font files</string>
+    <string name="sub_fonts_import_folder">Import font folder</string>
+    <string name="sub_fonts_clear_all">Clear all</string>
+    <string name="sub_fonts_clear_confirm_title">Clear all custom fonts?</string>
+    <string name="sub_fonts_clear_confirm_desc">Remove %d imported font file(s) from app storage. Original files are unaffected.</string>
+    <string name="sub_fonts_empty_sheet_hint">No custom fonts imported yet. Supports .ttf, .otf, .ttc, and .otc files for ASS subtitle rendering.</string>
+    <string name="sub_fonts_import_success_fmt">Imported %d font(s)</string>
+    <string name="sub_fonts_import_partial_fmt">Imported %1$d font(s), skipped %2$d</string>
+    <string name="sub_fonts_import_none">No supported font files found (.ttf / .otf / .ttc)</string>
+    <string name="sub_fonts_delete_cd">Delete font</string>
+    <string name="sub_fonts_applying_hint">Applies on subtitle reload or next playback</string>
 
 </resources>

@@ -16,6 +16,7 @@ import dev.gyro.core.data.repository.DefaultPlaybackHistoryRepository
 import dev.gyro.core.data.repository.DefaultRemoteSourceRepository
 import dev.gyro.core.data.repository.DefaultScreenshotRepository
 import dev.gyro.core.data.repository.DefaultSettingsRepository
+import dev.gyro.core.data.repository.DefaultSubtitleFontRepository
 import dev.gyro.core.data.repository.DefaultSubtitleRepository
 import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.M3uImportRepository
@@ -27,6 +28,7 @@ import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import javax.inject.Singleton
@@ -76,6 +78,12 @@ interface DataModule {
     fun bindSubtitleRepository(
         impl: DefaultSubtitleRepository,
     ): SubtitleRepository
+
+    @Binds
+    @Singleton
+    fun bindSubtitleFontRepository(
+        impl: DefaultSubtitleFontRepository,
+    ): SubtitleFontRepository
 
     @Binds
     @Singleton

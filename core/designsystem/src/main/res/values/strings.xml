@@ -715,5 +715,20 @@
     <string name="subtitle_auto_match_granted_empty">已开启当前目录字幕自动匹配</string>
     <string name="subtitle_auto_match_granted_loaded_fmt">已授权目录并加载 %d 条同目录字幕</string>
     <string name="action_restore_screen">还原屏幕</string>
+    <string name="sub_fonts_title">自定义字幕字体</string>
+    <string name="sub_fonts_desc">导入 TTF / OTF 字体渲染 ASS 特效字幕</string>
+    <string name="sub_fonts_empty">未导入</string>
+    <string name="sub_fonts_count_fmt">已导入 %d 个字体</string>
+    <string name="sub_fonts_import_files">导入字体文件</string>
+    <string name="sub_fonts_import_folder">导入字体文件夹</string>
+    <string name="sub_fonts_clear_all">清空全部</string>
+    <string name="sub_fonts_clear_confirm_title">清空全部字幕字体？</string>
+    <string name="sub_fonts_clear_confirm_desc">将删除已导入的 %d 个字体文件，不会影响原目录文件。</string>
+    <string name="sub_fonts_empty_sheet_hint">尚未导入自定义字体。支持 .ttf / .otf / .ttc / .otc 格式，导入后 ASS 字幕将自动匹配字体。</string>
+    <string name="sub_fonts_import_success_fmt">已导入 %d 个字体</string>
+    <string name="sub_fonts_import_partial_fmt">已导入 %1$d 个字体，跳过 %2$d 个</string>
+    <string name="sub_fonts_import_none">未找到受支持的字体文件（.ttf / .otf / .ttc）</string>
+    <string name="sub_fonts_delete_cd">删除字体</string>
+    <string name="sub_fonts_applying_hint">切换字幕或下次播放时生效</string>
 
 </resources>

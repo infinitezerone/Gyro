@@ -407,6 +407,18 @@ private fun SubtitleStyleCard(
             }
 
             GyroGroupDivider()
+            SheetActionRow(
+                title = stringResource(R.string.sub_fonts_title),
+                subtitle = if (state.subtitleFontCount > 0) {
+                    stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)
+                } else {
+                    stringResource(R.string.sub_fonts_applying_hint)
+                },
+                icon = GyroIcons.Folder,
+                onClick = callbacks.onImportSubtitleFonts,
+            )
+
+            GyroGroupDivider()
             GyroSwitchRow(
                 title = stringResource(R.string.sub_ass_override_title),
                 checked = state.subAssOverride,

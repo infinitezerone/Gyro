@@ -215,6 +215,13 @@ class PlayerScreenActionsTest {
             override suspend fun getFolderDetails() = emptyList<dev.gyro.core.model.CustomFolderDetail>()
             override suspend fun scanCustomFolders() = emptyList<VideoMediaItem>()
         },
+        subtitleFontRepository = object : dev.gyro.core.data.repository.SubtitleFontRepository {
+            override val fonts = kotlinx.coroutines.flow.flowOf(emptyList<dev.gyro.core.model.SubtitleFont>())
+            override suspend fun importFonts(uris: List<Uri>) = dev.gyro.core.model.SubtitleFontImportResult()
+            override suspend fun importFontsFromFolder(treeUri: Uri) = dev.gyro.core.model.SubtitleFontImportResult()
+            override suspend fun deleteFont(fileName: String) = false
+            override suspend fun clearAllFonts() = 0
+        },
     )
 
     @After

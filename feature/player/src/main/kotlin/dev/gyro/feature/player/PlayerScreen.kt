@@ -302,6 +302,32 @@ fun PlayerScreen(
         uri?.let(viewModel::addExternalSubtitle)
     }
 
+    val subtitleFontPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val result = viewModel.importSubtitleFonts(uris)
+                val skippedOrFailed = result.skippedCount + result.failedCount
+                val message = when {
+                    result.importedCount > 0 && skippedOrFailed > 0 -> resources.getString(
+                        dev.gyro.core.designsystem.R.string.sub_fonts_import_partial_fmt,
+                        result.importedCount,
+                        skippedOrFailed,
+                    )
+                    result.importedCount > 0 -> resources.getString(
+                        dev.gyro.core.designsystem.R.string.sub_fonts_import_success_fmt,
+                        result.importedCount,
+                    )
+                    else -> resources.getString(
+                        dev.gyro.core.designsystem.R.string.sub_fonts_import_none,
+                    )
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val subtitleFolderGrantLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri: Uri? ->
@@ -702,6 +728,9 @@ fun PlayerScreen(
                 onImportCustomShader = { shaderPicker.launch(arrayOf("*/*")) },
                 onAddExternalSubtitle = {
                     subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/*"))
+                },
+                onImportSubtitleFonts = {
+                    subtitleFontPicker.launch(arrayOf("*/*"))
                 },
                 onGrantSubtitleFolder = {
                     subtitleFolderGrantLauncher.launch(subtitleFolderCoverage.initialDocumentUri)
