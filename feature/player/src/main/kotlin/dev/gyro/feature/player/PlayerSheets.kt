@@ -39,6 +39,7 @@ internal fun PlayerSheetsHost(
     telemetryState: PlayerTelemetryState,
     onImportCustomShader: () -> Unit,
     onAddExternalSubtitle: () -> Unit,
+    onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
     onEnterPip: () -> Unit,
@@ -51,6 +52,7 @@ internal fun PlayerSheetsHost(
     val mediaInfo by viewModel.mediaInfo.collectAsStateWithLifecycle()
     val customShaders by viewModel.customShaders.collectAsStateWithLifecycle()
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
 
     LaunchedEffect(activeUri, mediaTitle) {
         viewModel.refreshMediaInfo(
@@ -131,7 +133,8 @@ internal fun PlayerSheetsHost(
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
         subAssOverride = snapshot.subAssOverride,
-        videoHFlip = snapshot.videoHFlip
+        videoHFlip = snapshot.videoHFlip,
+        isSubtitleFolderCovered = subtitleFolderCoverage.isCovered,
     )
 
     val sheetCallbacks = remember(
@@ -139,6 +142,7 @@ internal fun PlayerSheetsHost(
         playerState,
         onImportCustomShader,
         onAddExternalSubtitle,
+        onGrantSubtitleFolder,
         onAddExternalAudio,
         onOpenFullSettings,
         onEnterPip,
@@ -148,6 +152,7 @@ internal fun PlayerSheetsHost(
             playerState = playerState,
             onImportCustomShader = onImportCustomShader,
             onAddExternalSubtitle = onAddExternalSubtitle,
+            onGrantSubtitleFolder = onGrantSubtitleFolder,
             onAddExternalAudio = onAddExternalAudio,
             onOpenFullSettings = onOpenFullSettings,
             onEnterPip = onEnterPip,
@@ -195,6 +200,7 @@ internal fun createPlayerSheetCallbacks(
     playerState: PlayerState,
     onImportCustomShader: () -> Unit = {},
     onAddExternalSubtitle: () -> Unit = {},
+    onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onEnterPip: () -> Unit = {},
@@ -233,6 +239,7 @@ internal fun createPlayerSheetCallbacks(
         onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
         onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
         onAddExternalSubtitle = onAddExternalSubtitle,
+        onGrantSubtitleFolder = onGrantSubtitleFolder,
         onToggleAudioPassthrough = { enabled -> session.audio.setAudioPassthrough(enabled) },
         onOpenFullSettings = {
             playerState.activeSheetTab = null

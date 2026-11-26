@@ -5,8 +5,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SubtitleFolderCoverage
+import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,6 +56,8 @@ class PlayerViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val thumbnailRepository: ThumbnailRepository,
     private val screenshotRepository: ScreenshotRepository,
+    private val subtitleRepository: SubtitleRepository,
+    private val customFolderRepository: CustomFolderRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
@@ -91,6 +97,33 @@ class PlayerViewModel @Inject constructor(
 
     private val _customShaders = MutableStateFlow<List<File>>(emptyList())
     val customShaders: StateFlow<List<File>> = _customShaders.asStateFlow()
+
+    val subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage> = combine(
+        session.currentUri,
+        customFolderRepository.savedFolderUris,
+    ) { uri, _ -> uri }
+        .map { uri ->
+            if (uri == null) SubtitleFolderCoverage(isCovered = true)
+            else subtitleRepository.inspectSubtitleFolderCoverage(uri)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SubtitleFolderCoverage(isCovered = true),
+        )
+
+    suspend fun authorizeSubtitleFolderAndLoad(treeUri: Uri): Int {
+        if (!customFolderRepository.addFolder(treeUri)) return -1
+        val uri = activeUri.value ?: return 0
+        val subUris = subtitleRepository.findCompanionSubtitles(uri, state.value.mediaTitle)
+        var loaded = 0
+        for (subUri in subUris) {
+            if (session.addExternalSubtitle(subUri)) {
+                loaded++
+            }
+        }
+        return loaded
+    }
 
     private var initializedUri: Uri? = null
 

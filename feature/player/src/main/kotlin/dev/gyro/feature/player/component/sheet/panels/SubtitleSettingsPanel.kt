@@ -113,6 +113,16 @@ private fun PrimarySubtitlesSection(
                 onClick = callbacks.onAddExternalSubtitle,
             )
 
+            if (!state.isSubtitleFolderCovered) {
+                GyroGroupDivider()
+                SheetActionRow(
+                    title = stringResource(R.string.subtitle_auto_match_grant_title),
+                    subtitle = stringResource(R.string.subtitle_auto_match_grant_desc),
+                    icon = GyroIcons.SubtitlesOutline,
+                    onClick = callbacks.onGrantSubtitleFolder,
+                )
+            }
+
             GyroGroupDivider()
             GyroRadioRow(
                 title = stringResource(R.string.track_none_subtitle),

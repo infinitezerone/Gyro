@@ -130,6 +130,7 @@ fun PlayerScreen(
     val hdrFormat = snapshot.hdrFormat
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
@@ -293,6 +294,29 @@ fun PlayerScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let(viewModel::addExternalSubtitle)
+    }
+
+    val subtitleFolderGrantLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            scope.launch {
+                val loaded = viewModel.authorizeSubtitleFolderAndLoad(treeUri)
+                if (loaded >= 0) {
+                    val message = if (loaded > 0) {
+                        resources.getString(
+                            dev.gyro.core.designsystem.R.string.subtitle_auto_match_granted_loaded_fmt,
+                            loaded,
+                        )
+                    } else {
+                        resources.getString(
+                            dev.gyro.core.designsystem.R.string.subtitle_auto_match_granted_empty,
+                        )
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     val audioPicker = rememberLauncherForActivityResult(
@@ -672,6 +696,9 @@ fun PlayerScreen(
                 onImportCustomShader = { shaderPicker.launch(arrayOf("*/*")) },
                 onAddExternalSubtitle = {
                     subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/*"))
+                },
+                onGrantSubtitleFolder = {
+                    subtitleFolderGrantLauncher.launch(subtitleFolderCoverage.initialDocumentUri)
                 },
                 onAddExternalAudio = {
                     audioPicker.launch(arrayOf("audio/*", "video/*", "application/*"))

@@ -66,7 +66,8 @@ data class PlayerSheetUiState(
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
     val subAssOverride: Boolean = false,
-    val videoHFlip: Boolean = false
+    val videoHFlip: Boolean = false,
+    val isSubtitleFolderCovered: Boolean = true,
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }
@@ -117,6 +118,7 @@ class PlayerSheetCallbacks(
     val onToggleStatsOverlay: (Boolean) -> Unit = {},
     val onToggleBackgroundAudio: (Boolean) -> Unit = {},
     val onAddExternalSubtitle: () -> Unit = {},
+    val onGrantSubtitleFolder: () -> Unit = {},
     val onToggleAudioPassthrough: (Boolean) -> Unit = {},
     val onOpenFullSettings: () -> Unit = {},
     val onEnterPip: () -> Unit = {},

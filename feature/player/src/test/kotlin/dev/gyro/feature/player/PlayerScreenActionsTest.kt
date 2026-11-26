@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.View
+import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultPlaybackHistoryRepository
 import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.DefaultThumbnailRepository
@@ -197,6 +198,16 @@ class PlayerScreenActionsTest {
         settingsRepository = settingsRepo,
         thumbnailRepository = thumbnailRepo,
         screenshotRepository = fakeScreenshotRepo,
+        subtitleRepository = object : SubtitleRepository {
+            override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> = emptyList()
+        },
+        customFolderRepository = object : CustomFolderRepository {
+            override val savedFolderUris = kotlinx.coroutines.flow.flowOf(emptySet<Uri>())
+            override suspend fun addFolder(treeUri: Uri) = true
+            override suspend fun removeFolder(treeUri: Uri) {}
+            override suspend fun getFolderDetails() = emptyList<dev.gyro.core.model.CustomFolderDetail>()
+            override suspend fun scanCustomFolders() = emptyList<VideoMediaItem>()
+        },
     )
 
     @After
