@@ -1,5 +1,6 @@
 package dev.gyro.engine.tuning
 
+import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,5 +102,46 @@ class SyncTuningControllerTest {
         assertEquals(0.0, bridge.properties["audio-delay"] as Double, 0.0)
         assertEquals(1.5, controller.subtitleScale.value, 0.0)
         assertEquals(85L, controller.subtitlePositionPercent.value)
+    }
+
+    @Test
+    fun setSubtitleCodepage_setsPropertyAndIssuesSubReload() {
+        controller.setSubtitleCodepage("  gb18030 ")
+        assertEquals("gb18030", controller.subtitleCodepage.value)
+        assertEquals("gb18030", bridge.properties["sub-codepage"])
+        assertEquals(listOf("sub-reload"), bridge.commands.last().toList())
+    }
+
+    @Test
+    fun subtitleAppearanceSetters_clampBorderAndRespectMpvConfPrecedence() {
+        controller.setSubtitleColor("#FFFFE066")
+        controller.setSubtitleBorderSize(9.5)
+        controller.setSubtitleBackColor("#80000000")
+
+        assertEquals("#FFFFE066", controller.subtitleColor.value)
+        assertEquals("#FFFFE066", bridge.properties["sub-color"])
+        assertEquals(6.0, controller.subtitleBorderSize.value, 0.0)
+        assertEquals(6.0, bridge.properties["sub-border-size"] as Double, 0.0)
+        assertEquals("#80000000", controller.subtitleBackColor.value)
+        assertEquals("#80000000", bridge.properties["sub-back-color"])
+
+        controller.onEngineInitialized(
+            UserSettings(
+                subtitleCodepage = "utf-8",
+                subtitleColor = "#FFFFFFFF",
+                subtitleBorderSize = 2.5,
+                subtitleBackColor = "#00000000",
+            ),
+            mapOf(
+                "sub-codepage" to "shift-jis",
+                "sub-color" to "#FF8CE0FF",
+                "sub-border-size" to "4.0",
+                "sub-back-color" to "#CC000000",
+            ),
+        )
+        assertEquals("shift-jis", controller.subtitleCodepage.value)
+        assertEquals("#FF8CE0FF", controller.subtitleColor.value)
+        assertEquals(4.0, controller.subtitleBorderSize.value, 0.0)
+        assertEquals("#CC000000", controller.subtitleBackColor.value)
     }
 }

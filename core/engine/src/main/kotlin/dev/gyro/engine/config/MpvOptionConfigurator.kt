@@ -2,6 +2,9 @@ package dev.gyro.engine.config
 
 import dev.gyro.core.model.HWDEC_HARDWARE
 import dev.gyro.core.model.HdrOutputMode
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
@@ -88,6 +91,16 @@ class MpvOptionConfigurator(
         put(MpvOption.SUB_SCALE, (Math.round(settings.subtitleScale * 100.0) / 100.0).coerceIn(0.5, 3.0).toString())
         put(MpvOption.SUB_POS, settings.subtitlePositionPercent.coerceIn(0L, 100L).toString())
         put(MpvOption.SUB_ASS_OVERRIDE, if (settings.subAssOverride) "force" else "no")
+        put(MpvOption.SUB_CODEPAGE, settings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO })
+        put(MpvOption.SUB_COLOR, settings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE })
+        put(
+            MpvOption.SUB_BORDER_SIZE,
+            (Math.round(settings.subtitleBorderSize * 10.0) / 10.0).coerceIn(0.0, 6.0).toString()
+        )
+        put(
+            MpvOption.SUB_BACK_COLOR,
+            settings.subtitleBackColor.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
+        )
         shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
 
         // Layer 3: User Explicit mpv.conf (overrides Layers 1 & 2; drops protected keys)

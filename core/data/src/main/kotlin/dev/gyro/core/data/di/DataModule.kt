@@ -11,6 +11,7 @@ import dev.gyro.core.data.repository.DefaultM3uImportRepository
 import dev.gyro.core.data.remote.DefaultRemoteMediaResolver
 import dev.gyro.core.data.repository.DefaultMediaRepository
 import dev.gyro.core.data.repository.DefaultMpvConfigRepository
+import dev.gyro.core.data.repository.DefaultOnlineSubtitleRepository
 import dev.gyro.core.data.repository.DefaultPlaybackHistoryRepository
 import dev.gyro.core.data.repository.DefaultRemoteSourceRepository
 import dev.gyro.core.data.repository.DefaultScreenshotRepository
@@ -21,6 +22,7 @@ import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
+import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
@@ -74,6 +76,12 @@ interface DataModule {
     fun bindSubtitleRepository(
         impl: DefaultSubtitleRepository,
     ): SubtitleRepository
+
+    @Binds
+    @Singleton
+    fun bindOnlineSubtitleRepository(
+        impl: DefaultOnlineSubtitleRepository,
+    ): OnlineSubtitleRepository
 
     @Binds
     @Singleton

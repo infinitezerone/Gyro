@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
@@ -23,6 +24,8 @@ import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.OnlineSubtitleItem
+import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
@@ -30,6 +33,7 @@ import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -57,6 +62,7 @@ class PlayerViewModel @Inject constructor(
     private val thumbnailRepository: ThumbnailRepository,
     private val screenshotRepository: ScreenshotRepository,
     private val subtitleRepository: SubtitleRepository,
+    private val onlineSubtitleRepository: OnlineSubtitleRepository,
     private val customFolderRepository: CustomFolderRepository,
 ) : ViewModel() {
 
@@ -90,6 +96,24 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun setSkipIntroSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsRepository.setSkipIntroSeconds(seconds)
+        }
+    }
+
+    fun setSkipOutroSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsRepository.setSkipOutroSeconds(seconds)
+        }
+    }
+
+    fun setAutoSkipIntroOutro(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAutoSkipIntroOutro(enabled)
+        }
+    }
+
     val events: SharedFlow<PlaybackSessionEvent> get() = session.events
 
     private val _mediaInfo = MutableStateFlow<MediaInfo?>(null)
@@ -97,6 +121,12 @@ class PlayerViewModel @Inject constructor(
 
     private val _customShaders = MutableStateFlow<List<File>>(emptyList())
     val customShaders: StateFlow<List<File>> = _customShaders.asStateFlow()
+
+    private val _onlineSubtitleState = MutableStateFlow(OnlineSubtitleUiState())
+    val onlineSubtitleState: StateFlow<OnlineSubtitleUiState> = _onlineSubtitleState.asStateFlow()
+    private var onlineSearchJob: Job? = null
+    private var onlineDownloadJob: Job? = null
+    private var onlineSubtitleUri: Uri? = null
 
     val subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage> = combine(
         session.currentUri,
@@ -144,7 +174,94 @@ class PlayerViewModel @Inject constructor(
 
     fun onUserExit() {
         initializedUri = null
+        resetOnlineSubtitleState()
         session.endSession(SessionEndReason.USER_EXIT)
+    }
+
+    fun prepareOnlineSubtitleSearch() {
+        val current = activeUri.value
+        if (current != onlineSubtitleUri) {
+            onlineSubtitleUri = current
+            resetOnlineSubtitleState()
+        }
+    }
+
+    fun searchOnlineSubtitles(query: String) {
+        val trimmed = query.trim()
+        onlineSearchJob?.cancel()
+        if (trimmed.isBlank()) {
+            _onlineSubtitleState.update {
+                it.copy(
+                    query = "",
+                    isSearching = false,
+                    results = emptyList(),
+                    hasSearched = false,
+                    errorMessage = null,
+                    downloadFailed = false,
+                )
+            }
+            return
+        }
+        onlineSubtitleUri = activeUri.value
+        onlineSearchJob = viewModelScope.launch {
+            _onlineSubtitleState.update {
+                it.copy(
+                    query = trimmed,
+                    isSearching = true,
+                    errorMessage = null,
+                    downloadFailed = false,
+                )
+            }
+            when (val result = onlineSubtitleRepository.search(trimmed)) {
+                is OnlineSubtitleSearchResult.Success -> {
+                    _onlineSubtitleState.update {
+                        it.copy(
+                            isSearching = false,
+                            results = result.items,
+                            hasSearched = true,
+                            errorMessage = null,
+                        )
+                    }
+                }
+                is OnlineSubtitleSearchResult.Error -> {
+                    _onlineSubtitleState.update {
+                        it.copy(
+                            isSearching = false,
+                            results = emptyList(),
+                            hasSearched = true,
+                            errorMessage = result.message,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndApplyOnlineSubtitle(item: OnlineSubtitleItem) {
+        onlineDownloadJob?.cancel()
+        onlineDownloadJob = viewModelScope.launch {
+            _onlineSubtitleState.update {
+                it.copy(
+                    downloadingId = item.id,
+                    downloadFailed = false,
+                )
+            }
+            val uri = onlineSubtitleRepository.downloadToCache(item)
+            val applied = uri != null && session.addExternalSubtitle(uri)
+            _onlineSubtitleState.update {
+                it.copy(
+                    downloadingId = null,
+                    loadedId = if (applied) item.id else it.loadedId,
+                    downloadFailed = !applied,
+                )
+            }
+        }
+    }
+
+    fun resetOnlineSubtitleState() {
+        onlineSearchJob?.cancel()
+        onlineDownloadJob?.cancel()
+        _onlineSubtitleState.value = OnlineSubtitleUiState()
     }
 
     fun openUri(

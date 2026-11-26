@@ -252,14 +252,30 @@ class SettingsRepositoryTest {
             repo.setSubtitleScale(9.0)
             repo.setSubtitlePositionPercent(120L)
             repo.setSubAssOverride(true)
+            repo.setSubtitleCodepage("  gb18030  ")
+            repo.setSubtitleColor(" #FFFFE066 ")
+            repo.setSubtitleBorderSize(9.5)
+            repo.setSubtitleBackColor(" #80000000 ")
+            repo.setSkipIntroSeconds(999)
+            repo.setSkipOutroSeconds(-10)
+            repo.setAutoSkipIntroOutro(true)
 
-            val restored = newRepo(store, scope).awaitSettings { it.subAssOverride }
+            val restored = newRepo(store, scope).awaitSettings {
+                it.subAssOverride && it.subtitleCodepage == "gb18030" && it.autoSkipIntroOutro
+            }
             assertTrue(restored.audioPassthrough)
             assertEquals("zh,chi", restored.preferredAudioLanguages)
             assertEquals("en,eng", restored.preferredSubtitleLanguages)
             assertEquals(3.0, restored.subtitleScale, 0.001)
             assertEquals(100L, restored.subtitlePositionPercent)
             assertTrue(restored.subAssOverride)
+            assertEquals("gb18030", restored.subtitleCodepage)
+            assertEquals("#FFFFE066", restored.subtitleColor)
+            assertEquals(6.0, restored.subtitleBorderSize, 0.001)
+            assertEquals("#80000000", restored.subtitleBackColor)
+            assertEquals(300, restored.skipIntroSeconds)
+            assertEquals(0, restored.skipOutroSeconds)
+            assertTrue(restored.autoSkipIntroOutro)
         } finally {
             scope.cancel()
         }

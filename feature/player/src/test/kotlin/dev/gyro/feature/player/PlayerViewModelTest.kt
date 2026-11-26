@@ -15,11 +15,14 @@ import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
+import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
+import dev.gyro.core.model.OnlineSubtitleItem
+import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
@@ -180,6 +183,10 @@ class PlayerViewModelTest {
             screenshotRepository = fakeScreenshotRepo,
             subtitleRepository = object : SubtitleRepository {
                 override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> = emptyList()
+            },
+            onlineSubtitleRepository = object : OnlineSubtitleRepository {
+                override suspend fun search(query: String) = OnlineSubtitleSearchResult.Success(emptyList())
+                override suspend fun downloadToCache(item: OnlineSubtitleItem): Uri? = null
             },
             customFolderRepository = object : CustomFolderRepository {
                 override val savedFolderUris = kotlinx.coroutines.flow.flowOf(emptySet<Uri>())

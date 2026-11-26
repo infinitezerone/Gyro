@@ -6,10 +6,13 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import dev.gyro.core.network.DefaultRemoteBrowserDispatcher
 import dev.gyro.core.network.KeystoreRemoteCredentialsCipher
 import dev.gyro.core.network.RemoteBrowserDispatcher
 import dev.gyro.core.network.RemoteCredentialsCipher
+import dev.gyro.core.network.subtitle.OnlineSubtitleProvider
+import dev.gyro.core.network.subtitle.ThunderSubtitleProvider
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
@@ -39,6 +42,13 @@ abstract class NetworkBindings {
     abstract fun bindRemoteCredentialsCipher(
         impl: KeystoreRemoteCredentialsCipher,
     ): RemoteCredentialsCipher
+
+    @Binds
+    @IntoSet
+    @Singleton
+    abstract fun bindThunderSubtitleProvider(
+        impl: ThunderSubtitleProvider,
+    ): OnlineSubtitleProvider
 }
 
 @Module

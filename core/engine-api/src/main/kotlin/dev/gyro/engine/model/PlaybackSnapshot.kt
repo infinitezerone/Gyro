@@ -6,6 +6,10 @@ import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.VideoScale
 
@@ -69,6 +73,10 @@ data class PlaybackSnapshot(
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
     val subAssOverride: Boolean = false,
+    val subtitleCodepage: String = SUBTITLE_CODEPAGE_AUTO,
+    val subtitleColor: String = SUBTITLE_COLOR_WHITE,
+    val subtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
+    val subtitleBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
 
     // Fields owned by controllers that were not part of the original UI snapshot
     val softwareVolume: Double = 100.0,

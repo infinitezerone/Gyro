@@ -6,12 +6,29 @@ import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.OnlineSubtitleItem
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import java.io.File
+
+@Stable
+data class OnlineSubtitleUiState(
+    val query: String = "",
+    val isSearching: Boolean = false,
+    val results: List<OnlineSubtitleItem> = emptyList(),
+    val hasSearched: Boolean = false,
+    val downloadingId: String? = null,
+    val loadedId: String? = null,
+    val errorMessage: String? = null,
+    val downloadFailed: Boolean = false,
+)
 
 /**
  * Sheet 的只读显示状态快照 (PlayerSheetUiState)。
@@ -66,8 +83,16 @@ data class PlayerSheetUiState(
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
     val subAssOverride: Boolean = false,
+    val subCodepage: String = SUBTITLE_CODEPAGE_AUTO,
+    val subColor: String = SUBTITLE_COLOR_WHITE,
+    val subBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
+    val subBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
     val videoHFlip: Boolean = false,
     val isSubtitleFolderCovered: Boolean = true,
+    val onlineSubtitleState: OnlineSubtitleUiState = OnlineSubtitleUiState(),
+    val skipIntroSeconds: Int = 0,
+    val skipOutroSeconds: Int = 0,
+    val autoSkipIntroOutro: Boolean = false,
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }
@@ -124,8 +149,18 @@ class PlayerSheetCallbacks(
     val onEnterPip: () -> Unit = {},
     val onSelectSecondarySubtitle: (Int) -> Unit = {},
     val onSetSubAssOverride: (Boolean) -> Unit = {},
+    val onSetSubCodepage: (String) -> Unit = {},
+    val onSetSubColor: (String) -> Unit = {},
+    val onSetSubBorderSize: (Double) -> Unit = {},
+    val onSetSubBackColor: (String) -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
-    val onAddExternalAudio: () -> Unit = {}
+    val onAddExternalAudio: () -> Unit = {},
+    val onOpenOnlineSubtitleSearch: () -> Unit = {},
+    val onSearchOnlineSubtitles: (String) -> Unit = {},
+    val onDownloadOnlineSubtitle: (OnlineSubtitleItem) -> Unit = {},
+    val onSetSkipIntroSeconds: (Int) -> Unit = {},
+    val onSetSkipOutroSeconds: (Int) -> Unit = {},
+    val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
 )

@@ -150,6 +150,30 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setSubtitleCodepage(codepage: String) {
+        viewModelScope.launch {
+            repository.setSubtitleCodepage(codepage)
+        }
+    }
+
+    fun setSubtitleColor(colorHex: String) {
+        viewModelScope.launch {
+            repository.setSubtitleColor(colorHex)
+        }
+    }
+
+    fun setSubtitleBorderSize(size: Double) {
+        viewModelScope.launch {
+            repository.setSubtitleBorderSize(size)
+        }
+    }
+
+    fun setSubtitleBackColor(colorHex: String) {
+        viewModelScope.launch {
+            repository.setSubtitleBackColor(colorHex)
+        }
+    }
+
     fun setDeband(enabled: Boolean) {
         viewModelScope.launch {
             repository.setDeband(enabled)

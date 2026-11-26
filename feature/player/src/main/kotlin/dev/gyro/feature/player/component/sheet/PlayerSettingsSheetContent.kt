@@ -30,6 +30,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
+import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
@@ -114,6 +115,7 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.VIDEO -> VideoSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.AUDIO -> AudioSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
                 PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)
                 PlayerSheetRoute.PLAYLIST -> PlaylistPanelContent(state, callbacks)

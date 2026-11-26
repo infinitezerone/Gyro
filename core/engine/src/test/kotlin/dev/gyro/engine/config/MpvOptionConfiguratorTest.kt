@@ -329,4 +329,29 @@ class MpvOptionConfiguratorTest {
         assertTrue("linear-downscaling" in MpvOption.HOT_APPLY_KEYS)
         assertTrue("sigmoid-upscaling" in MpvOption.HOT_APPLY_KEYS)
     }
+
+    @Test
+    fun subtitleCodepageAndAppearanceOptionsDefaultAndAllowMpvConfOverride() {
+        configurator.apply(bridge, emptyMap(), UserSettings())
+        assertEquals("auto", bridge.options["sub-codepage"])
+        assertEquals("#FFFFFFFF", bridge.options["sub-color"])
+        assertEquals("2.5", bridge.options["sub-border-size"])
+        assertEquals("#00000000", bridge.options["sub-back-color"])
+
+        val customBridge = FakeMpvNativeBridge()
+        configurator.apply(
+            customBridge,
+            mapOf("sub-codepage" to "gb18030", "sub-color" to "#FFFF0000"),
+            UserSettings(
+                subtitleCodepage = "utf-8",
+                subtitleColor = "#FFFFFFFF",
+                subtitleBorderSize = 4.0,
+                subtitleBackColor = "#80000000",
+            ),
+        )
+        assertEquals("gb18030", customBridge.options["sub-codepage"])
+        assertEquals("#FFFF0000", customBridge.options["sub-color"])
+        assertEquals("4.0", customBridge.options["sub-border-size"])
+        assertEquals("#80000000", customBridge.options["sub-back-color"])
+    }
 }

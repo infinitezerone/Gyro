@@ -44,9 +44,16 @@ interface SettingsRepository {
     suspend fun setSubtitleScale(scale: Double): UserSettings
     suspend fun setSubtitlePositionPercent(percent: Long): UserSettings
     suspend fun setSubAssOverride(force: Boolean): UserSettings
+    suspend fun setSubtitleCodepage(codepage: String): UserSettings
+    suspend fun setSubtitleColor(colorHex: String): UserSettings
+    suspend fun setSubtitleBorderSize(size: Double): UserSettings
+    suspend fun setSubtitleBackColor(colorHex: String): UserSettings
     suspend fun setDeband(enabled: Boolean): UserSettings
     suspend fun setNightMode(enabled: Boolean): UserSettings
     suspend fun setGesturesEnabled(enabled: Boolean): UserSettings
+    suspend fun setSkipIntroSeconds(seconds: Int): UserSettings
+    suspend fun setSkipOutroSeconds(seconds: Int): UserSettings
+    suspend fun setAutoSkipIntroOutro(enabled: Boolean): UserSettings
 
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()

@@ -1,5 +1,8 @@
 package dev.gyro.engine.tuning
 
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
@@ -31,6 +34,7 @@ class SyncTuningController(
         private val AUDIO_DELAY_RANGE = -5.0..5.0
         private val SUB_SCALE_RANGE = 0.5..3.0
         private val SUB_POS_RANGE = 0L..100L
+        private val SUB_BORDER_SIZE_RANGE = 0.0..6.0
     }
 
     private val _subtitleDelaySec = store.property({ it.subtitleDelaySec }) { s, v -> s.copy(subtitleDelaySec = v) }
@@ -47,6 +51,18 @@ class SyncTuningController(
 
     private val _subAssOverride = store.property({ it.subAssOverride }) { s, v -> s.copy(subAssOverride = v) }
     override val subAssOverride: StateFlow<Boolean> = _subAssOverride.asStateFlow()
+
+    private val _subtitleCodepage = store.property({ it.subtitleCodepage }) { s, v -> s.copy(subtitleCodepage = v) }
+    override val subtitleCodepage: StateFlow<String> = _subtitleCodepage.asStateFlow()
+
+    private val _subtitleColor = store.property({ it.subtitleColor }) { s, v -> s.copy(subtitleColor = v) }
+    override val subtitleColor: StateFlow<String> = _subtitleColor.asStateFlow()
+
+    private val _subtitleBorderSize = store.property({ it.subtitleBorderSize }) { s, v -> s.copy(subtitleBorderSize = v) }
+    override val subtitleBorderSize: StateFlow<Double> = _subtitleBorderSize.asStateFlow()
+
+    private val _subtitleBackColor = store.property({ it.subtitleBackColor }) { s, v -> s.copy(subtitleBackColor = v) }
+    override val subtitleBackColor: StateFlow<String> = _subtitleBackColor.asStateFlow()
 
     override fun registerObservers() {
         bridge.observeProperty("sub-delay", MpvNativeBridge.Format.DOUBLE)
@@ -82,6 +98,26 @@ class SyncTuningController(
         ) {
             _subAssOverride.value = resolveAssOverride(newSettings, newUserOptions)
         }
+        if (previousSettings.subtitleCodepage != newSettings.subtitleCodepage ||
+            previousUserOptions["sub-codepage"] != newUserOptions["sub-codepage"]
+        ) {
+            _subtitleCodepage.value = resolveCodepage(newSettings, newUserOptions)
+        }
+        if (previousSettings.subtitleColor != newSettings.subtitleColor ||
+            previousUserOptions["sub-color"] != newUserOptions["sub-color"]
+        ) {
+            _subtitleColor.value = resolveColor(newSettings, newUserOptions)
+        }
+        if (previousSettings.subtitleBorderSize != newSettings.subtitleBorderSize ||
+            previousUserOptions["sub-border-size"] != newUserOptions["sub-border-size"]
+        ) {
+            _subtitleBorderSize.value = resolveBorderSize(newSettings, newUserOptions)
+        }
+        if (previousSettings.subtitleBackColor != newSettings.subtitleBackColor ||
+            previousUserOptions["sub-back-color"] != newUserOptions["sub-back-color"]
+        ) {
+            _subtitleBackColor.value = resolveBackColor(newSettings, newUserOptions)
+        }
     }
 
     private fun syncSubtitleStyleFromConfig(settings: UserSettings, userOptions: Map<String, String>) {
@@ -90,7 +126,31 @@ class SyncTuningController(
         val rawPos = userOptions["sub-pos"]?.toLongOrNull() ?: settings.subtitlePositionPercent
         _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
         _subAssOverride.value = resolveAssOverride(settings, userOptions)
+        _subtitleCodepage.value = resolveCodepage(settings, userOptions)
+        _subtitleColor.value = resolveColor(settings, userOptions)
+        _subtitleBorderSize.value = resolveBorderSize(settings, userOptions)
+        _subtitleBackColor.value = resolveBackColor(settings, userOptions)
     }
+
+    private fun resolveCodepage(settings: UserSettings, userOptions: Map<String, String>): String =
+        (userOptions["sub-codepage"] ?: settings.subtitleCodepage)
+            .trim()
+            .ifBlank { SUBTITLE_CODEPAGE_AUTO }
+
+    private fun resolveColor(settings: UserSettings, userOptions: Map<String, String>): String =
+        (userOptions["sub-color"] ?: settings.subtitleColor)
+            .trim()
+            .ifBlank { SUBTITLE_COLOR_WHITE }
+
+    private fun resolveBorderSize(settings: UserSettings, userOptions: Map<String, String>): Double {
+        val raw = userOptions["sub-border-size"]?.toDoubleOrNull() ?: settings.subtitleBorderSize
+        return (Math.round(raw * 10.0) / 10.0).coerceIn(SUB_BORDER_SIZE_RANGE)
+    }
+
+    private fun resolveBackColor(settings: UserSettings, userOptions: Map<String, String>): String =
+        (userOptions["sub-back-color"] ?: settings.subtitleBackColor)
+            .trim()
+            .ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
 
     private fun resolveAssOverride(settings: UserSettings, userOptions: Map<String, String>): Boolean =
         when (userOptions["sub-ass-override"]?.trim()?.lowercase()) {
@@ -149,6 +209,31 @@ class SyncTuningController(
     override fun setSubAssOverride(force: Boolean) {
         _subAssOverride.value = force
         bridge.setPropertyString("sub-ass-override", if (force) "force" else "no")
+    }
+
+    override fun setSubtitleCodepage(codepage: String) {
+        val normalized = codepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO }
+        _subtitleCodepage.value = normalized
+        bridge.setPropertyString("sub-codepage", normalized)
+        bridge.command(arrayOf("sub-reload"))
+    }
+
+    override fun setSubtitleColor(colorHex: String) {
+        val normalized = colorHex.trim().ifBlank { SUBTITLE_COLOR_WHITE }
+        _subtitleColor.value = normalized
+        bridge.setPropertyString("sub-color", normalized)
+    }
+
+    override fun setSubtitleBorderSize(size: Double) {
+        val clamped = (Math.round(size * 10.0) / 10.0).coerceIn(SUB_BORDER_SIZE_RANGE)
+        _subtitleBorderSize.value = clamped
+        bridge.setPropertyDouble("sub-border-size", clamped)
+    }
+
+    override fun setSubtitleBackColor(colorHex: String) {
+        val normalized = colorHex.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
+        _subtitleBackColor.value = normalized
+        bridge.setPropertyString("sub-back-color", normalized)
     }
 
     override fun resetDelays() {

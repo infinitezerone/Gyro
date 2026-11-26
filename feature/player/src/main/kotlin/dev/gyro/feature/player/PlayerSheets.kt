@@ -14,6 +14,7 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
+import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import dev.gyro.feature.player.component.sheet.PlayerPlaylistSheet
 import dev.gyro.feature.player.component.sheet.PlayerSettingsSheet
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -52,6 +53,7 @@ internal fun PlayerSheetsHost(
     val sheetNav = rememberSheetNavState(tab)
     val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST || tab == PlayerSheetRoute.CHAPTERS
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
+    val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
 
     val timePosMs by if (isPlaylistScene) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
@@ -62,6 +64,11 @@ internal fun PlayerSheetsHost(
         viewModel.diagnostics.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(PlaybackDiagnostics()) }
+    }
+    val onlineSubtitleState by if (isOnlineSubtitlesRoute) {
+        viewModel.onlineSubtitleState.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(OnlineSubtitleUiState()) }
     }
     val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
@@ -149,13 +156,22 @@ internal fun PlayerSheetsHost(
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
         subAssOverride = snapshot.subAssOverride,
+        subCodepage = snapshot.subtitleCodepage,
+        subColor = snapshot.subtitleColor,
+        subBorderSize = snapshot.subtitleBorderSize,
+        subBackColor = snapshot.subtitleBackColor,
         videoHFlip = snapshot.videoHFlip,
         isSubtitleFolderCovered = subtitleFolderCoverage.isCovered,
+        onlineSubtitleState = onlineSubtitleState,
+        skipIntroSeconds = liveSettings.skipIntroSeconds,
+        skipOutroSeconds = liveSettings.skipOutroSeconds,
+        autoSkipIntroOutro = liveSettings.autoSkipIntroOutro,
     )
 
     val sheetCallbacks = remember(
         viewModel,
         playerState,
+        sheetNav,
         onImportCustomShader,
         onAddExternalSubtitle,
         onGrantSubtitleFolder,
@@ -166,6 +182,10 @@ internal fun PlayerSheetsHost(
         createPlayerSheetCallbacks(
             viewModel = viewModel,
             playerState = playerState,
+            onOpenOnlineSubtitleSearch = {
+                viewModel.prepareOnlineSubtitleSearch()
+                sheetNav.push(PlayerSheetRoute.ONLINE_SUBTITLES)
+            },
             onImportCustomShader = onImportCustomShader,
             onAddExternalSubtitle = onAddExternalSubtitle,
             onGrantSubtitleFolder = onGrantSubtitleFolder,
@@ -213,6 +233,7 @@ internal fun PlayerSheetsHost(
 internal fun createPlayerSheetCallbacks(
     viewModel: PlayerViewModel,
     playerState: PlayerState,
+    onOpenOnlineSubtitleSearch: () -> Unit = {},
     onImportCustomShader: () -> Unit = {},
     onAddExternalSubtitle: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
@@ -268,9 +289,19 @@ internal fun createPlayerSheetCallbacks(
         },
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
         onSetSubAssOverride = { force -> session.tuning.setSubAssOverride(force) },
+        onSetSubCodepage = { codepage -> session.tuning.setSubtitleCodepage(codepage) },
+        onSetSubColor = { color -> session.tuning.setSubtitleColor(color) },
+        onSetSubBorderSize = { size -> session.tuning.setSubtitleBorderSize(size) },
+        onSetSubBackColor = { color -> session.tuning.setSubtitleBackColor(color) },
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
         onAddExternalAudio = onAddExternalAudio,
+        onOpenOnlineSubtitleSearch = onOpenOnlineSubtitleSearch,
+        onSearchOnlineSubtitles = viewModel::searchOnlineSubtitles,
+        onDownloadOnlineSubtitle = viewModel::downloadAndApplyOnlineSubtitle,
+        onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
+        onSetSkipOutroSeconds = viewModel::setSkipOutroSeconds,
+        onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
     )
 }

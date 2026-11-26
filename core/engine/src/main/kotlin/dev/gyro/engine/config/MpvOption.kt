@@ -59,6 +59,10 @@ enum class MpvOption(
     SUB_POS("sub-pos", isHotApply = true),
     SUB_FONT_PROVIDER("sub-font-provider"),
     SUB_ASS_OVERRIDE("sub-ass-override", isHotApply = true),
+    SUB_CODEPAGE("sub-codepage", isHotApply = true),
+    SUB_COLOR("sub-color", isHotApply = true),
+    SUB_BORDER_SIZE("sub-border-size", isHotApply = true),
+    SUB_BACK_COLOR("sub-back-color", isHotApply = true),
     BLEND_SUBTITLES("blend-subtitles"),
 
     // Demuxer Cache & Readahead

@@ -174,6 +174,7 @@ private fun PlaybackModesGroup(
     val timerActive = state.sleepTimerSecondsRemaining > 0L
 
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
+    var skipExpanded by rememberSaveable { mutableStateOf(false) }
 
     GyroSettingsGroup {
         // 1. 循环模式：三态平铺直选，消除连点盲盒
@@ -305,6 +306,103 @@ private fun PlaybackModesGroup(
                     onClick = { showCustomDialog = true },
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        GyroGroupDivider(insetStart = 46.dp)
+
+        // 4. 跳过片头/片尾：折叠行 + 自动跳过开关 + 片头/片尾预设秒数
+        val skipActive = state.skipIntroSeconds > 0 || state.skipOutroSeconds > 0 || state.autoSkipIntroOutro
+        val skipSummary = when {
+            state.skipIntroSeconds > 0 && state.skipOutroSeconds > 0 ->
+                "${state.skipIntroSeconds}s / ${state.skipOutroSeconds}s"
+            state.skipIntroSeconds > 0 ->
+                "${stringResource(R.string.skip_intro_title)} ${stringResource(R.string.skip_seconds_fmt, state.skipIntroSeconds)}"
+            state.skipOutroSeconds > 0 ->
+                "${stringResource(R.string.skip_outro_title)} ${stringResource(R.string.skip_seconds_fmt, state.skipOutroSeconds)}"
+            state.autoSkipIntroOutro -> stringResource(R.string.skip_intro_outro_auto_only)
+            else -> stringResource(R.string.skip_intro_outro_off)
+        }
+        GyroNavigationRow(
+            title = stringResource(R.string.skip_intro_outro_title),
+            icon = GyroIcons.FastForward,
+            value = skipSummary,
+            valueHighlighted = skipActive,
+            onClick = { skipExpanded = !skipExpanded },
+        )
+
+        AnimatedVisibility(
+            visible = skipExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+            ) {
+                GyroSwitchRow(
+                    title = stringResource(R.string.skip_auto_title),
+                    subtitle = stringResource(R.string.skip_auto_desc),
+                    checked = state.autoSkipIntroOutro,
+                    onCheckedChange = callbacks.onSetAutoSkipIntroOutro,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.skip_intro_title),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(0, 60, 90, 120).forEach { seconds ->
+                        val label = if (seconds == 0) {
+                            stringResource(R.string.skip_intro_outro_off)
+                        } else {
+                            stringResource(R.string.skip_seconds_fmt, seconds)
+                        }
+                        GyroChip(
+                            label = label,
+                            selected = state.skipIntroSeconds == seconds,
+                            onClick = { callbacks.onSetSkipIntroSeconds(seconds) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.skip_outro_title),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(0, 60, 90, 120).forEach { seconds ->
+                        val label = if (seconds == 0) {
+                            stringResource(R.string.skip_intro_outro_off)
+                        } else {
+                            stringResource(R.string.skip_seconds_fmt, seconds)
+                        }
+                        GyroChip(
+                            label = label,
+                            selected = state.skipOutroSeconds == seconds,
+                            onClick = { callbacks.onSetSkipOutroSeconds(seconds) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }

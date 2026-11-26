@@ -1,7 +1,11 @@
 package dev.gyro.core.data.repository
 
 import androidx.datastore.core.DataStore
+import dev.gyro.core.model.MAX_SKIP_SECONDS
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.flow.Flow
@@ -94,6 +98,20 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setSubAssOverride(force: Boolean) =
         updateSettings { it.copy(subAssOverride = force) }
 
+    override suspend fun setSubtitleCodepage(codepage: String) =
+        updateSettings { it.copy(subtitleCodepage = codepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO }) }
+
+    override suspend fun setSubtitleColor(colorHex: String) =
+        updateSettings { it.copy(subtitleColor = colorHex.trim().ifBlank { SUBTITLE_COLOR_WHITE }) }
+
+    override suspend fun setSubtitleBorderSize(size: Double) =
+        updateSettings {
+            it.copy(subtitleBorderSize = (Math.round(size * 10.0) / 10.0).coerceIn(0.0, 6.0))
+        }
+
+    override suspend fun setSubtitleBackColor(colorHex: String) =
+        updateSettings { it.copy(subtitleBackColor = colorHex.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }) }
+
     override suspend fun setDeband(enabled: Boolean) =
         updateSettings { it.copy(deband = enabled) }
 
@@ -102,6 +120,15 @@ class DefaultSettingsRepository @Inject constructor(
 
     override suspend fun setGesturesEnabled(enabled: Boolean) =
         updateSettings { it.copy(gesturesEnabled = enabled) }
+
+    override suspend fun setSkipIntroSeconds(seconds: Int) =
+        updateSettings { it.copy(skipIntroSeconds = seconds.coerceIn(0, MAX_SKIP_SECONDS)) }
+
+    override suspend fun setSkipOutroSeconds(seconds: Int) =
+        updateSettings { it.copy(skipOutroSeconds = seconds.coerceIn(0, MAX_SKIP_SECONDS)) }
+
+    override suspend fun setAutoSkipIntroOutro(enabled: Boolean) =
+        updateSettings { it.copy(autoSkipIntroOutro = enabled) }
 
     override suspend fun setGestureConfig(config: PlayerGestureConfig) = updateGestureConfig { config }
 

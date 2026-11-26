@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,6 +58,9 @@ import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.model.SkipIntroOutroResolver
+import dev.gyro.core.model.SkipSegment
+import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.TrackType
@@ -65,6 +70,7 @@ import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerEmptyStateCard
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
+import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
@@ -716,6 +722,57 @@ fun PlayerScreen(
                 },
             )
         }
+
+        // 7b. Skip Intro / Outro floating capsule & optional auto-skip
+        val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
+        val activeSkipSegment = if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
+            SkipIntroOutroResolver.resolveActiveSkipSegment(
+                timePosMs = timePosState.value,
+                durationMs = durationMs,
+                chapters = chapters,
+                skipIntroSeconds = liveSettings.skipIntroSeconds,
+                skipOutroSeconds = liveSettings.skipOutroSeconds,
+            )
+        } else {
+            null
+        }
+        val autoSkippedKinds = remember(activeUri) { mutableStateListOf<SkipSegmentKind>() }
+        val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
+        val performSkip: (SkipSegment) -> Unit = { segment ->
+            when (segment.kind) {
+                SkipSegmentKind.INTRO -> viewModel.session.seekTo(segment.endMs)
+                SkipSegmentKind.OUTRO -> {
+                    val hasPostCredits = segment.fromChapter && segment.endMs < durationMs - 3_000L
+                    when {
+                        hasPostCredits -> viewModel.session.seekTo(segment.endMs)
+                        hasNextEpisode -> viewModel.playNext()
+                        else -> viewModel.session.seekTo((durationMs - 500L).coerceAtLeast(0L))
+                    }
+                }
+            }
+        }
+        val activeSkipKind = activeSkipSegment?.kind
+        LaunchedEffect(activeUri, activeSkipKind, liveSettings.autoSkipIntroOutro, isPlaying) {
+            val segment = activeSkipSegment
+            if (liveSettings.autoSkipIntroOutro && isPlaying && segment != null && segment.kind !in autoSkippedKinds) {
+                autoSkippedKinds.add(segment.kind)
+                performSkip(segment)
+            }
+        }
+        PlayerSkipSegmentPill(
+            visible = activeSkipSegment != null && !isPipLayout && !hideChrome && !playerState.isLocked && !isSheetVisible && !isScrubbingOrSeeking,
+            segment = activeSkipSegment,
+            hasNextEpisode = hasNextEpisode,
+            durationMs = durationMs,
+            onSkip = performSkip,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(
+                    end = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp,
+                    bottom = if (playerState.showControls) 112.dp else 28.dp,
+                ),
+        )
 
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)

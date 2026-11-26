@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +39,15 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SEMI
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SOLID
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_CYAN
+import dev.gyro.core.model.SUBTITLE_COLOR_GREEN
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SUBTITLE_COLOR_YELLOW
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -111,6 +124,14 @@ private fun PrimarySubtitlesSection(
                 title = stringResource(R.string.track_add_external_sub),
                 icon = GyroIcons.Add,
                 onClick = callbacks.onAddExternalSubtitle,
+            )
+
+            GyroGroupDivider()
+            SheetActionRow(
+                title = stringResource(R.string.sub_online_search_title),
+                subtitle = stringResource(R.string.sub_online_search_desc),
+                icon = GyroIcons.Globe,
+                onClick = callbacks.onOpenOnlineSubtitleSearch,
             )
 
             if (!state.isSubtitleFolderCovered) {
@@ -198,7 +219,11 @@ private fun SubtitleStyleCard(
     val summary = "${String.format(java.util.Locale.US, "%.1fx", state.subScale)} · $posLabel"
     val highlighted = abs(state.subScale - 1.0) >= 0.05 ||
         state.subPos != 100L ||
-        state.subAssOverride
+        state.subAssOverride ||
+        !state.subColor.equals(SUBTITLE_COLOR_WHITE, ignoreCase = true) ||
+        abs(state.subBorderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05 ||
+        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true) ||
+        !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
 
     GyroSettingsGroup {
         GyroExpandableSection(
@@ -212,6 +237,9 @@ private fun SubtitleStyleCard(
             SubtitlePreviewCard(
                 fontScale = state.subScale,
                 subPos = state.subPos,
+                textColorHex = state.subColor,
+                borderSize = state.subBorderSize,
+                backColorHex = state.subBackColor,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
             )
 
@@ -248,7 +276,7 @@ private fun SubtitleStyleCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(
@@ -262,6 +290,119 @@ private fun SubtitleStyleCard(
                         onClick = { callbacks.onSetSubPos(pos) },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+
+            GyroSectionHeader(
+                title = stringResource(R.string.sub_color_title),
+                horizontalPadding = 16.dp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    SUBTITLE_COLOR_WHITE to stringResource(R.string.sub_color_white),
+                    SUBTITLE_COLOR_YELLOW to stringResource(R.string.sub_color_yellow),
+                    SUBTITLE_COLOR_CYAN to stringResource(R.string.sub_color_cyan),
+                    SUBTITLE_COLOR_GREEN to stringResource(R.string.sub_color_green),
+                ).forEach { (hex, label) ->
+                    GyroChip(
+                        label = label,
+                        selected = state.subColor.equals(hex, ignoreCase = true),
+                        onClick = { callbacks.onSetSubColor(hex) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            GyroSectionHeader(
+                title = stringResource(R.string.sub_border_title),
+                horizontalPadding = 16.dp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    0.0 to stringResource(R.string.sub_border_none),
+                    1.5 to stringResource(R.string.sub_border_thin),
+                    2.5 to stringResource(R.string.sub_border_medium),
+                    4.0 to stringResource(R.string.sub_border_thick),
+                ).forEach { (size, label) ->
+                    GyroChip(
+                        label = label,
+                        selected = abs(state.subBorderSize - size) < 0.2,
+                        onClick = { callbacks.onSetSubBorderSize(size) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            GyroSectionHeader(
+                title = stringResource(R.string.sub_back_color_title),
+                horizontalPadding = 16.dp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    SUBTITLE_BACK_COLOR_TRANSPARENT to stringResource(R.string.sub_back_transparent),
+                    SUBTITLE_BACK_COLOR_SEMI to stringResource(R.string.sub_back_semi),
+                    SUBTITLE_BACK_COLOR_SOLID to stringResource(R.string.sub_back_solid),
+                ).forEach { (hex, label) ->
+                    GyroChip(
+                        label = label,
+                        selected = state.subBackColor.equals(hex, ignoreCase = true),
+                        onClick = { callbacks.onSetSubBackColor(hex) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            GyroSectionHeader(
+                title = stringResource(R.string.sub_codepage_title),
+                horizontalPadding = 16.dp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            val codepagePresets = listOf(
+                SUBTITLE_CODEPAGE_AUTO to stringResource(R.string.sub_codepage_auto),
+                "utf-8" to stringResource(R.string.sub_codepage_utf8),
+                "gb18030" to stringResource(R.string.sub_codepage_gb18030),
+                "big5" to stringResource(R.string.sub_codepage_big5),
+                "shift-jis" to stringResource(R.string.sub_codepage_shift_jis),
+                "euc-kr" to stringResource(R.string.sub_codepage_euc_kr),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                codepagePresets.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowItems.forEach { (codepage, label) ->
+                            GyroChip(
+                                label = label,
+                                selected = state.subCodepage.equals(codepage, ignoreCase = true),
+                                onClick = { callbacks.onSetSubCodepage(codepage) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -311,9 +452,23 @@ private fun SubtitleDelayCard(
 private fun SubtitlePreviewCard(
     fontScale: Double,
     subPos: Long,
+    textColorHex: String = SUBTITLE_COLOR_WHITE,
+    borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
+    backColorHex: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
     modifier: Modifier = Modifier,
 ) {
     val bottomPaddingDp = ((100L - subPos).coerceIn(0L, 20L) * 2.5f + 8f).dp
+    val textColor = parseMpvSubtitleColor(textColorHex, Color.White)
+    val backColor = parseMpvSubtitleColor(backColorHex, Color.Transparent)
+    val outlineShadow = if (borderSize > 0.05) {
+        Shadow(
+            color = Color.Black,
+            offset = Offset.Zero,
+            blurRadius = (borderSize * 2.5).coerceIn(1.0, 12.0).toFloat(),
+        )
+    } else {
+        null
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = Color.Black.copy(alpha = 0.72f),
@@ -329,21 +484,40 @@ private fun SubtitlePreviewCard(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(bottom = bottomPaddingDp),
+                modifier = Modifier
+                    .padding(bottom = bottomPaddingDp)
+                    .background(backColor, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = stringResource(R.string.sub_preview_sample_cn),
-                    color = Color.White,
-                    fontSize = (12.5 * fontScale).coerceIn(10.0, 20.0).sp,
-                    fontWeight = FontWeight.Medium,
+                    color = textColor,
+                    style = TextStyle(
+                        fontSize = (12.5 * fontScale).coerceIn(10.0, 20.0).sp,
+                        fontWeight = FontWeight.Medium,
+                        shadow = outlineShadow,
+                    ),
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = stringResource(R.string.sub_preview_sample_en),
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = (9.5 * fontScale).coerceIn(8.0, 16.0).sp,
+                    color = textColor.copy(alpha = 0.85f),
+                    style = TextStyle(
+                        fontSize = (9.5 * fontScale).coerceIn(8.0, 16.0).sp,
+                        shadow = outlineShadow,
+                    ),
                 )
             }
         }
+    }
+}
+
+private fun parseMpvSubtitleColor(hex: String, fallback: Color): Color {
+    val clean = hex.trim().removePrefix("#")
+    val value = clean.toLongOrNull(16) ?: return fallback
+    return when (clean.length) {
+        8 -> Color(value)
+        6 -> Color(0xFF000000L or value)
+        else -> fallback
     }
 }

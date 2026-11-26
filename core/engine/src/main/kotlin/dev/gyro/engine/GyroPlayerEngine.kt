@@ -7,6 +7,9 @@ import android.view.Display
 import android.view.Surface
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.audio.AudioEffectsController
@@ -245,6 +248,10 @@ class GyroPlayerEngine(
                     subtitleScale = settings.subtitleScale.coerceIn(0.5, 3.0),
                     subtitlePositionPercent = settings.subtitlePositionPercent.coerceIn(0L, 100L),
                     subAssOverride = settings.subAssOverride,
+                    subtitleCodepage = settings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO },
+                    subtitleColor = settings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE },
+                    subtitleBorderSize = (Math.round(settings.subtitleBorderSize * 10.0) / 10.0).coerceIn(0.0, 6.0),
+                    subtitleBackColor = settings.subtitleBackColor.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT },
                 )
             }
             configurator.updateConfig(userOptions, settings)

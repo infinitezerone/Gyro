@@ -34,6 +34,17 @@ const val SCALE_BILINEAR = "bilinear"
 const val SCALE_AUTO = "bilinear"
 const val SCALE_OFF = "bilinear"
 
+/** Subtitle encoding & appearance defaults (mpv `#AARRGGBB` hex format). */
+const val SUBTITLE_CODEPAGE_AUTO = "auto"
+const val SUBTITLE_COLOR_WHITE = "#FFFFFFFF"
+const val SUBTITLE_COLOR_YELLOW = "#FFFFE066"
+const val SUBTITLE_COLOR_CYAN = "#FF8CE0FF"
+const val SUBTITLE_COLOR_GREEN = "#FF9EF0A8"
+const val SUBTITLE_BORDER_SIZE_DEFAULT = 2.5
+const val SUBTITLE_BACK_COLOR_TRANSPARENT = "#00000000"
+const val SUBTITLE_BACK_COLOR_SEMI = "#80000000"
+const val SUBTITLE_BACK_COLOR_SOLID = "#CC000000"
+
 @Serializable
 enum class ThemeMode {
     SYSTEM,
@@ -66,10 +77,17 @@ data class UserSettings(
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
     val subAssOverride: Boolean = false,
+    val subtitleCodepage: String = SUBTITLE_CODEPAGE_AUTO,
+    val subtitleColor: String = SUBTITLE_COLOR_WHITE,
+    val subtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
+    val subtitleBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
     val deband: Boolean = false,
     val nightMode: Boolean = false,
     val gesturesEnabled: Boolean = true,
-    val gestureConfig: PlayerGestureConfig = PlayerGestureConfig()
+    val gestureConfig: PlayerGestureConfig = PlayerGestureConfig(),
+    val skipIntroSeconds: Int = 0,
+    val skipOutroSeconds: Int = 0,
+    val autoSkipIntroOutro: Boolean = false,
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)
