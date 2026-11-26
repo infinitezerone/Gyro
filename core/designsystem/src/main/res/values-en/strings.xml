@@ -198,10 +198,10 @@
     <string name="settings_engine_core">Playback Core</string>
     <string name="settings_engine_core_val">mpv 0.41.0 + OpenGL ES</string>
     <!-- Settings: Storage & Folders -->
-    <string name="settings_folders_manage">Authorized Folders</string>
-    <string name="settings_folders_manage_desc">Manage SAF authorized external directories and scan sources</string>
+    <string name="settings_folders_manage">Local Sources</string>
+    <string name="settings_folders_manage_desc">Manage system media library access and custom scan folders</string>
     <!-- Folders Management Screen -->
-    <string name="folders_title">Authorized Folders</string>
+    <string name="folders_title">Local Sources</string>
     <string name="folders_scope_hint">Scan hidden / .nomedia folders or load companion subtitles</string>
     <string name="folders_empty_title">No External Folders</string>
     <string name="folders_empty_desc">Authorize hidden / .nomedia folders, or unlock local companion subtitles</string>
@@ -629,14 +629,41 @@
     <string name="action_switch_to_list">List view</string>
     <string name="home_folder_count_fmt">%d Folders</string>
     <string name="home_permission_saf_link">Or add specific / hidden folders</string>
-    <string name="cd_manage_authorized_folders">Manage authorized folders</string>
-    <string name="cd_local_library_actions">Local library actions</string>
-    <string name="home_local_actions_title">Local Library Actions</string>
+    <string name="cd_manage_authorized_folders">Manage local sources</string>
+    <string name="cd_local_library_actions">Local Library Actions</string>
+    <string name="home_local_actions_title">Local Source Actions</string>
+    <string name="home_local_actions_subtitle">Manage system media library access and custom scan folders</string>
     <string name="home_local_add_saf_folder">Add Specific / Hidden Folder</string>
     <string name="home_local_rescan">Rescan Media Library</string>
     <string name="home_local_grant_media_access">Grant Full Media Access</string>
     <string name="home_local_saf_added_scanning">Folder added, scanning…</string>
     <string name="home_local_rescanning">Rescanning local media library…</string>
+    <string name="settings_sources_mediastore_only">Media Library</string>
+    <string name="settings_sources_mediastore_and_saf_fmt">Media Library · %d folders</string>
+    <string name="settings_sources_partial_only">Partial Access</string>
+    <string name="settings_sources_partial_and_saf_fmt">Partial · %d folders</string>
+    <string name="settings_sources_saf_only_fmt">%d folders only</string>
+    <string name="settings_sources_none">Off</string>
+    <string name="home_local_sources_title">Choose Local Video Sources</string>
+    <string name="home_local_sources_desc">Auto-scan the system media library, or pick specific folders — use either or both</string>
+    <string name="local_source_mediastore_title">System Media Library</string>
+    <string name="local_source_mediastore_desc">Automatically scan Photos, Downloads, and public video folders</string>
+    <string name="local_source_saf_title">Specific Folders (SAF)</string>
+    <string name="local_source_saf_desc">No global permission needed; pick hidden or external folders</string>
+    <string name="local_source_status_enabled">Enabled</string>
+    <string name="local_source_status_partial">Partial</string>
+    <string name="local_source_status_disabled">Off</string>
+    <string name="local_source_mediastore_partial_desc">Only selected videos are visible; tap to select more or allow all</string>
+    <string name="local_source_mediastore_disabled_desc">Grant media permission to auto-discover device videos</string>
+    <string name="local_source_mediastore_denied_desc">Permission disabled; tap to open system settings</string>
+    <string name="local_source_saf_section_title">Specific Folders (SAF)</string>
+    <string name="local_source_saf_empty_title">No Specific Folders Added</string>
+    <string name="local_source_saf_empty_desc">Add hidden (.nomedia) or external storage directories</string>
+    <string name="subtitle_auto_match_grant_title">Enable Folder Subtitle Auto-Match</string>
+    <string name="subtitle_auto_match_grant_desc">Authorize this folder to auto-load companion .ass / .srt subtitles</string>
+    <string name="subtitle_auto_match_grant_action">Authorize</string>
+    <string name="subtitle_auto_match_granted_empty">Folder subtitle auto-match enabled</string>
+    <string name="subtitle_auto_match_granted_loaded_fmt">Authorized folder and loaded %d companion subtitle(s)</string>
     <string name="action_restore_screen">Reset screen</string>
 
 </resources>

@@ -142,13 +142,25 @@ object GyroIcons {
         /** Material Symbols `link` · fill=1 · wght=500 */
         @DrawableRes val Link: Int = R.drawable.ic_link
 
-        /** Material Symbols `language` / `public` · fill=1 · wght=500 */
+        /** Material Symbols `language` / `public` · fill=0 · wght=500 */
         @DrawableRes val Globe: Int = R.drawable.ic_globe
+
+        /** Material Symbols `language` / `public` · fill=1 实心变体 */
+        @DrawableRes val GlobeFilled: Int = R.drawable.ic_globe_filled
+
+        /** Material Symbols `cloud` · fill=1 · wght=500 */
+        @DrawableRes val Cloud: Int = R.drawable.ic_cloud
+
+        /** Material Symbols `cloud` · fill=0 · wght=500 */
+        @DrawableRes val CloudOutline: Int = R.drawable.ic_cloud_outline
         // endregion
 
         // region 文件与编辑器
         /** Material Symbols `folder` · fill=1 · wght=500 */
         @DrawableRes val Folder: Int = R.drawable.ic_folder
+
+        /** Material Symbols `folder` · fill=0 · wght=500（未选中态） */
+        @DrawableRes val FolderOutline: Int = R.drawable.ic_folder_outline
 
         /** Material Symbols `folder_open` · fill=1 · wght=500 */
         @DrawableRes val FolderOpen: Int = R.drawable.ic_folder_open
@@ -201,6 +213,15 @@ object GyroIcons {
 
         /** Material Symbols `playlist_play` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val PlaylistPlay: Int = R.drawable.ic_playlist_play
+
+        /** Material Symbols `playlist_play` · fill=0 · wght=300（未选中态） · autoMirrored */
+        @DrawableRes val PlaylistPlayOutline: Int = R.drawable.ic_playlist_play_outline
+
+        /** Material Symbols `subscriptions` · fill=1 · wght=500 */
+        @DrawableRes val Subscriptions: Int = R.drawable.ic_subscriptions
+
+        /** Material Symbols `subscriptions` · fill=0 · wght=500 */
+        @DrawableRes val SubscriptionsOutline: Int = R.drawable.ic_subscriptions_outline
 
         /** Material Symbols `headphones` · fill=1 · wght=500 */
         @DrawableRes val Headphones: Int = R.drawable.ic_headphones
@@ -371,12 +392,24 @@ object GyroIcons {
     val Globe: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Globe)
 
+    val GlobeFilled: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.GlobeFilled)
+
+    val Cloud: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Cloud)
+
+    val CloudOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.CloudOutline)
+
     // endregion
 
     // region 文件与编辑器
 
     val Folder: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Folder)
+
+    val FolderOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.FolderOutline)
 
     val FolderOpen: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.FolderOpen)
@@ -426,6 +459,15 @@ object GyroIcons {
 
     val PlaylistPlay: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.PlaylistPlay)
+
+    val PlaylistPlayOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.PlaylistPlayOutline)
+
+    val Subscriptions: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Subscriptions)
+
+    val SubscriptionsOutline: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.SubscriptionsOutline)
 
     val Headphones: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Headphones)
@@ -542,6 +584,13 @@ object GyroIcons {
         "ic_flip",
         "ic_link",
         "ic_globe",
+        "ic_globe_filled",
+        "ic_cloud",
+        "ic_cloud_outline",
+        "ic_folder_outline",
+        "ic_playlist_play_outline",
+        "ic_subscriptions",
+        "ic_subscriptions_outline",
         "ic_grid_view",
         "ic_view_list",
     )
@@ -614,6 +663,13 @@ object GyroIcons {
         Res.Flip,
         Res.Link,
         Res.Globe,
+        Res.GlobeFilled,
+        Res.Cloud,
+        Res.CloudOutline,
+        Res.FolderOutline,
+        Res.PlaylistPlayOutline,
+        Res.Subscriptions,
+        Res.SubscriptionsOutline,
         Res.GridView,
         Res.ViewList,
     )
