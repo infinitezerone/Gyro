@@ -2,7 +2,6 @@ package dev.gyro.feature.home.component
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,15 +31,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,17 +132,24 @@ data class FolderTabbedFrontShape(
         val w = size.width
         val h = size.height
 
+        val tabR = minOf(r, tabH * 0.65f, tabW * 0.5f)
+        val fillet = minOf(4f, (tabH - tabR).coerceAtLeast(0f))
+
         val path = Path().apply {
             // 1. Tab 左上圆角
-            moveTo(0f, r)
-            quadraticTo(0f, 0f, r, 0f)
+            moveTo(0f, tabR)
+            quadraticTo(0f, 0f, tabR, 0f)
             // 2. Tab 顶边
-            lineTo(tabW - r, 0f)
+            lineTo(tabW - tabR, 0f)
             // 3. Tab 右上圆角
-            quadraticTo(tabW, 0f, tabW, r)
+            quadraticTo(tabW, 0f, tabW, tabR)
             // 4. Tab 右侧下切并平滑过渡到主袋口水平线
-            lineTo(tabW, tabH - 4f)
-            quadraticTo(tabW, tabH, tabW + 6f, tabH)
+            if (fillet > 0f) {
+                lineTo(tabW, tabH - fillet)
+                quadraticTo(tabW, tabH, tabW + fillet * 1.5f, tabH)
+            } else {
+                lineTo(tabW, tabH)
+            }
             // 5. 主袋口平直顶边（向前拉开的开口）
             lineTo(w - r, tabH)
             // 6. 右上圆角
@@ -163,7 +165,7 @@ data class FolderTabbedFrontShape(
             // 11. 左斜边向上展开至 Tab 底部
             lineTo(0f, tabH)
             // 12. 回到 Tab 左侧垂直线
-            lineTo(0f, r)
+            lineTo(0f, tabR)
             close()
         }
         return Outline.Generic(path)
@@ -187,12 +189,9 @@ fun FolderGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
-    coverModifier: Modifier = Modifier,
-    frontFlapModifier: Modifier = Modifier,
     previewUriString: String? = null,
     countBadge: Int = 0,
     interactive: Boolean = true,
-    onPreviewBitmapReady: ((ImageBitmap?) -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -222,9 +221,6 @@ fun FolderGridCard(
         // -------------------------------------------------------------
         FolderCardIcon(
             previewUriString = previewUriString,
-            onPreviewBitmapReady = onPreviewBitmapReady,
-            coverModifier = coverModifier,
-            frontFlapModifier = frontFlapModifier,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .then(iconModifier),
@@ -270,11 +266,6 @@ fun FolderGridCard(
 fun FolderCardIcon(
     previewUriString: String? = null,
     modifier: Modifier = Modifier,
-    coverModifier: Modifier = Modifier,
-    frontFlapModifier: Modifier = Modifier,
-    isTransitionGhost: Boolean = false,
-    preloadedPreviewBitmap: ImageBitmap? = null,
-    onPreviewBitmapReady: ((ImageBitmap?) -> Unit)? = null,
 ) {
     val thumbnailUri: Uri? = remember(previewUriString) {
         previewUriString?.takeIf { it.isNotBlank() }?.toUri()
@@ -328,7 +319,6 @@ fun FolderCardIcon(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset(y = 16.dp)
-                .then(coverModifier)
                 .size(width = 82.dp, height = 46.dp)
                 .dropShadow(shape = coverShape, shadow = coverShadow)
                 .clip(coverShape)
@@ -339,20 +329,10 @@ fun FolderCardIcon(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (preloadedPreviewBitmap != null) {
-                Image(
-                    bitmap = preloadedPreviewBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (thumbnailUri != null) {
+            if (thumbnailUri != null) {
                 VideoThumbnail(
                     uri = thumbnailUri,
                     modifier = Modifier.fillMaxSize(),
-                    crossfade = !isTransitionGhost,
-                    showPlaceholder = !isTransitionGhost,
-                    onBitmapLoaded = onPreviewBitmapReady,
                 )
             } else {
                 Box(
@@ -383,8 +363,7 @@ fun FolderCardIcon(
         FolderCardFrontFlap(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .then(frontFlapModifier),
+                .align(Alignment.BottomCenter),
         )
     }
 }

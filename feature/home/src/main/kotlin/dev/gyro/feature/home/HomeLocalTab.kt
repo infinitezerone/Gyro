@@ -41,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -53,21 +52,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.DefaultMediaFolderIcon
-import dev.gyro.core.designsystem.component.FolderLaunchOrigin
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
-import dev.gyro.core.designsystem.component.LocalLaunchingFolderKey
-import dev.gyro.core.designsystem.component.LocalOnFolderLaunchOrigin
 import dev.gyro.core.designsystem.component.MediaFolderRow
-import dev.gyro.core.designsystem.component.rememberLaunchOriginHolder
-import dev.gyro.core.designsystem.component.trackGloballyBounds
-import dev.gyro.core.designsystem.component.trackLaunchOrigin
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.model.MediaFeedState
-import dev.gyro.feature.home.component.FolderCardFrontFlap
 import dev.gyro.feature.home.component.FolderGridCard
 import dev.gyro.feature.home.component.FolderSortOrder
 import dev.gyro.feature.home.component.FolderViewMode
@@ -125,8 +116,6 @@ fun HomeLocalTab(
     }
 
     val configuration = LocalConfiguration.current
-    val reportLaunchOrigin = LocalOnFolderLaunchOrigin.current
-    val activeLaunchingKey = LocalLaunchingFolderKey.current
     val columnCount = if (configuration.screenWidthDp >= 600) 3 else 2
     val allVideosTitle = stringResource(R.string.home_all_videos)
     val unknownFolderTitle = stringResource(R.string.home_folder_unknown)
@@ -315,41 +304,13 @@ fun HomeLocalTab(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     rowItems.forEach { item ->
-                                        val originHolder = rememberLaunchOriginHolder()
-                                        val itemKey = "grid:${item.name}"
-                                        val isLaunching = activeLaunchingKey == itemKey
                                         FolderGridCard(
                                             name = item.name,
                                             subtitle = item.subtitle,
-                                            onClick = {
-                                                reportLaunchOrigin?.invoke(
-                                                    FolderLaunchOrigin(
-                                                        transformOrigin = originHolder.origin,
-                                                        boundsInRoot = originHolder.boundsInRoot,
-                                                        coverBoundsInRoot = originHolder.coverBoundsInRoot,
-                                                        frontFlapBoundsInRoot = originHolder.frontFlapBoundsInRoot,
-                                                        isGrid = true,
-                                                        itemKey = itemKey,
-                                                        title = item.name,
-                                                        subtitle = item.subtitle,
-                                                        previewUriString = item.previewUriString,
-                                                        previewBitmap = originHolder.previewBitmap,
-                                                        countBadge = item.countBadge,
-                                                    )
-                                                )
-                                                item.onClick()
-                                            },
+                                            onClick = item.onClick,
                                             previewUriString = item.previewUriString,
                                             countBadge = item.countBadge,
                                             modifier = Modifier.weight(1f),
-                                            iconModifier = Modifier.trackLaunchOrigin(originHolder),
-                                            coverModifier = Modifier
-                                                .alpha(if (isLaunching) 0f else 1f)
-                                                .trackGloballyBounds { originHolder.coverBoundsInRoot = it },
-                                            frontFlapModifier = Modifier
-                                                .alpha(if (isLaunching) 0f else 1f)
-                                                .trackGloballyBounds { originHolder.frontFlapBoundsInRoot = it },
-                                            onPreviewBitmapReady = { originHolder.previewBitmap = it },
                                         )
                                     }
                                     repeat(columnCount - rowItems.size) {
@@ -360,8 +321,6 @@ fun HomeLocalTab(
                         }
                         else -> {
                             item(key = "all_videos_entry") {
-                                val originHolder = rememberLaunchOriginHolder()
-                                val itemKey = "all_videos"
                                 val allVideosTitle = stringResource(R.string.home_all_videos)
                                 val allVideosSubtitle = pluralStringResource(
                                     R.plurals.home_video_count,
@@ -371,23 +330,7 @@ fun HomeLocalTab(
                                 MediaFolderRow(
                                     name = allVideosTitle,
                                     subtitle = allVideosSubtitle,
-                                    onClick = {
-                                        reportLaunchOrigin?.invoke(
-                                            FolderLaunchOrigin(
-                                                transformOrigin = originHolder.origin,
-                                                boundsInRoot = originHolder.boundsInRoot,
-                                                isGrid = false,
-                                                itemKey = itemKey,
-                                                title = allVideosTitle,
-                                                subtitle = allVideosSubtitle,
-                                                isAllVideos = true,
-                                            )
-                                        )
-                                        onOpenAllVideos()
-                                    },
-                                    iconModifier = Modifier
-                                        .alpha(if (activeLaunchingKey == itemKey) 0f else 1f)
-                                        .trackLaunchOrigin(originHolder),
+                                    onClick = onOpenAllVideos,
                                     showDivider = false,
                                     showChevron = false,
                                     leading = {
@@ -399,8 +342,6 @@ fun HomeLocalTab(
                                 items = folderSummaries,
                                 key = { _, folder -> "folder:${folder.folderName}" },
                             ) { _, folder ->
-                                val originHolder = rememberLaunchOriginHolder()
-                                val itemKey = "folder:${folder.folderName}"
                                 val folderTitle = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) }
                                 val videoCountText = pluralStringResource(
                                     R.plurals.home_video_count,
@@ -410,22 +351,7 @@ fun HomeLocalTab(
                                 MediaFolderRow(
                                     name = folderTitle,
                                     subtitle = videoCountText,
-                                    onClick = {
-                                        reportLaunchOrigin?.invoke(
-                                            FolderLaunchOrigin(
-                                                transformOrigin = originHolder.origin,
-                                                boundsInRoot = originHolder.boundsInRoot,
-                                                isGrid = false,
-                                                itemKey = itemKey,
-                                                title = folderTitle,
-                                                subtitle = videoCountText,
-                                            )
-                                        )
-                                        onOpenFolder(folder.folderName)
-                                    },
-                                    iconModifier = Modifier
-                                        .alpha(if (activeLaunchingKey == itemKey) 0f else 1f)
-                                        .trackLaunchOrigin(originHolder),
+                                    onClick = { onOpenFolder(folder.folderName) },
                                     showDivider = false,
                                     showChevron = false,
                                 )
@@ -744,33 +670,6 @@ private fun AllVideosFolderIcon() {
         tint = GyroColors.Primary,
         modifier = Modifier.size(28.dp),
     )
-}
-
-/**
- * Non-interactive mirror of the tapped folder icon used as the following/zooming foreground layer
- * while the carrier card behind it expands into [FolderDetailScreen].
- */
-@Composable
-fun FolderLaunchGhostCard(
-    origin: FolderLaunchOrigin,
-    modifier: Modifier = Modifier,
-) {
-    if (origin.isGrid) {
-        FolderCardFrontFlap(
-            modifier = modifier,
-        )
-    } else {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center,
-        ) {
-            if (origin.isAllVideos) {
-                AllVideosFolderIcon()
-            } else {
-                DefaultMediaFolderIcon()
-            }
-        }
-    }
 }
 
 @StringRes

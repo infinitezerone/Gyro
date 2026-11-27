@@ -108,6 +108,7 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     currentUri: Uri? = null,
     isActiveDestination: Boolean = true,
+    isExitingDestination: Boolean = false,
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
@@ -128,6 +129,13 @@ fun PlayerScreen(
             disableAutoEnterPip(componentActivity)
             playerState.releaseSystemUi()
             onBack()
+        }
+    }
+    LaunchedEffect(isExitingDestination) {
+        if (isExitingDestination) {
+            isExiting = true
+            disableAutoEnterPip(componentActivity)
+            playerState.releaseSystemUi()
         }
     }
 
@@ -268,7 +276,7 @@ fun PlayerScreen(
         autoPipEnabled = shouldEnableAutoPip(
             isPlaying = isPlaying,
             autoPipEnabled = liveSettings.autoPip,
-            isExiting = isExiting,
+            isExiting = isExiting || isExitingDestination,
             isActiveDestination = isActiveDestination,
         ),
         targetAspectRatio = targetAspectRatio,
@@ -477,7 +485,6 @@ fun PlayerScreen(
         isLandscape = isLandscape,
         isHdr = snapshot.isHdr,
         scrubState = scrubState,
-        onBack = onBackCommitted,
         onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() },
         onHdrHeadroomChanged = { surfaceViewRef?.applyHdrHeadroom(it) },
     )
@@ -501,15 +508,6 @@ fun PlayerScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(Color.Black)
-            .graphicsLayer {
-                val progress = playerState.backProgress
-                if (progress > 0f) {
-                    val scale = 1f - (progress * 0.1f)
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = 1f - (progress * 0.2f)
-                }
-            }
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                     when (keyEvent.nativeKeyEvent.keyCode) {

@@ -13,7 +13,6 @@ import dev.gyro.feature.player.gesture.rememberPlayerZoomState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,9 +72,6 @@ class PlayerState(
 
     /** Persistent stats readout, toggled from the STATS tab; survives a track change by design. */
     var statsOverlayEnabled by mutableStateOf(false)
-
-    /** Predictive-back drag progress, 0..1. Rendered through a deferred lambda in graphicsLayer. */
-    var backProgress by mutableFloatStateOf(0f)
 
     var gestureHudState by mutableStateOf<GestureHudState>(GestureHudState.Idle)
 

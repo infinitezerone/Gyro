@@ -6,7 +6,6 @@ import android.os.Build
 import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -27,7 +26,6 @@ import kotlinx.coroutines.delay
 
 /**
  * Handles window, display, and OS-level side effects for [dev.gyro.feature.player.PlayerScreen]:
- * - Predictive back gesture handling
  * - Authoritative Window Color Mode switching (HDR / Display P3 Wide Color Gamut / sRGB restore)
  * - Screen-on flag maintenance during playback
  * - Immersive sticky system bars lifecycle
@@ -44,24 +42,10 @@ internal fun PlayerSystemEffects(
     isLandscape: Boolean,
     isHdr: Boolean,
     scrubState: PlayerScrubState,
-    onBack: () -> Unit,
     onResetAudioGain: () -> Unit,
     onHdrHeadroomChanged: (Float) -> Unit = {},
 ) {
-    // 1. Predictive back handler for system back gesture
-    PredictiveBackHandler { progress ->
-        try {
-            progress.collect { backEvent ->
-                playerState.backProgress = backEvent.progress
-            }
-            // Session teardown happens when the destination is disposed, not on the gesture itself.
-            onBack()
-        } catch (_: Throwable) {
-            playerState.backProgress = 0f
-        }
-    }
-
-    // 2. Authoritative window color space management (restores original colorMode on committed back or exit)
+    // 1. Authoritative window color space management (restores original colorMode on committed back or exit)
     DisposableEffect(componentActivity) {
         onDispose {
             onHdrHeadroomChanged(0f)
