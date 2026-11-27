@@ -2,6 +2,7 @@ package dev.gyro.core.designsystem.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -214,6 +215,7 @@ fun GyroTheme(
     customColorScheme: GyroColorScheme? = null,
     typography: GyroTypographySpec = DefaultGyroTypographySpec,
     shapes: GyroShapeSpec = DefaultGyroShapeSpec,
+    motionScheme: MotionScheme = GyroMotion.scheme,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
@@ -279,6 +281,7 @@ fun GyroTheme(
             colorScheme = materialColorScheme,
             typography = typography.toMaterialTypography(),
             shapes = shapes.toMaterialShapes(),
+            motionScheme = motionScheme,
             content = content,
         )
     }
