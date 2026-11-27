@@ -58,12 +58,17 @@ open class PlaybackLifecycleController(
         bridge.observeProperty("speed", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("frame-drop-count", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("decoder-frame-drop-count", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("mistimed-frame-count", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("vo-delayed-frame-count", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("vsync-ratio", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("avsync", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("total-avsync-change", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("audio-delay", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("display-fps", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("estimated-display-fps", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("container-fps", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("demuxer-cache-duration", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("cache-speed", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("media-title", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("video-bitrate", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("packet-video-bitrate", MpvNativeBridge.Format.INT64)
@@ -90,6 +95,13 @@ open class PlaybackLifecycleController(
                             droppedFrames = 0L,
                             voDroppedFrames = 0L,
                             decoderDroppedFrames = 0L,
+                            mistimedFrames = 0L,
+                            voDelayedFrames = 0L,
+                            totalAvSyncChangeSec = 0.0,
+                            cacheDurationSec = 0.0,
+                            cacheForwardBytes = 0L,
+                            cacheTotalBytes = 0L,
+                            cacheSpeedBytesPerSec = 0L,
                         )
                     }
                     val hwdec = bridge.getPropertyString("hwdec-current") ?: "none"
@@ -196,6 +208,9 @@ open class PlaybackLifecycleController(
                         )
                     }
                 }
+                "mistimed-frame-count" -> store.updateDiagnostics { it.copy(mistimedFrames = event.value) }
+                "vo-delayed-frame-count" -> store.updateDiagnostics { it.copy(voDelayedFrames = event.value) }
+                "cache-speed" -> store.updateDiagnostics { it.copy(cacheSpeedBytesPerSec = event.value) }
                 "video-bitrate" -> store.updateDiagnostics { it.copy(videoBitrate = event.value) }
                 "packet-video-bitrate" -> store.updateDiagnostics {
                     if (event.value > 0L && it.videoBitrate <= 0L) it.copy(videoBitrate = event.value) else it
@@ -210,10 +225,27 @@ open class PlaybackLifecycleController(
                 "estimated-vf-fps" -> store.updateDiagnostics { it.copy(fps = event.value) }
                 "vsync-ratio" -> store.updateDiagnostics { it.copy(vsyncRatio = event.value) }
                 "avsync" -> store.updateDiagnostics { it.copy(avSyncSec = event.value) }
+                "total-avsync-change" -> store.updateDiagnostics { it.copy(totalAvSyncChangeSec = event.value) }
                 "audio-delay" -> store.updateDiagnostics { it.copy(audioDelaySec = event.value) }
                 "display-fps" -> store.updateDiagnostics { it.copy(displayFps = event.value) }
                 "estimated-display-fps" -> store.updateDiagnostics { it.copy(estimatedDisplayFps = event.value) }
                 "container-fps" -> store.updateDiagnostics { it.copy(containerFps = event.value) }
+                "demuxer-cache-duration" -> {
+                    val cacheStateJson = if (store.hasDiagnosticsSubscribers) {
+                        bridge.getPropertyString("demuxer-cache-state")
+                    } else {
+                        null
+                    }
+                    val fwBytes = cacheStateJson?.let { extractJsonLong(it, "fw-bytes") }
+                    val totalBytes = cacheStateJson?.let { extractJsonLong(it, "total-bytes") }
+                    store.updateDiagnostics {
+                        it.copy(
+                            cacheDurationSec = event.value,
+                            cacheForwardBytes = fwBytes ?: it.cacheForwardBytes,
+                            cacheTotalBytes = totalBytes ?: it.cacheTotalBytes,
+                        )
+                    }
+                }
             }
             is MpvEvent.FlagProperty -> {
                 when (event.name) {
@@ -361,5 +393,18 @@ open class PlaybackLifecycleController(
 
     fun release() {
         audioFocusManager.release()
+    }
+
+    private fun extractJsonLong(json: String, key: String): Long? {
+        val pattern = "\"$key\":"
+        val idx = json.indexOf(pattern)
+        if (idx < 0) return null
+        var i = idx + pattern.length
+        while (i < json.length && json[i].isWhitespace()) i++
+        val start = i
+        if (i < json.length && json[i] == '-') i++
+        while (i < json.length && json[i].isDigit()) i++
+        if (i == start) return null
+        return json.substring(start, i).toLongOrNull()
     }
 }

@@ -30,25 +30,29 @@ fun GyroTopChromeScrim(
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topBarHeight = 56.dp
+    val fadeTailHeight = 32.dp
 
-    val resolvedTotalHeight = height ?: (statusBarHeight + topBarHeight)
-    val resolvedSolidHeight = solidHeight ?: statusBarHeight
+    val resolvedTotalHeight = height ?: (statusBarHeight + topBarHeight + fadeTailHeight)
+    // Cover status bar + upper TopBar body (title/icon center) in solid background so scrolled
+    // content fades out completely before reaching the middle of the TopBar text/buttons.
+    val resolvedSolidHeight = solidHeight ?: (statusBarHeight + 44.dp)
 
     val topColor = GyroColors.Background
 
     val solidRatio =
         if (resolvedTotalHeight > 0.dp) {
-            (resolvedSolidHeight / resolvedTotalHeight).coerceIn(0f, 0.95f)
+            (resolvedSolidHeight / resolvedTotalHeight).coerceIn(0f, 0.90f)
         } else {
             0.4f
         }
 
+    val fadeSpan = (1f - solidRatio).coerceAtLeast(0.05f)
     val colorStops =
         arrayOf(
             0.0f to topColor,
             solidRatio to topColor,
-            solidRatio + (1f - solidRatio) * 0.35f to topColor.copy(alpha = 0.70f),
-            solidRatio + (1f - solidRatio) * 0.70f to topColor.copy(alpha = 0.25f),
+            solidRatio + fadeSpan * 0.38f to topColor.copy(alpha = 0.76f),
+            solidRatio + fadeSpan * 0.72f to topColor.copy(alpha = 0.30f),
             1.0f to Color.Transparent,
         )
 

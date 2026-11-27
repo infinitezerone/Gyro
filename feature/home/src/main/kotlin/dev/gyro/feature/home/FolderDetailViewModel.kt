@@ -1,16 +1,22 @@
 package dev.gyro.feature.home
 
+import android.content.Context
 import android.content.IntentSender
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleRepository
+import dev.gyro.core.designsystem.component.readMediaPermission
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
@@ -33,7 +39,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 sealed interface FolderDetailEvent {
     data class RequestDeleteConsent(val intentSender: IntentSender) : FolderDetailEvent
@@ -47,17 +52,29 @@ data class FolderDetailUiState(
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
 )
 
-@HiltViewModel
-class FolderDetailViewModel @Inject constructor(
+@HiltViewModel(assistedFactory = FolderDetailViewModel.Factory::class)
+class FolderDetailViewModel @AssistedInject constructor(
+    @ApplicationContext context: Context,
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleRepository: SubtitleRepository,
     private val addFavoriteUseCase: AddFavoriteUseCase,
     observeAllFavorites: ObserveFavoritesAllUseCase,
+    @Assisted val folderName: String?,
 ) : ViewModel() {
 
-    private val _query = MutableStateFlow(MediaFeedQuery(hasPermission = true))
+    @AssistedFactory
+    interface Factory {
+        fun create(folderName: String?): FolderDetailViewModel
+    }
+
+    private val _query = MutableStateFlow(
+        MediaFeedQuery(
+            selectedFolder = folderName,
+            hasPermission = readMediaPermission(context).granted,
+        )
+    )
     private val _isSearching = MutableStateFlow(false)
     private val _events = MutableSharedFlow<FolderDetailEvent>()
     val events: SharedFlow<FolderDetailEvent> = _events.asSharedFlow()
@@ -83,7 +100,7 @@ class FolderDetailViewModel @Inject constructor(
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.Eagerly,
         initialValue = FolderDetailUiState(),
     )
 
@@ -116,14 +133,18 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
-    fun initFolder(folderName: String?, hasMediaPermission: Boolean = _query.value.hasPermission) {
-        _query.update {
-            it.copy(
-                selectedFolder = folderName,
-                hasPermission = hasMediaPermission,
-                loadedPages = 1,
-            )
+    fun updateMediaPermission(hasMediaPermission: Boolean) {
+        _query.update { current ->
+            if (current.hasPermission == hasMediaPermission) {
+                current
+            } else {
+                current.copy(hasPermission = hasMediaPermission, loadedPages = 1)
+            }
         }
+    }
+
+    fun refreshMedia() {
+        mediaRepository.requestRefresh()
     }
 
     fun setSortOrder(order: VideoSortOrder) {

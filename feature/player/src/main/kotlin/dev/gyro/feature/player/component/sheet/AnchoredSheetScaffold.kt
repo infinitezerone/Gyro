@@ -1,11 +1,7 @@
 package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
@@ -54,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -65,6 +60,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -78,29 +74,6 @@ internal enum class SheetAnchor { Open, Hidden }
 
 internal const val SHEET_DISMISS_POSITION_FRACTION = 0.35f
 internal val SHEET_DISMISS_VELOCITY_THRESHOLD = 350.dp
-private const val SCRIM_MAX_ALPHA = 0.45f
-
-// Material 3 官方推荐的 Bottom Sheet 入场/退场缓动曲线与时长
-// https://m3.material.io/styles/motion/easing-and-duration/applying-easing-and-duration
-private val M3_EMPHASIZED_DECELERATE = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-private val M3_EMPHASIZED_ACCELERATE = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
-internal const val SHEET_ENTER_DURATION_MS = 400
-internal const val SHEET_EXIT_DURATION_MS = 200
-private const val SHEET_MIN_ENTER_SETTLE_MS = 120
-private const val SHEET_MIN_EXIT_SETTLE_MS = 80
-
-// Material 3 MotionScheme Standard 弹簧参数：仅在高速甩手松手时承接手势初速度，避免 tween 初速归零顿挫
-private val M3_FAST_EXIT_SPRING = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 3800f,
-    visibilityThreshold = 0.5f,
-)
-
-private val M3_REBOUND_OPEN_SPRING = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 700f,
-    visibilityThreshold = 0.5f,
-)
 
 /**
  * Resolves the resting anchor after a drag or fling ends.
@@ -142,17 +115,6 @@ internal fun computeSheetVisibleHeightPx(
     return (dismissDistancePx - offsetPx).coerceIn(0f, dismissDistancePx)
 }
 
-internal fun computeScaledSheetDurationMs(
-    travelPx: Float,
-    dismissDistancePx: Float,
-    fullDurationMs: Int,
-    minDurationMs: Int,
-): Int {
-    if (dismissDistancePx <= 0f || travelPx.isNaN()) return fullDurationMs
-    val fraction = (abs(travelPx) / dismissDistancePx).coerceIn(0f, 1f)
-    return (fullDurationMs * fraction).roundToInt().coerceIn(minDurationMs, fullDurationMs)
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Stable
 internal class AnchoredSheetState(
@@ -172,26 +134,6 @@ internal class AnchoredSheetState(
     private var nestedFlingJob: Job? = null
 
     private val velocityThresholdPx = with(density) { SHEET_DISMISS_VELOCITY_THRESHOLD.toPx() }
-
-    private fun enterSpecFor(travelPx: Float): AnimationSpec<Float> = tween(
-        durationMillis = computeScaledSheetDurationMs(
-            travelPx = travelPx,
-            dismissDistancePx = dismissDistancePx,
-            fullDurationMs = SHEET_ENTER_DURATION_MS,
-            minDurationMs = SHEET_MIN_ENTER_SETTLE_MS,
-        ),
-        easing = M3_EMPHASIZED_DECELERATE,
-    )
-
-    private fun exitSpecFor(travelPx: Float): AnimationSpec<Float> = tween(
-        durationMillis = computeScaledSheetDurationMs(
-            travelPx = travelPx,
-            dismissDistancePx = dismissDistancePx,
-            fullDurationMs = SHEET_EXIT_DURATION_MS,
-            minDurationMs = SHEET_MIN_EXIT_SETTLE_MS,
-        ),
-        easing = M3_EMPHASIZED_ACCELERATE,
-    )
 
     val flingBehavior: TargetedFlingBehavior = object : TargetedFlingBehavior {
         override suspend fun ScrollScope.performFling(
@@ -226,15 +168,14 @@ internal class AnchoredSheetState(
                 SheetAnchor.Open -> initialVelocity <= -velocityThresholdPx
             }
             val spec: AnimationSpec<Float> = when (target) {
-                SheetAnchor.Hidden -> if (isFastDirectionalFlick) M3_FAST_EXIT_SPRING else exitSpecFor(travel)
-                SheetAnchor.Open -> if (isFastDirectionalFlick) M3_REBOUND_OPEN_SPRING else enterSpecFor(travel)
+                SheetAnchor.Hidden -> if (isFastDirectionalFlick) GyroMotion.fastSpatialPxSpring else GyroMotion.sheetExitSpring
+                SheetAnchor.Open -> if (isFastDirectionalFlick) GyroMotion.defaultSpatialPxSpring else GyroMotion.sheetEnterSpring
             }
-            val effectiveVelocity = if (isFastDirectionalFlick) initialVelocity else 0f
             var previousValue = currentOffset
             animate(
                 initialValue = currentOffset,
                 targetValue = targetOffset,
-                initialVelocity = effectiveVelocity,
+                initialVelocity = initialVelocity,
                 animationSpec = spec,
             ) { value, _ ->
                 val delta = value - previousValue
@@ -326,7 +267,7 @@ internal class AnchoredSheetState(
         snapshotFlow { !anchoredState.offset.isNaN() && dismissDistancePx > 0f }.first { it }
         hasOpened = true
         try {
-            animateToAnchor(SheetAnchor.Open, enterSpecFor(anchoredState.offset))
+            animateToAnchor(SheetAnchor.Open, GyroMotion.sheetEnterSpring)
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
         }
@@ -339,7 +280,7 @@ internal class AnchoredSheetState(
         val startOffset = anchoredState.offset
         if (startOffset.isNaN() || dismissDistancePx <= 0f) return
         if (startOffset >= dismissDistancePx - 0.5f) return
-        animateToAnchor(SheetAnchor.Hidden, exitSpecFor(dismissDistancePx - startOffset))
+        animateToAnchor(SheetAnchor.Hidden, GyroMotion.sheetExitSpring)
     }
 
     private suspend fun animateToAnchor(
@@ -491,14 +432,10 @@ internal fun AnchoredSheetScaffold(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 全屏蒙层：透明度直接跟随抽屉开合进度，零重组同步变化。
+        // 透明全屏点击层：保留点空白处关闭抽屉，不再压暗视频画面。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    alpha = SCRIM_MAX_ALPHA * sheetState.openProgress
-                }
-                .background(Color.Black)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

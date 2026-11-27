@@ -2,11 +2,11 @@ package dev.gyro.feature.home.component
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import dev.gyro.core.designsystem.theme.GyroMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -144,19 +144,13 @@ private fun GyroFloatingNavItem(
 ) {
     val iconColor by animateColorAsState(
         targetValue = if (isSelected) GyroColors.Primary else GyroColors.TextSecondary,
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = 500f,
-        ),
+        animationSpec = GyroMotion.fastEffectsSpec(),
         label = "floating_nav_icon_color",
     )
 
     val textColor by animateColorAsState(
         targetValue = if (isSelected) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = 500f,
-        ),
+        animationSpec = GyroMotion.fastEffectsSpec(),
         label = "floating_nav_text_color",
     )
 

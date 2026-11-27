@@ -35,6 +35,16 @@ object MediaInfoExtractor {
         val pixFmt = bridge.getPropertyString("video-params/pixelformat") ?: ""
         val cSpace = bridge.getPropertyString("video-params/colormatrix") ?: ""
         val cPrimaries = bridge.getPropertyString("video-params/primaries") ?: ""
+        val currentVo = bridge.getPropertyString("current-vo") ?: ""
+        val hwPixFmt = bridge.getPropertyString("video-params/hw-pixelformat") ?: ""
+        val cGamma = bridge.getPropertyString("video-params/gamma") ?: ""
+        val cLevels = bridge.getPropertyString("video-params/colorlevels") ?: ""
+        val sigPeak = bridge.getDouble("video-params/sig-peak") ?: 0.0
+        val outW = bridge.getLong("video-out-params/w") ?: 0L
+        val outH = bridge.getLong("video-out-params/h") ?: 0L
+        val videoOutRes = if (outW > 0L && outH > 0L) "$outW x $outH" else ""
+        val audioFmt = bridge.getPropertyString("audio-params/format") ?: ""
+        val demuxer = bridge.getPropertyString("current-demuxer") ?: ""
 
         return MediaInfo(
             title = title,
@@ -55,7 +65,15 @@ object MediaInfoExtractor {
             audioOutputDriver = aoDriver,
             pixelFormat = pixFmt,
             colorSpace = cSpace,
-            colorPrimaries = cPrimaries
+            colorPrimaries = cPrimaries,
+            currentVo = currentVo,
+            hwPixelFormat = hwPixFmt,
+            colorGamma = cGamma,
+            colorLevels = cLevels,
+            sigPeak = sigPeak,
+            videoOutResolution = videoOutRes,
+            audioFormat = audioFmt,
+            demuxerName = demuxer,
         )
     }
 }

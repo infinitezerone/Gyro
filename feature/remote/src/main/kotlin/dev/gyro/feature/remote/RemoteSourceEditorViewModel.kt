@@ -2,6 +2,9 @@ package dev.gyro.feature.remote
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.DiscoverSmbHostsUseCase
@@ -11,7 +14,6 @@ import dev.gyro.core.model.DiscoveredSmbHost
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteSourceHeaders
-import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,35 +96,41 @@ data class RemoteSourceEditorUiState(
     val smbDiscoveryError: String? = null,
 )
 
-@HiltViewModel
-class RemoteSourceEditorViewModel @Inject constructor(
+@HiltViewModel(assistedFactory = RemoteSourceEditorViewModel.Factory::class)
+class RemoteSourceEditorViewModel @AssistedInject constructor(
     private val saveSource: SaveRemoteSourceUseCase,
     private val deleteSource: DeleteRemoteSourceUseCase,
     private val testSource: TestRemoteSourceUseCase,
     private val discoverSmbHostsUseCase: DiscoverSmbHostsUseCase,
     private val observeSources: dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase,
+    @Assisted val sourceId: String?,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(RemoteSourceEditorUiState())
+    @AssistedFactory
+    interface Factory {
+        fun create(sourceId: String?): RemoteSourceEditorViewModel
+    }
+
+    private val _state = MutableStateFlow(RemoteSourceEditorUiState(isNew = sourceId == null))
     val state: StateFlow<RemoteSourceEditorUiState> = _state.asStateFlow()
 
     private var existingPassword: String = ""
     private var existingCreatedAtEpochMs: Long = 0L
 
-    /** 编辑已有来源时先加载原配置（密码脱敏：留空表示不修改）。 */
-    fun load(sourceId: String?) {
-        if (sourceId == null) return
-        viewModelScope.launch {
-            val existing = observeSources()
-                .first { sources -> sources.any { it.id == sourceId } }
-                .first { it.id == sourceId }
-            existingPassword = existing.password
-            existingCreatedAtEpochMs = existing.createdAtEpochMs
-            _state.update {
-                RemoteSourceEditorUiState(
-                    form = RemoteSourceForm.fromModel(existing, maskedPassword = true),
-                    isNew = false,
-                )
+    init {
+        if (sourceId != null) {
+            viewModelScope.launch {
+                val existing = observeSources()
+                    .first { sources -> sources.any { it.id == sourceId } }
+                    .first { it.id == sourceId }
+                existingPassword = existing.password
+                existingCreatedAtEpochMs = existing.createdAtEpochMs
+                _state.update {
+                    RemoteSourceEditorUiState(
+                        form = RemoteSourceForm.fromModel(existing, maskedPassword = true),
+                        isNew = false,
+                    )
+                }
             }
         }
     }

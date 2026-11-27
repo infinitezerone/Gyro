@@ -18,7 +18,9 @@ use crate::mpv::{
     MPV_RENDER_FRAME_INFO_REDRAW, MPV_RENDER_PARAM_API_TYPE,
     MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, MPV_RENDER_PARAM_FLIP_Y,
     MPV_RENDER_PARAM_NEXT_FRAME_INFO, MPV_RENDER_PARAM_OPENGL_FBO,
-    MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, MPV_RENDER_PARAM_SKIP_RENDERING, MPV_RENDER_UPDATE_FRAME,
+    MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, MPV_RENDER_PARAM_OUTPUT_TRANSFORM,
+    MPV_RENDER_PARAM_RENDERER, MPV_RENDER_PARAM_SKIP_RENDERING,
+    MPV_RENDER_PARAM_SKIP_USER_SHADERS, MPV_RENDER_UPDATE_FRAME,
 };
 use crate::strategy::DrawOutcome;
 use crate::{monotonic_ms, monotonic_ns, nlog};
@@ -351,6 +353,9 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             b'o' as c_char, b'p' as c_char, b'e' as c_char, b'n' as c_char,
             b'g' as c_char, b'l' as c_char, 0,
         ];
+        let mut renderer_name = [
+            b'g' as c_char, b'p' as c_char, b'u' as c_char, 0,
+        ];
 
         let mut params = [
             MpvRenderParam {
@@ -360,6 +365,10 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             MpvRenderParam {
                 param_type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS,
                 data: &mut init_params as *mut _ as *mut c_void,
+            },
+            MpvRenderParam {
+                param_type: MPV_RENDER_PARAM_RENDERER,
+                data: renderer_name.as_mut_ptr() as *mut c_void,
             },
             MpvRenderParam {
                 param_type: 0,
@@ -447,8 +456,8 @@ pub unsafe fn draw_frame_native(
     surface: EGLSurface,
     ctx: *mut c_void,
     force: bool,
-    blit: &mut super::blit::BlitPipeline,
-    context_major: i32,
+    _blit: &mut super::blit::BlitPipeline,
+    _context_major: i32,
 ) -> DrawOutcome {
     if ctx.is_null() || surface == EGL_NO_SURFACE {
         return DrawOutcome::Skipped;
@@ -482,56 +491,6 @@ pub unsafe fn draw_frame_native(
 
         let prefer_hdr = super::is_hdr_output();
         let transform = super::transform::get_content_transform();
-        let use_fbo_blit = !transform.is_identity;
-
-        let (offscreen_w, offscreen_h) = if use_fbo_blit {
-            let dwidth = G_SESSION.cached_dwidth.load(Ordering::Acquire);
-            let dheight = G_SESSION.cached_dheight.load(Ordering::Acquire);
-            let rotate = G_SESSION.cached_rotate.load(Ordering::Acquire);
-            super::blit::compute_offscreen_fbo_size(w, h, dwidth, dheight, rotate)
-        } else {
-            (w, h)
-        };
-
-        let target_fbo = if use_fbo_blit {
-            if !blit.ensure_resources(offscreen_w, offscreen_h, prefer_hdr, context_major) {
-                0
-            } else {
-                blit.fbo()
-            }
-        } else {
-            blit.invalidate_frame();
-            0
-        };
-
-        // Fast-path cached FBO re-blit during gesture/pause when no new video frame arrived.
-        if use_fbo_blit
-            && target_fbo != 0
-            && force
-            && !has_new_mpv_frame
-            && blit.has_valid_frame()
-            && !awaiting_first_frame
-        {
-            let _trace_blit = crate::TraceScope::new(c"blit_cached_quad");
-            blit.render_quad(&transform.matrix, w, h);
-            let swap_rc = {
-                let _trace_swap = crate::TraceScope::new(c"eglSwapBuffers");
-                eglSwapBuffers(display, surface)
-            };
-            if swap_rc != EGL_TRUE {
-                let err = eglGetError();
-                nlog(&format!(
-                    "RENDER: cached blit eglSwapBuffers 失败 rc={swap_rc} error={}(0x{err:X})",
-                    egl_error_name(err)
-                ));
-                return if err == EGL_CONTEXT_LOST {
-                    DrawOutcome::ContextLost
-                } else {
-                    DrawOutcome::Skipped
-                };
-            }
-            return DrawOutcome::Presented;
-        }
 
         let mut frame_info = MpvRenderFrameInfo { flags: 0, target_time: 0 };
         let param = MpvRenderParam {
@@ -544,35 +503,37 @@ pub unsafe fn draw_frame_native(
             nlog("RENDER: 换片中的重绘帧（内容仍是上一部），继续等待首帧");
         }
 
-        let (render_w, render_h) = if target_fbo != 0 {
-            (offscreen_w, offscreen_h)
-        } else {
-            (w, h)
-        };
-
         let fbo = MpvOpenGLFbo {
-            fbo: target_fbo as c_int,
-            w: render_w,
-            h: render_h,
-            internal_format: if target_fbo != 0 {
-                blit.fbo_internal_format()
-            } else if prefer_hdr {
-                GL_RGB10_A2
-            } else {
-                0
-            },
+            fbo: 0,
+            w,
+            h,
+            internal_format: if prefer_hdr { GL_RGB10_A2 } else { 0 },
         };
         let flip: c_int = 1;
         let pts_fn = get_egl_presentation_time_fn();
         let block_for_target: c_int = if pts_fn.is_some() { 0 } else { 1 };
+        let restore_shaders = G_SESSION.shader_restore_due.swap(false, Ordering::AcqRel);
+        let skip_shaders_flag: c_int = if force && !has_new_mpv_frame && !restore_shaders { 1 } else { 0 };
+        if skip_shaders_flag != 0 {
+            G_SESSION.pending_shader_restore.store(true, Ordering::Release);
+        } else {
+            G_SESSION.pending_shader_restore.store(false, Ordering::Release);
+        }
+        let output_transform_ptr: *mut c_void = if transform.is_identity {
+            std::ptr::null_mut()
+        } else {
+            transform.matrix.as_ptr() as *mut c_void
+        };
         let mut params = [
             MpvRenderParam { param_type: MPV_RENDER_PARAM_OPENGL_FBO, data: &fbo as *const _ as *mut c_void },
             MpvRenderParam { param_type: MPV_RENDER_PARAM_FLIP_Y, data: &flip as *const _ as *mut c_void },
             MpvRenderParam { param_type: MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: &block_for_target as *const _ as *mut c_void },
+            MpvRenderParam { param_type: MPV_RENDER_PARAM_OUTPUT_TRANSFORM, data: output_transform_ptr },
+            MpvRenderParam { param_type: MPV_RENDER_PARAM_SKIP_USER_SHADERS, data: &skip_shaders_flag as *const _ as *mut c_void },
             MpvRenderParam { param_type: 0, data: std::ptr::null_mut() },
         ];
 
-        let presentation_ns = if have_info && !is_redraw && frame_info.target_time > 0 {
+        let presentation_ns = if has_new_mpv_frame && have_info && !is_redraw && frame_info.target_time > 0 {
             let mpv_h = G_MPVP.load(Ordering::Acquire);
             let now_mpv_us = (api.mpv_get_time_us)(mpv_h);
             let now_mono_ns = monotonic_ns();
@@ -588,14 +549,7 @@ pub unsafe fn draw_frame_native(
         };
         let render_ms = render_start.elapsed().as_millis();
         if render_rc != MPV_ERROR_SUCCESS {
-            nlog(&format!("draw_frame_native: mpv_render_context_render 失败 rc={render_rc} fbo={target_fbo}"));
-        } else if target_fbo != 0 {
-            blit.mark_frame_valid();
-        }
-
-        if use_fbo_blit && target_fbo != 0 {
-            let _trace_blit = crate::TraceScope::new(c"blit_quad");
-            blit.render_quad(&transform.matrix, w, h);
+            nlog(&format!("draw_frame_native: mpv_render_context_render 失败 rc={render_rc} fbo=0"));
         }
 
         if let (Some(target_mono_ns), Some(set_pts)) = (presentation_ns, pts_fn) {

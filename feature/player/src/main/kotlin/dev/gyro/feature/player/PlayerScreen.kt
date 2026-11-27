@@ -1,22 +1,27 @@
 package dev.gyro.feature.player
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import android.util.Rational
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -35,6 +40,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -45,6 +51,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -54,21 +61,30 @@ import kotlinx.coroutines.launch
 import coil3.request.ImageRequest
 import dev.gyro.core.common.toUri
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
+import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipIntroOutroResolver
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VerticalSwipeMode
+import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
+import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerEmptyStateCard
 import dev.gyro.feature.player.component.PlayerHudOverlay
+import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
@@ -76,6 +92,7 @@ import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
+import dev.gyro.feature.player.gesture.PlayerZoomState
 
 /**
  * Top-level Player destination Composable.
@@ -90,6 +107,7 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     modifier: Modifier = Modifier,
     currentUri: Uri? = null,
+    isActiveDestination: Boolean = true,
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {}
 ) {
@@ -99,14 +117,18 @@ fun PlayerScreen(
     val configuration = LocalConfiguration.current
     val scope = rememberCoroutineScope()
     val playerState = rememberPlayerState(activity = activity)
+    var isExiting by remember { mutableStateOf(false) }
 
-    // Back committed (predictive gesture accepted or HUD back press): release the immersive bars
-    // and the forced orientation up front so both recover in parallel with the pop transition,
-    // instead of queueing behind it at composition disposal. Session teardown still waits for the
-    // disposal; cancellation of a predictive gesture never reaches this wrapper.
-    val onBackCommitted = {
-        playerState.releaseSystemUi()
-        onBack()
+    // Back committed (predictive gesture accepted or HUD back press): disable auto-PiP
+    // synchronously alongside system-bar and orientation release so leaving via Home during the
+    // pop transition never pulls an already-exited player into PiP.
+    val onBackCommitted = remember(playerState, componentActivity, onBack) {
+        {
+            isExiting = true
+            disableAutoEnterPip(componentActivity)
+            playerState.releaseSystemUi()
+            onBack()
+        }
     }
 
     // 1. Session & Playback States
@@ -136,7 +158,6 @@ fun PlayerScreen(
     val hdrFormat = snapshot.hdrFormat
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
-    val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
@@ -244,7 +265,12 @@ fun PlayerScreen(
     val pipState = rememberPlayerPipState(
         activity = componentActivity,
         isPlaying = isPlaying,
-        autoPipEnabled = liveSettings.autoPip,
+        autoPipEnabled = shouldEnableAutoPip(
+            isPlaying = isPlaying,
+            autoPipEnabled = liveSettings.autoPip,
+            isExiting = isExiting,
+            isActiveDestination = isActiveDestination,
+        ),
         targetAspectRatio = targetAspectRatio,
         videoSourceRect = videoSourceRect,
         onControlsVisibilityChange = { playerState.showControls = it },
@@ -257,12 +283,12 @@ fun PlayerScreen(
     val hideChrome = pipState.shouldHideChrome
     val freezeViewportFullscreen = hideChrome || pipState.isTransitionActive
 
-    // Telemetry sampling state (active strictly when stats UI is visible and screen is started)
-    val isStatsSheetActive =
-        isLifecycleStarted && playerState.sheetNav?.current == PlayerSheetRoute.STATS_INFO
-    val isStatsOverlayVisible =
-        isLifecycleStarted && !isPipLayout && !hideChrome && playerState.statsOverlayEnabled && !playerState.showControls
-    val isStatsActive = isLifecycleStarted && (playerState.statsOverlayEnabled || isStatsSheetActive)
+    // Telemetry sampling state (active strictly when stats overlay is visible and screen is started)
+    val isStatsActive by remember(isLifecycleStarted, playerState) {
+        derivedStateOf {
+            isLifecycleStarted && playerState.statsOverlayEnabled
+        }
+    }
     val telemetryState = rememberPlayerTelemetryState(
         diagnosticsFlow = viewModel.diagnostics,
         isActive = isPlaying && isStatsActive,
@@ -294,80 +320,7 @@ fun PlayerScreen(
 
     val scrubState = playerState.scrubState
     val zoomState = playerState.zoomState
-
-    // File pickers
-    val subtitlePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let(viewModel::addExternalSubtitle)
-    }
-
-    val subtitleFontPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            scope.launch {
-                val result = viewModel.importSubtitleFonts(uris)
-                val skippedOrFailed = result.skippedCount + result.failedCount
-                val message = when {
-                    result.importedCount > 0 && skippedOrFailed > 0 -> resources.getString(
-                        dev.gyro.core.designsystem.R.string.sub_fonts_import_partial_fmt,
-                        result.importedCount,
-                        skippedOrFailed,
-                    )
-                    result.importedCount > 0 -> resources.getString(
-                        dev.gyro.core.designsystem.R.string.sub_fonts_import_success_fmt,
-                        result.importedCount,
-                    )
-                    else -> resources.getString(
-                        dev.gyro.core.designsystem.R.string.sub_fonts_import_none,
-                    )
-                }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    val subtitleFolderGrantLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri: Uri? ->
-        if (treeUri != null) {
-            scope.launch {
-                val loaded = viewModel.authorizeSubtitleFolderAndLoad(treeUri)
-                if (loaded >= 0) {
-                    val message = if (loaded > 0) {
-                        resources.getString(
-                            dev.gyro.core.designsystem.R.string.subtitle_auto_match_granted_loaded_fmt,
-                            loaded,
-                        )
-                    } else {
-                        resources.getString(
-                            dev.gyro.core.designsystem.R.string.subtitle_auto_match_granted_empty,
-                        )
-                    }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    val audioPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let(viewModel::addExternalAudioTrack)
-    }
-
-    val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.setSingleAndPlay(it) }
-    }
-
-    val shaderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.setCustomShader(it) }
-    }
+    val filePickers = rememberPlayerFilePickers(viewModel)
 
     val density = LocalDensity.current
     val effectiveVideoAspect = remember(videoAspect, videoDimensions) {
@@ -620,7 +573,7 @@ fun PlayerScreen(
         // itself as "nothing to play" for the length of the exit transition.
         if (!hasEverHadContent && playbackState == PlaybackState.IDLE && durationMs == 0L && !isPipLayout) {
             PlayerEmptyStateCard(
-                onOpenFile = { videoPicker.launch(arrayOf("video/*", "audio/*", "*/*")) },
+                onOpenFile = filePickers.onOpenVideoFile,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
@@ -628,46 +581,57 @@ fun PlayerScreen(
         }
 
         // 4. Touch HUD (Volume / Brightness / Scrub / Speed / Double-Tap)
-        if (!isPipLayout && !hideChrome) {
-            PlayerHudOverlay(
-                hudState = playerState.gestureHudState,
-                scrubState = scrubState,
-                durationMs = { durationMs },
-            )
-        }
+        PlayerHudHost(
+            playerState = playerState,
+            scrubState = scrubState,
+            isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            durationMs = { durationMs },
+        )
 
-        // 5. Diagnostics Telemetry Stats (when controls are hidden)
-        if (isStatsOverlayVisible) {
-            PlayerStatsOverlay(
-                diagnosticsFlow = viewModel.diagnostics,
-                videoDimensions = videoDimensions,
-                videoFrameRate = snapshot.videoFrameRate,
-                hwdecMode = hwdecMode,
-                bitrate = telemetryState.liveVideoBitrate,
-                hdrLabel = if (snapshot.isHdr) hdrFormat else null,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .then(
-                        if (isLandscape) {
-                            Modifier
-                                .statusBarsPadding()
-                                .padding(start = landscapeHorizontalInset + 8.dp, top = 12.dp)
-                        } else {
-                            Modifier
-                                .displayCutoutPadding()
-                                .statusBarsPadding()
-                                .padding(start = 16.dp, top = 8.dp)
-                        }
-                    )
-            )
+        // 5. Real-time Diagnostics HUD (behind controls so TopBar remains clear, zero jump on toggle)
+        val shaderLabel = when (snapshot.shaderState.activeShader) {
+            dev.gyro.core.model.GlslShader.OFF -> ""
+            dev.gyro.core.model.GlslShader.ANIME4K -> "Anime4K"
+            dev.gyro.core.model.GlslShader.CAS -> "CAS"
+            dev.gyro.core.model.GlslShader.CUSTOM -> snapshot.shaderState.displayName.orEmpty().ifBlank { "GLSL" }
         }
+        PlayerStatsHost(
+            playerState = playerState,
+            viewModel = viewModel,
+            activeUri = activeUri,
+            isLifecycleStarted = isLifecycleStarted,
+            isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            isLandscape = isLandscape,
+            landscapeHorizontalInset = landscapeHorizontalInset,
+            diagnosticsFlow = viewModel.diagnostics,
+            videoDimensions = videoDimensions,
+            videoFrameRate = snapshot.videoFrameRate,
+            hwdecMode = hwdecMode,
+            hwdecCurrent = snapshot.hwdecCurrent,
+            telemetryState = telemetryState,
+            hdrLabel = if (snapshot.isHdr) hdrFormat else null,
+            mediaTitle = mediaTitle,
+            speed = speed,
+            deband = snapshot.deband,
+            shaderLabel = shaderLabel,
+            audioPassthrough = snapshot.audioPassthrough,
+            tracks = tracks,
+            secondarySubId = snapshot.secondarySubId,
+            timePosMs = { timePosState.value },
+            bufferedPosMs = { bufferedPosState.value },
+        )
 
         // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP)
         if (!isPipLayout && !hideChrome) {
-            PlayerControlsOverlay(
-                isVisible = playerState.showControls,
-                isLocked = playerState.isLocked,
-                title = mediaTitle.ifBlank { "Gyro Player" },
+            PlayerControlsHost(
+                playerState = playerState,
+                viewModel = viewModel,
+                zoomState = zoomState,
+                viewport = viewport,
+                composeVideoBounds = composeVideoBounds,
+                mediaTitle = mediaTitle,
                 isPlaying = isPlaying,
                 timePosMs = { timePosState.value },
                 durationMs = { durationMs },
@@ -675,7 +639,7 @@ fun PlayerScreen(
                 resizeMode = resizeMode,
                 speed = speed,
                 scrubState = scrubState,
-                actions = overlayActions,
+                overlayActions = overlayActions,
                 subtitleEnabled = subtitleEnabled,
                 abLoopASeconds = snapshot.abLoopASeconds,
                 abLoopBSeconds = snapshot.abLoopBSeconds,
@@ -684,90 +648,340 @@ fun PlayerScreen(
                 hdrFormat = hdrFormat,
                 activeUri = activeUri,
                 posterBitmap = currentPosterBitmap,
-                loadFilmstripThumbnail = { timeMs -> viewModel.getFilmstripThumbnail(timeMs) },
                 framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
-                isScreenTransformed = zoomState.isTransformed,
-                onResetScreenTransform = {
-                    playerState.resetControlsTimeout()
-                    scope.launch {
-                        zoomState.animateReset(
-                            viewportSize = viewport.containerSize.toSize(),
-                            contentBounds = composeVideoBounds
-                        )
-                    }
-                }
             )
         }
 
         // 7. Modal Tabbed Settings & Playlist Bottom Sheet
-        // Keep the sheet mounted until AnchoredSheetScaffold finishes sliding to Hidden so exit
-        // springs and drag-dismiss settle cleanly without a second wrapper animation fighting them.
-        val openSheetTab = playerState.activeSheetTab
-        val isSheetVisible = openSheetTab != null && !isPipLayout && !hideChrome
-        var mountedSheetTab by remember { mutableStateOf<PlayerSheetRoute?>(null) }
-        if (isSheetVisible) {
-            mountedSheetTab = openSheetTab
-        } else if (isPipLayout || hideChrome) {
-            mountedSheetTab = null
-        }
-
-        mountedSheetTab?.let { tab ->
-            PlayerSheetsHost(
-                tab = tab,
-                visible = isSheetVisible,
-                isLandscape = isLandscape,
-                viewModel = viewModel,
-                playerState = playerState,
-                snapshot = snapshot,
-                playlist = playlist,
-                currentPlaylistIndex = currentPlaylistIndex,
-                mediaTitle = mediaTitle,
-                activeUri = activeUri,
-                telemetryState = telemetryState,
-                onImportCustomShader = { shaderPicker.launch(arrayOf("*/*")) },
-                onAddExternalSubtitle = {
-                    subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/*"))
-                },
-                onImportSubtitleFonts = {
-                    subtitleFontPicker.launch(arrayOf("*/*"))
-                },
-                onGrantSubtitleFolder = {
-                    subtitleFolderGrantLauncher.launch(subtitleFolderCoverage.initialDocumentUri)
-                },
-                onAddExternalAudio = {
-                    audioPicker.launch(arrayOf("audio/*", "video/*", "application/*"))
-                },
-                onOpenFullSettings = onOpenSettings,
-                onEnterPip = {
-                    playerState.activeSheetTab = null
-                    mountedSheetTab = null
-                    pipState.enterPip()
-                },
-                onHidden = {
-                    if (!isSheetVisible) {
-                        mountedSheetTab = null
-                    }
-                },
-            )
-        }
+        PlayerSheetMountHost(
+            playerState = playerState,
+            isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            isLandscape = isLandscape,
+            viewModel = viewModel,
+            snapshot = snapshot,
+            playlist = playlist,
+            currentPlaylistIndex = currentPlaylistIndex,
+            mediaTitle = mediaTitle,
+            activeUri = activeUri,
+            telemetryState = telemetryState,
+            filePickers = filePickers,
+            onOpenSettings = onOpenSettings,
+            onEnterPip = { pipState.enterPip() },
+        )
 
         // 7b. Skip Intro / Outro floating capsule & optional auto-skip
-        val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
-        val activeSkipSegment = if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
-            SkipIntroOutroResolver.resolveActiveSkipSegment(
-                timePosMs = timePosState.value,
-                durationMs = durationMs,
-                chapters = chapters,
-                skipIntroSeconds = liveSettings.skipIntroSeconds,
-                skipOutroSeconds = liveSettings.skipOutroSeconds,
+        PlayerSkipSegmentHost(
+            playerState = playerState,
+            scrubState = scrubState,
+            viewModel = viewModel,
+            isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            isLandscape = isLandscape,
+            landscapeHorizontalInset = landscapeHorizontalInset,
+            durationMs = durationMs,
+            chapters = chapters,
+            liveSettings = liveSettings,
+            isPlaying = isPlaying,
+            activeUri = activeUri,
+            playlist = playlist,
+            currentPlaylistIndex = currentPlaylistIndex,
+            timePosMsProvider = { timePosState.value },
+        )
+
+        // 8. Instant camera shutter white flash feedback
+        PlayerShutterFlashOverlay(controller = screenshotController)
+    }
+}
+}
+
+@Composable
+private fun BoxScope.PlayerHudHost(
+    playerState: PlayerState,
+    scrubState: PlayerScrubState,
+    isPipLayout: Boolean,
+    hideChrome: Boolean,
+    durationMs: () -> Long,
+) {
+    if (!isPipLayout && !hideChrome) {
+        PlayerHudOverlay(
+            hudState = playerState.gestureHudState,
+            scrubState = scrubState,
+            durationMs = durationMs,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.PlayerStatsHost(
+    playerState: PlayerState,
+    viewModel: PlayerViewModel,
+    activeUri: Uri?,
+    isLifecycleStarted: Boolean,
+    isPipLayout: Boolean,
+    hideChrome: Boolean,
+    isLandscape: Boolean,
+    landscapeHorizontalInset: Dp,
+    diagnosticsFlow: kotlinx.coroutines.flow.StateFlow<dev.gyro.engine.model.PlaybackDiagnostics>,
+    videoDimensions: VideoDimensions,
+    videoFrameRate: Float,
+    hwdecMode: HwdecMode,
+    hwdecCurrent: String,
+    telemetryState: PlayerTelemetryState,
+    hdrLabel: String?,
+    mediaTitle: String,
+    speed: Float,
+    deband: Boolean,
+    shaderLabel: String,
+    audioPassthrough: Boolean,
+    tracks: List<dev.gyro.engine.model.TrackInfo>,
+    secondarySubId: Int,
+    timePosMs: () -> Long,
+    bufferedPosMs: () -> Long,
+) {
+    val isStatsOverlayVisible =
+        isLifecycleStarted && !isPipLayout && !hideChrome && playerState.statsOverlayEnabled
+    if (isStatsOverlayVisible) {
+        LaunchedEffect(activeUri, mediaTitle) {
+            viewModel.refreshMediaInfo(
+                fallbackTitle = mediaTitle,
+                fallbackUri = activeUri?.toString() ?: "",
             )
-        } else {
-            null
         }
-        val autoSkippedKinds = remember(activeUri) { mutableStateListOf<SkipSegmentKind>() }
-        val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
-        val performSkip: (SkipSegment) -> Unit = { segment ->
+        val primarySub = tracks.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
+        val subtitleSummary = primarySub?.let { track ->
+            val name = listOfNotNull(
+                track.title?.takeIf { it.isNotBlank() },
+                track.lang?.takeIf { it.isNotBlank() && it != track.title },
+            ).joinToString(" · ").ifBlank { "#${track.id}" }
+            if (secondarySubId > 0) "$name (+1)" else name
+        }.orEmpty()
+        val sourceTypeLabel = when (activeUri?.scheme?.lowercase()) {
+            "http", "https", "rtsp", "gyrosmb", "gyrodav" -> "NET"
+            null -> ""
+            else -> "LOCAL"
+        }
+        val horizontalSidePadding = if (isLandscape) landscapeHorizontalInset + 8.dp else 12.dp
+        val insetModifier = if (isLandscape) {
+            Modifier.statusBarsPadding()
+        } else {
+            Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+        }
+        PlayerStatsOverlay(
+            diagnosticsFlow = diagnosticsFlow,
+            videoDimensions = videoDimensions,
+            videoFrameRate = videoFrameRate,
+            hwdecMode = hwdecMode,
+            bitrate = telemetryState.liveVideoBitrate,
+            hdrLabel = hdrLabel,
+            mediaInfoFlow = viewModel.mediaInfo,
+            mediaTitle = mediaTitle,
+            hwdecCurrent = hwdecCurrent,
+            speed = speed,
+            deband = deband,
+            shaderLabel = shaderLabel,
+            audioPassthrough = audioPassthrough,
+            timePosMs = timePosMs,
+            bufferedPosMs = bufferedPosMs,
+            isLandscape = isLandscape,
+            subtitleSummary = subtitleSummary,
+            sourceTypeLabel = sourceTypeLabel,
+            onDismiss = { playerState.statsOverlayEnabled = false },
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .then(insetModifier)
+                .padding(horizontal = horizontalSidePadding, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.PlayerControlsHost(
+    playerState: PlayerState,
+    viewModel: PlayerViewModel,
+    zoomState: PlayerZoomState,
+    viewport: PlayerViewportState,
+    composeVideoBounds: ComposeRect?,
+    mediaTitle: String,
+    isPlaying: Boolean,
+    timePosMs: () -> Long,
+    durationMs: () -> Long,
+    bufferedPosMs: () -> Long,
+    resizeMode: ResizeMode,
+    speed: Float,
+    scrubState: PlayerScrubState,
+    overlayActions: PlayerOverlayActions,
+    subtitleEnabled: Boolean,
+    abLoopASeconds: Double,
+    abLoopBSeconds: Double,
+    chapters: List<ChapterInfo>,
+    videoBottomDp: Dp?,
+    hdrFormat: String,
+    activeUri: Uri?,
+    posterBitmap: Bitmap?,
+    framePreviewAvailable: Boolean,
+    videoAspectRatio: Float,
+) {
+    val scope = rememberCoroutineScope()
+    val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
+        { timeMs: Long -> viewModel.getFilmstripThumbnail(timeMs) }
+    }
+    val onResetScreenTransform = remember(playerState, scope, zoomState, viewport, composeVideoBounds) {
+        {
+            playerState.resetControlsTimeout()
+            scope.launch {
+                zoomState.animateReset(
+                    viewportSize = viewport.containerSize.toSize(),
+                    contentBounds = composeVideoBounds
+                )
+            }
+            Unit
+        }
+    }
+    PlayerControlsOverlay(
+        isVisible = playerState.showControls,
+        isLocked = playerState.isLocked,
+        title = mediaTitle.ifBlank { "Gyro Player" },
+        isPlaying = isPlaying,
+        timePosMs = timePosMs,
+        durationMs = durationMs,
+        bufferedPosMs = bufferedPosMs,
+        resizeMode = resizeMode,
+        speed = speed,
+        scrubState = scrubState,
+        actions = overlayActions,
+        subtitleEnabled = subtitleEnabled,
+        abLoopASeconds = abLoopASeconds,
+        abLoopBSeconds = abLoopBSeconds,
+        chapters = chapters,
+        videoBottomDp = videoBottomDp,
+        hdrFormat = hdrFormat,
+        activeUri = activeUri,
+        posterBitmap = posterBitmap,
+        loadFilmstripThumbnail = loadFilmstripThumbnail,
+        framePreviewAvailable = framePreviewAvailable,
+        videoAspectRatio = videoAspectRatio,
+        isScreenTransformed = zoomState.isTransformed,
+        onResetScreenTransform = onResetScreenTransform,
+    )
+}
+
+@Composable
+private fun PlayerSheetMountHost(
+    playerState: PlayerState,
+    isPipLayout: Boolean,
+    hideChrome: Boolean,
+    isLandscape: Boolean,
+    viewModel: PlayerViewModel,
+    snapshot: PlaybackSnapshot,
+    playlist: List<VideoMediaItem>,
+    currentPlaylistIndex: Int,
+    mediaTitle: String,
+    activeUri: Uri?,
+    telemetryState: PlayerTelemetryState,
+    filePickers: PlayerFilePickers,
+    onOpenSettings: () -> Unit,
+    onEnterPip: () -> Unit,
+) {
+    // Keep the sheet mounted until AnchoredSheetScaffold finishes sliding to Hidden so exit
+    // springs and drag-dismiss settle cleanly without a second wrapper animation fighting them.
+    val openSheetTab = playerState.activeSheetTab
+    val isSheetVisible = openSheetTab != null && !isPipLayout && !hideChrome
+    var mountedSheetTab by remember { mutableStateOf<PlayerSheetRoute?>(null) }
+    if (isSheetVisible) {
+        mountedSheetTab = openSheetTab
+    } else if (isPipLayout || hideChrome) {
+        mountedSheetTab = null
+    }
+
+    val handleEnterPip = remember(playerState, onEnterPip) {
+        {
+            playerState.activeSheetTab = null
+            mountedSheetTab = null
+            onEnterPip()
+        }
+    }
+    val handleHidden = remember(isSheetVisible) {
+        {
+            if (!isSheetVisible) {
+                mountedSheetTab = null
+            }
+        }
+    }
+
+    mountedSheetTab?.let { tab ->
+        PlayerSheetsHost(
+            tab = tab,
+            visible = isSheetVisible,
+            isLandscape = isLandscape,
+            viewModel = viewModel,
+            playerState = playerState,
+            snapshot = snapshot,
+            playlist = playlist,
+            currentPlaylistIndex = currentPlaylistIndex,
+            mediaTitle = mediaTitle,
+            activeUri = activeUri,
+            telemetryState = telemetryState,
+            onImportCustomShader = filePickers.onImportCustomShader,
+            onAddExternalSubtitle = filePickers.onAddExternalSubtitle,
+            onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
+            onGrantSubtitleFolder = filePickers.onGrantSubtitleFolder,
+            onAddExternalAudio = filePickers.onAddExternalAudio,
+            onOpenFullSettings = onOpenSettings,
+            onEnterPip = handleEnterPip,
+            onHidden = handleHidden,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.PlayerSkipSegmentHost(
+    playerState: PlayerState,
+    scrubState: PlayerScrubState,
+    viewModel: PlayerViewModel,
+    isPipLayout: Boolean,
+    hideChrome: Boolean,
+    isLandscape: Boolean,
+    landscapeHorizontalInset: Dp,
+    durationMs: Long,
+    chapters: List<ChapterInfo>,
+    liveSettings: UserSettings,
+    isPlaying: Boolean,
+    activeUri: Uri?,
+    playlist: List<VideoMediaItem>,
+    currentPlaylistIndex: Int,
+    timePosMsProvider: () -> Long,
+) {
+    val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
+    val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
+    val activeSkipSegment by remember(
+        isPipLayout,
+        hideChrome,
+        isScrubbingOrSeeking,
+        durationMs,
+        chapters,
+        liveSettings.skipIntroSeconds,
+        liveSettings.skipOutroSeconds,
+    ) {
+        derivedStateOf {
+            if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
+                SkipIntroOutroResolver.resolveActiveSkipSegment(
+                    timePosMs = timePosMsProvider(),
+                    durationMs = durationMs,
+                    chapters = chapters,
+                    skipIntroSeconds = liveSettings.skipIntroSeconds,
+                    skipOutroSeconds = liveSettings.skipOutroSeconds,
+                )
+            } else {
+                null
+            }
+        }
+    }
+    val autoSkippedKinds = remember(activeUri) { mutableStateListOf<SkipSegmentKind>() }
+    val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
+    val performSkip: (SkipSegment) -> Unit = remember(viewModel, durationMs, hasNextEpisode) {
+        { segment: SkipSegment ->
             when (segment.kind) {
                 SkipSegmentKind.INTRO -> viewModel.session.seekTo(segment.endMs)
                 SkipSegmentKind.OUTRO -> {
@@ -777,34 +991,31 @@ fun PlayerScreen(
                         hasNextEpisode -> viewModel.playNext()
                         else -> viewModel.session.seekTo((durationMs - 500L).coerceAtLeast(0L))
                     }
+                    Unit
                 }
             }
         }
-        val activeSkipKind = activeSkipSegment?.kind
-        LaunchedEffect(activeUri, activeSkipKind, liveSettings.autoSkipIntroOutro, isPlaying) {
-            val segment = activeSkipSegment
-            if (liveSettings.autoSkipIntroOutro && isPlaying && segment != null && segment.kind !in autoSkippedKinds) {
-                autoSkippedKinds.add(segment.kind)
-                performSkip(segment)
-            }
-        }
-        PlayerSkipSegmentPill(
-            visible = activeSkipSegment != null && !isPipLayout && !hideChrome && !playerState.isLocked && !isSheetVisible && !isScrubbingOrSeeking,
-            segment = activeSkipSegment,
-            hasNextEpisode = hasNextEpisode,
-            durationMs = durationMs,
-            onSkip = performSkip,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(
-                    end = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp,
-                    bottom = if (playerState.showControls) 112.dp else 28.dp,
-                ),
-        )
-
-        // 8. Instant camera shutter white flash feedback
-        PlayerShutterFlashOverlay(controller = screenshotController)
     }
-}
+    val activeSkipKind = activeSkipSegment?.kind
+    LaunchedEffect(activeUri, activeSkipKind, liveSettings.autoSkipIntroOutro, isPlaying) {
+        val segment = activeSkipSegment
+        if (liveSettings.autoSkipIntroOutro && isPlaying && segment != null && segment.kind !in autoSkippedKinds) {
+            autoSkippedKinds.add(segment.kind)
+            performSkip(segment)
+        }
+    }
+    PlayerSkipSegmentPill(
+        visible = activeSkipSegment != null && !isPipLayout && !hideChrome && !playerState.isLocked && !isSheetVisible && !isScrubbingOrSeeking,
+        segment = activeSkipSegment,
+        hasNextEpisode = hasNextEpisode,
+        durationMs = durationMs,
+        onSkip = performSkip,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(
+                end = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp,
+                bottom = if (playerState.showControls) 112.dp else 28.dp,
+            ),
+    )
 }

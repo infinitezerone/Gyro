@@ -51,7 +51,7 @@ private val ScrubBarMorphSpring = spring<Dp>(
 /**
  * 独立叶子级通栏自适应弹性进度条 (PlayerScrubBar)
  * - 常态：纯白 3.5dp 细轨 + 无描边 10dp 纯白圆球；章节采用 2dp 断口分节；
- * - 拖拽 / 精准微调态：轨道弹簧胀大为 11dp 粗纯白长条胶囊，圆球同步压扁为 4dp × 17dp 细竖胶囊；
+ * - 拖拽 / 精准微调态：轨道克制微扩为 5.5dp，圆球滑块保持圆形同步放大至 14dp；
  * - 尺寸热区恒定（20dp），支持上滑进入 YouTube 风格精准选帧胶片模式。
  */
 @Composable
@@ -73,19 +73,14 @@ fun PlayerScrubBar(
     val isExpanded = isHoveredOrScrubbing || isPreciseSeeking
 
     val barHeight by animateDpAsState(
-        targetValue = if (isExpanded) 11.dp else 3.5.dp,
+        targetValue = if (isExpanded) 5.5.dp else 3.5.dp,
         animationSpec = ScrubBarMorphSpring,
         label = "barHeight"
     )
-    val thumbWidth by animateDpAsState(
-        targetValue = if (isExpanded) 4.dp else 10.dp,
+    val thumbSize by animateDpAsState(
+        targetValue = if (isExpanded) 14.dp else 10.dp,
         animationSpec = ScrubBarMorphSpring,
-        label = "thumbWidth"
-    )
-    val thumbHeight by animateDpAsState(
-        targetValue = if (isExpanded) 17.dp else 10.dp,
-        animationSpec = ScrubBarMorphSpring,
-        label = "thumbHeight"
+        label = "thumbSize"
     )
 
     val chapterFractions = remember(chapters, durationMs) {
@@ -250,7 +245,7 @@ fun PlayerScrubBar(
         val abMinFrac = if (abFractions.size == 2) minOf(abFractions[0], abFractions[1]) else null
         val abMaxFrac = if (abFractions.size == 2) maxOf(abFractions[0], abFractions[1]) else null
 
-        // 1. 分节胶囊纯白轨道：常态 3.5dp，拖拽时丝滑胀大为 11dp 粗胶囊矩形，章节处保留 2dp 断口
+        // 1. 分节胶囊纯白轨道：常态 3.5dp，拖拽时克制微扩至 5.5dp，章节处保留 2dp 断口
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -353,15 +348,15 @@ fun PlayerScrubBar(
             }
         }
 
-        // 3. 无描边纯白进度滑块（常态 10dp 圆球，拖拽/展开态随轨道同步压扁为 4dp × 17dp 细胶囊）
-        if (totalWidth > thumbWidth) {
-            val thumbOffset = (totalWidth * playedRatio - thumbWidth / 2)
-                .coerceIn(0.dp, (totalWidth - thumbWidth).coerceAtLeast(0.dp))
+        // 3. 无描边纯白进度圆球（常态 10dp，拖拽/展开态微放大至 14dp）
+        if (totalWidth > thumbSize) {
+            val thumbOffset = (totalWidth * playedRatio - thumbSize / 2)
+                .coerceIn(0.dp, (totalWidth - thumbSize).coerceAtLeast(0.dp))
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .width(thumbWidth)
-                    .height(thumbHeight)
+                    .width(thumbSize)
+                    .height(thumbSize)
             ) {
                 Surface(
                     shape = CircleShape,

@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -125,11 +124,16 @@ fun GyroCircleActionButton(
                 )
                 .then(
                     when {
-                        hasDiffuseShadow && enabled -> Modifier.aquamorphicShadow(
+                        hasDiffuseShadow && enabled && containerColor.alpha > 0f -> Modifier.aquamorphicShadow(
                             shape = CircleShape,
                             isDark = GyroColors.IsDark,
                         )
-                        shadowElevation > 0.dp && enabled -> Modifier.shadow(shadowElevation, CircleShape)
+                        shadowElevation > 0.dp && enabled && containerColor.alpha > 0f -> Modifier.diffuseDropShadow(
+                            shape = CircleShape,
+                            blur = shadowElevation,
+                            offsetY = shadowElevation * 0.35f,
+                            alpha = if (GyroColors.IsDark) 0.32f else 0.14f,
+                        )
                         else -> Modifier
                     }
                 )

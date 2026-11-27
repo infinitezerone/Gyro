@@ -13,13 +13,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,18 +85,19 @@ fun PlayerTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
             .then(
                 if (isLandscape) {
-                    Modifier.padding(
-                        start = landscapeHorizontalInset + LandscapeBarHorizontalExtra,
-                        end = landscapeHorizontalInset + LandscapeBarHorizontalExtra,
-                        top = LandscapeTopBarTopPadding,
-                        bottom = 4.dp
-                    )
+                    Modifier
+                        .statusBarsPadding()
+                        .padding(
+                            start = landscapeHorizontalInset + LandscapeBarHorizontalExtra,
+                            end = landscapeHorizontalInset + LandscapeBarHorizontalExtra,
+                            top = LandscapeTopBarTopPadding,
+                            bottom = 4.dp
+                        )
                 } else {
                     Modifier
-                        .displayCutoutPadding()
+                        .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 }
             )
@@ -103,7 +108,7 @@ fun PlayerTopBar(
                 .height(rowHeight),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 返回键：触控靶心 ≥ 48dp，纯白微发光
+            // 返回键：触控靶心 ≥ 48dp，纯白无阴影
             GyroCircleActionButton(
                 onClick = onBack,
                 icon = GyroIcons.Back,
@@ -112,7 +117,8 @@ fun PlayerTopBar(
                 iconSize = if (isLandscape) 22.dp else 24.dp,
                 containerColor = Color.Transparent,
                 contentColor = Color.White,
-                border = null
+                border = null,
+                hasDiffuseShadow = false
             )
 
             if (isLandscape) {
@@ -161,7 +167,8 @@ fun PlayerTopBar(
                     iconSize = 25.dp,
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
-                    border = null
+                    border = null,
+                    hasDiffuseShadow = false
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 GyroCircleActionButton(
@@ -172,7 +179,8 @@ fun PlayerTopBar(
                     iconSize = 26.dp,
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
-                    border = null
+                    border = null,
+                    hasDiffuseShadow = false
                 )
             } else {
                 GyroCircleActionButton(
@@ -183,7 +191,8 @@ fun PlayerTopBar(
                     iconSize = 26.dp,
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
-                    border = null
+                    border = null,
+                    hasDiffuseShadow = false
                 )
             }
         }

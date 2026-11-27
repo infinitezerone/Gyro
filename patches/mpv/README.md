@@ -17,6 +17,11 @@
    - **解决的问题**: Android `AAudio` 后端在蓝牙 A2DP 场景下暂停后恢复播放时的二次卡顿与丢帧（实测约 568~583ms `RENDER: GAP` + `discardFps=9~10`）。
    - **修复原理**: 保持标准 `AAudio` 暂停语义（不 `flush` 丢弃已入队音频帧），并通过原子代次序号与时间戳无锁交接消除主线程与音频回调线程的数据竞争。在 `data_callback()` 中通过 `ts_age_ns = now_mono_ns - present_time` 校验硬件时间戳有效窗口（`[-5ms, max_ts_age_ns]`，超界自动降级回 `now`）并锚定真实硬件基准时刻；在 `set_pause(true)` 记录并设 `5s` 异常延迟硬上限裁剪 `prepause_delay_ns`（同时对 `tau_ns` 设 `5s` 上限）；恢复后在流进入 `AAUDIO_STREAM_STATE_STARTED` 且返回 `present_time >= resume_mono_ns` 的有效新硬件时间戳之前（或在时间戳持续有效但时钟偏移时按 `max_ts_age_ns = max(2 × tau_ns, 1s)` 自适应兜底），按 `frame_ns` 推进 `cb_end_time_ns`；就绪后参考 `mpv` 原生一阶 RC 滤波（`alpha = frame_ns / (tau_ns + frame_ns)`，`tau_ns` 取自管道自身延迟深度）与 `adjust_sync` 的 `[0.1, 0.4] * frame_ns` 限幅收敛至真实延迟，并辅以过零防震荡退出机制确保有限步内稳定退出。
 
+3. **`0003-gpu-support-render-output-transform-and-skip-hooks.patch`**
+   - **修改文件**: `include/mpv/render.h`、`video/out/gpu/{utils.h,utils.c,osd.h,osd.c,video.h,video.c,libmpv_gpu.c}`
+   - **解决的问题**: 消除 Gyro 为支持任意角度旋转、缩放、平移与抽屉避让而采用的离屏 FBO + 2-Pass Blit 所带来的显存/DDR 带宽开销与热切换掉帧，并在纯交互手势重绘期间跳过重型用户 GLSL Shader（如 Anime4K）以保持 90/120Hz 跟手。
+   - **修复原理**: 新增 `MPV_RENDER_PARAM_OUTPUT_TRANSFORM`（列主序 4×4 矩阵，将视频局部 NDC `[-1, 1]^2` 映射至屏幕 NDC `[-1, 1]^2`）与 `MPV_RENDER_PARAM_SKIP_USER_SHADERS`（单帧跳过 `tex_hooks` 而不卸载/重编译着色器）。`render_pass_quad` 与 `mpgl_osd_draw_finish` 对四顶点分别施加该变换，使视频与字幕/OSD 在 1-Pass 直出 `FBO 0` 下同步完成缩放、任意旋转与偏移；`done_frame` 后立即复位单帧参数，不影响截图或常规渲染。
+
 ## 应用与重新编译流程
 
 在 `mpv-android/buildscripts` 环境下（确保 `deps/mpv` 为干净基准树）执行：

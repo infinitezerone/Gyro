@@ -61,4 +61,40 @@ class PlayerPipStateTest {
             )
         )
     }
+
+    @Test
+    fun autoPipDisabledWhenExitingOrNotActiveDestination() {
+        assertTrue(
+            shouldEnableAutoPip(
+                isPlaying = true,
+                autoPipEnabled = true,
+                isExiting = false,
+                isActiveDestination = true,
+            )
+        )
+        assertFalse(
+            shouldEnableAutoPip(
+                isPlaying = true,
+                autoPipEnabled = true,
+                isExiting = true,
+                isActiveDestination = true,
+            )
+        )
+        assertFalse(
+            shouldEnableAutoPip(
+                isPlaying = true,
+                autoPipEnabled = true,
+                isExiting = false,
+                isActiveDestination = false,
+            )
+        )
+        assertFalse(
+            shouldEnableAutoPip(
+                isPlaying = false,
+                autoPipEnabled = true,
+                isExiting = false,
+                isActiveDestination = true,
+            )
+        )
+    }
 }

@@ -70,6 +70,8 @@ jobs:
           grep -q "speed_segs" player/audio.c
           grep -q "prepause_delay_ns" audio/out/ao_aaudio.c
           grep -q "ts_age_ns" audio/out/ao_aaudio.c
+          grep -q "MPV_RENDER_PARAM_OUTPUT_TRANSFORM" include/mpv/render.h
+          grep -q "MPV_RENDER_PARAM_SKIP_USER_SHADERS" include/mpv/render.h
 
       - name: Build libmpv for arm64 and x86_64
         run: |

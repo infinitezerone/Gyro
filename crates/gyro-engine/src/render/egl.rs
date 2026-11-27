@@ -720,14 +720,7 @@ impl RenderStrategy for EglRenderStrategy {
 
     fn attach_surface(&mut self, window: *mut c_void, mpv_render_ctx: &mut *mut c_void) -> Result<(), i32> {
         let _ = unsafe { revive_dead_pipeline(&mut self.core, mpv_render_ctx) };
-        let res = unsafe { self.slot.attach(window, self.core.context, self.core.context_major, self.core.visual_id) };
-        #[cfg(target_os = "android")]
-        if res.is_ok() {
-            unsafe {
-                self.blit.ensure_program();
-            }
-        }
-        res
+        unsafe { self.slot.attach(window, self.core.context, self.core.context_major, self.core.visual_id) }
     }
 
     fn detach_surface(&mut self) {

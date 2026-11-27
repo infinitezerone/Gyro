@@ -137,7 +137,7 @@ fun BoxScope.PlayerControlsOverlay(
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. 顶部与底部沉浸式非线性暗角渐变（零动画，随控制层瞬时显隐）
         if (!isLocked) {
-            val topScrimHeight = if (isLandscape) 108.dp else 70.dp
+            val topScrimHeight = if (isLandscape) 108.dp else 104.dp
             val bottomScrimHeight = if (isLandscape) 132.dp else 260.dp
 
             if (showOtherControls) {
@@ -196,6 +196,7 @@ fun BoxScope.PlayerControlsOverlay(
                         containerColor = Color.Transparent,
                         contentColor = Color.White,
                         border = null,
+                        hasDiffuseShadow = false,
                         size = LandscapeActionButtonSize,
                         iconSize = 25.dp
                     )
@@ -215,6 +216,7 @@ fun BoxScope.PlayerControlsOverlay(
                         containerColor = Color.Transparent,
                         contentColor = Color.White,
                         border = null,
+                        hasDiffuseShadow = false,
                         size = LandscapeActionButtonSize,
                         iconSize = 26.dp
                     )
@@ -243,6 +245,7 @@ fun BoxScope.PlayerControlsOverlay(
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
                     border = null,
+                    hasDiffuseShadow = false,
                     size = PortraitActionButtonSize,
                     iconSize = 25.dp
                 )

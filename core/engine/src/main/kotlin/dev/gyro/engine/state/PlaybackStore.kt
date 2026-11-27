@@ -25,6 +25,8 @@ class PlaybackStore {
      */
     private val _diagnostics = MutableStateFlow(PlaybackDiagnostics())
     val diagnostics: StateFlow<PlaybackDiagnostics> = _diagnostics.asStateFlow()
+    val hasDiagnosticsSubscribers: Boolean
+        get() = _diagnostics.subscriptionCount.value > 0
 
     fun updateDiagnostics(transform: (PlaybackDiagnostics) -> PlaybackDiagnostics) {
         _diagnostics.update(transform)

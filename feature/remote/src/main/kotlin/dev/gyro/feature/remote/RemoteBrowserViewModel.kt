@@ -6,9 +6,11 @@ import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.domain.usecase.GetRemoteSourceUseCase
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,27 +42,33 @@ data class RemoteBrowserUiState(
         get() = currentPath.trim('/').substringAfterLast('/')
 }
 
-@HiltViewModel
-class RemoteBrowserViewModel @Inject constructor(
+@HiltViewModel(assistedFactory = RemoteBrowserViewModel.Factory::class)
+class RemoteBrowserViewModel @AssistedInject constructor(
     private val browseDirectory: BrowseRemoteDirectoryUseCase,
     private val getSource: GetRemoteSourceUseCase,
+    @Assisted("sourceId") val sourceId: String,
+    @Assisted("initialPath") initialPath: String?,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(RemoteBrowserUiState())
+    @AssistedFactory
+    interface Factory {
+        fun create(
+            @Assisted("sourceId") sourceId: String,
+            @Assisted("initialPath") initialPath: String?,
+        ): RemoteBrowserViewModel
+    }
+
+    private val _state = MutableStateFlow(
+        RemoteBrowserUiState(pathStack = initialPath.toPathStack())
+    )
     val state: StateFlow<RemoteBrowserUiState> = _state.asStateFlow()
 
-    private var sourceId: String = ""
-
-    fun load(id: String, initialPath: String? = null) {
-        if (sourceId == id) return
-        sourceId = id
+    init {
         viewModelScope.launch {
             // source 必须进 state：播放 URI 的 scheme（gyrodav/gyrosmb）取自它的 type，
             // 拿不到时 UI 会回退成 SMB，把 WebDAV 源误路由进 SMB 中继。
-            val source = getSource(id)
-            _state.update {
-                RemoteBrowserUiState(source = source, pathStack = initialPath.toPathStack())
-            }
+            val source = getSource(sourceId)
+            _state.update { it.copy(source = source) }
             showCachedThenRefresh()
         }
     }

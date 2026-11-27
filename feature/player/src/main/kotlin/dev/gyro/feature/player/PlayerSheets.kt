@@ -57,6 +57,7 @@ internal fun PlayerSheetsHost(
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
+    val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
 
     val timePosMs by if (isPlaylistScene) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
@@ -78,7 +79,11 @@ internal fun PlayerSheetsHost(
     } else {
         remember { mutableStateOf(emptyList<SubtitleFont>()) }
     }
-    val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
+    val sleepTimerSec by if (isSettingsHubRoute) {
+        viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableLongStateOf(0L) }
+    }
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
     val mediaInfo by viewModel.mediaInfo.collectAsStateWithLifecycle()
     val customShaders by viewModel.customShaders.collectAsStateWithLifecycle()

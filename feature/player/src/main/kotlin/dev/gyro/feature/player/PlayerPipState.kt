@@ -462,12 +462,16 @@ fun rememberPlayerPipState(
     }
 
     val context = LocalContext.current
+    val effectiveAutoEnter = shouldEnableAutoPip(
+        isPlaying = isPlaying,
+        autoPipEnabled = autoPipEnabled,
+    )
     var lastAppliedCoreParams by remember {
         mutableStateOf<Pair<Triple<Boolean, Boolean, Rational>, Boolean>?>(null)
     }
     LaunchedEffect(activity, isInPipMode, isPlaying, autoPipEnabled, targetAspectRatio, videoSourceRect) {
         if (activity != null) {
-            val coreParams = Pair(Triple(isPlaying, autoPipEnabled, targetAspectRatio), isInPipMode)
+            val coreParams = Pair(Triple(isPlaying, effectiveAutoEnter, targetAspectRatio), isInPipMode)
             if (lastAppliedCoreParams == coreParams) {
                 delay(PIP_PARAMS_RECT_DEBOUNCE_MS)
             }
@@ -475,14 +479,14 @@ fun rememberPlayerPipState(
             val effectiveSourceRect = if (isInPipMode) null else videoSourceRect
             dev.gyro.engine.trace.SwitchTrace.log(
                 "PIP_PARAMS_APPLY",
-                "aspect=$targetAspectRatio, sourceRect=$effectiveSourceRect, autoEnter=${isPlaying && autoPipEnabled}, inPip=$isInPipMode"
+                "aspect=$targetAspectRatio, sourceRect=$effectiveSourceRect, autoEnter=$effectiveAutoEnter, inPip=$isInPipMode"
             )
             val params = buildPipParams(
                 context = context,
                 isPlaying = isPlaying,
                 aspectRatio = targetAspectRatio,
                 sourceRect = effectiveSourceRect,
-                autoEnter = isPlaying && autoPipEnabled
+                autoEnter = effectiveAutoEnter
             )
             activity.setPictureInPictureParams(params)
         }
@@ -496,7 +500,7 @@ fun rememberPlayerPipState(
         val act = activity ?: return@DisposableEffect onDispose {}
         val hintListener = Runnable {
             if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O..Build.VERSION_CODES.R &&
-                latestIsPlaying && latestAutoPipEnabled
+                shouldEnableAutoPip(isPlaying = latestIsPlaying, autoPipEnabled = latestAutoPipEnabled)
             ) {
                 val params = buildPipParams(
                     context = act,
@@ -511,16 +515,7 @@ fun rememberPlayerPipState(
         act.addOnUserLeaveHintListener(hintListener)
         onDispose {
             act.removeOnUserLeaveHintListener(hintListener)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    val disabledParams = PictureInPictureParams.Builder()
-                        .setAutoEnterEnabled(false)
-                        .build()
-                    act.setPictureInPictureParams(disabledParams)
-                } catch (e: Exception) {
-                    // Ignored if activity is finishing or destroyed
-                }
-            }
+            disableAutoEnterPip(act)
         }
     }
 
@@ -589,6 +584,36 @@ internal fun shouldDismissPipOnStop(
     isInteractive: Boolean,
     isChangingConfigurations: Boolean,
 ): Boolean = (isActivityInPipMode || isInPipMode) && isInteractive && !isChangingConfigurations
+
+/**
+ * Returns true only while playback is active on an active, non-exiting player destination with
+ * auto-PiP enabled. Keeping this gated on exit state prevents Home gestures during a pop
+ * transition from entering PiP after the user already left playback.
+ */
+internal fun shouldEnableAutoPip(
+    isPlaying: Boolean,
+    autoPipEnabled: Boolean,
+    isExiting: Boolean = false,
+    isActiveDestination: Boolean = true,
+): Boolean = isPlaying && autoPipEnabled && !isExiting && isActiveDestination
+
+/**
+ * Synchronously disables Android 12+ auto-enter PiP on [activity] so exit transitions cannot
+ * race a subsequent Home/Recents gesture before composition disposal finishes.
+ */
+internal fun disableAutoEnterPip(activity: ComponentActivity?) {
+    if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            activity.setPictureInPictureParams(
+                PictureInPictureParams.Builder()
+                    .setAutoEnterEnabled(false)
+                    .build()
+            )
+        } catch (_: Exception) {
+            // Ignored if activity is finishing or destroyed
+        }
+    }
+}
 
 /**
  * Registers BroadcastReceiver for PIP_ACTION_TOGGLE to handle play/pause clicks.

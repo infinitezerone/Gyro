@@ -603,11 +603,17 @@ private fun FooterActionsCard(
     val mediaSummary = listOfNotNull(resolutionText, codecText).joinToString(" · ")
 
     GyroSettingsGroup {
+        GyroSwitchRow(
+            title = stringResource(R.string.stats_overlay_screen_title),
+            icon = GyroIcons.Monitoring,
+            checked = state.statsOverlayEnabled,
+            onCheckedChange = callbacks.onToggleStatsOverlay,
+        )
+        GyroGroupDivider(insetStart = 46.dp)
         GyroNavigationRow(
             title = stringResource(R.string.page_stats_info),
             icon = GyroIcons.Info,
             value = mediaSummary.ifBlank { stringResource(R.string.action_view_details) },
-            valueHighlighted = state.statsOverlayEnabled,
             onClick = { onNavigate(PlayerSheetRoute.STATS_INFO) },
         )
         GyroGroupDivider(insetStart = 46.dp)

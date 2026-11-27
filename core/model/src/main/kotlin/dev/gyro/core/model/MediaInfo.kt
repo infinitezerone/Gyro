@@ -25,6 +25,14 @@ data class MediaInfo(
     val pixelFormat: String = "",
     val colorSpace: String = "",
     val colorPrimaries: String = "",
+    val currentVo: String = "",
+    val hwPixelFormat: String = "",
+    val colorGamma: String = "",
+    val colorLevels: String = "",
+    val sigPeak: Double = 0.0,
+    val videoOutResolution: String = "",
+    val audioFormat: String = "",
+    val demuxerName: String = "",
 ) {
     val formattedFileSize: String
         get() {

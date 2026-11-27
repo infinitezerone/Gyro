@@ -161,7 +161,8 @@ fun PlayerBottomBar(
                             iconSize = 25.dp,
                             containerColor = Color.Transparent,
                             contentColor = Color.White,
-                            border = null
+                            border = null,
+                            hasDiffuseShadow = false
                         )
 
                         Spacer(modifier = Modifier.weight(1f))
@@ -174,7 +175,8 @@ fun PlayerBottomBar(
                             iconSize = 26.dp,
                             containerColor = Color.Transparent,
                             contentColor = Color.White,
-                            border = null
+                            border = null,
+                            hasDiffuseShadow = false
                         )
                     }
                 }
@@ -292,7 +294,8 @@ fun PlayerBottomBar(
                     },
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
-                    border = null
+                    border = null,
+                    hasDiffuseShadow = false
                 )
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -308,7 +311,8 @@ fun PlayerBottomBar(
                         iconSize = actionIconSize,
                         containerColor = Color.Transparent,
                         contentColor = if (subtitleEnabled) Color.White else Color.White.copy(alpha = 0.45f),
-                        border = null
+                        border = null,
+                        hasDiffuseShadow = false
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }
@@ -332,7 +336,8 @@ fun PlayerBottomBar(
                     iconSize = actionIconSize,
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
-                    border = null
+                    border = null,
+                    hasDiffuseShadow = false
                 )
                 Spacer(modifier = Modifier.width(2.dp))
 
@@ -358,7 +363,8 @@ fun PlayerBottomBar(
                     iconSize = actionIconSize,
                     containerColor = Color.Transparent,
                     contentColor = Color.White,
-                    border = null
+                    border = null,
+                    hasDiffuseShadow = false
                 )
             }
         }

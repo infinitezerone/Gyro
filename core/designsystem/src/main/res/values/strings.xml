@@ -30,6 +30,7 @@
     <string name="network_stream_live_badge">直播</string>
     <string name="action_play_from_start">从头播放</string>
     <string name="action_copy_link">复制链接</string>
+    <string name="action_copy">复制</string>
     <string name="action_delete">删除</string>
     <string name="action_remove_history">移除记录</string>
     <string name="cd_more_options">更多操作</string>
@@ -420,6 +421,9 @@
     <string name="stats_sampling_bitrate">正在采样码率波形…</string>
     <string name="stats_overlay_screen_title">性能浮层</string>
     <string name="stats_overlay_screen_desc">左上角显示性能数据</string>
+    <string name="stats_action_collapse">收起统计面板</string>
+    <string name="stats_action_expand">展开统计面板</string>
+    <string name="stats_action_switch_corner">切换边角</string>
     <string name="info_source_section">片源媒体规格</string>
     <string name="info_native_resolution">物理分辨率</string>
     <string name="info_dynamic_range">动态范围</string>
@@ -435,7 +439,7 @@
     <string name="sync_status_synced">已同步 0.0s</string>
 
     <!-- R8: Sheet page titles -->
-    <string name="page_stats_info">媒体信息与统计</string>
+    <string name="page_stats_info">媒体信息</string>
     <string name="page_chapters">章节列表</string>
     <string name="page_playlist">播放列表</string>
 

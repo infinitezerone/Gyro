@@ -30,6 +30,7 @@
     <string name="network_stream_live_badge">LIVE</string>
     <string name="action_play_from_start">Play from start</string>
     <string name="action_copy_link">Copy link</string>
+    <string name="action_copy">Copy</string>
     <string name="action_delete">Delete</string>
     <string name="action_remove_history">Remove from history</string>
     <string name="cd_more_options">More options</string>
@@ -414,6 +415,9 @@
     <string name="stats_sampling_bitrate">Sampling bitrate waveform…</string>
     <string name="stats_overlay_screen_title">On-screen stats overlay</string>
     <string name="stats_overlay_screen_desc">Stats in top-left corner</string>
+    <string name="stats_action_collapse">Collapse stats overlay</string>
+    <string name="stats_action_expand">Expand stats overlay</string>
+    <string name="stats_action_switch_corner">Switch corner</string>
 
     <!-- Media info -->
     <string name="info_source_section">Source specs</string>
@@ -431,7 +435,7 @@
     <string name="sync_status_synced">Synced 0.0s</string>
 
     <!-- Sheet page titles -->
-    <string name="page_stats_info">Media info and stats</string>
+    <string name="page_stats_info">Media info</string>
     <string name="page_chapters">Chapters</string>
     <string name="page_playlist">Playlist</string>
 

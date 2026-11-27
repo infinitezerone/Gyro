@@ -202,7 +202,27 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
 
         let mut mpv_render_ctx: *mut std::ffi::c_void = std::ptr::null_mut();
 
-        while let Ok(cmd) = receiver.recv() {
+        loop {
+            let cmd = if G_SESSION.pending_shader_restore.load(Ordering::Acquire) {
+                match receiver.recv_timeout(std::time::Duration::from_millis(80)) {
+                    Ok(cmd) => cmd,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        if G_SESSION.pending_shader_restore.swap(false, Ordering::AcqRel) {
+                            G_SESSION.shader_restore_due.store(true, Ordering::Release);
+                            if !G_SESSION.awaiting_first_frame.load(Ordering::Acquire) {
+                                render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
+                            }
+                        }
+                        continue;
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            } else {
+                match receiver.recv() {
+                    Ok(cmd) => cmd,
+                    Err(_) => break,
+                }
+            };
             match cmd {
                 RenderCommand::AttachSurface(NativeWindowPtr(window)) => {
                     nlog(&format!("{}: 收到 AttachSurface 命令", strategy.name()));

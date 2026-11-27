@@ -36,7 +36,7 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 
 @Composable
-private fun DefaultMediaFolderIcon() {
+fun DefaultMediaFolderIcon() {
     Icon(
         imageVector = GyroIcons.Folder,
         contentDescription = null,
@@ -65,6 +65,8 @@ fun MediaFolderRow(
     showChevron: Boolean = false,
     hasIconBackground: Boolean = false,
     enabled: Boolean = true,
+    interactive: Boolean = true,
+    iconModifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -72,17 +74,24 @@ fun MediaFolderRow(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.55f)
-            .expressivePress(
-                interactionSource = interactionSource,
-                pressedScale = 0.985f,
-            )
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                enabled = enabled,
-                onClick = onClick,
-                onLongClick = onLongClick,
+            .then(
+                if (interactive) {
+                    Modifier
+                        .expressivePress(
+                            interactionSource = interactionSource,
+                            pressedScale = 0.985f,
+                        )
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Button,
+                            enabled = enabled,
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                        )
+                } else {
+                    Modifier
+                }
             ),
     ) {
         Row(
@@ -92,14 +101,16 @@ fun MediaFolderRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = if (hasIconBackground) {
-                    Modifier
-                        .size(52.dp)
-                        .clip(GyroShapes.Group)
-                        .background(GyroColors.Primary.copy(alpha = 0.12f))
-                } else {
-                    Modifier.size(40.dp)
-                },
+                modifier = iconModifier.then(
+                    if (hasIconBackground) {
+                        Modifier
+                            .size(52.dp)
+                            .clip(GyroShapes.Group)
+                            .background(GyroColors.Primary.copy(alpha = 0.12f))
+                    } else {
+                        Modifier.size(40.dp)
+                    }
+                ),
                 contentAlignment = Alignment.Center,
             ) {
                 leading()

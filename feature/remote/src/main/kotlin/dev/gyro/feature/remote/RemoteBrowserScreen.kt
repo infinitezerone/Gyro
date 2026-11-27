@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,15 +65,12 @@ import java.util.Locale
  */
 @Composable
 fun RemoteBrowserScreen(
-    sourceId: String,
     onBack: () -> Unit,
     onPlayVideo: (item: VideoMediaItem, currentList: List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
-    initialPath: String? = null,
     viewModel: RemoteBrowserViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(sourceId) { viewModel.load(sourceId, initialPath) }
 
     // 目录栈非空时拦截系统返回：先回到上一级目录。
     BackHandler(enabled = state.pathStack.isNotEmpty()) { viewModel.goUp() }

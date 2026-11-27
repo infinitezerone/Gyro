@@ -18,7 +18,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +36,13 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.MediaInfo
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.VideoDimensions
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 
 /**
  * Full-screen state cards that sit above the video surface: load failure, empty library, and the
@@ -184,23 +193,72 @@ fun PlayerStatsOverlay(
     hwdecMode: HwdecMode,
     bitrate: Long,
     modifier: Modifier = Modifier,
-    hdrLabel: String? = null
+    hdrLabel: String? = null,
+    mediaInfoFlow: StateFlow<MediaInfo?> = remember { MutableStateFlow(null) },
+    mediaTitle: String = "",
+    hwdecCurrent: String = "",
+    speed: Float = 1f,
+    deband: Boolean = false,
+    shaderLabel: String = "",
+    audioPassthrough: Boolean = false,
+    timePosMs: () -> Long = { 0L },
+    bufferedPosMs: () -> Long = { 0L },
+    isLandscape: Boolean = false,
+    subtitleSummary: String = "",
+    sourceTypeLabel: String = "",
+    onDismiss: (() -> Unit)? = null,
 ) {
     val telemetry by diagnosticsFlow.collectAsStateWithLifecycle()
+    val mediaInfo by mediaInfoFlow.collectAsStateWithLifecycle()
+    val currentPosProvider by rememberUpdatedState(timePosMs)
+    val currentBufProvider by rememberUpdatedState(bufferedPosMs)
+    var bufferAheadSec by remember { mutableDoubleStateOf(0.0) }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            val aheadMs = (currentBufProvider() - currentPosProvider()).coerceAtLeast(0L)
+            bufferAheadSec = aheadMs / 1000.0
+            delay(1000)
+        }
+    }
+
     StatsDiagnosticOverlay(
         fps = telemetry.fps,
         droppedFrames = telemetry.droppedFrames,
         decoderDroppedFrames = telemetry.decoderDroppedFrames,
         voDroppedFrames = telemetry.voDroppedFrames,
+        mistimedFrames = telemetry.mistimedFrames,
+        voDelayedFrames = telemetry.voDelayedFrames,
         avSyncSec = telemetry.avSyncSec,
+        totalAvSyncChangeSec = telemetry.totalAvSyncChangeSec,
         audioDelaySec = telemetry.audioDelaySec,
         displayFps = telemetry.displayFps,
+        estimatedDisplayFps = telemetry.estimatedDisplayFps,
+        containerFps = telemetry.containerFps,
+        vsyncRatio = telemetry.vsyncRatio,
+        audioBitrate = telemetry.audioBitrate,
         hwdecMode = hwdecMode,
-        bitrate = bitrate,
+        hwdecCurrent = hwdecCurrent,
+        bitrate = bitrate.takeIf { it > 0L } ?: telemetry.videoBitrate,
         hdrLabel = hdrLabel,
         sourceWidth = videoDimensions.width,
         sourceHeight = videoDimensions.height,
         sourceFrameRate = videoFrameRate,
+        mediaInfo = mediaInfo,
+        mediaTitle = mediaTitle,
+        speed = speed,
+        deband = deband,
+        shaderLabel = shaderLabel,
+        audioPassthrough = audioPassthrough,
+        cacheDurationSec = telemetry.cacheDurationSec,
+        cacheForwardBytes = telemetry.cacheForwardBytes,
+        cacheTotalBytes = telemetry.cacheTotalBytes,
+        cacheSpeedBytesPerSec = telemetry.cacheSpeedBytesPerSec,
+        bufferAheadSec = bufferAheadSec.takeIf { it > 0.0 },
+        isLandscape = isLandscape,
+        subtitleSummary = subtitleSummary,
+        sourceTypeLabel = sourceTypeLabel,
+        onDismiss = onDismiss,
         modifier = modifier,
     )
 }
