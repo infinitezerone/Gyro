@@ -11,14 +11,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -40,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
@@ -362,17 +357,7 @@ fun HomeContent(
                 }
             }
         },
-    ) {
-        val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-            GyroFloatingPageScaffoldDefaults.ContentTopClearance
-        val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-            if (showFloatingBottomBar) GyroFloatingPageScaffoldDefaults.ContentBottomClearance else 24.dp
-
-        val contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            top = topClearance + 4.dp,
-            bottom = bottomClearance,
-        )
-
+    ) { contentPadding ->
         when (currentTab) {
             HomeTab.LOCAL -> {
                 HomeLocalTab(

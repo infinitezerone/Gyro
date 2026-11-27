@@ -1,21 +1,15 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.model.PlaybackProgress
@@ -47,10 +41,7 @@ fun HistoryScreen(
                 onBack = onBack,
             )
         },
-        content = {
-            val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-                GyroFloatingPageScaffoldDefaults.ContentTopClearance + 4.dp
-
+        content = { contentPadding ->
             RecentTab(
                 history = history,
                 onPlayItem = { record ->
@@ -75,10 +66,7 @@ fun HistoryScreen(
                 onDeleteItem = { record ->
                     viewModel.deletePlaybackRecord(record.uriString.toUri())
                 },
-                contentPadding = PaddingValues(
-                    top = topClearance,
-                    bottom = 32.dp,
-                ),
+                contentPadding = contentPadding,
             )
         }
     )

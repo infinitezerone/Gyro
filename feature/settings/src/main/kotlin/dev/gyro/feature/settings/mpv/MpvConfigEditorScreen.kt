@@ -8,16 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,7 +52,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -219,19 +214,15 @@ fun MpvConfigEditorContent(
                 }
             )
         }
-    ) {
-        val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-            GyroFloatingPageScaffoldDefaults.ContentTopClearance + 4.dp
-        val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 84.dp
-
+    ) { contentPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    top = topClearance,
-                    bottom = bottomClearance,
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 60.dp,
                 )
         ) {
             // Quick Presets Row (Pure floating style)

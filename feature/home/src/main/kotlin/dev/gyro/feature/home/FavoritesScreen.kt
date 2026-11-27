@@ -105,15 +105,15 @@ fun FavoritesScreen(
                 },
             )
         },
-        content = {
-            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)) {
+        content = { contentPadding ->
+            LazyColumn(contentPadding = contentPadding) {
                 when {
                     state.children.isEmpty() && state.stack.isEmpty() -> {
                         item(key = "empty") {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 96.dp),
+                                    .padding(top = 48.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -125,7 +125,7 @@ fun RemoteBrowserScreen(
                 }
             }
         },
-        content = {
+        content = { contentPadding ->
             // 远端目录不会自己推更新，下拉即重列当前目录（远端有新文件时立即可见）。
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -150,7 +150,8 @@ fun RemoteBrowserScreen(
                     state.errorMessage != null -> GyroCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(contentPadding)
+                            .padding(horizontal = 16.dp),
                         contentPadding = PaddingValues(20.dp),
                     ) {
                         Column {
@@ -185,7 +186,7 @@ fun RemoteBrowserScreen(
                         )
                     }
 
-                    else -> LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
+                    else -> LazyColumn(contentPadding = contentPadding) {
                         // 控制行：视频计数 + 排序入口（与首页列表模式的排序菜单同款）
                         item(key = "browser_control") {
                             Row(

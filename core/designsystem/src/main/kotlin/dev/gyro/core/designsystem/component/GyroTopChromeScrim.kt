@@ -29,8 +29,8 @@ fun GyroTopChromeScrim(
     solidHeight: Dp? = null,
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topBarHeight = 56.dp
-    val fadeTailHeight = 32.dp
+    val topBarHeight = GyroFloatingPageScaffoldDefaults.TopBarHeight
+    val fadeTailHeight = 16.dp
 
     val resolvedTotalHeight = height ?: (statusBarHeight + topBarHeight + fadeTailHeight)
     // Cover status bar + upper TopBar body (title/icon center) in solid background so scrolled

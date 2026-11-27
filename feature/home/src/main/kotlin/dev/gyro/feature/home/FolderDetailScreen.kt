@@ -12,14 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -53,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -198,11 +193,7 @@ fun FolderDetailScreen(
                 onRequestSubtitleGrant = requestSubtitleGrant,
             )
         },
-    ) {
-        val topClearance = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
-            GyroFloatingPageScaffoldDefaults.TopBarHeight
-        val bottomClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
-
+    ) { contentPadding ->
         when (val feed = uiState.mediaFeed) {
             is MediaFeedState.Loading -> {
                 var showSpinner by remember { mutableStateOf(false) }
@@ -214,7 +205,7 @@ fun FolderDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = topClearance),
+                            .padding(contentPadding),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
@@ -227,10 +218,7 @@ fun FolderDetailScreen(
             is MediaFeedState.Ready -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = topClearance + 4.dp,
-                        bottom = bottomClearance,
-                    ),
+                    contentPadding = contentPadding,
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     item(key = "folder_detail_toolbar") {
