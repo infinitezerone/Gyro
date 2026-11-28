@@ -15,6 +15,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
@@ -74,6 +75,7 @@ class DefaultMediaRepository @Inject constructor(
 ) : MediaRepository {
 
     private val refreshSignals = Channel<Unit>(Channel.CONFLATED)
+    private val pendingSyncFlags = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val syncMutex = Mutex()
     private val _isSyncing = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -96,7 +98,7 @@ class DefaultMediaRepository @Inject constructor(
         // lifetime: data freshness must not depend on which screen happens to be subscribed.
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                requestRefresh()
+                scheduleRefresh(SYNC_MEDIASTORE)
             }
         }
         runCatching {
@@ -114,7 +116,7 @@ class DefaultMediaRepository @Inject constructor(
             customFolderRepository.savedFolderUris
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { requestRefresh() }
+                .collect { scheduleRefresh(SYNC_SAF) }
         }
 
         scope.launch {
@@ -124,7 +126,13 @@ class DefaultMediaRepository @Inject constructor(
                 while (refreshSignals.tryReceive().isSuccess) {
                     // Drain.
                 }
-                sync()
+                val flags = pendingSyncFlags.getAndSet(0)
+                if (flags != 0) {
+                    sync(
+                        syncMediaStore = (flags and SYNC_MEDIASTORE) != 0,
+                        syncSaf = (flags and SYNC_SAF) != 0,
+                    )
+                }
             }
         }
     }
@@ -208,6 +216,12 @@ class DefaultMediaRepository @Inject constructor(
         mediaItemDao.observeFilteredCount(folder, escapeLike(search), includeMediaStore)
 
     override fun requestRefresh() {
+        scheduleRefresh(SYNC_ALL)
+    }
+
+    private fun scheduleRefresh(flags: Int) {
+        if (flags == 0) return
+        pendingSyncFlags.getAndUpdate { it or flags }
         refreshSignals.trySend(Unit)
     }
 
@@ -215,20 +229,34 @@ class DefaultMediaRepository @Inject constructor(
         // Never blocks the caller: the table already has whatever the last process left behind, so
         // this only decides whether a refresh is worth scheduling.
         scope.launch {
-            if (isStale()) requestRefresh()
+            val flags = computeStaleFlags()
+            if (flags != 0) scheduleRefresh(flags)
         }
     }
 
-    private suspend fun isStale(): Boolean {
+    private suspend fun computeStaleFlags(): Int {
+        val now = System.currentTimeMillis()
+        var flags = 0
+
         val store = syncStateDao.get(MediaSource.MEDIASTORE)
-        if (store == null) return true
         val generation = currentGeneration()
-        if (generation != null && generation != store.lastGeneration) return true
+        val mediaStoreStale = when {
+            store == null -> true
+            generation != null -> generation != store.lastGeneration
+            else -> now - store.lastSyncedAt > SAF_STALE_WINDOW_MS
+        }
+        if (mediaStoreStale) {
+            flags = flags or SYNC_MEDIASTORE
+        }
+
+        val hasCustomFolders = customFolderRepository.savedFolderUris.first().isNotEmpty()
         val saf = syncStateDao.get(MediaSource.SAF)
-        val lastSync = maxOf(store.lastSyncedAt, saf?.lastSyncedAt ?: 0L)
-        // Without a generation counter (API 29) the clock is the only signal left, and SAF has no
-        // change feed at all, so both fall back to the same window.
-        return System.currentTimeMillis() - lastSync > SAF_STALE_WINDOW_MS
+        val safStale = hasCustomFolders && saf == null
+        if (safStale) {
+            flags = flags or SYNC_SAF
+        }
+
+        return flags
     }
 
     override suspend fun getVideos(): List<VideoMediaItem> = withContext(ioDispatcher) {
@@ -259,28 +287,48 @@ class DefaultMediaRepository @Inject constructor(
 
     // --- Sync -------------------------------------------------------------------------------
 
-    private suspend fun sync() {
+    private suspend fun sync(
+        syncMediaStore: Boolean = true,
+        syncSaf: Boolean = true,
+    ) {
         syncMutex.withLock {
             _isSyncing.value = true
             try {
                 val now = System.currentTimeMillis()
                 val hasCustomFolders = customFolderRepository.savedFolderUris.first().isNotEmpty()
 
-                val fromStore = queryMediaStore()
-                if (fromStore != null) {
-                    applySource(
-                        source = MediaSource.MEDIASTORE,
-                        scanned = fromStore,
-                        now = now,
-                        generation = currentGeneration() ?: 0L,
-                    )
+                val fromStore = if (syncMediaStore) {
+                    queryMediaStore()?.also { scanned ->
+                        applySource(
+                            source = MediaSource.MEDIASTORE,
+                            scanned = scanned,
+                            now = now,
+                            generation = currentGeneration() ?: 0L,
+                        )
+                    }.also { scanned ->
+                        if (scanned == null) {
+                            Log.w(TAG, "MediaStore sync skipped: provider unavailable or permission missing")
+                        }
+                    }
                 } else {
-                    Log.w(TAG, "MediaStore sync skipped: provider unavailable or permission missing")
+                    null
                 }
+
+                // When only MediaStore refreshed, hide any visible SAF rows that are now covered by
+                // MediaStore without recursively re-walking SAF folders.
+                if (syncMediaStore && !syncSaf && fromStore != null) {
+                    hideSafDuplicatesOfMediaStore(fromStore, now)
+                }
+
+                if (!syncSaf) return
 
                 // 未授媒体权限且未添加任何 SAF 目录时，不要写入 SAF 空同步时间戳，
                 // 否则会把首次“未扫描 (null)”提前污染成“已扫描为空 (Ready(empty))”，导致授权后先闪一帧暂无视频。
-                if (fromStore == null && !hasCustomFolders && syncStateDao.get(MediaSource.SAF) == null) {
+                if (!hasCustomFolders &&
+                    syncStateDao.get(MediaSource.SAF) == null &&
+                    fromStore == null &&
+                    syncStateDao.get(MediaSource.MEDIASTORE) == null
+                ) {
                     return
                 }
 
@@ -303,6 +351,23 @@ class DefaultMediaRepository @Inject constructor(
             } finally {
                 _isSyncing.value = false
             }
+        }
+    }
+
+    private suspend fun hideSafDuplicatesOfMediaStore(
+        storeItems: List<VideoMediaItem>,
+        now: Long,
+    ) {
+        if (storeItems.isEmpty()) return
+        val visibleSaf = mediaItemDao.getBySource(MediaSource.SAF).filter { it.isVisible }
+        if (visibleSaf.isEmpty()) return
+        val seenUris = storeItems.mapTo(HashSet(storeItems.size * 2)) { it.uriString }
+        val seenNameSizes = storeItems.mapTo(HashSet(storeItems.size * 2)) { it.displayName to it.sizeBytes }
+        val duplicatedUris = visibleSaf
+            .filter { row -> row.uri in seenUris || (row.displayName to row.sizeBytes) in seenNameSizes }
+            .map { it.uri }
+        duplicatedUris.chunked(IN_CLAUSE_CHUNK).forEach { chunk ->
+            mediaItemDao.markInvisible(chunk, now)
         }
     }
 
@@ -536,18 +601,28 @@ class DefaultMediaRepository @Inject constructor(
     /** Drops the row immediately so the library does not wait for the observer to catch up. */
     private suspend fun forget(uris: List<String>) {
         mediaItemDao.delete(uris)
-        requestRefresh()
+        var flags = 0
+        for (uri in uris) {
+            val isSafDoc = uri.contains("com.android.externalstorage.documents") ||
+                runCatching { DocumentsContract.isDocumentUri(context, uri.toUri()) }.getOrDefault(false)
+            flags = flags or if (isSafDoc) SYNC_SAF else SYNC_MEDIASTORE
+        }
+        scheduleRefresh(if (flags != 0) flags else SYNC_ALL)
     }
 
     private companion object {
         const val TAG = "DefaultMediaRepository"
 
+        const val SYNC_MEDIASTORE = 1 shl 0
+        const val SYNC_SAF = 1 shl 1
+        const val SYNC_ALL = SYNC_MEDIASTORE or SYNC_SAF
+
         /** Long enough for a bulk import burst to collapse into a single sync. */
         const val OBSERVER_SETTLE_MS = 400L
 
         /**
-         * How long a granted SAF folder may go unchecked. MediaStore has a generation counter to
-         * fall back on; SAF only has time, and re-walking a tree is the expensive half of a sync.
+         * Fallback staleness window for MediaStore on API 29 where `getGeneration()` is unavailable.
+         * SAF folders no longer auto-rescan on a timer and only refresh on folder changes or manual pull.
          */
         const val SAF_STALE_WINDOW_MS = 30 * 60 * 1000L
 

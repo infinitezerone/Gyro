@@ -4,8 +4,10 @@ import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
+import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.network.RemoteCredentialsCipher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -24,27 +26,49 @@ import javax.inject.Singleton
 class DefaultPlaybackHistoryRepository @Inject constructor(
     private val dao: PlaybackHistoryDao,
     @ApplicationScope private val appScope: CoroutineScope,
+    private val cipher: RemoteCredentialsCipher,
 ) : PlaybackHistoryRepository {
+
+    /** 供不注入 Keystore 的 JVM 单元测试直接构造。 */
+    constructor(
+        dao: PlaybackHistoryDao,
+        appScope: CoroutineScope,
+    ) : this(dao, appScope, PassThroughRemoteCredentialsCipher)
 
     private val writesSinceTrim = AtomicInteger(0)
     private val writeMutex = Mutex()
 
     override val progressMap: Flow<Map<String, PlaybackProgress>> =
         dao.observeRecentHistory(MAX_ENTRIES)
-            .map { entities -> entities.associate { it.uriString to it.toModel() } }
+            .map { entities -> entities.associate { it.uriString to it.toDecryptedModel() } }
             .distinctUntilChanged()
 
     override val recentHistory: Flow<List<PlaybackProgress>> =
         dao.observeRecentHistory(MAX_ENTRIES)
-            .map { entities -> entities.map { it.toModel() } }
+            .map { entities -> entities.map { it.toDecryptedModel() } }
             .distinctUntilChanged()
 
     override suspend fun getProgress(uri: Uri): PlaybackProgress? =
-        dao.getByUri(uri.toString())?.toModel()
+        dao.getByUri(uri.toString())?.toDecryptedModel()
+
+    private fun PlaybackHistoryEntity.toDecryptedModel(): PlaybackProgress {
+        val model = toModel()
+        return if (model.httpHeadersRaw.isEmpty()) {
+            model
+        } else {
+            model.copy(httpHeadersRaw = cipher.decryptPrefixed(model.httpHeadersRaw))
+        }
+    }
 
     override suspend fun deleteProgress(uri: Uri) {
         writeMutex.withLock {
             dao.deleteByUri(uri.toString())
+        }
+    }
+
+    override suspend fun clearAll() {
+        writeMutex.withLock {
+            dao.clearAll()
         }
     }
 
@@ -57,8 +81,10 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         videoWidth: Int,
         videoHeight: Int,
         isHdr: Boolean,
+        httpHeaders: Map<String, String>?,
     ) {
         val uriStr = uri.toString()
+        if (isTemporaryExternalContentUri(uriStr)) return
         val isNetwork = PlaybackProgress.isNetworkStreamUri(uriStr)
 
         if (!isNetwork && durationMs <= 0L) return
@@ -80,16 +106,25 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
         appScope.launch {
             writeMutex.withLock {
+                val existing = if (videoWidth <= 0 || videoHeight <= 0 || httpHeaders == null) {
+                    dao.getByUri(uriStr)
+                } else {
+                    null
+                }
                 // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
                 val (effectiveWidth, effectiveHeight, effectiveIsHdr) = if (videoWidth > 0 && videoHeight > 0) {
                     Triple(videoWidth, videoHeight, isHdr)
                 } else {
-                    val existing = dao.getByUri(uriStr)
                     Triple(
                         existing?.videoWidth ?: 0,
                         existing?.videoHeight ?: 0,
                         existing?.isHdr ?: isHdr,
                     )
+                }
+                val effectiveHeadersRaw = if (httpHeaders != null) {
+                    cipher.encryptPrefixed(CustomHttpHeaders.serialize(httpHeaders))
+                } else {
+                    existing?.httpHeadersRaw.orEmpty()
                 }
                 dao.upsert(
                     PlaybackHistoryEntity(
@@ -106,6 +141,7 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                         speed = perFileState?.speed,
                         abLoopASeconds = perFileState?.abLoopASeconds,
                         abLoopBSeconds = perFileState?.abLoopBSeconds,
+                        httpHeadersRaw = effectiveHeadersRaw,
                     )
                 )
                 if (writesSinceTrim.incrementAndGet() % TRIM_INTERVAL == 0) {
@@ -120,4 +156,18 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         const val TRIM_INTERVAL = 25
         const val MIN_RESUME_POSITION_MS = 2_000L
     }
+
+    private object PassThroughRemoteCredentialsCipher : RemoteCredentialsCipher {
+        override fun encrypt(plainText: String): String = plainText
+        override fun decrypt(cipherText: String): String = cipherText
+    }
+}
+
+/** 外部文件管理器或系统单文件选择器传入的临时 `content://` URI（既非 MediaStore 也非持久化 SAF `/tree/`），重启后权限失效，不写入播放历史。 */
+internal fun isTemporaryExternalContentUri(uriString: String): Boolean {
+    if (!uriString.startsWith("content://", ignoreCase = true)) return false
+    val withoutScheme = uriString.substring("content://".length)
+    val authority = withoutScheme.substringBefore('/').lowercase()
+    if (authority == "media") return false
+    return !withoutScheme.contains("/tree/", ignoreCase = true)
 }

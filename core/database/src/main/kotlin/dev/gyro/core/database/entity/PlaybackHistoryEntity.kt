@@ -26,6 +26,7 @@ data class PlaybackHistoryEntity(
     val speed: Float? = null,
     val abLoopASeconds: Double? = null,
     val abLoopBSeconds: Double? = null,
+    val httpHeadersRaw: String = "",
 ) {
     fun toModel(): PlaybackProgress = PlaybackProgress(
         uriString = uriString,
@@ -37,6 +38,7 @@ data class PlaybackHistoryEntity(
         videoHeight = videoHeight,
         isHdr = isHdr,
         perFileState = perFileStateOrNull(),
+        httpHeadersRaw = httpHeadersRaw,
     )
 
     companion object {
@@ -55,6 +57,7 @@ data class PlaybackHistoryEntity(
                 speed = progress.perFileState?.speed,
                 abLoopASeconds = progress.perFileState?.abLoopASeconds,
                 abLoopBSeconds = progress.perFileState?.abLoopBSeconds,
+                httpHeadersRaw = progress.httpHeadersRaw,
             )
 
         private fun PlaybackHistoryEntity.perFileStateOrNull(): PerFilePlaybackState? {

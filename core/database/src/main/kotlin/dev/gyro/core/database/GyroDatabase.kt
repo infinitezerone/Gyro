@@ -26,7 +26,7 @@ import dev.gyro.core.database.entity.RemoteSourceEntity
         MediaItemEntity::class,
         MediaSyncStateEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -94,6 +94,12 @@ abstract class GyroDatabase : RoomDatabase() {
             )
         }
 
+        private val MIGRATION_9_10: Migration = Migration(9, 10) { connection ->
+            connection.execSQL(
+                "ALTER TABLE playback_history ADD COLUMN httpHeadersRaw TEXT NOT NULL DEFAULT ''"
+            )
+        }
+
         /**
          * Preserves v6/v7 user data across video metadata additions while falling back
          * cleanly for older un-shipped dev schemas.
@@ -104,7 +110,7 @@ abstract class GyroDatabase : RoomDatabase() {
                 GyroDatabase::class.java,
                 DB_NAME
             )
-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .setDriver(BundledSQLiteDriver())
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

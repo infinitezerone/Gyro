@@ -60,6 +60,8 @@ interface MediaItemDao {
           CASE WHEN :sort = 3 THEN displayName COLLATE NOCASE END DESC,
           CASE WHEN :sort = 4 THEN sizeBytes END DESC,
           CASE WHEN :sort = 5 THEN durationMs END DESC,
+          CASE WHEN :sort = 6 THEN sizeBytes END ASC,
+          CASE WHEN :sort = 7 THEN durationMs END ASC,
           uri
         LIMIT :limit OFFSET :offset
         """

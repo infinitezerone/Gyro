@@ -57,4 +57,32 @@ interface SettingsRepository {
 
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()
+
+    suspend fun hideFolder(folderName: String): UserSettings =
+        updateSettings { it.copy(hiddenFolders = it.hiddenFolders + folderName) }
+
+    suspend fun unhideFolder(folderName: String): UserSettings =
+        updateSettings { it.copy(hiddenFolders = it.hiddenFolders - folderName) }
+
+    suspend fun clearHiddenFolders(): UserSettings =
+        updateSettings { it.copy(hiddenFolders = emptySet()) }
+
+    suspend fun addSearchHistory(query: String): UserSettings {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) return updateSettings { it }
+        return updateSettings { current ->
+            val updated = listOf(normalized) + current.recentSearchQueries
+                .filterNot { it.equals(normalized, ignoreCase = true) }
+                .take(9)
+            current.copy(recentSearchQueries = updated)
+        }
+    }
+
+    suspend fun removeSearchHistory(query: String): UserSettings =
+        updateSettings { current ->
+            current.copy(recentSearchQueries = current.recentSearchQueries.filterNot { it == query })
+        }
+
+    suspend fun clearSearchHistory(): UserSettings =
+        updateSettings { it.copy(recentSearchQueries = emptyList()) }
 }

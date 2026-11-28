@@ -30,7 +30,10 @@ class DefaultRemoteSourceRepository @Inject constructor(
         dao.getById(id)?.toModel()
     }
 
-    override suspend fun saveSource(source: RemoteSource): RemoteSource = withContext(ioDispatcher) {
+    override suspend fun saveSource(
+        source: RemoteSource,
+        preserveExistingPassword: Boolean,
+    ): RemoteSource = withContext(ioDispatcher) {
         val existing = if (source.id.isNotBlank()) dao.getById(source.id) else null
         val normalized: RemoteSource = if (source.id.isBlank()) {
             source.copy(
@@ -47,8 +50,8 @@ class DefaultRemoteSourceRepository @Inject constructor(
             )
         }
         val entity = normalized.toEntity().let { candidate ->
-            if (!normalized.isAnonymous &&
-                normalized.password.isEmpty() &&
+            if (preserveExistingPassword &&
+                !normalized.isAnonymous &&
                 existing != null &&
                 existing.passwordCipher.isNotEmpty()
             ) {
@@ -58,7 +61,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
             }
         }
         dao.upsert(entity)
-        normalized
+        normalized.copy(hasPassword = entity.passwordCipher.isNotEmpty())
     }
 
     override suspend fun deleteSource(id: String) = withContext(ioDispatcher) {
@@ -67,6 +70,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
 
     private fun RemoteSourceEntity.toModel(): RemoteSource? {
         val parsedType = runCatching { RemoteSourceType.valueOf(type) }.getOrNull() ?: return null
+        val storedHasPassword = !isAnonymous && passwordCipher.isNotEmpty()
         return RemoteSource(
             id = id,
             type = parsedType,
@@ -75,14 +79,15 @@ class DefaultRemoteSourceRepository @Inject constructor(
             port = port,
             share = share,
             basePath = basePath,
-            customHeaders = customHeaders,
+            customHeaders = cipher.decryptPrefixed(customHeaders),
             username = username,
-            password = if (isAnonymous || passwordCipher.isEmpty()) "" else cipher.decrypt(passwordCipher),
+            password = if (storedHasPassword) cipher.decrypt(passwordCipher) else "",
             domain = domain,
             isAnonymous = isAnonymous,
             useTls = useTls,
             allowSelfSignedTls = allowSelfSignedTls,
             createdAtEpochMs = createdAtEpochMs,
+            hasPassword = storedHasPassword,
         )
     }
 
@@ -94,7 +99,7 @@ class DefaultRemoteSourceRepository @Inject constructor(
         port = port,
         share = share,
         basePath = basePath,
-        customHeaders = customHeaders,
+        customHeaders = cipher.encryptPrefixed(customHeaders),
         username = username,
         passwordCipher = if (isAnonymous || password.isEmpty()) "" else cipher.encrypt(password),
         domain = domain,

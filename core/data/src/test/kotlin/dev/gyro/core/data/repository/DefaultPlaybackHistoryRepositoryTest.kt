@@ -161,6 +161,50 @@ class DefaultPlaybackHistoryRepositoryTest {
     }
 
     @Test
+    fun saveProgress_preservesHttpHeadersAcrossProgressCheckpointsAndClearsWhenExplicit() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope)
+            val uri = TestUri("https://cdn.example.com/live.m3u8")
+            val headers = mapOf("Referer" to "https://player.example.com", "User-Agent" to "Gyro/1.0")
+
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 0L,
+                durationMs = 0L,
+                title = "Live",
+                httpHeaders = headers,
+            )
+            advanceUntilIdle()
+            assertEquals(headers, repo.getProgress(uri)?.httpHeaders)
+
+            // 播放期间按进度存档（未传新 httpHeaders = null），不能抹掉之前存的自定义请求头
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 15_000L,
+                durationMs = 60_000L,
+                title = "Live",
+            )
+            advanceUntilIdle()
+            assertEquals(headers, repo.getProgress(uri)?.httpHeaders)
+
+            // 显式传入 emptyMap() 时清空已存请求头
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 0L,
+                durationMs = 0L,
+                title = "Live",
+                httpHeaders = emptyMap(),
+            )
+            advanceUntilIdle()
+            assertEquals(emptyMap<String, String>(), repo.getProgress(uri)?.httpHeaders)
+        } finally {
+            repoScope.cancel()
+        }
+    }
+
+    @Test
     fun saveProgress_persistsVideoDimensionsAndPreservesWhenMissing() = runTest(testDispatcher) {
         val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
         try {

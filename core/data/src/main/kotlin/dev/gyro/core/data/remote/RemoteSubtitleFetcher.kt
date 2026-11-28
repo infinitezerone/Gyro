@@ -64,7 +64,9 @@ class RemoteSubtitleFetcher @Inject constructor(
             }
             if (matches.isEmpty()) return@withContext emptyList()
 
-            val cacheDir = File(File(context.cacheDir, CACHE_DIR_NAME), sourceId).apply { mkdirs() }
+            val dirHash = RemoteUri.stableItemId(sourceId, parentPath).toULong().toString(16)
+            val cacheDir = File(File(File(context.cacheDir, CACHE_DIR_NAME), sourceId), dirHash)
+                .apply { mkdirs() }
             val results = mutableListOf<Uri>()
             for (entry in matches) {
                 try {
@@ -116,6 +118,14 @@ class RemoteSubtitleFetcher @Inject constructor(
         // 最佳努力：写入远端修改时间，供下次免下载判断；失败只影响缓存效率。
         cacheFile.setLastModified(entry.lastModifiedMs)
         return cacheFile
+    }
+
+    /** 清理指定远程来源缓存的配套字幕文件（删除服务器配置时调用）。 */
+    suspend fun clearSourceCache(sourceId: String) {
+        if (sourceId.isBlank()) return
+        withContext(ioDispatcher) {
+            File(File(context.cacheDir, CACHE_DIR_NAME), sourceId).deleteRecursively()
+        }
     }
 
     private companion object {

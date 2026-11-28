@@ -31,9 +31,12 @@ interface PlaybackHistoryRepository {
         videoWidth: Int = 0,
         videoHeight: Int = 0,
         isHdr: Boolean = false,
+        httpHeaders: Map<String, String>? = null,
     )
 
     suspend fun getProgress(uri: Uri): PlaybackProgress?
 
     suspend fun deleteProgress(uri: Uri)
+
+    suspend fun clearAll() {}
 }

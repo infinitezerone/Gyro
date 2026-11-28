@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.net.TestUri
 import android.net.Uri
 import android.provider.MediaStore
+import dev.gyro.core.database.entity.MediaSource
+import dev.gyro.core.database.entity.MediaSyncStateEntity
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -71,12 +73,30 @@ class MediaRepositoryCacheTest {
         repo.ensureLoaded()
         fixture.settle()
         assertEquals(1, fixture.scanCount)
+        assertEquals(0, fixture.safScanCount)
 
         // A folder was granted while no home screen was collecting. The repository's own
-        // subscription must invalidate the cache; SAF changes never touch MediaStore generation.
+        // subscription must invalidate only SAF without re-querying MediaStore.
         fixture.grantedFolders.value = setOf(TestUri("content://tree/new"))
         fixture.settle()
-        assertEquals(2, fixture.scanCount)
+        assertEquals(1, fixture.scanCount)
+        assertEquals(1, fixture.safScanCount)
+    }
+
+    @Test
+    fun ensureLoaded_doesNotAutoRescanAlreadySyncedSaf() = runTest(dispatcher) {
+        val now = System.currentTimeMillis()
+        val fixture = Fixture(generation = 10L, scope = this, dispatcher = dispatcher)
+        fixture.grantedFolders.value = setOf(TestUri("content://tree/anime"))
+        fixture.seedSyncState(MediaSource.MEDIASTORE, lastSyncedAt = now, lastGeneration = 10L)
+        fixture.seedSyncState(MediaSource.SAF, lastSyncedAt = now - 31 * 60 * 1000L, lastGeneration = 0L)
+
+        val repo = fixture.repository()
+        repo.ensureLoaded()
+        fixture.settle()
+
+        assertEquals(0, fixture.scanCount)
+        assertEquals(0, fixture.safScanCount)
     }
 
     @Test
@@ -118,9 +138,22 @@ class MediaRepositoryCacheTest {
     ) {
         var scanCount = 0
             private set
+        var safScanCount = 0
+            private set
 
         val grantedFolders = MutableStateFlow<Set<Uri>>(emptySet())
         private val collectionUri = TestUri("content://media/external/video/media")
+        private val syncStateDao = FakeMediaSyncStateDao()
+
+        suspend fun seedSyncState(source: String, lastSyncedAt: Long, lastGeneration: Long) {
+            syncStateDao.upsert(
+                MediaSyncStateEntity(
+                    source = source,
+                    lastSyncedAt = lastSyncedAt,
+                    lastGeneration = lastGeneration,
+                )
+            )
+        }
 
         fun repository(): DefaultMediaRepository {
             mockkStatic(MediaStore::class)
@@ -144,7 +177,10 @@ class MediaRepositoryCacheTest {
             }
             val customFolderRepo = mockk<CustomFolderRepository> {
                 every { savedFolderUris } returns grantedFolders
-                coEvery { scanCustomFolders() } returns emptyList()
+                coEvery { scanCustomFolders() } answers {
+                    safScanCount++
+                    emptyList()
+                }
             }
             return DefaultMediaRepository(
                 context = context,
@@ -152,7 +188,7 @@ class MediaRepositoryCacheTest {
                 scope = scope.backgroundScope,
                 customFolderRepository = customFolderRepo,
                 mediaItemDao = FakeMediaItemDao(),
-                syncStateDao = FakeMediaSyncStateDao(),
+                syncStateDao = syncStateDao,
             )
         }
 
