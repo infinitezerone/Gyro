@@ -1,13 +1,21 @@
 package dev.gyro.feature.remote
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,65 +23,117 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCard
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroErrorState
+import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
+import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
+import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroLoadingState
+import dev.gyro.core.designsystem.component.GyroSearchBar
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import dev.gyro.core.designsystem.component.GyroSortFieldOption
+import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.MediaActionBottomSheet
+import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
+import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.localizedMessage
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
+import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.SubtitleFileTypes
 import dev.gyro.core.model.VideoMediaItem
 import java.util.Locale
+
+private enum class RemoteViewMode {
+    LIST,
+    GRID,
+}
 
 /**
  * 远程来源目录浏览页：与首页同一套骨架（[GyroFloatingPageScaffold] + [MediaFolderRow] /
  * [MediaItemCard]），顶栏与首页文件夹详情一致（返回=上一级、当前目录名 + 数量徽标）。
- * 目录行走 [MediaFolderRow]，视频行走 [MediaItemCard]；点视频即以「同目录全部视频」为
- * 播放列表进入播放页。下拉重列当前目录。
+ * 支持横向路径面包屑快捷跳转、目录/视频「加入合集」快捷方式、以及结构化错误提示。
  */
 @Composable
 fun RemoteBrowserScreen(
     onBack: () -> Unit,
     onPlayVideo: (item: VideoMediaItem, currentList: List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
+    onEditSource: ((String) -> Unit)? = null,
     viewModel: RemoteBrowserViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+    var viewMode by rememberSaveable { mutableStateOf(RemoteViewMode.LIST) }
+    val gridState = rememberLazyGridState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    // 目录栈非空时拦截系统返回：先回到上一级目录。
-    BackHandler(enabled = state.pathStack.isNotEmpty()) { viewModel.goUp() }
+    var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
+    var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                RemoteBrowserEvent.SourceDeleted -> onBack()
+                is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+            }
+        }
+    }
+
+    // 搜索中先退出搜索；目录栈非空时拦截系统返回先回到上一级目录。
+    BackHandler(enabled = state.isSearching || state.pathStack.isNotEmpty()) {
+        if (state.isSearching) {
+            viewModel.toggleSearch(false)
+        } else {
+            viewModel.goUp()
+        }
+    }
 
     // 顶栏返回与系统返回一致：目录内先回上一级，到根才退出页面。
     val onHeaderBack: () -> Unit = {
@@ -82,224 +142,438 @@ fun RemoteBrowserScreen(
     val headerTitle = state.source?.let { source ->
         state.currentFolderName.ifEmpty { source.name }
     } ?: stringResource(R.string.remote_browser_title)
+    val displayEntries = state.filteredEntries
     val videoCount = state.entries.count { it.isPlayableVideo }
+
+    fun playEntry(entry: RemoteFileEntry) {
+        // 播放 URI 的 scheme 必须来自已加载的来源；source 未就绪时忽略点击。
+        state.source?.let { source ->
+            val videos = state.entries
+                .filter { it.isPlayableVideo }
+                .map { it.toMediaItem(source.id, source.type) }
+            onPlayVideo(entry.toMediaItem(source.id, source.type), videos)
+        }
+    }
+
+    fun requestAddFavorite(entry: RemoteFileEntry) {
+        val source = state.source ?: return
+        val remoteUri = RemoteUri.build(source.type, source.id, entry.path)
+        val title = if (entry.isDirectory) entry.name else entry.displayTitle
+        if (favoriteFolders.isEmpty()) {
+            viewModel.addFavorite(remoteUri, title, null)
+        } else {
+            favoriteRequest = remoteUri to title
+        }
+    }
+
+    actionTargetEntry?.let { entry ->
+        val source = state.source
+        if (source != null) {
+            val subtitle = if (entry.isDirectory) {
+                "${source.name} · ${entry.path}"
+            } else {
+                formattedSize(entry.sizeBytes)
+            }
+            MediaActionBottomSheet(
+                title = if (entry.isDirectory) entry.name else entry.displayTitle,
+                subtitle = subtitle,
+                actions = buildList {
+                    if (entry.isDirectory) {
+                        add(
+                            MediaActionItem(
+                                label = stringResource(R.string.favorite_open_dir),
+                                icon = GyroIcons.FolderOpen,
+                                onClick = {
+                                    actionTargetEntry = null
+                                    viewModel.navigateTo(entry.path)
+                                },
+                            )
+                        )
+                    } else if (entry.isPlayableVideo) {
+                        add(
+                            MediaActionItem(
+                                label = stringResource(R.string.action_play),
+                                icon = GyroIcons.Play,
+                                onClick = {
+                                    actionTargetEntry = null
+                                    playEntry(entry)
+                                },
+                            )
+                        )
+                    }
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.action_add_favorite),
+                            icon = GyroIcons.Star,
+                            onClick = {
+                                actionTargetEntry = null
+                                requestAddFavorite(entry)
+                            },
+                        )
+                    )
+                },
+                onDismiss = { actionTargetEntry = null },
+            )
+        }
+    }
+
+    favoriteRequest?.let { (uri, title) ->
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { parentId ->
+                favoriteRequest = null
+                viewModel.addFavorite(uri, title, parentId)
+            },
+            onCreateNewFolder = { folderName ->
+                favoriteRequest = null
+                viewModel.addFavoriteToNewFolder(uri, title, folderName)
+            },
+            onDismiss = { favoriteRequest = null },
+        )
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        topBarMode = GyroTopBarMode.Immersive,
+        topBarMode = if (state.isSearching) GyroTopBarMode.Solid else GyroTopBarMode.Immersive,
+        contentMaxWidth = if (viewMode == RemoteViewMode.GRID) {
+            GyroAdaptiveWidthDefaults.VideoGridMaxWidth
+        } else {
+            GyroAdaptiveWidthDefaults.MediaListMaxWidth
+        },
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GyroFloatingTopBarActionButton(
-                    onClick = onHeaderBack,
-                    icon = GyroIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = headerTitle,
-                    style = GyroTypography.TopBarTitle,
-                    color = GyroColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (videoCount > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "$videoCount",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GyroColors.Primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(GyroColors.Primary.copy(alpha = 0.15f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
+            if (state.isSearching) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GyroFloatingTopBarActionButton(
+                        onClick = { viewModel.toggleSearch(false) },
+                        icon = GyroIcons.Back,
+                        contentDescription = stringResource(R.string.cd_close_search),
+                    )
+                    GyroSearchBar(
+                        query = state.searchQuery,
+                        onQueryChange = viewModel::onSearchQueryChange,
+                        placeholder = stringResource(R.string.remote_search_current_dir_hint),
+                        modifier = Modifier.weight(1f),
                     )
                 }
+            } else {
+                var showMoreMenu by remember { mutableStateOf(false) }
+                val viewOptions = listOf(
+                    GyroFloatingMenuViewOption(
+                        value = RemoteViewMode.GRID,
+                        label = stringResource(R.string.view_mode_grid),
+                        icon = GyroIcons.GridView,
+                    ),
+                    GyroFloatingMenuViewOption(
+                        value = RemoteViewMode.LIST,
+                        label = stringResource(R.string.view_mode_list),
+                        icon = GyroIcons.ViewList,
+                    ),
+                )
+                val sortOptions = listOf(
+                    GyroSortFieldOption(RemoteSortField.NAME, stringResource(R.string.sort_field_name)),
+                    GyroSortFieldOption(RemoteSortField.LATEST, stringResource(R.string.sort_field_modified)),
+                )
+                GyroFloatingTopBar(
+                    title = headerTitle,
+                    onBack = onHeaderBack,
+                    titleTrailing = if (videoCount > 0) {
+                        {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "$videoCount",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GyroColors.Primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(GyroColors.Primary.copy(alpha = 0.15f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    actions = {
+                        GyroFloatingTopBarActionButton(
+                            onClick = { viewModel.toggleSearch(true) },
+                            icon = GyroIcons.Search,
+                            contentDescription = stringResource(R.string.action_search),
+                        )
+                        Box {
+                            GyroFloatingTopBarActionButton(
+                                onClick = { showMoreMenu = true },
+                                icon = GyroIcons.MoreVert,
+                                contentDescription = stringResource(R.string.cd_more_options),
+                            )
+                            GyroSortMenu(
+                                expanded = showMoreMenu,
+                                options = sortOptions,
+                                currentField = state.sortOrder.field,
+                                isAscending = state.sortOrder.isAscending,
+                                onSelectField = { field -> viewModel.setSortOrder(field.defaultOrder()) },
+                                onToggleDirection = { viewModel.setSortOrder(state.sortOrder.toggleDirection()) },
+                                onDismissRequest = { showMoreMenu = false },
+                                header = {
+                                    GyroFloatingMenuViewToggleRow(
+                                        options = viewOptions,
+                                        selectedValue = viewMode,
+                                        onSelect = { mode ->
+                                            viewMode = mode
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                },
+                                footer = if (onEditSource != null) {
+                                    {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            thickness = 0.5.dp,
+                                            color = GyroColors.PanelDivider,
+                                        )
+                                        GyroFloatingMenuItem(
+                                            label = stringResource(R.string.remote_edit_server),
+                                            onClick = {
+                                                showMoreMenu = false
+                                                onEditSource(viewModel.sourceId)
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    },
+                )
             }
         },
         content = { contentPadding ->
-            // 远端目录不会自己推更新，下拉即重列当前目录（远端有新文件时立即可见）。
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = viewModel::refreshFromUser,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                when {
-                    state.isLoading -> Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        CircularProgressIndicator(color = GyroColors.Primary, modifier = Modifier.size(32.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.remote_loading),
-                            fontSize = 13.sp,
-                            color = GyroColors.TextSecondary,
-                        )
-                    }
+            val layoutDirection = LocalLayoutDirection.current
+            val showBreadcrumbs = state.pathStack.isNotEmpty() && !state.isSearching
+            val bodyPadding = if (showBreadcrumbs) {
+                PaddingValues(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    top = 4.dp,
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    bottom = contentPadding.calculateBottomPadding(),
+                )
+            } else {
+                contentPadding
+            }
 
-                    state.errorMessage != null -> GyroCard(
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (showBreadcrumbs) {
+                    RemoteBreadcrumbBar(
+                        rootLabel = state.source?.name?.ifBlank { null }
+                            ?: stringResource(R.string.remote_root_breadcrumb),
+                        segments = state.breadcrumbSegments,
+                        onNavigateDepth = viewModel::navigateToBreadcrumb,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(contentPadding)
-                            .padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(20.dp),
-                    ) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.remote_error_prefix) + state.errorMessage,
-                                fontSize = 13.sp,
-                                color = GyroColors.Error,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = { viewModel.refresh() }) {
-                                Text(stringResource(R.string.remote_retry), color = GyroColors.Primary)
+                            .padding(
+                                start = contentPadding.calculateStartPadding(layoutDirection),
+                                top = contentPadding.calculateTopPadding(),
+                                end = contentPadding.calculateEndPadding(layoutDirection),
+                            ),
+                    )
+                }
+
+                // 远端目录不会自己推更新，下拉即重列当前目录（远端有新文件时立即可见）。
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = viewModel::refreshFromUser,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    when {
+                        state.isLoading -> GyroLoadingState(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bodyPadding),
+                            message = stringResource(R.string.remote_loading),
+                        )
+
+                        state.error != null -> {
+                            val err = state.error!!
+                            val configLikely = err is RemoteError.AuthFailed ||
+                                err is RemoteError.TlsError ||
+                                err is RemoteError.InvalidConfig
+                            val editLabel = if (onEditSource != null) {
+                                stringResource(R.string.remote_edit_server)
+                            } else {
+                                null
                             }
-                        }
-                    }
-
-                    state.entries.isEmpty() -> Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.FolderOpen,
-                            contentDescription = null,
-                            tint = GyroColors.TextMuted,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.remote_empty_dir),
-                            fontSize = 13.sp,
-                            color = GyroColors.TextSecondary,
-                        )
-                    }
-
-                    else -> LazyColumn(contentPadding = contentPadding) {
-                        // 控制行：视频计数 + 排序入口（与首页列表模式的排序菜单同款）
-                        item(key = "browser_control") {
-                            Row(
+                            GyroErrorState(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.home_video_count,
-                                        videoCount,
-                                        videoCount,
-                                    ),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = GyroColors.TextSecondary,
-                                )
-                                Box {
-                                    var showSortMenu by remember { mutableStateOf(false) }
-                                    TextButton(
-                                        onClick = { showSortMenu = true },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = GyroIcons.Sort,
-                                            contentDescription = stringResource(R.string.action_sort),
-                                            tint = GyroColors.TextSecondary,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = stringResource(sortShortLabelRes(state.sortOrder)),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = GyroColors.TextSecondary,
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showSortMenu,
-                                        onDismissRequest = { showSortMenu = false },
-                                    ) {
-                                        RemoteSortOrder.entries.forEach { order ->
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(sortOptionLabelRes(order))) },
-                                                trailingIcon = {
-                                                    if (state.sortOrder == order) {
-                                                        Icon(
-                                                            GyroIcons.Check,
-                                                            contentDescription = null,
-                                                            tint = GyroColors.Primary,
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    viewModel.setSortOrder(order)
-                                                    showSortMenu = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                                    .fillMaxSize()
+                                    .padding(bodyPadding),
+                                message = err.localizedMessage(),
+                                retryLabel = if (configLikely && editLabel != null) editLabel else stringResource(R.string.remote_retry),
+                                onRetry = if (configLikely && onEditSource != null) {
+                                    { onEditSource(viewModel.sourceId) }
+                                } else {
+                                    { viewModel.refresh() }
+                                },
+                                secondaryActionLabel = if (configLikely && editLabel != null) {
+                                    stringResource(R.string.remote_retry)
+                                } else {
+                                    editLabel
+                                },
+                                onSecondaryAction = if (configLikely && onEditSource != null) {
+                                    { viewModel.refresh() }
+                                } else if (onEditSource != null) {
+                                    { onEditSource(viewModel.sourceId) }
+                                } else {
+                                    null
+                                },
+                            )
                         }
-                        itemsIndexed(state.entries, key = { _, entry -> entry.path }) { index, entry ->
-                            when {
-                                entry.isDirectory -> MediaFolderRow(
-                                    name = entry.name,
-                                    subtitle = "",
-                                    onClick = { viewModel.navigateTo(entry.path) },
-                                    showDivider = index < state.entries.lastIndex,
-                                )
 
-                                entry.isPlayableVideo -> MediaItemCard(
-                                    title = entry.displayTitle,
-                                    subtitle = formattedSize(entry.sizeBytes),
-                                    onClick = {
-                                        // 播放 URI 的 scheme 必须来自已加载的来源；source 未就绪时忽略点击，
-                                        // 绝不回退成 SMB——那会把 WebDAV 源路由进本地中继。
-                                        state.source?.let { source ->
-                                            val videos = state.entries
-                                                .filter { it.isPlayableVideo }
-                                                .map { it.toMediaItem(source.id, source.type) }
-                                            onPlayVideo(entry.toMediaItem(source.id, source.type), videos)
-                                        }
-                                    },
-                                    accentBadge = entry.name.substringAfterLast('.', "").uppercase(Locale.US),
-                                    showDivider = index < state.entries.lastIndex,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(GyroColors.Primary.copy(alpha = 0.12f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = GyroIcons.Play,
-                                            contentDescription = null,
-                                            tint = GyroColors.Primary,
-                                            modifier = Modifier.size(28.dp),
+                        state.entries.isEmpty() -> GyroEmptyState(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bodyPadding),
+                            icon = GyroIcons.FolderOpen,
+                            title = stringResource(R.string.remote_empty_dir),
+                        )
+
+                        displayEntries.isEmpty() -> GyroEmptyState(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bodyPadding),
+                            icon = GyroIcons.Search,
+                            title = stringResource(R.string.home_empty_search_title),
+                        )
+
+                        else -> {
+                            val isGridMode = viewMode == RemoteViewMode.GRID
+                            val gridContentPadding = if (isGridMode) {
+                                PaddingValues(
+                                    start = bodyPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                                    top = bodyPadding.calculateTopPadding() + 7.dp,
+                                    end = bodyPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                                    bottom = bodyPadding.calculateBottomPadding() + 7.dp,
+                                )
+                            } else {
+                                bodyPadding
+                            }
+
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 152.dp),
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = gridContentPadding,
+                                horizontalArrangement = if (isGridMode) {
+                                    Arrangement.spacedBy(12.dp)
+                                } else {
+                                    Arrangement.spacedBy(0.dp)
+                                },
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                            ) {
+                                if (isGridMode) {
+                                    items(displayEntries, key = { it.path }) { entry ->
+                                        RemoteGridCard(
+                                            entry = entry,
+                                            onClick = {
+                                                when {
+                                                    entry.isDirectory -> viewModel.navigateTo(entry.path)
+                                                    entry.isPlayableVideo -> playEntry(entry)
+                                                }
+                                            },
+                                            onLongClick = if (entry.isDirectory || entry.isPlayableVideo) {
+                                                { actionTargetEntry = entry }
+                                            } else {
+                                                null
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 7.dp),
                                         )
                                     }
-                                }
+                                } else {
+                                    itemsIndexed(
+                                        items = displayEntries,
+                                        key = { _, entry -> entry.path },
+                                        span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                    ) { index, entry ->
+                                        when {
+                                            entry.isDirectory -> MediaFolderRow(
+                                                name = entry.name,
+                                                subtitle = "",
+                                                onClick = { viewModel.navigateTo(entry.path) },
+                                                onLongClick = { actionTargetEntry = entry },
+                                                showDivider = index < displayEntries.lastIndex,
+                                            )
 
-                                else -> MediaFolderRow(
-                                    name = entry.name,
-                                    subtitle = formattedSize(entry.sizeBytes),
-                                    // 非视频文件不可播放：置灰、不可点。
-                                    onClick = {},
-                                    enabled = false,
-                                    showDivider = index < state.entries.lastIndex,
-                                )
+                                            entry.isPlayableVideo -> MediaItemCard(
+                                                title = entry.displayTitle,
+                                                subtitle = formattedSize(entry.sizeBytes),
+                                                onClick = { playEntry(entry) },
+                                                onMoreClick = { actionTargetEntry = entry },
+                                                accentBadge = entry.name.substringAfterLast('.', "").uppercase(Locale.US),
+                                                showDivider = index < displayEntries.lastIndex,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(GyroColors.Primary.copy(alpha = 0.12f)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = GyroIcons.Play,
+                                                        contentDescription = null,
+                                                        tint = GyroColors.Primary,
+                                                        modifier = Modifier.size(28.dp),
+                                                    )
+                                                }
+                                            }
+
+                                            else -> {
+                                                val kind = entry.entryKind()
+                                                val typeLabel = when (kind) {
+                                                    RemoteEntryKind.SUBTITLE -> stringResource(R.string.remote_file_type_subtitle)
+                                                    RemoteEntryKind.AUDIO -> stringResource(R.string.remote_file_type_audio)
+                                                    else -> null
+                                                }
+                                                val rowSubtitle = if (typeLabel != null) {
+                                                    "$typeLabel · ${formattedSize(entry.sizeBytes)}"
+                                                } else {
+                                                    formattedSize(entry.sizeBytes)
+                                                }
+                                                MediaFolderRow(
+                                                    name = entry.name,
+                                                    subtitle = rowSubtitle,
+                                                    // 非视频文件不可播放：置灰、不可点。
+                                                    onClick = {},
+                                                    enabled = false,
+                                                    showDivider = index < displayEntries.lastIndex,
+                                                    leading = {
+                                                        Icon(
+                                                            imageVector = when (kind) {
+                                                                RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
+                                                                RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
+                                                                else -> GyroIcons.Info
+                                                            },
+                                                            contentDescription = null,
+                                                            tint = GyroColors.TextSecondary,
+                                                            modifier = Modifier.size(24.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -310,23 +584,227 @@ fun RemoteBrowserScreen(
 }
 
 @Composable
-private fun sortOptionLabelRes(order: RemoteSortOrder): Int = when (order) {
-    RemoteSortOrder.NAME_ASC -> R.string.folder_sort_name_asc
-    RemoteSortOrder.NAME_DESC -> R.string.folder_sort_name_desc
-    RemoteSortOrder.LATEST_DESC -> R.string.folder_sort_latest_desc
+private fun RemoteBreadcrumbBar(
+    rootLabel: String,
+    segments: List<String>,
+    onNavigateDepth: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(segments.size) {
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
+
+    Row(
+        modifier = modifier
+            .horizontalScroll(scrollState)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BreadcrumbChip(
+            label = rootLabel,
+            isCurrent = false,
+            onClick = { onNavigateDepth(0) },
+        )
+        segments.forEachIndexed { index, segment ->
+            Icon(
+                imageVector = GyroIcons.ChevronRight,
+                contentDescription = null,
+                tint = GyroColors.TextMuted,
+                modifier = Modifier.size(14.dp),
+            )
+            val isLast = index == segments.lastIndex
+            BreadcrumbChip(
+                label = segment,
+                isCurrent = isLast,
+                onClick = { onNavigateDepth(index + 1) },
+            )
+        }
+    }
 }
 
 @Composable
-private fun sortShortLabelRes(order: RemoteSortOrder): Int = when (order) {
-    RemoteSortOrder.NAME_ASC -> R.string.folder_sort_short_name_asc
-    RemoteSortOrder.NAME_DESC -> R.string.folder_sort_short_name_desc
-    RemoteSortOrder.LATEST_DESC -> R.string.folder_sort_short_latest_desc
+private fun BreadcrumbChip(
+    label: String,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+) {
+    val bgColor = if (isCurrent) {
+        GyroColors.Primary.copy(alpha = 0.14f)
+    } else {
+        GyroColors.SurfaceVariant
+    }
+    val textColor = if (isCurrent) GyroColors.Primary else GyroColors.TextSecondary
+
+    Text(
+        text = label,
+        fontSize = 12.sp,
+        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+        color = textColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .clickable(enabled = !isCurrent, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    )
 }
 
-private fun RemoteFileEntry.toMediaItem(sourceId: String, type: dev.gyro.core.model.RemoteSourceType): VideoMediaItem =
+private enum class RemoteEntryKind {
+    DIRECTORY,
+    VIDEO,
+    SUBTITLE,
+    AUDIO,
+    OTHER,
+}
+
+private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "aac", "wav", "m4a", "ogg", "opus", "alac", "ape")
+
+private fun RemoteFileEntry.entryKind(): RemoteEntryKind = when {
+    isDirectory -> RemoteEntryKind.DIRECTORY
+    isPlayableVideo -> RemoteEntryKind.VIDEO
+    SubtitleFileTypes.isSubtitleFile(name) -> RemoteEntryKind.SUBTITLE
+    name.substringAfterLast('.', "").lowercase(Locale.US) in AUDIO_EXTENSIONS -> RemoteEntryKind.AUDIO
+    else -> RemoteEntryKind.OTHER
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RemoteGridCard(
+    entry: RemoteFileEntry,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
+    val enabled = kind == RemoteEntryKind.DIRECTORY || kind == RemoteEntryKind.VIDEO
+    val extBadge = if (!entry.isDirectory) {
+        entry.name.substringAfterLast('.', "").uppercase(Locale.US).takeIf { it.isNotBlank() && it.length <= 5 }
+    } else {
+        null
+    }
+
+    Column(
+        modifier = modifier
+            .expressivePress(
+                interactionSource = interactionSource,
+                pressedScale = 0.97f,
+            )
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    when (kind) {
+                        RemoteEntryKind.DIRECTORY -> GyroColors.SurfaceVariant
+                        RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
+                        RemoteEntryKind.SUBTITLE,
+                        RemoteEntryKind.AUDIO,
+                        RemoteEntryKind.OTHER -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
+                    }
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (kind) {
+                RemoteEntryKind.VIDEO -> {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(GyroColors.Primary.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.Play,
+                            contentDescription = null,
+                            tint = GyroColors.Primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                RemoteEntryKind.DIRECTORY -> {
+                    Icon(
+                        imageVector = GyroIcons.FolderOpen,
+                        contentDescription = null,
+                        tint = GyroColors.Primary,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+                RemoteEntryKind.SUBTITLE,
+                RemoteEntryKind.AUDIO,
+                RemoteEntryKind.OTHER -> {
+                    Icon(
+                        imageVector = when (kind) {
+                            RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
+                            RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
+                            else -> GyroIcons.Info
+                        },
+                        contentDescription = null,
+                        tint = GyroColors.TextMuted.copy(alpha = 0.72f),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            if (extBadge != null) {
+                Text(
+                    text = extBadge,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (kind == RemoteEntryKind.VIDEO) GyroColors.Primary else GyroColors.TextSecondary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(GyroColors.Surface.copy(alpha = 0.85f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (entry.isDirectory) entry.name else entry.displayTitle,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) GyroColors.TextPrimary else GyroColors.TextMuted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!entry.isDirectory) {
+            val subtitle = when (kind) {
+                RemoteEntryKind.SUBTITLE ->
+                    "${stringResource(R.string.remote_file_type_subtitle)} · ${formattedSize(entry.sizeBytes)}"
+                RemoteEntryKind.AUDIO ->
+                    "${stringResource(R.string.remote_file_type_audio)} · ${formattedSize(entry.sizeBytes)}"
+                else -> formattedSize(entry.sizeBytes)
+            }
+            Text(
+                text = subtitle,
+                fontSize = 11.5.sp,
+                color = GyroColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun RemoteFileEntry.toMediaItem(sourceId: String, type: RemoteSourceType): VideoMediaItem =
     VideoMediaItem(
-        id = path.hashCode().toLong(),
-        uriString = dev.gyro.core.model.RemoteUri.build(
+        id = RemoteUri.stableItemId(sourceId, path),
+        uriString = RemoteUri.build(
             type,
             sourceId,
             path,

@@ -2,23 +2,78 @@ package dev.gyro.feature.remote
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
-import dev.gyro.core.domain.usecase.GetRemoteSourceUseCase
-import dev.gyro.core.model.RemoteFileEntry
-import dev.gyro.core.model.RemoteSource
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.domain.usecase.AddFavoriteUseCase
+import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
+import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
+import dev.gyro.core.domain.usecase.GetRemoteSourceUseCase
+import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
+import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
+import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.RemoteError
+import dev.gyro.core.model.RemoteFileEntry
+import dev.gyro.core.model.RemoteOperationException
+import dev.gyro.core.model.RemoteSource
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class RemoteSortField {
+    NAME,
+    LATEST;
+
+    fun defaultOrder(): RemoteSortOrder = when (this) {
+        NAME -> RemoteSortOrder.NAME_ASC
+        LATEST -> RemoteSortOrder.LATEST_DESC
+    }
+}
+
 /** 远程目录列表排序；文件夹恒在文件之前，目录内按所选序排列。 */
-enum class RemoteSortOrder { NAME_ASC, NAME_DESC, LATEST_DESC }
+enum class RemoteSortOrder {
+    NAME_ASC,
+    NAME_DESC,
+    LATEST_DESC,
+    LATEST_ASC;
+
+    val field: RemoteSortField
+        get() = when (this) {
+            NAME_ASC, NAME_DESC -> RemoteSortField.NAME
+            LATEST_DESC, LATEST_ASC -> RemoteSortField.LATEST
+        }
+
+    val isAscending: Boolean
+        get() = when (this) {
+            NAME_ASC, LATEST_ASC -> true
+            NAME_DESC, LATEST_DESC -> false
+        }
+
+    fun toggleDirection(): RemoteSortOrder = when (this) {
+        NAME_ASC -> NAME_DESC
+        NAME_DESC -> NAME_ASC
+        LATEST_DESC -> LATEST_ASC
+        LATEST_ASC -> LATEST_DESC
+    }
+}
+
+sealed interface RemoteBrowserEvent {
+    data object SourceDeleted : RemoteBrowserEvent
+    data class ShowMessage(val message: String) : RemoteBrowserEvent
+}
 
 data class RemoteBrowserUiState(
     val source: RemoteSource? = null,
@@ -28,14 +83,30 @@ data class RemoteBrowserUiState(
     val isLoading: Boolean = false,
     /** 用户下拉刷新进行中：列表保持可见，刷新交给下拉指示器表达。 */
     val isRefreshing: Boolean = false,
-    val errorMessage: String? = null,
+    val error: RemoteError? = null,
     val sortOrder: RemoteSortOrder = RemoteSortOrder.NAME_ASC,
+    val searchQuery: String = "",
+    val isSearching: Boolean = false,
 ) {
+    val filteredEntries: List<RemoteFileEntry>
+        get() {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) return entries
+            return entries.filter { entry ->
+                entry.name.contains(q, ignoreCase = true) ||
+                    entry.displayTitle.contains(q, ignoreCase = true)
+            }
+        }
+
     val currentPath: String get() = pathStack.lastOrNull().orEmpty()
 
     /** 面包屑显示的路径标签。 */
     val pathLabel: String
         get() = if (pathStack.isEmpty()) "/" else "/" + pathStack.joinToString("/") { it.trim('/') }
+
+    /** 面包屑展示用的逐层目录名列表。 */
+    val breadcrumbSegments: List<String>
+        get() = pathStack.map { it.trim('/').substringAfterLast('/') }
 
     /** 当前目录名（顶栏标题用；根目录回退为来源名）。 */
     val currentFolderName: String
@@ -46,6 +117,10 @@ data class RemoteBrowserUiState(
 class RemoteBrowserViewModel @AssistedInject constructor(
     private val browseDirectory: BrowseRemoteDirectoryUseCase,
     private val getSource: GetRemoteSourceUseCase,
+    private val observeSources: ObserveRemoteSourcesUseCase,
+    observeAllFavorites: ObserveFavoritesAllUseCase,
+    private val addFavoriteUseCase: AddFavoriteUseCase,
+    private val createFavoriteFolderUseCase: CreateFavoriteFolderUseCase,
     @Assisted("sourceId") val sourceId: String,
     @Assisted("initialPath") initialPath: String?,
 ) : ViewModel() {
@@ -63,13 +138,42 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     )
     val state: StateFlow<RemoteBrowserUiState> = _state.asStateFlow()
 
+    private val _events = MutableSharedFlow<RemoteBrowserEvent>()
+    val events: SharedFlow<RemoteBrowserEvent> = _events.asSharedFlow()
+
+    val favoriteFolders: StateFlow<List<FavoriteNode>> =
+        observeAllFavorites()
+            .map { nodes -> nodes.filter { it.isFolder } }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyList(),
+            )
+
+    private var browseJob: Job? = null
+
     init {
         viewModelScope.launch {
-            // source 必须进 state：播放 URI 的 scheme（gyrodav/gyrosmb）取自它的 type，
-            // 拿不到时 UI 会回退成 SMB，把 WebDAV 源误路由进 SMB 中继。
-            val source = getSource(sourceId)
-            _state.update { it.copy(source = source) }
-            showCachedThenRefresh()
+            var initialized = false
+            // 持续观察服务器配置变更：编辑返回自动重拉；若来源被删除则自动退出浏览页。
+            observeSources()
+                .map { list -> list.firstOrNull { it.id == sourceId } }
+                .distinctUntilChanged()
+                .collect { observed ->
+                    val source = observed ?: getSource(sourceId)
+                    if (source == null) {
+                        _events.emit(RemoteBrowserEvent.SourceDeleted)
+                        return@collect
+                    }
+                    val previous = _state.value.source
+                    _state.update { it.copy(source = source) }
+                    if (!initialized) {
+                        initialized = true
+                        showCachedThenRefresh()
+                    } else if (source != previous) {
+                        refresh()
+                    }
+                }
         }
     }
 
@@ -81,13 +185,52 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     fun navigateTo(path: String) {
-        _state.update { it.copy(pathStack = it.pathStack + path) }
+        _state.update {
+            it.copy(
+                pathStack = it.pathStack + path,
+                isSearching = false,
+                searchQuery = "",
+            )
+        }
         showCachedThenRefresh()
     }
 
     fun goUp() {
-        _state.update { it.copy(pathStack = it.pathStack.dropLast(1)) }
+        _state.update {
+            it.copy(
+                pathStack = it.pathStack.dropLast(1),
+                isSearching = false,
+                searchQuery = "",
+            )
+        }
         showCachedThenRefresh()
+    }
+
+    /** 面包屑快捷跳转：[depth] 为 0 表示根目录，正整数表示保留栈底前 [depth] 层。 */
+    fun navigateToBreadcrumb(depth: Int) {
+        val targetDepth = depth.coerceIn(0, _state.value.pathStack.size)
+        if (targetDepth == _state.value.pathStack.size) return
+        _state.update {
+            it.copy(
+                pathStack = it.pathStack.take(targetDepth),
+                isSearching = false,
+                searchQuery = "",
+            )
+        }
+        showCachedThenRefresh()
+    }
+
+    fun toggleSearch(active: Boolean) {
+        _state.update {
+            it.copy(
+                isSearching = active,
+                searchQuery = if (active) it.searchQuery else "",
+            )
+        }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _state.update { it.copy(searchQuery = query) }
     }
 
     /** 切换排序：立即对现有列表重排（不必重新请求远端）。 */
@@ -95,56 +238,100 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         _state.update { it.copy(sortOrder = order, entries = sortEntries(it.entries, order)) }
     }
 
+    /** 收藏远程视频或目录快捷方式到指定合集。 */
+    fun addFavorite(uri: String, title: String, parentId: String?) {
+        viewModelScope.launch {
+            addFavoriteUseCase(uri, title, parentId)
+            _events.emit(RemoteBrowserEvent.ShowMessage("已加入合集"))
+        }
+    }
+
+    fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
+        viewModelScope.launch {
+            val folder = createFavoriteFolderUseCase(null, folderName)
+            addFavoriteUseCase(uri, title, folder.id)
+            _events.emit(RemoteBrowserEvent.ShowMessage("已加入合集"))
+        }
+    }
+
     /** 用户下拉刷新：远端目录内容可能已变化，重列当前目录；失败时保留现有列表。 */
     fun refreshFromUser() = refreshInternal(userInitiated = true)
 
     /**
-     * 秒开路径：有缓存先渲染（不闪加载态），随后后台静默刷新；无缓存才走全屏加载。
-     * 静默刷新失败保留缓存渲染的列表——手里的内容仍然有效。
+     * 秒开路径：有缓存先按当前排序规则渲染（不闪加载态），随后后台静默刷新；无缓存才走全屏加载。
+     * 每次切换目录先取消旧请求，防止慢请求乱序覆盖当前目录状态。
      */
     private fun showCachedThenRefresh() {
-        viewModelScope.launch {
-            val cached = browseDirectory.peek(sourceId, _state.value.currentPath)
+        if (sourceId.isEmpty()) return
+        browseJob?.cancel()
+        val targetPath = _state.value.currentPath
+        browseJob = viewModelScope.launch {
+            val cached = browseDirectory.peek(sourceId, targetPath)
+            if (_state.value.currentPath != targetPath) return@launch
             if (cached != null) {
-                _state.update { it.copy(entries = cached, isLoading = false, errorMessage = null) }
-                refreshInternal(userInitiated = false, silent = true)
+                _state.update {
+                    it.copy(
+                        entries = sortEntries(cached, it.sortOrder),
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null,
+                    )
+                }
+                executeBrowse(targetPath = targetPath, userInitiated = false, silent = true)
             } else {
-                refreshInternal(userInitiated = false)
+                executeBrowse(targetPath = targetPath, userInitiated = false, silent = false)
             }
         }
     }
 
     fun refresh() = refreshInternal(userInitiated = false)
 
-    private fun refreshInternal(userInitiated: Boolean, silent: Boolean = false) {
+    private fun refreshInternal(userInitiated: Boolean) {
         if (sourceId.isEmpty()) return
-        viewModelScope.launch {
-            _state.update {
-                when {
-                    silent -> it.copy(errorMessage = null)
-                    userInitiated -> it.copy(isRefreshing = true, errorMessage = null)
-                    else -> it.copy(isLoading = true, errorMessage = null)
-                }
+        browseJob?.cancel()
+        val targetPath = _state.value.currentPath
+        browseJob = viewModelScope.launch {
+            executeBrowse(targetPath = targetPath, userInitiated = userInitiated, silent = false)
+        }
+    }
+
+    private suspend fun executeBrowse(
+        targetPath: String,
+        userInitiated: Boolean,
+        silent: Boolean,
+    ) {
+        _state.update {
+            when {
+                silent -> it.copy(error = null)
+                userInitiated -> it.copy(isRefreshing = true, error = null)
+                else -> it.copy(isLoading = true, isRefreshing = false, error = null)
             }
-            try {
-                val entries = browseDirectory(sourceId, _state.value.currentPath)
-                _state.update {
-                    it.copy(
-                        entries = sortEntries(entries, it.sortOrder),
-                        isLoading = false,
-                        isRefreshing = false,
-                    )
-                }
-            } catch (t: Throwable) {
-                _state.update {
-                    it.copy(
-                        // 下拉/静默刷新失败不清空列表——用户手里已有的目录内容仍然有效。
-                        entries = if (userInitiated || silent) it.entries else emptyList(),
-                        isLoading = false,
-                        isRefreshing = false,
-                        errorMessage = t.message ?: t.javaClass.simpleName,
-                    )
-                }
+        }
+        try {
+            val entries = browseDirectory(sourceId, targetPath)
+            if (_state.value.currentPath != targetPath) return
+            _state.update {
+                it.copy(
+                    entries = sortEntries(entries, it.sortOrder),
+                    isLoading = false,
+                    isRefreshing = false,
+                    error = null,
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (_state.value.currentPath != targetPath) return
+            val remoteError = (t as? RemoteOperationException)?.error
+                ?: RemoteError.Unknown(t.message ?: t.javaClass.simpleName)
+            _state.update {
+                it.copy(
+                    // 下拉/静默刷新失败不清空列表——用户手里已有的目录内容仍然有效。
+                    entries = if (userInitiated || silent) it.entries else emptyList(),
+                    isLoading = false,
+                    isRefreshing = false,
+                    error = remoteError,
+                )
             }
         }
     }
@@ -156,6 +343,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 RemoteSortOrder.NAME_ASC -> compareBy { it.name.lowercase(Locale.ROOT) }
                 RemoteSortOrder.NAME_DESC -> compareByDescending { it.name.lowercase(Locale.ROOT) }
                 RemoteSortOrder.LATEST_DESC -> compareByDescending { it.lastModifiedMs }
+                RemoteSortOrder.LATEST_ASC -> compareBy { it.lastModifiedMs }
             }
             return folders.sortedWith(comparator) + files.sortedWith(comparator)
         }
