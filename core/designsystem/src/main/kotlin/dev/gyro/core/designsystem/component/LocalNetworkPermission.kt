@@ -1,6 +1,7 @@
 package dev.gyro.core.designsystem.component
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +23,13 @@ fun interface LocalNetworkPermissionRunner {
     operator fun invoke(onGranted: () -> Unit, onDenied: () -> Unit)
 }
 
+fun hasLocalNetworkPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_LOCAL_NETWORK,
+        ) == PackageManager.PERMISSION_GRANTED
+
 @Composable
 fun rememberLocalNetworkPermissionRunner(): LocalNetworkPermissionRunner {
     val context = LocalContext.current
@@ -39,12 +47,7 @@ fun rememberLocalNetworkPermissionRunner(): LocalNetworkPermissionRunner {
     }
     return remember(launcher) {
         LocalNetworkPermissionRunner { onGranted, onDenied ->
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.ACCESS_LOCAL_NETWORK,
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
+            if (hasLocalNetworkPermission(context)) {
                 onGranted()
             } else {
                 pendingAction = onGranted to onDenied

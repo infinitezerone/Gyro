@@ -272,7 +272,7 @@ fun GyroNavigationRow(
                         imageVector = GyroIcons.ChevronRight,
                         contentDescription = null,
                         tint = GyroColors.TextSecondary.copy(alpha = 0.55f),
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -433,7 +433,7 @@ fun GyroExpandableSection(
                     contentDescription = null,
                     tint = GyroColors.TextSecondary.copy(alpha = 0.6f),
                     modifier = Modifier
-                        .size(12.dp)
+                        .size(18.dp)
                         .rotate(chevronRotation),
                 )
             }
@@ -658,7 +658,6 @@ data class GyroOptionItem(
 /**
  * 统一底部单选列表抽屉：淘汰全局设置里风格割裂的居中 AlertDialog。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GyroOptionBottomSheet(
     title: String,
@@ -666,76 +665,23 @@ fun GyroOptionBottomSheet(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    GyroBottomSheet(
+        title = title,
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = GyroShapes.Sheet,
-        containerColor = GyroColors.PanelBackground,
-        contentColor = GyroColors.TextPrimary,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .background(
-                            color = GyroColors.TextMuted.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(2.dp),
-                        ),
-                )
-            }
-        },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 20.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = GyroTypography.SheetTitle,
-                    color = GyroColors.TextPrimary,
-                    modifier = Modifier.weight(1f),
+        GyroSettingsGroup {
+            options.forEachIndexed { index, option ->
+                if (index > 0) GyroGroupDivider()
+                GyroRadioRow(
+                    title = option.title,
+                    subtitle = option.subtitle,
+                    selected = option.selected,
+                    enabled = option.enabled,
+                    onClick = {
+                        onSelect(index)
+                        onDismiss()
+                    },
                 )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.Close,
-                        contentDescription = null,
-                        tint = GyroColors.TextSecondary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            GyroSettingsGroup {
-                options.forEachIndexed { index, option ->
-                    if (index > 0) GyroGroupDivider()
-                    GyroRadioRow(
-                        title = option.title,
-                        subtitle = option.subtitle,
-                        selected = option.selected,
-                        enabled = option.enabled,
-                        onClick = {
-                            onSelect(index)
-                            onDismiss()
-                        },
-                    )
-                }
             }
         }
     }
@@ -760,7 +706,7 @@ private fun GyroRowIconAndLabel(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(12.dp))
         }

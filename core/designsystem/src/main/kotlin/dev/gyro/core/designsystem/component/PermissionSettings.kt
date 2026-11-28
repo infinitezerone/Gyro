@@ -208,6 +208,8 @@ class MediaPermissionController internal constructor(
         }
     }
 
+    fun launchSystemPrompt() = onLaunchSystemPrompt()
+
     fun openSettings() = onOpenSettings()
 }
 
@@ -280,8 +282,8 @@ fun rememberMediaPermissionController(
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                syncFromSystem(true)
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
+                syncFromSystem(event == Lifecycle.Event.ON_RESUME)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

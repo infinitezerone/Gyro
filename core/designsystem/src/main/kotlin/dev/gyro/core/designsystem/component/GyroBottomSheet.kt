@@ -1,0 +1,350 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
+import kotlinx.coroutines.launch
+
+private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+internal class GyroSheetEntry(
+    title: String,
+    subtitle: String?,
+    modifier: Modifier,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var title by mutableStateOf(title)
+    var subtitle by mutableStateOf(subtitle)
+    var modifier by mutableStateOf(modifier)
+    var onDismissRequest by mutableStateOf(onDismissRequest)
+    var content by mutableStateOf(content)
+}
+
+class GyroBottomSheetHostState internal constructor() {
+    internal val entries = mutableStateListOf<GyroSheetEntry>()
+
+    internal fun add(entry: GyroSheetEntry) {
+        if (entry !in entries) {
+            entries.add(entry)
+        }
+    }
+
+    internal fun remove(entry: GyroSheetEntry) {
+        entries.remove(entry)
+    }
+}
+
+val LocalGyroBottomSheetHost = staticCompositionLocalOf<GyroBottomSheetHostState?> { null }
+
+/**
+ * 同 Window 底部抽屉宿主：将 [GyroBottomSheet] 渲染在宿主 Activity 同一 Window 的最顶层，
+ * 避免跨 Dialog Window 导致的软键盘（IME）不同步、抢跑与两段式延迟问题。
+ */
+@Composable
+fun GyroBottomSheetHost(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val hostState = remember { GyroBottomSheetHostState() }
+    CompositionLocalProvider(LocalGyroBottomSheetHost provides hostState) {
+        Box(modifier = modifier.fillMaxSize()) {
+            content()
+            hostState.entries.forEach { entry ->
+                key(entry) {
+                    GyroInWindowBottomSheet(entry = entry)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 统一底部抽屉底座：左右通栏无外边距、顶部 `28.dp` 大圆角、无拖柄，右上角复用悬浮圆形关闭按钮。
+ * 位于 [GyroBottomSheetHost] 内时采用同 Window 浮层渲染以实现与输入法动画同步；
+ * 在独立 Preview 等无宿主环境下自动回退至 [ModalBottomSheet]。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GyroBottomSheet(
+    title: String,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val hostState = LocalGyroBottomSheetHost.current
+    if (hostState != null) {
+        val entry = remember {
+            GyroSheetEntry(
+                title = title,
+                subtitle = subtitle,
+                modifier = modifier,
+                onDismissRequest = onDismissRequest,
+                content = content,
+            )
+        }
+        entry.title = title
+        entry.subtitle = subtitle
+        entry.modifier = modifier
+        entry.onDismissRequest = onDismissRequest
+        entry.content = content
+
+        DisposableEffect(hostState, entry) {
+            hostState.add(entry)
+            onDispose { hostState.remove(entry) }
+        }
+        return
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val windowMetrics = rememberGyroWindowMetrics()
+    val sheetMaxWidth = if (windowMetrics.widthClass == GyroWindowWidthClass.Compact) {
+        Dp.Unspecified
+    } else {
+        GyroAdaptiveWidthDefaults.BottomSheetMaxWidth
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        sheetMaxWidth = sheetMaxWidth,
+        shape = SheetTopShape,
+        containerColor = GyroColors.PanelBackground,
+        contentColor = GyroColors.TextPrimary,
+        tonalElevation = 0.dp,
+        scrimColor = Color.Black.copy(alpha = 0.42f),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        GyroBottomSheetBody(
+            title = title,
+            subtitle = subtitle,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
+    val windowMetrics = rememberGyroWindowMetrics()
+    val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+
+    val sheetMaxWidth = if (windowMetrics.widthClass == GyroWindowWidthClass.Compact) {
+        Dp.Unspecified
+    } else {
+        GyroAdaptiveWidthDefaults.BottomSheetMaxWidth
+    }
+
+    // 1f = 隐藏于屏幕底部下方，0f = 完全展开
+    val hiddenFraction = remember { Animatable(1f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+
+    val dismissThresholdPx = with(density) { 80.dp.toPx() }
+    val fallbackHeightPx = with(density) { 360.dp.toPx() }
+
+    fun dismissWithAnimation() {
+        if (isDismissing) return
+        isDismissing = true
+        focusManager.clearFocus()
+        scope.launch {
+            hiddenFraction.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+            )
+            entry.onDismissRequest()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        hiddenFraction.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
+        )
+    }
+
+    BackHandler(enabled = !isDismissing) {
+        dismissWithAnimation()
+    }
+
+    val scrimAlpha = 0.42f * (1f - hiddenFraction.value).coerceIn(0f, 1f)
+    val effectiveHeight = if (sheetHeightPx > 0f) sheetHeightPx else fallbackHeightPx
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .pointerInput(Unit) {
+                    detectTapGestures { dismissWithAnimation() }
+                },
+        )
+
+        Surface(
+            shape = SheetTopShape,
+            color = GyroColors.PanelBackground,
+            contentColor = GyroColors.TextPrimary,
+            tonalElevation = 0.dp,
+            shadowElevation = 16.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .then(
+                    if (sheetMaxWidth != Dp.Unspecified) {
+                        Modifier.widthIn(max = sheetMaxWidth)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                )
+                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                .graphicsLayer {
+                    translationY = effectiveHeight * hiddenFraction.value + dragOffsetPx
+                }
+                .pointerInput(Unit) {
+                    // 阻止点击面板空白处穿透到外部遮罩导致误关闭
+                    detectTapGestures { focusManager.clearFocus() }
+                }
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta ->
+                        dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
+                    },
+                    onDragStopped = { velocity ->
+                        if (dragOffsetPx > dismissThresholdPx || velocity > 700f) {
+                            dismissWithAnimation()
+                        } else {
+                            scope.launch {
+                                val start = dragOffsetPx
+                                val settle = Animatable(start)
+                                settle.animateTo(0f, tween(160, easing = FastOutSlowInEasing)) {
+                                    dragOffsetPx = value
+                                }
+                            }
+                        }
+                    },
+                ),
+        ) {
+            GyroBottomSheetBody(
+                title = entry.title,
+                subtitle = entry.subtitle,
+                onDismissRequest = ::dismissWithAnimation,
+                modifier = entry.modifier,
+                content = entry.content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GyroBottomSheetBody(
+    title: String,
+    subtitle: String?,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clearFocusOnTap()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            .padding(bottom = 20.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = GyroTypography.SheetTitle,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            GyroFloatingTopBarActionButton(
+                onClick = onDismissRequest,
+                icon = GyroIcons.Close,
+                contentDescription = null,
+            )
+        }
+
+        content()
+    }
+}

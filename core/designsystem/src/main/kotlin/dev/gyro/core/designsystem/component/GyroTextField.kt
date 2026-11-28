@@ -1,0 +1,344 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+import kotlinx.coroutines.delay
+
+private val FieldShape = RoundedCornerShape(14.dp)
+
+/**
+ * 点击空白区域自动清除当前焦点并收起软键盘，不影响子控件点击与滚动。
+ */
+@Composable
+fun Modifier.clearFocusOnTap(): Modifier {
+    val focusManager = LocalFocusManager.current
+    return pointerInput(focusManager) {
+        detectTapGestures(onTap = { focusManager.clearFocus() })
+    }
+}
+
+/**
+ * 统一柔和填充输入框：外置标签 + 清晰描边 + 聚焦/错误状态 + 内置清空、密码显隐、焦点与 IME 跳转支持。
+ */
+@Composable
+fun GyroTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    errorText: String? = null,
+    isError: Boolean = errorText != null,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    isPassword: Boolean = false,
+    showClearButton: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    autoFocus: Boolean = false,
+    autoFocusDelayMs: Long = 0L,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    textStyle: TextStyle = TextStyle(fontSize = 14.5.sp, lineHeight = 20.sp),
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val resolvedFocusRequester = remember(focusRequester, autoFocus) {
+        focusRequester ?: if (autoFocus) FocusRequester() else null
+    }
+    if (autoFocus && resolvedFocusRequester != null) {
+        LaunchedEffect(resolvedFocusRequester) {
+            if (autoFocusDelayMs > 0L) delay(autoFocusDelayMs)
+            runCatching { resolvedFocusRequester.requestFocus() }
+        }
+    }
+    LaunchedEffect(isFocused, imeBottomPx) {
+        if (isFocused && imeBottomPx > 0) {
+            delay(60L)
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
+    val resolvedKeyboardActions = remember(keyboardActions, keyboardOptions.imeAction, focusManager) {
+        if (keyboardActions != KeyboardActions.Default) {
+            keyboardActions
+        } else {
+            when (keyboardOptions.imeAction) {
+                ImeAction.Next -> KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                )
+                ImeAction.Done -> KeyboardActions(
+                    onDone = { focusManager.clearFocus() },
+                )
+                else -> keyboardActions
+            }
+        }
+    }
+
+    val idleBorderColor = if (GyroColors.IsDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        Color.Black.copy(alpha = 0.14f)
+    }
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isError -> GyroColors.Error
+            isFocused -> GyroColors.Primary
+            else -> idleBorderColor
+        },
+        animationSpec = tween(durationMillis = 150),
+        label = "gyroTextFieldBorder",
+    )
+    val borderWidth = if (isFocused || isError) 1.5.dp else 1.dp
+    val baseContainerColor = when {
+        GyroColors.IsDark -> Color(0xFF24242A)
+        isFocused -> Color.White
+        else -> Color(0xFFF8F8FB)
+    }
+    val containerColor = baseContainerColor.copy(alpha = if (enabled) 1f else 0.55f)
+    val effectiveTextColor = if (enabled) GyroColors.TextPrimary else GyroColors.TextMuted
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester),
+    ) {
+        if (!label.isNullOrBlank()) {
+            Text(
+                text = label,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isError) GyroColors.Error else GyroColors.TextSecondary,
+                modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 46.dp)
+                .clip(FieldShape)
+                .background(containerColor)
+                .border(width = borderWidth, color = borderColor, shape = FieldShape)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+            ) {
+                if (value.isEmpty() && !placeholder.isNullOrBlank()) {
+                    Text(
+                        text = placeholder,
+                        style = textStyle.copy(color = GyroColors.TextMuted),
+                        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                        overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled,
+                    singleLine = singleLine,
+                    minLines = minLines,
+                    maxLines = maxLines,
+                    textStyle = textStyle.copy(color = effectiveTextColor),
+                    cursorBrush = SolidColor(GyroColors.Primary),
+                    visualTransformation = if (isPassword && !passwordVisible) {
+                        PasswordVisualTransformation()
+                    } else {
+                        VisualTransformation.None
+                    },
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = resolvedKeyboardActions,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (resolvedFocusRequester != null) {
+                                Modifier.focusRequester(resolvedFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .onFocusChanged { isFocused = it.isFocused },
+                )
+            }
+
+            if (isPassword) {
+                Spacer(modifier = Modifier.width(6.dp))
+                IconButton(
+                    onClick = { passwordVisible = !passwordVisible },
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Icon(
+                        imageVector = if (passwordVisible) GyroIcons.VisibilityOff else GyroIcons.Visibility,
+                        contentDescription = stringResource(
+                            if (passwordVisible) R.string.cd_hide_password else R.string.cd_show_password,
+                        ),
+                        tint = GyroColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else if (showClearButton && enabled && value.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(6.dp))
+                IconButton(
+                    onClick = { onValueChange("") },
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.Close,
+                        contentDescription = stringResource(R.string.action_clear),
+                        tint = GyroColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        if (!errorText.isNullOrBlank()) {
+            Text(
+                text = errorText,
+                fontSize = 12.sp,
+                color = GyroColors.Error,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 统一悬浮胶囊搜索框：全圆角 + [aquamorphicShadow] + 垂直居中 `BasicTextField` + 清空按钮。
+ */
+@Composable
+fun GyroSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onSubmit: () -> Unit = {},
+    focusRequester: FocusRequester? = null,
+) {
+    val pillColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White
+
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .aquamorphicShadow(CircleShape, isDark = GyroColors.IsDark)
+            .clip(CircleShape)
+            .background(pillColor)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = GyroIcons.Search,
+            contentDescription = null,
+            tint = GyroColors.TextSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    color = GyroColors.TextMuted,
+                    fontSize = 15.sp,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = GyroColors.TextPrimary,
+                    fontSize = 15.sp,
+                ),
+                cursorBrush = SolidColor(GyroColors.Primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (focusRequester != null) {
+                            Modifier.focusRequester(focusRequester)
+                        } else {
+                            Modifier
+                        }
+                    ),
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(
+                onClick = { onQueryChange("") },
+                modifier = Modifier.size(28.dp),
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Close,
+                    contentDescription = stringResource(R.string.action_clear),
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}

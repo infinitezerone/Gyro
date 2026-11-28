@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -27,10 +28,11 @@ fun GyroTopChromeScrim(
     modifier: Modifier = Modifier,
     height: Dp? = null,
     solidHeight: Dp? = null,
+    scrimAlpha: Float = 1f,
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topBarHeight = GyroFloatingPageScaffoldDefaults.TopBarHeight
-    val fadeTailHeight = 16.dp
+    val fadeTailHeight = GyroFloatingPageScaffoldDefaults.TopScrimFadeTail
 
     val resolvedTotalHeight = height ?: (statusBarHeight + topBarHeight + fadeTailHeight)
     // Cover status bar + upper TopBar body (title/icon center) in solid background so scrolled
@@ -60,6 +62,7 @@ fun GyroTopChromeScrim(
         modifier = modifier
             .fillMaxWidth()
             .height(resolvedTotalHeight)
+            .graphicsLayer { alpha = scrimAlpha.coerceIn(0f, 1f) }
             .background(Brush.verticalGradient(colorStops = colorStops)),
     )
 }

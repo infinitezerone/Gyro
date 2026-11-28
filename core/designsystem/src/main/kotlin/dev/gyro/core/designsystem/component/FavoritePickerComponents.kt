@@ -1,0 +1,131 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.RemoteError
+
+/** 合集目标文件夹的轻量 UI 选项。 */
+data class FavoriteFolderOption(
+    val id: String,
+    val title: String,
+)
+
+/** 合集/目录共用的单行文本输入对话框。 */
+@Composable
+fun GyroNameInputDialog(
+    title: String,
+    hint: String,
+    initialText: String = "",
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember(initialText) { mutableStateOf(initialText) }
+    GyroAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = GyroTypography.DialogTitle) },
+        text = {
+            GyroTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = hint,
+                showClearButton = true,
+                autoFocus = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (text.isNotBlank()) onConfirm(text.trim())
+                    },
+                ),
+            )
+        },
+        confirmButton = {
+            GyroButton(
+                text = stringResource(R.string.action_confirm),
+                enabled = text.isNotBlank(),
+                onClick = { onConfirm(text.trim()) },
+                height = 38.dp,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
+            }
+        },
+    )
+}
+
+/**
+ * 统一的「添加到合集」目标选择弹窗（支持直接放入根目录、选择已有合集或「＋ 新建合集」）。
+ */
+@Composable
+fun FavoriteTargetPickerSheet(
+    folders: List<FavoriteFolderOption>,
+    onPickFolder: (parentId: String?) -> Unit,
+    onCreateNewFolder: (folderName: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+
+    if (showNewFolderDialog) {
+        GyroNameInputDialog(
+            title = stringResource(R.string.favorite_new_folder),
+            hint = stringResource(R.string.favorite_new_folder_hint),
+            onConfirm = { folderName ->
+                showNewFolderDialog = false
+                onCreateNewFolder(folderName)
+            },
+            onDismiss = {
+                showNewFolderDialog = false
+                onDismiss()
+            },
+        )
+    } else {
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.favorite_pick_target_title),
+            options = buildList {
+                add(GyroOptionItem(title = stringResource(R.string.favorite_title), selected = true))
+                folders.forEach { folder ->
+                    add(GyroOptionItem(title = folder.title))
+                }
+                add(GyroOptionItem(title = "＋ " + stringResource(R.string.favorite_new_folder)))
+            },
+            onSelect = { index ->
+                when {
+                    index == 0 -> onPickFolder(null)
+                    index <= folders.size -> onPickFolder(folders[index - 1].id)
+                    else -> showNewFolderDialog = true
+                }
+            },
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+/** 将结构化 [RemoteError] 映射为面向用户的本地化错误说明。 */
+@Composable
+fun RemoteError.localizedMessage(): String = when (this) {
+    RemoteError.AuthFailed -> stringResource(R.string.remote_error_auth_failed)
+    RemoteError.NotFound -> stringResource(R.string.remote_error_not_found)
+    RemoteError.Timeout -> stringResource(R.string.remote_error_timeout)
+    RemoteError.TlsError -> stringResource(R.string.remote_error_tls)
+    RemoteError.NetworkUnreachable -> stringResource(R.string.remote_error_network)
+    is RemoteError.InvalidConfig -> detail?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.remote_error_invalid_config)
+    is RemoteError.Unknown -> detail?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.remote_error_unknown)
+}

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -243,7 +245,6 @@ data class MediaActionItem(
 /**
  * 媒体卡片统一底部操作抽屉（由 `⋮` 按钮或长按触发）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaActionBottomSheet(
     title: String,
@@ -251,70 +252,54 @@ fun MediaActionBottomSheet(
     actions: List<MediaActionItem>,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    GyroBottomSheet(
+        title = title,
+        subtitle = subtitle,
         onDismissRequest = onDismiss,
-        shape = GyroShapes.Sheet,
-        containerColor = GyroColors.PanelBackground,
-        contentColor = GyroColors.TextPrimary,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-        ) {
-            Text(
-                text = title,
-                style = GyroTypography.SheetTitle,
-                color = GyroColors.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = GyroTypography.Subtitle,
-                    color = GyroColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        GyroSettingsGroup {
+            actions.forEachIndexed { index, action ->
+                if (index > 0) {
+                    GyroGroupDivider(insetStart = 48.dp)
+                }
+                val interactionSource = remember { MutableInteractionSource() }
+                val tint = if (action.isDestructive) GyroColors.Error else GyroColors.TextPrimary
+                val iconTint = if (action.isDestructive) GyroColors.Error else GyroColors.TextSecondary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .expressivePress(
+                            interactionSource = interactionSource,
+                            pressedScale = 0.985f,
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Button,
+                        ) {
+                            onDismiss()
+                            action.onClick()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = action.label,
+                        style = GyroTypography.RowTitle.copy(fontWeight = FontWeight.Medium),
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-
-        HorizontalDivider(color = GyroColors.PanelDivider)
-
-        actions.forEach { action ->
-            val tint = if (action.isDestructive) GyroColors.Error else GyroColors.TextPrimary
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        action.onClick()
-                    }
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = action.icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = action.label,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = tint,
-                )
-            }
-        }
-
-        Spacer(
-            modifier = Modifier
-                .navigationBarsPadding()
-                .height(8.dp),
-        )
     }
 }

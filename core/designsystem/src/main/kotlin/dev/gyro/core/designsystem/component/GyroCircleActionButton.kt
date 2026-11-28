@@ -48,6 +48,7 @@ fun GyroCircleActionButton(
     border: BorderStroke? = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
     hasDiffuseShadow: Boolean = true,
     shadowElevation: Dp = 0.dp,
+    shadowAlpha: Float = 1f,
 ) {
     GyroCircleActionButton(
         onClick = onClick,
@@ -60,12 +61,13 @@ fun GyroCircleActionButton(
         border = border,
         hasDiffuseShadow = hasDiffuseShadow,
         shadowElevation = shadowElevation,
+        shadowAlpha = shadowAlpha,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(iconSize),
-            tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
+            tint = if (enabled) contentColor else contentColor.copy(alpha = contentColor.alpha * 0.38f),
         )
     }
 }
@@ -86,6 +88,7 @@ fun GyroCircleActionButton(
     border: BorderStroke? = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
     hasDiffuseShadow: Boolean = true,
     shadowElevation: Dp = 0.dp,
+    shadowAlpha: Float = 1f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -124,9 +127,10 @@ fun GyroCircleActionButton(
                 )
                 .then(
                     when {
-                        hasDiffuseShadow && enabled && containerColor.alpha > 0f -> Modifier.aquamorphicShadow(
+                        hasDiffuseShadow && enabled && containerColor.alpha > 0f && shadowAlpha > 0.01f -> Modifier.aquamorphicShadow(
                             shape = CircleShape,
                             isDark = GyroColors.IsDark,
+                            alphaMultiplier = shadowAlpha,
                         )
                         shadowElevation > 0.dp && enabled && containerColor.alpha > 0f -> Modifier.diffuseDropShadow(
                             shape = CircleShape,

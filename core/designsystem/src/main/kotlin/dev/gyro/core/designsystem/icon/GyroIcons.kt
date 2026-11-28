@@ -124,6 +124,15 @@ object GyroIcons {
         /** Material Symbols `sort` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val Sort: Int = R.drawable.ic_sort
 
+        /** Material Symbols `arrow_upward` · fill=1 · wght=500 */
+        @DrawableRes val ArrowUpward: Int = R.drawable.ic_arrow_upward
+
+        /** Material Symbols `arrow_downward` · fill=1 · wght=500 */
+        @DrawableRes val ArrowDownward: Int = R.drawable.ic_arrow_downward
+
+        /** Material Symbols `unfold_more` · fill=1 · wght=500 */
+        @DrawableRes val UnfoldMore: Int = R.drawable.ic_unfold_more
+
         /** Material Symbols `refresh` · fill=1 · wght=500 */
         @DrawableRes val Refresh: Int = R.drawable.ic_refresh
 
@@ -371,6 +380,15 @@ object GyroIcons {
     val Sort: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Sort)
 
+    val ArrowUpward: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.ArrowUpward)
+
+    val ArrowDownward: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.ArrowDownward)
+
+    val UnfoldMore: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.UnfoldMore)
+
     val Refresh: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Refresh)
 
@@ -548,6 +566,9 @@ object GyroIcons {
         "ic_check",
         "ic_search",
         "ic_sort",
+        "ic_arrow_upward",
+        "ic_arrow_downward",
+        "ic_unfold_more",
         "ic_refresh",
         "ic_restart_alt",
         "ic_help",
@@ -627,6 +648,9 @@ object GyroIcons {
         Res.Check,
         Res.Search,
         Res.Sort,
+        Res.ArrowUpward,
+        Res.ArrowDownward,
+        Res.UnfoldMore,
         Res.Refresh,
         Res.RestartAlt,
         Res.Help,

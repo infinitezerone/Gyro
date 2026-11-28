@@ -1,20 +1,31 @@
 package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -34,11 +45,20 @@ object GyroFloatingPageScaffoldDefaults {
     /** 悬浮底栏距离导航栏安全区的下沉呼吸距离。 */
     val FloatingChromeSink: Dp = 24.dp
 
+    /** 紧凑高度（手机横屏）下悬浮底栏的下沉呼吸距离。 */
+    val FloatingChromeSinkCompactHeight: Dp = 12.dp
+
+    /** 顶部渐隐天幕在顶栏下方延伸的衰减尾段高度。 */
+    val TopScrimFadeTail: Dp = 16.dp
+
     /** 沉浸模式下滚动内容首项固定避让的最小顶部距离（覆盖顶栏与渐隐尾段安全边距）。 */
-    val ContentTopClearance: Dp = TopBarHeight + 12.dp
+    val ContentTopClearance: Dp = TopBarHeight + TopScrimFadeTail
 
     /** 存在悬浮底栏时，给滚动内容留出的底部避让。 */
     val ContentBottomClearance: Dp = 108.dp
+
+    /** 紧凑高度（手机横屏）且存在悬浮底栏时，给滚动内容留出的底部避让。 */
+    val ContentBottomClearanceCompactHeight: Dp = 92.dp
 
     /** 无悬浮底栏时，给滚动内容留出的底部避让。 */
     val ContentBottomClearanceNoBar: Dp = 24.dp
@@ -58,6 +78,8 @@ fun GyroFloatingPageScaffold(
     topBarMode: GyroTopBarMode = GyroTopBarMode.Immersive,
     topScrimHeight: Dp? = null,
     topScrimSolidHeight: Dp? = null,
+    topScrimAlpha: Float = 1f,
+    contentMaxWidth: Dp = Dp.Unspecified,
     topBar: @Composable () -> Unit = {},
     floatingBottomBar: (@Composable () -> Unit)? = null,
     floatingBottomBarSink: Dp = GyroFloatingPageScaffoldDefaults.FloatingChromeSink,
@@ -65,67 +87,125 @@ fun GyroFloatingPageScaffold(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
+    val windowMetrics = rememberGyroWindowMetrics()
+    val layoutDirection = LocalLayoutDirection.current
+    val safeHorizontalInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val safeHorizontalPadding = safeHorizontalInsets.asPaddingValues()
+    val safeStart = safeHorizontalPadding.calculateStartPadding(layoutDirection)
+    val safeEnd = safeHorizontalPadding.calculateEndPadding(layoutDirection)
+    val safeWidthDp = (windowMetrics.widthDp - safeStart - safeEnd).coerceAtLeast(0.dp)
+    val extraHorizontal = if (contentMaxWidth != Dp.Unspecified && safeWidthDp > contentMaxWidth) {
+        (safeWidthDp - contentMaxWidth) / 2f
+    } else {
+        0.dp
+    }
+    val effectiveBottomBarSink = if (windowMetrics.isCompactHeight) {
+        minOf(floatingBottomBarSink, GyroFloatingPageScaffoldDefaults.FloatingChromeSinkCompactHeight)
+    } else {
+        floatingBottomBarSink
+    }
+    val bottomClearance = when {
+        floatingBottomBar == null -> GyroFloatingPageScaffoldDefaults.ContentBottomClearanceNoBar
+        windowMetrics.isCompactHeight -> GyroFloatingPageScaffoldDefaults.ContentBottomClearanceCompactHeight
+        else -> GyroFloatingPageScaffoldDefaults.ContentBottomClearance
+    }
+
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeBottom = if (floatingBottomBar == null) {
+        WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    } else {
+        0.dp
+    }
+    val effectiveBottomInset = (navBarBottom - imeBottom).coerceAtLeast(0.dp)
     val contentPadding = PaddingValues(
+        start = safeStart + extraHorizontal,
         top = statusBarTop + GyroFloatingPageScaffoldDefaults.ContentTopClearance,
-        bottom = navBarBottom + if (floatingBottomBar != null) {
-            GyroFloatingPageScaffoldDefaults.ContentBottomClearance
-        } else {
-            GyroFloatingPageScaffoldDefaults.ContentBottomClearanceNoBar
-        },
+        end = safeEnd + extraHorizontal,
+        bottom = effectiveBottomInset + bottomClearance,
     )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(GyroColors.Background),
+            .background(GyroColors.Background)
+            .clearFocusOnTap(),
     ) {
-        content(contentPadding)
+        if (floatingBottomBar == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+            ) {
+                content(contentPadding)
+            }
+        } else {
+            content(contentPadding)
+        }
 
         if (topBarMode == GyroTopBarMode.Immersive) {
             GyroTopChromeScrim(
                 modifier = Modifier.align(Alignment.TopCenter),
                 height = topScrimHeight,
                 solidHeight = topScrimSolidHeight,
+                scrimAlpha = topScrimAlpha,
             )
         }
 
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .windowInsetsPadding(safeHorizontalInsets),
         ) {
             topBar()
         }
 
-        if (floatingBottomBar != null) {
-            GyroFloatingChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = floatingBottomBarSink),
-            ) {
-                floatingBottomBar()
+        when {
+            floatingBottomBar != null && floatingActionButton != null -> {
+                GyroFloatingChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(safeHorizontalInsets)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = effectiveBottomBarSink),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    floatingBottomBar()
+                    floatingActionButton()
+                }
             }
-        }
-
-        if (floatingActionButton != null) {
-            val fabBottom = if (floatingBottomBar != null) floatingBottomBarSink else 16.dp
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = fabBottom),
-            ) {
-                floatingActionButton()
+            floatingBottomBar != null -> {
+                GyroFloatingChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(safeHorizontalInsets)
+                        .navigationBarsPadding()
+                        .padding(bottom = effectiveBottomBarSink),
+                ) {
+                    floatingBottomBar()
+                }
+            }
+            floatingActionButton != null -> {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(safeHorizontalInsets)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 16.dp),
+                ) {
+                    floatingActionButton()
+                }
             }
         }
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .windowInsetsPadding(safeHorizontalInsets)
                 .navigationBarsPadding()
                 .fillMaxWidth(),
         ) {

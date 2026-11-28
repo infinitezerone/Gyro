@@ -52,12 +52,16 @@ fun Modifier.aquamorphicShadow(
     shape: Shape = CircleShape,
     color: Color = Color.Black,
     isDark: Boolean = false,
+    alphaMultiplier: Float = 1f,
 ): Modifier {
-    val ambientAlpha = if (isDark) 0.32f else 0.08f
+    val factor = alphaMultiplier.coerceIn(0f, 1f)
+    if (factor <= 0.01f) return this
+
+    val ambientAlpha = (if (isDark) 0.32f else 0.08f) * factor
     val ambientBlur = if (isDark) 16.dp else 14.dp
     val ambientOffset = if (isDark) 5.dp else 4.dp
 
-    val keyAlpha = if (isDark) 0.22f else 0.05f
+    val keyAlpha = (if (isDark) 0.22f else 0.05f) * factor
     val keyBlur = if (isDark) 6.dp else 5.dp
     val keyOffset = if (isDark) 2.dp else 1.5.dp
 

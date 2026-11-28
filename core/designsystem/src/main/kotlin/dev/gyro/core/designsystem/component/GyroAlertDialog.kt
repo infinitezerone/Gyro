@@ -1,15 +1,21 @@
 package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -36,13 +42,60 @@ fun GyroAlertDialog(
         modifier = modifier,
         dismissButton = dismissButton,
         icon = icon,
-        title = title,
-        text = text,
+        title = title?.let { { ProvideTextStyle(GyroTypography.DialogTitle, it) } },
+        text = text?.let { { ProvideTextStyle(GyroTypography.Body, it) } },
         shape = shape,
         containerColor = containerColor,
         iconContentColor = GyroColors.PrimaryLight,
         titleContentColor = GyroColors.TextPrimary,
         textContentColor = GyroColors.TextSecondary,
+    )
+}
+
+/**
+ * 统一确认弹窗：自动应用标题/正文规范字号，并使用胶囊 [GyroButton] 作为主确认按钮（支持危险操作红底）。
+ */
+@Composable
+fun GyroConfirmDialog(
+    title: String,
+    message: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissText: String? = null,
+    isDestructive: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    GyroAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        icon = icon,
+        title = {
+            Text(
+                text = title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = { Text(text = message) },
+        confirmButton = {
+            GyroButton(
+                text = confirmText,
+                onClick = onConfirm,
+                style = if (isDestructive) GyroButtonStyle.Destructive else GyroButtonStyle.Primary,
+                height = 38.dp,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = dismissText ?: stringResource(R.string.action_cancel),
+                    color = GyroColors.TextSecondary,
+                )
+            }
+        },
     )
 }
 

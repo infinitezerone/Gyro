@@ -10,15 +10,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -44,7 +54,9 @@ fun GyroFloatingTopBarActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = GyroColors.TextPrimary,
+    elevationProgress: Float = 1f,
 ) {
+    val p = elevationProgress.coerceIn(0f, 1f)
     GyroCircleActionButton(
         onClick = onClick,
         icon = icon,
@@ -52,11 +64,82 @@ fun GyroFloatingTopBarActionButton(
         modifier = modifier,
         enabled = enabled,
         size = 40.dp,
-        iconSize = 20.dp,
-        containerColor = GyroFloatingTopBarDefaults.actionContainerColor(),
+        iconSize = 24.dp,
+        containerColor = GyroFloatingTopBarDefaults.actionContainerColor().copy(alpha = p),
         contentColor = tint,
         border = null,
+        shadowAlpha = p,
     )
+}
+
+/**
+ * 列表顶部大标题（初始位于顶栏下方左上角，上滑后随 [collapseProgress] 淡出并由顶栏小标题接管）。
+ */
+@Composable
+fun GyroLargePageHeader(
+    title: String,
+    collapseProgress: Float,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp,
+) {
+    val headerAlpha = (1f - collapseProgress * 1.4f).coerceIn(0f, 1f)
+    val isCompactHeight = rememberGyroWindowMetrics().isCompactHeight
+    Text(
+        text = title,
+        fontSize = if (isCompactHeight) 24.sp else 30.sp,
+        lineHeight = if (isCompactHeight) 30.sp else 38.sp,
+        fontWeight = FontWeight.Bold,
+        color = GyroColors.TextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = 0.dp,
+                bottom = if (isCompactHeight) 4.dp else 8.dp,
+            )
+            .graphicsLayer { alpha = headerAlpha },
+    )
+}
+
+/**
+ * 依据 [LazyListState] 滚动距离计算 `0f..1f` 折叠进度，驱动大标题收进顶栏与顶栏按钮浮起。
+ */
+@Composable
+fun rememberCollapseProgress(
+    listState: LazyListState,
+    thresholdDp: Dp = 44.dp,
+): State<Float> {
+    val thresholdPx = with(LocalDensity.current) { thresholdDp.toPx().coerceAtLeast(1f) }
+    return remember(listState, thresholdPx) {
+        derivedStateOf {
+            when {
+                listState.firstVisibleItemIndex > 0 -> 1f
+                else -> (listState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
+            }
+        }
+    }
+}
+
+/**
+ * 依据 [LazyGridState] 滚动距离计算 `0f..1f` 折叠进度，驱动大标题收进顶栏与顶栏按钮浮起。
+ */
+@Composable
+fun rememberCollapseProgress(
+    gridState: LazyGridState,
+    thresholdDp: Dp = 44.dp,
+): State<Float> {
+    val thresholdPx = with(LocalDensity.current) { thresholdDp.toPx().coerceAtLeast(1f) }
+    return remember(gridState, thresholdPx) {
+        derivedStateOf {
+            when {
+                gridState.firstVisibleItemIndex > 0 -> 1f
+                else -> (gridState.firstVisibleItemScrollOffset / thresholdPx).coerceIn(0f, 1f)
+            }
+        }
+    }
 }
 
 /**
@@ -78,7 +161,7 @@ fun GyroFloatingTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -117,7 +200,7 @@ fun GyroFloatingTopBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             content = actions,
         )
     }
