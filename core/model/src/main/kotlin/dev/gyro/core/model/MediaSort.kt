@@ -13,4 +13,6 @@ enum class MediaSort(val code: Int) {
     NAME_DESC(3),
     SIZE_DESC(4),
     DURATION_DESC(5),
+    SIZE_ASC(6),
+    DURATION_ASC(7),
 }

@@ -88,6 +88,8 @@ data class UserSettings(
     val skipIntroSeconds: Int = 0,
     val skipOutroSeconds: Int = 0,
     val autoSkipIntroOutro: Boolean = false,
+    val hiddenFolders: Set<String> = emptySet(),
+    val recentSearchQueries: List<String> = emptyList(),
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)

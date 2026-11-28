@@ -33,7 +33,11 @@ data class PlaybackProgress(
     val videoHeight: Int = 0,
     val isHdr: Boolean = false,
     val perFileState: PerFilePlaybackState? = null,
+    val httpHeadersRaw: String = "",
 ) {
+    val httpHeaders: Map<String, String>
+        get() = CustomHttpHeaders.parse(httpHeadersRaw)
+
     val progressFraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
@@ -61,7 +65,12 @@ data class PlaybackProgress(
                 uriString.startsWith("https://", ignoreCase = true) ||
                 uriString.startsWith("rtsp://", ignoreCase = true) ||
                 uriString.startsWith("rtmp://", ignoreCase = true) ||
+                uriString.startsWith("rtmps://", ignoreCase = true) ||
                 uriString.startsWith("mms://", ignoreCase = true) ||
-                uriString.startsWith("ftp://", ignoreCase = true)
+                uriString.startsWith("mmsh://", ignoreCase = true) ||
+                uriString.startsWith("ftp://", ignoreCase = true) ||
+                uriString.startsWith("srt://", ignoreCase = true) ||
+                uriString.startsWith("udp://", ignoreCase = true) ||
+                uriString.startsWith("rtp://", ignoreCase = true)
     }
 }

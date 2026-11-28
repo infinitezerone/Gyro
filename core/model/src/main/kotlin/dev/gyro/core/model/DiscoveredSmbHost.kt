@@ -1,8 +1,10 @@
 package dev.gyro.core.model
 
-/** 局域网 mDNS (`_smb._tcp.`) 发现的 SMB 主机信息。 */
+/** 局域网自动发现的远程服务器信息（SMB / WebDAV）。 */
 data class DiscoveredSmbHost(
     val name: String,
     val host: String,
     val port: Int = 445,
+    val type: RemoteSourceType = RemoteSourceType.SMB,
+    val useTls: Boolean = false,
 )

@@ -41,6 +41,17 @@ object RemoteUri {
     /** 解码后的规范路径（以 `/` 开头），根目录返回空串。 */
     fun path(uriString: String): String? = parts(uriString)?.second
 
+    /** 基于来源 ID 与路径生成稳定的 64 位 FNV-1a 标识，避免 32 位 `hashCode()` 碰撞。 */
+    fun stableItemId(sourceId: String, path: String): Long {
+        var hash = 0xcbf29ce484222325uL
+        val key = "$sourceId:$path"
+        for (i in key.indices) {
+            hash = hash xor key[i].code.toULong()
+            hash *= 0x100000001b3uL
+        }
+        return hash.toLong()
+    }
+
     private fun typeOf(uriString: String): RemoteSourceType? = when {
         uriString.startsWith("$SCHEME_WEBDAV://") -> RemoteSourceType.WEBDAV
         uriString.startsWith("$SCHEME_SMB://") -> RemoteSourceType.SMB

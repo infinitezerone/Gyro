@@ -35,4 +35,14 @@ object CustomHttpHeaders {
         }
         return null
     }
+
+    fun serialize(headers: Map<String, String>): String =
+        headers.entries
+            .asSequence()
+            .mapNotNull { (rawKey, rawValue) ->
+                val key = rawKey.replace("\r", "").replace("\n", "").trim()
+                val value = rawValue.replace("\r", "").replace("\n", "").trim()
+                if (key.isNotEmpty() && value.isNotEmpty()) "$key: $value" else null
+            }
+            .joinToString("\n")
 }

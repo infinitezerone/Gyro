@@ -33,4 +33,15 @@ class CustomHttpHeadersTest {
         assertNotNull(CustomHttpHeaders.validate(":MissingKey"))
         assertNull(CustomHttpHeaders.validate("   \n  "))
     }
+
+    @Test
+    fun serializeRoundTripsParsedHeaders() {
+        val headers = linkedMapOf(
+            "Referer" to "https://example.com/",
+            "User-Agent" to "Gyro/1.0",
+        )
+        val serialized = CustomHttpHeaders.serialize(headers)
+        assertEquals("Referer: https://example.com/\nUser-Agent: Gyro/1.0", serialized)
+        assertEquals(headers, CustomHttpHeaders.parse(serialized))
+    }
 }
