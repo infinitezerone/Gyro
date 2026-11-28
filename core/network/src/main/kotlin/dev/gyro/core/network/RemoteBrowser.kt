@@ -20,9 +20,15 @@ interface RemoteBrowser {
 
     /** 校验可达性与认证，失败抛异常。 */
     suspend fun testConnection(source: RemoteSource)
+
+    /** 清理指定来源的内存目录缓存与底层连接池（配置修改或删除时调用）。 */
+    fun invalidateSource(sourceId: String) {}
 }
 
 /** 按来源类型分发到对应协议浏览器。 */
 interface RemoteBrowserDispatcher {
     suspend fun browserFor(type: RemoteSourceType): RemoteBrowser
+
+    /** 通知所有协议浏览器失效指定来源的缓存与长连接。 */
+    fun invalidateSource(sourceId: String) {}
 }

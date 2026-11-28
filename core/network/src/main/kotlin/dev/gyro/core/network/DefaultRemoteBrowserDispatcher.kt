@@ -16,4 +16,9 @@ class DefaultRemoteBrowserDispatcher @Inject constructor(
         RemoteSourceType.WEBDAV -> webDavBrowser
         RemoteSourceType.SMB -> smbBrowser
     }
+
+    override fun invalidateSource(sourceId: String) {
+        webDavBrowser.invalidateSource(sourceId)
+        smbBrowser.invalidateSource(sourceId)
+    }
 }

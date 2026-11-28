@@ -1,28 +1,27 @@
 package dev.gyro.core.network.smb
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.util.Log
-import androidx.annotation.RequiresApi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.DiscoveredSmbHost
+import dev.gyro.core.model.RemoteSourceType
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
-import java.util.Collections
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -43,10 +42,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 局域网 mDNS (`_smb._tcp.`) SMB 主机自动发现（基于系统 [NsdManager]，零额外依赖）。
+ * 局域网 mDNS（`_smb._tcp.` / `_webdav._tcp.` / `_webdavs._tcp.`）与 WS-Discovery 主机自动发现。
  *
- * 群晖、威联通、飞牛、macOS 与开启 Avahi 的 Linux 会自动广播 `_smb._tcp.`；
- * Windows 默认不广播 mDNS，仍需手动填写 IP。
+ * 群晖、威联通、飞牛、macOS 与开启 Avahi 的 Linux 会自动广播 mDNS；
+ * 开启网络发现与共享的 Windows 主机通过 WS-Discovery (UDP 3702) 探测。
  */
 @Singleton
 class SmbDiscovery @Inject constructor(
@@ -55,103 +54,121 @@ class SmbDiscovery @Inject constructor(
 ) {
 
     private val resolveMutex = Mutex()
-    private val callbackExecutor by lazy {
-        Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "gyro-nsd-callback").apply { isDaemon = true }
-        }
-    }
 
     /**
-     * 在 [timeoutMs] 内以 [Flow] 形式持续监听并实时发射最新发现的 SMB 主机列表。
+     * 在 [timeoutMs] 内以 [Flow] 形式持续监听并实时发射最新发现的局域网主机列表。
      * 每解析成功一台设备即刻发射，UI 可实时展示发现进度，无需死等超时。
      */
     fun discoverHosts(timeoutMs: Long = DEFAULT_DISCOVER_TIMEOUT_MS): Flow<List<DiscoveredSmbHost>> =
         callbackFlow {
+            if (!hasLocalNetworkInterface()) {
+                Log.i(TAG, "No active LAN/Wi-Fi interface detected; skipping LAN discovery")
+                close()
+                return@callbackFlow
+            }
             val nsdManager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
             if (nsdManager == null) {
-                channel.close()
+                close()
                 return@callbackFlow
             }
 
             val multicastLock = createMulticastLock()
-            val resolved = Collections.synchronizedList(mutableListOf<DiscoveredSmbHost>())
-            val seenNames = Collections.synchronizedSet(mutableSetOf<String>())
-            val resolveJobs = Collections.synchronizedList(mutableListOf<Job>())
-            val discoveryActive = AtomicBoolean(false)
+            val stateMutex = Mutex()
+            val resolved = mutableListOf<DiscoveredSmbHost>()
+            val seenKeys = ConcurrentHashMap.newKeySet<String>()
+            val resolveJobs = ConcurrentHashMap.newKeySet<Job>()
+            val activeListeners = ConcurrentHashMap.newKeySet<NsdManager.DiscoveryListener>()
 
-            fun emitCurrent() {
-                trySend(deduplicateHosts(resolved.toList()))
-            }
-
-            fun addHost(host: DiscoveredSmbHost) {
-                synchronized(resolved) {
-                    val index = resolved.indexOfFirst { it.host == host.host && it.port == host.port }
+            suspend fun addHost(host: DiscoveredSmbHost) {
+                val snapshot = stateMutex.withLock {
+                    val index = resolved.indexOfFirst {
+                        it.type == host.type && it.host == host.host && it.port == host.port
+                    }
                     if (index >= 0) {
                         // 若已有项名字是 IP 地址，而新项有具体主机名，优先用更具体的主机名
                         if (resolved[index].name == resolved[index].host && host.name != host.host) {
                             resolved[index] = host
                         }
                     } else {
-                        resolved.add(host)
+                        resolved += host
                     }
+                    deduplicateHosts(resolved.toList())
                 }
-                emitCurrent()
+                trySend(snapshot)
             }
 
-            val listener = object : NsdManager.DiscoveryListener {
-                override fun onDiscoveryStarted(regType: String) {
-                    Log.i(TAG, "NSD discovery started: regType=$regType")
-                    discoveryActive.set(true)
-                }
+            fun startNsdDiscovery(
+                serviceType: String,
+                sourceType: RemoteSourceType,
+                useTls: Boolean,
+                defaultPort: Int,
+            ): Boolean {
+                val listener = object : NsdManager.DiscoveryListener {
+                    override fun onDiscoveryStarted(regType: String) {
+                        Log.i(TAG, "NSD discovery started: regType=$regType")
+                    }
 
-                override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                    val key = serviceInfo.serviceName.orEmpty()
-                    Log.i(TAG, "onServiceFound: '$key', type='${serviceInfo.serviceType}'")
-                    if (key.isEmpty() || !seenNames.add(key)) return
-                    val sanitized = sanitizeServiceInfo(serviceInfo)
-                    resolveJobs += launch(ioDispatcher) {
-                        val host = resolveService(nsdManager, sanitized)
-                        Log.i(TAG, "Resolution outcome for '$key': $host")
-                        if (host != null) {
-                            addHost(host)
+                    override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                        val name = serviceInfo.serviceName.orEmpty()
+                        val dedupKey = "$serviceType|$name"
+                        Log.i(TAG, "onServiceFound: '$name', type='${serviceInfo.serviceType}'")
+                        if (name.isEmpty() || !seenKeys.add(dedupKey)) return
+                        val sanitized = sanitizeServiceInfo(serviceInfo)
+                        val job = launch(ioDispatcher) {
+                            val host = resolveService(
+                                nsdManager = nsdManager,
+                                serviceInfo = sanitized,
+                                sourceType = sourceType,
+                                useTls = useTls,
+                                defaultPort = defaultPort,
+                            )
+                            Log.i(TAG, "Resolution outcome for '$name': $host")
+                            if (host != null) {
+                                addHost(host)
+                            }
                         }
+                        resolveJobs += job
+                        job.invokeOnCompletion { resolveJobs -= job }
+                    }
+
+                    override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
+
+                    override fun onDiscoveryStopped(serviceType: String) = Unit
+
+                    override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                        Log.w(TAG, "NSD startDiscovery failed ($serviceType): errorCode=$errorCode")
+                    }
+
+                    override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
+                        Log.w(TAG, "NSD stopDiscovery failed ($serviceType): errorCode=$errorCode")
                     }
                 }
-
-                override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
-
-                override fun onDiscoveryStopped(serviceType: String) {
-                    discoveryActive.set(false)
-                }
-
-                override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                    Log.w(TAG, "NSD startDiscovery failed: errorCode=$errorCode")
-                    discoveryActive.set(false)
-                    channel.close()
-                }
-
-                override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                    Log.w(TAG, "NSD stopDiscovery failed: errorCode=$errorCode")
-                    discoveryActive.set(false)
-                }
+                return runCatching {
+                    nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
+                    activeListeners += listener
+                    true
+                }.onFailure { t ->
+                    Log.w(TAG, "NSD discovery failed for $serviceType: ${t.message}")
+                }.getOrDefault(false)
             }
 
             // 并发启动 WS-Discovery 探测（探测开启了网络发现与共享的 Windows 电脑）
             val wsdJob = launch(ioDispatcher) {
                 probeWsDiscovery { host ->
                     Log.i(TAG, "WS-Discovery discovered host: $host")
-                    addHost(host)
+                    launch { addHost(host) }
                 }
             }
 
-            try {
-                runCatching { multicastLock?.acquire() }
-                nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
-            } catch (t: Throwable) {
-                Log.w(TAG, "NSD SMB discovery failed: ${t.message}")
-                runCatching { multicastLock?.release() }
-                channel.close(t)
-                return@callbackFlow
+            runCatching { multicastLock?.acquire() }
+            val startedAnyNsd = listOf(
+                startNsdDiscovery(SERVICE_TYPE, RemoteSourceType.SMB, useTls = false, defaultPort = DEFAULT_SMB_PORT),
+                startNsdDiscovery(WEBDAV_SERVICE_TYPE, RemoteSourceType.WEBDAV, useTls = false, defaultPort = DEFAULT_WEBDAV_PORT),
+                startNsdDiscovery(WEBDAVS_SERVICE_TYPE, RemoteSourceType.WEBDAV, useTls = true, defaultPort = DEFAULT_WEBDAVS_PORT),
+            ).any { it }
+
+            if (!startedAnyNsd) {
+                Log.w(TAG, "No NSD service type could be started; continuing with WS-Discovery only")
             }
 
             val timerJob = launch {
@@ -159,16 +176,16 @@ class SmbDiscovery @Inject constructor(
                 withTimeoutOrNull(RESOLVE_DRAIN_MS) {
                     resolveJobs.toList().joinAll()
                 }
-                channel.close()
+                close()
             }
 
             awaitClose {
                 timerJob.cancel()
                 wsdJob.cancel()
-                if (discoveryActive.get()) {
+                activeListeners.forEach { listener ->
                     runCatching { nsdManager.stopServiceDiscovery(listener) }
                 }
-                resolveJobs.toList().forEach { it.cancel() }
+                resolveJobs.forEach { it.cancel() }
                 runCatching { multicastLock?.release() }
             }
         }.flowOn(ioDispatcher)
@@ -179,87 +196,30 @@ class SmbDiscovery @Inject constructor(
             discoverHosts(timeoutMs).lastOrNull() ?: emptyList()
         }
 
+    // Android 14+ (API 34) registerServiceInfoCallback 在系统服务遇到空 TXT 记录（如 macOS SMB）时
+    // 会内部抛出异常并静默丢弃回调，因此统一使用稳定的 resolveService 解析。
+    @Suppress("DEPRECATION")
     private suspend fun resolveService(
         nsdManager: NsdManager,
         serviceInfo: NsdServiceInfo,
-    ): DiscoveredSmbHost? {
-        // 注：Android 14+ (API 34) 引入的 registerServiceInfoCallback 在系统服务遇到空 TXT 记录（如 macOS SMB）时
-        // 会在系统服务内部抛出 IllegalArgumentException: Key cannot be empty 并静默丢弃回调，
-        // 因此使用稳定的 resolveLegacy 进行解析。
-        return resolveLegacy(nsdManager, serviceInfo)
-    }
-
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private suspend fun resolveApi34(
-        nsdManager: NsdManager,
-        serviceInfo: NsdServiceInfo,
-    ): DiscoveredSmbHost? {
-        val callbackRef = AtomicReference<NsdManager.ServiceInfoCallback?>()
-        val fallbackRef = AtomicReference<DiscoveredSmbHost?>()
-        val result = try {
-            withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    val resumed = AtomicBoolean(false)
-                    val callback = object : NsdManager.ServiceInfoCallback {
-                        override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
-                            if (resumed.compareAndSet(false, true) && cont.isActive) {
-                                cont.resume(resolveDirectByName(serviceInfo))
-                            }
-                        }
-
-                        override fun onServiceUpdated(updated: NsdServiceInfo) {
-                            val addr = pickBestAddress(updated.hostAddresses, updated.serviceName) ?: return
-                            val host = addr.hostAddress ?: return
-                            val isIdealIpv4 = addr is Inet4Address
-                            val hostResult = DiscoveredSmbHost(
-                                name = updated.serviceName.orEmpty().ifBlank { host },
-                                host = host,
-                                port = if (updated.port > 0) updated.port else DEFAULT_SMB_PORT,
-                            )
-                            fallbackRef.set(hostResult)
-                            // 优先锁定 IPv4；若是 link-local IPv6 则先存为候选，等待是否接收到后续 IPv4 更新
-                            if (isIdealIpv4 || !addr.isLinkLocalAddress) {
-                                if (resumed.compareAndSet(false, true) && cont.isActive) {
-                                    cont.resume(hostResult)
-                                }
-                            }
-                        }
-
-                        override fun onServiceLost() = Unit
-
-                        override fun onServiceInfoCallbackUnregistered() = Unit
-                    }
-                    callbackRef.set(callback)
-                    nsdManager.registerServiceInfoCallback(serviceInfo, callbackExecutor, callback)
-                }
-            }
-        } finally {
-            callbackRef.get()?.let { cb ->
-                runCatching { nsdManager.unregisterServiceInfoCallback(cb) }
-            }
-        }
-        return result ?: fallbackRef.get() ?: resolveDirectByName(serviceInfo)
-    }
-
-    @Suppress("DEPRECATION")
-    private suspend fun resolveLegacy(
-        nsdManager: NsdManager,
-        serviceInfo: NsdServiceInfo,
+        sourceType: RemoteSourceType,
+        useTls: Boolean,
+        defaultPort: Int,
     ): DiscoveredSmbHost? = resolveMutex.withLock {
         withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
             suspendCancellableCoroutine { cont ->
                 val resumed = AtomicBoolean(false)
                 val resolveListener = object : NsdManager.ResolveListener {
                     override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
-                        Log.w(TAG, "Legacy resolve failed: '${info.serviceName}', code=$errorCode")
-                        val fallback = resolveDirectByName(info)
+                        Log.w(TAG, "NSD resolve failed: '${info.serviceName}', code=$errorCode")
+                        val fallback = resolveDirectByName(info, sourceType, useTls, defaultPort)
                         if (resumed.compareAndSet(false, true) && cont.isActive) {
                             cont.resume(fallback)
                         }
                     }
 
                     override fun onServiceResolved(info: NsdServiceInfo) {
-                        Log.i(TAG, "Legacy onServiceResolved: '${info.serviceName}', host=${info.host}, port=${info.port}")
+                        Log.i(TAG, "NSD onServiceResolved: '${info.serviceName}', host=${info.host}, port=${info.port}")
                         val rawAddr = info.host?.takeIf { !it.isLoopbackAddress }
                         // macOS 注册 mDNS 时常用 IPv6 link-local 作为首选主机，若为 IPv6 尝试通过主机名解析其 IPv4 地址
                         val bestAddr = if (rawAddr != null && (rawAddr !is Inet4Address || rawAddr.isLinkLocalAddress)) {
@@ -274,20 +234,22 @@ class SmbDiscovery @Inject constructor(
                             DiscoveredSmbHost(
                                 name = info.serviceName.orEmpty().ifBlank { host },
                                 host = host,
-                                port = if (info.port > 0) info.port else DEFAULT_SMB_PORT,
+                                port = if (info.port > 0) info.port else defaultPort,
+                                type = sourceType,
+                                useTls = useTls,
                             )
                         } else {
-                            resolveDirectByName(info)
+                            resolveDirectByName(info, sourceType, useTls, defaultPort)
                         }
-                        Log.i(TAG, "Legacy resolved final result: $result")
+                        Log.i(TAG, "NSD resolved final result: $result")
                         if (resumed.compareAndSet(false, true) && cont.isActive) {
                             cont.resume(result)
                         }
                     }
                 }
-                try {
+                runCatching {
                     nsdManager.resolveService(serviceInfo, resolveListener)
-                } catch (t: Throwable) {
+                }.onFailure { t ->
                     Log.w(TAG, "nsdManager.resolveService threw: ${t.message}")
                     if (resumed.compareAndSet(false, true) && cont.isActive) {
                         cont.resume(null)
@@ -297,16 +259,22 @@ class SmbDiscovery @Inject constructor(
         }
     }
 
-    private fun resolveDirectByName(serviceInfo: NsdServiceInfo): DiscoveredSmbHost? {
+    private fun resolveDirectByName(
+        serviceInfo: NsdServiceInfo,
+        sourceType: RemoteSourceType = RemoteSourceType.SMB,
+        useTls: Boolean = false,
+        defaultPort: Int = DEFAULT_SMB_PORT,
+    ): DiscoveredSmbHost? {
         val name = serviceInfo.serviceName.orEmpty()
         if (name.isBlank()) return null
         val hostName = if (name.endsWith(".local")) name else "$name.local"
-        val addr = resolveIpv4ByName(hostName) ?: return null
-        val host = addr.hostAddress ?: return null
+        val host = resolveIpv4ByName(hostName)?.hostAddress ?: return null
         return DiscoveredSmbHost(
             name = name,
             host = host,
-            port = if (serviceInfo.port > 0) serviceInfo.port else DEFAULT_SMB_PORT,
+            port = if (serviceInfo.port > 0) serviceInfo.port else defaultPort,
+            type = sourceType,
+            useTls = useTls,
         )
     }
 
@@ -314,26 +282,21 @@ class SmbDiscovery @Inject constructor(
         InetAddress.getAllByName(hostName).firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
     }.getOrNull()
 
-    private fun pickBestAddress(addresses: List<InetAddress>, serviceName: String? = null): InetAddress? {
-        val ipv4 = addresses.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-        if (ipv4 != null) return ipv4
-
-        if (!serviceName.isNullOrBlank()) {
-            val resolvedIpv4 = resolveIpv4ByName(if (serviceName.endsWith(".local")) serviceName else "$serviceName.local")
-            if (resolvedIpv4 != null) return resolvedIpv4
+    private fun hasLocalNetworkInterface(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (caps != null) {
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         }
-
-        val nonLoopback = addresses.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-        if (nonLoopback != null) {
-            val hostName = nonLoopback.hostName
-            if (!hostName.isNullOrBlank() && hostName != nonLoopback.hostAddress) {
-                val resolvedIpv4 = resolveIpv4ByName(hostName)
-                if (resolvedIpv4 != null) return resolvedIpv4
+        return runCatching {
+            NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty().any { ni ->
+                ni.isUp && !ni.isLoopback && ni.inetAddresses.asSequence().any { addr ->
+                    addr is Inet4Address && addr.isSiteLocalAddress
+                }
             }
-            return nonLoopback
-        }
-
-        return addresses.firstOrNull { !it.isLoopbackAddress }
+        }.getOrDefault(true)
     }
 
     private fun createMulticastLock(): WifiManager.MulticastLock? {
@@ -345,61 +308,32 @@ class SmbDiscovery @Inject constructor(
 
     private fun probeWsDiscovery(onHostDiscovered: (DiscoveredSmbHost) -> Unit) {
         val socket = runCatching { DatagramSocket() }.getOrNull() ?: return
-        try {
-            socket.broadcast = true
-            socket.soTimeout = 1_000
+        socket.use { sock ->
+            sock.broadcast = true
+            sock.soTimeout = 1_000
 
-            val messageId1 = UUID.randomUUID().toString()
-            val messageId2 = UUID.randomUUID().toString()
+            val wildcardProbe = buildProbeEnvelope(typesBody = "<wsd:Probe/>")
+            val computerProbe = buildProbeEnvelope(
+                extraNamespace = """xmlns:pub="http://schemas.microsoft.com/windows/pub/2005/07"""",
+                typesBody = "<wsd:Probe><wsd:Types>pub:Computer</wsd:Types></wsd:Probe>",
+            )
 
-            // 1. Wildcard probe (匹配支持 WS-Discovery 的所有设备)
-            val wildcardProbe = """<?xml version="1.0" encoding="utf-8"?>
-<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"
-               xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing"
-               xmlns:wsd="http://schemas.xmlsoap.org/ws/2005/04/discovery">
-  <soap:Header>
-    <wsa:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</wsa:To>
-    <wsa:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</wsa:Action>
-    <wsa:MessageID>urn:uuid:$messageId1</wsa:MessageID>
-  </soap:Header>
-  <soap:Body>
-    <wsd:Probe/>
-  </soap:Body>
-</soap:Envelope>""".trimIndent().toByteArray(Charsets.UTF_8)
-
-            // 2. Windows Computer probe (定向匹配 pub:Computer)
-            val computerProbe = """<?xml version="1.0" encoding="utf-8"?>
-<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"
-               xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing"
-               xmlns:wsd="http://schemas.xmlsoap.org/ws/2005/04/discovery"
-               xmlns:pub="http://schemas.microsoft.com/windows/pub/2005/07">
-  <soap:Header>
-    <wsa:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</wsa:To>
-    <wsa:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</wsa:Action>
-    <wsa:MessageID>urn:uuid:$messageId2</wsa:MessageID>
-  </soap:Header>
-  <soap:Body>
-    <wsd:Probe>
-      <wsd:Types>pub:Computer</wsd:Types>
-    </wsd:Probe>
-  </soap:Body>
-</soap:Envelope>""".trimIndent().toByteArray(Charsets.UTF_8)
-
-            val targets = mutableSetOf<InetAddress>()
-            runCatching { targets.add(InetAddress.getByName(WS_DISCOVERY_MULTICAST_IP)) }
-            runCatching { targets.add(InetAddress.getByName("255.255.255.255")) }
-            runCatching {
-                NetworkInterface.getNetworkInterfaces()?.asSequence()?.forEach { iface ->
-                    if (iface.isUp && !iface.isLoopback) {
-                        iface.interfaceAddresses.mapNotNull { it.broadcast }.forEach { targets.add(it) }
+            val targets = buildSet {
+                runCatching { add(InetAddress.getByName(WS_DISCOVERY_MULTICAST_IP)) }
+                runCatching { add(InetAddress.getByName("255.255.255.255")) }
+                runCatching {
+                    NetworkInterface.getNetworkInterfaces()?.asSequence()?.forEach { iface ->
+                        if (iface.isUp && !iface.isLoopback) {
+                            iface.interfaceAddresses.mapNotNull { it.broadcast }.forEach(::add)
+                        }
                     }
                 }
             }
 
             for (target in targets) {
                 runCatching {
-                    socket.send(DatagramPacket(wildcardProbe, wildcardProbe.size, target, WS_DISCOVERY_PORT))
-                    socket.send(DatagramPacket(computerProbe, computerProbe.size, target, WS_DISCOVERY_PORT))
+                    sock.send(DatagramPacket(wildcardProbe, wildcardProbe.size, target, WS_DISCOVERY_PORT))
+                    sock.send(DatagramPacket(computerProbe, computerProbe.size, target, WS_DISCOVERY_PORT))
                 }
             }
 
@@ -409,7 +343,7 @@ class SmbDiscovery @Inject constructor(
 
             while (System.currentTimeMillis() < deadline) {
                 try {
-                    socket.receive(packet)
+                    sock.receive(packet)
                     val ip = packet.address?.hostAddress ?: continue
                     val xml = String(packet.data, 0, packet.length, Charsets.UTF_8)
                     if (!xml.contains("ProbeMatches", ignoreCase = true)) continue
@@ -425,15 +359,38 @@ class SmbDiscovery @Inject constructor(
                     break
                 }
             }
-        } finally {
-            socket.close()
         }
+    }
+
+    private fun buildProbeEnvelope(
+        extraNamespace: String = "",
+        typesBody: String,
+    ): ByteArray {
+        val messageId = UUID.randomUUID().toString()
+        val nsSuffix = if (extraNamespace.isNotBlank()) "\n               $extraNamespace" else ""
+        return """<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"
+               xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing"
+               xmlns:wsd="http://schemas.xmlsoap.org/ws/2005/04/discovery"$nsSuffix>
+  <soap:Header>
+    <wsa:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</wsa:To>
+    <wsa:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</wsa:Action>
+    <wsa:MessageID>urn:uuid:$messageId</wsa:MessageID>
+  </soap:Header>
+  <soap:Body>
+    $typesBody
+  </soap:Body>
+</soap:Envelope>""".trimIndent().toByteArray(Charsets.UTF_8)
     }
 
     companion object {
         private const val TAG = "Gyro/SmbDiscovery"
         private const val SERVICE_TYPE = "_smb._tcp."
+        private const val WEBDAV_SERVICE_TYPE = "_webdav._tcp."
+        private const val WEBDAVS_SERVICE_TYPE = "_webdavs._tcp."
         private const val DEFAULT_SMB_PORT = 445
+        private const val DEFAULT_WEBDAV_PORT = 80
+        private const val DEFAULT_WEBDAVS_PORT = 443
         private const val WS_DISCOVERY_MULTICAST_IP = "239.255.255.250"
         private const val WS_DISCOVERY_PORT = 3702
         const val DEFAULT_DISCOVER_TIMEOUT_MS = 8_000L
@@ -443,30 +400,19 @@ class SmbDiscovery @Inject constructor(
 
         internal fun parseWsDiscoveryName(xml: String): String? {
             // 1. 匹配 Windows 在 Scopes 中发布的计算机名称：http://www.microsoft.com/windows/netbios/name/COMPUTER_NAME
-            val scopeMatch = Regex("""/windows/netbios/name/([^\s<]+)""", RegexOption.IGNORE_CASE).find(xml)
-            if (scopeMatch != null) {
-                val name = scopeMatch.groupValues[1].trim()
-                if (name.isNotBlank()) return name
-            }
+            Regex("""/windows/netbios/name/([^\s<]+)""", RegexOption.IGNORE_CASE)
+                .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
             // 2. 泛用 netbios 前缀
-            val netbiosMatch = Regex("""netbios(?:/name/|:)([^\s<]+)""", RegexOption.IGNORE_CASE).find(xml)
-            if (netbiosMatch != null) {
-                val name = netbiosMatch.groupValues[1].trim()
-                if (name.isNotBlank()) return name
-            }
+            Regex("""netbios(?:/name/|:)([^\s<]+)""", RegexOption.IGNORE_CASE)
+                .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
             // 3. 匹配 ComputerName 标签
-            val computerNameMatch = Regex("""<[^:]*:?ComputerName>([^<]+)</""", RegexOption.IGNORE_CASE).find(xml)
-            if (computerNameMatch != null) {
-                val name = computerNameMatch.groupValues[1].trim()
-                if (name.isNotBlank()) return name
-            }
+            Regex("""<[^:]*:?ComputerName>([^<]+)</""", RegexOption.IGNORE_CASE)
+                .find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
             return null
         }
 
         internal fun cleanServiceType(rawType: String?): String {
-            val type = rawType.orEmpty()
-                .trim()
-                .trimStart('.')
+            val type = rawType.orEmpty().trim().trimStart('.')
             val withDot = if (type.endsWith(".")) type else "$type."
             return if (withDot.isNotBlank() && withDot != ".") withDot else SERVICE_TYPE
         }
@@ -478,7 +424,7 @@ class SmbDiscovery @Inject constructor(
             }
 
         internal fun deduplicateHosts(hosts: List<DiscoveredSmbHost>): List<DiscoveredSmbHost> =
-            hosts.distinctBy { it.host to it.port }
+            hosts.distinctBy { Triple(it.type, it.host, it.port) }
                 .sortedBy { it.name.lowercase(Locale.US) }
     }
 }

@@ -2,6 +2,9 @@ package dev.gyro.core.network
 
 import android.util.Log
 import dev.gyro.core.common.dispatcher.ApplicationScope
+import dev.gyro.core.common.dispatcher.Dispatcher
+import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.model.RemoteSource
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.InetAddress
@@ -11,18 +14,20 @@ import java.net.URLDecoder
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
- * 本地 HTTP Range 中继：把 [RemoteRangeReader] 可读的远端文件（目前 SMB）
+ * 本地 HTTP Range 中继：把 [RemoteRangeReader] 可读的远端文件（目前 SMB / 带自定义头的 WebDAV）
  * 以 `http://127.0.0.1:<port>/<token>/<path>` 的形式喂给 mpv。mpv 的 Range 请求映射为
  * 远端偏移读，seek 天然成立；`http://127.0.0.1` 自动命中引擎现有的网络缓存分级（64MB demuxer）。
  *
@@ -32,75 +37,96 @@ import kotlinx.coroutines.launch
 @Singleton
 class RemoteRelayServer @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
+    @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
+    private data class RelaySession(
+        val token: String,
+        val source: RemoteSource,
+        val reader: RemoteRangeReader,
+        val fileSizeCache: ConcurrentHashMap<String, Long> = ConcurrentHashMap(),
+    )
+
     private val lock = Any()
+    private val connectionSemaphore = Semaphore(MAX_CONCURRENT_CONNECTIONS)
     private var serverSocket: ServerSocket? = null
-
-    @Volatile
-    private var token: String = ""
-
-    @Volatile
-    private var activeSource: dev.gyro.core.model.RemoteSource? = null
-
-    @Volatile
-    private var activeReader: RemoteRangeReader? = null
-
-    private var acceptThread: Thread? = null
-    private val lastUsedMs = AtomicLong(0)
+    private var acceptJob: Job? = null
     private var idleJob: Job? = null
-    private val fileSizeCache = ConcurrentHashMap<String, Long>()
-    private val connectionExecutor: ExecutorService = Executors.newCachedThreadPool { runnable ->
-        Thread(runnable, "gyro-remote-relay-conn").apply { isDaemon = true }
-    }
+    private val lastUsedMs = AtomicLong(0L)
+
+    @Volatile
+    private var activeSession: RelaySession? = null
 
     /** 确保中继已为 [source]（以 [reader] 读取）运行，返回基址 `http://127.0.0.1:<port>/<token>`。 */
-    fun ensureStarted(source: dev.gyro.core.model.RemoteSource, reader: RemoteRangeReader): String =
+    fun ensureStarted(source: RemoteSource, reader: RemoteRangeReader): String =
         synchronized(lock) {
             lastUsedMs.set(System.currentTimeMillis())
-            if (serverSocket?.isClosed == false && activeSource == source && activeReader === reader) {
-                rearmIdleTimer()
-                return baseUrl()
+            val current = activeSession
+            if (serverSocket?.isClosed == false &&
+                current != null &&
+                current.source == source &&
+                current.reader === reader
+            ) {
+                rearmIdleTimerLocked()
+                return baseUrlLocked(current.token)
             }
             stopLocked()
-            activeSource = source
-            activeReader = reader
-            token = UUID.randomUUID().toString().replace("-", "")
+            val newSession = RelaySession(
+                token = UUID.randomUUID().toString().replace("-", ""),
+                source = source,
+                reader = reader,
+            )
             // 必须显式绑定 IPv4 回环：部分设备的 getLoopbackAddress() 返回 ::1（IPv6），
             // 而 baseUrl() 固定输出 127.0.0.1 — 绑错族会让 mpv 的 IPv4 连接全部 RST。
             val socket = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
             serverSocket = socket
+            activeSession = newSession
             Log.i(TAG, "relay started: port=${socket.localPort}, source=${source.name}")
-            acceptThread = Thread({ acceptLoop(socket) }, "gyro-remote-relay").apply {
-                isDaemon = true
-                start()
+            acceptJob = appScope.launch(ioDispatcher) {
+                acceptLoop(socket)
             }
-            rearmIdleTimer()
-            baseUrl()
+            rearmIdleTimerLocked()
+            baseUrlLocked(newSession.token)
         }
 
     fun stop() = synchronized(lock) {
         stopLocked()
     }
 
-    fun baseUrl(): String = "http://127.0.0.1:${serverSocket?.localPort ?: 0}/$token"
+    /** 若当前中继正在服务指定 [sourceId]，立即停止（供编辑或删除来源时清理活跃会话）。 */
+    fun stopIfSource(sourceId: String) {
+        if (sourceId.isBlank()) return
+        synchronized(lock) {
+            if (activeSession?.source?.id == sourceId) {
+                stopLocked()
+            }
+        }
+    }
+
+    fun baseUrl(): String = synchronized(lock) {
+        baseUrlLocked(activeSession?.token.orEmpty())
+    }
+
+    private fun baseUrlLocked(token: String): String =
+        "http://127.0.0.1:${serverSocket?.localPort ?: 0}/$token"
 
     private fun stopLocked() {
         idleJob?.cancel()
         idleJob = null
+        acceptJob?.cancel()
+        acceptJob = null
         runCatching { serverSocket?.close() }
         serverSocket = null
-        activeSource = null
-        activeReader = null
-        fileSizeCache.clear()
+        activeSession?.fileSizeCache?.clear()
+        activeSession = null
     }
 
-    private fun rearmIdleTimer() {
+    private fun rearmIdleTimerLocked() {
         idleJob?.cancel()
         idleJob = appScope.launch {
             // 周期性检查而不是一次性 delay：窗口期内有活动就再来一轮，
             // 直到真正空闲才 stop——一次性检查若碰上活动会让中继永不回收。
-            while (true) {
+            while (isActive) {
                 delay(IDLE_TIMEOUT_MS)
                 if (System.currentTimeMillis() - lastUsedMs.get() >= IDLE_TIMEOUT_MS) {
                     stop()
@@ -110,7 +136,7 @@ class RemoteRelayServer @Inject constructor(
         }
     }
 
-    private fun acceptLoop(socket: ServerSocket) {
+    private suspend fun acceptLoop(socket: ServerSocket) {
         Log.i(TAG, "accept loop running on port=${socket.localPort}")
         while (!socket.isClosed) {
             val client = try {
@@ -123,21 +149,31 @@ class RemoteRelayServer @Inject constructor(
             // 否则长时间暂停播放（无 Range 请求）会让空闲计时器关掉还活着的中继。
             lastUsedMs.set(System.currentTimeMillis())
             Log.i(TAG, "accepted connection from ${client.remoteSocketAddress}")
-            connectionExecutor.execute { handle(client) }
+            appScope.launch(ioDispatcher) {
+                connectionSemaphore.withPermit {
+                    handle(client)
+                }
+            }
         }
     }
 
     /** 单个 HTTP 请求：校验方法与 token → 解析 Range → 远端偏移读 → 分块转发 → 关闭。 */
     private fun handle(socket: Socket) {
+        val session = activeSession ?: run {
+            runCatching { socket.close() }
+            return
+        }
         try {
             socket.use { sock ->
-                sock.setSoTimeout(REQUEST_TIMEOUT_MS)
+                sock.soTimeout = REQUEST_TIMEOUT_MS
                 val reader = BufferedInputStream(sock.getInputStream(), 8 * 1024)
-                val requestLine = readLine(reader) ?: return
+                val requestLine = readBoundedLine(reader) ?: return
                 var rangeHeader: String? = null
-                while (true) {
-                    val line = readLine(reader) ?: break
+                var lineCount = 0
+                while (lineCount < MAX_HEADER_LINES) {
+                    val line = readBoundedLine(reader) ?: break
                     if (line.isEmpty()) break
+                    lineCount++
                     if (line.startsWith("Range:", ignoreCase = true)) {
                         rangeHeader = line.substringAfter(':').trim()
                     }
@@ -150,11 +186,11 @@ class RemoteRelayServer @Inject constructor(
                     return
                 }
                 val rawPath = parts[1].substringBefore('?')
-                if (!rawPath.startsWith("/$token/")) {
+                if (!rawPath.startsWith("/${session.token}/")) {
                     writeResponse(sock, 403, "Forbidden", 0, null)
                     return
                 }
-                val relPath = decodeUrlPath(rawPath.removePrefix("/$token/").trim('/'))
+                val relPath = decodeUrlPath(rawPath.removePrefix("/${session.token}/").trim('/'))
                 if (relPath.isEmpty()) {
                     writeResponse(sock, 404, "Not Found", 0, null)
                     return
@@ -165,7 +201,7 @@ class RemoteRelayServer @Inject constructor(
                     return
                 }
                 Log.i(TAG, "serve: method=$method, path=$relPath, range=$rangeHeader")
-                serve(sock, method, relPath, rangeHeader)
+                serve(sock, session, method, relPath, rangeHeader)
             }
         } catch (t: Exception) {
             Log.w(TAG, "relay request failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -173,12 +209,17 @@ class RemoteRelayServer @Inject constructor(
         }
     }
 
-    private fun serve(socket: Socket, method: String, relPath: String, rangeHeader: String?) {
-        val source = activeSource ?: return
-        val reader = activeReader ?: return
-        val totalSize = fileSizeCache[relPath] ?: reader.fileSize(source, relPath).also { size ->
-            if (size > 0L) fileSizeCache[relPath] = size
-        }
+    private fun serve(
+        socket: Socket,
+        session: RelaySession,
+        method: String,
+        relPath: String,
+        rangeHeader: String?,
+    ) {
+        val totalSize = session.fileSizeCache[relPath]
+            ?: session.reader.fileSize(session.source, relPath).also { size ->
+                if (size > 0L) session.fileSizeCache[relPath] = size
+            }
         if (totalSize <= 0L) {
             writeResponse(socket, 404, "Not Found", 0, null)
             return
@@ -214,13 +255,13 @@ class RemoteRelayServer @Inject constructor(
 
         lastUsedMs.set(System.currentTimeMillis())
         try {
-            reader.streamRange(source, relPath, start, contentLength, socket.getOutputStream())
+            session.reader.streamRange(session.source, relPath, start, contentLength, socket.getOutputStream())
             socket.getOutputStream().flush()
         } catch (_: ClientWriteAbortedException) {
             // 客户端（如 mpv Seek）主动关闭了本次 HTTP 连接：保留 fileSizeCache 供下次 Seek 复用。
         } catch (_: Exception) {
             // 远端读取失败：使该路径大小缓存失效，连接随 use{} 关闭由 mpv 重试。
-            fileSizeCache.remove(relPath)
+            session.fileSizeCache.remove(relPath)
         }
     }
 
@@ -245,19 +286,23 @@ class RemoteRelayServer @Inject constructor(
         socket.getOutputStream().flush()
     }
 
-    private fun readLine(stream: BufferedInputStream): String? {
+    private fun readBoundedLine(stream: BufferedInputStream): String? {
         val sb = StringBuilder()
-        while (true) {
+        while (sb.length < MAX_HEADER_LINE_BYTES) {
             val byte = stream.read()
             if (byte == -1) return if (sb.isEmpty()) null else sb.toString()
             if (byte == '\n'.code) return sb.toString().trimEnd('\r')
             sb.append(byte.toChar())
         }
+        return sb.toString().trimEnd('\r')
     }
 
     internal companion object {
         private const val TAG = "Gyro/RemoteRelay"
         private val WHITESPACE_REGEX = Regex("\\s+")
+        private const val MAX_CONCURRENT_CONNECTIONS = 16
+        private const val MAX_HEADER_LINE_BYTES = 8 * 1024
+        private const val MAX_HEADER_LINES = 64
         const val REQUEST_TIMEOUT_MS = 15_000
 
         /**

@@ -2,11 +2,10 @@ package dev.gyro.core.network.webdav
 
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
-import dev.gyro.core.network.RemoteBrowser
-import dev.gyro.core.network.RemoteListingCache
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
-import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.network.RemoteBrowser
+import dev.gyro.core.network.RemoteListingCache
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,12 +36,11 @@ class WebDavBrowser @Inject constructor(
     override fun peekCachedListing(sourceId: String, path: String): List<RemoteFileEntry>? =
         listingCache.get(sourceId, path)
 
-    /** 使指定来源的目录缓存失效。 */
-    fun invalidateCache(sourceId: String) {
+    override fun invalidateSource(sourceId: String) {
         listingCache.invalidateSource(sourceId)
     }
 
-    private suspend fun listLocked(source: RemoteSource, path: String): List<RemoteFileEntry> {
+    private fun listLocked(source: RemoteSource, path: String): List<RemoteFileEntry> {
         val httpUrl = WebDavClient.buildUrl(
             host = source.host,
             port = source.port,
@@ -51,18 +49,15 @@ class WebDavBrowser @Inject constructor(
             subPath = path,
         )
         val httpClient = clientFactory.create(source)
-        val selfName = selfSegment(source, path)
-        return davClient.list(httpClient, httpUrl)
-            .filterNot { entry -> entry.name == selfName }
-            .map { entry ->
-                RemoteFileEntry(
-                    name = entry.name,
-                    path = joinPath(path, entry.name),
-                    isDirectory = entry.isDirectory,
-                    sizeBytes = entry.sizeBytes,
-                    lastModifiedMs = entry.lastModifiedMs,
-                )
-            }
+        return davClient.list(httpClient, httpUrl).map { entry ->
+            RemoteFileEntry(
+                name = entry.name,
+                path = joinPath(path, entry.name),
+                isDirectory = entry.isDirectory,
+                sizeBytes = entry.sizeBytes,
+                lastModifiedMs = entry.lastModifiedMs,
+            )
+        }
     }
 
     override suspend fun testConnection(source: RemoteSource) {
@@ -79,12 +74,6 @@ class WebDavBrowser @Inject constructor(
         }
     }
 
-    /** 当前目录自身的 href 尾段名，用于过滤 PROPFIND 返回中的自引用条目。 */
-    private fun selfSegment(source: RemoteSource, path: String): String {
-        if (path.isNotBlank()) return path.trim('/').substringAfterLast('/')
-        return source.basePath.trim('/').substringAfterLast('/').ifBlank { source.host }
-    }
-
     private fun joinPath(parent: String, name: String): String =
-        "${parent.trimEnd('/')}/$name".let { if (parent.isBlank()) "/$name" else it }
+        if (parent.isBlank()) "/$name" else "${parent.trimEnd('/')}/$name"
 }

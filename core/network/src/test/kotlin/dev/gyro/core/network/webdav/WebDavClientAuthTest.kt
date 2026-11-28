@@ -112,4 +112,40 @@ class WebDavClientAuthTest {
             assertEquals(1, server.requestCount)
         }
     }
+
+    @Test
+    fun `custom User-Agent header overrides base client header and clients are cached`() {
+        MockWebServer().use { server ->
+            var userAgents: List<String> = emptyList()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    userAgents = request.headers.values("User-Agent")
+                    return MockResponse().setResponseCode(200).setBody("ok")
+                }
+            }
+            server.start()
+
+            val base = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().header("User-Agent", "Gyro-android").build())
+                }
+                .build()
+            val factory = WebDavClientFactory(base)
+            val source = RemoteSource(
+                id = "test",
+                type = RemoteSourceType.WEBDAV,
+                name = "test",
+                host = "localhost",
+                port = 0,
+                customHeaders = "User-Agent: CustomUA/2.0",
+            )
+
+            val firstClient = factory.create(source)
+            val secondClient = factory.create(source.copy(name = "renamed"))
+            assertTrue(firstClient === secondClient)
+
+            firstClient.newCall(Request.Builder().url(server.url("/dav/")).build()).execute()
+            assertEquals(listOf("CustomUA/2.0"), userAgents)
+        }
+    }
 }

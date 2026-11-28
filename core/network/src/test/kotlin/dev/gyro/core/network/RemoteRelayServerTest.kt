@@ -44,7 +44,7 @@ class RemoteRelayServerTest {
     @Test
     fun `HEAD skips streamRange and repeated Range GETs reuse cached fileSize`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val relay = RemoteRelayServer(scope)
+        val relay = RemoteRelayServer(scope, Dispatchers.IO)
         val payload = "0123456789ABCDEF".toByteArray(Charsets.US_ASCII)
         val fileSizeCalls = AtomicInteger(0)
         val streamCalls = AtomicInteger(0)
@@ -110,6 +110,18 @@ class RemoteRelayServerTest {
             assertEquals(1, fileSizeCalls.get())
             assertEquals(2, streamCalls.get())
             assertEquals(listOf("Dir/My Video + 1.mkv"), requestedPaths)
+
+            relay.stopIfSource("other-source")
+            val stillRunningUrl = "$baseUrl/Dir/My%20Video%20%2B%201.mkv"
+            client.newCall(Request.Builder().url(stillRunningUrl).head().build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+
+            relay.stopIfSource("smb-1")
+            val stoppedResult = runCatching {
+                client.newCall(Request.Builder().url(stillRunningUrl).head().build()).execute()
+            }
+            assertEquals(true, stoppedResult.isFailure)
         } finally {
             relay.stop()
             scope.cancel()
