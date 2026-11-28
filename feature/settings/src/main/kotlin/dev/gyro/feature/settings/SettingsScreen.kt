@@ -26,6 +26,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -127,6 +128,7 @@ fun SettingsContent(
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.settings_title),

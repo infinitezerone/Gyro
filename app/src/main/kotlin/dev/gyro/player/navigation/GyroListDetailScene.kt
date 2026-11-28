@@ -1,0 +1,157 @@
+package dev.gyro.player.navigation
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.scene.Scene
+import androidx.navigation3.scene.SceneStrategy
+import androidx.navigation3.scene.SceneStrategyScope
+import dev.gyro.core.designsystem.theme.GyroColors
+
+/**
+ * 大屏（`Expanded >= 840dp`）双栏列表-详情导航策略。
+ *
+ * - 标记了 [listPane] 的列表页与标记了匹配 [detailPane] 的详情页在栈中相邻或上下匹配时，合并为左右双栏 [GyroTwoPaneScene]。
+ * - 若列表页带了 `placeholder`（如设置首页）且当前就在栈顶，也会自动在右侧显示占位视图，避免大屏单栏留白。
+ * - `Player`、`Search` 等未标注元数据或非匹配页面会自动回退为全屏单栏。
+ */
+class GyroListDetailSceneStrategy<T : Any>(
+    private val isTwoPaneEnabled: Boolean,
+) : SceneStrategy<T> {
+
+    override fun SceneStrategyScope<T>.calculateScene(
+        entries: List<NavEntry<T>>,
+    ): Scene<T>? {
+        if (!isTwoPaneEnabled || entries.isEmpty()) return null
+
+        val lastEntry = entries.last()
+        val detailGroups = lastEntry.metadata[DETAIL_GROUPS_KEY] as? Set<*>
+        if (!detailGroups.isNullOrEmpty()) {
+            val matchingListEntry = entries.dropLast(1).lastOrNull { candidate ->
+                val listGroup = candidate.metadata[LIST_GROUP_KEY] as? String
+                listGroup != null && listGroup in detailGroups
+            }
+            if (matchingListEntry != null) {
+                val listGroup = matchingListEntry.metadata[LIST_GROUP_KEY] as? String
+                return GyroTwoPaneScene(
+                    key = "gyro_two_pane_${matchingListEntry.contentKey}",
+                    previousEntries = entries.dropLast(1),
+                    listEntry = matchingListEntry,
+                    detailEntry = lastEntry,
+                    placeholder = null,
+                    listPaneWidth = listPaneWidthFor(listGroup),
+                )
+            }
+        }
+
+        val placeholder = lastEntry.metadata[PLACEHOLDER_KEY] as? (@Composable () -> Unit)
+        if (placeholder != null) {
+            val listGroup = lastEntry.metadata[LIST_GROUP_KEY] as? String
+            return GyroTwoPaneScene(
+                key = "gyro_two_pane_${lastEntry.contentKey}",
+                previousEntries = entries.dropLast(1),
+                listEntry = lastEntry,
+                detailEntry = null,
+                placeholder = placeholder,
+                listPaneWidth = listPaneWidthFor(listGroup),
+            )
+        }
+
+        return null
+    }
+
+    private fun listPaneWidthFor(group: String?): Dp =
+        if (group == GROUP_SETTINGS) 360.dp else 380.dp
+
+    companion object {
+        const val GROUP_HOME = "home"
+        const val GROUP_SETTINGS = "settings"
+
+        private const val LIST_GROUP_KEY = "gyro_list_group"
+        private const val DETAIL_GROUPS_KEY = "gyro_detail_groups"
+        private const val PLACEHOLDER_KEY = "gyro_list_placeholder"
+
+        fun listPane(
+            group: String,
+            placeholder: (@Composable () -> Unit)? = null,
+        ): Map<String, Any> = buildMap {
+            put(LIST_GROUP_KEY, group)
+            if (placeholder != null) {
+                put(PLACEHOLDER_KEY, placeholder)
+            }
+        }
+
+        fun detailPane(vararg groups: String): Map<String, Any> =
+            mapOf(DETAIL_GROUPS_KEY to groups.toSet())
+    }
+}
+
+private data class GyroTwoPaneScene<T : Any>(
+    override val key: Any,
+    override val previousEntries: List<NavEntry<T>>,
+    val listEntry: NavEntry<T>,
+    val detailEntry: NavEntry<T>?,
+    val placeholder: (@Composable () -> Unit)?,
+    val listPaneWidth: Dp,
+) : Scene<T> {
+
+    override val entries: List<NavEntry<T>> = listOfNotNull(listEntry, detailEntry)
+
+    override val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(GyroColors.Background),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(listPaneWidth)
+                    .fillMaxHeight()
+                    .clipToBounds(),
+            ) {
+                listEntry.Content()
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(GyroColors.PanelDivider),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clipToBounds(),
+            ) {
+                AnimatedContent(
+                    targetState = detailEntry,
+                    contentKey = { it?.contentKey ?: "__placeholder__" },
+                    transitionSpec = {
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                    },
+                    label = "twoPaneDetail",
+                ) { entry ->
+                    if (entry != null) {
+                        entry.Content()
+                    } else {
+                        placeholder?.invoke()
+                    }
+                }
+            }
+        }
+    }
+}

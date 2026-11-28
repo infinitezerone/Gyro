@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,10 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,11 +46,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroCard
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.component.rememberMediaPermissionController
@@ -95,6 +99,8 @@ fun FolderManagementScreen(
         permissionSnapshot = permissionController.state.snapshot,
         isPermissionPermanentlyDenied = permissionController.state.isPermanentlyDenied,
         onManageMediaPermission = { permissionController.requestOrManage(openSettingsWhenGranted = true) },
+        onUnhideFolder = viewModel::unhideFolder,
+        onClearHiddenFolders = viewModel::clearHiddenFolders,
         modifier = modifier
     )
 }
@@ -110,12 +116,15 @@ fun FolderManagementContent(
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(granted = true, isPartial = false),
     isPermissionPermanentlyDenied: Boolean = false,
     onManageMediaPermission: () -> Unit = {},
+    onUnhideFolder: (String) -> Unit = {},
+    onClearHiddenFolders: () -> Unit = {},
 ) {
     var pendingRevokeFolder by remember { mutableStateOf<CustomFolderDetail?>(null) }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.folders_title),
@@ -131,39 +140,28 @@ fun FolderManagementContent(
         },
         floatingActionButton = {
             if (!uiState.isLoading) {
-                ExtendedFloatingActionButton(
+                GyroButton(
+                    text = stringResource(R.string.action_add_folder),
                     onClick = onAddFolder,
-                    containerColor = GyroColors.Primary,
-                    contentColor = GyroColors.OnPrimary,
-                    shape = CircleShape,
-                    icon = {
-                        Icon(
-                            imageVector = GyroIcons.Add,
-                            contentDescription = stringResource(R.string.action_add_folder)
-                        )
-                    },
-                    text = {
-                        Text(
-                            text = stringResource(R.string.action_add_folder),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    icon = GyroIcons.Add,
                 )
             }
         }
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             if (uiState.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = GyroColors.Primary
+                GyroLoadingState(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding),
                 )
             } else {
+                val layoutDirection = LocalLayoutDirection.current
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
+                        start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                        end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
                         top = contentPadding.calculateTopPadding(),
                         bottom = contentPadding.calculateBottomPadding() + 64.dp,
                     ),
@@ -215,49 +213,71 @@ fun FolderManagementContent(
                             )
                         }
                     }
+
+                    item(key = "hidden_section_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.folders_hidden_section_title),
+                                style = GyroTypography.SectionHeader,
+                                color = GyroColors.TextSecondary,
+                            )
+                            if (uiState.hiddenFolders.isNotEmpty()) {
+                                TextButton(onClick = onClearHiddenFolders) {
+                                    Text(
+                                        text = stringResource(R.string.folders_action_restore_all),
+                                        color = GyroColors.PrimaryLight,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (uiState.hiddenFolders.isEmpty()) {
+                        item(key = "hidden_empty_card") {
+                            GyroCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = GyroShapes.Group,
+                                containerColor = GyroColors.PanelCard,
+                                contentPadding = PaddingValues(16.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.folders_hidden_empty_hint),
+                                    style = GyroTypography.Subtitle,
+                                    color = GyroColors.TextSecondary,
+                                )
+                            }
+                        }
+                    } else {
+                        items(uiState.hiddenFolders, key = { "hidden:$it" }) { folderName ->
+                            HiddenFolderItemCard(
+                                folderName = folderName,
+                                onUnhideClick = { onUnhideFolder(folderName) },
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
     pendingRevokeFolder?.let { folder ->
-        GyroAlertDialog(
-            onDismissRequest = { pendingRevokeFolder = null },
-            title = {
-                Text(
-                    text = stringResource(R.string.folders_revoke_dialog_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
+        GyroConfirmDialog(
+            title = stringResource(R.string.folders_revoke_dialog_title),
+            message = stringResource(R.string.folders_revoke_dialog_desc),
+            confirmText = stringResource(R.string.folders_action_revoke),
+            onConfirm = {
+                onRevokeFolder(folder)
+                pendingRevokeFolder = null
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.folders_revoke_dialog_desc),
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRevokeFolder(folder)
-                        pendingRevokeFolder = null
-                    }
-                ) {
-                    Text(
-                        text = stringResource(R.string.folders_action_revoke),
-                        color = GyroColors.Error,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRevokeFolder = null }) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = GyroColors.TextSecondary
-                    )
-                }
-            }
+            onDismiss = { pendingRevokeFolder = null },
+            isDestructive = true,
         )
     }
 }
@@ -454,6 +474,56 @@ private fun EmptySafFoldersCard(
                     text = stringResource(R.string.local_source_saf_empty_desc),
                     style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HiddenFolderItemCard(
+    folderName: String,
+    onUnhideClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = GyroShapes.Group,
+        containerColor = GyroColors.PanelCard,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(GyroColors.SurfaceVariant, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.FolderOff,
+                    contentDescription = null,
+                    tint = GyroColors.TextMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = folderName.ifBlank { stringResource(R.string.home_folder_unknown) },
+                style = GyroTypography.CardTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onUnhideClick) {
+                Text(
+                    text = stringResource(R.string.folders_action_unhide),
+                    color = GyroColors.PrimaryLight,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,11 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -50,7 +51,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
@@ -144,7 +150,8 @@ fun MpvConfigEditorContent(
             .fillMaxSize()
             .imePadding(),
         topBarMode = GyroTopBarMode.Immersive,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.mpv_config_title),
@@ -186,41 +193,22 @@ fun MpvConfigEditorContent(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            GyroButton(
+                text = stringResource(R.string.mpv_config_save),
                 onClick = onSave,
-                expanded = true,
-                containerColor = if (uiState.isModified) GyroColors.Primary else GyroColors.SurfaceVariant,
-                contentColor = if (uiState.isModified) GyroColors.OnPrimary else GyroColors.TextMuted,
-                shape = CircleShape,
-                icon = {
-                    if (uiState.isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = GyroColors.OnPrimary,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = GyroIcons.Save,
-                            contentDescription = stringResource(R.string.mpv_config_save)
-                        )
-                    }
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.mpv_config_save),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                style = if (uiState.isModified) GyroButtonStyle.Primary else GyroButtonStyle.Tonal,
+                icon = if (uiState.isSaving) null else GyroIcons.Save,
+                enabled = !uiState.isSaving,
             )
         }
     ) { contentPadding ->
+        val layoutDirection = LocalLayoutDirection.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                    end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding() + 60.dp,
                 )
@@ -338,75 +326,25 @@ fun MpvConfigEditorContent(
 
     // Reset Confirmation Dialog
     if (uiState.showResetDialog) {
-        GyroAlertDialog(
-            onDismissRequest = onDismissResetDialog,
-            title = {
-                Text(
-                    text = stringResource(R.string.mpv_config_reset_dialog_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.mpv_config_reset_dialog_desc),
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = onConfirmReset) {
-                    Text(
-                        text = stringResource(R.string.action_reset),
-                        color = GyroColors.Error,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissResetDialog) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = GyroColors.TextSecondary
-                    )
-                }
-            }
+        GyroConfirmDialog(
+            title = stringResource(R.string.mpv_config_reset_dialog_title),
+            message = stringResource(R.string.mpv_config_reset_dialog_desc),
+            confirmText = stringResource(R.string.action_reset),
+            onConfirm = onConfirmReset,
+            onDismiss = onDismissResetDialog,
+            isDestructive = true,
         )
     }
 
     // Discard Changes Confirmation Dialog
     if (uiState.showDiscardDialog) {
-        GyroAlertDialog(
-            onDismissRequest = onDismissDiscardDialog,
-            title = {
-                Text(
-                    text = stringResource(R.string.mpv_config_discard_dialog_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.mpv_config_discard_dialog_desc),
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = onConfirmDiscard) {
-                    Text(
-                        text = stringResource(R.string.mpv_config_action_discard),
-                        color = GyroColors.AccentOrange,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissDiscardDialog) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = GyroColors.TextSecondary
-                    )
-                }
-            }
+        GyroConfirmDialog(
+            title = stringResource(R.string.mpv_config_discard_dialog_title),
+            message = stringResource(R.string.mpv_config_discard_dialog_desc),
+            confirmText = stringResource(R.string.mpv_config_action_discard),
+            onConfirm = onConfirmDiscard,
+            onDismiss = onDismissDiscardDialog,
+            isDestructive = true,
         )
     }
 

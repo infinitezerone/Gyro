@@ -29,8 +29,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroChip
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -107,6 +108,7 @@ fun GestureSettingsContent(
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.gesture_settings_title),
@@ -368,43 +370,16 @@ fun GestureSettingsContent(
 
     // 破坏性重置保留二次确认对话框
     if (showResetConfirmDialog) {
-        GyroAlertDialog(
-            onDismissRequest = { showResetConfirmDialog = false },
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_gesture_reset_dialog_title),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+        GyroConfirmDialog(
+            title = stringResource(R.string.settings_gesture_reset_dialog_title),
+            message = stringResource(R.string.settings_gesture_reset_dialog_desc),
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                onResetToDefault()
+                showResetConfirmDialog = false
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.settings_gesture_reset_dialog_desc),
-                    fontSize = 14.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onResetToDefault()
-                        showResetConfirmDialog = false
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_confirm),
-                        color = GyroColors.PrimaryLight,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmDialog = false }) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        color = GyroColors.TextMuted,
-                    )
-                }
-            },
+            onDismiss = { showResetConfirmDialog = false },
+            isDestructive = true,
         )
     }
 }

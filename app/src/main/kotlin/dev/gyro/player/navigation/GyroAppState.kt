@@ -104,6 +104,35 @@ class GyroAppState(
     }
 
     /**
+     * Opens a Home detail destination ([Screen.FolderDetail], [Screen.RemoteBrowser],
+     * [Screen.RemoteSourceEditor], [Screen.History], [Screen.FolderManagement]).
+     * In single-pane mode, guards against duplicate pushes when not on [Screen.Home].
+     * In two-pane mode, replaces any existing detail entries above [Screen.Home] in place.
+     */
+    fun openHomeDetail(detail: Screen, isTwoPane: Boolean) {
+        if (currentScreen == detail) return
+        if (isTwoPane && replaceEntriesAbove<Screen.Home>(backStack, detail)) {
+            return
+        }
+        if (currentScreen is Screen.Home) {
+            backStack.add(detail)
+        }
+    }
+
+    /**
+     * Opens a Settings sub-screen from [Screen.Settings].
+     * In two-pane mode, replaces any existing settings sub-screen(s) above [Screen.Settings]
+     * so switching categories in the left pane does not pile up the back stack.
+     */
+    fun openSettingsDetail(detail: Screen, isTwoPane: Boolean) {
+        if (currentScreen == detail) return
+        if (isTwoPane && replaceEntriesAbove<Screen.Settings>(backStack, detail)) {
+            return
+        }
+        backStack.add(detail)
+    }
+
+    /**
      * Pops the top destination from the back stack.
      * Returns the popped [NavKey] if the stack had more than 1 item, or null if at root.
      */
@@ -112,6 +141,26 @@ class GyroAppState(
             backStack.removeAt(backStack.lastIndex)
         } else {
             null
+        }
+    }
+
+    /** 将栈顶页面原地替换为 [target]（例如新建服务器测试通过后「保存并打开」直接切换至远程浏览）。 */
+    fun replaceCurrentWith(target: Screen) {
+        if (backStack.size > 1) {
+            backStack[backStack.lastIndex] = target
+        } else {
+            backStack.add(target)
+        }
+    }
+
+    /** 删除远程来源后安全退出编辑页，并移除栈中所有引用该 [sourceId] 的远程浏览页。 */
+    fun popAfterRemoteSourceDeleted(sourceId: String?) {
+        popBack()
+        if (!sourceId.isNullOrEmpty()) {
+            backStack.removeAll { it is Screen.RemoteBrowser && it.sourceId == sourceId }
+            if (backStack.isEmpty()) {
+                backStack.add(Screen.Home)
+            }
         }
     }
 
@@ -125,4 +174,17 @@ class GyroAppState(
             backStack.add(Screen.Home)
         }
     }
+}
+
+internal inline fun <reified Anchor : Screen> replaceEntriesAbove(
+    stack: MutableList<NavKey>,
+    detail: Screen,
+): Boolean {
+    val anchorIndex = stack.indexOfLast { it is Anchor }
+    if (anchorIndex < 0) return false
+    while (stack.lastIndex > anchorIndex) {
+        stack.removeAt(stack.lastIndex)
+    }
+    stack.add(detail)
+    return true
 }

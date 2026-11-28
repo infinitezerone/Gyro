@@ -5,25 +5,38 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroWindowWidthClass
+import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.navigation.Screen
-import dev.gyro.feature.home.FavoritesScreen
+import dev.gyro.feature.home.CollectionDetailScreen
+import dev.gyro.feature.home.CollectionDetailViewModel
 import dev.gyro.feature.home.FolderDetailScreen
 import dev.gyro.feature.home.FolderDetailViewModel
 import dev.gyro.feature.home.HomeScreen
+import dev.gyro.feature.home.SearchScreen
+import dev.gyro.feature.home.SearchViewModel
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
 import dev.gyro.feature.remote.RemoteBrowserScreen
@@ -57,10 +70,16 @@ fun GyroNavDisplay(
     onPlayerExited: () -> Unit = {},
 ) {
     val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
+    val windowMetrics = rememberGyroWindowMetrics()
+    val isTwoPane = windowMetrics.widthClass == GyroWindowWidthClass.Expanded
+    val sceneStrategy = remember(isTwoPane) {
+        GyroListDetailSceneStrategy<NavKey>(isTwoPaneEnabled = isTwoPane)
+    }
 
     NavDisplay(
         backStack = appState.backStack,
         modifier = modifier.fillMaxSize(),
+        sceneStrategies = listOf(sceneStrategy),
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator()
@@ -114,19 +133,17 @@ fun GyroNavDisplay(
                 )
         },
         entryProvider = entryProvider {
-            entry<Screen.Home> {
+            entry<Screen.Home>(
+                metadata = GyroListDetailSceneStrategy.listPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
                 HomeScreen(
                     viewModel = hiltViewModel(),
                     favoritesViewModel = hiltViewModel(),
                     onOpenFolder = { folderName ->
-                        if (appState.currentScreen is Screen.Home) {
-                            appState.backStack.add(Screen.FolderDetail(folderName))
-                        }
+                        appState.openHomeDetail(Screen.FolderDetail(folderName), isTwoPane)
                     },
                     onOpenAllVideos = {
-                        if (appState.currentScreen is Screen.Home) {
-                            appState.backStack.add(Screen.FolderDetail(null))
-                        }
+                        appState.openHomeDetail(Screen.FolderDetail(null), isTwoPane)
                     },
                     onPlayVideo = { item, currentList ->
                         viewModel.onPlayVideo(item, currentList)
@@ -137,34 +154,48 @@ fun GyroNavDisplay(
                         appState.navigateToPlayer(uri)
                     },
                     onOpenStreamWithHeaders = { uri, headers ->
-                        viewModel.onPlaySingleUri(uri, headers)
+                        viewModel.onPlaySingleUri(uri, headers, httpHeadersExplicit = true)
                         appState.navigateToPlayer(uri)
                     },
                     onOpenSettings = {
                         appState.navigateToSettings()
                     },
                     onOpenFolderManagement = {
-                        appState.backStack.add(Screen.FolderManagement)
+                        appState.openHomeDetail(Screen.FolderManagement, isTwoPane)
                     },
                     onOpenRemoteSource = { sourceId ->
-                        appState.backStack.add(Screen.RemoteBrowser(sourceId))
+                        appState.openHomeDetail(Screen.RemoteBrowser(sourceId), isTwoPane)
+                    },
+                    onOpenRemoteBrowser = { sourceId, initialPath ->
+                        appState.openHomeDetail(Screen.RemoteBrowser(sourceId, initialPath), isTwoPane)
+                    },
+                    onOpenCollection = { folderId, title ->
+                        appState.openHomeDetail(Screen.CollectionDetail(folderId, title), isTwoPane)
                     },
                     onEditRemoteSource = { sourceId ->
-                        appState.backStack.add(Screen.RemoteSourceEditor(sourceId))
-                    },
-                    onOpenFavorites = {
-                        appState.backStack.add(Screen.Favorites)
+                        appState.openHomeDetail(Screen.RemoteSourceEditor(sourceId), isTwoPane)
                     },
                     onOpenHistory = {
-                        appState.backStack.add(Screen.History)
+                        appState.openHomeDetail(Screen.History, isTwoPane)
+                    },
+                    onOpenSearch = {
+                        appState.backStack.add(Screen.Search())
                     },
                     onWarmUpPlayer = {
                         viewModel.warmUpPlayerEngine()
                     },
+                    selectedRemoteSourceId = if (isTwoPane) {
+                        (appState.currentScreen as? Screen.RemoteBrowser)?.sourceId
+                            ?: (appState.currentScreen as? Screen.RemoteSourceEditor)?.sourceId
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            entry<Screen.FolderDetail> { folderDetailRoute ->
+            entry<Screen.FolderDetail>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) { folderDetailRoute ->
                 FolderDetailScreen(
                     onBack = {
                         appState.popBack()
@@ -177,6 +208,9 @@ fun GyroNavDisplay(
                         viewModel.onPlaySingleUri(uri)
                         appState.navigateToPlayer(uri)
                     },
+                    onOpenSearch = { folder ->
+                        appState.backStack.add(Screen.Search(folder))
+                    },
                     viewModel = hiltViewModel<FolderDetailViewModel, FolderDetailViewModel.Factory>(
                         key = folderDetailRoute.folderName ?: "__all_videos__",
                     ) { factory ->
@@ -185,12 +219,35 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            entry<Screen.RemoteBrowser> { browserRoute ->
+            entry<Screen.Search> { searchRoute ->
+                SearchScreen(
+                    onBack = { appState.popBack() },
+                    onOpenFolder = { folderName ->
+                        appState.backStack.add(Screen.FolderDetail(folderName))
+                    },
+                    onPlayVideo = { item, currentList ->
+                        viewModel.onPlayVideo(item, currentList)
+                        appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    viewModel = hiltViewModel<SearchViewModel, SearchViewModel.Factory>(
+                        key = searchRoute.initialFolder ?: "__global_search__",
+                    ) { factory ->
+                        factory.create(searchRoute.initialFolder)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            entry<Screen.RemoteBrowser>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) { browserRoute ->
                 RemoteBrowserScreen(
                     onBack = { appState.popBack() },
                     onPlayVideo = { item, currentList ->
                         viewModel.onPlayVideo(item, currentList)
                         appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    onEditSource = { id ->
+                        appState.backStack.add(Screen.RemoteSourceEditor(id))
                     },
                     viewModel = hiltViewModel<RemoteBrowserViewModel, RemoteBrowserViewModel.Factory>(
                         key = "${browserRoute.sourceId}:${browserRoute.initialPath.orEmpty()}",
@@ -199,9 +256,30 @@ fun GyroNavDisplay(
                     },
                 )
             }
-            entry<Screen.RemoteSourceEditor> { editorRoute ->
+            entry<Screen.RemoteSourceEditor>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) { editorRoute ->
                 RemoteSourceEditorScreen(
                     onBack = { appState.popBack() },
+                    onSavedAndBrowse = { savedId ->
+                        val browser = Screen.RemoteBrowser(savedId)
+                        if (isTwoPane) {
+                            appState.openHomeDetail(browser, true)
+                        } else {
+                            appState.replaceCurrentWith(browser)
+                        }
+                    },
+                    onDeleted = {
+                        appState.popAfterRemoteSourceDeleted(editorRoute.sourceId)
+                    },
+                    onOpenExistingSource = { existingId ->
+                        val browser = Screen.RemoteBrowser(existingId)
+                        if (isTwoPane) {
+                            appState.openHomeDetail(browser, true)
+                        } else {
+                            appState.replaceCurrentWith(browser)
+                        }
+                    },
                     viewModel = hiltViewModel<RemoteSourceEditorViewModel, RemoteSourceEditorViewModel.Factory>(
                         key = editorRoute.sourceId ?: "__new_remote_source__",
                     ) { factory ->
@@ -209,25 +287,9 @@ fun GyroNavDisplay(
                     },
                 )
             }
-            entry<Screen.Favorites> {
-                FavoritesScreen(
-                    onBack = { appState.popBack() },
-                    onPlayVideo = { item, currentList ->
-                        viewModel.onPlayVideo(item, currentList)
-                        appState.navigateToPlayer(item.uriString.toUri())
-                    },
-                    onOpenUri = { uri ->
-                        viewModel.onPlaySingleUri(uri)
-                        appState.navigateToPlayer(uri)
-                    },
-                    onOpenRemoteBrowser = { sourceId, initialPath ->
-                        appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    viewModel = hiltViewModel(),
-                )
-            }
-            entry<Screen.History> {
+            entry<Screen.History>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
                 dev.gyro.feature.home.HistoryScreen(
                     onBack = { appState.popBack() },
                     onPlayVideo = { item, currentList ->
@@ -240,6 +302,33 @@ fun GyroNavDisplay(
                     },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
+                )
+            }
+            entry<Screen.CollectionDetail>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) { route ->
+                CollectionDetailScreen(
+                    onBack = { appState.popBack() },
+                    onOpenCollection = { subId, subTitle ->
+                        appState.backStack.add(Screen.CollectionDetail(subId, subTitle))
+                    },
+                    onPlayVideo = { item, currentList ->
+                        viewModel.onPlayVideo(item, currentList)
+                        appState.navigateToPlayer(item.uriString.toUri())
+                    },
+                    onOpenUri = { uri ->
+                        viewModel.onPlaySingleUri(uri)
+                        appState.navigateToPlayer(uri)
+                    },
+                    onOpenRemoteBrowser = { sourceId, initialPath ->
+                        appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
+                    },
+                    viewModel = hiltViewModel<CollectionDetailViewModel, CollectionDetailViewModel.Factory>(
+                        key = route.folderId,
+                    ) { factory ->
+                        factory.create(route.folderId, route.title)
+                    },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             entry<Screen.Player> { playerScreen ->
@@ -274,28 +363,46 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.Settings> {
+            entry<Screen.Settings>(
+                metadata = GyroListDetailSceneStrategy.listPane(
+                    group = GyroListDetailSceneStrategy.GROUP_SETTINGS,
+                    placeholder = {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            GyroEmptyState(
+                                icon = GyroIcons.Settings,
+                                title = stringResource(R.string.settings_two_pane_placeholder_title),
+                                description = stringResource(R.string.settings_two_pane_placeholder_desc),
+                            )
+                        }
+                    },
+                ),
+            ) {
                 SettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
                         appState.popBack()
                     },
                     onOpenFolderManagement = {
-                        appState.navigateToFolderManagement()
+                        appState.openSettingsDetail(Screen.FolderManagement, isTwoPane)
                     },
                     onNavigateToGestures = {
-                        appState.navigateToGestureSettings()
+                        appState.openSettingsDetail(Screen.GestureSettings, isTwoPane)
                     },
                     onNavigateToVideoRendering = {
-                        appState.navigateToVideoRenderingSettings()
+                        appState.openSettingsDetail(Screen.VideoRenderingSettings, isTwoPane)
                     },
                     onNavigateToAudioSubtitle = {
-                        appState.navigateToAudioSubtitleSettings()
+                        appState.openSettingsDetail(Screen.AudioSubtitleSettings, isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.AudioSubtitleSettings> {
+            entry<Screen.AudioSubtitleSettings>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
                 AudioSubtitleSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
@@ -304,7 +411,9 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.VideoRenderingSettings> {
+            entry<Screen.VideoRenderingSettings>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
                 VideoRenderingSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
@@ -316,7 +425,12 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.FolderManagement> {
+            entry<Screen.FolderManagement>(
+                metadata = GyroListDetailSceneStrategy.detailPane(
+                    GyroListDetailSceneStrategy.GROUP_HOME,
+                    GyroListDetailSceneStrategy.GROUP_SETTINGS,
+                ),
+            ) {
                 FolderManagementScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
@@ -325,7 +439,9 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.MpvConfigEditor> {
+            entry<Screen.MpvConfigEditor>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
                 MpvConfigEditorScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
@@ -334,7 +450,9 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.GestureSettings> {
+            entry<Screen.GestureSettings>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
                 GestureSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {

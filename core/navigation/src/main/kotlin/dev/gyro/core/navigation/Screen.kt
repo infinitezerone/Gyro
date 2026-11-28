@@ -74,10 +74,6 @@ sealed interface Screen : NavKey {
         val sourceId: String? = null,
     ) : Screen
 
-    /** 收藏夹（虚拟目录浏览）。 */
-    @Serializable
-    data object Favorites : Screen
-
     /** 播放历史独立浏览页。 */
     @Serializable
     data object History : Screen
@@ -86,5 +82,18 @@ sealed interface Screen : NavKey {
     @Serializable
     data class FolderDetail(
         val folderName: String? = null,
+    ) : Screen
+
+    /** 本地独立搜索页（支持文件夹与视频检索；[initialFolder] 非空时预选对应文件夹范围）。 */
+    @Serializable
+    data class Search(
+        val initialFolder: String? = null,
+    ) : Screen
+
+    /** 合集详情页（浏览指定合集/子合集下的全部条目）。 */
+    @Serializable
+    data class CollectionDetail(
+        val folderId: String,
+        val title: String,
     ) : Screen
 }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.gyro.core.designsystem.component.GyroBottomSheetHost
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.model.ThemeMode
@@ -116,25 +117,27 @@ class MainActivity : ComponentActivity() {
             }
 
             GyroTheme(darkTheme = isDark) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = GyroColors.Background
-                ) {
-                    if (uiState is MainActivityUiState.Success) {
-                        GyroNavDisplay(
-                            appState = appState,
-                            viewModel = viewModel,
-                            onFinish = { finish() },
-                            onPlayerExited = {
-                                viewModel.onPlayerDestinationRemoved()
-                                if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize())
+                GyroBottomSheetHost {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = GyroColors.Background
+                    ) {
+                        if (uiState is MainActivityUiState.Success) {
+                            GyroNavDisplay(
+                                appState = appState,
+                                viewModel = viewModel,
+                                onFinish = { finish() },
+                                onPlayerExited = {
+                                    viewModel.onPlayerDestinationRemoved()
+                                    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
                     }
                 }
             }

@@ -21,15 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,12 +46,18 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroBottomSheet
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -66,6 +68,7 @@ import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
+import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -207,6 +210,7 @@ fun AudioSubtitleSettingsContent(
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.settings_group_audio_subtitle),
@@ -535,20 +539,13 @@ fun AudioSubtitleSettingsContent(
                         fontSize = 12.sp,
                         color = GyroColors.TextSecondary,
                     )
-                    OutlinedTextField(
+                    GyroTextField(
                         value = text,
                         onValueChange = { text = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text("zh,chi,en,eng", color = GyroColors.TextMuted)
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = GyroColors.Primary,
-                            unfocusedBorderColor = GyroColors.PanelDivider,
-                            focusedTextColor = GyroColors.TextPrimary,
-                            unfocusedTextColor = GyroColors.TextPrimary,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = "zh,chi,en,eng",
+                        showClearButton = true,
+                        autoFocus = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     )
                 }
             },
@@ -616,7 +613,6 @@ fun AudioSubtitleSettingsContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubtitleFontsBottomSheet(
     fonts: List<SubtitleFont>,
@@ -626,59 +622,24 @@ private fun SubtitleFontsBottomSheet(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showClearConfirm by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    GyroBottomSheet(
+        title = stringResource(R.string.sub_fonts_title),
+        subtitle = stringResource(R.string.sub_fonts_applying_hint),
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = GyroShapes.Sheet,
-        containerColor = GyroColors.PanelBackground,
-        contentColor = GyroColors.TextPrimary,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .background(
-                            color = GyroColors.TextMuted.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(2.dp),
-                        ),
-                )
-            }
-        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.sub_fonts_title),
-                        style = GyroTypography.SheetTitle,
-                        color = GyroColors.TextPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.sub_fonts_applying_hint),
-                        fontSize = 12.sp,
-                        color = GyroColors.TextSecondary,
-                    )
-                }
-                if (fonts.isNotEmpty()) {
+            if (fonts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
                     TextButton(onClick = { showClearConfirm = true }) {
                         Text(
                             text = stringResource(R.string.sub_fonts_clear_all),
@@ -692,31 +653,20 @@ private fun SubtitleFontsBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
+                GyroButton(
+                    text = stringResource(R.string.sub_fonts_import_files),
                     onClick = onImportFiles,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GyroColors.Primary,
-                        contentColor = GyroColors.OnPrimary,
-                    ),
+                    style = GyroButtonStyle.Primary,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sub_fonts_import_files),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                OutlinedButton(
+                )
+                GyroButton(
+                    text = stringResource(R.string.sub_fonts_import_folder),
                     onClick = onImportFolder,
+                    style = GyroButtonStyle.Outlined,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sub_fonts_import_folder),
-                        color = GyroColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
             }
 
             if (fonts.isEmpty()) {
@@ -780,36 +730,16 @@ private fun SubtitleFontsBottomSheet(
     }
 
     if (showClearConfirm) {
-        GyroAlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = {
-                Text(
-                    text = stringResource(R.string.sub_fonts_clear_confirm_title),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                )
+        GyroConfirmDialog(
+            title = stringResource(R.string.sub_fonts_clear_confirm_title),
+            message = stringResource(R.string.sub_fonts_clear_confirm_desc, fonts.size),
+            confirmText = stringResource(R.string.sub_fonts_clear_all),
+            onConfirm = {
+                showClearConfirm = false
+                onClearAll()
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.sub_fonts_clear_confirm_desc, fonts.size),
-                    fontSize = 14.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearConfirm = false
-                        onClearAll()
-                    },
-                ) {
-                    Text(stringResource(R.string.sub_fonts_clear_all), color = GyroColors.PrimaryLight)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
-                }
-            },
+            onDismiss = { showClearConfirm = false },
+            isDestructive = true,
         )
     }
 }
