@@ -3,6 +3,20 @@ package dev.gyro.core.domain.model
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 
+enum class VideoSortField {
+    DATE_MODIFIED,
+    NAME,
+    SIZE,
+    DURATION;
+
+    fun defaultOrder(): VideoSortOrder = when (this) {
+        DATE_MODIFIED -> VideoSortOrder.DATE_MODIFIED_DESC
+        NAME -> VideoSortOrder.NAME_ASC
+        SIZE -> VideoSortOrder.SIZE_DESC
+        DURATION -> VideoSortOrder.DURATION_DESC
+    }
+}
+
 /**
  * Sorting criteria for the media library list.
  */
@@ -12,7 +26,34 @@ enum class VideoSortOrder {
     NAME_ASC,
     NAME_DESC,
     SIZE_DESC,
+    SIZE_ASC,
     DURATION_DESC,
+    DURATION_ASC;
+
+    val field: VideoSortField
+        get() = when (this) {
+            DATE_MODIFIED_DESC, DATE_MODIFIED_ASC -> VideoSortField.DATE_MODIFIED
+            NAME_ASC, NAME_DESC -> VideoSortField.NAME
+            SIZE_DESC, SIZE_ASC -> VideoSortField.SIZE
+            DURATION_DESC, DURATION_ASC -> VideoSortField.DURATION
+        }
+
+    val isAscending: Boolean
+        get() = when (this) {
+            DATE_MODIFIED_ASC, NAME_ASC, SIZE_ASC, DURATION_ASC -> true
+            DATE_MODIFIED_DESC, NAME_DESC, SIZE_DESC, DURATION_DESC -> false
+        }
+
+    fun toggleDirection(): VideoSortOrder = when (this) {
+        DATE_MODIFIED_DESC -> DATE_MODIFIED_ASC
+        DATE_MODIFIED_ASC -> DATE_MODIFIED_DESC
+        NAME_ASC -> NAME_DESC
+        NAME_DESC -> NAME_ASC
+        SIZE_DESC -> SIZE_ASC
+        SIZE_ASC -> SIZE_DESC
+        DURATION_DESC -> DURATION_ASC
+        DURATION_ASC -> DURATION_DESC
+    }
 }
 
 data class MediaFeedQuery(
@@ -23,6 +64,7 @@ data class MediaFeedQuery(
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
     /** How many [MEDIA_PAGE_SIZE] windows of the filtered result the list has asked for. */
     val loadedPages: Int = 1,
+    val hiddenFolders: Set<String> = emptySet(),
 )
 
 /** Rows fetched per page. Large enough that a normal library is one query, small enough to bound. */

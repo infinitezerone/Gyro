@@ -1,9 +1,14 @@
 package dev.gyro.core.domain.usecase
 
-import dev.gyro.core.network.RemoteBrowserDispatcher
+import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.RemoteSourceRepository
+import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
+import dev.gyro.core.model.RemoteOperationException
+import dev.gyro.core.network.RemoteBrowserDispatcher
+import dev.gyro.core.network.toRemoteError
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 
 /**
  * 浏览远程目录：解析来源配置 → 按协议列出条目 → 目录优先、同类型按名称排序。
@@ -11,15 +16,28 @@ import javax.inject.Inject
 class BrowseRemoteDirectoryUseCase @Inject constructor(
     private val sourceRepository: RemoteSourceRepository,
     private val browserDispatcher: RemoteBrowserDispatcher,
+    private val statusStore: RemoteConnectionStatusStore,
 ) {
     suspend operator fun invoke(sourceId: String, path: String): List<RemoteFileEntry> {
         val source = sourceRepository.getSource(sourceId)
-            ?: throw IllegalStateException("Remote source missing: $sourceId")
-        val entries = browserDispatcher.browserFor(source.type).list(source, path)
-        return entries.sortedWith(
-            compareByDescending<RemoteFileEntry> { it.isDirectory }
-                .thenBy { it.name.lowercase() }
-        )
+            ?: throw RemoteOperationException(
+                error = RemoteError.NotFound,
+                message = "Remote source missing: $sourceId",
+            )
+        return try {
+            val entries = browserDispatcher.browserFor(source.type).list(source, path)
+            statusStore.markConnected(sourceId)
+            entries.sortedWith(
+                compareByDescending<RemoteFileEntry> { it.isDirectory }
+                    .thenBy { it.name.lowercase() }
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val error = t.toRemoteError()
+            statusStore.markFailed(sourceId, error)
+            throw if (t is RemoteOperationException) t else RemoteOperationException(error, cause = t)
+        }
     }
 
     /**

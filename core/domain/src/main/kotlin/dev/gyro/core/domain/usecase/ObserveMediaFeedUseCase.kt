@@ -57,13 +57,27 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 .map { it.hasPermission }
                 .distinctUntilChanged()
 
-            val folderNamesFlow = hasPermissionFlow.flatMapLatest { hasPerm ->
-                mediaRepository.observeFolderNames(includeMediaStore = hasPerm)
-            }
+            val hiddenFoldersFlow = queryFlow
+                .map { it.hiddenFolders }
+                .distinctUntilChanged()
 
-            val folderSummariesFlow = hasPermissionFlow.flatMapLatest { hasPerm ->
-                mediaRepository.observeFolderSummaries(includeMediaStore = hasPerm)
-            }
+            val folderNamesFlow = combine(
+                hasPermissionFlow.flatMapLatest { hasPerm ->
+                    mediaRepository.observeFolderNames(includeMediaStore = hasPerm)
+                },
+                hiddenFoldersFlow,
+            ) { folders, hidden ->
+                if (hidden.isEmpty()) folders else folders.filterNot { it in hidden }
+            }.distinctUntilChanged()
+
+            val folderSummariesFlow = combine(
+                hasPermissionFlow.flatMapLatest { hasPerm ->
+                    mediaRepository.observeFolderSummaries(includeMediaStore = hasPerm)
+                },
+                hiddenFoldersFlow,
+            ) { summaries, hidden ->
+                if (hidden.isEmpty()) summaries else summaries.filterNot { it.folderName in hidden }
+            }.distinctUntilChanged()
 
             // The selected folder can disappear (its last file was deleted, a SAF grant was revoked).
             // Validating it against the live folder list before it reaches SQL keeps a stale
@@ -113,24 +127,40 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 mediaRepository.observeVideos(),
                 filteredFlow,
                 totalFlow,
-                folderSummariesFlow,
-                folderNamesFlow,
-            ) { videos, window, total, folderSummaries, folderNames ->
+                combine(folderSummariesFlow, folderNamesFlow, ::Pair),
+                hiddenFoldersFlow,
+            ) { videos, window, total, (folderSummaries, folderNames), hiddenFolders ->
                 val (request, filtered) = window
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
                     null
                 } else {
+                    val visibleFiltered = if (request.folder == null && hiddenFolders.isNotEmpty()) {
+                        filtered.filterNot { it.folderName in hiddenFolders }
+                    } else {
+                        filtered
+                    }
+                    val visibleTotal = if (request.folder == null && hiddenFolders.isNotEmpty()) {
+                        if (request.search.isBlank()) {
+                            folderSummaries.sumOf { it.videoCount }
+                        } else if (total <= filtered.size) {
+                            visibleFiltered.size
+                        } else {
+                            (total - (filtered.size - visibleFiltered.size)).coerceAtLeast(visibleFiltered.size)
+                        }
+                    } else {
+                        total
+                    }
                     MediaFeedState.Ready(
                         // The loaded window doubles as the playback queue: both describe "what the
                         // user is looking at", and growing the page is what extends either.
-                        rawVideos = filtered,
-                        filteredVideos = filtered,
+                        rawVideos = visibleFiltered,
+                        filteredVideos = visibleFiltered,
                         folders = folderNames,
                         effectiveSelectedFolder = request.folder,
                         sortOrder = request.sort,
-                        totalCount = total,
-                        hasMore = total > filtered.size,
+                        totalCount = visibleTotal,
+                        hasMore = visibleTotal > visibleFiltered.size,
                         folderSummaries = folderSummaries,
                     )
                 }
@@ -163,5 +193,7 @@ private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
     VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
     VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
     VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
+    VideoSortOrder.SIZE_ASC -> MediaSort.SIZE_ASC
     VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
+    VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
 }

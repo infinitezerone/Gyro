@@ -167,6 +167,11 @@ class LoadMediaUseCase @Inject constructor(
                 ?: if (startPosOverrideMs != null) engine.state.value.durationMs else 0L
             val effectiveWidth = if (resolvedWidth > 0) resolvedWidth else (progress?.videoWidth ?: 0)
             val effectiveHeight = if (resolvedHeight > 0) resolvedHeight else (progress?.videoHeight ?: 0)
+            val effectiveHeaders = when {
+                httpHeaders.isNotEmpty() -> httpHeaders
+                (source as? PlaybackSource.Single)?.httpHeadersExplicit == true -> emptyMap()
+                else -> progress?.httpHeaders.orEmpty()
+            }
             currentCoroutineContext().ensureActive()
             if (!isCurrentLoad()) return@launchLoad
 
@@ -180,7 +185,7 @@ class LoadMediaUseCase @Inject constructor(
                 initialDurationMs = initialDuration,
                 initialWidth = effectiveWidth,
                 initialHeight = effectiveHeight,
-                httpHeaders = httpHeaders,
+                httpHeaders = effectiveHeaders,
             )
 
             // Restore this file's own A/V sync, speed and A-B loop state once mpv actually has the

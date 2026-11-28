@@ -35,6 +35,7 @@ sealed interface PlaybackSource {
         val startPositionOverrideMs: Long? = null,
         val httpHeaders: Map<String, String> = emptyMap(),
         val externalSubtitles: List<ExternalSubtitle> = emptyList(),
+        val httpHeadersExplicit: Boolean = false,
     ) : PlaybackSource
 
     /**

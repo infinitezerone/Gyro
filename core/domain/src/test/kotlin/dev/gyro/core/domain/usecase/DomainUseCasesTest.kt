@@ -176,8 +176,12 @@ class DomainUseCasesTest {
                     compareByDescending<VideoMediaItem> { it.displayName.lowercase() }.thenBy { it.uriString }
                 MediaSort.SIZE_DESC ->
                     compareByDescending<VideoMediaItem> { it.sizeBytes }.thenBy { it.uriString }
+                MediaSort.SIZE_ASC ->
+                    compareBy<VideoMediaItem> { it.sizeBytes }.thenBy { it.uriString }
                 MediaSort.DURATION_DESC ->
                     compareByDescending<VideoMediaItem> { it.durationMs }.thenBy { it.uriString }
+                MediaSort.DURATION_ASC ->
+                    compareBy<VideoMediaItem> { it.durationMs }.thenBy { it.uriString }
             }
 
         override suspend fun getVideos(): List<VideoMediaItem> {
