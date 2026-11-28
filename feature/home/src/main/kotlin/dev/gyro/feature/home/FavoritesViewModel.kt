@@ -33,6 +33,8 @@ data class FavoritesUiState(
     val children: List<FavoriteNode> = emptyList(),
     /** 全树文件夹；「移动到」目标选择的候选。 */
     val allFolders: List<FavoriteNode> = emptyList(),
+    /** 每个播单文件夹下的直接子项数量。 */
+    val childCounts: Map<String, Int> = emptyMap(),
 )
 
 data class M3uImportUiState(
@@ -67,6 +69,7 @@ class FavoritesViewModel @Inject constructor(
             stack = stackNodes,
             children = children,
             allFolders = all.filter { it.isFolder },
+            childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
         )
     }.stateIn(
         scope = viewModelScope,

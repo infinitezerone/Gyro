@@ -4,19 +4,16 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +25,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
+import dev.gyro.core.designsystem.component.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.component.rememberMediaPermissionController
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -70,18 +71,22 @@ fun HomeScreen(
     onOpenStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onOpenSingleUri(uri) },
     onOpenSettings: () -> Unit = {},
     onOpenRemoteSource: (String) -> Unit = {},
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { id, _ -> onOpenRemoteSource(id) },
+    onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onEditRemoteSource: (String?) -> Unit = {},
-    onOpenFavorites: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
+    onOpenSearch: () -> Unit = onOpenAllVideos,
     onWarmUpPlayer: () -> Unit = {},
+    selectedRemoteSourceId: String? = null,
     favoritesViewModel: FavoritesViewModel? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val history by viewModel.recentHistory.collectAsStateWithLifecycle()
+    val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
     val favoritesOverview by viewModel.favoritesOverview.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
+    val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // 首页就绪且短暂空闲后预热 mpv native 核心
@@ -114,28 +119,26 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
-    val safAddedMsg = stringResource(R.string.home_local_saf_added_scanning)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
 
-    val customFolderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri ->
-        if (treeUri != null) {
-            viewModel.addCustomFolder(treeUri)
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar(safAddedMsg)
-            }
+    val openSingleVideoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onOpenSingleUri(uri)
         }
     }
 
-    val effectiveUiState = if (!uiState.hasPermission && initialPermission.granted) {
-        uiState.copy(
-            hasPermission = true,
-            isPartialPermission = initialPermission.isPartial,
-        )
-    } else {
-        uiState
-    }
+    val currentPermission = permissionController.state.snapshot
+    val effectiveUiState = uiState.copy(
+        hasPermission = currentPermission.granted,
+        isPartialPermission = currentPermission.isPartial,
+        mediaFeed = if (currentPermission.granted && !uiState.hasPermission) {
+            MediaFeedState.Loading
+        } else {
+            uiState.mediaFeed
+        },
+    )
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -154,6 +157,8 @@ fun HomeScreen(
         favoritesOverview = favoritesOverview,
         favoriteFolders = favoriteFolders,
         remoteSources = remoteSources,
+        remoteConnectionStatuses = remoteConnectionStatuses,
+        selectedRemoteSourceId = selectedRemoteSourceId,
         snackbarHostState = snackbarHostState,
         onOpenFolder = onOpenFolder,
         onOpenAllVideos = onOpenAllVideos,
@@ -169,26 +174,47 @@ fun HomeScreen(
                 },
             )
         },
+        onOpenRemoteBrowser = { id, initialPath ->
+            withLocalNetworkPermission(
+                onGranted = { onOpenRemoteBrowser(id, initialPath) },
+                onDenied = {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(localNetworkDeniedMsg)
+                    }
+                },
+            )
+        },
         onEditRemoteSource = onEditRemoteSource,
+        onOpenCollection = onOpenCollection,
         onDeleteRemoteSource = { viewModel.deleteRemoteSource(it) },
-        onOpenFavorites = onOpenFavorites,
         onOpenHistory = onOpenHistory,
+        onOpenSearch = onOpenSearch,
         onAddFavorite = { uri, title, parentId -> viewModel.addFavorite(uri, title, parentId) },
         onAddFavoriteToNewFolder = { uri, title, folderName ->
             viewModel.addFavoriteToNewFolder(uri, title, folderName)
         },
         onOpenSettings = onOpenSettings,
         onRequestPermission = { permissionController.requestOrManage(openSettingsWhenGranted = false) },
+        onSelectPartialVideos = { permissionController.launchSystemPrompt() },
+        onOpenAppSettings = { permissionController.openSettings() },
+        onPickVideoToPlay = { openSingleVideoPicker.launch(arrayOf("video/*")) },
         isPermissionPermanentlyDenied = permissionController.state.isPermanentlyDenied,
-        onAddCustomFolder = { customFolderPicker.launch(null) },
         onOpenFolderManagement = onOpenFolderManagement,
+        onHideFolder = { folderName ->
+            viewModel.hideFolder(folderName)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.folder_hidden_toast_fmt, folderName),
+                )
+            }
+        },
         onRefresh = { viewModel.refreshVideos() },
         onPlayNetworkStream = { uri ->
             viewModel.recordNetworkStream(uri)
             onOpenSingleUri(uri)
         },
         onPlayNetworkStreamWithHeaders = { uri, headers ->
-            viewModel.recordNetworkStream(uri)
+            viewModel.recordNetworkStream(uri, headers)
             onOpenStreamWithHeaders(uri, headers)
         },
         onShowMessage = { message ->
@@ -219,6 +245,8 @@ fun HomeContent(
     history: List<PlaybackProgress>,
     favoritesOverview: FavoritesOverview,
     remoteSources: List<RemoteSource>,
+    remoteConnectionStatuses: Map<String, dev.gyro.core.data.remote.RemoteConnectionStatus> = emptyMap(),
+    selectedRemoteSourceId: String? = null,
     onOpenFolder: (String) -> Unit,
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
@@ -226,9 +254,10 @@ fun HomeContent(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onOpenRemoteSource: (String) -> Unit = {},
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { id, _ -> onOpenRemoteSource(id) },
+    onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onEditRemoteSource: (String?) -> Unit = {},
     onDeleteRemoteSource: (String) -> Unit = {},
-    onOpenFavorites: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onAddFavorite: (String, String, String?) -> Unit = { _, _, _ -> },
     onAddFavoriteToNewFolder: (String, String, String) -> Unit = { _, _, _ -> },
@@ -241,120 +270,155 @@ fun HomeContent(
     onPlayRecordFromStart: (PlaybackProgress) -> Unit = {},
     onAddCustomFolder: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
+    onSelectPartialVideos: () -> Unit = onRequestPermission,
+    onOpenAppSettings: () -> Unit = onRequestPermission,
+    onPickVideoToPlay: () -> Unit = {},
+    onOpenSearch: () -> Unit = onOpenAllVideos,
+    onHideFolder: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     isPermissionPermanentlyDenied: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     favoritesViewModel: FavoritesViewModel? = null,
 ) {
     var currentTab by rememberSaveable { mutableStateOf(HomeTab.LOCAL) }
-    var showLocalActionsSheet by remember { mutableStateOf(false) }
+    var showStreamDialog by remember { mutableStateOf(false) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var isNetworkSearching by rememberSaveable { mutableStateOf(false) }
+    var networkSearchQuery by rememberSaveable { mutableStateOf("") }
+
+    BackHandler(enabled = currentTab == HomeTab.NETWORK && isNetworkSearching) {
+        isNetworkSearching = false
+        networkSearchQuery = ""
+    }
 
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
-    val isPlaylistTab = currentTab == HomeTab.PLAYLIST
-    val isInPlaylistFolder = isPlaylistTab && favoritesState.stack.isNotEmpty()
-    val showFloatingBottomBar = !isInPlaylistFolder
 
-    BackHandler(enabled = isInPlaylistFolder) {
-        favoritesViewModel?.goUp()
+    val localGridState = rememberLazyGridState()
+    val networkListState = rememberLazyListState()
+    val playlistListState = rememberLazyListState()
+    val localCollapseProgress by rememberCollapseProgress(localGridState)
+    val networkCollapseProgress by rememberCollapseProgress(networkListState)
+    val playlistCollapseProgress by rememberCollapseProgress(playlistListState)
+    val rawCollapseProgress = when (currentTab) {
+        HomeTab.LOCAL -> localCollapseProgress
+        HomeTab.NETWORK -> networkCollapseProgress
+        HomeTab.PLAYLIST -> playlistCollapseProgress
     }
 
     val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
-
-    if (showLocalActionsSheet) {
-        val addSafLabel = stringResource(R.string.home_local_add_saf_folder)
-        val manageFoldersLabel = stringResource(R.string.cd_manage_authorized_folders)
-        val permissionLabel = when {
-            isPermissionPermanentlyDenied -> stringResource(R.string.action_open_app_settings)
-            uiState.isPartialPermission -> stringResource(R.string.home_partial_permission_action)
-            else -> stringResource(R.string.home_local_grant_media_access)
-        }
-        val actions = buildList {
-            add(
-                MediaActionItem(
-                    label = addSafLabel,
-                    icon = GyroIcons.CreateNewFolder,
-                    onClick = onAddCustomFolder,
-                )
-            )
-            add(
-                MediaActionItem(
-                    label = manageFoldersLabel,
-                    icon = GyroIcons.FolderOpen,
-                    onClick = onOpenFolderManagement,
-                )
-            )
-            if (!uiState.hasPermission || uiState.isPartialPermission) {
-                add(
-                    MediaActionItem(
-                        label = permissionLabel,
-                        icon = GyroIcons.LockOpen,
-                        onClick = onRequestPermission,
-                    )
-                )
-            }
-        }
-        MediaActionBottomSheet(
-            title = stringResource(R.string.home_local_actions_title),
-            subtitle = stringResource(R.string.home_local_actions_subtitle),
-            actions = actions,
-            onDismiss = { showLocalActionsSheet = false },
-        )
+    val canSearchNetwork = remember(remoteSources, history) {
+        remoteSources.isNotEmpty() || history.any { it.isNetworkStream }
     }
+    val resumeRecord = remember(history) { history.firstOrNull() }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        topBarMode = GyroTopBarMode.Immersive,
+        topBarMode = if (currentTab == HomeTab.NETWORK && isNetworkSearching) {
+            GyroTopBarMode.Solid
+        } else {
+            GyroTopBarMode.Immersive
+        },
+        topScrimAlpha = rawCollapseProgress,
+        contentMaxWidth = if (currentTab == HomeTab.LOCAL) {
+            GyroAdaptiveWidthDefaults.FolderGridMaxWidth
+        } else {
+            GyroAdaptiveWidthDefaults.MediaListMaxWidth
+        },
         snackbarHost = {
-            SnackbarHost(
+            GyroSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .padding(bottom = if (showFloatingBottomBar) 88.dp else 12.dp),
+                    .padding(bottom = 88.dp),
             )
         },
         topBar = {
             HomeTopBar(
                 currentTab = currentTab,
-                isInPlaylistFolder = isInPlaylistFolder,
-                playlistFolderTitle = favoritesState.stack.lastOrNull()?.title,
-                onPlaylistBack = { favoritesViewModel?.goUp() },
                 onOpenHistory = onOpenHistory,
                 onOpenAllVideos = onOpenAllVideos,
+                onOpenSearch = onOpenSearch,
+                onOpenFolderManagement = onOpenFolderManagement,
+                onAddRemoteSource = { onEditRemoteSource(null) },
+                isPartialPermission = uiState.isPartialPermission,
+                onSelectPartialVideos = onSelectPartialVideos,
                 onOpenSettings = onOpenSettings,
                 canSearchLocal = hasLocalAccess,
+                canSearchNetwork = canSearchNetwork,
+                isNetworkSearching = isNetworkSearching,
+                networkSearchQuery = networkSearchQuery,
+                onNetworkSearchQueryChange = { networkSearchQuery = it },
+                onToggleNetworkSearch = { active ->
+                    isNetworkSearching = active
+                    if (!active) networkSearchQuery = ""
+                },
+                collapseProgress = rawCollapseProgress,
             )
         },
-        floatingBottomBar = if (showFloatingBottomBar) {
-            {
-                GyroFloatingNavigationBar(
-                    currentTab = currentTab,
-                    onTabSelected = { currentTab = it },
-                )
-            }
-        } else null,
+        floatingBottomBar = {
+            GyroFloatingNavigationBar(
+                currentTab = currentTab,
+                onTabSelected = { tab ->
+                    currentTab = tab
+                    if (tab != HomeTab.NETWORK && isNetworkSearching) {
+                        isNetworkSearching = false
+                        networkSearchQuery = ""
+                    }
+                },
+            )
+        },
         floatingActionButton = {
-            AnimatedVisibility(
-                visible = currentTab == HomeTab.LOCAL && hasLocalAccess,
-                enter = fadeIn(animationSpec = tween(180)) +
-                    scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
-                exit = fadeOut(animationSpec = tween(140)) +
-                    scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+            if (currentTab == HomeTab.NETWORK && isNetworkSearching) return@GyroFloatingPageScaffold
+            val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
+            val fabIcon = when (currentTab) {
+                HomeTab.LOCAL -> GyroIcons.Play
+                HomeTab.NETWORK -> GyroIcons.Link
+                HomeTab.PLAYLIST -> GyroIcons.Add
+            }
+            val fabDescription = when (currentTab) {
+                HomeTab.LOCAL -> stringResource(R.string.home_continue_watching)
+                HomeTab.NETWORK -> stringResource(R.string.action_open_network_stream)
+                HomeTab.PLAYLIST -> stringResource(R.string.playlist_new)
+            }
+            Box(
+                modifier = Modifier.height(56.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier.height(56.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GyroCircleActionButton(
-                        onClick = { showLocalActionsSheet = true },
-                        icon = GyroIcons.Add,
-                        contentDescription = stringResource(R.string.cd_local_library_actions),
-                        size = 56.dp,
-                        iconSize = 24.dp,
-                        containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface,
-                        contentColor = GyroColors.Primary,
-                        border = null,
-                    )
-                }
+                GyroCircleActionButton(
+                    onClick = {
+                        when (currentTab) {
+                            HomeTab.LOCAL -> {
+                                val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
+                                val firstLocalVideo = readyFeed?.rawVideos?.firstOrNull()
+                                when {
+                                    resumeRecord != null -> {
+                                        val matched = readyFeed?.rawVideos?.firstOrNull {
+                                            it.uriString == resumeRecord.uriString
+                                        }
+                                        if (matched != null) {
+                                            onPlayVideo(matched, readyFeed.rawVideos)
+                                        } else {
+                                            onOpenUri(resumeRecord.uriString.toUri())
+                                        }
+                                    }
+                                    firstLocalVideo != null -> {
+                                        onPlayVideo(firstLocalVideo, readyFeed.rawVideos)
+                                    }
+                                    else -> onPickVideoToPlay()
+                                }
+                            }
+                            HomeTab.NETWORK -> showStreamDialog = true
+                            HomeTab.PLAYLIST -> showCreatePlaylistDialog = true
+                        }
+                    },
+                    icon = fabIcon,
+                    contentDescription = fabDescription,
+                    size = 56.dp,
+                    iconSize = 26.dp,
+                    containerColor = baseContainer,
+                    contentColor = GyroColors.Primary,
+                    border = null,
+                )
             }
         },
     ) { contentPadding ->
@@ -367,14 +431,21 @@ fun HomeContent(
                     onRequestPermission = onRequestPermission,
                     onAddCustomFolder = onAddCustomFolder,
                     onOpenFolderManagement = onOpenFolderManagement,
+                    onSelectPartialVideos = onSelectPartialVideos,
+                    onOpenAppSettings = onOpenAppSettings,
+                    onHideFolder = onHideFolder,
                     onRefresh = onRefresh,
                     isPermissionPermanentlyDenied = isPermissionPermanentlyDenied,
+                    gridState = localGridState,
+                    collapseProgress = rawCollapseProgress,
                     contentPadding = contentPadding,
                 )
             }
             HomeTab.NETWORK -> {
                 HomeNetworkTab(
                     remoteSources = remoteSources,
+                    remoteConnectionStatuses = remoteConnectionStatuses,
+                    selectedRemoteSourceId = selectedRemoteSourceId,
                     history = history,
                     favoriteFolders = favoriteFolders,
                     onOpenRemoteSource = onOpenRemoteSource,
@@ -386,6 +457,13 @@ fun HomeContent(
                     onDeletePlaybackRecord = onDeletePlaybackRecord,
                     onAddFavorite = onAddFavorite,
                     onAddFavoriteToNewFolder = onAddFavoriteToNewFolder,
+                    showStreamDialog = showStreamDialog,
+                    onOpenStreamDialog = { showStreamDialog = true },
+                    onDismissStreamDialog = { showStreamDialog = false },
+                    isSearching = isNetworkSearching,
+                    searchQuery = networkSearchQuery,
+                    listState = networkListState,
+                    collapseProgress = rawCollapseProgress,
                     contentPadding = contentPadding,
                 )
             }
@@ -395,8 +473,14 @@ fun HomeContent(
                     favoritesViewModel = favoritesViewModel,
                     onPlayVideo = onPlayVideo,
                     onOpenUri = onOpenUri,
-                    onOpenRemoteSource = onOpenRemoteSource,
+                    onOpenRemoteBrowser = onOpenRemoteBrowser,
+                    onOpenCollection = onOpenCollection,
                     onShowMessage = onShowMessage,
+                    showCreatePlaylistDialog = showCreatePlaylistDialog,
+                    onOpenCreatePlaylistDialog = { showCreatePlaylistDialog = true },
+                    onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
+                    listState = playlistListState,
+                    collapseProgress = rawCollapseProgress,
                     contentPadding = contentPadding,
                 )
             }

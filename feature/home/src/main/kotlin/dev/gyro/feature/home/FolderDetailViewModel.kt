@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.designsystem.component.readMediaPermission
@@ -60,9 +61,21 @@ class FolderDetailViewModel @AssistedInject constructor(
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleRepository: SubtitleRepository,
     private val addFavoriteUseCase: AddFavoriteUseCase,
+    private val settingsRepository: SettingsRepository,
     observeAllFavorites: ObserveFavoritesAllUseCase,
     @Assisted val folderName: String?,
 ) : ViewModel() {
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.settings
+                .map { it.hiddenFolders }
+                .distinctUntilChanged()
+                .collect { hidden ->
+                    _query.update { it.copy(hiddenFolders = hidden) }
+                }
+        }
+    }
 
     @AssistedFactory
     interface Factory {
@@ -199,7 +212,7 @@ class FolderDetailViewModel @AssistedInject constructor(
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
             addFavoriteUseCase(uri, title, parentId)
-            _events.emit(FolderDetailEvent.ShowMessage("已加入收藏夹"))
+            _events.emit(FolderDetailEvent.ShowMessage("已加入合集"))
         }
     }
 
@@ -209,6 +222,8 @@ class FolderDetailViewModel @AssistedInject constructor(
         VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
         VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
         VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
+        VideoSortOrder.SIZE_ASC -> MediaSort.SIZE_ASC
         VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
+        VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
     }
 }

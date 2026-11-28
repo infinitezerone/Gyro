@@ -9,24 +9,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -43,16 +45,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
+import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
+import dev.gyro.core.designsystem.component.GyroLargePageHeader
+import dev.gyro.core.designsystem.component.GyroLoadingState
+import dev.gyro.core.designsystem.component.GyroSortFieldOption
+import dev.gyro.core.designsystem.component.GyroSortMenu
+import dev.gyro.core.designsystem.component.GyroSortPill
+import dev.gyro.core.designsystem.component.MediaActionBottomSheet
+import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -60,6 +74,7 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.feature.home.component.FolderGridCard
+import dev.gyro.feature.home.component.FolderSortField
 import dev.gyro.feature.home.component.FolderSortOrder
 import dev.gyro.feature.home.component.FolderViewMode
 import dev.gyro.feature.home.component.LocalFolderGridItem
@@ -77,11 +92,36 @@ fun HomeLocalTab(
     modifier: Modifier = Modifier,
     onAddCustomFolder: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
+    onSelectPartialVideos: () -> Unit = onRequestPermission,
+    onOpenAppSettings: () -> Unit = onRequestPermission,
+    onHideFolder: (String) -> Unit = {},
     onRefresh: () -> Unit = {},
     isPermissionPermanentlyDenied: Boolean = false,
+    gridState: LazyGridState = rememberLazyGridState(),
+    collapseProgress: Float = 0f,
 ) {
     var folderViewMode by rememberSaveable { mutableStateOf(FolderViewMode.GRID) }
     var folderSortOrder by rememberSaveable { mutableStateOf(FolderSortOrder.NAME_ASC) }
+    var folderActionTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    folderActionTarget?.let { (targetFolderName, targetSubtitle) ->
+        val displayFolderName = targetFolderName.ifBlank { stringResource(R.string.home_folder_unknown) }
+        MediaActionBottomSheet(
+            title = displayFolderName,
+            subtitle = targetSubtitle,
+            actions = listOf(
+                MediaActionItem(
+                    label = stringResource(R.string.folder_action_hide),
+                    icon = GyroIcons.VisibilityOff,
+                    onClick = {
+                        folderActionTarget = null
+                        onHideFolder(targetFolderName)
+                    },
+                ),
+            ),
+            onDismiss = { folderActionTarget = null },
+        )
+    }
 
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
     val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
@@ -115,8 +155,6 @@ fun HomeLocalTab(
         sortLocalFolderSummaries(baseFolderSummaries, folderSortOrder)
     }
 
-    val configuration = LocalConfiguration.current
-    val columnCount = if (configuration.screenWidthDp >= 600) 3 else 2
     val allVideosTitle = stringResource(R.string.home_all_videos)
     val unknownFolderTitle = stringResource(R.string.home_folder_unknown)
     val allVideosSubtitle = readyFeed?.let {
@@ -163,9 +201,22 @@ fun HomeLocalTab(
         }
     }
 
-    val chunkedGridRows = remember(gridItems, columnCount) {
-        gridItems.chunked(columnCount)
+    val layoutDirection = LocalLayoutDirection.current
+    val isGridContent = hasLocalAccess &&
+        readyFeed != null &&
+        readyFeed.totalCount > 0 &&
+        folderViewMode == FolderViewMode.GRID
+    val gridContentPadding = if (isGridContent) {
+        PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection) + 14.dp,
+            top = contentPadding.calculateTopPadding(),
+            end = contentPadding.calculateEndPadding(layoutDirection) + 14.dp,
+            bottom = contentPadding.calculateBottomPadding(),
+        )
+    } else {
+        contentPadding
     }
+    val headerHorizontalPadding = if (isGridContent) 2.dp else 16.dp
 
     val pullToRefreshState = rememberPullToRefreshState()
     var pullRefreshing by remember { mutableStateOf(false) }
@@ -210,117 +261,119 @@ fun HomeLocalTab(
             }
         },
     ) {
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 152.dp),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
+            contentPadding = gridContentPadding,
+            horizontalArrangement = if (isGridContent) {
+                Arrangement.spacedBy(12.dp)
+            } else {
+                Arrangement.spacedBy(0.dp)
+            },
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            item(key = "local_toolbar") {
-                if (folderSummaries.isNotEmpty()) {
+            item(
+                key = "local_large_title",
+                span = { GridItemSpan(maxLineSpan) },
+            ) {
+                GyroLargePageHeader(
+                    title = stringResource(R.string.home_tab_local),
+                    collapseProgress = collapseProgress,
+                    horizontalPadding = headerHorizontalPadding,
+                )
+            }
+            item(
+                key = "local_toolbar",
+                span = { GridItemSpan(maxLineSpan) },
+            ) {
+                if (hasLocalAccess && folderSummaries.isNotEmpty()) {
                     LocalToolbar(
                         folderCount = folderSummaries.size,
                         viewMode = folderViewMode,
                         sortOrder = folderSortOrder,
-                        onToggleViewMode = {
-                            folderViewMode = if (folderViewMode == FolderViewMode.GRID) {
-                                FolderViewMode.LIST
-                            } else {
-                                FolderViewMode.GRID
-                            }
-                        },
+                        onSelectViewMode = { folderViewMode = it },
                         onSelectSortOrder = { folderSortOrder = it },
+                        horizontalPadding = headerHorizontalPadding,
                     )
                 }
             }
 
             when {
                 !hasLocalAccess -> {
-                    item(key = "local_permission") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            PermissionRequiredView(
-                                onRequestPermission = onRequestPermission,
-                                onAddCustomFolder = onAddCustomFolder,
-                                isPermanentlyDenied = isPermissionPermanentlyDenied,
-                            )
-                        }
+                    item(
+                        key = "local_permission",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        PermissionRequiredView(
+                            onRequestPermission = onRequestPermission,
+                            isPermanentlyDenied = isPermissionPermanentlyDenied,
+                        )
                     }
                 }
                 else -> when (val feed = uiState.mediaFeed) {
                     MediaFeedState.Loading -> {
-                        item(key = "local_loading") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    color = GyroColors.Primary,
-                                    modifier = Modifier.size(32.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.home_local_rescanning),
-                                    style = GyroTypography.Subtitle,
-                                    color = GyroColors.TextSecondary,
-                                )
-                            }
+                        item(
+                            key = "local_loading",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            GyroLoadingState(
+                                message = stringResource(R.string.home_local_rescanning),
+                            )
                         }
                     }
                     is MediaFeedState.Ready -> {
                         when {
+                            feed.totalCount == 0 && uiState.isRefreshing -> {
+                                item(
+                                    key = "local_loading",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                ) {
+                                    GyroLoadingState(
+                                        message = stringResource(R.string.home_local_rescanning),
+                                    )
+                                }
+                            }
                             feed.totalCount == 0 -> {
-                                item(key = "local_empty") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 32.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        EmptyVideosView(
-                                            isRefreshing = uiState.isRefreshing,
-                                            isPartialPermission = uiState.isPartialPermission,
-                                            onRefresh = onRefresh,
-                                            onRequestPermission = onRequestPermission,
-                                            onOpenFolderManagement = onOpenFolderManagement,
-                                        )
-                                    }
+                                item(
+                                    key = "local_empty",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                ) {
+                                    EmptyVideosView(
+                                        isRefreshing = uiState.isRefreshing,
+                                        isPartialPermission = uiState.isPartialPermission,
+                                        onRefresh = onRefresh,
+                                        onSelectPartialVideos = onSelectPartialVideos,
+                                        onOpenAppSettings = onOpenAppSettings,
+                                        onOpenFolderManagement = onOpenFolderManagement,
+                                    )
                                 }
                             }
                         folderViewMode == FolderViewMode.GRID -> {
-                            itemsIndexed(
-                                items = chunkedGridRows,
-                                key = { _, row -> "grid_row_${row.first().id}" },
-                            ) { _, rowItems ->
-                                Row(
+                            items(
+                                items = gridItems,
+                                key = { it.id },
+                            ) { item ->
+                                FolderGridCard(
+                                    name = item.name,
+                                    subtitle = item.subtitle,
+                                    onClick = item.onClick,
+                                    onLongClick = item.folderName?.let { folderName ->
+                                        { folderActionTarget = folderName to item.subtitle }
+                                    },
+                                    previewUriString = item.previewUriString,
+                                    countBadge = item.countBadge,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 5.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    rowItems.forEach { item ->
-                                        FolderGridCard(
-                                            name = item.name,
-                                            subtitle = item.subtitle,
-                                            onClick = item.onClick,
-                                            previewUriString = item.previewUriString,
-                                            countBadge = item.countBadge,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    repeat(columnCount - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
+                                        .padding(vertical = 6.dp),
+                                )
                             }
                         }
                         else -> {
-                            item(key = "all_videos_entry") {
+                            item(
+                                key = "all_videos_entry",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
                                 val allVideosTitle = stringResource(R.string.home_all_videos)
                                 val allVideosSubtitle = pluralStringResource(
                                     R.plurals.home_video_count,
@@ -341,6 +394,7 @@ fun HomeLocalTab(
                             itemsIndexed(
                                 items = folderSummaries,
                                 key = { _, folder -> "folder:${folder.folderName}" },
+                                span = { _, _ -> GridItemSpan(maxLineSpan) },
                             ) { _, folder ->
                                 val folderTitle = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) }
                                 val videoCountText = pluralStringResource(
@@ -352,6 +406,7 @@ fun HomeLocalTab(
                                     name = folderTitle,
                                     subtitle = videoCountText,
                                     onClick = { onOpenFolder(folder.folderName) },
+                                    onLongClick = { folderActionTarget = folder.folderName to videoCountText },
                                     showDivider = false,
                                     showChevron = false,
                                 )
@@ -370,90 +425,66 @@ private fun LocalToolbar(
     folderCount: Int,
     viewMode: FolderViewMode,
     sortOrder: FolderSortOrder,
-    onToggleViewMode: () -> Unit,
+    onSelectViewMode: (FolderViewMode) -> Unit,
     onSelectSortOrder: (FolderSortOrder) -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
+    val viewOptions = listOf(
+        GyroFloatingMenuViewOption(
+            value = FolderViewMode.GRID,
+            label = stringResource(R.string.view_mode_grid),
+            icon = GyroIcons.GridView,
+        ),
+        GyroFloatingMenuViewOption(
+            value = FolderViewMode.LIST,
+            label = stringResource(R.string.view_mode_list),
+            icon = GyroIcons.ViewList,
+        ),
+    )
+    val sortOptions = listOf(
+        GyroSortFieldOption(FolderSortField.NAME, stringResource(R.string.sort_field_name)),
+        GyroSortFieldOption(FolderSortField.LATEST_MODIFIED, stringResource(R.string.sort_field_modified)),
+        GyroSortFieldOption(FolderSortField.VIDEO_COUNT, stringResource(R.string.sort_field_count)),
+        GyroSortFieldOption(FolderSortField.TOTAL_SIZE, stringResource(R.string.sort_field_size)),
+    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = horizontalPadding, end = horizontalPadding, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = stringResource(R.string.home_folder_count_fmt, folderCount),
-            fontSize = 12.5.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
             color = GyroColors.TextSecondary,
         )
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            GyroCircleActionButton(
-                onClick = onToggleViewMode,
-                icon = if (viewMode == FolderViewMode.GRID) GyroIcons.ViewList else GyroIcons.GridView,
-                contentDescription = stringResource(
-                    if (viewMode == FolderViewMode.GRID) {
-                        R.string.action_switch_to_list
-                    } else {
-                        R.string.action_switch_to_grid
-                    }
-                ),
-                size = 32.dp,
-                iconSize = 16.dp,
-                containerColor = Color.Transparent,
-                contentColor = GyroColors.TextSecondary,
-                border = null,
+        Box {
+            GyroSortPill(onClick = { showSortMenu = true })
+            GyroSortMenu(
+                expanded = showSortMenu,
+                options = sortOptions,
+                currentField = sortOrder.field,
+                isAscending = sortOrder.isAscending,
+                onSelectField = { field -> onSelectSortOrder(field.defaultOrder()) },
+                onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
+                onDismissRequest = { showSortMenu = false },
+                header = {
+                    GyroFloatingMenuViewToggleRow(
+                        options = viewOptions,
+                        selectedValue = viewMode,
+                        onSelect = { mode ->
+                            onSelectViewMode(mode)
+                            showSortMenu = false
+                        },
+                    )
+                },
             )
-
-            Box {
-                TextButton(
-                    onClick = { showSortMenu = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.Sort,
-                        contentDescription = stringResource(R.string.action_sort),
-                        tint = GyroColors.TextSecondary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(folderSortShortLabelRes(sortOrder)),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = GyroColors.TextSecondary,
-                    )
-                }
-                DropdownMenu(
-                    expanded = showSortMenu,
-                    onDismissRequest = { showSortMenu = false },
-                ) {
-                    FolderSortOrder.entries.forEach { order ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(folderSortOptionLabelRes(order))) },
-                            trailingIcon = {
-                                if (sortOrder == order) {
-                                    Icon(
-                                        GyroIcons.Check,
-                                        contentDescription = null,
-                                        tint = GyroColors.Primary,
-                                    )
-                                }
-                            },
-                            onClick = {
-                                onSelectSortOrder(order)
-                                showSortMenu = false
-                            },
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -461,71 +492,24 @@ private fun LocalToolbar(
 @Composable
 private fun PermissionRequiredView(
     onRequestPermission: () -> Unit,
-    onAddCustomFolder: () -> Unit = {},
     isPermanentlyDenied: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(GyroShapes.Card)
-                .background(GyroColors.Primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = GyroIcons.FolderOpen,
-                contentDescription = null,
-                tint = GyroColors.PrimaryLight,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.home_permission_title),
-            style = GyroTypography.SheetTitle,
-            color = GyroColors.TextPrimary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(
-                if (isPermanentlyDenied) {
-                    R.string.home_permission_denied_note
-                } else {
-                    R.string.home_permission_desc
-                }
-            ),
-            style = GyroTypography.Body,
-            color = GyroColors.TextSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-        Button(
-            onClick = onRequestPermission,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = GyroColors.Primary,
-                contentColor = GyroColors.OnPrimary,
-            ),
-            shape = GyroShapes.Group,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-        ) {
-            Icon(
-                imageVector = GyroIcons.VideoLibrary,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
+    GyroEmptyState(
+        icon = GyroIcons.FolderOpen,
+        title = stringResource(R.string.home_permission_title),
+        description = stringResource(
+            if (isPermanentlyDenied) {
+                R.string.home_permission_denied_note
+            } else {
+                R.string.home_permission_desc
+            }
+        ),
+        iconTint = GyroColors.PrimaryLight,
+        iconContainerColor = GyroColors.Primary.copy(alpha = 0.12f),
+        modifier = modifier,
+        actions = {
+            GyroButton(
                 text = stringResource(
                     if (isPermanentlyDenied) {
                         R.string.action_open_app_settings
@@ -533,26 +517,12 @@ private fun PermissionRequiredView(
                         R.string.action_grant_permission
                     }
                 ),
-                style = GyroTypography.RowTitle,
-                fontWeight = FontWeight.SemiBold,
+                onClick = onRequestPermission,
+                icon = GyroIcons.VideoLibrary,
+                height = 48.dp,
             )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        TextButton(onClick = onAddCustomFolder) {
-            Icon(
-                imageVector = GyroIcons.CreateNewFolder,
-                contentDescription = null,
-                tint = GyroColors.TextSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.home_permission_saf_link),
-                style = GyroTypography.Subtitle,
-                color = GyroColors.TextSecondary,
-            )
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -560,106 +530,69 @@ private fun EmptyVideosView(
     isRefreshing: Boolean = false,
     isPartialPermission: Boolean = false,
     onRefresh: () -> Unit = {},
-    onRequestPermission: () -> Unit = {},
+    onSelectPartialVideos: () -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(GyroShapes.Card)
-                .background(GyroColors.Primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = GyroIcons.Movie,
-                contentDescription = null,
-                tint = GyroColors.PrimaryLight,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.home_empty_videos_title),
-            style = GyroTypography.SheetTitle,
-            color = GyroColors.TextPrimary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.home_empty_videos_desc),
-            style = GyroTypography.Body,
-            color = GyroColors.TextSecondary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Button(
-            onClick = onRefresh,
-            enabled = !isRefreshing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = GyroColors.Primary,
-                contentColor = GyroColors.OnPrimary,
-            ),
-            shape = GyroShapes.Group,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-        ) {
-            if (isRefreshing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = GyroColors.OnPrimary,
+    GyroEmptyState(
+        icon = if (isPartialPermission) GyroIcons.VideoLibrary else GyroIcons.Movie,
+        title = stringResource(
+            if (isPartialPermission) R.string.home_partial_empty_title else R.string.home_empty_videos_title,
+        ),
+        description = stringResource(
+            if (isPartialPermission) R.string.home_partial_empty_desc else R.string.home_empty_videos_desc,
+        ),
+        iconTint = GyroColors.PrimaryLight,
+        iconContainerColor = GyroColors.Primary.copy(alpha = 0.12f),
+        modifier = modifier,
+        actions = {
+            if (isPartialPermission) {
+                GyroButton(
+                    text = stringResource(R.string.home_partial_select_action),
+                    onClick = onSelectPartialVideos,
+                    icon = GyroIcons.VideoLibrary,
+                    height = 48.dp,
                 )
             } else {
-                Icon(
-                    imageVector = GyroIcons.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                GyroButton(
+                    text = stringResource(
+                        if (isRefreshing) R.string.home_local_rescanning else R.string.home_local_rescan
+                    ),
+                    onClick = onRefresh,
+                    icon = if (isRefreshing) null else GyroIcons.Refresh,
+                    enabled = !isRefreshing,
+                    height = 48.dp,
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(
-                    if (isRefreshing) R.string.home_local_rescanning else R.string.home_local_rescan
-                ),
-                style = GyroTypography.RowTitle,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        TextButton(onClick = onOpenFolderManagement) {
-            Icon(
-                imageVector = GyroIcons.FolderOpen,
-                contentDescription = null,
-                tint = GyroColors.PrimaryLight,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = stringResource(R.string.cd_manage_authorized_folders),
-                style = GyroTypography.Subtitle,
-                color = GyroColors.PrimaryLight,
-            )
-        }
-        if (isPartialPermission) {
-            TextButton(onClick = onRequestPermission) {
-                Text(
-                    text = stringResource(R.string.permission_partial_select_more),
-                    style = GyroTypography.Subtitle,
-                    color = GyroColors.TextSecondary,
-                )
+        },
+        secondaryContent = {
+            if (isPartialPermission) {
+                TextButton(onClick = onOpenAppSettings) {
+                    Text(
+                        text = stringResource(R.string.permission_partial_open_settings),
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.PrimaryLight,
+                    )
+                }
+            } else {
+                TextButton(onClick = onOpenFolderManagement) {
+                    Icon(
+                        imageVector = GyroIcons.FolderOpen,
+                        contentDescription = null,
+                        tint = GyroColors.PrimaryLight,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.cd_manage_authorized_folders),
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.PrimaryLight,
+                    )
+                }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -670,22 +603,4 @@ private fun AllVideosFolderIcon() {
         tint = GyroColors.Primary,
         modifier = Modifier.size(28.dp),
     )
-}
-
-@StringRes
-private fun folderSortOptionLabelRes(order: FolderSortOrder): Int = when (order) {
-    FolderSortOrder.NAME_ASC -> R.string.folder_sort_name_asc
-    FolderSortOrder.NAME_DESC -> R.string.folder_sort_name_desc
-    FolderSortOrder.LATEST_MODIFIED_DESC -> R.string.folder_sort_latest_desc
-    FolderSortOrder.VIDEO_COUNT_DESC -> R.string.folder_sort_count_desc
-    FolderSortOrder.TOTAL_SIZE_DESC -> R.string.folder_sort_size_desc
-}
-
-@StringRes
-private fun folderSortShortLabelRes(order: FolderSortOrder): Int = when (order) {
-    FolderSortOrder.NAME_ASC -> R.string.folder_sort_short_name_asc
-    FolderSortOrder.NAME_DESC -> R.string.folder_sort_short_name_desc
-    FolderSortOrder.LATEST_MODIFIED_DESC -> R.string.folder_sort_short_latest_desc
-    FolderSortOrder.VIDEO_COUNT_DESC -> R.string.folder_sort_short_count_desc
-    FolderSortOrder.TOTAL_SIZE_DESC -> R.string.folder_sort_short_size_desc
 }

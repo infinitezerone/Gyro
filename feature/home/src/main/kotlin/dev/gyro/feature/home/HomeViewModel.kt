@@ -7,9 +7,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.model.MediaDeleteResult
+import dev.gyro.core.data.remote.RemoteConnectionStatus
+import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -70,9 +74,25 @@ class HomeViewModel @Inject constructor(
     private val addFavoriteUseCase: AddFavoriteUseCase,
     private val createFavoriteFolderUseCase: CreateFavoriteFolderUseCase,
     private val deleteRemoteSourceUseCase: DeleteRemoteSourceUseCase,
+    private val settingsRepository: SettingsRepository,
+    remoteConnectionStatusStore: RemoteConnectionStatusStore = RemoteConnectionStatusStore(),
 ) : ViewModel() {
 
+    val remoteConnectionStatuses: StateFlow<Map<String, RemoteConnectionStatus>> =
+        remoteConnectionStatusStore.statuses
+
     private val _query = MutableStateFlow(MediaFeedQuery())
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.settings
+                .map { it.hiddenFolders }
+                .distinctUntilChanged()
+                .collect { hidden ->
+                    _query.update { it.copy(hiddenFolders = hidden) }
+                }
+        }
+    }
     private val _isSearching = MutableStateFlow(false)
     private val _events = MutableSharedFlow<HomeUiEvent>()
 
@@ -98,6 +118,25 @@ class HomeViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = emptyList(),
             )
+
+    /** 按当前本地访问权限与可见片库过滤后的播放历史（不删库，重新授权后自动恢复）。 */
+    val accessibleHistory: StateFlow<List<PlaybackProgress>> = combine(
+        playbackHistoryRepository.recentHistory,
+        _query.map { it.hasPermission }.distinctUntilChanged(),
+        customFolderRepository.savedFolderUris.map { it.isNotEmpty() }.distinctUntilChanged(),
+        mediaRepository.observeVideos(),
+    ) { history, hasPermission, hasCustomFolders, visibleVideos ->
+        filterAccessibleHistory(
+            history = history,
+            hasMediaPermission = hasPermission,
+            hasCustomFolders = hasCustomFolders,
+            visibleLibraryUris = visibleVideos?.mapTo(HashSet(visibleVideos.size)) { it.uriString },
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList(),
+    )
 
     /** 收藏夹概览（首页入口卡的「N 个文件夹 · M 项」）。 */
     val favoritesOverview: StateFlow<FavoritesOverview> =
@@ -237,13 +276,14 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun recordNetworkStream(uri: Uri) {
+    fun recordNetworkStream(uri: Uri, httpHeaders: Map<String, String>? = null) {
         val extractedTitle = MediaUrlTitleExtractor.extractFromUrl(uri.toString()).orEmpty()
         playbackHistoryRepository.saveProgress(
             uri = uri,
             positionMs = 0L,
             durationMs = 0L,
             title = extractedTitle,
+            httpHeaders = httpHeaders,
         )
     }
 
@@ -253,10 +293,22 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun clearPlaybackHistory() {
+        viewModelScope.launch {
+            playbackHistoryRepository.clearAll()
+        }
+    }
+
+    fun hideFolder(folderName: String) {
+        viewModelScope.launch {
+            settingsRepository.hideFolder(folderName)
+        }
+    }
+
     fun deleteRemoteSource(id: String) {
         viewModelScope.launch {
             deleteRemoteSourceUseCase(id)
-            _events.emit(HomeUiEvent.ShowMessage("来源已删除"))
+            _events.emit(HomeUiEvent.ShowMessage("服务器已删除"))
         }
     }
 
@@ -264,7 +316,7 @@ class HomeViewModel @Inject constructor(
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
             addFavoriteUseCase(uri, title, parentId)
-            _events.emit(HomeUiEvent.ShowMessage("已加入收藏夹"))
+            _events.emit(HomeUiEvent.ShowMessage("已加入合集"))
         }
     }
 
@@ -273,7 +325,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val folder = createFavoriteFolderUseCase(null, folderName)
             addFavoriteUseCase(uri, title, folder.id)
-            _events.emit(HomeUiEvent.ShowMessage("已加入收藏夹"))
+            _events.emit(HomeUiEvent.ShowMessage("已加入合集"))
         }
     }
 
@@ -305,6 +357,27 @@ class HomeViewModel @Inject constructor(
         VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
         VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
         VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
+        VideoSortOrder.SIZE_ASC -> MediaSort.SIZE_ASC
         VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
+        VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
+    }
+}
+
+internal fun filterAccessibleHistory(
+    history: List<PlaybackProgress>,
+    hasMediaPermission: Boolean,
+    hasCustomFolders: Boolean,
+    visibleLibraryUris: Set<String>?,
+): List<PlaybackProgress> = history.filter { record ->
+    if (record.isRemotePlayback) return@filter true
+    val uri = record.uriString
+    when {
+        uri.startsWith("content://media/", ignoreCase = true) ->
+            hasMediaPermission && (visibleLibraryUris == null || uri in visibleLibraryUris)
+        uri.startsWith("content://", ignoreCase = true) -> {
+            val isPersistentTree = uri.contains("/tree/", ignoreCase = true)
+            isPersistentTree && hasCustomFolders && (visibleLibraryUris == null || uri in visibleLibraryUris)
+        }
+        else -> hasCustomFolders && (visibleLibraryUris == null || uri in visibleLibraryUris)
     }
 }

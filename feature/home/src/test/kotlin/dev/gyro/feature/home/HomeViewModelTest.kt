@@ -5,11 +5,13 @@ import android.net.TestUri
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.UserSettings
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -61,12 +63,15 @@ class HomeViewModelTest {
             videoWidth: Int,
             videoHeight: Int,
             isHdr: Boolean,
+            httpHeaders: Map<String, String>?,
         ) {
             val previous = storage[uri.toString()]
             val hasDims = videoWidth > 0 && videoHeight > 0
             val effectiveWidth = if (hasDims) videoWidth else (previous?.videoWidth ?: 0)
             val effectiveHeight = if (hasDims) videoHeight else (previous?.videoHeight ?: 0)
             val effectiveIsHdr = if (hasDims) isHdr else (previous?.isHdr ?: isHdr)
+            val effectiveHeadersRaw = httpHeaders?.let(dev.gyro.core.model.CustomHttpHeaders::serialize)
+                ?: previous?.httpHeadersRaw.orEmpty()
             val item = PlaybackProgress(
                 uriString = uri.toString(),
                 positionMs = positionMs,
@@ -77,6 +82,7 @@ class HomeViewModelTest {
                 videoHeight = effectiveHeight,
                 isHdr = effectiveIsHdr,
                 perFileState = perFileState,
+                httpHeadersRaw = effectiveHeadersRaw,
             )
             storage[uri.toString()] = item
             _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
@@ -119,6 +125,9 @@ class HomeViewModelTest {
             addFavoriteUseCase = mockk(relaxed = true),
             createFavoriteFolderUseCase = mockk(relaxed = true),
             deleteRemoteSourceUseCase = mockk(relaxed = true),
+            settingsRepository = mockk(relaxed = true) {
+                every { settings } returns flowOf(UserSettings())
+            },
         )
     }
 

@@ -16,16 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,11 +36,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroLargePageHeader
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroTextField
+import dev.gyro.core.designsystem.component.GyroToolbarPillButton
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
@@ -58,170 +67,109 @@ fun HomePlaylistTab(
     favoritesViewModel: FavoritesViewModel?,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenUri: (Uri) -> Unit,
-    onOpenRemoteSource: (String) -> Unit,
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit = {},
+    showCreatePlaylistDialog: Boolean = false,
+    onOpenCreatePlaylistDialog: () -> Unit = {},
+    onDismissCreatePlaylistDialog: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    collapseProgress: Float = 0f,
 ) {
     val context = LocalContext.current
-    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
     var showImportM3uDialog by remember { mutableStateOf(false) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     val importState = favoritesViewModel?.m3uImportState?.collectAsStateWithLifecycle()?.value
         ?: M3uImportUiState()
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        item(key = "playlist_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (favoritesState.stack.isEmpty()) {
-                        stringResource(R.string.home_tab_playlist)
-                    } else {
-                        favoritesState.stack.last().title
+        item(key = "playlist_large_title") {
+            GyroLargePageHeader(
+                title = stringResource(R.string.home_tab_playlist),
+                collapseProgress = collapseProgress,
+            )
+        }
+        if (favoritesState.children.isEmpty()) {
+            item(key = "playlist_empty") {
+                GyroEmptyState(
+                    icon = GyroIcons.PlaylistPlay,
+                    title = stringResource(R.string.playlist_empty_title),
+                    description = stringResource(R.string.playlist_empty_desc),
+                    actions = {
+                        GyroButton(
+                            text = stringResource(R.string.playlist_new),
+                            onClick = onOpenCreatePlaylistDialog,
+                            icon = GyroIcons.Add,
+                        )
+                        if (favoritesViewModel != null) {
+                            GyroButton(
+                                text = stringResource(R.string.playlist_import_m3u),
+                                onClick = {
+                                    favoritesViewModel.clearM3uImportError()
+                                    showImportM3uDialog = true
+                                },
+                                style = GyroButtonStyle.Tonal,
+                            )
+                        }
                     },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = GyroColors.TextPrimary,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (favoritesState.stack.isEmpty() && favoritesViewModel != null) {
-                        TextButton(
+            }
+        } else {
+            item(key = "playlist_header") {
+                val countLabel = stringResource(
+                    R.string.playlist_item_count_fmt,
+                    favoritesState.children.size,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GyroColors.TextSecondary,
+                    )
+                    if (favoritesViewModel != null) {
+                        GyroToolbarPillButton(
                             onClick = {
                                 favoritesViewModel.clearM3uImportError()
                                 showImportM3uDialog = true
                             },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                imageVector = GyroIcons.Link,
-                                contentDescription = stringResource(R.string.playlist_import_m3u),
-                                tint = GyroColors.Primary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.playlist_import_m3u),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = GyroColors.Primary,
-                            )
-                        }
-                    }
-
-                    TextButton(
-                        onClick = { showCreatePlaylistDialog = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.Add,
-                            contentDescription = stringResource(R.string.playlist_new),
+                            icon = GyroIcons.Link,
+                            label = stringResource(R.string.playlist_import_m3u),
                             tint = GyroColors.Primary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.playlist_new),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = GyroColors.Primary,
+                            textColor = GyroColors.Primary,
+                            containerColor = GyroColors.Primary.copy(alpha = 0.12f),
+                            horizontalPadding = 12.dp,
                         )
                     }
                 }
             }
-        }
 
-        if (favoritesState.children.isEmpty()) {
-            item(key = "playlist_empty") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.PlaylistPlay,
-                            contentDescription = null,
-                            tint = GyroColors.TextSecondary.copy(alpha = 0.45f),
-                            modifier = Modifier.size(52.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.playlist_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = GyroColors.TextPrimary,
-                        )
-                        Text(
-                            text = stringResource(R.string.playlist_empty_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GyroColors.TextSecondary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { showCreatePlaylistDialog = true },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = GyroColors.Primary,
-                                    contentColor = GyroColors.OnPrimary,
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = GyroIcons.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.playlist_new),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            if (favoritesState.stack.isEmpty() && favoritesViewModel != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        favoritesViewModel.clearM3uImportError()
-                                        showImportM3uDialog = true
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.playlist_import_m3u),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = GyroColors.Primary,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
             itemsIndexed(
                 items = favoritesState.children,
                 key = { _, node -> "playlist:${node.id}" },
             ) { index, node ->
                 if (node.isFolder) {
+                    val childCount = favoritesState.childCounts[node.id] ?: 0
                     MediaFolderRow(
                         name = node.title,
-                        subtitle = "",
-                        onClick = { favoritesViewModel?.navigateTo(node) },
+                        subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                        onClick = { onOpenCollection(node.id, node.title) },
                         onLongClick = { actionTargetNode = node },
                         showDivider = index < favoritesState.children.lastIndex,
                         leading = {
@@ -241,7 +189,7 @@ fun HomePlaylistTab(
                                 node = node,
                                 onPlayVideo = onPlayVideo,
                                 onOpenUri = onOpenUri,
-                                onOpenRemoteBrowser = { sourceId, _ -> onOpenRemoteSource(sourceId) },
+                                onOpenRemoteBrowser = onOpenRemoteBrowser,
                                 siblings = favoritesState.children,
                             )
                         },
@@ -253,22 +201,29 @@ fun HomePlaylistTab(
         }
     }
 
-    if (showCreatePlaylistDialog) {
+    if (showCreatePlaylistDialog || createThenMoveTarget != null) {
         NameInputDialog(
             title = stringResource(R.string.playlist_new),
             hint = stringResource(R.string.playlist_new_hint),
             onConfirm = { title ->
-                showCreatePlaylistDialog = false
-                favoritesViewModel?.createFolder(title)
+                onDismissCreatePlaylistDialog()
+                val moveAfterCreate = createThenMoveTarget
+                createThenMoveTarget = null
+                favoritesViewModel?.createFolder(title) { created ->
+                    moveAfterCreate?.let { favoritesViewModel.move(it.id, created.id) }
+                }
             },
-            onDismiss = { showCreatePlaylistDialog = false },
+            onDismiss = {
+                onDismissCreatePlaylistDialog()
+                createThenMoveTarget = null
+            },
         )
     }
 
     renameTargetNode?.let { node ->
         NameInputDialog(
             title = stringResource(R.string.favorite_rename),
-            hint = stringResource(R.string.favorite_new_folder_hint),
+            hint = stringResource(R.string.playlist_new_hint),
             initialText = node.title,
             onConfirm = { title ->
                 renameTargetNode = null
@@ -296,7 +251,7 @@ fun HomePlaylistTab(
                                     node = node,
                                     onPlayVideo = onPlayVideo,
                                     onOpenUri = onOpenUri,
-                                    onOpenRemoteBrowser = { sourceId, _ -> onOpenRemoteSource(sourceId) },
+                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
                                     siblings = favoritesState.children,
                                 )
                             },
@@ -315,17 +270,75 @@ fun HomePlaylistTab(
                 )
                 add(
                     MediaActionItem(
-                        label = stringResource(R.string.action_delete),
+                        label = stringResource(R.string.favorite_move_to),
+                        icon = GyroIcons.FolderOpen,
+                        onClick = {
+                            actionTargetNode = null
+                            moveTargetNode = node
+                        },
+                    ),
+                )
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.favorite_remove),
                         icon = GyroIcons.Delete,
                         onClick = {
                             actionTargetNode = null
-                            favoritesViewModel?.delete(node.id)
+                            if (node.isFolder) {
+                                deleteTargetNode = node
+                            } else {
+                                favoritesViewModel?.delete(node.id)
+                            }
                         },
                         isDestructive = true,
                     ),
                 )
             },
             onDismiss = { actionTargetNode = null },
+        )
+    }
+
+    moveTargetNode?.let { target ->
+        val candidateFolders = favoritesViewModel?.movableFoldersFor(target.id, favoritesState.allFolders).orEmpty()
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.favorite_move_to),
+            options = buildList {
+                add(
+                    GyroOptionItem(
+                        title = stringResource(R.string.home_tab_playlist),
+                        selected = target.parentId == null,
+                    )
+                )
+                candidateFolders.forEach { folder ->
+                    add(GyroOptionItem(title = folder.title, selected = target.parentId == folder.id))
+                }
+                add(GyroOptionItem(title = "＋ " + stringResource(R.string.playlist_new)))
+            },
+            onSelect = { index ->
+                moveTargetNode = null
+                when {
+                    index < 1 + candidateFolders.size -> {
+                        val newParent = if (index == 0) null else candidateFolders[index - 1].id
+                        favoritesViewModel?.move(target.id, newParent)
+                    }
+                    else -> createThenMoveTarget = target
+                }
+            },
+            onDismiss = { moveTargetNode = null },
+        )
+    }
+
+    deleteTargetNode?.let { node ->
+        GyroConfirmDialog(
+            title = stringResource(R.string.favorite_remove),
+            message = stringResource(R.string.favorite_remove_folder_confirm, node.title),
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                deleteTargetNode = null
+                favoritesViewModel?.delete(node.id)
+            },
+            onDismiss = { deleteTargetNode = null },
+            isDestructive = true,
         )
     }
 
@@ -405,66 +418,42 @@ private fun ImportM3uDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
+                GyroTextField(
                     value = titleInput,
                     onValueChange = { titleInput = it },
                     enabled = !importState.isImporting,
-                    label = { Text(stringResource(R.string.playlist_import_name_label)) },
-                    placeholder = {
-                        Text(stringResource(R.string.playlist_import_name_hint), fontSize = 12.sp)
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GyroColors.TextPrimary,
-                        unfocusedTextColor = GyroColors.TextPrimary,
-                        focusedBorderColor = GyroColors.Primary,
-                        unfocusedBorderColor = GyroColors.PanelDivider,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.playlist_import_name_label),
+                    placeholder = stringResource(R.string.playlist_import_name_hint),
+                    showClearButton = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
 
-                OutlinedTextField(
+                GyroTextField(
                     value = urlInput,
                     onValueChange = {
                         urlInput = it
                         localError = null
                     },
                     enabled = !importState.isImporting,
-                    label = { Text(stringResource(R.string.playlist_import_url_label)) },
-                    placeholder = {
-                        Text(stringResource(R.string.playlist_import_url_hint), fontSize = 12.sp)
-                    },
-                    singleLine = true,
+                    label = stringResource(R.string.playlist_import_url_label),
+                    placeholder = stringResource(R.string.playlist_import_url_hint),
                     isError = displayedError != null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GyroColors.TextPrimary,
-                        unfocusedTextColor = GyroColors.TextPrimary,
-                        focusedBorderColor = GyroColors.Primary,
-                        unfocusedBorderColor = GyroColors.PanelDivider,
+                    showClearButton = true,
+                    autoFocus = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
                     ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
                 )
 
-                OutlinedButton(
+                GyroButton(
+                    text = stringResource(R.string.playlist_import_pick_file),
                     onClick = { filePicker.launch(arrayOf("*/*")) },
+                    style = GyroButtonStyle.Outlined,
+                    icon = GyroIcons.FolderOpen,
                     enabled = !importState.isImporting,
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = GyroIcons.FolderOpen,
-                        contentDescription = null,
-                        tint = GyroColors.Primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.playlist_import_pick_file),
-                        color = GyroColors.Primary,
-                    )
-                }
+                )
 
                 if (importState.isImporting) {
                     Row(
@@ -492,8 +481,10 @@ private fun ImportM3uDialog(
             }
         },
         confirmButton = {
-            Button(
+            GyroButton(
+                text = stringResource(R.string.playlist_import_submit),
                 enabled = !importState.isImporting && urlInput.isNotBlank(),
+                height = 40.dp,
                 onClick = {
                     val trimmed = urlInput.trim()
                     if (trimmed.startsWith("http://", ignoreCase = true) ||
@@ -505,14 +496,7 @@ private fun ImportM3uDialog(
                         localError = invalidUrlMsg
                     }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GyroColors.Primary,
-                    contentColor = GyroColors.OnPrimary,
-                ),
-                shape = RoundedCornerShape(10.dp),
-            ) {
-                Text(stringResource(R.string.playlist_import_submit))
-            }
+            )
         },
         dismissButton = {
             TextButton(

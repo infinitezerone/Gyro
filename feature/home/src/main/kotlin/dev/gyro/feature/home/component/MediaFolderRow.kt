@@ -3,6 +3,20 @@ package dev.gyro.feature.home.component
 import dev.gyro.core.model.VideoMediaItem
 import java.util.Locale
 
+enum class FolderSortField {
+    NAME,
+    LATEST_MODIFIED,
+    VIDEO_COUNT,
+    TOTAL_SIZE;
+
+    fun defaultOrder(): FolderSortOrder = when (this) {
+        NAME -> FolderSortOrder.NAME_ASC
+        LATEST_MODIFIED -> FolderSortOrder.LATEST_MODIFIED_DESC
+        VIDEO_COUNT -> FolderSortOrder.VIDEO_COUNT_DESC
+        TOTAL_SIZE -> FolderSortOrder.TOTAL_SIZE_DESC
+    }
+}
+
 /**
  * 文件夹列表排序维度。
  */
@@ -10,8 +24,36 @@ enum class FolderSortOrder {
     NAME_ASC,
     NAME_DESC,
     LATEST_MODIFIED_DESC,
+    LATEST_MODIFIED_ASC,
     VIDEO_COUNT_DESC,
+    VIDEO_COUNT_ASC,
     TOTAL_SIZE_DESC,
+    TOTAL_SIZE_ASC;
+
+    val field: FolderSortField
+        get() = when (this) {
+            NAME_ASC, NAME_DESC -> FolderSortField.NAME
+            LATEST_MODIFIED_DESC, LATEST_MODIFIED_ASC -> FolderSortField.LATEST_MODIFIED
+            VIDEO_COUNT_DESC, VIDEO_COUNT_ASC -> FolderSortField.VIDEO_COUNT
+            TOTAL_SIZE_DESC, TOTAL_SIZE_ASC -> FolderSortField.TOTAL_SIZE
+        }
+
+    val isAscending: Boolean
+        get() = when (this) {
+            NAME_ASC, LATEST_MODIFIED_ASC, VIDEO_COUNT_ASC, TOTAL_SIZE_ASC -> true
+            NAME_DESC, LATEST_MODIFIED_DESC, VIDEO_COUNT_DESC, TOTAL_SIZE_DESC -> false
+        }
+
+    fun toggleDirection(): FolderSortOrder = when (this) {
+        NAME_ASC -> NAME_DESC
+        NAME_DESC -> NAME_ASC
+        LATEST_MODIFIED_DESC -> LATEST_MODIFIED_ASC
+        LATEST_MODIFIED_ASC -> LATEST_MODIFIED_DESC
+        VIDEO_COUNT_DESC -> VIDEO_COUNT_ASC
+        VIDEO_COUNT_ASC -> VIDEO_COUNT_DESC
+        TOTAL_SIZE_DESC -> TOTAL_SIZE_ASC
+        TOTAL_SIZE_ASC -> TOTAL_SIZE_DESC
+    }
 }
 
 /**
@@ -60,11 +102,20 @@ fun sortLocalFolderSummaries(
         FolderSortOrder.LATEST_MODIFIED_DESC ->
             compareByDescending<LocalFolderSummary> { it.latestModified }
                 .thenBy { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.LATEST_MODIFIED_ASC ->
+            compareBy<LocalFolderSummary> { it.latestModified }
+                .thenBy { it.folderName.lowercase(Locale.US) }
         FolderSortOrder.VIDEO_COUNT_DESC ->
             compareByDescending<LocalFolderSummary> { it.videoCount }
                 .thenBy { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.VIDEO_COUNT_ASC ->
+            compareBy<LocalFolderSummary> { it.videoCount }
+                .thenBy { it.folderName.lowercase(Locale.US) }
         FolderSortOrder.TOTAL_SIZE_DESC ->
             compareByDescending<LocalFolderSummary> { it.totalSizeBytes }
+                .thenBy { it.folderName.lowercase(Locale.US) }
+        FolderSortOrder.TOTAL_SIZE_ASC ->
+            compareBy<LocalFolderSummary> { it.totalSizeBytes }
                 .thenBy { it.folderName.lowercase(Locale.US) }
     }
     return summaries.sortedWith(comparator)

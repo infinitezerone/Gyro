@@ -1,0 +1,281 @@
+package dev.gyro.feature.home
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.MediaActionBottomSheet
+import dev.gyro.core.designsystem.component.MediaActionItem
+import dev.gyro.core.designsystem.component.MediaFolderRow
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.VideoMediaItem
+
+@Composable
+fun CollectionDetailScreen(
+    onBack: () -> Unit,
+    onOpenCollection: (folderId: String, title: String) -> Unit,
+    onPlayVideo: (item: VideoMediaItem, currentList: List<VideoMediaItem>) -> Unit,
+    onOpenUri: (Uri) -> Unit,
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit,
+    viewModel: CollectionDetailViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
+    var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+
+    GyroFloatingPageScaffold(
+        modifier = modifier.fillMaxSize(),
+        topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+        topBar = {
+            GyroFloatingTopBar(
+                title = state.title,
+                onBack = onBack,
+                actions = {
+                    GyroFloatingTopBarActionButton(
+                        onClick = { showCreateDialog = true },
+                        icon = GyroIcons.Add,
+                        contentDescription = stringResource(R.string.playlist_new),
+                    )
+                },
+            )
+        },
+        content = { contentPadding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                if (state.children.isEmpty()) {
+                    item(key = "collection_empty") {
+                        GyroEmptyState(
+                            icon = GyroIcons.FolderOpen,
+                            title = stringResource(R.string.playlist_folder_empty_title),
+                            description = stringResource(R.string.playlist_folder_empty_desc),
+                            actions = {
+                                GyroButton(
+                                    text = stringResource(R.string.playlist_new),
+                                    onClick = { showCreateDialog = true },
+                                    icon = GyroIcons.Add,
+                                    style = GyroButtonStyle.Tonal,
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    itemsIndexed(
+                        items = state.children,
+                        key = { _, node -> "collection:${node.id}" },
+                    ) { index, node ->
+                        if (node.isFolder) {
+                            val childCount = state.childCounts[node.id] ?: 0
+                            MediaFolderRow(
+                                name = node.title,
+                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                                onClick = { onOpenCollection(node.id, node.title) },
+                                onLongClick = { actionTargetNode = node },
+                                showDivider = index < state.children.lastIndex,
+                                leading = {
+                                    Icon(
+                                        imageVector = GyroIcons.PlaylistPlay,
+                                        contentDescription = null,
+                                        tint = GyroColors.Primary,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                },
+                            )
+                        } else {
+                            FavoriteItemRow(
+                                node = node,
+                                onClick = {
+                                    playFavoriteItem(
+                                        node = node,
+                                        onPlayVideo = onPlayVideo,
+                                        onOpenUri = onOpenUri,
+                                        onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                        siblings = state.children,
+                                    )
+                                },
+                                onMoreClick = { actionTargetNode = node },
+                                showDivider = index < state.children.lastIndex,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+
+    if (showCreateDialog || createThenMoveTarget != null) {
+        NameInputDialog(
+            title = stringResource(R.string.playlist_new),
+            hint = stringResource(R.string.playlist_new_hint),
+            onConfirm = { title ->
+                showCreateDialog = false
+                val moveAfterCreate = createThenMoveTarget
+                createThenMoveTarget = null
+                viewModel.createFolder(title) { created ->
+                    moveAfterCreate?.let { viewModel.move(it.id, created.id) }
+                }
+            },
+            onDismiss = {
+                showCreateDialog = false
+                createThenMoveTarget = null
+            },
+        )
+    }
+
+    renameTargetNode?.let { node ->
+        NameInputDialog(
+            title = stringResource(R.string.favorite_rename),
+            hint = stringResource(R.string.playlist_new_hint),
+            initialText = node.title,
+            onConfirm = { title ->
+                renameTargetNode = null
+                viewModel.rename(node.id, title)
+            },
+            onDismiss = { renameTargetNode = null },
+        )
+    }
+
+    actionTargetNode?.let { node ->
+        MediaActionBottomSheet(
+            title = node.title,
+            subtitle = if (node.isFolder) stringResource(R.string.home_tab_playlist) else node.targetUri,
+            actions = buildList {
+                if (!node.isFolder) {
+                    add(
+                        MediaActionItem(
+                            label = stringResource(
+                                if (isDirectoryShortcut(node)) R.string.favorite_open_dir else R.string.action_play
+                            ),
+                            icon = if (isDirectoryShortcut(node)) GyroIcons.FolderOpen else GyroIcons.Play,
+                            onClick = {
+                                actionTargetNode = null
+                                playFavoriteItem(
+                                    node = node,
+                                    onPlayVideo = onPlayVideo,
+                                    onOpenUri = onOpenUri,
+                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                    siblings = state.children,
+                                )
+                            },
+                        ),
+                    )
+                }
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.favorite_rename),
+                        icon = GyroIcons.Edit,
+                        onClick = {
+                            actionTargetNode = null
+                            renameTargetNode = node
+                        },
+                    ),
+                )
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.favorite_move_to),
+                        icon = GyroIcons.FolderOpen,
+                        onClick = {
+                            actionTargetNode = null
+                            moveTargetNode = node
+                        },
+                    ),
+                )
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.favorite_remove),
+                        icon = GyroIcons.Delete,
+                        onClick = {
+                            actionTargetNode = null
+                            if (node.isFolder) {
+                                deleteTargetNode = node
+                            } else {
+                                viewModel.delete(node.id)
+                            }
+                        },
+                        isDestructive = true,
+                    ),
+                )
+            },
+            onDismiss = { actionTargetNode = null },
+        )
+    }
+
+    moveTargetNode?.let { target ->
+        val candidateFolders = viewModel.movableFoldersFor(target.id, state.allFolders)
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.favorite_move_to),
+            options = buildList {
+                add(
+                    GyroOptionItem(
+                        title = stringResource(R.string.home_tab_playlist),
+                        selected = target.parentId == null,
+                    )
+                )
+                candidateFolders.forEach { folder ->
+                    add(GyroOptionItem(title = folder.title, selected = target.parentId == folder.id))
+                }
+                add(GyroOptionItem(title = "＋ " + stringResource(R.string.playlist_new)))
+            },
+            onSelect = { index ->
+                moveTargetNode = null
+                when {
+                    index < 1 + candidateFolders.size -> {
+                        val newParent = if (index == 0) null else candidateFolders[index - 1].id
+                        viewModel.move(target.id, newParent)
+                    }
+                    else -> createThenMoveTarget = target
+                }
+            },
+            onDismiss = { moveTargetNode = null },
+        )
+    }
+
+    deleteTargetNode?.let { node ->
+        GyroConfirmDialog(
+            title = stringResource(R.string.favorite_remove),
+            message = stringResource(R.string.favorite_remove_folder_confirm, node.title),
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                deleteTargetNode = null
+                viewModel.delete(node.id)
+            },
+            onDismiss = { deleteTargetNode = null },
+            isDestructive = true,
+        )
+    }
+}

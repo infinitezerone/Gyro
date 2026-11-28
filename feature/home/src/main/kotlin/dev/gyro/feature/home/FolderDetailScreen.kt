@@ -10,23 +10,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,6 +40,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,19 +48,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.readMediaPermission
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
-import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.feature.home.component.FolderViewMode
 import dev.gyro.feature.home.component.VideoCard
-import dev.gyro.feature.home.component.sortOptionLabelRes
-import dev.gyro.feature.home.component.sortShortLabelRes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -75,23 +77,14 @@ fun FolderDetailScreen(
     onOpenUri: (Uri) -> Unit,
     viewModel: FolderDetailViewModel,
     modifier: Modifier = Modifier,
+    onOpenSearch: (String?) -> Unit = {},
 ) {
     val folderName = viewModel.folderName
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val subtitleCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val grantedMsg = stringResource(R.string.subtitle_auto_match_granted_empty)
-
-    val subtitleFolderLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri ->
-        if (treeUri != null) {
-            viewModel.authorizeSubtitleFolder(treeUri, grantedMsg)
-        }
-    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
@@ -171,15 +164,19 @@ fun FolderDetailScreen(
 
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
     val totalCount = readyFeed?.totalCount ?: 0
-    val needsSubtitleFolderGrant = folderName != null && !subtitleCoverage.isCovered
-    val requestSubtitleGrant = {
-        subtitleFolderLauncher.launch(subtitleCoverage.initialDocumentUri)
-    }
+
+    var viewMode by rememberSaveable { mutableStateOf(FolderViewMode.LIST) }
+    val gridState = rememberLazyGridState()
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = if (uiState.isSearching) GyroTopBarMode.Solid else GyroTopBarMode.Immersive,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentMaxWidth = if (viewMode == FolderViewMode.GRID) {
+            GyroAdaptiveWidthDefaults.VideoGridMaxWidth
+        } else {
+            GyroAdaptiveWidthDefaults.MediaListMaxWidth
+        },
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             FolderDetailTopBar(
                 isSearching = uiState.isSearching,
@@ -189,81 +186,104 @@ fun FolderDetailScreen(
                 displayTitle = displayTitle,
                 totalCount = totalCount,
                 onBack = onBack,
-                showSubtitleGrantAction = needsSubtitleFolderGrant,
-                onRequestSubtitleGrant = requestSubtitleGrant,
+                sortOrder = uiState.sortOrder,
+                onSetSortOrder = { viewModel.setSortOrder(it) },
+                viewMode = viewMode,
+                onSelectViewMode = { viewMode = it },
+                onOpenSearch = { onOpenSearch(folderName) },
             )
         },
     ) { contentPadding ->
         when (val feed = uiState.mediaFeed) {
             is MediaFeedState.Loading -> {
-                var showSpinner by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) {
-                    delay(120L)
-                    showSpinner = true
-                }
-                if (showSpinner) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(contentPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            color = GyroColors.Primary,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                }
+                GyroLoadingState(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding),
+                )
             }
             is MediaFeedState.Ready -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = contentPadding,
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                ) {
-                    item(key = "folder_detail_toolbar") {
-                        FolderDetailToolbar(
-                            isSearching = uiState.isSearching,
-                            videoCount = feed.filteredVideos.size,
-                            sortOrder = uiState.sortOrder,
-                            onSetSortOrder = { viewModel.setSortOrder(it) },
-                        )
-                    }
+                val layoutDirection = LocalLayoutDirection.current
+                val isGridMode = viewMode == FolderViewMode.GRID && feed.filteredVideos.isNotEmpty()
+                val gridContentPadding = if (isGridMode) {
+                    PaddingValues(
+                        start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                        top = contentPadding.calculateTopPadding() + 7.dp,
+                        end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                        bottom = contentPadding.calculateBottomPadding() + 7.dp,
+                    )
+                } else {
+                    contentPadding
+                }
 
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 152.dp),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = gridContentPadding,
+                    horizontalArrangement = if (isGridMode) {
+                        Arrangement.spacedBy(12.dp)
+                    } else {
+                        Arrangement.spacedBy(0.dp)
+                    },
+                    verticalArrangement = if (isGridMode) {
+                        Arrangement.spacedBy(14.dp)
+                    } else {
+                        Arrangement.spacedBy(0.dp)
+                    },
+                ) {
                     if (feed.filteredVideos.isEmpty()) {
-                        item(key = "folder_empty") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (uiState.isSearching) GyroIcons.Search else GyroIcons.Movie,
-                                        contentDescription = null,
-                                        tint = GyroColors.TextSecondary.copy(alpha = 0.45f),
-                                        modifier = Modifier.size(48.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            if (uiState.isSearching) R.string.home_empty_search_title
-                                            else R.string.home_empty_videos_title
-                                        ),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = GyroColors.TextSecondary,
-                                    )
+                        item(
+                            key = "folder_empty",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            GyroEmptyState(
+                                icon = if (uiState.isSearching) GyroIcons.Search else GyroIcons.Movie,
+                                title = stringResource(
+                                    if (uiState.isSearching) R.string.home_empty_search_title
+                                    else R.string.home_empty_videos_title
+                                ),
+                            )
+                        }
+                    } else if (viewMode == FolderViewMode.GRID) {
+                        itemsIndexed(
+                            items = feed.filteredVideos,
+                            key = { _, item -> item.uriString },
+                        ) { index, videoItem ->
+                            if (feed.hasMore && index >= feed.filteredVideos.lastIndex - 4) {
+                                LaunchedEffect(feed.filteredVideos.size) {
+                                    viewModel.loadMore()
                                 }
                             }
+                            val progress = feed.playbackMap[videoItem.uriString]
+                            VideoCard(
+                                item = videoItem,
+                                playbackProgress = progress,
+                                onClick = {
+                                    coroutineScope.launch {
+                                        onPlayVideo(videoItem, viewModel.playbackQueue())
+                                    }
+                                },
+                                onPlayFromStart = {
+                                    coroutineScope.launch {
+                                        onPlayVideo(videoItem, viewModel.playbackQueue())
+                                    }
+                                },
+                                onDelete = { viewModel.deleteVideo(videoItem) },
+                                onAddFavorite = { uri, title ->
+                                    favoriteTargetItem = uri to title
+                                    showFavoritePicker = true
+                                },
+                                showFolderInSubtitle = folderName == null,
+                                isGrid = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     } else {
                         itemsIndexed(
                             items = feed.filteredVideos,
                             key = { _, item -> item.uriString },
+                            span = { _, _ -> GridItemSpan(maxLineSpan) },
                         ) { index, videoItem ->
                             if (feed.hasMore && index >= feed.filteredVideos.lastIndex - 4) {
                                 LaunchedEffect(feed.filteredVideos.size) {
@@ -294,76 +314,6 @@ fun FolderDetailScreen(
                             )
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderDetailToolbar(
-    isSearching: Boolean,
-    videoCount: Int,
-    sortOrder: VideoSortOrder,
-    onSetSortOrder: (VideoSortOrder) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var showSortMenu by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = pluralStringResource(R.plurals.home_video_count, videoCount, videoCount),
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = GyroColors.TextSecondary,
-        )
-
-        Box {
-            TextButton(
-                onClick = { showSortMenu = true },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Sort,
-                    contentDescription = stringResource(R.string.action_sort),
-                    tint = GyroColors.TextSecondary,
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(sortShortLabelRes(sortOrder)),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextSecondary,
-                )
-            }
-            DropdownMenu(
-                expanded = showSortMenu,
-                onDismissRequest = { showSortMenu = false },
-            ) {
-                VideoSortOrder.entries.forEach { order ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(sortOptionLabelRes(order))) },
-                        trailingIcon = {
-                            if (sortOrder == order) {
-                                Icon(
-                                    GyroIcons.Check,
-                                    contentDescription = null,
-                                    tint = GyroColors.Primary,
-                                )
-                            }
-                        },
-                        onClick = {
-                            onSetSortOrder(order)
-                            showSortMenu = false
-                        },
-                    )
                 }
             }
         }

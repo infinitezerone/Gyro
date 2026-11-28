@@ -16,15 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,12 +32,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -90,53 +85,20 @@ internal fun OnlineSubtitleSearchPanelContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
-                value = queryText,
-                onValueChange = { queryText = it },
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.sub_online_search_hint),
-                        color = GyroColors.TextMuted,
-                        fontSize = 13.sp,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = GyroIcons.Search,
-                        contentDescription = null,
-                        tint = GyroColors.TextSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = GyroColors.Primary,
-                    unfocusedBorderColor = GyroColors.PanelDivider,
-                    focusedTextColor = GyroColors.TextPrimary,
-                    unfocusedTextColor = GyroColors.TextPrimary,
-                ),
-                shape = RoundedCornerShape(12.dp),
+            GyroSearchBar(
+                query = queryText,
+                onQueryChange = { queryText = it },
+                placeholder = stringResource(R.string.sub_online_search_hint),
+                onSubmit = submitSearch,
                 modifier = Modifier.weight(1f),
             )
-            Button(
+            GyroButton(
+                text = stringResource(R.string.sub_online_search_action),
                 onClick = submitSearch,
                 enabled = !onlineState.isSearching && queryText.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GyroColors.Primary,
-                    contentColor = GyroColors.TextPrimary,
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.sub_online_search_action),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
+                height = 44.dp,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            )
         }
 
         if (onlineState.downloadFailed) {

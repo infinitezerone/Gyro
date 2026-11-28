@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
+import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaItemCard
@@ -105,27 +106,10 @@ fun RecentTab(
 
         if (filtered.isEmpty()) {
             item(key = "empty") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 64.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = GyroIcons.History,
-                            contentDescription = null,
-                            tint = GyroColors.TextMuted,
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.home_recent_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GyroColors.TextSecondary,
-                        )
-                    }
-                }
+                GyroEmptyState(
+                    icon = GyroIcons.History,
+                    title = stringResource(R.string.home_recent_empty),
+                )
             }
         } else {
             itemsIndexed(filtered, key = { _, item -> item.uriString }) { index, record ->

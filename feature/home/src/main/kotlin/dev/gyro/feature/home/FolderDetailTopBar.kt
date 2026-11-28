@@ -1,6 +1,7 @@
 package dev.gyro.feature.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,11 +32,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
+import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroSortFieldOption
+import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.domain.model.VideoSortField
+import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.feature.home.component.FolderViewMode
 
 @Composable
 fun FolderDetailTopBar(
@@ -42,118 +54,108 @@ fun FolderDetailTopBar(
     displayTitle: String,
     totalCount: Int,
     onBack: () -> Unit,
+    sortOrder: VideoSortOrder,
+    onSetSortOrder: (VideoSortOrder) -> Unit,
+    viewMode: FolderViewMode,
+    onSelectViewMode: (FolderViewMode) -> Unit,
     modifier: Modifier = Modifier,
-    showSubtitleGrantAction: Boolean = false,
-    onRequestSubtitleGrant: () -> Unit = {},
+    onOpenSearch: () -> Unit = { onToggleSearch(true) },
+    elevationProgress: Float = 1f,
 ) {
-    if (isSearching) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        var showMoreMenu by remember { mutableStateOf(false) }
+        val viewOptions = listOf(
+            GyroFloatingMenuViewOption(
+                value = FolderViewMode.GRID,
+                label = stringResource(R.string.view_mode_grid),
+                icon = GyroIcons.GridView,
+            ),
+            GyroFloatingMenuViewOption(
+                value = FolderViewMode.LIST,
+                label = stringResource(R.string.view_mode_list),
+                icon = GyroIcons.ViewList,
+            ),
+        )
+        val sortOptions = listOf(
+            GyroSortFieldOption(VideoSortField.DATE_MODIFIED, stringResource(R.string.sort_field_modified)),
+            GyroSortFieldOption(VideoSortField.NAME, stringResource(R.string.sort_field_name)),
+            GyroSortFieldOption(VideoSortField.SIZE, stringResource(R.string.sort_field_size)),
+            GyroSortFieldOption(VideoSortField.DURATION, stringResource(R.string.sort_field_duration)),
+        )
+
         Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                .padding(horizontal = 16.dp),
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             GyroFloatingTopBarActionButton(
-                onClick = { onToggleSearch(false) },
+                onClick = onBack,
                 icon = GyroIcons.Back,
-                contentDescription = stringResource(R.string.cd_close_search),
+                contentDescription = stringResource(R.string.action_back),
+                elevationProgress = elevationProgress,
             )
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp),
-                shape = RoundedCornerShape(21.dp),
-                color = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White,
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.home_search_hint),
-                            color = GyroColors.TextMuted,
-                            fontSize = 14.sp,
-                        )
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedTextColor = GyroColors.TextPrimary,
-                        unfocusedTextColor = GyroColors.TextPrimary,
-                    ),
-                    singleLine = true,
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(
-                                    GyroIcons.Close,
-                                    contentDescription = stringResource(R.string.action_clear),
-                                    tint = GyroColors.TextSecondary,
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = displayTitle,
+                    style = GyroTypography.TopBarTitle,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (totalCount > 0) {
+                    Text(
+                        text = pluralStringResource(R.plurals.home_video_count, totalCount, totalCount),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GyroFloatingTopBarActionButton(
-                    onClick = onBack,
-                    icon = GyroIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = displayTitle,
-                        style = GyroTypography.TopBarTitle,
-                        color = GyroColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (totalCount > 0) {
-                        Text(
-                            text = pluralStringResource(R.plurals.home_video_count, totalCount, totalCount),
-                            style = GyroTypography.Caption,
-                            color = GyroColors.TextSecondary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (showSubtitleGrantAction) {
-                    GyroFloatingTopBarActionButton(
-                        onClick = onRequestSubtitleGrant,
-                        icon = GyroIcons.SubtitlesOutline,
-                        contentDescription = stringResource(R.string.subtitle_auto_match_grant_title),
-                    )
-                }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            GyroFloatingTopBarActionButton(
+                onClick = onOpenSearch,
+                icon = GyroIcons.Search,
+                contentDescription = stringResource(R.string.action_search),
+                elevationProgress = elevationProgress,
+            )
+            Box {
                 GyroFloatingTopBarActionButton(
-                    onClick = { onToggleSearch(true) },
-                    icon = GyroIcons.Search,
-                    contentDescription = stringResource(R.string.action_search),
+                    onClick = { showMoreMenu = true },
+                    icon = GyroIcons.MoreVert,
+                    contentDescription = stringResource(R.string.cd_more_options),
+                    elevationProgress = elevationProgress,
+                )
+                GyroSortMenu(
+                    expanded = showMoreMenu,
+                    options = sortOptions,
+                    currentField = sortOrder.field,
+                    isAscending = sortOrder.isAscending,
+                    onSelectField = { field -> onSetSortOrder(field.defaultOrder()) },
+                    onToggleDirection = { onSetSortOrder(sortOrder.toggleDirection()) },
+                    onDismissRequest = { showMoreMenu = false },
+                    header = {
+                        GyroFloatingMenuViewToggleRow(
+                            options = viewOptions,
+                            selectedValue = viewMode,
+                            onSelect = { mode ->
+                                onSelectViewMode(mode)
+                                showMoreMenu = false
+                            },
+                        )
+                    },
                 )
             }
         }

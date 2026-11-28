@@ -2,34 +2,32 @@ package dev.gyro.feature.home
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,342 +36,498 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
+import dev.gyro.core.designsystem.component.GyroBottomSheet
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroShapes
-import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.CustomHttpHeaders
-import dev.gyro.core.model.PlaybackProgress
 
-private val STREAM_SCHEMES = setOf("http", "https", "rtsp", "rtmp", "mms", "ftp")
+private val QUICK_SCHEMES = listOf("https://", "http://", "rtsp://", "rtmp://")
+private val QUICK_HEADER_TEMPLATES = listOf("Referer", "User-Agent", "Cookie")
 
-fun isValidStreamUrl(url: String): Boolean {
-    val trimmed = url.trim()
-    val colonIdx = trimmed.indexOf("://")
-    if (colonIdx <= 0) return false
-    val scheme = trimmed.substring(0, colonIdx).lowercase()
-    val rest = trimmed.substring(colonIdx + 3).trim()
-    return scheme in STREAM_SCHEMES && rest.isNotEmpty()
-}
+fun isValidStreamUrl(url: String): Boolean = StreamUrlParser.isValidStreamUrl(url)
 
 @Composable
 fun OpenNetworkStreamDialog(
-    recentStreams: List<PlaybackProgress>,
     onPlayStream: (Uri) -> Unit,
-    onDeleteStream: (Uri) -> Unit,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    initialUrl: String = "",
+    initialHeaders: String = "",
+    favoriteFolders: List<FavoriteFolderOption> = emptyList(),
     onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
-    /** 重播列表里的已有流：不重置进度（重置会把历史续播点清零），仅新输入的 URL 走 [onPlayStream]。 */
-    onPlayExistingStream: ((Uri) -> Unit)? = null,
-    /** 勾选收藏时回调（URI, 标题）；为 null 时隐藏收藏勾选。 */
-    onAddFavorite: ((uri: String, title: String) -> Unit)? = null,
+    onAddFavorite: ((uri: String, title: String, parentId: String?) -> Unit)? = null,
+    onAddFavoriteToNewFolder: ((uri: String, title: String, folderName: String) -> Unit)? = null,
 ) {
-    var inputUrl by remember { mutableStateOf("") }
-    var headersInput by remember { mutableStateOf("") }
-    var headersExpanded by remember { mutableStateOf(false) }
+    var inputUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var headersInput by remember(initialHeaders) { mutableStateOf(initialHeaders) }
+    var headersExpanded by remember(initialHeaders) { mutableStateOf(initialHeaders.isNotBlank()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var headersErrorMessage by remember { mutableStateOf<String?>(null) }
     var favoriteChecked by remember { mutableStateOf(false) }
+    var curlHeaderCount by remember { mutableStateOf<Int?>(null) }
+    var pendingFavoritePlay by remember { mutableStateOf<Pair<String, Map<String, String>>?>(null) }
+
     val invalidUrlMessage = stringResource(R.string.network_stream_invalid_url)
     val invalidHeadersMessage = stringResource(R.string.network_stream_headers_error)
 
     val clipboardManager = LocalClipboardManager.current
-    var clipboardUrl by remember { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    var clipboardParsed by remember { mutableStateOf<ParsedStreamInput?>(null) }
+    var clipboardChecked by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val clip = clipboardManager.getText()?.text?.trim()
-        if (!clip.isNullOrBlank() && isValidStreamUrl(clip)) {
-            clipboardUrl = clip
+        val clip = clipboardManager.getText()?.text
+        if (!clip.isNullOrBlank()) {
+            clipboardParsed = StreamUrlParser.parseSmartInput(clip)
+        }
+        clipboardChecked = true
+    }
+
+    val liveParsed = remember(inputUrl) { StreamUrlParser.parseSmartInput(inputUrl) }
+    val formatBadge = remember(inputUrl) { StreamUrlParser.detectFormatBadge(inputUrl) }
+    val parsedHeaderCount = remember(headersInput) { CustomHttpHeaders.parse(headersInput).size }
+
+    fun applyParsedInput(parsed: ParsedStreamInput) {
+        inputUrl = parsed.url
+        errorMessage = null
+        if (parsed.headers.isNotEmpty()) {
+            headersInput = StreamUrlParser.formatHeaders(parsed.headers)
+            headersExpanded = true
+            headersErrorMessage = null
+        }
+        curlHeaderCount = if (parsed.fromCurl) parsed.headers.size else null
+    }
+
+    fun dispatchPlay(url: String, headers: Map<String, String>) {
+        val targetUri = url.toUri()
+        if (onPlayStreamWithHeaders != null) {
+            onPlayStreamWithHeaders(targetUri, headers)
+        } else {
+            onPlayStream(targetUri)
+        }
+        onDismissRequest()
+    }
+
+    fun playResolved(url: String, headers: Map<String, String>) {
+        if (favoriteChecked && onAddFavorite != null) {
+            if (favoriteFolders.isEmpty()) {
+                onAddFavorite(url, StreamUrlParser.inferTitleFromUrl(url), null)
+                dispatchPlay(url, headers)
+            } else {
+                // 先在当前弹窗流内选好目标合集，再跳转播放器，避免起播后选择器被压在底层。
+                pendingFavoritePlay = url to headers
+            }
+        } else {
+            dispatchPlay(url, headers)
         }
     }
 
-    GyroAlertDialog(
-        onDismissRequest = onDismissRequest,
-        icon = {
-            Icon(
-                imageVector = GyroIcons.Link,
-                contentDescription = null,
-                tint = GyroColors.Primary,
-                modifier = Modifier.size(28.dp),
-            )
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.network_stream_dialog_title),
-                style = GyroTypography.DialogTitle,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (clipboardUrl != null && inputUrl != clipboardUrl) {
-                    SuggestionChip(
-                        onClick = {
-                            inputUrl = clipboardUrl.orEmpty()
-                            errorMessage = null
-                        },
-                        label = {
-                            Text(
-                                text = "${stringResource(R.string.network_stream_clipboard_detected)}: ${clipboardUrl?.take(28)}...",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 12.sp,
-                            )
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = GyroIcons.Link,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = GyroColors.Primary,
-                            )
-                        },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = GyroColors.PanelCardElevated,
-                            labelColor = GyroColors.TextPrimary,
-                        ),
-                        border = null,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+    fun submitPlay() {
+        val resolved = StreamUrlParser.parseSmartInput(inputUrl)
+        if (resolved == null) {
+            errorMessage = invalidUrlMessage
+            return
+        }
+        if (CustomHttpHeaders.validate(headersInput) != null) {
+            headersExpanded = true
+            headersErrorMessage = invalidHeadersMessage
+            return
+        }
+        val manualHeaders = CustomHttpHeaders.parse(headersInput)
+        val mergedHeaders = if (manualHeaders.isNotEmpty()) manualHeaders else resolved.headers
+        playResolved(resolved.url, mergedHeaders)
+    }
+
+    pendingFavoritePlay?.let { (url, headers) ->
+        val inferredTitle = StreamUrlParser.inferTitleFromUrl(url)
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders,
+            onPickFolder = { parentId ->
+                pendingFavoritePlay = null
+                onAddFavorite?.invoke(url, inferredTitle, parentId)
+                dispatchPlay(url, headers)
+            },
+            onCreateNewFolder = { folderName ->
+                pendingFavoritePlay = null
+                if (onAddFavoriteToNewFolder != null) {
+                    onAddFavoriteToNewFolder(url, inferredTitle, folderName)
+                } else {
+                    onAddFavorite?.invoke(url, inferredTitle, null)
                 }
+                dispatchPlay(url, headers)
+            },
+            onDismiss = { pendingFavoritePlay = null },
+        )
+    }
 
-                OutlinedTextField(
-                    value = inputUrl,
-                    onValueChange = {
-                        inputUrl = it
-                        if (errorMessage != null) errorMessage = null
+    GyroBottomSheet(
+        title = stringResource(R.string.network_stream_dialog_title),
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
+            val clipSuggestion = clipboardParsed
+            if (clipSuggestion != null && inputUrl.trim() != clipSuggestion.url) {
+                ClipboardSuggestionCard(
+                    parsed = clipSuggestion,
+                    onFill = {
+                        focusManager.clearFocus()
+                        applyParsedInput(clipSuggestion)
                     },
-                    label = { Text(stringResource(R.string.network_stream_url_label)) },
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.network_stream_hint),
-                            fontSize = 12.sp,
-                            color = GyroColors.TextSecondary,
-                        )
+                    onPlayNow = {
+                        focusManager.clearFocus()
+                        playResolved(clipSuggestion.url, clipSuggestion.headers)
                     },
-                    singleLine = true,
-                    isError = errorMessage != null,
-                    supportingText = errorMessage?.let { msg ->
-                        { Text(msg, color = GyroColors.Error) }
-                    },
-                    trailingIcon = {
-                        if (inputUrl.isNotEmpty()) {
-                            IconButton(onClick = { inputUrl = "" }) {
-                                Icon(
-                                    imageVector = GyroIcons.Close,
-                                    contentDescription = stringResource(R.string.action_clear),
-                                    tint = GyroColors.TextSecondary,
-                                )
-                            }
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GyroColors.TextPrimary,
-                        unfocusedTextColor = GyroColors.TextPrimary,
-                        focusedBorderColor = GyroColors.Primary,
-                        unfocusedBorderColor = GyroColors.PanelDivider,
-                        focusedLabelColor = GyroColors.Primary,
-                        unfocusedLabelColor = GyroColors.TextSecondary,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(12.dp))
+            }
 
-                if (onAddFavorite != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = favoriteChecked,
-                            onCheckedChange = { favoriteChecked = it },
-                            colors = CheckboxDefaults.colors(checkedColor = GyroColors.Primary),
-                        )
-                        Text(
-                            text = stringResource(R.string.action_add_favorite),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GyroColors.TextPrimary,
-                            modifier = Modifier.clickable { favoriteChecked = !favoriteChecked },
+            GyroTextField(
+                value = inputUrl,
+                onValueChange = { rawValue ->
+                    errorMessage = null
+                    val smartCurl = StreamUrlParser.parseSmartInput(rawValue)
+                    if (smartCurl?.fromCurl == true) {
+                        applyParsedInput(smartCurl)
+                    } else {
+                        curlHeaderCount = null
+                        inputUrl = rawValue.replace("\r", "").replace("\n", "")
+                    }
+                },
+                label = stringResource(R.string.network_stream_url_label),
+                placeholder = stringResource(R.string.network_stream_hint),
+                errorText = errorMessage,
+                showClearButton = true,
+                autoFocus = clipboardChecked && clipboardParsed == null,
+                singleLine = false,
+                minLines = 1,
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { submitPlay() }),
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            if (inputUrl.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    QuickActionPill(
+                        label = stringResource(R.string.network_stream_action_paste),
+                        icon = GyroIcons.ContentCopy,
+                        highlighted = true,
+                        onClick = {
+                            val clip = clipboardManager.getText()?.text.orEmpty()
+                            val parsed = StreamUrlParser.parseSmartInput(clip)
+                            if (parsed != null) {
+                                applyParsedInput(parsed)
+                            } else if (clip.isNotBlank()) {
+                                inputUrl = clip.trim().replace("\r", "").replace("\n", "")
+                                errorMessage = null
+                            }
+                        },
+                    )
+                    QUICK_SCHEMES.forEach { scheme ->
+                        QuickActionPill(
+                            label = scheme,
+                            onClick = {
+                                inputUrl = scheme
+                                errorMessage = null
+                            },
                         )
                     }
                 }
+            } else if (formatBadge != null || curlHeaderCount != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (formatBadge != null) {
+                        Text(
+                            text = formatBadge.label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = GyroColors.Primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(GyroColors.Primary.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    when {
+                        curlHeaderCount != null -> {
+                            Text(
+                                text = stringResource(
+                                    R.string.network_stream_curl_parsed_fmt,
+                                    curlHeaderCount ?: 0,
+                                ),
+                                fontSize = 12.sp,
+                                color = GyroColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        liveParsed?.schemeInferred == true -> {
+                            Text(
+                                text = stringResource(
+                                    R.string.network_stream_scheme_inferred_fmt,
+                                    liveParsed.url,
+                                ),
+                                fontSize = 12.sp,
+                                color = GyroColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
 
-                Spacer(Modifier.height(4.dp))
+            if (onAddFavorite != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { favoriteChecked = !favoriteChecked },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = favoriteChecked,
+                        onCheckedChange = { favoriteChecked = it },
+                        colors = CheckboxDefaults.colors(checkedColor = GyroColors.Primary),
+                    )
+                    Text(
+                        text = stringResource(R.string.action_add_favorite),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GyroColors.TextPrimary,
+                    )
+                }
+            }
+
+            val headersChevronRotation by animateFloatAsState(
+                targetValue = if (headersExpanded) 90f else 0f,
+                animationSpec = tween(durationMillis = 180),
+                label = "StreamHeadersChevronRotation",
+            )
+            val headersToggleTitle = buildString {
+                append(stringResource(R.string.network_stream_headers_toggle))
+                if (parsedHeaderCount > 0) {
+                    append(" · ")
+                    append(parsedHeaderCount)
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        focusManager.clearFocus()
+                        headersExpanded = !headersExpanded
+                    }
+                    .padding(vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = GyroIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = GyroColors.Primary,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(headersChevronRotation),
+                )
                 Text(
-                    text = (if (headersExpanded) "▾ " else "▸ ") +
-                        stringResource(R.string.network_stream_headers_toggle),
+                    text = headersToggleTitle,
                     style = MaterialTheme.typography.labelLarge,
                     color = GyroColors.Primary,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { headersExpanded = !headersExpanded }
-                        .padding(vertical = 6.dp),
                 )
-                AnimatedVisibility(visible = headersExpanded) {
-                    OutlinedTextField(
+            }
+
+            AnimatedVisibility(visible = headersExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        QUICK_HEADER_TEMPLATES.forEach { headerKey ->
+                            QuickActionPill(
+                                label = "+ $headerKey",
+                                onClick = {
+                                    val prefix = "$headerKey:"
+                                    val alreadyExists = headersInput.lineSequence().any {
+                                        it.trimStart().startsWith(prefix, ignoreCase = true)
+                                    }
+                                    if (!alreadyExists) {
+                                        headersInput = if (headersInput.isBlank()) {
+                                            "$headerKey: "
+                                        } else {
+                                            headersInput.trimEnd() + "\n$headerKey: "
+                                        }
+                                        headersErrorMessage = null
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    GyroTextField(
                         value = headersInput,
                         onValueChange = {
                             headersInput = it
                             if (headersErrorMessage != null) headersErrorMessage = null
                         },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.network_stream_headers_hint),
-                                fontSize = 12.sp,
-                                color = GyroColors.TextSecondary,
-                            )
-                        },
+                        placeholder = stringResource(R.string.network_stream_headers_hint),
+                        singleLine = false,
                         minLines = 2,
                         maxLines = 4,
-                        isError = headersErrorMessage != null,
-                        supportingText = headersErrorMessage?.let { msg ->
-                            { Text(msg, color = GyroColors.Error) }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GyroColors.TextPrimary,
-                            unfocusedTextColor = GyroColors.TextPrimary,
-                            focusedBorderColor = GyroColors.Primary,
-                            unfocusedBorderColor = GyroColors.PanelDivider,
-                            focusedLabelColor = GyroColors.Primary,
-                            unfocusedLabelColor = GyroColors.TextSecondary,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
+                        errorText = headersErrorMessage,
                     )
                 }
+            }
 
-                if (recentStreams.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.network_stream_recent_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = GyroColors.TextSecondary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(recentStreams, key = { it.uriString }) { item ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = GyroColors.PanelCardElevated,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        (onPlayExistingStream ?: onPlayStream)(item.uriString.toUri())
-                                        onDismissRequest()
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = GyroIcons.Link,
-                                        contentDescription = null,
-                                        tint = GyroColors.Primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.title.ifBlank { item.uriString },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = GyroColors.TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (item.title.isNotBlank()) {
-                                            Text(
-                                                text = item.uriString,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = GyroColors.TextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { onDeleteStream(item.uriString.toUri()) },
-                                        modifier = Modifier.size(28.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = GyroIcons.Close,
-                                            contentDescription = stringResource(R.string.action_clear),
-                                            tint = GyroColors.TextSecondary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmed = inputUrl.trim()
-                    if (!isValidStreamUrl(trimmed)) {
-                        errorMessage = invalidUrlMessage
-                        return@Button
-                    }
-                    if (CustomHttpHeaders.validate(headersInput) != null) {
-                        headersExpanded = true
-                        headersErrorMessage = invalidHeadersMessage
-                        return@Button
-                    }
-                    val headers = CustomHttpHeaders.parse(headersInput)
-                    val targetUri = trimmed.toUri()
-                    if (onPlayStreamWithHeaders != null) {
-                        onPlayStreamWithHeaders(targetUri, headers)
+            Spacer(Modifier.height(16.dp))
+
+            GyroButton(
+                text = stringResource(R.string.action_play),
+                icon = GyroIcons.Play,
+                enabled = liveParsed != null,
+                onClick = { submitPlay() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClipboardSuggestionCard(
+    parsed: ParsedStreamInput,
+    onFill: () -> Unit,
+    onPlayNow: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = GyroColors.Primary.copy(alpha = 0.08f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = GyroIcons.Link,
+                contentDescription = null,
+                tint = GyroColors.Primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (parsed.fromCurl) {
+                        stringResource(R.string.network_stream_clipboard_curl_fmt, parsed.headers.size)
                     } else {
-                        onPlayStream(targetUri)
-                    }
-                    if (favoriteChecked) {
-                        onAddFavorite?.invoke(trimmed, "")
-                    }
-                    onDismissRequest()
-                },
-                enabled = inputUrl.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GyroColors.Primary,
-                    contentColor = GyroColors.OnPrimary,
-                ),
-                shape = RoundedCornerShape(10.dp),
-            ) {
-                Text(stringResource(R.string.action_play))
+                        stringResource(R.string.network_stream_clipboard_detected)
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroColors.Primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = parsed.url,
+                    fontSize = 12.sp,
+                    color = GyroColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismissRequest,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = GyroColors.TextSecondary,
-                ),
-            ) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-        modifier = modifier,
-    )
+            Spacer(Modifier.width(8.dp))
+            QuickActionPill(
+                label = stringResource(R.string.network_stream_action_fill),
+                onClick = onFill,
+            )
+            Spacer(Modifier.width(6.dp))
+            QuickActionPill(
+                label = stringResource(R.string.network_stream_action_paste_play),
+                highlighted = true,
+                onClick = onPlayNow,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionPill(
+    label: String,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    highlighted: Boolean = false,
+) {
+    val bgColor = if (highlighted) {
+        GyroColors.Primary.copy(alpha = 0.14f)
+    } else {
+        GyroColors.SurfaceVariant
+    }
+    val textColor = if (highlighted) GyroColors.Primary else GyroColors.TextSecondary
+
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+        )
+    }
 }

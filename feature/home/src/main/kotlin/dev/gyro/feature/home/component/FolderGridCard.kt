@@ -2,9 +2,10 @@ package dev.gyro.feature.home.component
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -182,6 +184,7 @@ data class FolderTabbedFrontShape(
  * 2. 【下部独立文字排版】：
  *    - 文件夹名称与视频统计独立排列在文件夹卡片下方，排版通透规整，与 macOS / iOS / 系统相册网格规范完全契合。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderGridCard(
     name: String,
@@ -192,6 +195,7 @@ fun FolderGridCard(
     previewUriString: String? = null,
     countBadge: Int = 0,
     interactive: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -205,11 +209,12 @@ fun FolderGridCard(
                             interactionSource = interactionSource,
                             pressedScale = 0.97f,
                         )
-                        .clickable(
+                        .combinedClickable(
                             interactionSource = interactionSource,
                             indication = null,
                             role = Role.Button,
                             onClick = onClick,
+                            onLongClick = onLongClick,
                         )
                 } else {
                     Modifier
@@ -234,13 +239,15 @@ fun FolderGridCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = name,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = GyroColors.TextPrimary,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -251,6 +258,7 @@ fun FolderGridCard(
                 text = subtitle,
                 fontSize = 11.5.sp,
                 color = GyroColors.TextSecondary,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

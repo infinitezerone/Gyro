@@ -2,16 +2,25 @@ package dev.gyro.feature.home
 
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 
@@ -28,17 +37,42 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel,
 ) {
-    val history by viewModel.recentHistory.collectAsStateWithLifecycle()
+    val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val readyFeed = uiState.mediaFeed as? dev.gyro.core.domain.model.MediaFeedState.Ready
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    if (showClearConfirm) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.history_clear_confirm_title),
+            message = stringResource(R.string.history_clear_confirm_message),
+            confirmText = stringResource(R.string.action_clear),
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clearPlaybackHistory()
+            },
+            onDismiss = { showClearConfirm = false },
+            isDestructive = true,
+        )
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.home_history_title),
                 onBack = onBack,
+                actions = {
+                    if (history.isNotEmpty()) {
+                        GyroFloatingTopBarActionButton(
+                            onClick = { showClearConfirm = true },
+                            icon = GyroIcons.Delete,
+                            contentDescription = stringResource(R.string.history_clear_all),
+                        )
+                    }
+                },
             )
         },
         content = { contentPadding ->
