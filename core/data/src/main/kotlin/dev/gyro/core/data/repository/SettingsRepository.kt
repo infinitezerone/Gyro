@@ -1,8 +1,14 @@
 package dev.gyro.core.data.repository
 
+import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.OnlineSubtitleSourceConfig
+import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.SubtitleStylePreset
+import dev.gyro.core.model.DebandStrength
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
@@ -43,12 +49,18 @@ interface SettingsRepository {
     suspend fun setPreferredSubtitleLanguages(languages: String): UserSettings
     suspend fun setSubtitleScale(scale: Double): UserSettings
     suspend fun setSubtitlePositionPercent(percent: Long): UserSettings
-    suspend fun setSubAssOverride(force: Boolean): UserSettings
+    suspend fun setSubAssOverride(mode: SubAssOverrideMode): UserSettings
     suspend fun setSubtitleCodepage(codepage: String): UserSettings
     suspend fun setSubtitleColor(colorHex: String): UserSettings
     suspend fun setSubtitleBorderSize(size: Double): UserSettings
     suspend fun setSubtitleBackColor(colorHex: String): UserSettings
     suspend fun setDeband(enabled: Boolean): UserSettings
+
+    /**
+     * 写强度档位时同步维护 legacy 布尔镜像（deband = strength != OFF），
+     * 保证降级或旧版本读取语义不变。
+     */
+    suspend fun setDebandStrength(strength: DebandStrength): UserSettings
     suspend fun setNightMode(enabled: Boolean): UserSettings
     suspend fun setGesturesEnabled(enabled: Boolean): UserSettings
     suspend fun setSkipIntroSeconds(seconds: Int): UserSettings
@@ -85,4 +97,63 @@ interface SettingsRepository {
 
     suspend fun clearSearchHistory(): UserSettings =
         updateSettings { it.copy(recentSearchQueries = emptyList()) }
+
+    suspend fun setOnlineSubtitleSourceConfig(
+        sourceId: OnlineSubtitleSourceId,
+        config: OnlineSubtitleSourceConfig,
+    ): UserSettings = updateSettings { current ->
+        val updated = current.onlineSubtitleSources.toMutableMap().apply {
+            put(sourceId.key, config.copy(apiKey = config.apiKey.trim()))
+        }
+        current.copy(onlineSubtitleSources = updated)
+    }
+
+    suspend fun upsertCustomOnlineSubtitleSource(source: CustomOnlineSubtitleSource): UserSettings =
+        updateSettings { current ->
+            val sanitized = source.copy(
+                name = source.name.trim(),
+                searchUrlTemplate = source.searchUrlTemplate.trim(),
+                apiKey = source.apiKey.trim(),
+            )
+            val existingIdx = current.customOnlineSubtitleSources.indexOfFirst { it.id == sanitized.id }
+            val updated = current.customOnlineSubtitleSources.toMutableList().apply {
+                if (existingIdx >= 0) set(existingIdx, sanitized) else add(sanitized)
+            }
+            current.copy(customOnlineSubtitleSources = updated)
+        }
+
+    suspend fun removeCustomOnlineSubtitleSource(sourceId: String): UserSettings =
+        updateSettings { current ->
+            current.copy(
+                customOnlineSubtitleSources = current.customOnlineSubtitleSources.filterNot { it.id == sourceId },
+            )
+        }
+
+    suspend fun saveSubtitleStylePreset(preset: SubtitleStylePreset): UserSettings =
+        updateSettings { current ->
+            val sanitized = preset.copy(name = preset.name.trim())
+            val idx = current.subtitleStylePresets.indexOfFirst { it.id == sanitized.id }
+            val updated = current.subtitleStylePresets.toMutableList().apply {
+                if (idx >= 0) set(idx, sanitized) else add(sanitized)
+            }
+            current.copy(subtitleStylePresets = updated)
+        }
+
+    suspend fun deleteSubtitleStylePreset(presetId: String): UserSettings =
+        updateSettings { current ->
+            current.copy(
+                subtitleStylePresets = current.subtitleStylePresets.filterNot { it.id == presetId },
+            )
+        }
+
+    suspend fun applySubtitleStylePreset(preset: SubtitleStylePreset): UserSettings =
+        updateSettings { current ->
+            current.copy(
+                subtitleScale = (Math.round(preset.scale * 100.0) / 100.0).coerceIn(0.5, 3.0),
+                subtitlePositionPercent = preset.positionPercent.coerceIn(0L, 100L),
+                subtitleColor = preset.colorHex.trim().ifBlank { current.subtitleColor },
+                subtitleBorderSize = (Math.round(preset.borderSize * 10.0) / 10.0).coerceIn(0.0, 6.0),
+                subtitleBackColor = preset.backColorHex.trim().ifBlank { current.subtitleBackColor },
+            )
+        }
 }

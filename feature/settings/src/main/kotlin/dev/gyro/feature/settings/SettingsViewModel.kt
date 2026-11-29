@@ -9,6 +9,7 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.ThemeMode
@@ -154,7 +155,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setSubAssOverride(force: Boolean) {
         viewModelScope.launch {
-            repository.setSubAssOverride(force)
+            repository.setSubAssOverride(
+                if (force) SubAssOverrideMode.FORCE else SubAssOverrideMode.RESPECT,
+            )
         }
     }
 
