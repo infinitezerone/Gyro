@@ -1,5 +1,6 @@
 package dev.gyro.engine.video
 
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
@@ -23,6 +24,9 @@ class VideoEffectsController(
 
     private val _deband = store.property({ it.deband }) { s, v -> s.copy(deband = v) }
     override val deband: StateFlow<Boolean> = _deband.asStateFlow()
+
+    private val _debandStrength = store.property({ it.debandStrength }) { s, v -> s.copy(debandStrength = v) }
+    override val debandStrength: StateFlow<DebandStrength> = _debandStrength.asStateFlow()
 
     private val _brightness = store.property({ it.brightness }) { s, v -> s.copy(brightness = v) }
     override val brightness: StateFlow<Int> = _brightness.asStateFlow()
@@ -65,6 +69,17 @@ class VideoEffectsController(
     override fun setDeband(enabled: Boolean) {
         _deband.value = enabled
         bridge.setPropertyBoolean("deband", enabled)
+    }
+
+    override fun setDebandStrength(strength: DebandStrength) {
+        _debandStrength.value = strength
+        _deband.value = strength.enabled
+        bridge.setPropertyBoolean("deband", strength.enabled)
+        // 参数无论开关都写入，保持 mpv 侧状态与快照一致；deband=no 时 mpv 不使用它们。
+        bridge.setPropertyDouble("deband-radius", strength.radius.toDouble())
+        bridge.setPropertyDouble("deband-iterations", strength.iterations.toDouble())
+        bridge.setPropertyDouble("deband-thresholds", strength.thresholds.toDouble())
+        bridge.setPropertyDouble("deband-grain", strength.grain.toDouble())
     }
 
     override fun setBrightness(value: Int) {

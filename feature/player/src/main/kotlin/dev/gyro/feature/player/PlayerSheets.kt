@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
@@ -168,7 +169,7 @@ internal fun PlayerSheetsHost(
         hdrFormat = snapshot.hdrFormat,
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
-        subAssOverride = snapshot.subAssOverride,
+        subAssOverride = snapshot.subAssOverrideMode != SubAssOverrideMode.RESPECT,
         subCodepage = snapshot.subtitleCodepage,
         subColor = snapshot.subtitleColor,
         subBorderSize = snapshot.subtitleBorderSize,
@@ -306,7 +307,11 @@ internal fun createPlayerSheetCallbacks(
             onEnterPip()
         },
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
-        onSetSubAssOverride = { force -> session.tuning.setSubAssOverride(force) },
+        onSetSubAssOverride = { force ->
+            session.tuning.setSubAssOverride(
+                if (force) SubAssOverrideMode.FORCE else SubAssOverrideMode.RESPECT,
+            )
+        },
         onSetSubCodepage = { codepage -> session.tuning.setSubtitleCodepage(codepage) },
         onSetSubColor = { color -> session.tuning.setSubtitleColor(color) },
         onSetSubBorderSize = { size -> session.tuning.setSubtitleBorderSize(size) },

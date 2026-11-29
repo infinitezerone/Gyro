@@ -3,6 +3,7 @@ package dev.gyro.engine.tuning
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
@@ -37,6 +38,11 @@ class SyncTuningController(
         private val SUB_BORDER_SIZE_RANGE = 0.0..6.0
     }
 
+    private var hasExplicitSubScaleWithWindow = false
+    private var hasExplicitSubUseMargins = false
+    private var lastSurfaceWidth = 0
+    private var lastSurfaceHeight = 0
+
     private val _subtitleDelaySec = store.property({ it.subtitleDelaySec }) { s, v -> s.copy(subtitleDelaySec = v) }
     override val subtitleDelaySec: StateFlow<Double> = _subtitleDelaySec.asStateFlow()
 
@@ -49,8 +55,8 @@ class SyncTuningController(
     private val _subtitlePositionPercent = store.property({ it.subtitlePositionPercent }) { s, v -> s.copy(subtitlePositionPercent = v) }
     override val subtitlePositionPercent: StateFlow<Long> = _subtitlePositionPercent.asStateFlow()
 
-    private val _subAssOverride = store.property({ it.subAssOverride }) { s, v -> s.copy(subAssOverride = v) }
-    override val subAssOverride: StateFlow<Boolean> = _subAssOverride.asStateFlow()
+    private val _subAssOverrideMode = store.property({ it.subAssOverrideMode }) { s, v -> s.copy(subAssOverrideMode = v) }
+    override val subAssOverrideMode: StateFlow<SubAssOverrideMode> = _subAssOverrideMode.asStateFlow()
 
     private val _subtitleCodepage = store.property({ it.subtitleCodepage }) { s, v -> s.copy(subtitleCodepage = v) }
     override val subtitleCodepage: StateFlow<String> = _subtitleCodepage.asStateFlow()
@@ -72,7 +78,10 @@ class SyncTuningController(
     }
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        hasExplicitSubScaleWithWindow = userOptions.containsKey("sub-scale-with-window")
+        hasExplicitSubUseMargins = userOptions.containsKey("sub-use-margins")
         syncSubtitleStyleFromConfig(settings, userOptions)
+        applySubtitleViewportPolicy()
     }
 
     override fun onConfigChanged(
@@ -81,6 +90,9 @@ class SyncTuningController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
+        hasExplicitSubScaleWithWindow = newUserOptions.containsKey("sub-scale-with-window")
+        hasExplicitSubUseMargins = newUserOptions.containsKey("sub-use-margins")
+        applySubtitleViewportPolicy()
         if (previousSettings.subtitleScale != newSettings.subtitleScale ||
             previousUserOptions["sub-scale"] != newUserOptions["sub-scale"]
         ) {
@@ -93,10 +105,10 @@ class SyncTuningController(
             val rawPos = newUserOptions["sub-pos"]?.toLongOrNull() ?: newSettings.subtitlePositionPercent
             _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
         }
-        if (previousSettings.subAssOverride != newSettings.subAssOverride ||
+        if (previousSettings.subAssOverrideLevel != newSettings.subAssOverrideLevel ||
             previousUserOptions["sub-ass-override"] != newUserOptions["sub-ass-override"]
         ) {
-            _subAssOverride.value = resolveAssOverride(newSettings, newUserOptions)
+            _subAssOverrideMode.value = resolveAssOverride(newSettings, newUserOptions)
         }
         if (previousSettings.subtitleCodepage != newSettings.subtitleCodepage ||
             previousUserOptions["sub-codepage"] != newUserOptions["sub-codepage"]
@@ -125,7 +137,7 @@ class SyncTuningController(
         _subtitleScale.value = (Math.round(rawScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
         val rawPos = userOptions["sub-pos"]?.toLongOrNull() ?: settings.subtitlePositionPercent
         _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
-        _subAssOverride.value = resolveAssOverride(settings, userOptions)
+        _subAssOverrideMode.value = resolveAssOverride(settings, userOptions)
         _subtitleCodepage.value = resolveCodepage(settings, userOptions)
         _subtitleColor.value = resolveColor(settings, userOptions)
         _subtitleBorderSize.value = resolveBorderSize(settings, userOptions)
@@ -152,11 +164,12 @@ class SyncTuningController(
             .trim()
             .ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
 
-    private fun resolveAssOverride(settings: UserSettings, userOptions: Map<String, String>): Boolean =
+    private fun resolveAssOverride(settings: UserSettings, userOptions: Map<String, String>): SubAssOverrideMode =
         when (userOptions["sub-ass-override"]?.trim()?.lowercase()) {
-            "force", "yes", "strip", "scale" -> true
-            "no" -> false
-            else -> settings.subAssOverride
+            "force", "yes", "strip" -> SubAssOverrideMode.FORCE
+            "scale" -> SubAssOverrideMode.SCALE_ONLY
+            "no" -> SubAssOverrideMode.RESPECT
+            else -> settings.subAssOverrideLevel
         }
 
     override fun onEvent(event: MpvEvent) {
@@ -206,9 +219,9 @@ class SyncTuningController(
         bridge.setPropertyLong("sub-pos", clamped)
     }
 
-    override fun setSubAssOverride(force: Boolean) {
-        _subAssOverride.value = force
-        bridge.setPropertyString("sub-ass-override", if (force) "force" else "no")
+    override fun setSubAssOverride(mode: SubAssOverrideMode) {
+        _subAssOverrideMode.value = mode
+        bridge.setPropertyString("sub-ass-override", mode.persistedKey)
     }
 
     override fun setSubtitleCodepage(codepage: String) {
@@ -241,5 +254,21 @@ class SyncTuningController(
         _audioDelaySec.value = 0.0
         bridge.setPropertyDouble("sub-delay", 0.0)
         bridge.setPropertyDouble("audio-delay", 0.0)
+    }
+
+    fun updateSurfaceSize(width: Int, height: Int) {
+        lastSurfaceWidth = width
+        lastSurfaceHeight = height
+        applySubtitleViewportPolicy()
+    }
+
+    private fun applySubtitleViewportPolicy() {
+        if (!hasExplicitSubScaleWithWindow) {
+            bridge.setPropertyString("sub-scale-with-window", "no")
+        }
+        if (!hasExplicitSubUseMargins && lastSurfaceWidth > 0 && lastSurfaceHeight > 0) {
+            val useMargins = if (lastSurfaceHeight > lastSurfaceWidth) "no" else "yes"
+            bridge.setPropertyString("sub-use-margins", useMargins)
+        }
     }
 }

@@ -1,6 +1,7 @@
 package dev.gyro.engine.tracks
 
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
+import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -253,6 +254,58 @@ class TrackAndChapterManagerTest {
         manager.reset()
 
         assertEquals(0, manager.secondarySubId.value)
+    }
+
+    // endregion
+
+    // region 字幕轨类型检测（codec → SubtitleTrackKind）
+
+    @Test
+    fun refreshTracks_classifiesSubtitleKindFromCodec() {
+        seedTrackCodecs("subrip", "ass", "hdmv_pgs_subtitle", "dvb_subtitle")
+        manager.refreshTracks()
+
+        assertEquals(
+            listOf(
+                SubtitleTrackKind.TEXT_PLAIN,
+                SubtitleTrackKind.TEXT_STYLED,
+                SubtitleTrackKind.BITMAP,
+                SubtitleTrackKind.BITMAP,
+            ),
+            manager.tracks.value.map { it.subtitleKind },
+        )
+        assertEquals("hdmv_pgs_subtitle", manager.tracks.value[2].codec)
+    }
+
+    @Test
+    fun refreshTracks_blankOrUnknownCodecDefaultsToPlainText() {
+        seedTrackCodecs(null, "mov_text")
+        manager.refreshTracks()
+
+        assertEquals(
+            listOf(SubtitleTrackKind.TEXT_PLAIN, SubtitleTrackKind.TEXT_PLAIN),
+            manager.tracks.value.map { it.subtitleKind },
+        )
+    }
+
+    @Test
+    fun subtitleKindFromCodec_isCaseInsensitiveAndCoversVobSub() {
+        assertEquals(SubtitleTrackKind.TEXT_STYLED, SubtitleTrackKind.fromCodec("SSA"))
+        assertEquals(SubtitleTrackKind.BITMAP, SubtitleTrackKind.fromCodec("VobSub"))
+        assertEquals(SubtitleTrackKind.BITMAP, SubtitleTrackKind.fromCodec(" dvd_subtitle "))
+        assertEquals(SubtitleTrackKind.TEXT_PLAIN, SubtitleTrackKind.fromCodec(""))
+        assertEquals(SubtitleTrackKind.TEXT_PLAIN, SubtitleTrackKind.fromCodec(null))
+        assertEquals(SubtitleTrackKind.TEXT_PLAIN, SubtitleTrackKind.fromCodec("webvtt"))
+    }
+
+    private fun seedTrackCodecs(vararg codecs: String?) {
+        bridge.properties["track-list/count"] = codecs.size.toLong()
+        codecs.forEachIndexed { index, codec ->
+            bridge.properties["track-list/$index/id"] = (index + 1L)
+            bridge.properties["track-list/$index/type"] = "sub"
+            bridge.properties["track-list/$index/title"] = "Track $index"
+            codec?.let { bridge.properties["track-list/$index/codec"] = it }
+        }
     }
 
     // endregion

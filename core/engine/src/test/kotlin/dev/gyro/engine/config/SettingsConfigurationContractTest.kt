@@ -7,6 +7,8 @@ import dev.gyro.core.model.HDR_OUTPUT_SDR
 import dev.gyro.core.model.HWDEC_SOFTWARE
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.SCALE_LANCZOS
+import dev.gyro.core.model.SUB_ASS_OVERRIDE_FORCE
+import dev.gyro.core.model.SUB_ASS_OVERRIDE_RESPECT
 import dev.gyro.core.model.TONE_MAPPING_BT2446A
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
@@ -100,7 +102,7 @@ class SettingsConfigurationContractTest {
         assertTrue(engine.audio.nightMode.value)
         assertEquals(1.2, engine.tuning.subtitleScale.value, 0.001)
         assertEquals(95L, engine.tuning.subtitlePositionPercent.value)
-        assertTrue(engine.tuning.subAssOverride.value)
+        assertEquals(SUB_ASS_OVERRIDE_FORCE, engine.tuning.subAssOverrideMode.value.persistedKey)
     }
 
     @Test
@@ -156,7 +158,7 @@ class SettingsConfigurationContractTest {
         assertEquals("force", bridge.properties["sub-ass-override"])
         assertEquals(1.5, engine.tuning.subtitleScale.value, 0.001)
         assertEquals(90L, engine.tuning.subtitlePositionPercent.value)
-        assertTrue(engine.tuning.subAssOverride.value)
+        assertEquals(SUB_ASS_OVERRIDE_FORCE, engine.tuning.subAssOverrideMode.value.persistedKey)
         assertEquals("yes", bridge.properties["deband"])
         assertEquals("display-resample", bridge.properties["video-sync"])
         assertEquals("yes", bridge.properties["interpolation"])
@@ -190,7 +192,7 @@ class SettingsConfigurationContractTest {
         assertEquals("no", bridge.properties["sub-ass-override"])
         assertEquals(1.0, engine.tuning.subtitleScale.value, 0.001)
         assertEquals(100L, engine.tuning.subtitlePositionPercent.value)
-        assertFalse(engine.tuning.subAssOverride.value)
+        assertEquals(SUB_ASS_OVERRIDE_RESPECT, engine.tuning.subAssOverrideMode.value.persistedKey)
         assertEquals("no", bridge.properties["deband"])
         assertEquals("", bridge.properties["af"])
         assertFalse(engine.audio.nightMode.value)

@@ -106,7 +106,8 @@ class TrackAndChapterManager(
                 val title = bridge.getPropertyString("track-list/$i/title")
                 val lang = bridge.getPropertyString("track-list/$i/lang")
                 val selected = bridge.getBoolean("track-list/$i/selected") ?: false
-                trackList.add(TrackInfo(id, type, title, lang, selected))
+                val codec = bridge.getPropertyString("track-list/$i/codec") ?: ""
+                trackList.add(TrackInfo(id, type, title, lang, selected, codec))
             }
             _tracks.value = trackList
             // 次字幕指向的轨道可能随换片/轨道刷新消失，或者变成当前主字幕轨，必须同步清掉，

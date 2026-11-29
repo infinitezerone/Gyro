@@ -200,6 +200,9 @@ class GyroPlayerEngine(
         override fun updateDisplayRefreshRate(rate: Float) =
             geometry.updateDisplayRefreshRate(rate)
 
+        override fun updateSurfaceSize(width: Int, height: Int) =
+            tuning.updateSurfaceSize(width, height)
+
         override fun setDisplayCapabilities(capabilities: HdrDisplayCapabilities) =
             geometry.setDisplayCapabilities(capabilities)
     }
@@ -233,6 +236,7 @@ class GyroPlayerEngine(
                 videoScale = videoScale,
                 highQualityRendering = highQuality,
                 deband = settings.deband,
+                debandStrength = settings.debandStrengthLevel,
                 interpolation = settings.interpolation,
                 audioPassthrough = settings.audioPassthrough
             )
@@ -253,7 +257,7 @@ class GyroPlayerEngine(
                     nightMode = settings.nightMode,
                     subtitleScale = settings.subtitleScale.coerceIn(0.5, 3.0),
                     subtitlePositionPercent = settings.subtitlePositionPercent.coerceIn(0L, 100L),
-                    subAssOverride = settings.subAssOverride,
+                    subAssOverrideMode = settings.subAssOverrideLevel,
                     subtitleCodepage = settings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO },
                     subtitleColor = settings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE },
                     subtitleBorderSize = (Math.round(settings.subtitleBorderSize * 10.0) / 10.0).coerceIn(0.0, 6.0),

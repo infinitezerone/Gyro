@@ -1,5 +1,6 @@
 package dev.gyro.engine.tuning
 
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import kotlinx.coroutines.CoroutineScope
@@ -143,5 +144,61 @@ class SyncTuningControllerTest {
         assertEquals("#FF8CE0FF", controller.subtitleColor.value)
         assertEquals(4.0, controller.subtitleBorderSize.value, 0.0)
         assertEquals("#CC000000", controller.subtitleBackColor.value)
+    }
+
+    @Test
+    fun setSubAssOverride_writesPersistedKeyForEachMode() {
+        controller.setSubAssOverride(SubAssOverrideMode.SCALE_ONLY)
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
+        assertEquals("scale", bridge.properties["sub-ass-override"])
+
+        controller.setSubAssOverride(SubAssOverrideMode.FORCE)
+        assertEquals("force", bridge.properties["sub-ass-override"])
+
+        controller.setSubAssOverride(SubAssOverrideMode.RESPECT)
+        assertEquals("no", bridge.properties["sub-ass-override"])
+    }
+
+    @Test
+    fun onEngineInitialized_legacyBooleanAndMpvConfResolveToMode() {
+        // 旧数据只有 legacy bool（mode 为空）：true 派生为 FORCE。
+        controller.onEngineInitialized(UserSettings(subAssOverride = true), emptyMap())
+        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
+
+        // mpv.conf / 配置编辑器的显式值优先于设置，并按语义映射到三档。
+        controller.onEngineInitialized(
+            UserSettings(subAssOverrideMode = "no"),
+            mapOf("sub-ass-override" to "scale"),
+        )
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
+
+        controller.onEngineInitialized(
+            UserSettings(subAssOverrideMode = "no"),
+            mapOf("sub-ass-override" to "yes"),
+        )
+        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
+
+        controller.onEngineInitialized(
+            UserSettings(subAssOverrideMode = "no"),
+            mapOf("sub-ass-override" to "strip"),
+        )
+        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
+
+        controller.onEngineInitialized(
+            UserSettings(subAssOverrideMode = "force"),
+            mapOf("sub-ass-override" to "no"),
+        )
+        assertEquals(SubAssOverrideMode.RESPECT, controller.subAssOverrideMode.value)
+    }
+
+    @Test
+    fun onConfigChanged_followsSettingsLevelChange() {
+        controller.onConfigChanged(
+            previousSettings = UserSettings(subAssOverrideMode = "no"),
+            newSettings = UserSettings(subAssOverrideMode = "scale"),
+            previousUserOptions = emptyMap(),
+            newUserOptions = emptyMap(),
+        )
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
     }
 }

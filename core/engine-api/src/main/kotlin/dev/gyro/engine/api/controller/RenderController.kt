@@ -21,6 +21,7 @@ interface RenderController {
     fun requestSurfaceRebuild()
     fun setContentTransform(matrix: FloatArray, isIdentity: Boolean) {}
     fun updateDisplayRefreshRate(rate: Float) {}
+    fun updateSurfaceSize(width: Int, height: Int) {}
 
     /**
      * Whole-panel capability table: supported HDR types plus peak luminance.

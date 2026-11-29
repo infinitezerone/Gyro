@@ -13,7 +13,7 @@ interface AudioController {
     val stereoDownmix: StateFlow<Boolean>
 
     /**
-     * Five-band graphical equaliser, in dB, always [EQUALIZER_BANDS] entries.
+     * Graphical equaliser, in dB, always [EQUALIZER_BANDS] entries.
      *
      * Separate from [nightMode] by design: night mode compresses dynamics over time (loud parts
      * pulled down, quiet parts lifted) while this changes the spectral balance. Neither replaces

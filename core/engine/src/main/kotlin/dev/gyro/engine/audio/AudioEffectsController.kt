@@ -151,11 +151,24 @@ class AudioEffectsController(
     @Synchronized
     override fun setEqualizerGains(gainsDb: List<Double>) {
         val bands = dev.gyro.engine.api.controller.AudioController.EQUALIZER_BANDS
-        val normalised = bands.indices.map { index ->
-            gainsDb.getOrNull(index)?.coerceIn(
-                -dev.gyro.engine.api.controller.AudioController.EQUALIZER_GAIN_LIMIT_DB,
-                dev.gyro.engine.api.controller.AudioController.EQUALIZER_GAIN_LIMIT_DB
-            ) ?: 0.0
+        val limit = dev.gyro.engine.api.controller.AudioController.EQUALIZER_GAIN_LIMIT_DB
+        // 升级前的 5 段数据按「最近新频点」迁移（60→62 / 230→250 / 910→1k / 3.6k→4k / 14k→16k），
+        // 保留用户曲线意图；新写入的列表长度恒等于 bands.size，走按位规整。
+        val normalised: List<Double> = if (gainsDb.size == dev.gyro.core.model.LEGACY_EQUALIZER_BANDS.size &&
+            gainsDb.size != bands.size
+        ) {
+            val migrated = MutableList(bands.size) { 0.0 }
+            dev.gyro.core.model.LEGACY_EQUALIZER_BANDS.forEachIndexed { oldIndex, oldFreq ->
+                val nearest = bands.indices.minByOrNull {
+                    kotlin.math.abs(bands[it] - oldFreq)
+                } ?: return@forEachIndexed
+                migrated[nearest] = gainsDb.getOrElse(oldIndex) { 0.0 }
+            }
+            migrated
+        } else {
+            bands.indices.map { index ->
+                gainsDb.getOrNull(index)?.coerceIn(-limit, limit) ?: 0.0
+            }
         }
         if (_equalizerGains.value == normalised) return
         _equalizerGains.value = normalised

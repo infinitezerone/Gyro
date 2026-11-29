@@ -1,5 +1,6 @@
 package dev.gyro.engine.api.controller
 
+import dev.gyro.core.model.DebandStrength
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -7,11 +8,13 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface VideoController {
     val deband: StateFlow<Boolean>
+    val debandStrength: StateFlow<DebandStrength>
     val brightness: StateFlow<Int>
     val contrast: StateFlow<Int>
     val saturation: StateFlow<Int>
 
     fun setDeband(enabled: Boolean)
+    fun setDebandStrength(strength: DebandStrength)
     fun setBrightness(value: Int)
     fun setContrast(value: Int)
     fun setSaturation(value: Int)

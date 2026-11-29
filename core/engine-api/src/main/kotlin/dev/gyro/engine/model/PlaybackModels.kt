@@ -29,8 +29,48 @@ data class TrackInfo(
     val type: TrackType,
     val title: String?,
     val lang: String?,
-    val isSelected: Boolean
+    val isSelected: Boolean,
+    val codec: String = "",
+    val subtitleKind: SubtitleTrackKind = SubtitleTrackKind.fromCodec(codec),
 )
+
+/** Physical kind of a subtitle track, deciding which subtitle style settings can apply. */
+enum class SubtitleTrackKind {
+    /** Plain text track (subrip, mov_text, webvtt, ...): mpv styling always applies. */
+    TEXT_PLAIN,
+
+    /** Scripted text track (ASS/SSA): mpv styling applies only with sub-ass-override. */
+    TEXT_STYLED,
+
+    /** Bitmap track (PGS/VobSub/DVB): rendered images; text styling can never apply. */
+    BITMAP;
+
+    companion object {
+        /** Bitmap subtitles can never be restyled, whatever the override mode is. */
+        private val BITMAP_CODECS = listOf(
+            "hdmv_pgs_subtitle",
+            "pgs",
+            "dvb_subtitle",
+            "dvd_subtitle",
+            "vobsub",
+            "xsub",
+            "dvb_teletext",
+        )
+
+        /**
+         * Classifies an mpv `track-list` codec string. Blank or unknown codecs are treated as
+         * plain text so external SRT additions keep full styling controls.
+         */
+        fun fromCodec(raw: String?): SubtitleTrackKind {
+            val codec = raw?.trim()?.lowercase() ?: return TEXT_PLAIN
+            return when {
+                BITMAP_CODECS.any(codec::contains) -> BITMAP
+                codec == "ass" || codec == "ssa" -> TEXT_STYLED
+                else -> TEXT_PLAIN
+            }
+        }
+    }
+}
 
 enum class ResizeMode {
     FIT,

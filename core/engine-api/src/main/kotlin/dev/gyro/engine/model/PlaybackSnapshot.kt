@@ -2,6 +2,7 @@ package dev.gyro.engine.model
 
 import android.net.Uri
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HdrOutputMode
@@ -10,6 +11,7 @@ import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.VideoScale
 
@@ -61,6 +63,7 @@ data class PlaybackSnapshot(
 
     // Picture & audio effects
     val deband: Boolean = false,
+    val debandStrength: DebandStrength = DebandStrength.OFF,
     val brightness: Int = 0,
     val contrast: Int = 0,
     val saturation: Int = 0,
@@ -72,7 +75,7 @@ data class PlaybackSnapshot(
     val audioDelaySec: Double = 0.0,
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
-    val subAssOverride: Boolean = false,
+    val subAssOverrideMode: SubAssOverrideMode = SubAssOverrideMode.RESPECT,
     val subtitleCodepage: String = SUBTITLE_CODEPAGE_AUTO,
     val subtitleColor: String = SUBTITLE_COLOR_WHITE,
     val subtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
