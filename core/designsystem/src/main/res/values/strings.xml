@@ -152,7 +152,7 @@
     <string name="video_transform_title">画面方向</string>
     <string name="video_mirror_flip">镜像翻转</string>
     <string name="video_mirror_flip_desc">水平镜像画面（适合练舞与跟练）</string>
-    <string name="sub_pos_title">垂直位置</string>
+    <string name="sub_pos_title">位置</string>
     <string name="sub_pos_bottom">底端</string>
     <string name="sub_pos_raised">微升</string>
     <string name="sub_pos_middle">偏中</string>
@@ -420,7 +420,7 @@
 
     <!-- R8: Subtitle settings rows -->
     <string name="settings_subtitle_track">字幕轨道</string>
-    <string name="sub_scale_section">字号缩放</string>
+    <string name="sub_scale_section">字号</string>
     <string name="sub_scale_compact">0.8x 紧凑</string>
     <string name="sub_scale_standard">1.0x 标准</string>
     <string name="sub_scale_large">1.2x 放大</string>
@@ -508,8 +508,8 @@
     <string name="loop_mode_single">单片循环</string>
 
     <!-- Subtitle Preview & Styling Enhancements -->
-    <string name="sub_preview_sample_cn">这是字幕排版与样式预览效果</string>
-    <string name="sub_preview_sample_en">This is a subtitle typography and style preview</string>
+    <string name="sub_preview_sample_cn">字幕样式预览</string>
+    <string name="sub_preview_sample_en">Subtitle style preview</string>
     <string name="sub_ass_override_title">覆盖特效原生样式</string>
     <string name="sub_ass_override_desc">强制应用自定义字号与颜色，忽略内置特效字体</string>
     <string name="sub_codepage_title">字幕编码</string>
@@ -524,12 +524,12 @@
     <string name="sub_color_yellow">暖黄</string>
     <string name="sub_color_cyan">浅蓝</string>
     <string name="sub_color_green">浅绿</string>
-    <string name="sub_border_title">描边粗细</string>
+    <string name="sub_border_title">描边</string>
     <string name="sub_border_none">无</string>
     <string name="sub_border_thin">细</string>
     <string name="sub_border_medium">标准</string>
     <string name="sub_border_thick">粗</string>
-    <string name="sub_back_color_title">背景框</string>
+    <string name="sub_back_color_title">背景色</string>
     <string name="sub_back_transparent">无</string>
     <string name="sub_back_semi">半透</string>
     <string name="sub_back_solid">深黑</string>
@@ -808,6 +808,23 @@
     <string name="network_empty_all_desc">添加 SMB / WebDAV 服务器，或直接打开网络链接播放</string>
     <string name="network_search_hint">搜索服务器或网络流</string>
 
+    <string name="sub_color_custom">自定义</string>
+    <string name="color_channel_alpha">不透明度</string>
+    <string name="sub_ass_override_mode_title">自带样式</string>
+    <string name="sub_ass_mode_respect">保留</string>
+    <string name="sub_ass_mode_scale">仅字号</string>
+    <string name="sub_ass_mode_force">全部覆盖</string>
+    <string name="sub_online_custom_delete">删除此源</string>
+    <string name="sub_style_presets_title">样式预设</string>
+    <string name="sub_style_preset_standard">标准白字</string>
+    <string name="sub_style_preset_cinema_yellow">影院暖黄</string>
+    <string name="sub_style_preset_high_contrast">高对比黑底</string>
+    <string name="sub_style_preset_save">保存为预设</string>
+    <string name="sub_style_preset_save_title">保存预设</string>
+    <string name="sub_style_preset_name_hint">输入预设名称</string>
+    <string name="sub_style_preset_delete_title">删除样式预设？</string>
+    <string name="sub_style_preset_delete_desc">确定要删除「%1$s」吗？</string>
+    <string name="sub_style_preset_manage_hint">长按可删除</string>
     <string name="remote_port_invalid">端口需为 1–65535</string>
     <string name="remote_duplicate_title">服务器已存在</string>
     <string name="remote_duplicate_message">已保存过相同地址的服务器（%1$s:%2$d），仍要再保存一份吗？</string>

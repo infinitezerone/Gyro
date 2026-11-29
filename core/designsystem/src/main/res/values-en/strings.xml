@@ -149,7 +149,7 @@
     <string name="video_transform_title">Orientation</string>
     <string name="video_mirror_flip">Mirror Flip</string>
     <string name="video_mirror_flip_desc">Flip horizontally (dance &amp; fitness)</string>
-    <string name="sub_pos_title">Vertical Position</string>
+    <string name="sub_pos_title">Position</string>
     <string name="sub_pos_bottom">Bottom</string>
     <string name="sub_pos_raised">Raised</string>
     <string name="sub_pos_middle">Middle</string>
@@ -501,8 +501,8 @@
     <string name="loop_mode_single">Single loop</string>
 
     <!-- Subtitle Preview & Styling Enhancements -->
-    <string name="sub_preview_sample_cn">这是字幕排版与样式预览效果</string>
-    <string name="sub_preview_sample_en">This is a subtitle typography and style preview</string>
+    <string name="sub_preview_sample_cn">字幕样式预览</string>
+    <string name="sub_preview_sample_en">Subtitle style preview</string>
     <string name="sub_ass_override_title">Override subtitle styles</string>
     <string name="sub_ass_override_desc">Force custom size and color, ignoring embedded styling</string>
     <string name="sub_codepage_title">Subtitle encoding</string>
@@ -517,7 +517,7 @@
     <string name="sub_color_yellow">Yellow</string>
     <string name="sub_color_cyan">Cyan</string>
     <string name="sub_color_green">Green</string>
-    <string name="sub_border_title">Border size</string>
+    <string name="sub_border_title">Outline</string>
     <string name="sub_border_none">None</string>
     <string name="sub_border_thin">Thin</string>
     <string name="sub_border_medium">Medium</string>
@@ -801,6 +801,23 @@
     <string name="network_empty_all_desc">Add an SMB / WebDAV server, or open a stream URL to play</string>
     <string name="network_search_hint">Search servers or streams</string>
 
+    <string name="sub_color_custom">Custom</string>
+    <string name="color_channel_alpha">Opacity</string>
+    <string name="sub_ass_override_mode_title">Embedded styling</string>
+    <string name="sub_ass_mode_respect">Keep</string>
+    <string name="sub_ass_mode_scale">Font size only</string>
+    <string name="sub_ass_mode_force">Override all</string>
+    <string name="sub_online_custom_delete">Delete source</string>
+    <string name="sub_style_presets_title">Style presets</string>
+    <string name="sub_style_preset_standard">Standard</string>
+    <string name="sub_style_preset_cinema_yellow">Cinema Yellow</string>
+    <string name="sub_style_preset_high_contrast">High Contrast</string>
+    <string name="sub_style_preset_save">Save as preset</string>
+    <string name="sub_style_preset_save_title">Save preset</string>
+    <string name="sub_style_preset_name_hint">Enter preset name</string>
+    <string name="sub_style_preset_delete_title">Delete style preset?</string>
+    <string name="sub_style_preset_delete_desc">Delete "%1$s"?</string>
+    <string name="sub_style_preset_manage_hint">Long-press to delete</string>
     <string name="remote_port_invalid">Port must be between 1 and 65535</string>
     <string name="remote_duplicate_title">Server already exists</string>
     <string name="remote_duplicate_message">A server with the same address (%1$s:%2$d) has already been saved. Save another copy anyway?</string>

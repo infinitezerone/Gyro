@@ -8,8 +8,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +31,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -39,7 +46,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,9 +56,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -325,8 +338,10 @@ fun GyroRadioRow(
 }
 
 /**
- * 统一筛选/预设圆角胶囊芯片。
+ * 统一筛选/预设圆角胶囊芯片；[dotColor] 用于颜色选项：填充实际颜色，
+ * 全透明色自然呈现为空心圈（表示「无」）。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GyroChip(
     label: String,
@@ -334,21 +349,24 @@ fun GyroChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    dotColor: Color? = null,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = GyroShapes.Chip,
-        color = if (selected) GyroColors.Primary.copy(alpha = 0.20f) else GyroColors.PanelCardElevated,
-        border = if (selected) BorderStroke(1.dp, GyroColors.Primary) else null,
-        modifier = modifier.height(34.dp),
-    ) {
+    val content: @Composable () -> Unit = {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .background(dotColor, CircleShape)
+                        .border(1.dp, GyroColors.TextMuted.copy(alpha = 0.6f), CircleShape),
+                )
+            }
             if (leadingIcon != null) {
                 Icon(
                     imageVector = leadingIcon,
@@ -367,6 +385,73 @@ fun GyroChip(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+    val containerColor = if (selected) GyroColors.Primary.copy(alpha = 0.20f) else GyroColors.PanelCardElevated
+    val border = if (selected) BorderStroke(1.dp, GyroColors.Primary) else null
+
+    if (onLongClick != null) {
+        Surface(
+            shape = GyroShapes.Chip,
+            color = containerColor,
+            border = border,
+            modifier = modifier
+                .height(34.dp)
+                .clip(GyroShapes.Chip)
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+            content = content,
+        )
+    } else {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = GyroShapes.Chip,
+            color = containerColor,
+            border = border,
+            modifier = modifier.height(34.dp),
+            content = content,
+        )
+    }
+}
+
+/**
+ * 单行横向滚动的颜色选择行：预设色带实际颜色色点，尾部的自定义 chip
+ * 色点始终显示当前生效颜色（透明色呈空心圈，即「无」）。
+ */
+@Composable
+fun GyroColorChipRow(
+    presets: List<Pair<String, String>>,
+    currentHex: String,
+    customLabel: String,
+    onSelect: (String) -> Unit,
+    onCustom: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isCustom = presets.none { currentHex.equals(it.first, ignoreCase = true) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        presets.forEach { (hex, label) ->
+            GyroChip(
+                label = label,
+                selected = currentHex.equals(hex, ignoreCase = true),
+                onClick = { onSelect(hex) },
+                dotColor = parseGyroHexColor(hex, Color.White),
+            )
+        }
+        GyroChip(
+            label = customLabel,
+            selected = isCustom,
+            onClick = onCustom,
+            dotColor = parseGyroHexColor(currentHex, Color.White),
+        )
     }
 }
 
@@ -491,15 +576,21 @@ fun GyroFineTuneSliderRow(
         ) {
             Text(
                 text = label,
-                style = GyroTypography.RowValue,
-                fontWeight = FontWeight.Medium,
-                color = GyroColors.TextPrimary,
+                style = GyroTypography.SectionHeader,
+                color = GyroColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             Text(
                 text = valueText,
                 style = GyroTypography.RowValue,
                 fontWeight = FontWeight.SemiBold,
                 color = if (isModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
 
@@ -520,17 +611,12 @@ fun GyroFineTuneSliderRow(
                 },
             )
 
-            Slider(
+            SleekFineTuneSlider(
                 value = clampedSliderValue,
-                onValueChange = { raw ->
-                    val resolved = if (snapValue != null &&
-                        snapThreshold > 0f &&
-                        abs(raw - snapValue) <= snapThreshold
-                    ) {
-                        snapValue
-                    } else {
-                        raw
-                    }
+                valueRange = valueRange,
+                snapValue = snapValue,
+                snapThreshold = snapThreshold,
+                onValueChange = { resolved ->
                     val crossedSnap = snapValue != null &&
                         abs(resolved - snapValue) < 1e-4f &&
                         abs(lastSliderReported - snapValue) >= 1e-4f
@@ -540,15 +626,9 @@ fun GyroFineTuneSliderRow(
                     lastSliderReported = resolved
                     onValueChange(resolved)
                 },
-                valueRange = valueRange,
-                colors = SliderDefaults.colors(
-                    thumbColor = GyroColors.PrimaryLight,
-                    activeTrackColor = GyroColors.Primary,
-                    inactiveTrackColor = GyroColors.PanelTrack,
-                ),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 10.dp),
             )
 
             FineTuneStepButton(
@@ -562,6 +642,120 @@ fun GyroFineTuneSliderRow(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun SleekFineTuneSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    snapValue: Float?,
+    snapThreshold: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val snapFraction = snapValue?.let { ((it - valueRange.start) / span).coerceIn(0f, 1f) }
+
+    var isDragging by remember { mutableStateOf(false) }
+    val thumbRadiusDp by animateFloatAsState(
+        targetValue = if (isDragging) 9f else 7f,
+        animationSpec = tween(120),
+        label = "sliderThumbRadius",
+    )
+
+    val activeColor = GyroColors.Primary
+    val inactiveColor = GyroColors.PanelTrack
+    val thumbColor = GyroColors.PrimaryLight
+    val thumbBorderColor = GyroColors.PanelCard
+    val tickColor = GyroColors.TextMuted.copy(alpha = 0.55f)
+
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    fun resolveAtX(xPx: Float, totalWidthPx: Float, thumbPadPx: Float) {
+        val usable = (totalWidthPx - thumbPadPx * 2f).coerceAtLeast(1f)
+        val f = ((xPx - thumbPadPx) / usable).coerceIn(0f, 1f)
+        val raw = valueRange.start + f * span
+        val resolved = if (snapValue != null &&
+            snapThreshold > 0f &&
+            abs(raw - snapValue) <= snapThreshold
+        ) {
+            snapValue
+        } else {
+            raw
+        }
+        latestOnValueChange(resolved)
+    }
+
+    Canvas(
+        modifier = modifier
+            .height(32.dp)
+            .pointerInput(valueRange, snapValue, snapThreshold) {
+                detectTapGestures { offset ->
+                    val pad = 9.dp.toPx()
+                    resolveAtX(offset.x, size.width.toFloat(), pad)
+                }
+            }
+            .pointerInput(valueRange, snapValue, snapThreshold) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        val pad = 9.dp.toPx()
+                        resolveAtX(offset.x, size.width.toFloat(), pad)
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val pad = 9.dp.toPx()
+                        resolveAtX(change.position.x, size.width.toFloat(), pad)
+                    },
+                )
+            },
+    ) {
+        val padPx = 9.dp.toPx()
+        val trackHeightPx = 4.dp.toPx()
+        val usableWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
+        val centerY = size.height / 2f
+        val startX = padPx
+        val endX = size.width - padPx
+        val thumbX = startX + usableWidth * fraction
+        val corner = CornerRadius(trackHeightPx / 2f, trackHeightPx / 2f)
+
+        drawRoundRect(
+            color = inactiveColor,
+            topLeft = Offset(startX, centerY - trackHeightPx / 2f),
+            size = Size(usableWidth, trackHeightPx),
+            cornerRadius = corner,
+        )
+
+        if (snapFraction != null) {
+            val tickX = startX + usableWidth * snapFraction
+            drawCircle(
+                color = tickColor,
+                radius = 2.dp.toPx(),
+                center = Offset(tickX, centerY),
+            )
+        }
+
+        drawRoundRect(
+            color = activeColor,
+            topLeft = Offset(startX, centerY - trackHeightPx / 2f),
+            size = Size((thumbX - startX).coerceAtLeast(0f), trackHeightPx),
+            cornerRadius = corner,
+        )
+
+        val thumbRadiusPx = thumbRadiusDp.dp.toPx()
+        drawCircle(
+            color = thumbBorderColor,
+            radius = thumbRadiusPx + 2.dp.toPx(),
+            center = Offset(thumbX.coerceIn(startX, endX), centerY),
+        )
+        drawCircle(
+            color = thumbColor,
+            radius = thumbRadiusPx,
+            center = Offset(thumbX.coerceIn(startX, endX), centerY),
+        )
     }
 }
 

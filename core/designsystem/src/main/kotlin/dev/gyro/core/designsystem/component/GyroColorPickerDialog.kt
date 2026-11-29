@@ -1,0 +1,287 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroColors
+import kotlin.math.roundToInt
+
+/** `#RRGGBB` 或 `#AARRGGBB`（`#` 可省略）的完整合法 hex。 */
+private val HEX_COLOR_REGEX = Regex("^#?(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
+
+/** Parses mpv-style `#RRGGBB` / `#AARRGGBB` hex into a Compose [Color]; falls back on bad input. */
+fun parseGyroHexColor(hex: String, fallback: Color): Color {
+    val clean = hex.trim().removePrefix("#")
+    val value = clean.toLongOrNull(16) ?: return fallback
+    return when (clean.length) {
+        8 -> Color(value.toInt())
+        6 -> Color(0xFF000000L or value)
+        else -> fallback
+    }
+}
+
+/** Formats a [Color] as an 8-digit `#AARRGGBB` string (mpv `sub-color` style). */
+fun formatGyroHexColor(color: Color): String {
+    val argb = (color.alpha * 255f).roundToInt().coerceIn(0, 255) shl 24 or
+        ((color.red * 255f).roundToInt().coerceIn(0, 255) shl 16) or
+        ((color.green * 255f).roundToInt().coerceIn(0, 255) shl 8) or
+        (color.blue * 255f).roundToInt().coerceIn(0, 255)
+    return "#%08X".format(argb)
+}
+
+/**
+ * 经典调色盘对话框：色相条 + 饱和度×明度二维渐变面板 + 不透明度滑块，
+ * 附实时预览色块与 hex 回显，确认后回传 `#AARRGGBB`。
+ * 供播放器字幕样式与全局字幕默认样式两处复用。
+ */
+@Composable
+fun GyroColorPickerDialog(
+    title: String,
+    initialColorHex: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val initial = parseGyroHexColor(initialColorHex, Color.White)
+    val initialHsv = remember(initialColorHex) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) }
+    }
+    var hue by remember { mutableFloatStateOf(initialHsv[0]) }
+    var saturation by remember { mutableFloatStateOf(initialHsv[1]) }
+    var value by remember { mutableFloatStateOf(initialHsv[2]) }
+    var alpha by remember { mutableFloatStateOf(initial.alpha) }
+    var hexInput by remember { mutableStateOf(formatGyroHexColor(initial)) }
+    var hexFocused by remember { mutableStateOf(false) }
+
+    val currentColor = Color.hsv(hue = hue, saturation = saturation, value = value, alpha = alpha)
+
+    // 调色盘拖动时同步 hex 输入框；用户正在输入时不回写，避免光标被打断。
+    LaunchedEffect(currentColor, hexFocused) {
+        if (!hexFocused) hexInput = formatGyroHexColor(currentColor)
+    }
+
+    fun applyHexToColor(raw: String) {
+        val sanitized = buildString {
+            for (ch in raw.take(9)) {
+                if (ch == '#' || ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F') append(ch)
+            }
+        }
+        hexInput = sanitized
+        if (!HEX_COLOR_REGEX.matches(sanitized)) return
+        val parsed = parseGyroHexColor(sanitized, currentColor)
+        val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(parsed.toArgb(), it) }
+        hue = hsv[0]
+        saturation = hsv[1]
+        value = hsv[2]
+        alpha = parsed.alpha
+    }
+
+    GyroAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        title = {
+            Text(
+                text = title,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                color = GyroColors.TextPrimary,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // 预览色块：叠在深色底上，浅色与半透明色都可见
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .background(GyroColors.PanelTrack, RoundedCornerShape(10.dp))
+                        .padding(8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .background(currentColor, RoundedCornerShape(6.dp)),
+                    )
+                }
+
+                GyroTextField(
+                    value = hexInput,
+                    onValueChange = { applyHexToColor(it) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { hexFocused = it.isFocused },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+
+                SaturationValuePanel(
+                    hue = hue,
+                    saturation = saturation,
+                    value = value,
+                    onChange = { s, v ->
+                        saturation = s
+                        value = v
+                    },
+                )
+
+                HueBar(hue = hue, onHueChange = { hue = it })
+
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.color_channel_alpha),
+                    valueText = "${(alpha * 255f).roundToInt()}",
+                    value = alpha * 255f,
+                    valueRange = 0f..255f,
+                    step = 1f,
+                    isModified = (alpha * 255f).roundToInt() != 255,
+                    onValueChange = { alpha = (it.roundToInt().coerceIn(0, 255)) / 255f },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(formatGyroHexColor(currentColor)) }) {
+                Text(stringResource(R.string.action_confirm), color = GyroColors.PrimaryLight)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
+            }
+        },
+    )
+}
+
+/**
+ * 饱和度(横向)×明度(纵向)二维渐变面板：底色为当前色相，
+ * 叠加纵向黑→透明（明度）与横向白→透明（饱和度）渐变，即系统取色器的经典样式。
+ */
+@Composable
+private fun SaturationValuePanel(
+    hue: Float,
+    saturation: Float,
+    value: Float,
+    onChange: (saturation: Float, value: Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var panelSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun updateFromPosition(position: Offset) {
+        if (panelSize.width <= 0 || panelSize.height <= 0) return
+        onChange(
+            (position.x / panelSize.width).coerceIn(0f, 1f),
+            1f - (position.y / panelSize.height).coerceIn(0f, 1f),
+        )
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(132.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .onSizeChanged { panelSize = it }
+            .pointerInput(hue) {
+                detectDragGestures(
+                    onDragStart = { updateFromPosition(it) },
+                    onDrag = { change, _ -> updateFromPosition(change.position) },
+                )
+            },
+    ) {
+        drawRect(Color.hsv(hue = hue, saturation = 1f, value = 1f))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+        drawRect(Brush.horizontalGradient(listOf(Color.White, Color.Transparent)))
+
+        val thumbRadius = 10.dp.toPx()
+        val center = Offset(
+            x = saturation * size.width,
+            y = (1f - value) * size.height,
+        )
+        drawCircle(Color.White, radius = thumbRadius, center = center, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(Color.Black, radius = thumbRadius, center = center, style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** 彩虹色相条：横向 0°–360° 渐变，拖动切换色相。 */
+@Composable
+private fun HueBar(
+    hue: Float,
+    onHueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var barWidth by remember { mutableIntStateOf(0) }
+
+    fun updateFromPosition(position: Offset) {
+        if (barWidth <= 0) return
+        onHueChange((position.x / barWidth * 360f).coerceIn(0f, 360f))
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .onSizeChanged { barWidth = it.width }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { updateFromPosition(it) },
+                    onDrag = { change, _ -> updateFromPosition(change.position) },
+                )
+            },
+    ) {
+        val hueStops = listOf(0f, 1f / 6f, 2f / 6f, 3f / 6f, 4f / 6f, 5f / 6f, 1f).map { stop ->
+            stop to Color.hsv(hue = stop * 360f, saturation = 1f, value = 1f)
+        }
+        drawRect(Brush.horizontalGradient(*hueStops.toTypedArray()))
+
+        val center = Offset(x = hue / 360f * size.width, y = size.height / 2f)
+        val thumbRadius = size.height / 2f - 2.dp.toPx()
+        drawCircle(Color.White, radius = thumbRadius, center = center, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(Color.Black, radius = thumbRadius, center = center, style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
