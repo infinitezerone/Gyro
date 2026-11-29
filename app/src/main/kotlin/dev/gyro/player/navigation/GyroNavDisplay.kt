@@ -48,6 +48,7 @@ import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
+import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
 import dev.gyro.player.MainActivityViewModel
 
@@ -404,6 +405,20 @@ fun GyroNavDisplay(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
             ) {
                 AudioSubtitleSettingsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        appState.popBack()
+                    },
+                    onNavigateToOnlineSubtitleSources = {
+                        appState.navigateToOnlineSubtitleSources()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.OnlineSubtitleSources>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                OnlineSubtitleSourcesScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
                         appState.popBack()

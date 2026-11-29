@@ -103,6 +103,10 @@ class GyroAppState(
         backStack.add(Screen.AudioSubtitleSettings)
     }
 
+    fun navigateToOnlineSubtitleSources() {
+        backStack.add(Screen.OnlineSubtitleSources)
+    }
+
     /**
      * Opens a Home detail destination ([Screen.FolderDetail], [Screen.RemoteBrowser],
      * [Screen.RemoteSourceEditor], [Screen.History], [Screen.FolderManagement]).

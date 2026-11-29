@@ -21,9 +21,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
+import dev.gyro.core.common.permission.primaryMediaPermission
+import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.designsystem.component.GyroBottomSheetHost
+import javax.inject.Inject
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.model.ThemeMode
@@ -39,6 +43,9 @@ import dev.gyro.player.navigation.rememberGyroAppState
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainActivityViewModel by viewModels()
+
+    @Inject
+    lateinit var mediaRepository: MediaRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -142,6 +149,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 生命周期宿主驱动权限重查：覆盖权限弹窗关闭与「系统设置返回」等所有恢复时机，
+        // 同步 OS 权限快照与 rationale 状态，各页面经 MediaRepository.mediaPermission 跟随。
+        mediaRepository.refreshMediaPermission(
+            shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                primaryMediaPermission(),
+            ),
+        )
     }
 
     override fun onStop() {
