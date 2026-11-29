@@ -12,19 +12,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -38,10 +34,10 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.component.readMediaPermission
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
@@ -60,9 +56,11 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
+    val permissionSnapshot by viewModel.mediaPermissionSnapshot.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
         customFolderCount = customFolderCount,
+        permissionSnapshot = permissionSnapshot,
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
@@ -84,7 +82,8 @@ fun SettingsContent(
     onUpdateAutoResume: (Boolean) -> Unit,
     onUpdateGestures: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    customFolderCount: Int = 0,
+    customFolderCount: Int? = 0,
+    permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
@@ -190,21 +189,14 @@ fun SettingsContent(
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
                         GyroGroupDivider(insetStart = 46.dp)
-                        val context = LocalContext.current
-                        val lifecycleOwner = LocalLifecycleOwner.current
-                        var permissionSnapshot by remember(context) { mutableStateOf(readMediaPermission(context)) }
-                        DisposableEffect(lifecycleOwner, context) {
-                            val observer = LifecycleEventObserver { _, event ->
-                                if (event == Lifecycle.Event.ON_RESUME) {
-                                    permissionSnapshot = readMediaPermission(context)
-                                }
-                            }
-                            lifecycleOwner.lifecycle.addObserver(observer)
-                            onDispose {
-                                lifecycleOwner.lifecycle.removeObserver(observer)
-                            }
-                        }
                         val localSourcesSummary = when {
+                            customFolderCount == null -> when {
+                                permissionSnapshot.isPartial ->
+                                    stringResource(R.string.settings_sources_partial_only)
+                                permissionSnapshot.granted ->
+                                    stringResource(R.string.settings_sources_mediastore_only)
+                                else -> ""
+                            }
                             permissionSnapshot.isPartial && customFolderCount > 0 ->
                                 stringResource(R.string.settings_sources_partial_and_saf_fmt, customFolderCount)
                             permissionSnapshot.isPartial ->
@@ -240,7 +232,7 @@ fun SettingsContent(
                     settings.preferredSubtitleLanguages.isNotBlank() ||
                     abs(settings.subtitleScale - 1.0) >= 0.05 ||
                     settings.subtitlePositionPercent != 100L ||
-                    settings.subAssOverride
+                    settings.subAssOverrideLevel != SubAssOverrideMode.RESPECT
                 val audioSubSummary = if (!isAudioSubCustomized) {
                     stringResource(R.string.settings_audio_subtitle_summary_default)
                 } else {

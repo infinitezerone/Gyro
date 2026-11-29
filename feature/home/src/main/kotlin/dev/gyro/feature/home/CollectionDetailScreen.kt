@@ -25,6 +25,7 @@ import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -78,23 +79,30 @@ fun CollectionDetailScreen(
                 contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-                if (state.children.isEmpty()) {
-                    item(key = "collection_empty") {
-                        GyroEmptyState(
-                            icon = GyroIcons.FolderOpen,
-                            title = stringResource(R.string.playlist_folder_empty_title),
-                            description = stringResource(R.string.playlist_folder_empty_desc),
-                            actions = {
-                                GyroButton(
-                                    text = stringResource(R.string.playlist_new),
-                                    onClick = { showCreateDialog = true },
-                                    icon = GyroIcons.Add,
-                                    style = GyroButtonStyle.Tonal,
-                                )
-                            },
-                        )
+                when {
+                    state.isLoading -> {
+                        item(key = "collection_loading") {
+                            GyroLoadingState()
+                        }
                     }
-                } else {
+                    state.children.isEmpty() -> {
+                        item(key = "collection_empty") {
+                            GyroEmptyState(
+                                icon = GyroIcons.FolderOpen,
+                                title = stringResource(R.string.playlist_folder_empty_title),
+                                description = stringResource(R.string.playlist_folder_empty_desc),
+                                actions = {
+                                    GyroButton(
+                                        text = stringResource(R.string.playlist_new),
+                                        onClick = { showCreateDialog = true },
+                                        icon = GyroIcons.Add,
+                                        style = GyroButtonStyle.Tonal,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    else -> {
                     itemsIndexed(
                         items = state.children,
                         key = { _, node -> "collection:${node.id}" },
@@ -132,6 +140,7 @@ fun CollectionDetailScreen(
                                 showDivider = index < state.children.lastIndex,
                             )
                         }
+                    }
                     }
                 }
             }

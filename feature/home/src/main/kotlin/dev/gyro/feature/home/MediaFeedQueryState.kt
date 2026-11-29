@@ -1,0 +1,94 @@
+package dev.gyro.feature.home
+
+import dev.gyro.core.common.permission.MediaPermissionState
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.domain.model.MediaFeedQuery
+import dev.gyro.core.domain.model.VideoSortOrder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+
+/**
+ * 声明式管理媒体列表查询条件与分页窗口：
+ * 隐藏目录与权限快照变更均通过流组合/折叠派生，避免在 ViewModel.init 中命令式回写 StateFlow。
+ */
+internal class MediaFeedQueryState(
+    scope: CoroutineScope,
+    settingsRepository: SettingsRepository,
+    mediaPermission: StateFlow<MediaPermissionState>,
+    initialFolder: String? = null,
+    started: SharingStarted = SharingStarted.Eagerly,
+) {
+    private enum class PageAction { RESET, NEXT }
+
+    private val _baseQuery = MutableStateFlow(MediaFeedQuery(selectedFolder = initialFolder))
+    private val pageActions = Channel<PageAction>(Channel.UNLIMITED)
+
+    private val loadedPages = merge(
+        pageActions.receiveAsFlow(),
+        mediaPermission
+            .map { it.snapshot }
+            .distinctUntilChanged()
+            .drop(1)
+            .map { PageAction.RESET },
+    ).runningFold(1) { pages, action ->
+        when (action) {
+            PageAction.RESET -> 1
+            PageAction.NEXT -> pages + 1
+        }
+    }.distinctUntilChanged()
+
+    private val hiddenFolders = settingsRepository.settings
+        .map { it.hiddenFolders }
+        .distinctUntilChanged()
+
+    val flow: StateFlow<MediaFeedQuery> = combine(
+        _baseQuery,
+        loadedPages,
+        hiddenFolders,
+    ) { query, pages, hidden ->
+        query.copy(loadedPages = pages, hiddenFolders = hidden)
+    }.stateIn(
+        scope = scope,
+        started = started,
+        initialValue = MediaFeedQuery(selectedFolder = initialFolder),
+    )
+
+    val current: MediaFeedQuery get() = _baseQuery.value
+
+    fun refresh() {
+        _baseQuery.update { it.copy(refreshVersion = it.refreshVersion + 1) }
+    }
+
+    fun selectFolder(folder: String?) {
+        _baseQuery.update { it.copy(selectedFolder = folder) }
+        pageActions.trySend(PageAction.RESET)
+    }
+
+    fun setSortOrder(order: VideoSortOrder) {
+        _baseQuery.update { it.copy(sortOrder = order) }
+        pageActions.trySend(PageAction.RESET)
+    }
+
+    fun setSearchQuery(query: String, resetPages: Boolean = true) {
+        _baseQuery.update { it.copy(searchQuery = query) }
+        if (resetPages) {
+            pageActions.trySend(PageAction.RESET)
+        }
+    }
+
+    fun loadMore() {
+        pageActions.trySend(PageAction.NEXT)
+    }
+}

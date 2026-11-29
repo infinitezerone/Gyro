@@ -6,6 +6,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.common.permission.PermissionRequestAttempt
+import dev.gyro.core.common.permission.PermissionRequestOutcome
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
@@ -13,7 +15,6 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.domain.usecase.AddFavoriteUseCase
@@ -23,6 +24,7 @@ import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
 import dev.gyro.core.domain.usecase.ObserveFavoritesOverviewUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
+import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.MediaSort
@@ -30,6 +32,9 @@ import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,8 +46,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import javax.inject.Inject
 
 sealed interface HomeUiEvent {
@@ -55,7 +60,9 @@ data class HomeUiState(
     val mediaFeed: MediaFeedState = MediaFeedState.Loading,
     val hasPermission: Boolean = false,
     val isPartialPermission: Boolean = false,
+    val isPermissionPermanentlyDenied: Boolean = false,
     val hasCustomFolders: Boolean = false,
+    val isLocalAccessResolved: Boolean = true,
     val isRefreshing: Boolean = false,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
@@ -74,6 +81,7 @@ class HomeViewModel @Inject constructor(
     private val addFavoriteUseCase: AddFavoriteUseCase,
     private val createFavoriteFolderUseCase: CreateFavoriteFolderUseCase,
     private val deleteRemoteSourceUseCase: DeleteRemoteSourceUseCase,
+    private val testRemoteSourceUseCase: TestRemoteSourceUseCase,
     private val settingsRepository: SettingsRepository,
     remoteConnectionStatusStore: RemoteConnectionStatusStore = RemoteConnectionStatusStore(),
 ) : ViewModel() {
@@ -81,18 +89,15 @@ class HomeViewModel @Inject constructor(
     val remoteConnectionStatuses: StateFlow<Map<String, RemoteConnectionStatus>> =
         remoteConnectionStatusStore.statuses
 
-    private val _query = MutableStateFlow(MediaFeedQuery())
+    private val _isRefreshingRemoteSources = MutableStateFlow(false)
+    val isRefreshingRemoteSources: StateFlow<Boolean> = _isRefreshingRemoteSources.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            settingsRepository.settings
-                .map { it.hiddenFolders }
-                .distinctUntilChanged()
-                .collect { hidden ->
-                    _query.update { it.copy(hiddenFolders = hidden) }
-                }
-        }
-    }
+    private val queryState = MediaFeedQueryState(
+        scope = viewModelScope,
+        settingsRepository = settingsRepository,
+        mediaPermission = mediaRepository.mediaPermission,
+        started = SharingStarted.WhileSubscribed(5_000),
+    )
     private val _isSearching = MutableStateFlow(false)
     private val _events = MutableSharedFlow<HomeUiEvent>()
 
@@ -122,7 +127,7 @@ class HomeViewModel @Inject constructor(
     /** 按当前本地访问权限与可见片库过滤后的播放历史（不删库，重新授权后自动恢复）。 */
     val accessibleHistory: StateFlow<List<PlaybackProgress>> = combine(
         playbackHistoryRepository.recentHistory,
-        _query.map { it.hasPermission }.distinctUntilChanged(),
+        mediaRepository.mediaPermission.map { it.snapshot.granted }.distinctUntilChanged(),
         customFolderRepository.savedFolderUris.map { it.isNotEmpty() }.distinctUntilChanged(),
         mediaRepository.observeVideos(),
     ) { history, hasPermission, hasCustomFolders, visibleVideos ->
@@ -165,51 +170,73 @@ class HomeViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
-    private val _isPartialPermission = MutableStateFlow(false)
-
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
-            observeMediaFeedUseCase(_query),
-            _query,
+            observeMediaFeedUseCase(queryState.flow),
+            queryState.flow,
             _isSearching,
-            _isPartialPermission,
             customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
-        ) { feed, query, isSearching, isPartial, hasCustomFolders ->
+        ) { feed, query, isSearching, hasCustomFolders ->
             HomeUiState(
                 mediaFeed = feed,
-                hasPermission = query.hasPermission,
-                isPartialPermission = isPartial,
                 hasCustomFolders = hasCustomFolders,
                 searchQuery = query.searchQuery,
                 isSearching = isSearching,
                 sortOrder = query.sortOrder,
             )
         },
+        // 权限是 repo 层的应用级状态（SSOT），这里直接投影到 UI 状态
+        mediaRepository.mediaPermission,
         mediaRepository.observeIsSyncing(),
-    ) { state, isSyncing ->
-        state.copy(isRefreshing = isSyncing)
+    ) { state, permission, isSyncing ->
+        state.copy(
+            hasPermission = permission.snapshot.granted,
+            isPartialPermission = permission.snapshot.isPartial,
+            isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
+            isLocalAccessResolved = true,
+            isRefreshing = isSyncing,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HomeUiState(),
+        initialValue = mediaRepository.mediaPermission.value.let { initialPermission ->
+            HomeUiState(
+                hasPermission = initialPermission.snapshot.granted,
+                isPartialPermission = initialPermission.snapshot.isPartial,
+                isPermissionPermanentlyDenied = initialPermission.isPermanentlyDenied,
+                isLocalAccessResolved = false,
+            )
+        },
     )
 
-    fun onPermissionResult(granted: Boolean, isPartial: Boolean = false) {
-        _isPartialPermission.value = isPartial
-        _query.update { it.copy(hasPermission = granted) }
+    fun beginMediaPermissionRequest(
+        shouldShowRationale: Boolean,
+        nowElapsedMs: Long,
+    ): PermissionRequestAttempt =
+        mediaRepository.beginMediaPermissionRequest(shouldShowRationale, nowElapsedMs)
+
+    fun resolveMediaPermissionRequest(
+        attempt: PermissionRequestAttempt,
+        rationaleAfter: Boolean,
+        nowElapsedMs: Long,
+    ): PermissionRequestOutcome =
+        mediaRepository.resolveMediaPermissionRequest(attempt, rationaleAfter, nowElapsedMs)
+
+    fun onReturnedFromMediaSettings() {
+        mediaRepository.refreshMediaPermission(forceRescanIfGranted = true)
     }
 
     fun refreshVideos() {
-        _query.update { it.copy(refreshVersion = it.refreshVersion + 1) }
+        queryState.refresh()
     }
 
     fun selectFolder(folder: String?) {
         // A different filter means a different result set: start again from the first page.
-        _query.update { it.copy(selectedFolder = folder, loadedPages = 1) }
+        queryState.selectFolder(folder)
     }
 
     fun setSortOrder(order: VideoSortOrder) {
-        _query.update { it.copy(sortOrder = order, loadedPages = 1) }
+        queryState.setSortOrder(order)
     }
 
     /**
@@ -220,7 +247,7 @@ class HomeViewModel @Inject constructor(
      * ceiling would hide the tail of a large library instead.
      */
     fun loadMore() {
-        _query.update { it.copy(loadedPages = it.loadedPages + 1) }
+        queryState.loadMore()
     }
 
     /**
@@ -230,7 +257,7 @@ class HomeViewModel @Inject constructor(
      * row. The window size is already known as `totalCount`, so the queue is one query bounded by it.
      */
     suspend fun playbackQueue(): List<VideoMediaItem> {
-        val query = _query.value
+        val query = queryState.current
         val folders = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.folders.orEmpty()
         val folder = query.selectedFolder?.takeIf { it in folders }
         return mediaRepository.getFiltered(
@@ -238,7 +265,6 @@ class HomeViewModel @Inject constructor(
             search = query.searchQuery,
             sort = query.sortOrder.toMediaSort(),
             limit = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1,
-            includeMediaStore = query.hasPermission,
         )
     }
 
@@ -260,13 +286,13 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onSearchQueryChange(query: String) {
-        _query.update { it.copy(searchQuery = query, loadedPages = 1) }
+        queryState.setSearchQuery(query)
     }
 
     fun toggleSearch(active: Boolean) {
         _isSearching.value = active
         if (!active) {
-            _query.update { it.copy(searchQuery = "") }
+            queryState.setSearchQuery("", resetPages = false)
         }
     }
 
@@ -309,6 +335,46 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             deleteRemoteSourceUseCase(id)
             _events.emit(HomeUiEvent.ShowMessage("服务器已删除"))
+        }
+    }
+
+    /** 并发检测已保存远程服务器的连通性，结果会由 TestRemoteSourceUseCase 写入 RemoteConnectionStatusStore。 */
+    fun refreshRemoteSources(includeLocal: Boolean = true) {
+        if (_isRefreshingRemoteSources.value) return
+        val targets = remoteSources.value.filter { includeLocal || !it.isLocalAddress }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            _isRefreshingRemoteSources.value = true
+            try {
+                supervisorScope {
+                    targets.map { source ->
+                        async {
+                            try {
+                                testRemoteSourceUseCase(source, preserveExistingPassword = true)
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                // 状态已由 TestRemoteSourceUseCase 写入 statusStore
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } finally {
+                _isRefreshingRemoteSources.value = false
+            }
+        }
+    }
+
+    /** 检测单台远程服务器的连通性。 */
+    fun testRemoteSource(source: RemoteSource) {
+        viewModelScope.launch {
+            try {
+                testRemoteSourceUseCase(source, preserveExistingPassword = true)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // 状态已由 TestRemoteSourceUseCase 写入 statusStore
+            }
         }
     }
 

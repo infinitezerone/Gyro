@@ -730,7 +730,7 @@ class DomainUseCasesTest {
         mediaRepo.videos = listOf(v1, v2)
 
         val observeFeed = ObserveMediaFeedUseCase(mediaRepo, fakeCustomFolderRepo, historyRepo)
-        val queryFlow = MutableStateFlow(MediaFeedQuery(hasPermission = true))
+        val queryFlow = MutableStateFlow(MediaFeedQuery())
 
         val feedState = observeFeed(queryFlow).stateIn(
             scope = backgroundScope,
@@ -884,8 +884,8 @@ class DomainUseCasesTest {
         mediaRepo.videos = listOf(v1)
 
         val observeFeed = ObserveMediaFeedUseCase(mediaRepo, fakeCustomFolderRepo, historyRepo)
-        val query1 = MutableStateFlow(MediaFeedQuery(hasPermission = true))
-        val query2 = MutableStateFlow(MediaFeedQuery(hasPermission = false))
+        val query1 = MutableStateFlow(MediaFeedQuery())
+        val query2 = MutableStateFlow(MediaFeedQuery())
 
         val feed1 = observeFeed(query1).stateIn(
             scope = backgroundScope,
@@ -942,7 +942,7 @@ class DomainUseCasesTest {
         }
 
         val observeFeed = ObserveMediaFeedUseCase(mediaRepo, fakeCustomFolderRepo, historyRepo)
-        val query = MutableStateFlow(MediaFeedQuery(hasPermission = true))
+        val query = MutableStateFlow(MediaFeedQuery())
 
         val feed = observeFeed(query).stateIn(
             scope = backgroundScope,
@@ -983,7 +983,7 @@ class DomainUseCasesTest {
         mediaRepo.videos = listOf(v1, v2, v3)
 
         val observeFeed = ObserveMediaFeedUseCase(mediaRepo, fakeCustomFolderRepo, historyRepo)
-        val query = MutableStateFlow(MediaFeedQuery(hasPermission = true, sortOrder = VideoSortOrder.NAME_ASC))
+        val query = MutableStateFlow(MediaFeedQuery(sortOrder = VideoSortOrder.NAME_ASC))
 
         val feed = observeFeed(query).stateIn(
             scope = backgroundScope,

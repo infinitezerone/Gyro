@@ -37,6 +37,7 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.ToneMappingAlgorithm
@@ -61,7 +62,7 @@ fun VideoRenderingSettingsScreen(
         onUpdateVideoScale = { viewModel.setVideoScale(it) },
         onUpdateToneMapping = { viewModel.setToneMappingAlgorithm(it) },
         onUpdateInterpolation = { viewModel.setInterpolation(it) },
-        onUpdateDeband = { viewModel.setDeband(it) },
+        onUpdateDeband = { viewModel.setDebandStrength(it) },
         modifier = modifier,
     )
 }
@@ -76,7 +77,7 @@ fun VideoRenderingSettingsContent(
     onUpdateVideoScale: (VideoScale) -> Unit,
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInterpolation: (Boolean) -> Unit,
-    onUpdateDeband: (Boolean) -> Unit = {},
+    onUpdateDeband: (DebandStrength) -> Unit = {},
     modifier: Modifier = Modifier,
     onNavigateToMpvConfig: () -> Unit = {},
 ) {
@@ -89,6 +90,8 @@ fun VideoRenderingSettingsContent(
         ToneMappingAlgorithm.AUTO,
         ToneMappingAlgorithm.HABLE,
         ToneMappingAlgorithm.BT_2446A,
+        ToneMappingAlgorithm.BT_2390,
+        ToneMappingAlgorithm.MOBIUS,
         ToneMappingAlgorithm.SPLINE,
         ToneMappingAlgorithm.REINHARD,
     )
@@ -203,7 +206,7 @@ fun VideoRenderingSettingsContent(
                         if (settings.videoScalePreset != VideoScale.BILINEAR) add(scaleShort)
                         if (settings.toneMapping != ToneMappingAlgorithm.AUTO) add(toneShort)
                         if (settings.interpolation) add(stringResource(R.string.settings_interpolation))
-                        if (settings.deband) add(stringResource(R.string.settings_deband))
+                        if (settings.debandStrengthLevel.enabled) add(stringResource(R.string.settings_deband))
                     }.joinToString(" · ")
                 }
 
@@ -237,11 +240,35 @@ fun VideoRenderingSettingsContent(
                             onCheckedChange = onUpdateInterpolation,
                         )
                         GyroGroupDivider()
-                        GyroSwitchRow(
+                        GyroSectionHeader(
                             title = stringResource(R.string.settings_deband),
-                            subtitle = stringResource(R.string.video_deband_desc),
-                            checked = settings.deband,
-                            onCheckedChange = onUpdateDeband,
+                            horizontalPadding = 16.dp,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                DebandStrength.OFF to stringResource(R.string.deband_level_off),
+                                DebandStrength.LOW to stringResource(R.string.deband_level_low),
+                                DebandStrength.MEDIUM to stringResource(R.string.deband_level_medium),
+                                DebandStrength.HIGH to stringResource(R.string.deband_level_high),
+                            ).forEach { (strength, label) ->
+                                GyroChip(
+                                    label = label,
+                                    selected = settings.debandStrengthLevel == strength,
+                                    onClick = { onUpdateDeband(strength) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.video_deband_desc),
+                            fontSize = 11.5.sp,
+                            color = GyroColors.TextMuted,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                         )
                     }
                 }
@@ -309,6 +336,16 @@ fun VideoRenderingSettingsContent(
                     selected = settings.toneMapping == ToneMappingAlgorithm.BT_2446A,
                 ),
                 GyroOptionItem(
+                    title = stringResource(R.string.tone_map_bt2390),
+                    subtitle = stringResource(R.string.tone_map_bt2390_desc),
+                    selected = settings.toneMapping == ToneMappingAlgorithm.BT_2390,
+                ),
+                GyroOptionItem(
+                    title = stringResource(R.string.tone_map_mobius),
+                    subtitle = stringResource(R.string.tone_map_mobius_desc),
+                    selected = settings.toneMapping == ToneMappingAlgorithm.MOBIUS,
+                ),
+                GyroOptionItem(
                     title = stringResource(R.string.tone_map_spline),
                     subtitle = stringResource(R.string.tone_map_spline_desc),
                     selected = settings.toneMapping == ToneMappingAlgorithm.SPLINE,
@@ -336,8 +373,8 @@ private fun toneMappingShortLabel(algorithm: ToneMappingAlgorithm): String = whe
     ToneMappingAlgorithm.AUTO -> stringResource(R.string.tone_map_auto)
     ToneMappingAlgorithm.HABLE -> stringResource(R.string.tone_map_hable)
     ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
-    ToneMappingAlgorithm.BT_2390 -> "BT.2390"
-    ToneMappingAlgorithm.MOBIUS -> "Mobius"
+    ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390)
+    ToneMappingAlgorithm.MOBIUS -> stringResource(R.string.tone_map_mobius)
     ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline)
     ToneMappingAlgorithm.REINHARD -> stringResource(R.string.tone_map_reinhard)
 }

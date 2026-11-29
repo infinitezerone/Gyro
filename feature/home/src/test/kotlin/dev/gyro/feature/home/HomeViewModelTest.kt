@@ -6,6 +6,8 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.common.permission.MediaPermissionSnapshot
+import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoritesOverview
@@ -100,7 +102,9 @@ class HomeViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         historyRepo = FakePlaybackHistoryRepository()
-        mediaRepo = mockk(relaxed = true)
+        mediaRepo = mockk<MediaRepository>(relaxed = true) {
+            every { mediaPermission } returns MutableStateFlow(MediaPermissionState())
+        }
         customFolderRepo = mockk(relaxed = true) {
             every { savedFolderUris } returns flowOf(emptySet())
         }
@@ -125,6 +129,7 @@ class HomeViewModelTest {
             addFavoriteUseCase = mockk(relaxed = true),
             createFavoriteFolderUseCase = mockk(relaxed = true),
             deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
             settingsRepository = mockk(relaxed = true) {
                 every { settings } returns flowOf(UserSettings())
             },
@@ -252,5 +257,51 @@ class HomeViewModelTest {
         assertEquals(0L, progress?.positionMs)
         assertEquals(120_000L, progress?.durationMs)
         assertEquals("Stream", progress?.title)
+    }
+
+    @Test
+    fun uiState_initialValueReflectsExistingMediaPermissionBeforeCombineEmits() = runTest(testDispatcher) {
+        val grantedRepo = mockk<MediaRepository>(relaxed = true) {
+            every { mediaPermission } returns MutableStateFlow(
+                MediaPermissionState(
+                    snapshot = MediaPermissionSnapshot(granted = true, isPartial = false),
+                    isPermanentlyDenied = false,
+                )
+            )
+            every { observeIsSyncing() } returns MutableStateFlow(false)
+            every { observeVideos() } returns MutableStateFlow(null)
+        }
+        val vm = HomeViewModel(
+            observeMediaFeedUseCase = observeMediaFeedUseCase,
+            mediaRepository = grantedRepo,
+            customFolderRepository = customFolderRepo,
+            playbackHistoryRepository = historyRepo,
+            observeRemoteSources = mockk(relaxed = true) {
+                every { this@mockk.invoke() } returns flowOf(emptyList())
+            },
+            observeFavoritesOverview = mockk(relaxed = true) {
+                every { this@mockk.invoke() } returns flowOf(FavoritesOverview(0, 0))
+            },
+            observeAllFavorites = mockk(relaxed = true) {
+                every { this@mockk.invoke() } returns flowOf(emptyList())
+            },
+            addFavoriteUseCase = mockk(relaxed = true),
+            createFavoriteFolderUseCase = mockk(relaxed = true),
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
+            settingsRepository = mockk(relaxed = true) {
+                every { settings } returns flowOf(UserSettings())
+            },
+        )
+
+        assertTrue(vm.uiState.value.hasPermission)
+        assertFalse(vm.uiState.value.isLocalAccessResolved)
+
+        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isLocalAccessResolved)
+        collectJob.cancel()
     }
 }

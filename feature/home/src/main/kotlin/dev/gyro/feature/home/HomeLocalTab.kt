@@ -230,7 +230,7 @@ fun HomeLocalTab(
         } else if (sawSyncDuringPull) {
             pullRefreshing = false
         } else {
-            kotlinx.coroutines.delay(650)
+            kotlinx.coroutines.delay(250)
             if (!uiState.isRefreshing) {
                 pullRefreshing = false
             }
@@ -300,6 +300,16 @@ fun HomeLocalTab(
             }
 
             when {
+                !hasLocalAccess && !uiState.isLocalAccessResolved -> {
+                    item(
+                        key = "local_loading",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        GyroLoadingState(
+                            message = stringResource(R.string.home_local_rescanning),
+                        )
+                    }
+                }
                 !hasLocalAccess -> {
                     item(
                         key = "local_permission",
@@ -341,8 +351,11 @@ fun HomeLocalTab(
                                 ) {
                                     EmptyVideosView(
                                         isRefreshing = uiState.isRefreshing,
+                                        hasPermission = uiState.hasPermission,
                                         isPartialPermission = uiState.isPartialPermission,
+                                        isPermanentlyDenied = isPermissionPermanentlyDenied,
                                         onRefresh = onRefresh,
+                                        onRequestPermission = onRequestPermission,
                                         onSelectPartialVideos = onSelectPartialVideos,
                                         onOpenAppSettings = onOpenAppSettings,
                                         onOpenFolderManagement = onOpenFolderManagement,
@@ -528,42 +541,75 @@ private fun PermissionRequiredView(
 @Composable
 private fun EmptyVideosView(
     isRefreshing: Boolean = false,
+    hasPermission: Boolean = true,
     isPartialPermission: Boolean = false,
+    isPermanentlyDenied: Boolean = false,
     onRefresh: () -> Unit = {},
+    onRequestPermission: () -> Unit = {},
     onSelectPartialVideos: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     GyroEmptyState(
-        icon = if (isPartialPermission) GyroIcons.VideoLibrary else GyroIcons.Movie,
+        icon = when {
+            !hasPermission -> GyroIcons.FolderOpen
+            isPartialPermission -> GyroIcons.VideoLibrary
+            else -> GyroIcons.Movie
+        },
         title = stringResource(
-            if (isPartialPermission) R.string.home_partial_empty_title else R.string.home_empty_videos_title,
+            when {
+                !hasPermission -> R.string.home_empty_videos_title
+                isPartialPermission -> R.string.home_partial_empty_title
+                else -> R.string.home_empty_videos_title
+            }
         ),
         description = stringResource(
-            if (isPartialPermission) R.string.home_partial_empty_desc else R.string.home_empty_videos_desc,
+            when {
+                !hasPermission && isPermanentlyDenied -> R.string.home_permission_denied_note
+                !hasPermission -> R.string.home_permission_desc
+                isPartialPermission -> R.string.home_partial_empty_desc
+                else -> R.string.home_empty_videos_desc
+            }
         ),
         iconTint = GyroColors.PrimaryLight,
         iconContainerColor = GyroColors.Primary.copy(alpha = 0.12f),
         modifier = modifier,
         actions = {
-            if (isPartialPermission) {
-                GyroButton(
-                    text = stringResource(R.string.home_partial_select_action),
-                    onClick = onSelectPartialVideos,
-                    icon = GyroIcons.VideoLibrary,
-                    height = 48.dp,
-                )
-            } else {
-                GyroButton(
-                    text = stringResource(
-                        if (isRefreshing) R.string.home_local_rescanning else R.string.home_local_rescan
-                    ),
-                    onClick = onRefresh,
-                    icon = if (isRefreshing) null else GyroIcons.Refresh,
-                    enabled = !isRefreshing,
-                    height = 48.dp,
-                )
+            when {
+                !hasPermission -> {
+                    GyroButton(
+                        text = stringResource(
+                            if (isPermanentlyDenied) {
+                                R.string.action_open_app_settings
+                            } else {
+                                R.string.action_grant_permission
+                            }
+                        ),
+                        onClick = onRequestPermission,
+                        icon = GyroIcons.VideoLibrary,
+                        height = 48.dp,
+                    )
+                }
+                isPartialPermission -> {
+                    GyroButton(
+                        text = stringResource(R.string.home_partial_select_action),
+                        onClick = onSelectPartialVideos,
+                        icon = GyroIcons.VideoLibrary,
+                        height = 48.dp,
+                    )
+                }
+                else -> {
+                    GyroButton(
+                        text = stringResource(
+                            if (isRefreshing) R.string.home_local_rescanning else R.string.home_local_rescan
+                        ),
+                        onClick = onRefresh,
+                        icon = if (isRefreshing) null else GyroIcons.Refresh,
+                        enabled = !isRefreshing,
+                        height = 48.dp,
+                    )
+                }
             }
         },
         secondaryContent = {

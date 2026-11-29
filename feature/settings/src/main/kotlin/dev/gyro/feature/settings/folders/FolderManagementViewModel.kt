@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.common.permission.MediaPermissionState
+import dev.gyro.core.common.permission.PermissionRequestAttempt
+import dev.gyro.core.common.permission.PermissionRequestOutcome
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -11,10 +14,12 @@ import dev.gyro.core.model.CustomFolderDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -23,6 +28,7 @@ data class FolderManagementUiState(
     val isLoading: Boolean = false,
     val folders: List<CustomFolderDetail> = emptyList(),
     val hiddenFolders: List<String> = emptyList(),
+    val permissionState: MediaPermissionState = MediaPermissionState(),
 )
 
 @HiltViewModel
@@ -33,7 +39,19 @@ class FolderManagementViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FolderManagementUiState(isLoading = true))
-    val uiState: StateFlow<FolderManagementUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<FolderManagementUiState> = combine(
+        _uiState,
+        mediaRepository.mediaPermission,
+    ) { local, permissionState ->
+        local.copy(permissionState = permissionState)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = FolderManagementUiState(
+            isLoading = true,
+            permissionState = mediaRepository.mediaPermission.value,
+        ),
+    )
     private var loadJob: Job? = null
 
     init {
@@ -66,6 +84,23 @@ class FolderManagementViewModel @Inject constructor(
     fun refreshMediaLibrary() {
         mediaRepository.requestRefresh()
         loadFolders()
+    }
+
+    fun beginMediaPermissionRequest(
+        shouldShowRationale: Boolean,
+        nowElapsedMs: Long,
+    ): PermissionRequestAttempt =
+        mediaRepository.beginMediaPermissionRequest(shouldShowRationale, nowElapsedMs)
+
+    fun resolveMediaPermissionRequest(
+        attempt: PermissionRequestAttempt,
+        rationaleAfter: Boolean,
+        nowElapsedMs: Long,
+    ): PermissionRequestOutcome =
+        mediaRepository.resolveMediaPermissionRequest(attempt, rationaleAfter, nowElapsedMs)
+
+    fun onReturnedFromMediaSettings() {
+        mediaRepository.refreshMediaPermission(forceRescanIfGranted = true)
     }
 
     fun addFolder(uri: Uri) {

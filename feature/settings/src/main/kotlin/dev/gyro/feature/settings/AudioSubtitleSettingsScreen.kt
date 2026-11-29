@@ -5,7 +5,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,13 +40,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +58,9 @@ import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroChip
+import dev.gyro.core.designsystem.component.GyroColorChipRow
+import dev.gyro.core.designsystem.component.GyroColorPickerDialog
+import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -66,7 +68,9 @@ import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
+import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.SubtitlePreviewCard
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -74,6 +78,10 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.BuiltInSubtitleStylePresets
+import dev.gyro.core.model.OnlineSubtitleSourceId
+import dev.gyro.core.model.SubtitleStylePreset
+import java.util.UUID
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SEMI
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SOLID
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
@@ -85,10 +93,13 @@ import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SUBTITLE_COLOR_YELLOW
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.round
+import kotlin.math.roundToInt
 
 internal object LanguagePresets {
     const val AUTO = ""
@@ -108,6 +119,7 @@ private enum class LanguageTarget {
 fun AudioSubtitleSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onNavigateToOnlineSubtitleSources: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -175,6 +187,10 @@ fun AudioSubtitleSettingsScreen(
         onImportSubtitleFontFolder = { fontFolderLauncher.launch(null) },
         onDeleteSubtitleFont = viewModel::deleteSubtitleFont,
         onClearAllSubtitleFonts = viewModel::clearAllSubtitleFonts,
+        onOpenOnlineSubtitleSources = onNavigateToOnlineSubtitleSources,
+        onApplyStylePreset = viewModel::applySubtitleStylePreset,
+        onSaveStylePreset = viewModel::saveSubtitleStylePreset,
+        onDeleteStylePreset = viewModel::deleteSubtitleStylePreset,
         modifier = modifier,
     )
 }
@@ -190,7 +206,7 @@ fun AudioSubtitleSettingsContent(
     onUpdatePreferredSubtitleLanguages: (String) -> Unit,
     onUpdateSubtitleScale: (Double) -> Unit,
     onUpdateSubtitlePositionPercent: (Long) -> Unit,
-    onUpdateSubAssOverride: (Boolean) -> Unit,
+    onUpdateSubAssOverride: (SubAssOverrideMode) -> Unit,
     onUpdateSubtitleCodepage: (String) -> Unit = {},
     onUpdateSubtitleColor: (String) -> Unit = {},
     onUpdateSubtitleBorderSize: (Double) -> Unit = {},
@@ -200,13 +216,16 @@ fun AudioSubtitleSettingsContent(
     onImportSubtitleFontFolder: () -> Unit = {},
     onDeleteSubtitleFont: (String) -> Unit = {},
     onClearAllSubtitleFonts: () -> Unit = {},
+    onOpenOnlineSubtitleSources: () -> Unit = {},
+    onApplyStylePreset: (SubtitleStylePreset) -> Unit = {},
+    onSaveStylePreset: (SubtitleStylePreset) -> Unit = {},
+    onDeleteStylePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var activeLanguageSheet by remember { mutableStateOf<LanguageTarget?>(null) }
     var customDialogTarget by remember { mutableStateOf<LanguageTarget?>(null) }
     var showCodepageSheet by remember { mutableStateOf(false) }
     var showFontsSheet by remember { mutableStateOf(false) }
-
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
@@ -299,6 +318,27 @@ fun AudioSubtitleSettingsContent(
                             icon = GyroIcons.Folder,
                             onClick = { showFontsSheet = true },
                         )
+                        GyroGroupDivider(insetStart = 46.dp)
+                        val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
+                            val cfg = settings.onlineSubtitleSources[sourceId.key]
+                            if (cfg?.enabled == true && cfg.apiKey.isNotBlank()) sourceId.displayName else null
+                        }
+                        val enabledCustomNames = settings.customOnlineSubtitleSources
+                            .filter { it.enabled && it.name.isNotBlank() && it.searchUrlTemplate.isNotBlank() }
+                            .map { it.name }
+                        val enabledAllNames = enabledBuiltInNames + enabledCustomNames
+                        GyroNavigationRow(
+                            title = stringResource(R.string.sub_online_sources_title),
+                            subtitle = stringResource(R.string.sub_online_sources_desc),
+                            value = if (enabledAllNames.isEmpty()) {
+                                stringResource(R.string.sub_online_source_not_configured)
+                            } else {
+                                enabledAllNames.joinToString(", ")
+                            },
+                            valueHighlighted = enabledAllNames.isNotEmpty(),
+                            icon = GyroIcons.Globe,
+                            onClick = onOpenOnlineSubtitleSources,
+                        )
                     }
                 }
             }
@@ -308,148 +348,43 @@ fun AudioSubtitleSettingsContent(
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_sub_default_style))
                     GyroSettingsGroup {
-                        DefaultSubtitlePreviewCard(
+                        SubtitlePreviewCard(
                             fontScale = settings.subtitleScale,
                             subPos = settings.subtitlePositionPercent,
                             textColorHex = settings.subtitleColor,
                             borderSize = settings.subtitleBorderSize,
                             backColorHex = settings.subtitleBackColor,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                         )
 
-                        GyroSectionHeader(
-                            title = stringResource(R.string.sub_scale_section),
-                            horizontalPadding = 16.dp,
+                        Text(
+                            text = stringResource(R.string.sub_style_scope_hint),
+                            fontSize = 11.5.sp,
+                            color = GyroColors.TextMuted,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                0.8 to stringResource(R.string.sub_scale_compact),
-                                1.0 to stringResource(R.string.sub_scale_standard),
-                                1.2 to stringResource(R.string.sub_scale_large),
-                                1.5 to stringResource(R.string.sub_scale_xlarge),
-                            ).forEach { (scale, label) ->
-                                GyroChip(
-                                    label = label,
-                                    selected = abs(settings.subtitleScale - scale) < 0.05,
-                                    onClick = { onUpdateSubtitleScale(scale) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                        GyroSectionHeader(
-                            title = stringResource(R.string.sub_pos_title),
-                            horizontalPadding = 16.dp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                100L to stringResource(R.string.sub_pos_bottom),
-                                95L to stringResource(R.string.sub_pos_raised),
-                                90L to stringResource(R.string.sub_pos_middle),
-                            ).forEach { (pos, label) ->
-                                GyroChip(
-                                    label = label,
-                                    selected = settings.subtitlePositionPercent == pos,
-                                    onClick = { onUpdateSubtitlePositionPercent(pos) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        GyroSectionHeader(
-                            title = stringResource(R.string.sub_color_title),
-                            horizontalPadding = 16.dp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                SUBTITLE_COLOR_WHITE to stringResource(R.string.sub_color_white),
-                                SUBTITLE_COLOR_YELLOW to stringResource(R.string.sub_color_yellow),
-                                SUBTITLE_COLOR_CYAN to stringResource(R.string.sub_color_cyan),
-                                SUBTITLE_COLOR_GREEN to stringResource(R.string.sub_color_green),
-                            ).forEach { (hex, label) ->
-                                GyroChip(
-                                    label = label,
-                                    selected = settings.subtitleColor.equals(hex, ignoreCase = true),
-                                    onClick = { onUpdateSubtitleColor(hex) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        GyroSectionHeader(
-                            title = stringResource(R.string.sub_border_title),
-                            horizontalPadding = 16.dp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                0.0 to stringResource(R.string.sub_border_none),
-                                1.5 to stringResource(R.string.sub_border_thin),
-                                2.5 to stringResource(R.string.sub_border_medium),
-                                4.0 to stringResource(R.string.sub_border_thick),
-                            ).forEach { (size, label) ->
-                                GyroChip(
-                                    label = label,
-                                    selected = abs(settings.subtitleBorderSize - size) < 0.2,
-                                    onClick = { onUpdateSubtitleBorderSize(size) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        GyroSectionHeader(
-                            title = stringResource(R.string.sub_back_color_title),
-                            horizontalPadding = 16.dp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                SUBTITLE_BACK_COLOR_TRANSPARENT to stringResource(R.string.sub_back_transparent),
-                                SUBTITLE_BACK_COLOR_SEMI to stringResource(R.string.sub_back_semi),
-                                SUBTITLE_BACK_COLOR_SOLID to stringResource(R.string.sub_back_solid),
-                            ).forEach { (hex, label) ->
-                                GyroChip(
-                                    label = label,
-                                    selected = settings.subtitleBackColor.equals(hex, ignoreCase = true),
-                                    onClick = { onUpdateSubtitleBackColor(hex) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        GyroGroupDivider()
-                        GyroSwitchRow(
-                            title = stringResource(R.string.sub_ass_override_title),
-                            subtitle = stringResource(R.string.sub_ass_override_desc),
-                            checked = settings.subAssOverride,
-                            onCheckedChange = onUpdateSubAssOverride,
+                        SubtitleStyleForm(
+                            scaleApplies = true,
+                            styleApplies = true,
+                            styleHint = null,
+                            overrideMode = settings.subAssOverrideLevel,
+                            onSetOverrideMode = onUpdateSubAssOverride,
+                            userPresets = settings.subtitleStylePresets,
+                            onApplyPreset = onApplyStylePreset,
+                            onSavePreset = onSaveStylePreset,
+                            onDeletePreset = onDeleteStylePreset,
+                            scale = settings.subtitleScale,
+                            onSetScale = onUpdateSubtitleScale,
+                            pos = settings.subtitlePositionPercent,
+                            onSetPos = onUpdateSubtitlePositionPercent,
+                            colorHex = settings.subtitleColor,
+                            onSetColor = onUpdateSubtitleColor,
+                            borderSize = settings.subtitleBorderSize,
+                            onSetBorderSize = onUpdateSubtitleBorderSize,
+                            backColorHex = settings.subtitleBackColor,
+                            onSetBackColor = onUpdateSubtitleBackColor,
                         )
                     }
                 }
@@ -611,6 +546,7 @@ fun AudioSubtitleSettingsContent(
             onDismiss = { showFontsSheet = false },
         )
     }
+
 }
 
 @Composable
@@ -773,76 +709,3 @@ internal fun languageDisplayLabel(code: String): String = when (code.trim()) {
     else -> code.trim()
 }
 
-@Composable
-private fun DefaultSubtitlePreviewCard(
-    fontScale: Double,
-    subPos: Long,
-    textColorHex: String = SUBTITLE_COLOR_WHITE,
-    borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
-    backColorHex: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
-    modifier: Modifier = Modifier,
-) {
-    val bottomPaddingDp = ((100L - subPos).coerceIn(0L, 20L) * 2.5f + 8f).dp
-    val textColor = parseSettingsSubtitleColor(textColorHex, Color.White)
-    val backColor = parseSettingsSubtitleColor(backColorHex, Color.Transparent)
-    val outlineShadow = if (borderSize > 0.05) {
-        Shadow(
-            color = Color.Black,
-            offset = Offset.Zero,
-            blurRadius = (borderSize * 2.5).coerceIn(1.0, 12.0).toFloat(),
-        )
-    } else {
-        null
-    }
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color.Black.copy(alpha = 0.72f),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(92.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .padding(bottom = bottomPaddingDp)
-                    .background(backColor, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.sub_preview_sample_cn),
-                    color = textColor,
-                    style = TextStyle(
-                        fontSize = (12.5 * fontScale).coerceIn(10.0, 20.0).sp,
-                        fontWeight = FontWeight.Medium,
-                        shadow = outlineShadow,
-                    ),
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.sub_preview_sample_en),
-                    color = textColor.copy(alpha = 0.85f),
-                    style = TextStyle(
-                        fontSize = (9.5 * fontScale).coerceIn(8.0, 16.0).sp,
-                        shadow = outlineShadow,
-                    ),
-                )
-            }
-        }
-    }
-}
-
-private fun parseSettingsSubtitleColor(hex: String, fallback: Color): Color {
-    val clean = hex.trim().removePrefix("#")
-    val value = clean.toLongOrNull(16) ?: return fallback
-    return when (clean.length) {
-        8 -> Color(value)
-        6 -> Color(0xFF000000L or value)
-        else -> fallback
-    }
-}

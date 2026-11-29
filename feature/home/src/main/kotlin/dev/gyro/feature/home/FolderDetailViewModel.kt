@@ -1,6 +1,5 @@
 package dev.gyro.feature.home
 
-import android.content.Context
 import android.content.IntentSender
 import android.net.Uri
 import androidx.core.net.toUri
@@ -10,18 +9,14 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleRepository
-import dev.gyro.core.designsystem.component.readMediaPermission
-import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.usecase.AddFavoriteUseCase
 import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
@@ -38,7 +33,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface FolderDetailEvent {
@@ -55,7 +49,6 @@ data class FolderDetailUiState(
 
 @HiltViewModel(assistedFactory = FolderDetailViewModel.Factory::class)
 class FolderDetailViewModel @AssistedInject constructor(
-    @ApplicationContext context: Context,
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
@@ -66,31 +59,21 @@ class FolderDetailViewModel @AssistedInject constructor(
     @Assisted val folderName: String?,
 ) : ViewModel() {
 
-    init {
-        viewModelScope.launch {
-            settingsRepository.settings
-                .map { it.hiddenFolders }
-                .distinctUntilChanged()
-                .collect { hidden ->
-                    _query.update { it.copy(hiddenFolders = hidden) }
-                }
-        }
-    }
+    private val queryState = MediaFeedQueryState(
+        scope = viewModelScope,
+        settingsRepository = settingsRepository,
+        mediaPermission = mediaRepository.mediaPermission,
+        initialFolder = folderName,
+        started = SharingStarted.Eagerly,
+    )
+    private val _isSearching = MutableStateFlow(false)
+    private val _events = MutableSharedFlow<FolderDetailEvent>()
+    val events: SharedFlow<FolderDetailEvent> = _events.asSharedFlow()
 
     @AssistedFactory
     interface Factory {
         fun create(folderName: String?): FolderDetailViewModel
     }
-
-    private val _query = MutableStateFlow(
-        MediaFeedQuery(
-            selectedFolder = folderName,
-            hasPermission = readMediaPermission(context).granted,
-        )
-    )
-    private val _isSearching = MutableStateFlow(false)
-    private val _events = MutableSharedFlow<FolderDetailEvent>()
-    val events: SharedFlow<FolderDetailEvent> = _events.asSharedFlow()
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
         observeAllFavorites()
@@ -101,8 +84,8 @@ class FolderDetailViewModel @AssistedInject constructor(
             )
 
     val uiState: StateFlow<FolderDetailUiState> = combine(
-        observeMediaFeedUseCase(_query),
-        _query,
+        observeMediaFeedUseCase(queryState.flow),
+        queryState.flow,
         _isSearching,
     ) { feed, query, isSearching ->
         FolderDetailUiState(
@@ -118,7 +101,7 @@ class FolderDetailViewModel @AssistedInject constructor(
     )
 
     val subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage> = combine(
-        _query.map { it.selectedFolder }.distinctUntilChanged(),
+        queryState.flow.map { it.selectedFolder }.distinctUntilChanged(),
         uiState.map { (it.mediaFeed as? MediaFeedState.Ready)?.rawVideos?.firstOrNull()?.uriString }.distinctUntilChanged(),
         customFolderRepository.savedFolderUris,
     ) { selectedFolder, sampleUriString, _ ->
@@ -146,41 +129,31 @@ class FolderDetailViewModel @AssistedInject constructor(
         }
     }
 
-    fun updateMediaPermission(hasMediaPermission: Boolean) {
-        _query.update { current ->
-            if (current.hasPermission == hasMediaPermission) {
-                current
-            } else {
-                current.copy(hasPermission = hasMediaPermission, loadedPages = 1)
-            }
-        }
-    }
-
     fun refreshMedia() {
         mediaRepository.requestRefresh()
     }
 
     fun setSortOrder(order: VideoSortOrder) {
-        _query.update { it.copy(sortOrder = order, loadedPages = 1) }
+        queryState.setSortOrder(order)
     }
 
     fun loadMore() {
-        _query.update { it.copy(loadedPages = it.loadedPages + 1) }
+        queryState.loadMore()
     }
 
     fun onSearchQueryChange(query: String) {
-        _query.update { it.copy(searchQuery = query, loadedPages = 1) }
+        queryState.setSearchQuery(query)
     }
 
     fun toggleSearch(active: Boolean) {
         _isSearching.value = active
         if (!active) {
-            _query.update { it.copy(searchQuery = "") }
+            queryState.setSearchQuery("", resetPages = false)
         }
     }
 
     suspend fun playbackQueue(): List<VideoMediaItem> {
-        val query = _query.value
+        val query = queryState.current
         val folders = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.folders.orEmpty()
         val folder = query.selectedFolder?.takeIf { it in folders }
         return mediaRepository.getFiltered(
@@ -188,7 +161,6 @@ class FolderDetailViewModel @AssistedInject constructor(
             search = query.searchQuery,
             sort = query.sortOrder.toMediaSort(),
             limit = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1,
-            includeMediaStore = query.hasPermission,
         )
     }
 

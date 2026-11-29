@@ -4,20 +4,28 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.HdrOutputMode
+import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.OnlineSubtitleSourceConfig
+import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
+import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.ThemeMode
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,14 +35,24 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
     customFolderRepository: CustomFolderRepository,
+    mediaRepository: MediaRepository,
     private val subtitleFontRepository: SubtitleFontRepository,
 ) : ViewModel() {
     val settings: StateFlow<UserSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
 
-    val customFolderCount: StateFlow<Int> = customFolderRepository.savedFolderUris
-        .map { it.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val customFolderCount: StateFlow<Int?> = customFolderRepository.savedFolderUris
+        .map<Set<android.net.Uri>, Int?> { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val mediaPermissionSnapshot: StateFlow<MediaPermissionSnapshot> = mediaRepository.mediaPermission
+        .map { it.snapshot }
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            mediaRepository.mediaPermission.value.snapshot,
+        )
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -153,11 +171,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setSubAssOverride(force: Boolean) {
+    fun setSubAssOverride(mode: SubAssOverrideMode) {
         viewModelScope.launch {
-            repository.setSubAssOverride(
-                if (force) SubAssOverrideMode.FORCE else SubAssOverrideMode.RESPECT,
-            )
+            repository.setSubAssOverride(mode)
         }
     }
 
@@ -185,9 +201,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setDeband(enabled: Boolean) {
+    fun setDebandStrength(strength: DebandStrength) {
         viewModelScope.launch {
-            repository.setDeband(enabled)
+            repository.setDebandStrength(strength)
         }
     }
 
@@ -218,6 +234,45 @@ class SettingsViewModel @Inject constructor(
     fun clearAllSubtitleFonts() {
         viewModelScope.launch {
             subtitleFontRepository.clearAllFonts()
+        }
+    }
+
+    fun setOnlineSubtitleSourceConfig(
+        sourceId: OnlineSubtitleSourceId,
+        config: OnlineSubtitleSourceConfig,
+    ) {
+        viewModelScope.launch {
+            repository.setOnlineSubtitleSourceConfig(sourceId, config)
+        }
+    }
+
+    fun upsertCustomOnlineSubtitleSource(source: CustomOnlineSubtitleSource) {
+        viewModelScope.launch {
+            repository.upsertCustomOnlineSubtitleSource(source)
+        }
+    }
+
+    fun removeCustomOnlineSubtitleSource(sourceId: String) {
+        viewModelScope.launch {
+            repository.removeCustomOnlineSubtitleSource(sourceId)
+        }
+    }
+
+    fun saveSubtitleStylePreset(preset: SubtitleStylePreset) {
+        viewModelScope.launch {
+            repository.saveSubtitleStylePreset(preset)
+        }
+    }
+
+    fun deleteSubtitleStylePreset(presetId: String) {
+        viewModelScope.launch {
+            repository.deleteSubtitleStylePreset(presetId)
+        }
+    }
+
+    fun applySubtitleStylePreset(preset: SubtitleStylePreset) {
+        viewModelScope.launch {
+            repository.applySubtitleStylePreset(preset)
         }
     }
 }

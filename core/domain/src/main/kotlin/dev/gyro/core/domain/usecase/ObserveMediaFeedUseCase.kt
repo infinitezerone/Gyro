@@ -26,10 +26,10 @@ import javax.inject.Inject
  * renders, merged with playback progress and narrowed by the selected folder and search query.
  *
  * This class no longer scans storage. MediaStore is external data: its owner ([MediaRepository])
- * keeps the cache and decides when it is stale (provider observer, generation check), while this
- * use case only reacts to the inputs it actually owns — permission, manual refresh, granted
- * folders, folder selection and the search query. That keeps "revisiting the screen" from being a
- * reason to query the media provider.
+ * keeps the cache, gates MediaStore rows on the media permission itself, and decides when it is
+ * stale (provider observer, generation check), while this use case only reacts to the inputs it
+ * actually owns — manual refresh, granted folders, folder selection and the search query. That
+ * keeps "revisiting the screen" from being a reason to query the media provider.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveMediaFeedUseCase @Inject constructor(
@@ -39,11 +39,10 @@ class ObserveMediaFeedUseCase @Inject constructor(
 ) {
     operator fun invoke(queryFlow: Flow<MediaFeedQuery>): Flow<MediaFeedState> = flow {
         val triggerFlow = combine(
-            queryFlow.map { it.hasPermission to it.refreshVersion }.distinctUntilChanged(),
+            queryFlow.map { it.refreshVersion }.distinctUntilChanged(),
             customFolderRepository.savedFolderUris.distinctUntilChanged(),
-        ) { (hasPermission, refreshVersion), customUris ->
-            Triple(hasPermission, refreshVersion, customUris)
-        }.distinctUntilChanged()
+        ) { refreshVersion, customUris -> refreshVersion to customUris }
+            .distinctUntilChanged()
 
         // First read of the library on this process; later triggers mean a scan input changed.
         mediaRepository.ensureLoaded()
@@ -53,27 +52,19 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 triggerFlow.drop(1).collect { mediaRepository.requestRefresh() }
             }
 
-            val hasPermissionFlow = queryFlow
-                .map { it.hasPermission }
-                .distinctUntilChanged()
-
             val hiddenFoldersFlow = queryFlow
                 .map { it.hiddenFolders }
                 .distinctUntilChanged()
 
             val folderNamesFlow = combine(
-                hasPermissionFlow.flatMapLatest { hasPerm ->
-                    mediaRepository.observeFolderNames(includeMediaStore = hasPerm)
-                },
+                mediaRepository.observeFolderNames(),
                 hiddenFoldersFlow,
             ) { folders, hidden ->
                 if (hidden.isEmpty()) folders else folders.filterNot { it in hidden }
             }.distinctUntilChanged()
 
             val folderSummariesFlow = combine(
-                hasPermissionFlow.flatMapLatest { hasPerm ->
-                    mediaRepository.observeFolderSummaries(includeMediaStore = hasPerm)
-                },
+                mediaRepository.observeFolderSummaries(),
                 hiddenFoldersFlow,
             ) { summaries, hidden ->
                 if (hidden.isEmpty()) summaries else summaries.filterNot { it.folderName in hidden }
@@ -90,7 +81,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
             }.distinctUntilChanged()
 
             val windowQuery = effectiveQuery
-                .map { Triple(it.selectedFolder, it.searchQuery, it.hasPermission) }
+                .map { Pair(it.selectedFolder, it.searchQuery) }
                 .distinctUntilChanged()
 
             // Each result is shipped together with the request that produced it. Combining the rows
@@ -103,7 +94,6 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         search = it.searchQuery,
                         sort = it.sortOrder,
                         loadedPages = it.loadedPages,
-                        includeMediaStore = it.hasPermission,
                     )
                 }
                 .distinctUntilChanged()
@@ -114,13 +104,12 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         sort = request.sort.toMediaSort(),
                         limit = MEDIA_PAGE_SIZE * request.loadedPages,
                         offset = 0,
-                        includeMediaStore = request.includeMediaStore,
                     ).map { rows -> request to rows }
                 }
 
             val totalFlow = windowQuery
-                .flatMapLatest { (folder, search, includeMediaStore) ->
-                    mediaRepository.observeFilteredCount(folder, search, includeMediaStore)
+                .flatMapLatest { (folder, search) ->
+                    mediaRepository.observeFilteredCount(folder, search)
                 }
 
             val feedFlow = combine(
@@ -184,7 +173,6 @@ private data class WindowRequest(
     val search: String,
     val sort: VideoSortOrder,
     val loadedPages: Int,
-    val includeMediaStore: Boolean,
 )
 
 private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {

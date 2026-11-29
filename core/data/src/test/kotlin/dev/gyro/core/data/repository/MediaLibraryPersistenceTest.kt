@@ -147,15 +147,37 @@ class MediaLibraryPersistenceTest {
             folder = null,
             search = "",
             sort = MediaSort.DATE_MODIFIED_DESC,
-            includeMediaStore = false,
         ).first()
         assertEquals(listOf("heytap.mp4"), safFiltered.map { it.displayName })
+    }
+
+    @Test
+    fun grantingPermissionThroughResolveRequest_updatesSsotAndTriggersMediaStoreSync() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher, permissionGranted = false)
+        fixture.providerReturns(listOf(10L))
+        val repo = fixture.repository()
+        assertFalse(repo.mediaPermission.value.snapshot.granted)
+
+        val attempt = repo.beginMediaPermissionRequest(shouldShowRationale = false, nowElapsedMs = 1_000L)
+        fixture.setPermissionGranted(true)
+        val outcome = repo.resolveMediaPermissionRequest(
+            attempt = attempt,
+            rationaleAfter = false,
+            nowElapsedMs = 1_500L,
+        )
+        fixture.settle()
+
+        assertTrue(outcome.state.snapshot.granted)
+        assertTrue(repo.mediaPermission.value.snapshot.granted)
+        assertFalse(repo.mediaPermission.value.isPermanentlyDenied)
+        assertEquals(1, fixture.queryCount)
+        assertEquals(listOf("video-10.mkv"), repo.observeVideos().value?.map { it.displayName })
     }
 
     private class Fixture(
         private val scope: TestScope,
         private val dispatcher: CoroutineDispatcher,
-        private val permissionGranted: Boolean = true,
+        private var permissionGranted: Boolean = true,
     ) {
         var queryCount = 0
             private set
@@ -222,6 +244,10 @@ class MediaLibraryPersistenceTest {
             syncState.seed(MediaSource.SAF, timestamp)
         }
 
+        fun setPermissionGranted(granted: Boolean) {
+            permissionGranted = granted
+        }
+
         fun providerReturns(rows: List<Long>, nameOverrides: Map<Long, String> = emptyMap()) {
             providerIds = rows
             this.nameOverrides = nameOverrides
@@ -246,8 +272,9 @@ class MediaLibraryPersistenceTest {
             }
             val context = mockk<Context>(relaxed = true) {
                 every { contentResolver } returns resolver
-                every { checkSelfPermission(any()) } returns
+                every { checkSelfPermission(any()) } answers {
                     if (permissionGranted) android.content.pm.PackageManager.PERMISSION_GRANTED else -1
+                }
             }
             val customFolderRepo = mockk<CustomFolderRepository> {
                 every { savedFolderUris } returns grantedFolders

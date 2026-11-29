@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.common.permission.MediaPermissionSnapshot
+import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
@@ -87,6 +89,7 @@ fun HomeScreen(
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
+    val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // 首页就绪且短暂空闲后预热 mpv native 核心
@@ -95,26 +98,18 @@ fun HomeScreen(
         onWarmUpPlayer()
     }
 
-    // Permission Controller (supports Android 14+ partial media access and persisted permanent-denial state)
     val permissionController = rememberMediaPermissionController(
-        onStateSynced = { state, prevSnapshot, returnedFromSettings ->
-            viewModel.onPermissionResult(state.snapshot.granted, state.snapshot.isPartial)
-            if (state.snapshot.granted && (returnedFromSettings || state.snapshot != prevSnapshot)) {
-                viewModel.refreshVideos()
-            }
-        },
-        onAfterPermissionPrompt = { state, prevSnapshot ->
-            viewModel.onPermissionResult(state.snapshot.granted, state.snapshot.isPartial)
-            if (state.snapshot.granted && prevSnapshot.granted) {
-                viewModel.refreshVideos()
-            }
-        },
+        state = MediaPermissionState(
+            snapshot = MediaPermissionSnapshot(
+                granted = uiState.hasPermission,
+                isPartial = uiState.isPartialPermission,
+            ),
+            isPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
+        ),
+        onBeginPrompt = viewModel::beginMediaPermissionRequest,
+        onResolvePrompt = viewModel::resolveMediaPermissionRequest,
+        onReturnedFromSettings = viewModel::onReturnedFromMediaSettings,
     )
-    val initialPermission = permissionController.state.snapshot
-
-    LaunchedEffect(Unit) {
-        viewModel.onPermissionResult(initialPermission.granted, initialPermission.isPartial)
-    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -129,17 +124,6 @@ fun HomeScreen(
         }
     }
 
-    val currentPermission = permissionController.state.snapshot
-    val effectiveUiState = uiState.copy(
-        hasPermission = currentPermission.granted,
-        isPartialPermission = currentPermission.isPartial,
-        mediaFeed = if (currentPermission.granted && !uiState.hasPermission) {
-            MediaFeedState.Loading
-        } else {
-            uiState.mediaFeed
-        },
-    )
-
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -152,12 +136,13 @@ fun HomeScreen(
     }
 
     HomeContent(
-        uiState = effectiveUiState,
+        uiState = uiState,
         history = history,
         favoritesOverview = favoritesOverview,
         favoriteFolders = favoriteFolders,
         remoteSources = remoteSources,
         remoteConnectionStatuses = remoteConnectionStatuses,
+        isRefreshingRemoteSources = isRefreshingRemoteSources,
         selectedRemoteSourceId = selectedRemoteSourceId,
         snackbarHostState = snackbarHostState,
         onOpenFolder = onOpenFolder,
@@ -187,6 +172,8 @@ fun HomeScreen(
         onEditRemoteSource = onEditRemoteSource,
         onOpenCollection = onOpenCollection,
         onDeleteRemoteSource = { viewModel.deleteRemoteSource(it) },
+        onRefreshRemoteSources = { viewModel.refreshRemoteSources(it) },
+        onTestRemoteSource = { viewModel.testRemoteSource(it) },
         onOpenHistory = onOpenHistory,
         onOpenSearch = onOpenSearch,
         onAddFavorite = { uri, title, parentId -> viewModel.addFavorite(uri, title, parentId) },
@@ -198,7 +185,7 @@ fun HomeScreen(
         onSelectPartialVideos = { permissionController.launchSystemPrompt() },
         onOpenAppSettings = { permissionController.openSettings() },
         onPickVideoToPlay = { openSingleVideoPicker.launch(arrayOf("video/*")) },
-        isPermissionPermanentlyDenied = permissionController.state.isPermanentlyDenied,
+        isPermissionPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
         onOpenFolderManagement = onOpenFolderManagement,
         onHideFolder = { folderName ->
             viewModel.hideFolder(folderName)
@@ -246,6 +233,7 @@ fun HomeContent(
     favoritesOverview: FavoritesOverview,
     remoteSources: List<RemoteSource>,
     remoteConnectionStatuses: Map<String, dev.gyro.core.data.remote.RemoteConnectionStatus> = emptyMap(),
+    isRefreshingRemoteSources: Boolean = false,
     selectedRemoteSourceId: String? = null,
     onOpenFolder: (String) -> Unit,
     onOpenAllVideos: () -> Unit,
@@ -258,6 +246,8 @@ fun HomeContent(
     onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onEditRemoteSource: (String?) -> Unit = {},
     onDeleteRemoteSource: (String) -> Unit = {},
+    onRefreshRemoteSources: (Boolean) -> Unit = {},
+    onTestRemoteSource: (RemoteSource) -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onAddFavorite: (String, String, String?) -> Unit = { _, _, _ -> },
     onAddFavoriteToNewFolder: (String, String, String) -> Unit = { _, _, _ -> },
@@ -445,12 +435,15 @@ fun HomeContent(
                 HomeNetworkTab(
                     remoteSources = remoteSources,
                     remoteConnectionStatuses = remoteConnectionStatuses,
+                    isRefreshingRemoteSources = isRefreshingRemoteSources,
                     selectedRemoteSourceId = selectedRemoteSourceId,
                     history = history,
                     favoriteFolders = favoriteFolders,
                     onOpenRemoteSource = onOpenRemoteSource,
                     onEditRemoteSource = onEditRemoteSource,
                     onDeleteRemoteSource = onDeleteRemoteSource,
+                    onRefreshRemoteSources = onRefreshRemoteSources,
+                    onTestRemoteSource = onTestRemoteSource,
                     onPlayNetworkStream = onPlayNetworkStream,
                     onPlayNetworkStreamWithHeaders = onPlayNetworkStreamWithHeaders,
                     onPlayExistingStream = onOpenUri,

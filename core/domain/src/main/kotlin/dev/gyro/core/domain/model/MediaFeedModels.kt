@@ -57,7 +57,6 @@ enum class VideoSortOrder {
 }
 
 data class MediaFeedQuery(
-    val hasPermission: Boolean = false,
     val refreshVersion: Int = 0,
     val selectedFolder: String? = null,
     val searchQuery: String = "",

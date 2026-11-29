@@ -55,7 +55,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.component.MediaPermissionSnapshot
+import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.component.rememberMediaPermissionController
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -78,16 +78,10 @@ fun FolderManagementScreen(
     }
 
     val permissionController = rememberMediaPermissionController(
-        onStateSynced = { state, prevSnapshot, returnedFromSettings ->
-            if (state.snapshot != prevSnapshot || (returnedFromSettings && state.snapshot.granted)) {
-                viewModel.refreshMediaLibrary()
-            }
-        },
-        onAfterPermissionPrompt = { state, _ ->
-            if (state.snapshot.granted) {
-                viewModel.refreshMediaLibrary()
-            }
-        },
+        state = uiState.permissionState,
+        onBeginPrompt = viewModel::beginMediaPermissionRequest,
+        onResolvePrompt = viewModel::resolveMediaPermissionRequest,
+        onReturnedFromSettings = viewModel::onReturnedFromMediaSettings,
     )
 
     FolderManagementContent(
@@ -96,8 +90,8 @@ fun FolderManagementScreen(
         onAddFolder = { openFolderLauncher.launch(null) },
         onRevokeFolder = { viewModel.revokeFolder(it.uriString.toUri()) },
         onRefresh = { viewModel.refreshMediaLibrary() },
-        permissionSnapshot = permissionController.state.snapshot,
-        isPermissionPermanentlyDenied = permissionController.state.isPermanentlyDenied,
+        permissionSnapshot = uiState.permissionState.snapshot,
+        isPermissionPermanentlyDenied = uiState.permissionState.isPermanentlyDenied,
         onManageMediaPermission = { permissionController.requestOrManage(openSettingsWhenGranted = true) },
         onUnhideFolder = viewModel::unhideFolder,
         onClearHiddenFolders = viewModel::clearHiddenFolders,

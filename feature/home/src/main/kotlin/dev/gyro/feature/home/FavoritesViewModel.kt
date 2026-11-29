@@ -35,6 +35,7 @@ data class FavoritesUiState(
     val allFolders: List<FavoriteNode> = emptyList(),
     /** 每个播单文件夹下的直接子项数量。 */
     val childCounts: Map<String, Int> = emptyMap(),
+    val isLoading: Boolean = false,
 )
 
 data class M3uImportUiState(
@@ -70,11 +71,12 @@ class FavoritesViewModel @Inject constructor(
             children = children,
             allFolders = all.filter { it.isFolder },
             childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
+            isLoading = false,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = FavoritesUiState(),
+        initialValue = FavoritesUiState(isLoading = true),
     )
 
     val currentParentId: String?

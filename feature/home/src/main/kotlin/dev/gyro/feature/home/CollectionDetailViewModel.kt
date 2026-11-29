@@ -24,6 +24,7 @@ data class CollectionDetailUiState(
     val children: List<FavoriteNode> = emptyList(),
     val allFolders: List<FavoriteNode> = emptyList(),
     val childCounts: Map<String, Int> = emptyMap(),
+    val isLoading: Boolean = false,
 )
 
 @HiltViewModel(assistedFactory = CollectionDetailViewModel.Factory::class)
@@ -48,11 +49,12 @@ class CollectionDetailViewModel @AssistedInject constructor(
             children = children,
             allFolders = all.filter { it.isFolder },
             childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
+            isLoading = false,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = CollectionDetailUiState(title = initialTitle),
+        initialValue = CollectionDetailUiState(title = initialTitle, isLoading = true),
     )
 
     fun createFolder(title: String, onCreated: (FavoriteNode) -> Unit = {}) {

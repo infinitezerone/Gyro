@@ -1,6 +1,5 @@
 package dev.gyro.feature.home
 
-import android.content.Context
 import android.content.IntentSender
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -9,12 +8,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.designsystem.component.readMediaPermission
-import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.domain.usecase.AddFavoriteUseCase
@@ -25,7 +21,6 @@ import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +29,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface SearchUiEvent {
@@ -52,7 +46,6 @@ data class SearchUiState(
 
 @HiltViewModel(assistedFactory = SearchViewModel.Factory::class)
 class SearchViewModel @AssistedInject constructor(
-    @ApplicationContext context: Context,
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
@@ -66,27 +59,15 @@ class SearchViewModel @AssistedInject constructor(
         fun create(initialFolder: String?): SearchViewModel
     }
 
-    private val _query = MutableStateFlow(
-        MediaFeedQuery(
-            selectedFolder = initialFolder,
-            hasPermission = readMediaPermission(context).granted,
-        )
+    private val queryState = MediaFeedQueryState(
+        scope = viewModelScope,
+        settingsRepository = settingsRepository,
+        mediaPermission = mediaRepository.mediaPermission,
+        initialFolder = initialFolder,
+        started = SharingStarted.Eagerly,
     )
-    private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     private val _events = MutableSharedFlow<SearchUiEvent>()
     val events: SharedFlow<SearchUiEvent> = _events.asSharedFlow()
-
-    init {
-        viewModelScope.launch {
-            settingsRepository.settings
-                .map { it.hiddenFolders to it.recentSearchQueries }
-                .distinctUntilChanged()
-                .collect { (hidden, recent) ->
-                    _recentSearches.value = recent
-                    _query.update { it.copy(hiddenFolders = hidden) }
-                }
-        }
-    }
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
         observeAllFavorites()
@@ -97,9 +78,9 @@ class SearchViewModel @AssistedInject constructor(
             )
 
     val uiState: StateFlow<SearchUiState> = combine(
-        observeMediaFeedUseCase(_query),
-        _query,
-        _recentSearches,
+        observeMediaFeedUseCase(queryState.flow),
+        queryState.flow,
+        settingsRepository.settings.map { it.recentSearchQueries }.distinctUntilChanged(),
     ) { feed, query, recent ->
         val trimmed = query.searchQuery.trim()
         val ready = feed as? MediaFeedState.Ready
@@ -122,14 +103,14 @@ class SearchViewModel @AssistedInject constructor(
     )
 
     fun onQueryChange(newQuery: String) {
-        _query.update { it.copy(searchQuery = newQuery, loadedPages = 1) }
+        queryState.setSearchQuery(newQuery)
     }
 
     fun selectFolder(folder: String?) {
-        _query.update { it.copy(selectedFolder = folder, loadedPages = 1) }
+        queryState.selectFolder(folder)
     }
 
-    fun submitSearch(keyword: String = _query.value.searchQuery) {
+    fun submitSearch(keyword: String = queryState.current.searchQuery) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
@@ -149,22 +130,12 @@ class SearchViewModel @AssistedInject constructor(
         }
     }
 
-    fun updateMediaPermission(hasMediaPermission: Boolean) {
-        _query.update { current ->
-            if (current.hasPermission == hasMediaPermission) {
-                current
-            } else {
-                current.copy(hasPermission = hasMediaPermission, loadedPages = 1)
-            }
-        }
-    }
-
     fun refreshMedia() {
         mediaRepository.requestRefresh()
     }
 
     fun loadMore() {
-        _query.update { it.copy(loadedPages = it.loadedPages + 1) }
+        queryState.loadMore()
     }
 
     suspend fun playbackQueue(): List<VideoMediaItem> {
@@ -172,7 +143,7 @@ class SearchViewModel @AssistedInject constructor(
         if (ready != null && !ready.hasMore) {
             return ready.filteredVideos
         }
-        val q = _query.value
+        val q = queryState.current
         val folders = ready?.folders.orEmpty()
         val folder = q.selectedFolder?.takeIf { it in folders }
         return mediaRepository.getFiltered(
@@ -180,7 +151,7 @@ class SearchViewModel @AssistedInject constructor(
             search = q.searchQuery,
             sort = q.sortOrder.toMediaSort(),
             limit = ready?.totalCount ?: -1,
-            includeMediaStore = q.hasPermission,
+
         )
     }
 

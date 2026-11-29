@@ -48,6 +48,7 @@ import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroLargePageHeader
+import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroTextField
@@ -100,32 +101,39 @@ fun HomePlaylistTab(
                 collapseProgress = collapseProgress,
             )
         }
-        if (favoritesState.children.isEmpty()) {
-            item(key = "playlist_empty") {
-                GyroEmptyState(
-                    icon = GyroIcons.PlaylistPlay,
-                    title = stringResource(R.string.playlist_empty_title),
-                    description = stringResource(R.string.playlist_empty_desc),
-                    actions = {
-                        GyroButton(
-                            text = stringResource(R.string.playlist_new),
-                            onClick = onOpenCreatePlaylistDialog,
-                            icon = GyroIcons.Add,
-                        )
-                        if (favoritesViewModel != null) {
-                            GyroButton(
-                                text = stringResource(R.string.playlist_import_m3u),
-                                onClick = {
-                                    favoritesViewModel.clearM3uImportError()
-                                    showImportM3uDialog = true
-                                },
-                                style = GyroButtonStyle.Tonal,
-                            )
-                        }
-                    },
-                )
+        when {
+            favoritesState.isLoading -> {
+                item(key = "playlist_loading") {
+                    GyroLoadingState()
+                }
             }
-        } else {
+            favoritesState.children.isEmpty() -> {
+                item(key = "playlist_empty") {
+                    GyroEmptyState(
+                        icon = GyroIcons.PlaylistPlay,
+                        title = stringResource(R.string.playlist_empty_title),
+                        description = stringResource(R.string.playlist_empty_desc),
+                        actions = {
+                            GyroButton(
+                                text = stringResource(R.string.playlist_new),
+                                onClick = onOpenCreatePlaylistDialog,
+                                icon = GyroIcons.Add,
+                            )
+                            if (favoritesViewModel != null) {
+                                GyroButton(
+                                    text = stringResource(R.string.playlist_import_m3u),
+                                    onClick = {
+                                        favoritesViewModel.clearM3uImportError()
+                                        showImportM3uDialog = true
+                                    },
+                                    style = GyroButtonStyle.Tonal,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            else -> {
             item(key = "playlist_header") {
                 val countLabel = stringResource(
                     R.string.playlist_item_count_fmt,
@@ -197,6 +205,7 @@ fun HomePlaylistTab(
                         showDivider = index < favoritesState.children.lastIndex,
                     )
                 }
+            }
             }
         }
     }

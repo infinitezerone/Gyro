@@ -1,10 +1,9 @@
 package dev.gyro.core.data.repository
 
-import android.Manifest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import android.annotation.SuppressLint
 import android.content.ContentUris
 import android.content.Context
-import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
@@ -20,6 +19,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.permission.MediaPermissionState
+import dev.gyro.core.common.permission.MediaPermissionTracker
+import dev.gyro.core.common.permission.PermissionRequestAttempt
+import dev.gyro.core.common.permission.PermissionRequestOutcome
+import dev.gyro.core.common.permission.SharedPrefsMediaPermissionStorage
+import dev.gyro.core.common.permission.readMediaPermission
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
@@ -34,14 +39,15 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -64,6 +70,7 @@ import javax.inject.Singleton
  * also lets an unchanged provider skip the scan entirely. SAF has no change feed, so granted folders
  * fall back to a time window ([SAF_STALE_WINDOW_MS]) and the folder-set subscription below.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class DefaultMediaRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -76,6 +83,52 @@ class DefaultMediaRepository @Inject constructor(
 
     private val refreshSignals = Channel<Unit>(Channel.CONFLATED)
     private val pendingSyncFlags = java.util.concurrent.atomic.AtomicInteger(0)
+
+    // 权限以 OS 自检 + 持久化状态为初始真值，作为应用级单一事实来源；
+    // 生命周期宿主与弹窗回调通过本仓库更新，变化或部分授权增选时自动联动片库重扫。
+    private val permissionTracker = MediaPermissionTracker(SharedPrefsMediaPermissionStorage.from(context))
+    private val _mediaPermission = kotlinx.coroutines.flow.MutableStateFlow(
+        permissionTracker.readState(readMediaPermission(context), shouldShowRationale = null)
+    )
+    override val mediaPermission: StateFlow<MediaPermissionState> = _mediaPermission.asStateFlow()
+
+    override fun refreshMediaPermission(
+        shouldShowRationale: Boolean?,
+        forceRescanIfGranted: Boolean,
+    ) {
+        val previousSnapshot = _mediaPermission.value.snapshot
+        val freshSnapshot = readMediaPermission(context)
+        val nextState = permissionTracker.readState(freshSnapshot, shouldShowRationale)
+        _mediaPermission.value = nextState
+        if (freshSnapshot != previousSnapshot || (forceRescanIfGranted && freshSnapshot.granted)) {
+            scheduleRefresh(SYNC_MEDIASTORE)
+        }
+    }
+
+    override fun beginMediaPermissionRequest(
+        shouldShowRationale: Boolean,
+        nowElapsedMs: Long,
+    ): PermissionRequestAttempt = permissionTracker.beginRequest(shouldShowRationale, nowElapsedMs)
+
+    override fun resolveMediaPermissionRequest(
+        attempt: PermissionRequestAttempt,
+        rationaleAfter: Boolean,
+        nowElapsedMs: Long,
+    ): PermissionRequestOutcome {
+        val previousSnapshot = _mediaPermission.value.snapshot
+        val freshSnapshot = readMediaPermission(context)
+        val outcome = permissionTracker.resolveRequestResult(
+            snapshot = freshSnapshot,
+            rationaleAfter = rationaleAfter,
+            attempt = attempt,
+            nowElapsedMs = nowElapsedMs,
+        )
+        _mediaPermission.value = outcome.state
+        if (freshSnapshot.granted && (freshSnapshot != previousSnapshot || freshSnapshot.isPartial)) {
+            scheduleRefresh(SYNC_MEDIASTORE)
+        }
+        return outcome
+    }
 
     private val syncMutex = Mutex()
     private val _isSyncing = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -121,10 +174,8 @@ class DefaultMediaRepository @Inject constructor(
 
         scope.launch {
             for (signal in refreshSignals) {
-                // Let a burst settle, then collapse anything queued behind it into one sync.
-                delay(OBSERVER_SETTLE_MS)
                 while (refreshSignals.tryReceive().isSuccess) {
-                    // Drain.
+                    // Drain coalesced signals queued before this dispatch.
                 }
                 val flags = pendingSyncFlags.getAndSet(0)
                 if (flags != 0) {
@@ -132,6 +183,8 @@ class DefaultMediaRepository @Inject constructor(
                         syncMediaStore = (flags and SYNC_MEDIASTORE) != 0,
                         syncSaf = (flags and SYNC_SAF) != 0,
                     )
+                } else {
+                    _isSyncing.value = false
                 }
             }
         }
@@ -141,27 +194,26 @@ class DefaultMediaRepository @Inject constructor(
 
     override fun observeIsSyncing(): StateFlow<Boolean> = _isSyncing
 
-    override fun observeFolderNames(): kotlinx.coroutines.flow.Flow<List<String>> =
-        observeFolderNames(includeMediaStore = true)
+    // MediaStore 行按当前媒体权限门控：无权限时各查询只覆盖 SAF 目录。
+    // 权限快照变化（refreshMediaPermission）自动重开上游查询并联动片库重扫。
+    private val includeMediaStoreFlow: kotlinx.coroutines.flow.Flow<Boolean> =
+        _mediaPermission.map { it.snapshot.granted }.distinctUntilChanged()
 
-    override fun observeFolderNames(includeMediaStore: Boolean): kotlinx.coroutines.flow.Flow<List<String>> =
-        mediaItemDao.observeFolderNames(includeMediaStore)
+    override fun observeFolderNames(): kotlinx.coroutines.flow.Flow<List<String>> =
+        includeMediaStoreFlow.flatMapLatest { mediaItemDao.observeFolderNames(it) }
 
     override fun observeFolderSummaries(): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
-        observeFolderSummaries(includeMediaStore = true)
-
-    override fun observeFolderSummaries(
-        includeMediaStore: Boolean,
-    ): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
-        mediaItemDao.observeFolderAggregates(includeMediaStore).map { rows ->
-            rows.map {
-                MediaFolderSummary(
-                    folderName = it.folderName,
-                    videoCount = it.videoCount,
-                    totalSizeBytes = it.totalSizeBytes.coerceAtLeast(0L),
-                    latestModified = it.latestModified,
-                    previewUriString = it.previewUriString,
-                )
+        includeMediaStoreFlow.flatMapLatest { granted ->
+            mediaItemDao.observeFolderAggregates(granted).map { rows ->
+                rows.map {
+                    MediaFolderSummary(
+                        folderName = it.folderName,
+                        videoCount = it.videoCount,
+                        totalSizeBytes = it.totalSizeBytes.coerceAtLeast(0L),
+                        latestModified = it.latestModified,
+                        previewUriString = it.previewUriString,
+                    )
+                }
             }
         }
 
@@ -172,48 +224,27 @@ class DefaultMediaRepository @Inject constructor(
         limit: Int,
         offset: Int,
     ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
-        observeFiltered(folder, search, sort, limit, offset, includeMediaStore = true)
-
-    override fun observeFiltered(
-        folder: String?,
-        search: String,
-        sort: MediaSort,
-        limit: Int,
-        offset: Int,
-        includeMediaStore: Boolean,
-    ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
-        mediaItemDao.observeFiltered(folder, escapeLike(search), sort.code, limit, offset, includeMediaStore)
-            .map { rows -> rows.map(MediaItemEntity::toModel) }
+        includeMediaStoreFlow.flatMapLatest { granted ->
+            mediaItemDao
+                .observeFiltered(folder, escapeLike(search), sort.code, limit, offset, granted)
+                .map { rows -> rows.map(MediaItemEntity::toModel) }
+        }
 
     override suspend fun getFiltered(
         folder: String?,
         search: String,
         sort: MediaSort,
         limit: Int,
-    ): List<VideoMediaItem> = getFiltered(folder, search, sort, limit, includeMediaStore = true)
-
-    override suspend fun getFiltered(
-        folder: String?,
-        search: String,
-        sort: MediaSort,
-        limit: Int,
-        includeMediaStore: Boolean,
     ): List<VideoMediaItem> = mediaItemDao
-        .observeFiltered(folder, escapeLike(search), sort.code, limit, offset = 0, includeMediaStore)
+        .observeFiltered(folder, escapeLike(search), sort.code, limit, offset = 0, includeMediaStore = _mediaPermission.value.snapshot.granted)
         .first()
         .map(MediaItemEntity::toModel)
 
     override fun observeFilteredCount(
         folder: String?,
         search: String,
-    ): kotlinx.coroutines.flow.Flow<Int> = observeFilteredCount(folder, search, includeMediaStore = true)
-
-    override fun observeFilteredCount(
-        folder: String?,
-        search: String,
-        includeMediaStore: Boolean,
     ): kotlinx.coroutines.flow.Flow<Int> =
-        mediaItemDao.observeFilteredCount(folder, escapeLike(search), includeMediaStore)
+        includeMediaStoreFlow.flatMapLatest { mediaItemDao.observeFilteredCount(folder, escapeLike(search), it) }
 
     override fun requestRefresh() {
         scheduleRefresh(SYNC_ALL)
@@ -222,6 +253,7 @@ class DefaultMediaRepository @Inject constructor(
     private fun scheduleRefresh(flags: Int) {
         if (flags == 0) return
         pendingSyncFlags.getAndUpdate { it or flags }
+        _isSyncing.value = true
         refreshSignals.trySend(Unit)
     }
 
@@ -336,7 +368,7 @@ class DefaultMediaRepository @Inject constructor(
                 // 若未授予媒体权限，SAF 不应被历史上软删除或旧缓存的 MediaStore 记录过滤掉。
                 val storeBaseline = when {
                     fromStore != null -> fromStore
-                    hasMediaPermission() -> mediaItemDao.getBySource(MediaSource.MEDIASTORE)
+                    readMediaPermission(context).granted -> mediaItemDao.getBySource(MediaSource.MEDIASTORE)
                         .filter { it.isVisible }
                         .map { it.toModel() }
                     else -> emptyList()
@@ -419,26 +451,12 @@ class DefaultMediaRepository @Inject constructor(
         MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL)
     }.getOrNull()
 
-    private fun hasMediaPermission(): Boolean {
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_VIDEO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        val hasMain = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-        if (hasMain) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-        }
-        return false
-    }
-
     /**
      * `null` when the provider could not be read at all, so a missing permission never turns into
      * "the library is empty" and wipes the visible set.
      */
     private suspend fun queryMediaStore(): List<VideoMediaItem>? = withContext(ioDispatcher) {
-        if (!hasMediaPermission()) return@withContext null
+        if (!readMediaPermission(context).granted) return@withContext null
         val videoList = mutableListOf<VideoMediaItem>()
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
@@ -616,9 +634,6 @@ class DefaultMediaRepository @Inject constructor(
         const val SYNC_MEDIASTORE = 1 shl 0
         const val SYNC_SAF = 1 shl 1
         const val SYNC_ALL = SYNC_MEDIASTORE or SYNC_SAF
-
-        /** Long enough for a bulk import burst to collapse into a single sync. */
-        const val OBSERVER_SETTLE_MS = 400L
 
         /**
          * Fallback staleness window for MediaStore on API 29 where `getGeneration()` is unavailable.
