@@ -336,6 +336,8 @@ private fun toneMappingShortLabel(algorithm: ToneMappingAlgorithm): String = whe
     ToneMappingAlgorithm.AUTO -> stringResource(R.string.tone_map_auto)
     ToneMappingAlgorithm.HABLE -> stringResource(R.string.tone_map_hable)
     ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
+    ToneMappingAlgorithm.BT_2390 -> "BT.2390"
+    ToneMappingAlgorithm.MOBIUS -> "Mobius"
     ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline)
     ToneMappingAlgorithm.REINHARD -> stringResource(R.string.tone_map_reinhard)
 }

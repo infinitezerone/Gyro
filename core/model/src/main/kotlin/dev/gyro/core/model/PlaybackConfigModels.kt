@@ -3,8 +3,14 @@ package dev.gyro.core.model
 /** Copy-back hardware decoding string key. */
 const val HWDEC_HARDWARE_COPY = "mediacodec-copy"
 
-/** Five-band graphical equalizer centre frequencies in Hz. */
-val EQUALIZER_BANDS: List<Double> = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
+/** Standard ten-band graphical equalizer centre frequencies in Hz (ISO octave centres). */
+val EQUALIZER_BANDS: List<Double> = listOf(
+    31.0, 62.0, 125.0, 250.0, 500.0,
+    1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
+)
+
+/** Pre-ten-band legacy centres; old gain lists are migrated onto the nearest new band. */
+val LEGACY_EQUALIZER_BANDS: List<Double> = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
 
 /** Maximum symmetrical boost/cut in dB per equalizer band. */
 const val EQUALIZER_GAIN_LIMIT_DB: Double = 12.0
@@ -54,6 +60,35 @@ enum class HwdecMode(
     }
 }
 
+/** mpv `sub-ass-override` value: keep the ASS script's own styling untouched. */
+const val SUB_ASS_OVERRIDE_RESPECT = "no"
+
+/** mpv `sub-ass-override` value: apply only font scaling, keep script layout and effects. */
+const val SUB_ASS_OVERRIDE_SCALE_ONLY = "scale"
+
+/** mpv `sub-ass-override` value: override everything, including script positioning and effects. */
+const val SUB_ASS_OVERRIDE_FORCE = "force"
+
+/**
+ * Strongly typed ASS native-style override level.
+ *
+ * Plain text tracks (subrip/mov_text) always follow mpv's `--sub-*` styling regardless of this
+ * mode; the mode only decides how styled ASS/SSA scripts are treated. Bitmap tracks (PGS/VobSub)
+ * are images and can never be restyled.
+ */
+enum class SubAssOverrideMode(val persistedKey: String) {
+    RESPECT(SUB_ASS_OVERRIDE_RESPECT),
+    SCALE_ONLY(SUB_ASS_OVERRIDE_SCALE_ONLY),
+    FORCE(SUB_ASS_OVERRIDE_FORCE);
+
+    companion object {
+        fun fromKey(raw: String): SubAssOverrideMode {
+            val normalized = raw.trim().lowercase()
+            return entries.firstOrNull { it.persistedKey == normalized } ?: RESPECT
+        }
+    }
+}
+
 /**
  * Strongly typed HDR panel output transfer mode.
  */
@@ -78,6 +113,8 @@ enum class ToneMappingAlgorithm(val persistedKey: String) {
     AUTO(TONE_MAPPING_AUTO),
     HABLE(TONE_MAPPING_HABLE),
     BT_2446A(TONE_MAPPING_BT2446A),
+    BT_2390(TONE_MAPPING_BT2390),
+    MOBIUS(TONE_MAPPING_MOBIUS),
     SPLINE(TONE_MAPPING_SPLINE),
     REINHARD(TONE_MAPPING_REINHARD);
 
@@ -106,5 +143,57 @@ enum class VideoScale(val persistedKey: String) {
                 else -> BILINEAR
             }
         }
+    }
+}
+
+/**
+ * 去色带强度档位：关 / 轻 / 中 / 强。
+ * 每档映射一组 mpv deband 参数（radius/iterations/thresholds/grain），
+ * 中档即 mpv 默认值；引擎配置器与实时控制器共用同一映射，避免两处配方漂移。
+ */
+enum class DebandStrength(val persistedKey: String) {
+    OFF("off"),
+    LOW("low"),
+    MEDIUM("medium"),
+    HIGH("high");
+
+    val radius: Int
+        get() = when (this) {
+            LOW -> 8
+            MEDIUM -> 16
+            HIGH -> 24
+            OFF -> 0
+        }
+
+    val iterations: Int
+        get() = when (this) {
+            LOW -> 1
+            MEDIUM -> 2
+            HIGH -> 3
+            OFF -> 0
+        }
+
+    val thresholds: Int
+        get() = when (this) {
+            LOW -> 48
+            MEDIUM -> 64
+            HIGH -> 96
+            OFF -> 0
+        }
+
+    val grain: Int
+        get() = when (this) {
+            LOW -> 24
+            MEDIUM -> 48
+            HIGH -> 96
+            OFF -> 0
+        }
+
+    val enabled: Boolean
+        get() = this != OFF
+
+    companion object {
+        fun fromKey(raw: String): DebandStrength =
+            entries.firstOrNull { it.persistedKey == raw.trim().lowercase() } ?: OFF
     }
 }

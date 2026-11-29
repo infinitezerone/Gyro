@@ -24,6 +24,8 @@ const val HDR_OUTPUT_SDR = "sdr"
 const val TONE_MAPPING_AUTO = "auto"
 const val TONE_MAPPING_HABLE = "hable"
 const val TONE_MAPPING_BT2446A = "bt.2446a"
+const val TONE_MAPPING_BT2390 = "bt.2390"
+const val TONE_MAPPING_MOBIUS = "mobius"
 const val TONE_MAPPING_SPLINE = "spline"
 const val TONE_MAPPING_REINHARD = "reinhard"
 
@@ -77,11 +79,19 @@ data class UserSettings(
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
     val subAssOverride: Boolean = false,
+    /**
+     * Tri-state ASS override persisted key. Kept separate from the legacy [subAssOverride]
+     * boolean: changing that field's type would break deserialization of existing data and
+     * trip the corruption handler, resetting all settings. Empty string = not yet migrated,
+     * derive from the legacy boolean.
+     */
+    val subAssOverrideMode: String = "",
     val subtitleCodepage: String = SUBTITLE_CODEPAGE_AUTO,
     val subtitleColor: String = SUBTITLE_COLOR_WHITE,
     val subtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val subtitleBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
     val deband: Boolean = false,
+    val debandStrength: String = "",
     val nightMode: Boolean = false,
     val gesturesEnabled: Boolean = true,
     val gestureConfig: PlayerGestureConfig = PlayerGestureConfig(),
@@ -90,6 +100,7 @@ data class UserSettings(
     val autoSkipIntroOutro: Boolean = false,
     val hiddenFolders: Set<String> = emptySet(),
     val recentSearchQueries: List<String> = emptyList(),
+    val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)
@@ -102,4 +113,26 @@ data class UserSettings(
 
     val videoScalePreset: VideoScale
         get() = VideoScale.fromKey(videoScale)
+
+    /**
+     * Effective ASS override level: prefers [subAssOverrideMode]; falls back to the legacy
+     * boolean for data written before the tri-state field existed.
+     */
+    val subAssOverrideLevel: SubAssOverrideMode
+        get() = if (subAssOverrideMode.isBlank()) {
+            if (subAssOverride) SubAssOverrideMode.FORCE else SubAssOverrideMode.RESPECT
+        } else {
+            SubAssOverrideMode.fromKey(subAssOverrideMode)
+        }
+
+    /**
+     * Effective deband strength: prefers [debandStrength]; falls back to the legacy boolean
+     * for data written before the strength levels existed (on = mpv default strength).
+     */
+    val debandStrengthLevel: DebandStrength
+        get() = if (debandStrength.isBlank()) {
+            if (deband) DebandStrength.MEDIUM else DebandStrength.OFF
+        } else {
+            DebandStrength.fromKey(debandStrength)
+        }
 }
