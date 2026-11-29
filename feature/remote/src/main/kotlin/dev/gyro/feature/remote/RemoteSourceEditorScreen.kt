@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,19 +36,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +70,6 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroToolbarPillButton
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.component.hasLocalNetworkPermission
 import dev.gyro.core.designsystem.component.localizedMessage
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -77,13 +78,16 @@ import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.DiscoveredSmbHost
 import dev.gyro.core.model.RemoteSourceHeaders
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.defaultPort
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 /**
  * 远程服务器编辑页：
- * - 新建模式首屏同时展示「局域网设备」扫描列表、剪贴板 URL 智能嗅探与默认展开的手动配置表单，无需额外点击展开；
- * - 卡片内集成 `SMB` / `WebDAV` 双段切换器、主机/端口同行排布与可选名称兜底；
- * - 端口外置不再挤开高级选项，高级选项仅收敛共享名/域或自定义请求头等低频参数。
+ * - 新建模式首屏同时展示「局域网设备」手动扫描区（空态提示入口，不自动扫描）、剪贴板 URL 智能嗅探与默认展开的手动配置表单；
+ * - 卡片内集成 `SMB` / `WebDAV` 双段切换器、主机/端口同行排布与可选名称兜底；编辑模式协议为只读展示，换协议请走「添加服务器」；
+ * - 端口外置不再挤开高级选项，高级选项仅收敛共享名/域或自定义请求头等低频参数；
+ * - 删除入口统一收敛在顶栏红色图标（带确认弹窗），表单尾部不重复提供。
  */
 @Composable
 fun RemoteSourceEditorScreen(
@@ -96,7 +100,6 @@ fun RemoteSourceEditorScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val clipboardManager = LocalClipboardManager.current
 
@@ -104,23 +107,65 @@ fun RemoteSourceEditorScreen(
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    // 保存成功后的统一收尾：新建且测试已通过时走「保存并浏览」，否则返回上一页。
+    // 保存按钮与「地址重复确认」弹窗共用，force = true 表示用户已确认重复仍要保存。
+    val saveAndNavigate: (Boolean) -> Unit = { force ->
+        scope.launch {
+            val savedId = viewModel.saveAndGetId(force = force)
+            if (savedId != null) {
+                val goBrowse = state.isNew && state.testSucceeded && onSavedAndBrowse != null
+                if (goBrowse) {
+                    onSavedAndBrowse.invoke(savedId)
+                } else {
+                    onBack()
+                }
+            }
+        }
+    }
+
     var clipboardServerUrl by remember(state.isNew) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.isNew) {
         if (state.isNew) {
+            // 仅做剪贴板嗅探；局域网扫描不自动发起，由「扫描局域网」按钮手动触发
             clipboardServerUrl = RemoteSourceEditorViewModel.extractClipboardServerUrl(
                 clipboardManager.getText()?.text,
             )
-            if (hasLocalNetworkPermission(context)) {
-                viewModel.discoverSmbHosts()
-            }
         }
     }
 
     val form = state.form
 
+    // 匿名开关关闭后自动聚焦用户名，省一次手动点击
+    val usernameFocusRequester = remember { FocusRequester() }
+    var focusUsernameWhenShown by remember { mutableStateOf(false) }
+    LaunchedEffect(focusUsernameWhenShown, form.isAnonymous) {
+        if (focusUsernameWhenShown && !form.isAnonymous) {
+            focusUsernameWhenShown = false
+            runCatching { usernameFocusRequester.requestFocus() }
+        }
+    }
+
     val hostError = state.hasInputError && form.host.isBlank()
     val usernameError = state.hasInputError && !form.isAnonymous && form.username.isBlank()
+    val portErrorText = if (!RemoteSourceForm.isPortValid(form.port)) {
+        stringResource(R.string.remote_port_invalid)
+    } else {
+        null
+    }
+    // 连接测试错误文案：状态卡片与「测试未通过仍要保存」确认弹窗共用
+    val testErrorText: String? = state.testError?.let { error ->
+        when (error) {
+            is RemoteTestError.HeaderFormat -> when (error.error) {
+                RemoteSourceHeaders.HeaderError.FORMAT ->
+                    stringResource(R.string.remote_header_error_format)
+                RemoteSourceHeaders.HeaderError.CONTAINS_COMMA ->
+                    stringResource(R.string.remote_header_error_comma)
+            }
+            is RemoteTestError.Remote -> error.error.localizedMessage()
+            is RemoteTestError.PermissionDenied -> error.message
+        }
+    }
 
     val expectedDefaultPort = when (form.type) {
         RemoteSourceType.SMB -> 445
@@ -203,18 +248,22 @@ fun RemoteSourceEditorScreen(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        // 连接参数（卡片内双段式协议切换 + 主机/端口同行 + 可选名称）
                         Column {
                             GyroSectionHeader(title = stringResource(R.string.remote_section_connection))
                             GyroSettingsGroup {
-                                ProtocolSegmentedSelector(
-                                    selectedType = form.type,
-                                    onSelectType = { type ->
-                                        focusManager.clearFocus()
-                                        viewModel.updateType(type)
-                                    },
-                                )
-                                GyroGroupDivider(insetStart = 16.dp)
+                                if (state.isNew) {
+                                    ProtocolSegmentedSelector(
+                                        selectedType = form.type,
+                                        onSelectType = { type ->
+                                            focusManager.clearFocus()
+                                            viewModel.updateType(type)
+                                        },
+                                    )
+                                    GyroGroupDivider(insetStart = 16.dp)
+                                } else {
+                                    ProtocolReadOnlyRow(type = form.type)
+                                    GyroGroupDivider(insetStart = 16.dp)
+                                }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -239,6 +288,7 @@ fun RemoteSourceEditorScreen(
                                             keyboardType = KeyboardType.Uri,
                                             imeAction = ImeAction.Next,
                                             modifier = Modifier.weight(2.25f),
+                                            onFocusLost = viewModel::parseHostAddress,
                                         )
                                         EditorField(
                                             value = form.port,
@@ -249,13 +299,25 @@ fun RemoteSourceEditorScreen(
                                             placeholder = expectedDefaultPort.toString(),
                                             keyboardType = KeyboardType.Number,
                                             imeAction = ImeAction.Next,
+                                            errorText = portErrorText,
+                                            // 端口框本就窄（主机/端口同行 2.25:1），清空按钮一出现会挤掉三位数字；
+                                            // 数字场景退格键足够，把宽度还给内容
+                                            showClearButton = false,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
+                                    Text(
+                                        text = stringResource(R.string.remote_host_parse_hint),
+                                        fontSize = 11.5.sp,
+                                        color = GyroColors.TextMuted,
+                                        modifier = Modifier.padding(start = 2.dp),
+                                    )
                                     if (form.type == RemoteSourceType.WEBDAV) {
                                         EditorField(
                                             value = form.basePath,
-                                            onValueChange = { value -> viewModel.updateForm { it.copy(basePath = value) } },
+                                            onValueChange = { value ->
+                                                viewModel.updateWebDavParams { it.copy(basePath = value) }
+                                            },
                                             label = stringResource(R.string.remote_base_path_label),
                                             placeholder = stringResource(R.string.remote_base_path_placeholder),
                                             imeAction = ImeAction.Next,
@@ -279,7 +341,6 @@ fun RemoteSourceEditorScreen(
                             }
                         }
 
-                        // 认证与传输安全
                         Column {
                             GyroSectionHeader(title = stringResource(R.string.remote_section_auth))
                             GyroSettingsGroup {
@@ -289,6 +350,7 @@ fun RemoteSourceEditorScreen(
                                     onCheckedChange = { checked ->
                                         focusManager.clearFocus()
                                         viewModel.updateForm { it.copy(isAnonymous = checked) }
+                                        if (!checked) focusUsernameWhenShown = true
                                     },
                                 )
                                 if (!form.isAnonymous) {
@@ -304,6 +366,8 @@ fun RemoteSourceEditorScreen(
                                             onValueChange = { value -> viewModel.updateForm { it.copy(username = value) } },
                                             label = stringResource(R.string.remote_username_label),
                                             isError = usernameError,
+                                            contentType = ContentType.Username,
+                                            focusRequester = usernameFocusRequester,
                                         )
                                         PasswordFieldSection(
                                             passwordState = form.passwordState,
@@ -345,7 +409,7 @@ fun RemoteSourceEditorScreen(
                                             title = stringResource(R.string.remote_allow_self_signed_label),
                                             checked = form.allowSelfSignedTls,
                                             onCheckedChange = { checked ->
-                                                viewModel.updateForm { it.copy(allowSelfSignedTls = checked) }
+                                                viewModel.updateWebDavParams { it.copy(allowSelfSignedTls = checked) }
                                             },
                                         )
                                     }
@@ -353,7 +417,6 @@ fun RemoteSourceEditorScreen(
                             }
                         }
 
-                        // 可折叠高级选项（SMB 共享名与域 / WebDAV 自定义请求头）
                         Column {
                             val advancedChevronRotation by animateFloatAsState(
                                 targetValue = if (advancedExpanded) 90f else 0f,
@@ -395,44 +458,51 @@ fun RemoteSourceEditorScreen(
                                             .padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        if (form.type == RemoteSourceType.SMB) {
-                                            EditorField(
-                                                value = form.share,
-                                                onValueChange = { value -> viewModel.updateForm { it.copy(share = value) } },
-                                                label = stringResource(R.string.remote_share_label),
-                                                placeholder = stringResource(R.string.remote_share_optional_placeholder),
-                                            )
-                                            EditorField(
-                                                value = form.domain,
-                                                onValueChange = { value -> viewModel.updateForm { it.copy(domain = value) } },
-                                                label = stringResource(R.string.remote_domain_label),
-                                                imeAction = ImeAction.Done,
-                                            )
-                                        } else {
-                                            GyroTextField(
-                                                value = form.customHeaders,
-                                                onValueChange = { value ->
-                                                    viewModel.updateForm { it.copy(customHeaders = value) }
-                                                },
-                                                label = stringResource(R.string.remote_custom_headers_label),
-                                                placeholder = stringResource(R.string.remote_headers_placeholder),
-                                                singleLine = false,
-                                                minLines = 2,
-                                                maxLines = 4,
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.remote_custom_headers_hint),
-                                                fontSize = 11.5.sp,
-                                                color = GyroColors.TextMuted,
-                                                modifier = Modifier.padding(start = 2.dp),
-                                            )
+                                        // 穷尽 when：新增协议类型时编译器强制在此补齐高级选项字段，避免静默走错分支
+                                        when (form.type) {
+                                            RemoteSourceType.SMB -> {
+                                                EditorField(
+                                                    value = form.share,
+                                                    onValueChange = { value ->
+                                                        viewModel.updateSmbParams { it.copy(share = value) }
+                                                    },
+                                                    label = stringResource(R.string.remote_share_label),
+                                                    placeholder = stringResource(R.string.remote_share_optional_placeholder),
+                                                )
+                                                EditorField(
+                                                    value = form.domain,
+                                                    onValueChange = { value ->
+                                                        viewModel.updateSmbParams { it.copy(domain = value) }
+                                                    },
+                                                    label = stringResource(R.string.remote_domain_label),
+                                                    imeAction = ImeAction.Done,
+                                                )
+                                            }
+                                            RemoteSourceType.WEBDAV -> {
+                                                GyroTextField(
+                                                    value = form.customHeaders,
+                                                    onValueChange = { value ->
+                                                        viewModel.updateWebDavParams { it.copy(customHeaders = value) }
+                                                    },
+                                                    label = stringResource(R.string.remote_custom_headers_label),
+                                                    placeholder = stringResource(R.string.remote_headers_placeholder),
+                                                    singleLine = false,
+                                                    minLines = 2,
+                                                    maxLines = 4,
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.remote_custom_headers_hint),
+                                                    fontSize = 11.5.sp,
+                                                    color = GyroColors.TextMuted,
+                                                    modifier = Modifier.padding(start = 2.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // 测试反馈与操作栏：与上方卡片同为 16dp 水平边距，左右完全齐平
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -441,18 +511,7 @@ fun RemoteSourceEditorScreen(
                         ) {
                             TestStatusCard(
                                 isTesting = state.isTesting,
-                                localizedError = state.testError?.let { error ->
-                                    when (error) {
-                                        is RemoteTestError.HeaderFormat -> when (error.error) {
-                                            RemoteSourceHeaders.HeaderError.FORMAT ->
-                                                stringResource(R.string.remote_header_error_format)
-                                            RemoteSourceHeaders.HeaderError.CONTAINS_COMMA ->
-                                                stringResource(R.string.remote_header_error_comma)
-                                        }
-                                        is RemoteTestError.Remote -> error.error.localizedMessage()
-                                        is RemoteTestError.PermissionDenied -> error.message
-                                    }
-                                },
+                                localizedError = testErrorText,
                                 succeeded = state.testSucceeded,
                             )
 
@@ -480,42 +539,28 @@ fun RemoteSourceEditorScreen(
                                     ),
                                     onClick = {
                                         focusManager.clearFocus()
-                                        scope.launch {
-                                            val savedId = viewModel.saveAndGetId()
-                                            if (savedId != null) {
-                                                if (saveAndBrowse) {
-                                                    onSavedAndBrowse.invoke(savedId)
-                                                } else {
-                                                    onBack()
-                                                }
-                                            }
-                                        }
+                                        // 保存流程内含自动测试，需要本地网络权限；被拒时仍允许走「仍然保存」确认后保存
+                                        withLocalNetworkPermission(
+                                            onGranted = { saveAndNavigate(false) },
+                                            onDenied = {
+                                                viewModel.onTestError(localNetworkDeniedMsg)
+                                                viewModel.markTestFailurePending()
+                                            },
+                                        )
                                     },
                                     style = GyroButtonStyle.Primary,
-                                    enabled = !state.isSaving,
+                                    enabled = !state.isTesting && !state.isSaving,
                                     modifier = Modifier.weight(1.25f),
                                 )
                             }
                         }
 
-                        if (!state.isNew) {
-                            TextButton(
-                                onClick = { showDeleteConfirm = true },
-                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.remote_delete),
-                                    color = GyroColors.Error,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                }
+                    }
 
-                Spacer(Modifier.height(16.dp))
-            }
-        },
+                    // 删除入口统一收敛在顶栏（红色图标 + 确认弹窗），不在表单尾部重复提供
+                    Spacer(Modifier.height(16.dp))
+                }
+            },
     )
 
     if (showDeleteConfirm) {
@@ -537,6 +582,44 @@ fun RemoteSourceEditorScreen(
             isDestructive = true,
         )
     }
+
+    // 地址与已有服务器重复：确认后仍可保存，取消则回表单调整（换地址或直接使用已有条目）
+    if (state.pendingDuplicate) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.remote_duplicate_title),
+            message = stringResource(
+                R.string.remote_duplicate_message,
+                form.host.trim(),
+                form.port.trim().toIntOrNull() ?: form.type.defaultPort,
+            ),
+            confirmText = stringResource(R.string.remote_save_anyway),
+            onConfirm = { saveAndNavigate(true) },
+            onDismiss = { viewModel.dismissSaveConfirm() },
+        )
+    }
+
+    // 连接测试未通过（或本地网络权限被拒）：默认建议先解决连通性，「仍然保存」留给离线配置场景
+    if (state.pendingTestFailure) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.remote_test_fail_save_title),
+            message = stringResource(R.string.remote_test_fail_save_message, testErrorText.orEmpty()),
+            confirmText = stringResource(R.string.remote_save_anyway),
+            onConfirm = { saveAndNavigate(true) },
+            onDismiss = { viewModel.dismissSaveConfirm() },
+        )
+    }
+}
+
+/** 各协议展示元数据；新增 RemoteSourceType 枚举值时在此补齐三行即可接入选择器与设备列表（穷尽 when 编译器强制）。 */
+private fun RemoteSourceType.labelRes(): Int = when (this) {
+    RemoteSourceType.SMB -> R.string.remote_type_smb
+    RemoteSourceType.WEBDAV -> R.string.remote_type_webdav
+}
+
+@Composable
+private fun RemoteSourceType.icon(): ImageVector = when (this) {
+    RemoteSourceType.SMB -> GyroIcons.FolderOpen
+    RemoteSourceType.WEBDAV -> GyroIcons.Globe
 }
 
 @Composable
@@ -550,65 +633,158 @@ private fun ProtocolSegmentedSelector(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
+        // 统一分段样式：任意协议数量都是等宽分段，超过 3 个时自动均衡换行（不因数量切换风格）
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(GyroColors.SurfaceVariant.copy(alpha = 0.7f))
                 .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            RemoteSourceType.entries.forEach { type ->
-                val selected = type == selectedType
-                val containerColor by animateColorAsState(
-                    targetValue = if (selected) GyroColors.Primary else Color.Transparent,
-                    animationSpec = tween(durationMillis = 160),
-                    label = "ProtocolTabBg",
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (selected) GyroColors.OnPrimary else GyroColors.TextSecondary,
-                    animationSpec = tween(durationMillis = 160),
-                    label = "ProtocolTabFg",
-                )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(containerColor)
-                        .clickable(role = Role.Tab) { onSelectType(type) }
-                        .padding(vertical = 9.dp, horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = if (type == RemoteSourceType.SMB) GyroIcons.FolderOpen else GyroIcons.Globe,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (type == RemoteSourceType.SMB) R.string.remote_type_smb else R.string.remote_type_webdav,
-                        ),
-                        fontSize = 13.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor,
-                        maxLines = 1,
-                    )
+            segmentRows(RemoteSourceType.entries, maxPerRow = 3).forEach { rowTypes ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    rowTypes.forEach { type ->
+                        ProtocolSegmentItem(
+                            type = type,
+                            selected = type == selectedType,
+                            onSelectType = onSelectType,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * 将协议列表均衡拆成每行最多 [maxPerRow] 个的分段行（如 5 个 → 3+2），
+ * 保证任意数量下都是同一套等宽分段样式，仅按数量换行。
+ */
+private fun <T> segmentRows(items: List<T>, maxPerRow: Int): List<List<T>> {
+    if (items.size <= maxPerRow) return listOf(items)
+    val rowCount = ceil(items.size / maxPerRow.toDouble()).toInt()
+    val base = items.size / rowCount
+    val extra = items.size % rowCount
+    val rows = mutableListOf<List<T>>()
+    var start = 0
+    repeat(rowCount) { row ->
+        val count = base + if (row < extra) 1 else 0
+        rows += items.subList(start, start + count)
+        start += count
+    }
+    return rows
+}
+
+/** 编辑模式下的协议只读展示行：信息保留、不可切换（换协议请通过「添加服务器」新建）。 */
+@Composable
+private fun ProtocolReadOnlyRow(type: RemoteSourceType) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(GyroColors.Primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = type.icon(),
+                contentDescription = null,
+                tint = GyroColors.PrimaryLight,
+                modifier = Modifier.size(22.dp),
+            )
+        }
         Text(
-            text = stringResource(
-                if (selectedType == RemoteSourceType.SMB) R.string.remote_type_smb_desc else R.string.remote_type_webdav_desc,
-            ),
-            fontSize = 12.sp,
-            color = GyroColors.TextMuted,
-            modifier = Modifier.padding(start = 2.dp),
+            text = stringResource(type.labelRes()),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = GyroColors.TextPrimary,
+        )
+    }
+}
+
+@Composable
+private fun ProtocolSegmentItem(
+    type: RemoteSourceType,
+    selected: Boolean,
+    onSelectType: (RemoteSourceType) -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 8.dp,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) GyroColors.Primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 160),
+        label = "ProtocolTabBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) GyroColors.OnPrimary else GyroColors.TextSecondary,
+        animationSpec = tween(durationMillis = 160),
+        label = "ProtocolTabFg",
+    )
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(containerColor)
+            .clickable(role = Role.Tab) { onSelectType(type) }
+            .padding(vertical = 9.dp, horizontal = horizontalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = type.icon(),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(type.labelRes()),
+            fontSize = 13.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** 局域网设备空态：未扫描时提示入口，扫描无结果时给出排查提示。 */
+@Composable
+private fun DiscoveryEmptyState(message: String, hint: String?) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = GyroIcons.CloudOutline,
+            contentDescription = null,
+            tint = GyroColors.TextMuted,
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            text = message,
+            fontSize = 13.sp,
+            color = GyroColors.TextSecondary,
+            textAlign = TextAlign.Center,
+        )
+        hint?.let {
+            Text(
+                text = it,
+                fontSize = 11.5.sp,
+                color = GyroColors.TextMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -830,6 +1006,7 @@ private fun PasswordFieldSection(
                         null
                     },
                     isPassword = true,
+                    contentType = ContentType.Password,
                     focusRequester = focusRequester,
                     keyboardOptions = KeyboardOptions(imeAction = imeAction),
                 )
@@ -847,8 +1024,13 @@ private fun EditorField(
     placeholder: String? = null,
     isPassword: Boolean = false,
     isError: Boolean = false,
+    errorText: String? = null,
+    showClearButton: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
+    contentType: ContentType? = null,
+    focusRequester: FocusRequester? = null,
+    onFocusLost: (() -> Unit)? = null,
 ) {
     GyroTextField(
         value = value,
@@ -857,11 +1039,15 @@ private fun EditorField(
         placeholder = placeholder,
         isPassword = isPassword,
         isError = isError,
-        showClearButton = !isPassword,
+        errorText = errorText,
+        showClearButton = showClearButton && !isPassword,
+        contentType = contentType,
+        focusRequester = focusRequester,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
             imeAction = imeAction,
         ),
+        onFocusLost = onFocusLost,
         modifier = modifier,
     )
 }
@@ -908,12 +1094,6 @@ private fun DiscoveryDevicesSection(
             )
         }
 
-        val hasBodyContent = state.isDiscoveringSmb ||
-            state.smbDiscoveryError != null ||
-            state.smbDiscoveryEmpty ||
-            state.discoveredSmbHosts.isNotEmpty()
-        if (!hasBodyContent) return
-
         GyroSettingsGroup {
             if (state.isDiscoveringSmb) {
                 Row(
@@ -946,13 +1126,20 @@ private fun DiscoveryDevicesSection(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
-            if (state.smbDiscoveryEmpty && !state.isDiscoveringSmb && state.discoveredSmbHosts.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.remote_smb_discovery_empty),
-                    fontSize = 12.5.sp,
-                    color = GyroColors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
+            if (!state.isDiscoveringSmb && state.smbDiscoveryError == null && state.discoveredSmbHosts.isEmpty()) {
+                if (state.smbDiscoveryEmpty) {
+                    // 扫描完成但没有发现设备：给出排查提示
+                    DiscoveryEmptyState(
+                        message = stringResource(R.string.remote_smb_discovery_empty),
+                        hint = stringResource(R.string.remote_smb_discovery_empty_hint),
+                    )
+                } else {
+                    // 尚未扫描：提示入口，不自动扫描
+                    DiscoveryEmptyState(
+                        message = stringResource(R.string.remote_discovery_idle_empty),
+                        hint = null,
+                    )
+                }
             }
             state.discoveredSmbHosts.forEachIndexed { index, host ->
                 val hostKey = RemoteSourceEditorUiState.hostKey(
@@ -987,7 +1174,7 @@ private fun DiscoveryDevicesSection(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = if (host.type == RemoteSourceType.SMB) GyroIcons.FolderOpen else GyroIcons.Globe,
+                            imageVector = host.type.icon(),
                             contentDescription = null,
                             tint = GyroColors.PrimaryLight,
                             modifier = Modifier.size(22.dp),
@@ -1008,6 +1195,7 @@ private fun DiscoveryDevicesSection(
                             fontSize = 12.sp,
                             color = GyroColors.TextSecondary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(Modifier.width(8.dp))

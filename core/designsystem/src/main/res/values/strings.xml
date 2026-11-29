@@ -808,4 +808,17 @@
     <string name="network_empty_all_desc">添加 SMB / WebDAV 服务器，或直接打开网络链接播放</string>
     <string name="network_search_hint">搜索服务器或网络流</string>
 
+    <string name="remote_port_invalid">端口需为 1–65535</string>
+    <string name="remote_duplicate_title">服务器已存在</string>
+    <string name="remote_duplicate_message">已保存过相同地址的服务器（%1$s:%2$d），仍要再保存一份吗？</string>
+    <string name="remote_save_anyway">仍然保存</string>
+    <string name="remote_test_fail_save_title">连接测试未通过</string>
+    <string name="remote_test_fail_save_message">连接测试未通过（%1$s），这份配置可能无法连通，仍要保存吗？</string>
+    <string name="remote_smb_discovery_empty_hint">确保服务器已开机，并与手机连接同一网络</string>
+    <string name="remote_discovery_idle_empty">点击「扫描局域网」，查找同一网络中的服务器</string>
+    <string name="remote_host_parse_hint">支持粘贴完整 URL，也可直接输入 IP:端口/路径</string>
+    <string name="remote_filter_video_only">只看视频</string>
+    <string name="remote_filter_video_empty_title">当前目录没有视频</string>
+    <string name="remote_filter_video_empty_desc">已开启「只看视频」，字幕或其它文件已隐藏</string>
+    <string name="remote_filter_show_all">显示全部文件</string>
 </resources>

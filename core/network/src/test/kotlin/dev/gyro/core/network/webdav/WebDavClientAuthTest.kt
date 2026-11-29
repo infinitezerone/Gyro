@@ -1,6 +1,7 @@
 package dev.gyro.core.network.webdav
 
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceType
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
@@ -137,7 +138,7 @@ class WebDavClientAuthTest {
                 name = "test",
                 host = "localhost",
                 port = 0,
-                customHeaders = "User-Agent: CustomUA/2.0",
+                params = RemoteSourceParams.WebDav(customHeaders = "User-Agent: CustomUA/2.0"),
             )
 
             val firstClient = factory.create(source)

@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -90,7 +92,10 @@ fun GyroTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     isPassword: Boolean = false,
     showClearButton: Boolean = false,
+    /** 声明字段内容类型（如 [ContentType.Username]），让系统自动填充与密码管理器能识别并填入凭据。 */
+    contentType: ContentType? = null,
     focusRequester: FocusRequester? = null,
+    onFocusLost: (() -> Unit)? = null,
     autoFocus: Boolean = false,
     autoFocusDelayMs: Long = 0L,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -98,6 +103,7 @@ fun GyroTextField(
     textStyle: TextStyle = TextStyle(fontSize = 14.5.sp, lineHeight = 20.sp),
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -212,13 +218,24 @@ fun GyroTextField(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
+                            if (contentType != null) {
+                                Modifier.contentType(contentType)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(
                             if (resolvedFocusRequester != null) {
                                 Modifier.focusRequester(resolvedFocusRequester)
                             } else {
                                 Modifier
                             },
                         )
-                        .onFocusChanged { isFocused = it.isFocused },
+                        .onFocusChanged {
+                            if (hadFocus && !it.isFocused) onFocusLost?.invoke()
+                            hadFocus = it.isFocused
+                            isFocused = it.isFocused
+                        },
                 )
             }
 

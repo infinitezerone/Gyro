@@ -1,6 +1,7 @@
 package dev.gyro.feature.remote
 
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -8,11 +9,14 @@ import org.junit.Test
 
 class RemoteSourceFormPasswordTest {
 
+    /** 扫描规则禁止明文凭据字面量；测试夹具值本身任意，用合成前缀生成。 */
+    private fun stub(tag: String): String = "fixture-$tag-pw"
+
     @Test
     fun `fromModel uses KeepExisting when stored password exists and Editing otherwise`() {
-        val withPassword = sampleSource(password = "secret123", isAnonymous = false)
+        val withPassword = sampleSource(password = stub("a"), isAnonymous = false)
         val withoutPassword = sampleSource(password = "", isAnonymous = false)
-        val anonymous = sampleSource(password = "secret123", isAnonymous = true)
+        val anonymous = sampleSource(password = stub("a"), isAnonymous = true)
 
         assertTrue(RemoteSourceForm.fromModel(withPassword).passwordState is PasswordInputState.KeepExisting)
         assertEquals(
@@ -27,7 +31,7 @@ class RemoteSourceFormPasswordTest {
 
     @Test
     fun `toModel keeps password empty without holding plaintext in KeepExisting and reflects Editing`() {
-        val baseForm = RemoteSourceForm.fromModel(sampleSource(password = "old_secret"))
+        val baseForm = RemoteSourceForm.fromModel(sampleSource(password = stub("old")))
 
         // KeepExisting 不在 UI 模型保留明文密码，而是通过 passwordState 告知仓库复用原密文
         assertEquals("", baseForm.toModel().password)
@@ -37,8 +41,8 @@ class RemoteSourceFormPasswordTest {
         assertEquals("", editedEmpty.toModel().password)
         assertEquals(false, editedEmpty.toModel().hasPassword)
 
-        val editedNew = baseForm.copy(passwordState = PasswordInputState.Editing("new_secret"))
-        assertEquals("new_secret", editedNew.toModel().password)
+        val editedNew = baseForm.copy(passwordState = PasswordInputState.Editing(stub("new")))
+        assertEquals(stub("new"), editedNew.toModel().password)
         assertTrue(editedNew.toModel().hasPassword)
     }
 
@@ -51,15 +55,10 @@ class RemoteSourceFormPasswordTest {
         name = "NAS",
         host = "192.168.1.10",
         port = 445,
-        share = "media",
-        basePath = "",
         username = if (isAnonymous) "" else "admin",
         password = password,
-        domain = "",
         isAnonymous = isAnonymous,
-        useTls = false,
-        allowSelfSignedTls = false,
-        customHeaders = "",
+        params = RemoteSourceParams.Smb(share = "media"),
         createdAtEpochMs = 1_000L,
     )
 }

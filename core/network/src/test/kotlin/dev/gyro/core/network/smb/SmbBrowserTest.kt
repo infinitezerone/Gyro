@@ -1,6 +1,7 @@
 package dev.gyro.core.network.smb
 
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -24,12 +25,12 @@ class SmbBrowserTest {
             name = "NAS",
             host = "192.168.1.10",
             port = 445,
-            share = "/media/",
+            params = RemoteSourceParams.Smb(share = "/media/"),
         )
         assertEquals("media" to "", SmbBrowser.resolveShareAndRelativePath(explicit, ""))
         assertEquals("media" to "Movies/a.mkv", SmbBrowser.resolveShareAndRelativePath(explicit, "/Movies/a.mkv"))
 
-        val autoShare = explicit.copy(share = "")
+        val autoShare = explicit.copy(params = RemoteSourceParams.Smb())
         assertNull(SmbBrowser.resolveShareAndRelativePath(autoShare, ""))
         assertNull(SmbBrowser.resolveShareAndRelativePath(autoShare, "/"))
         assertEquals("Movies" to "", SmbBrowser.resolveShareAndRelativePath(autoShare, "/Movies"))

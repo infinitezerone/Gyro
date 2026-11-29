@@ -801,4 +801,17 @@
     <string name="network_empty_all_desc">Add an SMB / WebDAV server, or open a stream URL to play</string>
     <string name="network_search_hint">Search servers or streams</string>
 
+    <string name="remote_port_invalid">Port must be between 1 and 65535</string>
+    <string name="remote_duplicate_title">Server already exists</string>
+    <string name="remote_duplicate_message">A server with the same address (%1$s:%2$d) has already been saved. Save another copy anyway?</string>
+    <string name="remote_save_anyway">Save anyway</string>
+    <string name="remote_test_fail_save_title">Connection test failed</string>
+    <string name="remote_test_fail_save_message">Connection test failed (%1$s). This configuration may not be reachable. Save it anyway?</string>
+    <string name="remote_smb_discovery_empty_hint">Make sure the server is on and connected to the same network</string>
+    <string name="remote_discovery_idle_empty">Tap &quot;Scan LAN&quot; to find servers on your network</string>
+    <string name="remote_host_parse_hint">Paste a full URL, or type IP:port/path directly</string>
+    <string name="remote_filter_video_only">Videos only</string>
+    <string name="remote_filter_video_empty_title">No videos in this folder</string>
+    <string name="remote_filter_video_empty_desc">Subtitles and other files are hidden by filter</string>
+    <string name="remote_filter_show_all">Show all files</string>
 </resources>

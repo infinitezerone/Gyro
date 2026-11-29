@@ -1,6 +1,7 @@
 package dev.gyro.core.network
 
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceType
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
@@ -76,7 +77,7 @@ class RemoteRelayServerTest {
             name = "NAS",
             host = "192.168.1.10",
             port = 445,
-            share = "media",
+            params = RemoteSourceParams.Smb(share = "media"),
         )
 
         try {

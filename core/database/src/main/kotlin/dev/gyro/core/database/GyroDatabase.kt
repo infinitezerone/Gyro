@@ -17,6 +17,8 @@ import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSyncStateEntity
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
 import dev.gyro.core.database.entity.RemoteSourceEntity
+import dev.gyro.core.model.RemoteSourceParams
+import dev.gyro.core.model.RemoteSourceParamsCodec
 
 @Database(
     entities = [
@@ -26,7 +28,7 @@ import dev.gyro.core.database.entity.RemoteSourceEntity
         MediaItemEntity::class,
         MediaSyncStateEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -101,6 +103,49 @@ abstract class GyroDatabase : RoomDatabase() {
         }
 
         /**
+         * 远程来源协议特有字段收敛为单列 JSON（`paramsJson`），新增协议字段不再需要表结构迁移。
+         * 逐行回填旧列值（kotlinx.serialization 保证转义正确），随后删除已收敛的列。
+         * `customHeaders` 因敏感继续独立加密存储，不在收敛范围。
+         */
+        private val MIGRATION_10_11: Migration = Migration(10, 11) { connection ->
+            connection.execSQL(
+                "ALTER TABLE remote_sources ADD COLUMN paramsJson TEXT NOT NULL DEFAULT ''"
+            )
+            val select = connection.prepare(
+                "SELECT id, type, share, basePath, domain, useTls, allowSelfSignedTls FROM remote_sources WHERE paramsJson = ''"
+            )
+            val update = connection.prepare("UPDATE remote_sources SET paramsJson = ? WHERE id = ?")
+            try {
+                while (select.step()) {
+                    val params = when (select.getText(1)) {
+                        // 列序：0=id, 1=type, 2=share, 3=basePath, 4=domain, 5=useTls, 6=allowSelfSignedTls
+                        "WEBDAV" -> RemoteSourceParams.WebDav(
+                            basePath = select.getText(3),
+                            useTls = select.getLong(5) != 0L,
+                            allowSelfSignedTls = select.getLong(6) != 0L,
+                        )
+                        else -> RemoteSourceParams.Smb(
+                            share = select.getText(2),
+                            domain = select.getText(4),
+                        )
+                    }
+                    update.bindText(1, RemoteSourceParamsCodec.encode(params))
+                    update.bindText(2, select.getText(0))
+                    update.step()
+                    update.reset()
+                }
+            } finally {
+                select.close()
+                update.close()
+            }
+            connection.execSQL("ALTER TABLE remote_sources DROP COLUMN share")
+            connection.execSQL("ALTER TABLE remote_sources DROP COLUMN basePath")
+            connection.execSQL("ALTER TABLE remote_sources DROP COLUMN domain")
+            connection.execSQL("ALTER TABLE remote_sources DROP COLUMN useTls")
+            connection.execSQL("ALTER TABLE remote_sources DROP COLUMN allowSelfSignedTls")
+        }
+
+        /**
          * Preserves v6/v7 user data across video metadata additions while falling back
          * cleanly for older un-shipped dev schemas.
          */
@@ -110,7 +155,7 @@ abstract class GyroDatabase : RoomDatabase() {
                 GyroDatabase::class.java,
                 DB_NAME
             )
-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .setDriver(BundledSQLiteDriver())
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

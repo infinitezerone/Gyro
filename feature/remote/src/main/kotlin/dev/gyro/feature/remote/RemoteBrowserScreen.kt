@@ -59,6 +59,8 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroErrorState
 import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
@@ -143,7 +145,7 @@ fun RemoteBrowserScreen(
         state.currentFolderName.ifEmpty { source.name }
     } ?: stringResource(R.string.remote_browser_title)
     val displayEntries = state.filteredEntries
-    val videoCount = state.entries.count { it.isPlayableVideo }
+    val itemCount = displayEntries.size
 
     fun playEntry(entry: RemoteFileEntry) {
         // 播放 URI 的 scheme 必须来自已加载的来源；source 未就绪时忽略点击。
@@ -281,15 +283,16 @@ fun RemoteBrowserScreen(
                 val sortOptions = listOf(
                     GyroSortFieldOption(RemoteSortField.NAME, stringResource(R.string.sort_field_name)),
                     GyroSortFieldOption(RemoteSortField.LATEST, stringResource(R.string.sort_field_modified)),
+                    GyroSortFieldOption(RemoteSortField.SIZE, stringResource(R.string.sort_field_size)),
                 )
                 GyroFloatingTopBar(
                     title = headerTitle,
                     onBack = onHeaderBack,
-                    titleTrailing = if (videoCount > 0) {
+                    titleTrailing = if (itemCount > 0) {
                         {
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "$videoCount",
+                                text = "$itemCount",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = GyroColors.Primary,
@@ -332,23 +335,31 @@ fun RemoteBrowserScreen(
                                         },
                                     )
                                 },
-                                footer = if (onEditSource != null) {
-                                    {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            thickness = 0.5.dp,
-                                            color = GyroColors.PanelDivider,
-                                        )
+                                footer = {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        thickness = 0.5.dp,
+                                        color = GyroColors.PanelDivider,
+                                    )
+                                    GyroFloatingMenuItem(
+                                        label = stringResource(R.string.remote_filter_video_only),
+                                        leadingIcon = if (state.videoOnly) GyroIcons.Check else GyroIcons.Movie,
+                                        selected = state.videoOnly,
+                                        onClick = {
+                                            showMoreMenu = false
+                                            viewModel.toggleVideoOnly()
+                                        },
+                                    )
+                                    if (onEditSource != null) {
                                         GyroFloatingMenuItem(
                                             label = stringResource(R.string.remote_edit_server),
+                                            leadingIcon = GyroIcons.Edit,
                                             onClick = {
                                                 showMoreMenu = false
                                                 onEditSource(viewModel.sourceId)
                                             },
                                         )
                                     }
-                                } else {
-                                    null
                                 },
                             )
                         }
@@ -358,7 +369,7 @@ fun RemoteBrowserScreen(
         },
         content = { contentPadding ->
             val layoutDirection = LocalLayoutDirection.current
-            val showBreadcrumbs = state.pathStack.isNotEmpty() && !state.isSearching
+            val showBreadcrumbs = !state.isSearching
             val bodyPadding = if (showBreadcrumbs) {
                 PaddingValues(
                     start = contentPadding.calculateStartPadding(layoutDirection),
@@ -447,13 +458,38 @@ fun RemoteBrowserScreen(
                             title = stringResource(R.string.remote_empty_dir),
                         )
 
-                        displayEntries.isEmpty() -> GyroEmptyState(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(bodyPadding),
-                            icon = GyroIcons.Search,
-                            title = stringResource(R.string.home_empty_search_title),
-                        )
+                        displayEntries.isEmpty() -> {
+                            val isFilteredEmpty = state.videoOnly && state.searchQuery.isBlank()
+                            GyroEmptyState(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bodyPadding),
+                                icon = if (isFilteredEmpty) GyroIcons.Movie else GyroIcons.Search,
+                                title = stringResource(
+                                    if (isFilteredEmpty) {
+                                        R.string.remote_filter_video_empty_title
+                                    } else {
+                                        R.string.home_empty_search_title
+                                    },
+                                ),
+                                description = if (isFilteredEmpty) {
+                                    stringResource(R.string.remote_filter_video_empty_desc)
+                                } else {
+                                    null
+                                },
+                                actions = if (isFilteredEmpty) {
+                                    {
+                                        GyroButton(
+                                            text = stringResource(R.string.remote_filter_show_all),
+                                            onClick = viewModel::toggleVideoOnly,
+                                            style = GyroButtonStyle.Tonal,
+                                        )
+                                    }
+                                } else {
+                                    {}
+                                },
+                            )
+                        }
 
                         else -> {
                             val isGridMode = viewMode == RemoteViewMode.GRID
@@ -604,7 +640,7 @@ private fun RemoteBreadcrumbBar(
     ) {
         BreadcrumbChip(
             label = rootLabel,
-            isCurrent = false,
+            isCurrent = segments.isEmpty(),
             onClick = { onNavigateDepth(0) },
         )
         segments.forEachIndexed { index, segment ->

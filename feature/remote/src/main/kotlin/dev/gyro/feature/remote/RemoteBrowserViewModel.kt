@@ -35,11 +35,13 @@ import kotlinx.coroutines.launch
 
 enum class RemoteSortField {
     NAME,
-    LATEST;
+    LATEST,
+    SIZE;
 
     fun defaultOrder(): RemoteSortOrder = when (this) {
         NAME -> RemoteSortOrder.NAME_ASC
         LATEST -> RemoteSortOrder.LATEST_DESC
+        SIZE -> RemoteSortOrder.SIZE_DESC
     }
 }
 
@@ -48,18 +50,21 @@ enum class RemoteSortOrder {
     NAME_ASC,
     NAME_DESC,
     LATEST_DESC,
-    LATEST_ASC;
+    LATEST_ASC,
+    SIZE_DESC,
+    SIZE_ASC;
 
     val field: RemoteSortField
         get() = when (this) {
             NAME_ASC, NAME_DESC -> RemoteSortField.NAME
             LATEST_DESC, LATEST_ASC -> RemoteSortField.LATEST
+            SIZE_DESC, SIZE_ASC -> RemoteSortField.SIZE
         }
 
     val isAscending: Boolean
         get() = when (this) {
-            NAME_ASC, LATEST_ASC -> true
-            NAME_DESC, LATEST_DESC -> false
+            NAME_ASC, LATEST_ASC, SIZE_ASC -> true
+            NAME_DESC, LATEST_DESC, SIZE_DESC -> false
         }
 
     fun toggleDirection(): RemoteSortOrder = when (this) {
@@ -67,6 +72,8 @@ enum class RemoteSortOrder {
         NAME_DESC -> NAME_ASC
         LATEST_DESC -> LATEST_ASC
         LATEST_ASC -> LATEST_DESC
+        SIZE_DESC -> SIZE_ASC
+        SIZE_ASC -> SIZE_DESC
     }
 }
 
@@ -85,14 +92,20 @@ data class RemoteBrowserUiState(
     val isRefreshing: Boolean = false,
     val error: RemoteError? = null,
     val sortOrder: RemoteSortOrder = RemoteSortOrder.NAME_ASC,
+    val videoOnly: Boolean = false,
     val searchQuery: String = "",
     val isSearching: Boolean = false,
 ) {
     val filteredEntries: List<RemoteFileEntry>
         get() {
+            val base = if (videoOnly) {
+                entries.filter { it.isDirectory || it.isPlayableVideo }
+            } else {
+                entries
+            }
             val q = searchQuery.trim()
-            if (q.isEmpty()) return entries
-            return entries.filter { entry ->
+            if (q.isEmpty()) return base
+            return base.filter { entry ->
                 entry.name.contains(q, ignoreCase = true) ||
                     entry.displayTitle.contains(q, ignoreCase = true)
             }
@@ -238,6 +251,10 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         _state.update { it.copy(sortOrder = order, entries = sortEntries(it.entries, order)) }
     }
 
+    fun toggleVideoOnly() {
+        _state.update { it.copy(videoOnly = !it.videoOnly) }
+    }
+
     /** 收藏远程视频或目录快捷方式到指定合集。 */
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
@@ -339,13 +356,24 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     private companion object {
         fun sortEntries(entries: List<RemoteFileEntry>, order: RemoteSortOrder): List<RemoteFileEntry> {
             val (folders, files) = entries.partition { it.isDirectory }
-            val comparator: Comparator<RemoteFileEntry> = when (order) {
-                RemoteSortOrder.NAME_ASC -> compareBy { it.name.lowercase(Locale.ROOT) }
+            val folderComparator: Comparator<RemoteFileEntry> = when (order) {
+                RemoteSortOrder.NAME_ASC, RemoteSortOrder.SIZE_ASC, RemoteSortOrder.SIZE_DESC ->
+                    compareBy { it.name.lowercase(Locale.ROOT) }
                 RemoteSortOrder.NAME_DESC -> compareByDescending { it.name.lowercase(Locale.ROOT) }
                 RemoteSortOrder.LATEST_DESC -> compareByDescending { it.lastModifiedMs }
                 RemoteSortOrder.LATEST_ASC -> compareBy { it.lastModifiedMs }
             }
-            return folders.sortedWith(comparator) + files.sortedWith(comparator)
+            val fileComparator: Comparator<RemoteFileEntry> = when (order) {
+                RemoteSortOrder.NAME_ASC -> compareBy { it.name.lowercase(Locale.ROOT) }
+                RemoteSortOrder.NAME_DESC -> compareByDescending { it.name.lowercase(Locale.ROOT) }
+                RemoteSortOrder.LATEST_DESC -> compareByDescending { it.lastModifiedMs }
+                RemoteSortOrder.LATEST_ASC -> compareBy { it.lastModifiedMs }
+                RemoteSortOrder.SIZE_DESC -> compareByDescending<RemoteFileEntry> { it.sizeBytes }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+                RemoteSortOrder.SIZE_ASC -> compareBy<RemoteFileEntry> { it.sizeBytes }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+            }
+            return folders.sortedWith(folderComparator) + files.sortedWith(fileComparator)
         }
     }
 }

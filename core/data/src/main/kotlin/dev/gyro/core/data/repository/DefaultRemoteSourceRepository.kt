@@ -6,6 +6,8 @@ import dev.gyro.core.database.dao.RemoteSourceDao
 import dev.gyro.core.database.entity.RemoteSourceEntity
 import dev.gyro.core.network.RemoteCredentialsCipher
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.RemoteSourceParams
+import dev.gyro.core.model.RemoteSourceParamsCodec
 import dev.gyro.core.model.RemoteSourceType
 import java.util.UUID
 import javax.inject.Inject
@@ -71,21 +73,25 @@ class DefaultRemoteSourceRepository @Inject constructor(
     private fun RemoteSourceEntity.toModel(): RemoteSource? {
         val parsedType = runCatching { RemoteSourceType.valueOf(type) }.getOrNull() ?: return null
         val storedHasPassword = !isAnonymous && passwordCipher.isNotEmpty()
+        val storedParams = RemoteSourceParamsCodec.decode(paramsJson)
+            ?.takeIf { it.kind == parsedType }
+            ?: RemoteSourceParams.defaultFor(parsedType)
+        // customHeaders 敏感，单独加密存列：读侧解密后回注到 params
+        val params = if (storedParams is RemoteSourceParams.WebDav) {
+            storedParams.copy(customHeaders = cipher.decryptPrefixed(customHeaders))
+        } else {
+            storedParams
+        }
         return RemoteSource(
             id = id,
             type = parsedType,
             name = name,
             host = host,
             port = port,
-            share = share,
-            basePath = basePath,
-            customHeaders = cipher.decryptPrefixed(customHeaders),
             username = username,
             password = if (storedHasPassword) cipher.decrypt(passwordCipher) else "",
-            domain = domain,
             isAnonymous = isAnonymous,
-            useTls = useTls,
-            allowSelfSignedTls = allowSelfSignedTls,
+            params = params,
             createdAtEpochMs = createdAtEpochMs,
             hasPassword = storedHasPassword,
         )
@@ -97,15 +103,16 @@ class DefaultRemoteSourceRepository @Inject constructor(
         name = name,
         host = host,
         port = port,
-        share = share,
-        basePath = basePath,
-        customHeaders = cipher.encryptPrefixed(customHeaders),
+        // customHeaders 敏感：写侧从 params 剥离，单独加密落列
+        paramsJson = RemoteSourceParamsCodec.encode(
+            (params as? RemoteSourceParams.WebDav)?.copy(customHeaders = "") ?: params,
+        ),
         username = username,
         passwordCipher = if (isAnonymous || password.isEmpty()) "" else cipher.encrypt(password),
-        domain = domain,
         isAnonymous = isAnonymous,
-        useTls = useTls,
-        allowSelfSignedTls = allowSelfSignedTls,
+        customHeaders = cipher.encryptPrefixed(
+            (params as? RemoteSourceParams.WebDav)?.customHeaders.orEmpty(),
+        ),
         createdAtEpochMs = createdAtEpochMs,
     )
 }

@@ -2,10 +2,9 @@ package dev.gyro.core.model
 
 /** 远程文件来源的协议类型。 */
 enum class RemoteSourceType {
-    /** SMB2/3 网络共享（NAS、Windows 共享）。 */
+    /** 支持 SMB2/3（不含 SMB1）。 */
     SMB,
 
-    /** WebDAV（HTTP/HTTPS）。 */
     WEBDAV,
 }
 
@@ -19,6 +18,7 @@ val RemoteSourceType.defaultPort: Int
 /**
  * 一个可浏览的远程文件来源配置。
  *
+ * 协议特有字段统一收敛在 [params]（sealed），平铺访问器保留供下游渐进迁移。
  * 凭据（[username]/[password]）只在内存模型中为明文；持久化层负责用 Keystore 加密后落库。
  * 播放 URI 通过 [RemoteUri] 以 [id] 间接引用本配置，凭据永不进入 URI。
  */
@@ -28,25 +28,40 @@ data class RemoteSource(
     val name: String,
     val host: String,
     val port: Int,
-    /** SMB 共享名（如 `media`）；其他协议为空串。 */
-    val share: String = "",
-    /** WebDAV 起始路径（如 `/dav`）。 */
-    val basePath: String = "",
     val username: String = "",
     val password: String = "",
-    /** SMB 域/工作组，默认空。 */
-    val domain: String = "",
     val isAnonymous: Boolean = false,
-    /** WebDAV 走 HTTPS；SMB 恒为 false。 */
-    val useTls: Boolean = false,
-    /** WebDAV 自定义请求头原文（每行 `Name: value`）；SMB 恒为空串。 */
-    val customHeaders: String = "",
-    /** WebDAV HTTPS 自签名证书时跳过证书校验。 */
-    val allowSelfSignedTls: Boolean = false,
+    /** 协议特有参数；构造方须保证其 [RemoteSourceParams.kind] 与 [type] 一致。 */
+    val params: RemoteSourceParams = RemoteSourceParams.defaultFor(type),
     val createdAtEpochMs: Long = 0L,
     /** 是否已持久化非空密码；UI 层据此前置显示掩码态，无需持有明文密码。 */
     val hasPassword: Boolean = password.isNotEmpty(),
 ) {
+    // —— 协议特有字段的平铺兼容访问器：SMB/WebDAV 字段读其他协议时返回空值 ——
+
+    /** SMB 共享名（如 `media`）；其他协议为空串。 */
+    val share: String
+        get() = (params as? RemoteSourceParams.Smb)?.share.orEmpty()
+
+    /** WebDAV 起始路径（如 `/dav`）；其他协议为空串。 */
+    val basePath: String
+        get() = (params as? RemoteSourceParams.WebDav)?.basePath.orEmpty()
+
+    /** SMB 域/工作组；其他协议为空串。 */
+    val domain: String
+        get() = (params as? RemoteSourceParams.Smb)?.domain.orEmpty()
+
+    /** WebDAV 走 HTTPS；SMB 恒为 false。 */
+    val useTls: Boolean
+        get() = params is RemoteSourceParams.WebDav && params.useTls
+
+    /** WebDAV 自定义请求头原文（每行 `Name: value`）；SMB 恒为空串。 */
+    val customHeaders: String
+        get() = (params as? RemoteSourceParams.WebDav)?.customHeaders.orEmpty()
+
+    /** WebDAV HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
+    val allowSelfSignedTls: Boolean
+        get() = params is RemoteSourceParams.WebDav && params.allowSelfSignedTls
     /** 浏览与播放用的根显示路径。 */
     val rootLabel: String
         get() = when (type) {
