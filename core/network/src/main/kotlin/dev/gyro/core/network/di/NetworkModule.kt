@@ -11,8 +11,9 @@ import dev.gyro.core.network.DefaultRemoteBrowserDispatcher
 import dev.gyro.core.network.KeystoreRemoteCredentialsCipher
 import dev.gyro.core.network.RemoteBrowserDispatcher
 import dev.gyro.core.network.RemoteCredentialsCipher
+import dev.gyro.core.network.subtitle.AssrtSubtitleProvider
 import dev.gyro.core.network.subtitle.OnlineSubtitleProvider
-import dev.gyro.core.network.subtitle.ThunderSubtitleProvider
+import dev.gyro.core.network.subtitle.OpenSubtitlesSubtitleProvider
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
@@ -46,8 +47,15 @@ abstract class NetworkBindings {
     @Binds
     @IntoSet
     @Singleton
-    abstract fun bindThunderSubtitleProvider(
-        impl: ThunderSubtitleProvider,
+    abstract fun bindOpenSubtitlesSubtitleProvider(
+        impl: OpenSubtitlesSubtitleProvider,
+    ): OnlineSubtitleProvider
+
+    @Binds
+    @IntoSet
+    @Singleton
+    abstract fun bindAssrtSubtitleProvider(
+        impl: AssrtSubtitleProvider,
     ): OnlineSubtitleProvider
 }
 

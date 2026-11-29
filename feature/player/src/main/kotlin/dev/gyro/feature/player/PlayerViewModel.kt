@@ -243,6 +243,17 @@ class PlayerViewModel @Inject constructor(
                         )
                     }
                 }
+
+                OnlineSubtitleSearchResult.NoEnabledSources -> {
+                    _onlineSubtitleState.update {
+                        it.copy(
+                            isSearching = false,
+                            results = emptyList(),
+                            hasSearched = true,
+                            errorMessage = null,
+                        )
+                    }
+                }
             }
         }
     }

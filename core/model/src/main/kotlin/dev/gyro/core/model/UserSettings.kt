@@ -100,6 +100,8 @@ data class UserSettings(
     val autoSkipIntroOutro: Boolean = false,
     val hiddenFolders: Set<String> = emptySet(),
     val recentSearchQueries: List<String> = emptyList(),
+    val onlineSubtitleSources: Map<String, OnlineSubtitleSourceConfig> = emptyMap(),
+    val customOnlineSubtitleSources: List<CustomOnlineSubtitleSource> = emptyList(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
 ) {
     val defaultHwdecMode: HwdecMode
