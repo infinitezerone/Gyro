@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -45,6 +48,14 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import java.util.Locale
+
+private enum class LangFilter {
+    ALL,
+    ZH,
+    EN,
+    OTHER,
+}
 
 @Composable
 internal fun OnlineSubtitleSearchPanelContent(
@@ -58,6 +69,12 @@ internal fun OnlineSubtitleSearchPanelContent(
     var queryText by rememberSaveable(onlineState.query) {
         mutableStateOf(onlineState.query.ifBlank { defaultQuery })
     }
+    var selectedSourceFilter by rememberSaveable(onlineState.query) {
+        mutableStateOf<String?>(null)
+    }
+    var selectedLangFilter by rememberSaveable(onlineState.query) {
+        mutableStateOf(LangFilter.ALL)
+    }
     val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(defaultQuery) {
@@ -68,15 +85,27 @@ internal fun OnlineSubtitleSearchPanelContent(
 
     val submitSearch: () -> Unit = {
         keyboard?.hide()
+        selectedSourceFilter = null
+        selectedLangFilter = LangFilter.ALL
         callbacks.onSearchOnlineSubtitles(queryText)
     }
+
+    val sourceCounts = onlineState.results.groupingBy { it.sourceName }.eachCount()
+    val distinctLangBuckets = onlineState.results.map { classifyLanguage(it.languages) }.toSet()
+    val filteredResults = onlineState.results.filter { item ->
+        val matchesSource = selectedSourceFilter == null || item.sourceName == selectedSourceFilter
+        val matchesLang = selectedLangFilter == LangFilter.ALL ||
+            classifyLanguage(item.languages) == selectedLangFilter
+        matchesSource && matchesLang
+    }
+    val failedSources = onlineState.sourceStatuses.filter { it.errorMessage != null }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -101,6 +130,84 @@ internal fun OnlineSubtitleSearchPanelContent(
             )
         }
 
+        if (onlineState.sourceStatuses.isNotEmpty() || !onlineState.noEnabledSources) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (onlineState.sourceStatuses.isNotEmpty()) {
+                        stringResource(R.string.sub_online_sources_count_fmt, onlineState.sourceStatuses.size)
+                    } else {
+                        stringResource(R.string.sub_online_search_desc)
+                    },
+                    fontSize = 11.5.sp,
+                    color = GyroColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.sub_online_manage_sources),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.PrimaryLight,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = callbacks.onOpenFullSettings)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        if (sourceCounts.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GyroChip(
+                    label = stringResource(R.string.sub_online_filter_all, onlineState.results.size),
+                    selected = selectedSourceFilter == null,
+                    onClick = { selectedSourceFilter = null },
+                )
+                sourceCounts.forEach { (sourceName, count) ->
+                    GyroChip(
+                        label = stringResource(R.string.sub_online_filter_source_fmt, sourceName, count),
+                        selected = selectedSourceFilter == sourceName,
+                        onClick = { selectedSourceFilter = sourceName },
+                    )
+                }
+            }
+        }
+
+        if (distinctLangBuckets.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    LangFilter.ALL to stringResource(R.string.sub_online_lang_all),
+                    LangFilter.ZH to stringResource(R.string.sub_online_lang_zh),
+                    LangFilter.EN to stringResource(R.string.sub_online_lang_en),
+                    LangFilter.OTHER to stringResource(R.string.sub_online_lang_other),
+                ).filter { (filter, _) ->
+                    filter == LangFilter.ALL || filter in distinctLangBuckets
+                }.forEach { (filter, label) ->
+                    GyroChip(
+                        label = label,
+                        selected = selectedLangFilter == filter,
+                        onClick = { selectedLangFilter = filter },
+                    )
+                }
+            }
+        }
+
         if (onlineState.downloadFailed) {
             StatusBanner(
                 text = stringResource(R.string.sub_online_download_failed),
@@ -110,6 +217,14 @@ internal fun OnlineSubtitleSearchPanelContent(
             StatusBanner(
                 text = stringResource(R.string.sub_online_loaded),
                 isError = false,
+            )
+        } else if (failedSources.isNotEmpty() && onlineState.results.isNotEmpty()) {
+            StatusBanner(
+                text = stringResource(
+                    R.string.sub_online_partial_error_fmt,
+                    failedSources.joinToString(", ") { it.sourceName },
+                ),
+                isError = true,
             )
         }
 
@@ -136,14 +251,50 @@ internal fun OnlineSubtitleSearchPanelContent(
                 }
             }
 
-            onlineState.errorMessage != null -> {
-                StatusBanner(
-                    text = stringResource(R.string.sub_online_error_fmt, onlineState.errorMessage),
-                    isError = true,
-                )
+            onlineState.noEnabledSources -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatusBanner(
+                        text = stringResource(R.string.sub_online_no_sources),
+                        isError = false,
+                    )
+                    GyroButton(
+                        text = stringResource(R.string.app_settings),
+                        onClick = callbacks.onOpenFullSettings,
+                        style = GyroButtonStyle.Tonal,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
             }
 
-            onlineState.hasSearched && onlineState.results.isEmpty() -> {
+            onlineState.errorMessage != null -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatusBanner(
+                        text = stringResource(R.string.sub_online_error_fmt, onlineState.errorMessage),
+                        isError = true,
+                    )
+                    TextButton(
+                        onClick = submitSearch,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sub_online_retry),
+                            color = GyroColors.PrimaryLight,
+                        )
+                    }
+                }
+            }
+
+            onlineState.hasSearched && filteredResults.isEmpty() -> {
                 Text(
                     text = stringResource(R.string.sub_online_empty),
                     color = GyroColors.TextSecondary,
@@ -152,9 +303,9 @@ internal fun OnlineSubtitleSearchPanelContent(
                 )
             }
 
-            onlineState.results.isNotEmpty() -> {
+            filteredResults.isNotEmpty() -> {
                 GyroSettingsGroup {
-                    onlineState.results.forEachIndexed { index, item ->
+                    filteredResults.forEachIndexed { index, item ->
                         if (index > 0) GyroGroupDivider()
                         OnlineSubtitleResultRow(
                             item = item,
@@ -178,15 +329,14 @@ private fun OnlineSubtitleResultRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val sourceLabel = if (item.sourceName == "Thunder") {
-        stringResource(R.string.sub_online_source_thunder)
-    } else {
-        item.sourceName
-    }
-    val subtitleMeta = buildList {
-        add(item.extension.uppercase())
+    val showFileName = item.fileName.isNotBlank() &&
+        !item.fileName.equals(item.title, ignoreCase = true)
+    val metaLine = buildList {
         item.languages.firstOrNull()?.let { add(it) }
-        add(sourceLabel)
+        add(item.sourceName)
+        if (item.score > 0.05) {
+            add("★ ${String.format(Locale.US, "%.1f", item.score)}")
+        }
     }.joinToString(" · ")
 
     Row(
@@ -206,18 +356,34 @@ private fun OnlineSubtitleResultRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = if (isDownloading) {
-                    stringResource(R.string.sub_online_downloading)
-                } else {
-                    subtitleMeta
-                },
-                color = if (isDownloading) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (showFileName) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = item.fileName,
+                    color = GyroColors.TextMuted,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FormatBadge(ext = item.extension)
+                Text(
+                    text = if (isDownloading) {
+                        stringResource(R.string.sub_online_downloading)
+                    } else {
+                        metaLine
+                    },
+                    color = if (isDownloading) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         when {
             isDownloading -> CircularProgressIndicator(
@@ -242,6 +408,26 @@ private fun OnlineSubtitleResultRow(
 }
 
 @Composable
+private fun FormatBadge(ext: String) {
+    val label = ext.uppercase().ifBlank { "SUB" }
+    val isAss = label == "ASS" || label == "SSA"
+    val tint = if (isAss) GyroColors.PrimaryLight else GyroColors.TextSecondary
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
 private fun StatusBanner(
     text: String,
     isError: Boolean,
@@ -261,6 +447,16 @@ private fun StatusBanner(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
+    }
+}
+
+private fun classifyLanguage(languages: List<String>): LangFilter {
+    val joined = languages.joinToString(" ").lowercase()
+    return when {
+        joined.contains("zh") || joined.contains("简") || joined.contains("繁") ||
+            joined.contains("中") || joined.contains("chs") || joined.contains("cht") -> LangFilter.ZH
+        joined.contains("en") || joined.contains("英") -> LangFilter.EN
+        else -> LangFilter.OTHER
     }
 }
 

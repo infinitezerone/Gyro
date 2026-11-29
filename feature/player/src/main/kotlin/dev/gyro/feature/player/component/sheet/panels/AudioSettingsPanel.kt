@@ -5,21 +5,27 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
@@ -29,7 +35,9 @@ import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
+import dev.gyro.core.designsystem.component.GyroVerticalSlider
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB
 import dev.gyro.engine.model.TrackType
@@ -43,19 +51,30 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
 
-private val EqBandLabels = listOf("60 Hz", "230 Hz", "910 Hz", "3.6 kHz", "14 kHz")
+/** 均衡器频点短标签：1000 Hz 及以上以 kHz 显示（1k / 2k / … / 16k）。 */
+private fun eqBandShortLabel(freq: Double): String =
+    if (freq >= 1000.0) "${(freq / 1000).toInt()}k" else freq.toInt().toString()
 
 private val EqPresets: List<Pair<Int, List<Double>>> = listOf(
-    R.string.audio_equalizer_flat to listOf(0.0, 0.0, 0.0, 0.0, 0.0),
-    R.string.eq_preset_vocal to listOf(-2.0, 0.0, 3.0, 2.0, -1.0),
-    R.string.eq_preset_bass to listOf(6.0, 3.0, 0.0, -1.0, -2.0),
-    R.string.eq_preset_treble to listOf(-2.0, -1.0, 0.0, 3.0, 5.0),
+    // 频点顺序对应 EQUALIZER_BANDS：31 / 62 / 125 / 250 / 500 / 1k / 2k / 4k / 8k / 16k
+    R.string.audio_equalizer_flat to listOf(
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ),
+    R.string.eq_preset_vocal to listOf(
+        -3.0, -2.0, 0.0, 2.0, 3.0, 3.0, 2.0, 1.0, 0.0, -1.0,
+    ),
+    R.string.eq_preset_bass to listOf(
+        6.0, 6.0, 4.0, 2.0, 1.0, 0.0, -1.0, -1.0, -2.0, -2.0,
+    ),
+    R.string.eq_preset_treble to listOf(
+        -2.0, -2.0, -1.0, -1.0, 0.0, 1.0, 2.0, 3.0, 5.0, 5.0,
+    ),
 )
 
 /**
  * 「声音」领域二级页：
  * - 首屏直控：音频轨道 + 音量软增益快捷芯片（超 100% 时自动展开精细滑块）；
- * - 渐进折叠：音效与均衡器（响度均衡 + 预设 + 可展开 5 段滑块）、同步与输出（音频延迟 + 下混 + 透传）。
+ * - 渐进折叠：音效与均衡器（响度均衡 + 预设 + 可展开 10 段竖向推子）、同步与输出（音频延迟 + 下混 + 透传）。
  */
 @Composable
 internal fun AudioSettingsPanelContent(
@@ -272,24 +291,50 @@ private fun AudioEffectsCard(
                 expanded = customEqExpanded,
                 onToggle = onToggleCustomEq,
             ) {
-                EQUALIZER_BANDS.forEachIndexed { index, band ->
-                    val gain = state.eqGainsDb.getOrElse(index) { 0.0 }
-                    GyroFineTuneSliderRow(
-                        label = EqBandLabels.getOrElse(index) { "${band.toInt()} Hz" },
-                        valueText = formatEqGain(gain),
-                        value = gain.toFloat(),
-                        valueRange = -EQUALIZER_GAIN_LIMIT_DB.toFloat()..EQUALIZER_GAIN_LIMIT_DB.toFloat(),
-                        step = 1f,
-                        snapValue = 0f,
-                        snapThreshold = 0.5f,
-                        isModified = abs(gain) >= 0.05,
-                        onValueChange = { raw ->
-                            val updated = state.eqGainsDb.toMutableList()
-                            while (updated.size <= index) updated.add(0.0)
-                            updated[index] = round(raw * 2.0) / 2.0
-                            callbacks.onSetEqualizerGains(updated)
-                        },
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    EQUALIZER_BANDS.forEachIndexed { index, band ->
+                        val gain = state.eqGainsDb.getOrElse(index) { 0.0 }
+                        Column(
+                            modifier = Modifier.width(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = formatEqGainShort(gain),
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                color = if (abs(gain) >= 0.05) GyroColors.PrimaryLight else GyroColors.TextMuted,
+                            )
+                            GyroVerticalSlider(
+                                value = gain.toFloat(),
+                                valueRange = -EQUALIZER_GAIN_LIMIT_DB.toFloat()..EQUALIZER_GAIN_LIMIT_DB.toFloat(),
+                                snapValue = 0f,
+                                snapThreshold = 0.5f,
+                                onValueChange = { raw ->
+                                    val updated = state.eqGainsDb.toMutableList()
+                                    while (updated.size <= index) updated.add(0.0)
+                                    updated[index] = round(raw * 2.0) / 2.0
+                                    callbacks.onSetEqualizerGains(updated)
+                                },
+                                modifier = Modifier.width(32.dp),
+                            )
+                            Text(
+                                text = eqBandShortLabel(band),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                color = GyroColors.TextMuted,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -348,3 +393,14 @@ private fun AudioSyncAndOutputCard(
 
 private fun formatEqGain(gain: Double): String =
     if (abs(gain) < 0.05) "0 dB" else String.format(Locale.US, "%+.1f dB", gain)
+
+/** 推子顶端的紧凑数值：整数不带小数（+3 / -2），非整保留一位（+3.5），单位 dB 由整体语境表达。 */
+private fun formatEqGainShort(gain: Double): String {
+    if (abs(gain) < 0.05) return "0"
+    val rounded = round(gain)
+    return if (abs(gain - rounded) < 0.05) {
+        "%+d".format(rounded.toInt())
+    } else {
+        String.format(Locale.US, "%+.1f", gain)
+    }
+}

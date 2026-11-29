@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
@@ -157,7 +156,7 @@ internal fun PlayerSheetsHost(
         mediaInfo = currentMediaInfo,
         shaderState = snapshot.shaderState,
         customShaders = customShaders,
-        deband = snapshot.deband,
+        debandStrength = snapshot.debandStrength,
         brightness = snapshot.brightness,
         contrast = snapshot.contrast,
         saturation = snapshot.saturation,
@@ -169,11 +168,12 @@ internal fun PlayerSheetsHost(
         hdrFormat = snapshot.hdrFormat,
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
-        subAssOverride = snapshot.subAssOverrideMode != SubAssOverrideMode.RESPECT,
+        subAssOverrideMode = snapshot.subAssOverrideMode,
         subCodepage = snapshot.subtitleCodepage,
         subColor = snapshot.subtitleColor,
         subBorderSize = snapshot.subtitleBorderSize,
         subBackColor = snapshot.subtitleBackColor,
+        subtitleStylePresets = liveSettings.subtitleStylePresets,
         subtitleFontCount = subtitleFonts.size,
         videoHFlip = snapshot.videoHFlip,
         isSubtitleFolderCovered = subtitleFolderCoverage.isCovered,
@@ -273,7 +273,7 @@ internal fun createPlayerSheetCallbacks(
         onClearShader = { session.clearShader() },
         onSelectCustomShaderFile = { file -> viewModel.setCustomShaderFile(file) },
         onImportCustomShader = onImportCustomShader,
-        onSetDeband = { enabled -> session.video.setDeband(enabled) },
+        onSetDebandStrength = { strength -> session.video.setDebandStrength(strength) },
         onSetBrightness = { value -> session.video.setBrightness(value) },
         onSetContrast = { value -> session.video.setContrast(value) },
         onSetSaturation = { value -> session.video.setSaturation(value) },
@@ -297,6 +297,8 @@ internal fun createPlayerSheetCallbacks(
         onGrantSubtitleFolder = onGrantSubtitleFolder,
         onToggleAudioPassthrough = { enabled -> session.audio.setAudioPassthrough(enabled) },
         onOpenFullSettings = {
+            // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
+            session.pause()
             playerState.activeSheetTab = null
             onOpenFullSettings()
         },
@@ -307,15 +309,20 @@ internal fun createPlayerSheetCallbacks(
             onEnterPip()
         },
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
-        onSetSubAssOverride = { force ->
-            session.tuning.setSubAssOverride(
-                if (force) SubAssOverrideMode.FORCE else SubAssOverrideMode.RESPECT,
-            )
-        },
+        onSetSubAssOverride = { mode -> session.tuning.setSubAssOverride(mode) },
         onSetSubCodepage = { codepage -> session.tuning.setSubtitleCodepage(codepage) },
         onSetSubColor = { color -> session.tuning.setSubtitleColor(color) },
         onSetSubBorderSize = { size -> session.tuning.setSubtitleBorderSize(size) },
         onSetSubBackColor = { color -> session.tuning.setSubtitleBackColor(color) },
+        onApplySubtitleStylePreset = { preset ->
+            session.tuning.setSubtitleScale(preset.scale)
+            session.tuning.setSubtitlePosition(preset.positionPercent)
+            session.tuning.setSubtitleColor(preset.colorHex)
+            session.tuning.setSubtitleBorderSize(preset.borderSize)
+            session.tuning.setSubtitleBackColor(preset.backColorHex)
+        },
+        onSaveSubtitleStylePreset = viewModel::saveSubtitleStylePreset,
+        onDeleteSubtitleStylePreset = viewModel::deleteSubtitleStylePreset,
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },

@@ -32,6 +32,7 @@ import dev.gyro.core.domain.usecase.LoadMediaUseCase
 import dev.gyro.core.domain.usecase.NavigatePlaylistUseCase
 import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.VideoMediaItem
@@ -569,7 +570,7 @@ class PlayerScreenActionsTest {
         var chapterIndex = -1
         var selectedSpeed = 0f
         var hwdecTarget: HwdecMode? = null
-        var debandEnabled = false
+        var debandStrengthTarget: DebandStrength? = null
         var softwareVolume = 0.0
         var subDelay = 0.0
         var resizeMode: ResizeMode? = null
@@ -582,8 +583,8 @@ class PlayerScreenActionsTest {
                 hFlipTarget = enabled
             }
             override val video: VideoController = object : VideoController by baseSession.video {
-                override fun setDeband(enabled: Boolean) {
-                    debandEnabled = enabled
+                override fun setDebandStrength(strength: DebandStrength) {
+                    debandStrengthTarget = strength
                 }
             }
 
@@ -640,8 +641,8 @@ class PlayerScreenActionsTest {
         callbacks.onSetHwdec(HwdecMode.SOFTWARE)
         assertEquals(HwdecMode.SOFTWARE, hwdecTarget)
 
-        callbacks.onSetDeband(true)
-        assertTrue(debandEnabled)
+        callbacks.onSetDebandStrength(DebandStrength.HIGH)
+        assertEquals(DebandStrength.HIGH, debandStrengthTarget)
 
         callbacks.onSetSoftwareVolume(145.0)
         assertEquals(145.0, softwareVolume, 0.001)

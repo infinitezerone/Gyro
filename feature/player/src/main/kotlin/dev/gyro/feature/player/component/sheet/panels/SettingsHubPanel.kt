@@ -63,6 +63,11 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.GlslShader
+import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
+import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -70,6 +75,7 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
+import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -348,12 +354,18 @@ private fun PlaybackModesGroup(
                     onCheckedChange = callbacks.onSetAutoSkipIntroOutro,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.skip_intro_title),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.skip_intro_title),
+                    valueText = stringResource(R.string.skip_seconds_fmt, state.skipIntroSeconds),
+                    value = state.skipIntroSeconds.toFloat(),
+                    valueRange = 0f..300f,
+                    step = 5f,
+                    snapValue = 0f,
+                    snapThreshold = 2f,
+                    isModified = state.skipIntroSeconds != 0,
+                    onValueChange = { raw ->
+                        callbacks.onSetSkipIntroSeconds(((raw / 5f).roundToInt() * 5).coerceIn(0, 300))
+                    },
                 )
                 Row(
                     modifier = Modifier
@@ -376,12 +388,18 @@ private fun PlaybackModesGroup(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.skip_outro_title),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.skip_outro_title),
+                    valueText = stringResource(R.string.skip_seconds_fmt, state.skipOutroSeconds),
+                    value = state.skipOutroSeconds.toFloat(),
+                    valueRange = 0f..300f,
+                    step = 5f,
+                    snapValue = 0f,
+                    snapThreshold = 2f,
+                    isModified = state.skipOutroSeconds != 0,
+                    onValueChange = { raw ->
+                        callbacks.onSetSkipOutroSeconds(((raw / 5f).roundToInt() * 5).coerceIn(0, 300))
+                    },
                 )
                 Row(
                     modifier = Modifier
@@ -525,7 +543,7 @@ private fun CoreDomainsCard(
     val colorTag = if (hasColorMod) stringResource(R.string.color_state_tuned) else null
     val videoModified = state.currentResizeMode != ResizeMode.FIT ||
         shaderLabel != null ||
-        state.deband ||
+        state.debandStrength.enabled ||
         hasColorMod
     val videoSummary = listOfNotNull(aspectLabel, shaderLabel, colorTag).joinToString(" · ")
 
@@ -562,7 +580,11 @@ private fun CoreDomainsCard(
         subDelayTag != null ||
         abs(state.subScale - 1.0) >= 0.05 ||
         state.subPos != 100L ||
-        state.subAssOverride
+        state.subAssOverrideMode != SubAssOverrideMode.RESPECT ||
+        !state.subColor.equals(SUBTITLE_COLOR_WHITE, ignoreCase = true) ||
+        abs(state.subBorderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05 ||
+        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true) ||
+        !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
     val subSummary = listOfNotNull(subBase, subDelayTag).joinToString(" · ")
 
     GyroSettingsGroup {

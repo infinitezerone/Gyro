@@ -421,10 +421,16 @@ internal fun AnchoredSheetScaffold(
         }
     }
 
+    // 横屏抽屉宽度自适应：跟窗口宽度走（55%），下限 360dp 保证内容不挤，
+    // 上限 480dp 避免平板上摊得过宽。
+    val landscapeDrawerWidth = with(LocalDensity.current) {
+        val windowWidth = LocalWindowInfo.current.containerSize.width.toDp()
+        minOf(480.dp, maxOf(360.dp, windowWidth * 0.55f))
+    }
     val sheetModifier = if (isLandscape) {
         Modifier
             .fillMaxHeight()
-            .width(360.dp)
+            .width(landscapeDrawerWidth)
     } else {
         Modifier
             .fillMaxWidth()
@@ -476,12 +482,12 @@ internal fun AnchoredSheetScaffold(
                     RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
                 },
                 color = if (isLandscape) {
-                    GyroColors.PanelBackground.copy(alpha = 0.85f)
+                    GyroColors.PanelBackground.copy(alpha = 0.92f)
                 } else {
                     GyroColors.PanelBackground
                 },
                 contentColor = GyroColors.TextPrimary,
-                tonalElevation = 8.dp,
+                tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
             ) {
                 Column(

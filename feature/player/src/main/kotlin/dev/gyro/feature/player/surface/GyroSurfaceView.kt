@@ -149,6 +149,7 @@ class GyroSurfaceView @JvmOverloads constructor(
         SurfaceLog.d(TAG, "surfaceChanged: buffer=${width}x$height format=$format")
 
         val target = renderController ?: return
+        target.updateSurfaceSize(width, height)
         if (!target.isSurfaceAttached && holder.surface?.isValid == true) {
             SurfaceLog.i(TAG, "surfaceChanged -> re-attach unbound surface")
             attach(holder.surface)

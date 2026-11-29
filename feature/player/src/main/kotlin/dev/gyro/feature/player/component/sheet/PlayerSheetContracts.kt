@@ -2,18 +2,23 @@ package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Stable
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
+import dev.gyro.core.model.OnlineSubtitleSourceStatus
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SubAssOverrideMode
+import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.ResizeMode
+import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import java.io.File
@@ -23,7 +28,9 @@ data class OnlineSubtitleUiState(
     val query: String = "",
     val isSearching: Boolean = false,
     val results: List<OnlineSubtitleItem> = emptyList(),
+    val sourceStatuses: List<OnlineSubtitleSourceStatus> = emptyList(),
     val hasSearched: Boolean = false,
+    val noEnabledSources: Boolean = false,
     val downloadingId: String? = null,
     val loadedId: String? = null,
     val errorMessage: String? = null,
@@ -71,7 +78,7 @@ data class PlayerSheetUiState(
     val mediaInfo: MediaInfo? = null,
     val shaderState: GlslShaderState = GlslShaderState(),
     val customShaders: List<File> = emptyList(),
-    val deband: Boolean = false,
+    val debandStrength: DebandStrength = DebandStrength.OFF,
     val brightness: Int = 0,
     val contrast: Int = 0,
     val saturation: Int = 0,
@@ -82,11 +89,12 @@ data class PlayerSheetUiState(
     val hdrFormat: String = "",
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
-    val subAssOverride: Boolean = false,
+    val subAssOverrideMode: SubAssOverrideMode = SubAssOverrideMode.RESPECT,
     val subCodepage: String = SUBTITLE_CODEPAGE_AUTO,
     val subColor: String = SUBTITLE_COLOR_WHITE,
     val subBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val subBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
+    val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
     val subtitleFontCount: Int = 0,
     val videoHFlip: Boolean = false,
     val isSubtitleFolderCovered: Boolean = true,
@@ -110,6 +118,10 @@ data class PlayerSheetUiState(
                 id != primary.id && subtitleTracks.any { it.id == id }
             } ?: 0
         }
+
+    /** Kind of the selected primary subtitle track; TEXT_PLAIN when none is selected. */
+    val selectedSubtitleKind: SubtitleTrackKind
+        get() = subtitleTracks.firstOrNull { it.isSelected }?.subtitleKind ?: SubtitleTrackKind.TEXT_PLAIN
 }
 
 /**
@@ -124,7 +136,7 @@ class PlayerSheetCallbacks(
     val onClearShader: () -> Unit = {},
     val onSelectCustomShaderFile: (File) -> Unit = {},
     val onImportCustomShader: () -> Unit = {},
-    val onSetDeband: (Boolean) -> Unit = {},
+    val onSetDebandStrength: (DebandStrength) -> Unit = {},
     val onSetBrightness: (Int) -> Unit = {},
     val onSetContrast: (Int) -> Unit = {},
     val onSetSaturation: (Int) -> Unit = {},
@@ -150,11 +162,14 @@ class PlayerSheetCallbacks(
     val onOpenFullSettings: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
     val onSelectSecondarySubtitle: (Int) -> Unit = {},
-    val onSetSubAssOverride: (Boolean) -> Unit = {},
+    val onSetSubAssOverride: (SubAssOverrideMode) -> Unit = {},
     val onSetSubCodepage: (String) -> Unit = {},
     val onSetSubColor: (String) -> Unit = {},
     val onSetSubBorderSize: (Double) -> Unit = {},
     val onSetSubBackColor: (String) -> Unit = {},
+    val onApplySubtitleStylePreset: (SubtitleStylePreset) -> Unit = {},
+    val onSaveSubtitleStylePreset: (SubtitleStylePreset) -> Unit = {},
+    val onDeleteSubtitleStylePreset: (String) -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},

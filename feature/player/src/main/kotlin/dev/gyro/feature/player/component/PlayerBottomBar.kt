@@ -88,6 +88,7 @@ fun PlayerBottomBar(
     onToggleOrientation: () -> Unit,
     modifier: Modifier = Modifier,
     isLandscape: Boolean = false,
+    isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     onToggleSubtitle: () -> Unit = {},
     abLoopASeconds: Double = -1.0,
@@ -132,11 +133,7 @@ fun PlayerBottomBar(
         } else {
             timePosMs()
         }
-        val displayPos = if (totalMs > 0L && (rawPos >= totalMs - 800L || (!isPlaying && rawPos >= totalMs - 1500L))) {
-            totalMs
-        } else {
-            rawPos
-        }
+        val displayPos = if (!scrubState.isActive && isEnded && totalMs > 0L) totalMs else rawPos
 
         // 1. 竖屏下半区左右辅助行与「还原屏幕」胶囊叠放在同一个 Box 中：
         // 胶囊浮在底部不影响锁屏/截图的垂直流式高度，避免画面变换切换时按钮上下跳动。
@@ -277,7 +274,6 @@ fun PlayerBottomBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 播放 / 暂停 / 重播
-                val isEnded = !isPlaying && totalMs > 0L && displayPos >= totalMs - 500L
                 GyroCircleActionButton(
                     onClick = onTogglePlayPause,
                     icon = when {
@@ -300,22 +296,20 @@ fun PlayerBottomBar(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // 字幕快开钮（横屏展示；长按打开字幕面板）
-                if (isLandscape) {
-                    GyroCircleActionButton(
-                        onClick = onToggleSubtitle,
-                        onLongClick = { onOpenSheetTab(PlayerSheetRoute.SUBTITLES) },
-                        icon = if (subtitleEnabled) GyroIcons.Subtitles else GyroIcons.SubtitlesOutline,
-                        contentDescription = stringResource(R.string.sheet_tab_subtitles),
-                        size = actionSize,
-                        iconSize = actionIconSize,
-                        containerColor = Color.Transparent,
-                        contentColor = if (subtitleEnabled) Color.White else Color.White.copy(alpha = 0.45f),
-                        border = null,
-                        hasDiffuseShadow = false
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
+                // 字幕快开钮（短按开关字幕，长按打开字幕面板）
+                GyroCircleActionButton(
+                    onClick = onToggleSubtitle,
+                    onLongClick = { onOpenSheetTab(PlayerSheetRoute.SUBTITLES) },
+                    icon = if (subtitleEnabled) GyroIcons.Subtitles else GyroIcons.SubtitlesOutline,
+                    contentDescription = stringResource(R.string.sheet_tab_subtitles),
+                    size = actionSize,
+                    iconSize = actionIconSize,
+                    containerColor = Color.Transparent,
+                    contentColor = if (subtitleEnabled) Color.White else Color.White.copy(alpha = 0.45f),
+                    border = null,
+                    hasDiffuseShadow = false
+                )
+                Spacer(modifier = Modifier.width(if (isLandscape) 4.dp else 2.dp))
 
                 // 画面比例（横屏展示）
                 if (isLandscape) {

@@ -30,6 +30,7 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
+import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.controller.RenderController
@@ -121,6 +122,18 @@ class PlayerViewModel @Inject constructor(
     fun setAutoSkipIntroOutro(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setAutoSkipIntroOutro(enabled)
+        }
+    }
+
+    fun saveSubtitleStylePreset(preset: SubtitleStylePreset) {
+        viewModelScope.launch {
+            settingsRepository.saveSubtitleStylePreset(preset)
+        }
+    }
+
+    fun deleteSubtitleStylePreset(presetId: String) {
+        viewModelScope.launch {
+            settingsRepository.deleteSubtitleStylePreset(presetId)
         }
     }
 
@@ -228,7 +241,9 @@ class PlayerViewModel @Inject constructor(
                         it.copy(
                             isSearching = false,
                             results = result.items,
+                            sourceStatuses = result.sourceStatuses,
                             hasSearched = true,
+                            noEnabledSources = false,
                             errorMessage = null,
                         )
                     }
@@ -238,18 +253,21 @@ class PlayerViewModel @Inject constructor(
                         it.copy(
                             isSearching = false,
                             results = emptyList(),
+                            sourceStatuses = emptyList(),
                             hasSearched = true,
+                            noEnabledSources = false,
                             errorMessage = result.message,
                         )
                     }
                 }
-
                 OnlineSubtitleSearchResult.NoEnabledSources -> {
                     _onlineSubtitleState.update {
                         it.copy(
                             isSearching = false,
                             results = emptyList(),
+                            sourceStatuses = emptyList(),
                             hasSearched = true,
+                            noEnabledSources = true,
                             errorMessage = null,
                         )
                     }

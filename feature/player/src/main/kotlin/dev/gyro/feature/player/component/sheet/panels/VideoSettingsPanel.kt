@@ -31,6 +31,7 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.ResizeMode
@@ -162,9 +163,13 @@ private fun PictureEnhanceCard(
         GlslShader.CUSTOM -> state.shaderState.displayName ?: stringResource(R.string.shader_custom)
         else -> stringResource(R.string.shader_none)
     }
-    val debandTag = if (state.deband) stringResource(R.string.settings_deband) else null
+    val debandTag = if (state.debandStrength.enabled) {
+        "${stringResource(R.string.settings_deband)}·${debandStrengthLabel(state.debandStrength)}"
+    } else {
+        null
+    }
     val summary = listOfNotNull(shaderLabel, debandTag).joinToString(" · ")
-    val highlighted = state.shaderState.activeShader != GlslShader.OFF || state.deband
+    val highlighted = state.shaderState.activeShader != GlslShader.OFF || state.debandStrength.enabled
     val isHwDirect = state.hwdecMode == HwdecMode.HARDWARE_DIRECT
 
     GyroSettingsGroup {
@@ -221,13 +226,40 @@ private fun PictureEnhanceCard(
                 onClick = callbacks.onImportCustomShader,
             )
             GyroGroupDivider()
-            GyroSwitchRow(
+            GyroSectionHeader(
                 title = stringResource(R.string.settings_deband),
-                checked = state.deband,
-                onCheckedChange = callbacks.onSetDeband,
+                horizontalPadding = 16.dp,
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    DebandStrength.OFF to stringResource(R.string.deband_level_off),
+                    DebandStrength.LOW to stringResource(R.string.deband_level_low),
+                    DebandStrength.MEDIUM to stringResource(R.string.deband_level_medium),
+                    DebandStrength.HIGH to stringResource(R.string.deband_level_high),
+                ).forEach { (strength, label) ->
+                    GyroChip(
+                        label = label,
+                        selected = state.debandStrength == strength,
+                        onClick = { callbacks.onSetDebandStrength(strength) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun debandStrengthLabel(strength: DebandStrength): String = when (strength) {
+    DebandStrength.OFF -> stringResource(R.string.deband_level_off)
+    DebandStrength.LOW -> stringResource(R.string.deband_level_low)
+    DebandStrength.MEDIUM -> stringResource(R.string.deband_level_medium)
+    DebandStrength.HIGH -> stringResource(R.string.deband_level_high)
 }
 
 @Composable

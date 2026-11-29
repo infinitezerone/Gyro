@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component
 
 import dev.gyro.feature.player.gesture.DoubleTapSide
 import dev.gyro.feature.player.gesture.GestureHudState
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
@@ -197,7 +198,7 @@ fun PlayerVideoSheetPreview() {
                     activeShader = GlslShader.ANIME4K,
                     displayName = "Anime4K"
                 ),
-                deband = true,
+                debandStrength = DebandStrength.MEDIUM,
                 brightness = 15,
                 contrast = 5,
                 saturation = -10,
