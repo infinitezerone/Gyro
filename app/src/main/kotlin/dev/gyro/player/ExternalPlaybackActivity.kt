@@ -166,7 +166,9 @@ class ExternalPlaybackActivity : ComponentActivity() {
         if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
-        finish()
+        // host 是空 affinity task 的唯一住客：移除 task 让 recents 卡片随退出一起消失，
+        // 而不是每次外部打开都留下一张死卡片。
+        finishAndRemoveTask()
     }
 
     override fun onNewIntent(intent: Intent) {
