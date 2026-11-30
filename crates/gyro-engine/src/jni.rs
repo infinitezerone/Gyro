@@ -14,7 +14,7 @@ use crate::events::{
 use crate::logic::FrameCounter;
 use crate::mpv::{
     mpv_handle_guarded, take_mpv_handle_for_teardown, with_api,
-    G_MPVP, G_MPV_LIFECYCLE, HANDLE_VALID, MPV_ERROR_SUCCESS, MPV_FORMAT_DOUBLE,
+    G_MPVP, HANDLE_VALID, MPV_ERROR_SUCCESS, MPV_FORMAT_DOUBLE,
     MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_STRING,
 };
 use crate::render::{
@@ -356,14 +356,21 @@ jni_fn! {
 
             let handle = (api.mpv_create)();
             if handle.is_null() { return; }
-            {
-                let mut guard = G_MPV_LIFECYCLE
-                    .write()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                G_EVENT_THREAD_EXIT.store(false, Ordering::Release);
-                G_MPVP.store(handle, Ordering::Release);
-                HANDLE_VALID.store(true, Ordering::Release);
-                *guard = handle as usize;
+            G_EVENT_THREAD_EXIT.store(false, Ordering::Release);
+            match crate::mpv::try_lock_lifecycle_for_swap() {
+                Some(mut guard) => {
+                    G_MPVP.store(handle, Ordering::Release);
+                    HANDLE_VALID.store(true, Ordering::Release);
+                    *guard = handle as usize;
+                }
+                None => {
+                    // The previous instance is wedged: a call is stuck inside mpv and holds the
+                    // read lock forever. It was already abandoned (and leaked) by teardown, so no
+                    // code uses it any more — start the new instance without waiting for the lock.
+                    nlog("create: 生命周期锁被卡住的旧实例占用，跳过写锁直接启用新实例");
+                    G_MPVP.store(handle, Ordering::Release);
+                    HANDLE_VALID.store(true, Ordering::Release);
+                }
             }
 
             if let Some(crate::events::VmPtr(vm_ptr)) = G_VM.get() {
@@ -441,6 +448,9 @@ jni_fn! {
                 safe_terminate_engine(api, handle);
             }
         });
+        // Always retire the work lane, including when the instance was abandoned because it could
+        // not be terminated: a worker still stuck inside that instance must not be reused.
+        crate::work::stop();
 
         if let Some(sender) = render_sender() {
             let _ = sender.send(RenderCommand::Shutdown);

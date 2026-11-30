@@ -504,7 +504,7 @@ fn mpv_has_video_track() -> bool {
 
 /// Evaluates [`VideoOutputRecoveryGate`] against live mpv state and re-arms the video track when
 /// a loadfile raced ahead of the render context. Called from the event thread only.
-fn maybe_rearm_video_output() {
+pub(crate) fn maybe_rearm_video_output() {
     if !G_SESSION.file_loaded_reached.load(Ordering::Acquire) {
         return;
     }
@@ -553,10 +553,10 @@ pub fn event_thread() {
         if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) { break; }
         if G_SESSION.rearm_video.swap(false, Ordering::AcqRel) {
             nlog("event_thread: 渲染线程请求重新启用视频输出");
-            rearm_video_output();
+            crate::work::request(crate::work::WorkItem::RearmVideo);
         }
         if G_SESSION.pending_vo_check.swap(false, Ordering::AcqRel) {
-            maybe_rearm_video_output();
+            crate::work::request(crate::work::WorkItem::VoCheck);
         }
         if event.is_null() { continue; }
 
@@ -609,7 +609,9 @@ pub fn event_thread() {
                     // The loadfile may have raced ahead of the render context: mpv initializes
                     // its VO during load and permanently disables video when none exists yet.
                     // If the render context landed after that failure, nothing else will retry.
-                    maybe_rearm_video_output();
+                    // Queued on the work lane: this check reads mpv, and the event thread must stay
+                    // free to deliver the events that tell the app what happened.
+                    crate::work::request(crate::work::WorkItem::VoCheck);
                     let epoch = current_epoch() as i64;
                     emit_event(env, event_id, epoch);
                 }
@@ -643,8 +645,15 @@ pub fn stop_event_thread(api: &MpvApi, handle: *mut c_void) {
 
     if let Ok(mut lock) = EVENT_THREAD.lock() {
         if let Some(jh) = lock.take() {
-            let _ = jh.join();
-            nlog("stop_event_thread: gyro-event 线程已安全 join 退出");
+            // The pump only blocks in `mpv_wait_event` (bounded by its timeout) and in JNI pushes,
+            // so it normally finishes. A pump still stuck on a wedged core is detached instead of
+            // joined: waiting would hang teardown.
+            if jh.is_finished() {
+                let _ = jh.join();
+                nlog("stop_event_thread: gyro-event 线程已安全 join 退出");
+            } else {
+                nlog("stop_event_thread: gyro-event 线程仍卡在 mpv 内，放弃 join（泄漏该线程）");
+            }
         }
     }
 }

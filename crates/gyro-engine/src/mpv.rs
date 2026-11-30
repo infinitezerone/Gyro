@@ -232,14 +232,52 @@ pub unsafe fn mpv_handle_guarded() -> Result<(RwLockReadGuard<'static, usize>, *
     }
 }
 
+/// How long teardown/create wait for the lifecycle write lock before giving up on the instance.
+pub const LIFECYCLE_LOCK_TIMEOUT_MS: u64 = 500;
+
+/// Acquires the lifecycle write lock within [LIFECYCLE_LOCK_TIMEOUT_MS].
+///
+/// The lock only exists to keep `mpv_terminate_destroy` away from a handle that a JNI call is
+/// still using. When a vendor decoder wedges the core, that call never returns and holds the read
+/// guard forever — waiting for the write lock would hang the caller for the same reason
+/// `mpv_terminate_destroy` would hang. Callers must therefore treat `None` as "abandon", not
+/// retry indefinitely.
+pub fn try_lock_lifecycle_for_swap() -> Option<std::sync::RwLockWriteGuard<'static, usize>> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(LIFECYCLE_LOCK_TIMEOUT_MS);
+    loop {
+        match G_MPV_LIFECYCLE.try_write() {
+            Ok(guard) => return Some(guard),
+            Err(_) => {
+                if std::time::Instant::now() >= deadline {
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+    }
+}
+
 /// Atomically detaches the current mpv handle under the lifecycle write lock so no new guarded
 /// JNI call can start and all in-flight guarded JNI calls have completed.
+///
+/// Returns null when the lock could not be acquired: the instance is wedged by a call that never
+/// returns, so it is detached and leaked instead of waiting forever. The caller must skip
+/// `mpv_terminate_destroy` in that case.
 pub fn take_mpv_handle_for_teardown() -> *mut c_void {
-    let mut guard = G_MPV_LIFECYCLE
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    HANDLE_VALID.store(false, Ordering::Release);
-    let old = G_MPVP.swap(std::ptr::null_mut(), Ordering::AcqRel);
-    *guard = 0;
-    old
+    match try_lock_lifecycle_for_swap() {
+        Some(mut guard) => {
+            HANDLE_VALID.store(false, Ordering::Release);
+            let old = G_MPVP.swap(std::ptr::null_mut(), Ordering::AcqRel);
+            *guard = 0;
+            old
+        }
+        None => {
+            HANDLE_VALID.store(false, Ordering::Release);
+            let _ = G_MPVP.swap(std::ptr::null_mut(), Ordering::AcqRel);
+            nlog(
+                "teardown: 生命周期锁被卡在 mpv 内的调用占用，放弃等待并泄漏该实例（进程可继续）",
+            );
+            std::ptr::null_mut()
+        }
+    }
 }

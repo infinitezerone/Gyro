@@ -13,6 +13,7 @@ pub mod logic;
 pub mod mpv;
 pub mod render;
 pub mod strategy;
+pub mod work;
 
 use std::sync::atomic::Ordering;
 use std::sync::OnceLock;
@@ -249,6 +250,9 @@ pub fn reset_engine_lifecycle_state() {
 /// 1. Stops the event pump thread and unblocks its `mpv_wait_event`.
 /// 2. Destroys the EGL render context on the render thread and frees resources.
 /// 3. Safely invokes libmpv's `mpv_terminate_destroy`.
+///
+/// A handle obtained from a wedged instance is never passed here (teardown returns null for it),
+/// because `mpv_terminate_destroy` would wait on the same core that is stuck.
 pub unsafe fn safe_terminate_engine(api: &mpv::MpvApi, handle: *mut std::ffi::c_void) {
     if handle.is_null() { return; }
     nlog("safe_terminate_engine: 开始按序安全释放播放器引擎实例");
@@ -256,6 +260,7 @@ pub unsafe fn safe_terminate_engine(api: &mpv::MpvApi, handle: *mut std::ffi::c_
     // 1. 停止并等待事件泵退出
     mpv::HANDLE_VALID.store(false, Ordering::Release);
     events::stop_event_thread(api, handle);
+    work::stop();
 
     // 2. 必须在 mpv_destroy 前释放 render context
     render::destroy_render_context_sync();
