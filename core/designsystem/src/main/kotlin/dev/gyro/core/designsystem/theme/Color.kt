@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -272,10 +273,13 @@ fun GyroTheme(
         )
     }
 
+    val playerTokens = remember(colorScheme) { GyroPlayerTokens.from(colorScheme) }
+
     CompositionLocalProvider(
         LocalGyroColorScheme provides colorScheme,
         LocalGyroTypography provides typography,
         LocalGyroShapes provides shapes,
+        LocalGyroPlayerTokens provides playerTokens,
     ) {
         MaterialTheme(
             colorScheme = materialColorScheme,

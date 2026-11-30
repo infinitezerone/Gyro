@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlin.math.abs
 
 /**
@@ -47,7 +48,8 @@ fun GyroVerticalSlider(
     // Canvas 绘制lambda 与 pointerInput 作用域都不能调用 @Composable 主题读取，先在组合期取好。
     val trackColor = GyroColors.PanelTrack
     val fillColor = GyroColors.Primary
-    val tickColor = GyroColors.TextMuted.copy(alpha = 0.55f)
+    // 0dB 中线是推子的唯一参照，TextMuted 55% 在 132dp 高的轨道上几乎不可见。
+    val tickColor = GyroColors.TextSecondary.copy(alpha = 0.55f)
     val thumbBorderColor = GyroColors.PanelCard
     val thumbColor = GyroColors.PrimaryLight
     val padPx = with(LocalDensity.current) { 6.dp.toPx() }
@@ -68,7 +70,7 @@ fun GyroVerticalSlider(
 
     Canvas(
         modifier = modifier
-            .height(132.dp)
+            .height(GyroDimens.FaderHeight)
             .pointerInput(valueRange, snapValue, snapThreshold) {
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
@@ -121,10 +123,11 @@ fun GyroVerticalSlider(
         }
 
         // 中线刻度（0 位）
+        val tickHeightPx = 1.5.dp.toPx()
         drawRoundRect(
             color = tickColor,
-            topLeft = Offset(centerX - trackWidthPx, centerTickY - 1.dp.toPx() / 2f),
-            size = Size(trackWidthPx * 2f, 1.dp.toPx()),
+            topLeft = Offset(centerX - trackWidthPx, centerTickY - tickHeightPx / 2f),
+            size = Size(trackWidthPx * 2f, tickHeightPx),
             cornerRadius = corner,
         )
 
