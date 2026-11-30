@@ -83,6 +83,13 @@ import dev.gyro.feature.home.component.LocalFolderSummary
 import dev.gyro.feature.home.component.sortLocalFolderSummaries
 import dev.gyro.feature.home.component.withFolderPathHints
 
+/** 长按文件夹弹出的动作目标：身份用于写入设置，名字只用于展示。 */
+private data class FolderActionTarget(
+    val folderId: String,
+    val displayName: String,
+    val subtitle: String,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeLocalTab(
@@ -96,7 +103,7 @@ fun HomeLocalTab(
     onOpenFolderManagement: () -> Unit = {},
     onSelectPartialVideos: () -> Unit = onRequestPermission,
     onOpenAppSettings: () -> Unit = onRequestPermission,
-    onHideFolder: (String) -> Unit = {},
+    onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
     onRefresh: () -> Unit = {},
     isPermissionPermanentlyDenied: Boolean = false,
     gridState: LazyGridState = rememberLazyGridState(),
@@ -104,20 +111,19 @@ fun HomeLocalTab(
 ) {
     var folderViewMode by rememberSaveable { mutableStateOf(FolderViewMode.GRID) }
     var folderSortOrder by rememberSaveable { mutableStateOf(FolderSortOrder.NAME_ASC) }
-    var folderActionTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var folderActionTarget by remember { mutableStateOf<FolderActionTarget?>(null) }
 
-    folderActionTarget?.let { (targetFolderName, targetSubtitle) ->
-        val displayFolderName = targetFolderName.ifBlank { stringResource(R.string.home_folder_unknown) }
+    folderActionTarget?.let { target ->
         MediaActionBottomSheet(
-            title = displayFolderName,
-            subtitle = targetSubtitle,
+            title = target.displayName,
+            subtitle = target.subtitle,
             actions = listOf(
                 MediaActionItem(
                     label = stringResource(R.string.folder_action_hide),
                     icon = GyroIcons.VisibilityOff,
                     onClick = {
                         folderActionTarget = null
-                        onHideFolder(targetFolderName)
+                        onHideFolder(target.folderId, target.displayName)
                     },
                 ),
             ),
@@ -178,7 +184,7 @@ fun HomeLocalTab(
                         previewUriString = allVideosPreview,
                         countBadge = readyFeed.totalCount,
                         onClick = onOpenAllVideos,
-                        folderName = null,
+                        folderId = null,
                     )
                 )
                 folderSummaries.forEach { folder ->
@@ -194,8 +200,8 @@ fun HomeLocalTab(
                             subtitle = videoCountText,
                             previewUriString = folder.previewUriString,
                             countBadge = folder.videoCount,
+                            folderId = folder.folderId,
                             onClick = { onOpenFolder(folder.folderId) },
-                            folderName = folder.folderName,
                         )
                     )
                 }
@@ -373,8 +379,8 @@ fun HomeLocalTab(
                                     name = item.name,
                                     subtitle = item.subtitle,
                                     onClick = item.onClick,
-                                    onLongClick = item.folderName?.let { folderName ->
-                                        { folderActionTarget = folderName to item.subtitle }
+                                    onLongClick = item.folderId?.let { folderId ->
+                                        { folderActionTarget = FolderActionTarget(folderId, item.name, item.subtitle) }
                                     },
                                     previewUriString = item.previewUriString,
                                     countBadge = item.countBadge,
@@ -422,7 +428,9 @@ fun HomeLocalTab(
                                     name = folderTitle,
                                     subtitle = videoCountText,
                                     onClick = { onOpenFolder(folder.folderId) },
-                                    onLongClick = { folderActionTarget = folder.folderName to videoCountText },
+                                    onLongClick = {
+                                        folderActionTarget = FolderActionTarget(folder.folderId, folderTitle, videoCountText)
+                                    },
                                     showDivider = false,
                                     showChevron = false,
                                 )

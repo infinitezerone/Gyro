@@ -249,10 +249,10 @@ fun FolderManagementContent(
                             }
                         }
                     } else {
-                        items(uiState.hiddenFolders, key = { "hidden:$it" }) { folderName ->
+                        items(uiState.hiddenFolders, key = { "hidden:${it.folderId}" }) { folder ->
                             HiddenFolderItemCard(
-                                folderName = folderName,
-                                onUnhideClick = { onUnhideFolder(folderName) },
+                                folderName = folder.label,
+                                onUnhideClick = { onUnhideFolder(folder.folderId) },
                             )
                         }
                     }

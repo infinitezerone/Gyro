@@ -26,6 +26,15 @@ data class VideoMediaItem(
     val folderKey: String? = null,
 ) {
     /**
+     * 与媒体库分组、隐藏、跳过标定完全一致的文件夹身份。
+     *
+     * 没有 folderKey 的行（历史数据、provider 缺列）退化为 `legacy:<目录名>`，
+     * 前缀必须与 SQL 里的 `COALESCE(folderKey, 'legacy:' || folderName)` 一致，
+     * 否则同一目录在「列表过滤」和「隐藏」两处会算出不同的 key。
+     */
+    val folderId: String get() = folderKey ?: "legacy:$folderName"
+
+    /**
      * URI 字符串别名，便于直接使用字符串访问
      */
     val uri: String get() = uriString

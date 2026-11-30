@@ -24,10 +24,37 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * 隐藏记录的显示名。
+ *
+ * 优先用媒体库里的目录名（用户认识的写法）；文件夹已经不在了（被删、授权被撤销、尚未扫描）
+ * 就退化为标识本身的可读形式：`ms:` / `legacy:` 后面本来就是路径，去掉前缀即可，
+ * 而 SAF 的 document id 不可读，只能原样显示。
+ */
+internal fun hiddenFolderLabel(folderId: String, knownNames: Map<String, String>): String {
+    knownNames[folderId]?.takeIf { it.isNotBlank() }?.let { return it }
+    return when {
+        folderId.startsWith("ms:") -> folderId.removePrefix("ms:")
+        folderId.startsWith("legacy:") -> folderId.removePrefix("legacy:")
+        else -> folderId
+    }
+}
+
+/**
+ * 一条隐藏记录：身份用于恢复，名字只用于展示。
+ *
+ * 只存名字的话，隐藏 `Show1/S1` 会把另一个同名目录一起隐藏；反过来只存身份，
+ * 设置页就没法显示名字了。
+ */
+data class HiddenFolderEntry(
+    val folderId: String,
+    val label: String,
+)
+
 data class FolderManagementUiState(
     val isLoading: Boolean = false,
     val folders: List<CustomFolderDetail> = emptyList(),
-    val hiddenFolders: List<String> = emptyList(),
+    val hiddenFolders: List<HiddenFolderEntry> = emptyList(),
     val permissionState: MediaPermissionState = MediaPermissionState(),
 )
 
@@ -57,12 +84,16 @@ class FolderManagementViewModel @Inject constructor(
     init {
         loadFolders()
         viewModelScope.launch {
-            settingsRepository.settings
-                .map { it.hiddenFolders.sorted() }
-                .distinctUntilChanged()
-                .collect { hidden ->
-                    _uiState.update { it.copy(hiddenFolders = hidden) }
-                }
+            combine(
+                settingsRepository.settings.map { it.hiddenFolders }.distinctUntilChanged(),
+                mediaRepository.observeFolderSummaries(),
+            ) { hidden, summaries ->
+                val names = summaries.associate { it.folderId to it.folderName }
+                hidden.map { id -> HiddenFolderEntry(folderId = id, label = hiddenFolderLabel(id, names)) }
+                    .sortedBy { it.label.lowercase() }
+            }.collect { entries ->
+                _uiState.update { it.copy(hiddenFolders = entries) }
+            }
         }
     }
 
@@ -118,9 +149,9 @@ class FolderManagementViewModel @Inject constructor(
         }
     }
 
-    fun unhideFolder(folderName: String) {
+    fun unhideFolder(folderId: String) {
         viewModelScope.launch {
-            settingsRepository.unhideFolder(folderName)
+            settingsRepository.unhideFolder(folderId)
         }
     }
 

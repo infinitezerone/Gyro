@@ -70,11 +70,11 @@ interface SettingsRepository {
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()
 
-    suspend fun hideFolder(folderName: String): UserSettings =
-        updateSettings { it.copy(hiddenFolders = it.hiddenFolders + folderName) }
+    suspend fun hideFolder(folderId: String): UserSettings =
+        updateSettings { it.copy(hiddenFolders = it.hiddenFolders + folderId) }
 
-    suspend fun unhideFolder(folderName: String): UserSettings =
-        updateSettings { it.copy(hiddenFolders = it.hiddenFolders - folderName) }
+    suspend fun unhideFolder(folderId: String): UserSettings =
+        updateSettings { it.copy(hiddenFolders = it.hiddenFolders - folderId) }
 
     suspend fun clearHiddenFolders(): UserSettings =
         updateSettings { it.copy(hiddenFolders = emptySet()) }

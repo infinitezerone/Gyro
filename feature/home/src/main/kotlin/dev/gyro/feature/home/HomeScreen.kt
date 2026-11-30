@@ -187,11 +187,11 @@ fun HomeScreen(
         onPickVideoToPlay = { openSingleVideoPicker.launch(arrayOf("video/*")) },
         isPermissionPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
         onOpenFolderManagement = onOpenFolderManagement,
-        onHideFolder = { folderName ->
-            viewModel.hideFolder(folderName)
+        onHideFolder = { folderId, displayName ->
+            viewModel.hideFolder(folderId)
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(
-                    context.getString(R.string.folder_hidden_toast_fmt, folderName),
+                    context.getString(R.string.folder_hidden_toast_fmt, displayName),
                 )
             }
         },
@@ -264,7 +264,7 @@ fun HomeContent(
     onOpenAppSettings: () -> Unit = onRequestPermission,
     onPickVideoToPlay: () -> Unit = {},
     onOpenSearch: () -> Unit = onOpenAllVideos,
-    onHideFolder: (String) -> Unit = {},
+    onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     isPermissionPermanentlyDenied: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },

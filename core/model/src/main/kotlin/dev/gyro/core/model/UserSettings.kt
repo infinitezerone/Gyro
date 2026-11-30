@@ -98,6 +98,11 @@ data class UserSettings(
     val skipIntroSeconds: Int = 0,
     val skipOutroSeconds: Int = 0,
     val autoSkipIntroOutro: Boolean = false,
+    /**
+     * 被隐藏的文件夹**身份**（`folderId`），不是目录名。
+     *
+     * 目录名可以重复，按名字存会把同名的另一个目录一起隐藏。
+     */
     val hiddenFolders: Set<String> = emptySet(),
     val recentSearchQueries: List<String> = emptyList(),
     val onlineSubtitleSources: Map<String, OnlineSubtitleSourceConfig> = emptyMap(),

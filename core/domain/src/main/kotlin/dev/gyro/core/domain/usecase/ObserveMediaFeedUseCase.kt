@@ -67,7 +67,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 mediaRepository.observeFolderSummaries(),
                 hiddenFoldersFlow,
             ) { summaries, hidden ->
-                if (hidden.isEmpty()) summaries else summaries.filterNot { it.folderName in hidden }
+                if (hidden.isEmpty()) summaries else summaries.filterNot { it.folderId in hidden }
             }.distinctUntilChanged()
 
             // The selected folder can disappear (its last file was deleted, a SAF grant was revoked).
@@ -125,7 +125,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                     null
                 } else {
                     val visibleFiltered = if (request.folder == null && hiddenFolders.isNotEmpty()) {
-                        filtered.filterNot { it.folderName in hiddenFolders }
+                        filtered.filterNot { it.folderId in hiddenFolders }
                     } else {
                         filtered
                     }

@@ -29,6 +29,7 @@ import dev.gyro.core.domain.session.PlaybackSessionStateHolder
 import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.model.CustomFolderDetail
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
@@ -136,7 +137,24 @@ class DomainUseCasesTest {
         }
 
         override fun observeFolderIds(): Flow<List<String>> = cached.map { rows ->
-            rows.orEmpty().map { it.folderKey ?: "legacy:${it.folderName}" }.distinct().sorted()
+            rows.orEmpty().map { it.folderId }.distinct().sorted()
+        }
+
+        // Mirrors the GROUP BY in MediaItemDao.
+        override fun observeFolderSummaries(): Flow<List<MediaFolderSummary>> = cached.map { rows ->
+            rows.orEmpty()
+                .groupBy { it.folderId }
+                .map { (folderId, items) ->
+                    MediaFolderSummary(
+                        folderId = folderId,
+                        folderName = items.first().folderName,
+                        videoCount = items.size,
+                        totalSizeBytes = items.sumOf { it.sizeBytes },
+                        latestModified = items.maxOf { it.dateModified },
+                        previewUriString = items.first().uriString,
+                    )
+                }
+                .sortedBy { it.folderName.lowercase() }
         }
 
         // Mirrors the SQL in MediaItemDao: same filter, same CASE-based ordering, same uri tie-break.
@@ -149,7 +167,8 @@ class DomainUseCasesTest {
         ): Flow<List<VideoMediaItem>> = cached.map { rows ->
             val matching = rows.orEmpty()
                 .filter { video ->
-                    (folder == null || video.folderName == folder) &&
+                    // 生产 SQL 按 COALESCE(folderKey,'legacy:'||folderName) 过滤，这里必须一致。
+                    (folder == null || video.folderId == folder) &&
                         (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
                 }
                 .sortedWith(comparatorFor(sort))
@@ -159,7 +178,7 @@ class DomainUseCasesTest {
 
         override fun observeFilteredCount(folder: String?, search: String): Flow<Int> = cached.map { rows ->
             rows.orEmpty().count { video ->
-                (folder == null || video.folderName == folder) &&
+                (folder == null || video.folderId == folder) &&
                     (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
             }
         }
@@ -756,6 +775,55 @@ class DomainUseCasesTest {
         customFoldersFlow.value = setOf(TestUri("content://tree/custom"))
         runCurrent()
         assertEquals(2, mediaRepo.getVideosCalls)
+    }
+
+    @Test
+    fun `hiding a folder keys off identity so a same-named sibling stays visible`() = runTest {
+        val customFoldersFlow = MutableStateFlow<Set<Uri>>(emptySet())
+        val fakeCustomFolderRepo = object : CustomFolderRepository {
+            override val savedFolderUris = customFoldersFlow
+            override suspend fun addFolder(treeUri: Uri) = true
+            override suspend fun removeFolder(treeUri: Uri) {}
+            override suspend fun getFolderDetails(): List<CustomFolderDetail> = emptyList()
+            override suspend fun scanCustomFolders(): List<VideoMediaItem> = emptyList()
+        }
+
+        val showOne = VideoMediaItem(
+            1L, "content://m/1", "a.mp4", 1_000L, 10L, 0, 0, 0L, "S1",
+            folderKey = "ms:Movies/Show1/S1",
+        )
+        val showTwo = VideoMediaItem(
+            2L, "content://m/2", "b.mp4", 2_000L, 20L, 0, 0, 0L, "S1",
+            folderKey = "ms:Movies/Show2/S1",
+        )
+        mediaRepo.videos = listOf(showOne, showTwo)
+
+        val observeFeed = ObserveMediaFeedUseCase(mediaRepo, fakeCustomFolderRepo, historyRepo)
+        val queryFlow = MutableStateFlow(MediaFeedQuery())
+
+        val feedState = observeFeed(queryFlow).stateIn(
+            scope = backgroundScope,
+            started = SharingStarted.Eagerly,
+            initialValue = MediaFeedState.Loading,
+        )
+        runCurrent()
+
+        val initial = feedState.first { it is MediaFeedState.Ready }.ready()
+        assertEquals(2, initial.filteredVideos.size)
+        assertEquals(
+            listOf("ms:Movies/Show1/S1", "ms:Movies/Show2/S1"),
+            initial.folderSummaries.map { it.folderId }.sorted(),
+        )
+
+        // 按名字隐藏会把另一个 S1 一起隐藏——这正是要防的。
+        queryFlow.value = queryFlow.value.copy(hiddenFolders = setOf("ms:Movies/Show1/S1"))
+        runCurrent()
+
+        val hidden = feedState.value.ready()
+        assertEquals(listOf("b.mp4"), hidden.filteredVideos.map { it.displayName })
+        assertEquals(listOf("ms:Movies/Show2/S1"), hidden.folderSummaries.map { it.folderId })
+        assertEquals(1, hidden.totalCount)
+        assertEquals(listOf("ms:Movies/Show2/S1"), hidden.folders)
     }
 
     @Test

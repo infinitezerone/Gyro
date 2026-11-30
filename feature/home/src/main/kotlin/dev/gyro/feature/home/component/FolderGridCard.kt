@@ -71,7 +71,8 @@ data class LocalFolderGridItem(
     val previewUriString: String?,
     val countBadge: Int,
     val onClick: () -> Unit,
-    val folderName: String? = null,
+    /** 文件夹身份，用于长按隐藏；显示名在 [name] 里。 */
+    val folderId: String? = null,
 )
 
 /**

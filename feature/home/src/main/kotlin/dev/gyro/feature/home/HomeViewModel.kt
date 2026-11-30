@@ -325,9 +325,9 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun hideFolder(folderName: String) {
+    fun hideFolder(folderId: String) {
         viewModelScope.launch {
-            settingsRepository.hideFolder(folderName)
+            settingsRepository.hideFolder(folderId)
         }
     }
 
