@@ -61,6 +61,7 @@ import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
@@ -105,7 +106,7 @@ internal fun SettingsHubPanelContent(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(top = 6.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
     ) {
         HubQuickActionRow(callbacks = callbacks)
 
@@ -208,7 +209,7 @@ private fun PlaybackModesGroup(
                     } else {
                         GyroColors.TextSecondary
                     },
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(GyroDimens.IconLeading),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
@@ -242,7 +243,7 @@ private fun PlaybackModesGroup(
             }
         }
 
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
         // 2. 后台播放：标准 Switch 行
         GyroSwitchRow(
@@ -252,7 +253,7 @@ private fun PlaybackModesGroup(
             onCheckedChange = callbacks.onToggleBackgroundAudio,
         )
 
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
         // 3. 定时关闭：导航行 + 剩余时间摘要，点击就地展开/折叠预设 Chips
         val matchesPreset = listOf(15, 30, 60).any {
@@ -315,7 +316,7 @@ private fun PlaybackModesGroup(
             }
         }
 
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
         // 4. 跳过片头/片尾：折叠行 + 自动跳过开关 + 片头/片尾预设秒数
         val skipActive = state.skipIntroSeconds > 0 || state.skipOutroSeconds > 0 || state.autoSkipIntroOutro
@@ -463,7 +464,7 @@ private fun SpeedQuickCard(
                 imageVector = GyroIcons.Speed,
                 contentDescription = null,
                 tint = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(GyroDimens.IconLeading),
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
@@ -484,7 +485,7 @@ private fun SpeedQuickCard(
                 imageVector = GyroIcons.ChevronRight,
                 contentDescription = null,
                 tint = GyroColors.TextSecondary.copy(alpha = 0.55f),
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(GyroDimens.Chevron),
             )
         }
 
@@ -595,7 +596,7 @@ private fun CoreDomainsCard(
             valueHighlighted = videoModified,
             onClick = { onNavigate(PlayerSheetRoute.VIDEO) },
         )
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         GyroNavigationRow(
             title = stringResource(R.string.hub_group_audio),
             icon = GyroIcons.AudioTrack,
@@ -603,7 +604,7 @@ private fun CoreDomainsCard(
             valueHighlighted = audioModified,
             onClick = { onNavigate(PlayerSheetRoute.AUDIO) },
         )
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         GyroNavigationRow(
             title = stringResource(R.string.hub_group_subtitles),
             icon = GyroIcons.Subtitles,
@@ -631,14 +632,14 @@ private fun FooterActionsCard(
             checked = state.statsOverlayEnabled,
             onCheckedChange = callbacks.onToggleStatsOverlay,
         )
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         GyroNavigationRow(
             title = stringResource(R.string.page_stats_info),
             icon = GyroIcons.Info,
             value = mediaSummary.ifBlank { stringResource(R.string.action_view_details) },
             onClick = { onNavigate(PlayerSheetRoute.STATS_INFO) },
         )
-        GyroGroupDivider(insetStart = 46.dp)
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         GyroNavigationRow(
             title = stringResource(R.string.app_settings),
             icon = GyroIcons.Settings,

@@ -49,7 +49,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -60,7 +59,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroMotion
+import dev.gyro.core.designsystem.theme.GyroPlayer
+import dev.gyro.core.designsystem.theme.GyroShapes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -477,14 +479,18 @@ internal fun AnchoredSheetScaffold(
                         onClick = {},
                     ),
                 shape = if (isLandscape) {
-                    RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+                    RoundedCornerShape(
+                        topStart = GyroDimens.SideSheetRadius,
+                        bottomStart = GyroDimens.SideSheetRadius,
+                    )
                 } else {
-                    RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                    GyroShapes.Sheet
                 },
                 color = if (isLandscape) {
-                    GyroColors.PanelBackground.copy(alpha = 0.92f)
+                    // 横屏浮在视频上，用播放页 profile 的半透明面板；不手调 alpha。
+                    GyroPlayer.Tokens.sheetBackgroundTranslucent
                 } else {
-                    GyroColors.PanelBackground
+                    GyroPlayer.Tokens.sheetBackground
                 },
                 contentColor = GyroColors.TextPrimary,
                 tonalElevation = 0.dp,
@@ -513,16 +519,20 @@ internal fun AnchoredSheetScaffold(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 8.dp, bottom = 4.dp),
+                                .padding(
+                                    top = GyroDimens.SheetHandleTopPadding,
+                                    bottom = GyroDimens.SheetHandleBottomPadding,
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(36.dp)
-                                    .height(4.dp)
+                                    .width(GyroDimens.SheetHandleWidth)
+                                    .height(GyroDimens.SheetHandleHeight)
                                     .background(
-                                        color = Color.White.copy(alpha = 0.25f),
-                                        shape = RoundedCornerShape(2.dp),
+                                        // 手柄必须跟随主题：写死 Color.White 在浅色主题下等于隐形。
+                                        color = GyroColors.TextMuted,
+                                        shape = RoundedCornerShape(GyroDimens.SheetHandleHeight / 2),
                                     )
                             )
                         }

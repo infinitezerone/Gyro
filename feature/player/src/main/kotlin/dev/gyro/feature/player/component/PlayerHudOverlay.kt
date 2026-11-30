@@ -96,14 +96,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 
-private val HudPillFillDark = Color.Black.copy(alpha = 0.58f)
-private val HudPillBorderColor = Color.White.copy(alpha = 0.18f)
-private val HudPillInvertedInk = Color(0xFF141414)
 private val LevelHudWidth = 168.dp
 private val LevelHudExpandedHeight = 34.dp
 private val LevelHudCompactHeight = 8.dp
@@ -272,8 +270,8 @@ fun BoxScope.PlayerHudOverlay(
                         .height(36.dp)
                         .exteriorPillShadow()
                         .clip(CircleShape)
-                        .background(HudPillFillDark)
-                        .border(0.5.dp, HudPillBorderColor, CircleShape),
+                        .background(GyroPlayer.Tokens.hudFill)
+                        .border(0.5.dp, GyroPlayer.Tokens.hudBorder, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -318,8 +316,8 @@ fun BoxScope.PlayerHudOverlay(
                         .height(36.dp)
                         .exteriorPillShadow()
                         .clip(CircleShape)
-                        .background(HudPillFillDark)
-                        .border(0.5.dp, HudPillBorderColor, CircleShape),
+                        .background(GyroPlayer.Tokens.hudFill)
+                        .border(0.5.dp, GyroPlayer.Tokens.hudBorder, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -1078,7 +1076,7 @@ internal fun TopFillPillHud(
                 .height(animatedHeight)
                 .exteriorPillShadow()
                 .clip(CircleShape)
-                .background(HudPillFillDark)
+                .background(GyroPlayer.Tokens.hudFill)
         ) {
             if (iconAlpha > 0.01f) {
                 PillHudIconOverlay(
@@ -1106,7 +1104,7 @@ internal fun TopFillPillHud(
                 if (iconAlpha > 0.01f) {
                     PillHudIconOverlay(
                         icon = icon,
-                        tint = HudPillInvertedInk,
+                        tint = GyroPlayer.Tokens.hudInvertedInk,
                         alpha = iconAlpha
                     )
                 }
@@ -1115,7 +1113,7 @@ internal fun TopFillPillHud(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(0.5.dp, HudPillBorderColor, CircleShape)
+                    .border(0.5.dp, GyroPlayer.Tokens.hudBorder, CircleShape)
             )
         }
     }

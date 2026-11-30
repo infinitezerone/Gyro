@@ -31,6 +31,7 @@ import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
@@ -203,7 +204,7 @@ internal fun SheetActionRow(
             imageVector = icon,
             contentDescription = null,
             tint = GyroColors.PrimaryLight,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(GyroDimens.IconLeading),
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
