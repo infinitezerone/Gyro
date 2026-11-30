@@ -75,6 +75,7 @@ fun FolderDetailScreen(
     onOpenSearch: (String?) -> Unit = {},
 ) {
     val folderName = viewModel.folderName
+    val displayName by viewModel.displayName.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
@@ -141,7 +142,7 @@ fun FolderDetailScreen(
         )
     }
 
-    val displayTitle = folderName?.ifBlank { stringResource(R.string.home_folder_unknown) }
+    val displayTitle = displayName?.ifBlank { stringResource(R.string.home_folder_unknown) }
         ?: stringResource(R.string.home_all_videos)
 
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready

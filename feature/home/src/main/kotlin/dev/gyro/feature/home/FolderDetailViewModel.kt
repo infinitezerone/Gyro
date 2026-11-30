@@ -23,6 +23,7 @@ import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.feature.home.component.folderReadableLabel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -98,6 +99,23 @@ class FolderDetailViewModel @AssistedInject constructor(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = FolderDetailUiState(),
+    )
+
+    /**
+     * 标题用的可读名。[folderName] 装的其实是文件夹身份（`ms:` 相对路径 / SAF document id），
+     * 直接显示会露出内部标识，所以从该身份对应的条目反查目录名。
+     */
+    val displayName: StateFlow<String?> = uiState.map { state ->
+        if (folderName == null) {
+            null
+        } else {
+            val sample = (state.mediaFeed as? MediaFeedState.Ready)?.rawVideos?.firstOrNull()
+            folderReadableLabel(folderName, sample?.folderName)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = folderReadableLabel(folderName, null),
     )
 
     val subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage> = combine(

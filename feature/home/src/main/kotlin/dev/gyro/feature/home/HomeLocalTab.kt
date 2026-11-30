@@ -74,12 +74,14 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.feature.home.component.FolderGridCard
+import dev.gyro.feature.home.component.cardTitle
 import dev.gyro.feature.home.component.FolderSortField
 import dev.gyro.feature.home.component.FolderSortOrder
 import dev.gyro.feature.home.component.FolderViewMode
 import dev.gyro.feature.home.component.LocalFolderGridItem
 import dev.gyro.feature.home.component.LocalFolderSummary
 import dev.gyro.feature.home.component.sortLocalFolderSummaries
+import dev.gyro.feature.home.component.withFolderPathHints
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,7 +154,7 @@ fun HomeLocalTab(
     }
 
     val folderSummaries = remember(baseFolderSummaries, folderSortOrder) {
-        sortLocalFolderSummaries(baseFolderSummaries, folderSortOrder)
+        sortLocalFolderSummaries(baseFolderSummaries, folderSortOrder).withFolderPathHints()
     }
 
     val allVideosTitle = stringResource(R.string.home_all_videos)
@@ -188,7 +190,7 @@ fun HomeLocalTab(
                     add(
                         LocalFolderGridItem(
                             id = "folder:${folder.folderId}",
-                            name = folder.folderName.ifBlank { unknownFolderTitle },
+                            name = folder.cardTitle(unknownFolderTitle),
                             subtitle = videoCountText,
                             previewUriString = folder.previewUriString,
                             countBadge = folder.videoCount,
@@ -406,10 +408,11 @@ fun HomeLocalTab(
                             }
                             itemsIndexed(
                                 items = folderSummaries,
-                                key = { _, folder -> "folder:${folder.folderName}" },
+                                // 同名文件夹必须有各自的 key，否则列表复用会串行甚至崩溃。
+                                key = { _, folder -> "folder:${folder.folderId}" },
                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                             ) { _, folder ->
-                                val folderTitle = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) }
+                                val folderTitle = folder.cardTitle(stringResource(R.string.home_folder_unknown))
                                 val videoCountText = pluralStringResource(
                                     R.plurals.home_video_count,
                                     folder.videoCount,
