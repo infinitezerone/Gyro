@@ -75,11 +75,11 @@ object SkipScopeKeys {
 
     fun series(uriString: String, folderName: String): String {
         val parent = parentPath(uriString).trimEnd('/')
-        return if (parent.isBlank()) {
-            FOLDER_PREFIX + folderName.trim()
-        } else {
-            SERIES_PREFIX + parent
-        }
+        if (parent.isNotBlank()) return SERIES_PREFIX + parent
+        val folder = folderName.trim()
+        // 目录名也拿不到时退化为「本文件」作用域，绝不退回一个空目录名的共享 key——
+        // 那会让所有散装文件互相覆盖标定。
+        return if (folder.isBlank()) file(uriString) else FOLDER_PREFIX + folder
     }
 
     /** 从 URI 里尽力取出父容器；取不到返回空串，由调用方降级。 */

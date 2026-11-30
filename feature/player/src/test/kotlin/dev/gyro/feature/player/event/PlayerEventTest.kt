@@ -43,6 +43,7 @@ import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.media.MediaResourceResolver
+import dev.gyro.feature.player.FakeSkipProfileRepository
 import dev.gyro.feature.player.PlayerViewModel
 import java.io.FileNotFoundException
 import kotlinx.coroutines.CoroutineScope
@@ -199,6 +200,7 @@ class PlayerEventTest {
                 override suspend fun deleteFont(fileName: String) = false
                 override suspend fun clearAllFonts() = 0
             },
+            skipProfileRepository = FakeSkipProfileRepository(),
         )
     }
 
@@ -500,6 +502,7 @@ class PlayerEventTest {
                     override suspend fun deleteFont(fileName: String) = false
                     override suspend fun clearAllFonts() = 0
                 },
+                skipProfileRepository = FakeSkipProfileRepository(),
             )
             val events = mutableListOf<PlaybackSessionEvent>()
             val collector = backgroundScope.launch {

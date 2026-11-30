@@ -68,9 +68,10 @@ import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.core.model.SkipIntroOutroResolver
+import dev.gyro.core.model.SkipOrigin
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.core.model.VideoMediaItem
@@ -956,28 +957,39 @@ private fun BoxScope.PlayerSkipSegmentHost(
 ) {
     val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
     val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
-    val activeSkipSegment by remember(
-        isPipLayout,
-        hideChrome,
-        isScrubbingOrSeeking,
+    val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
+    // 计划只在媒体/章节/设置变化时重算，位置判定每帧跑。
+    val skipPlan = remember(
         durationMs,
         chapters,
+        skipProfile,
         liveSettings.skipIntroSeconds,
         liveSettings.skipOutroSeconds,
     ) {
+        SkipTimeline.plan(
+            durationMs = durationMs,
+            profile = skipProfile,
+            chapters = chapters,
+            globalIntroSeconds = liveSettings.skipIntroSeconds,
+            globalOutroSeconds = liveSettings.skipOutroSeconds,
+        )
+    }
+    val activeSkip by remember(isPipLayout, hideChrome, isScrubbingOrSeeking, skipPlan) {
         derivedStateOf {
             if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
-                SkipIntroOutroResolver.resolveActiveSkipSegment(
-                    timePosMs = timePosMsProvider(),
-                    durationMs = durationMs,
-                    chapters = chapters,
-                    skipIntroSeconds = liveSettings.skipIntroSeconds,
-                    skipOutroSeconds = liveSettings.skipOutroSeconds,
-                )
+                SkipTimeline.activeAt(skipPlan, timePosMsProvider())
             } else {
                 null
             }
         }
+    }
+    val activeSkipSegment = activeSkip?.let { active ->
+        SkipSegment(
+            kind = active.kind,
+            startMs = active.range.startMs,
+            endMs = active.range.endMs,
+            fromChapter = active.origin == SkipOrigin.CHAPTER,
+        )
     }
     val autoSkippedKinds = remember(activeUri) { mutableStateListOf<SkipSegmentKind>() }
     val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
@@ -986,7 +998,8 @@ private fun BoxScope.PlayerSkipSegmentHost(
             when (segment.kind) {
                 SkipSegmentKind.INTRO -> viewModel.session.seekTo(segment.endMs)
                 SkipSegmentKind.OUTRO -> {
-                    val hasPostCredits = segment.fromChapter && segment.endMs < durationMs - 3_000L
+                    // 片尾之后还有内容就停在片尾末尾；不再要求「来自章节」，用户标定的短片尾同理。
+                    val hasPostCredits = segment.endMs < durationMs - 3_000L
                     when {
                         hasPostCredits -> viewModel.session.seekTo(segment.endMs)
                         hasNextEpisode -> viewModel.playNext()

@@ -9,6 +9,7 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
@@ -28,6 +29,8 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.SkipProfile
+import dev.gyro.core.model.SkipScopeKeys
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
@@ -44,9 +47,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -69,6 +75,7 @@ class PlayerViewModel @Inject constructor(
     private val onlineSubtitleRepository: OnlineSubtitleRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleFontRepository: SubtitleFontRepository,
+    private val skipProfileRepository: SkipProfileRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
@@ -86,6 +93,30 @@ class PlayerViewModel @Inject constructor(
 
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+
+    /**
+     * 当前媒体的标定，随媒体切换解析一次。
+     *
+     * 只在换片时查库：时间轴判定每帧都要跑，不能让它带上一次 suspend 查询。
+     * 查库失败或没有标定时为 null，由时间轴回落到章节与全局默认。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val skipProfile: StateFlow<SkipProfile?> = session.currentUri
+        .map { it?.toString().orEmpty() }
+        .distinctUntilChanged()
+        .mapLatest { uriString -> loadSkipProfile(uriString) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private suspend fun loadSkipProfile(uriString: String): SkipProfile? {
+        if (uriString.isBlank()) return null
+        val folderName = session.playlist.items.value
+            .firstOrNull { it.uriString == uriString }?.folderName
+            .orEmpty()
+        return skipProfileRepository.resolve(
+            fileKey = SkipScopeKeys.file(uriString),
+            seriesKey = SkipScopeKeys.series(uriString, folderName),
+        )
+    }
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

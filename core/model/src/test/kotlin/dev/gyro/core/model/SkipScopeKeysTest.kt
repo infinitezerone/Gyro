@@ -58,6 +58,18 @@ class SkipScopeKeysTest {
     }
 
     @Test
+    fun `a file with neither parent nor folder name degrades to file scope`() {
+        assertEquals(
+            SkipScopeKeys.file("primary%3Aep01.mkv"),
+            SkipScopeKeys.series("primary%3Aep01.mkv", " "),
+        )
+        assertNotEquals(
+            SkipScopeKeys.series("primary%3Aep01.mkv", ""),
+            SkipScopeKeys.series("primary%3Aep02.mkv", ""),
+        )
+    }
+
+    @Test
     fun `file keys stay distinct per episode`() {
         val first = SkipScopeKeys.file(safEpisode1)
         val second = SkipScopeKeys.file(safEpisode2)
