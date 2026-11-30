@@ -72,13 +72,60 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             }
         }
 
+        // feat 模块不得自建色板常量：颜色只能来自 :core:designsystem 的 token（含播放页 profile
+        // GyroPlayerTokens）。否则每个播放器组件都会长出自己的 HudPillFillDark 之流，主题一改就分裂。
+        // 与边界校验共用同一套「扫源码 + 挂 check」的基础设施，规则变多时再拆成独立插件。
+        val verifyUiTokens = tasks.register("verifyUiTokens") {
+            group = "verification"
+            description = "Checks that feature modules consume design tokens instead of declaring their own palette."
+
+            val paletteDeclaration = Regex(
+                """^(?:(?:private|internal|public)\s+)?val\s+[A-Za-z0-9_]+\s*(?::\s*Color)?\s*=\s*Color[.(]"""
+            )
+            val sourceRoots = target.subprojects
+                .filter { it.path.startsWith(":feature:") }
+                .map { it.path to it.file("src/main/kotlin") }
+                .filter { it.second.isDirectory }
+
+            inputs.files(sourceRoots.map { (_, dir) -> fileTree(dir) { include("**/*.kt") } })
+
+            doLast {
+                val violations = mutableListOf<String>()
+                sourceRoots.forEach { (modulePath, dir) ->
+                    dir.walkTopDown()
+                        .filter { it.isFile && it.extension == "kt" && !it.name.endsWith("Preview.kt") }
+                        .sortedBy { it.absolutePath }
+                        .forEach { file ->
+                            val relative = file.relativeTo(target.projectDir).path
+                            file.readLines().forEachIndexed { index, line ->
+                                if (paletteDeclaration.containsMatchIn(line)) {
+                                    violations += "$relative:${index + 1}: $modulePath declares its own color palette — " +
+                                        "move it into :core:designsystem (GyroColors / GyroPlayerTokens)."
+                                }
+                            }
+                        }
+                }
+
+                if (violations.isNotEmpty()) {
+                    throw IllegalStateException(
+                        buildString {
+                            appendLine("UI tokens violated (${violations.size}):")
+                            violations.forEach { appendLine("  $it") }
+                        }
+                    )
+                }
+            }
+        }
+
         // Root `check` is the developer-facing entry point; :app:preBuild guarantees the check also
         // runs on `assembleDebug`/`build`, which is what CI actually calls.
         pluginManager.apply("base")
         tasks.named("check") { dependsOn(verify) }
+        tasks.named("check") { dependsOn(verifyUiTokens) }
         target.subprojects {
             if (path == ":app") {
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verify) }
+                tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyUiTokens) }
             }
         }
     }
