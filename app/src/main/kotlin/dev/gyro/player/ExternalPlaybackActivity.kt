@@ -19,6 +19,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,12 +34,15 @@ import dev.gyro.feature.player.PlayerViewModel
 import dev.gyro.player.external.ExternalPlaybackIntentParser
 import dev.gyro.player.external.ExternalPlaybackRequest
 
-/** Standalone `standard`-mode host activity for external VIEW / SEND playback intents. */
+/** Single-instance (`singleTask`) host for external VIEW / SEND playback intents. */
 @AndroidEntryPoint
 class ExternalPlaybackActivity : ComponentActivity() {
 
     private val viewModel: ExternalPlaybackViewModel by viewModels()
-    private var request: ExternalPlaybackRequest? = null
+
+    // Compose 读取这个状态。singleTask 下第二次 VIEW intent 会走 onNewIntent 换片，
+    // 若捕获 onCreate 的局部变量，UI 与退出结果会继续沿用第一个请求的 returnResult。
+    private var request by mutableStateOf<ExternalPlaybackRequest?>(null)
     private var resultCommitted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,9 +105,10 @@ class ExternalPlaybackActivity : ComponentActivity() {
                 onDispose {}
             }
 
-            LaunchedEffect(playbackState) {
+            LaunchedEffect(playbackState, request) {
+                val host = request ?: return@LaunchedEffect
                 if (playbackState == PlaybackState.ENDED &&
-                    parsed.returnResult &&
+                    host.returnResult &&
                     !viewModel.canAutoAdvanceNext
                 ) {
                     finishWithResult(completed = true)
@@ -121,7 +127,7 @@ class ExternalPlaybackActivity : ComponentActivity() {
                     }
                     PlayerScreen(
                         viewModel = playerViewModel,
-                        currentUri = parsed.primaryUri,
+                        currentUri = request?.primaryUri,
                         onBack = {
                             finishWithResult(completed = false)
                         },
@@ -155,6 +161,15 @@ class ExternalPlaybackActivity : ComponentActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         finish()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val parsed = ExternalPlaybackIntentParser.parse(intent) ?: return
+        // 新一轮结果周期：上一个请求若已回传过结果，这里必须复位。
+        resultCommitted = false
+        request = parsed
+        viewModel.initialize(parsed, replace = true)
     }
 
     override fun onStop() {

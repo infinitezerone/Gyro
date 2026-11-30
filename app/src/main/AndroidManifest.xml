@@ -42,12 +42,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Dedicated external playback entry (`standard` launchMode) so external callers get a
-             clean return stack and `startActivityForResult` receives MX Player `return_result`. -->
+        <!-- Dedicated external playback entry. `singleTask` keeps one host alive across repeated
+             launches: a second VIEW intent arrives via onNewIntent instead of stacking another
+             player over the same singleton session. `startActivityForResult` still receives MX
+             Player `return_result` when this host finishes. -->
         <activity
             android:name=".ExternalPlaybackActivity"
             android:exported="true"
-            android:launchMode="standard"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:supportsPictureInPicture="true"
             android:colorMode="wideColorGamut"
@@ -76,7 +78,9 @@
                 <data android:scheme="file" />
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
-                <data android:mimeType="application/octet-stream" />
+                <!-- octet-stream removed: it offered this player for every unknown file type
+                     (zip / apk / documents). Extension-based VIEW filters below still cover
+                     "unknown but playable" files. -->
                 <!-- Both spellings are in the wild: the registered type is lower case, but Apple's
                      own documentation and many players advertise application/x-mpegURL. Matching is
                      case sensitive, so declaring only one of them silently loses the other half. -->

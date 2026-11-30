@@ -10,6 +10,7 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.player.external.ExternalPlaybackRequest
+import dev.gyro.player.external.playlistContainsUri
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -37,23 +38,39 @@ class ExternalPlaybackViewModel @Inject constructor(
     private var lastObservedPositionMs: Long = 0L
     private var lastObservedDurationMs: Long = 0L
 
+    /**
+     * 单例会话是否仍在播本请求的内容。
+     *
+     * 外部播放器存活期间，用户可从它跳进主 App 点开别的视频——那时会话已换了主人。
+     * 结束与结果回报都只能作用于"自己那份"，判据是本请求 uri 是否还在会话队列里。
+     */
+    private fun isCurrentRequestActive(): Boolean {
+        return playlistContainsUri(session.playlist.items.value, loadedRequest?.primaryUri?.toString())
+    }
+
     init {
         viewModelScope.launch {
             session.timePosMs.collect { pos ->
-                if (pos > 0L) lastObservedPositionMs = pos
+                // 别人接手会话后继续观察会把对方的位置记成本请求的进度。
+                if (pos > 0L && isCurrentRequestActive()) lastObservedPositionMs = pos
             }
         }
         viewModelScope.launch {
             session.state.collect { snapshot ->
-                if (snapshot.durationMs > 0L) {
+                if (snapshot.durationMs > 0L && isCurrentRequestActive()) {
                     lastObservedDurationMs = snapshot.durationMs
                 }
             }
         }
     }
 
-    fun initialize(request: ExternalPlaybackRequest) {
-        if (loadedRequest != null) return
+    /**
+     * [replace] 供 `onNewIntent` 使用：singleTask 下同一实例接到连续 VIEW intent，
+     * 上一轮的请求保护必须让位，否则第二个视频永远不会被加载。
+     */
+    fun initialize(request: ExternalPlaybackRequest, replace: Boolean = false) {
+        if (loadedRequest == request) return
+        if (!replace && loadedRequest != null) return
         loadedRequest = request
         sessionEnded = false
         lastObservedPositionMs = request.startPositionMs ?: 0L
@@ -82,8 +99,11 @@ class ExternalPlaybackViewModel @Inject constructor(
     }
 
     fun snapshotResultTiming(completed: Boolean): Pair<Long, Long> {
-        val liveDuration = session.state.value.durationMs.takeIf { it > 0L } ?: lastObservedDurationMs
-        val livePosition = session.timePosMs.value.takeIf { it > 0L } ?: lastObservedPositionMs
+        val ours = isCurrentRequestActive()
+        val liveDuration = session.state.value.durationMs
+            .takeIf { ours && it > 0L } ?: lastObservedDurationMs
+        val livePosition = session.timePosMs.value
+            .takeIf { ours && it > 0L } ?: lastObservedPositionMs
         val finalPos = if (completed && liveDuration > 0L) {
             liveDuration
         } else {
@@ -99,6 +119,9 @@ class ExternalPlaybackViewModel @Inject constructor(
     fun endExternalSession() {
         if (sessionEnded) return
         sessionEnded = true
-        session.endSession(SessionEndReason.USER_EXIT)
+        // 会话已被主 App 接管时保持不动：退出外部播放器不该顺带终止主 App 的播放。
+        if (isCurrentRequestActive()) {
+            session.endSession(SessionEndReason.USER_EXIT)
+        }
     }
 }
