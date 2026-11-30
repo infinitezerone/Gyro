@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Stable
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
@@ -57,8 +58,8 @@ data class PlayerSheetUiState(
     val currentSpeed: Float = 1.0f,
     val subDelaySec: Double = 0.0,
     val audioDelaySec: Double = 0.0,
-    /** Five band gains in dB, aligned with [dev.gyro.core.model.EQUALIZER_BANDS]. */
-    val eqGainsDb: List<Double> = List(5) { 0.0 },
+    /** Per-band gains in dB, always [EQUALIZER_BANDS] entries (the engine migrates legacy 5-band data). */
+    val eqGainsDb: List<Double> = List(EQUALIZER_BANDS.size) { 0.0 },
     val subScale: Double = 1.0,
     val subPos: Long = 100L,
     val hwdec: String = "",

@@ -5,13 +5,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -25,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
@@ -38,6 +35,8 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroVerticalSlider
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB
 import dev.gyro.engine.model.TrackType
@@ -291,25 +290,26 @@ private fun AudioEffectsCard(
                 expanded = customEqExpanded,
                 onToggle = onToggleCustomEq,
             ) {
+                // 10 段推子按可用宽度均分：固定 32dp + 横向滚动在 360dp 的横屏抽屉里放不下
+                // （10×32 + 9×2 = 338 > 328），末段会被裁掉且没有任何可滚动的提示。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = GyroDimens.ContentInset, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     EQUALIZER_BANDS.forEachIndexed { index, band ->
                         val gain = state.eqGainsDb.getOrElse(index) { 0.0 }
                         Column(
-                            modifier = Modifier.width(32.dp),
+                            modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
                                 text = formatEqGainShort(gain),
-                                fontSize = 9.sp,
+                                style = GyroTypography.Caption,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Clip,
+                                overflow = TextOverflow.Ellipsis,
                                 color = if (abs(gain) >= 0.05) GyroColors.PrimaryLight else GyroColors.TextMuted,
                             )
                             GyroVerticalSlider(
@@ -323,14 +323,14 @@ private fun AudioEffectsCard(
                                     updated[index] = round(raw * 2.0) / 2.0
                                     callbacks.onSetEqualizerGains(updated)
                                 },
-                                modifier = Modifier.width(32.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
                                 text = eqBandShortLabel(band),
-                                fontSize = 10.sp,
+                                style = GyroTypography.Caption,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Clip,
+                                overflow = TextOverflow.Ellipsis,
                                 color = GyroColors.TextMuted,
                             )
                         }
@@ -390,9 +390,6 @@ private fun AudioSyncAndOutputCard(
         }
     }
 }
-
-private fun formatEqGain(gain: Double): String =
-    if (abs(gain) < 0.05) "0 dB" else String.format(Locale.US, "%+.1f dB", gain)
 
 /** 推子顶端的紧凑数值：整数不带小数（+3 / -2），非整保留一位（+3.5），单位 dB 由整体语境表达。 */
 private fun formatEqGainShort(gain: Double): String {
