@@ -303,7 +303,9 @@ class GyroPlayerEngineTest {
         val loadCommand = fakeBridge.commands.single { it.first() == "loadfile" }
         assertEquals(listOf("loadfile", "file:///tmp/next.mp4", "replace", "0"), loadCommand.take(4))
         // Production formats with Locale.US; assert the literal so this test is locale-independent.
-        assertEquals("start=+12.000", loadCommand[4])
+        assertTrue(loadCommand[4].startsWith("start=+12.000"))
+        // Demuxer cache sizing travels with this loadfile instead of global option/property writes.
+        assertTrue(loadCommand[4].contains("demuxer-max-bytes="))
     }
 
     @Test

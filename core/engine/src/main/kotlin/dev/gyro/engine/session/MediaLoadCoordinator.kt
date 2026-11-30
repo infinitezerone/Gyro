@@ -186,10 +186,6 @@ class MediaLoadCoordinator(
                         "scheme=${target.substringBefore("://")}, epoch=$jobEpoch"
                     )
                     if (jobEpoch == bridge.currentEpoch()) {
-                        val resolvedHost = DemuxerCacheEvaluator.extractHost(resolved.targetUrl)
-                        if (resolvedHost != null && resolvedHost != "127.0.0.1" && resolvedHost != "localhost") {
-                            applyCacheProfile(resolved.targetUrl)
-                        }
                         submitOrQueue(
                             ResolvedMediaSource(
                                 resolved.targetUrl,
@@ -222,35 +218,40 @@ class MediaLoadCoordinator(
                 }
             }
         } else {
-            submitOrQueue(ResolvedMediaSource(target), item.startPositionMs, target, epoch = epoch)
+            submitOrQueue(
+                ResolvedMediaSource(target),
+                item.startPositionMs,
+                target,
+                epoch = epoch,
+            )
         }
     }
 
     /**
-     * Sizes the demuxer cache dynamically for the target that is about to be loaded.
+     * Sizes the demuxer cache for the target that is about to be loaded, as per-file options.
      *
-     * Evaluates multiple dimensions: target source (local vs LAN/NAS vs public stream),
-     * network metering (conserves mobile cellular data), and device physical RAM tier.
-     * mpv keeps option values across loads, so both directions are written explicitly.
+     * Sized from three dimensions: source (local vs LAN/NAS vs public stream), network metering
+     * (conserves mobile data) and device RAM tier.
+     *
+     * These used to be global writes on every load (option + property, six blocking FFI calls):
+     * `mpv_set_option_string` is inert after `mpv_initialize()`, and the property writes also
+     * applied to the previous file's demuxer. As per-file options they are scoped to this single
+     * `loadfile`, never touch the running session, and add no FFI call before the command.
      */
-    private fun applyCacheProfile(target: String) {
+    private fun demuxerCacheOptions(target: String): List<Pair<String, String>> {
         val userOptionKeys = configurator.currentState.userOptions.keys
             .mapTo(HashSet()) { it.trim().lowercase() }
         val allocation = DemuxerCacheEvaluator.evaluate(target, context)
-        if (MpvOption.DEMUXER_MAX_BYTES.key !in userOptionKeys) {
-            val bytesStr = "${allocation.forwardBytes}"
-            bridge.setOptionString(MpvOption.DEMUXER_MAX_BYTES.key, bytesStr)
-            bridge.setPropertyString(MpvOption.DEMUXER_MAX_BYTES.key, bytesStr)
-        }
-        if (MpvOption.DEMUXER_MAX_BACK_BYTES.key !in userOptionKeys) {
-            val bytesStr = "${allocation.backBytes}"
-            bridge.setOptionString(MpvOption.DEMUXER_MAX_BACK_BYTES.key, bytesStr)
-            bridge.setPropertyString(MpvOption.DEMUXER_MAX_BACK_BYTES.key, bytesStr)
-        }
-        if (MpvOption.DEMUXER_READAHEAD_SECS.key !in userOptionKeys) {
-            val secsStr = "${allocation.readaheadSecs}"
-            bridge.setOptionString(MpvOption.DEMUXER_READAHEAD_SECS.key, secsStr)
-            bridge.setPropertyString(MpvOption.DEMUXER_READAHEAD_SECS.key, secsStr)
+        return buildList {
+            if (MpvOption.DEMUXER_MAX_BYTES.key !in userOptionKeys) {
+                add(MpvOption.DEMUXER_MAX_BYTES.key to allocation.forwardBytes.toString())
+            }
+            if (MpvOption.DEMUXER_MAX_BACK_BYTES.key !in userOptionKeys) {
+                add(MpvOption.DEMUXER_MAX_BACK_BYTES.key to allocation.backBytes.toString())
+            }
+            if (MpvOption.DEMUXER_READAHEAD_SECS.key !in userOptionKeys) {
+                add(MpvOption.DEMUXER_READAHEAD_SECS.key to allocation.readaheadSecs.toString())
+            }
         }
     }
 
@@ -325,7 +326,6 @@ class MediaLoadCoordinator(
     ) {
         SwitchTrace.start("LOAD_URI", "uri=$target, startPos=$startPositionMs, epoch=$epoch")
         ensureInitialized()
-        applyCacheProfile(target)
         applyHttpHeaders(httpHeaders)
 
         val activeUri = uri ?: effectiveUri
@@ -438,7 +438,15 @@ class MediaLoadCoordinator(
         }
         // Per-file mpv options (comma-separated key=value pairs). Values must be comma-free,
         // which holds for the auth headers / TLS flags injected by the remote resolver.
-        val perFile = source.perFileOptions.joinToString(",") { (key, value) -> "$key=$value" }
+        // Cache sizing is applied here, once for every path (direct / content / remote), so no
+        // load can escape it and no global write can leak into the running session.
+        val allOptions = buildList {
+            val seen = HashSet<String>()
+            (source.perFileOptions + demuxerCacheOptions(label)).forEach { (key, value) ->
+                if (seen.add(key)) add(key to value)
+            }
+        }
+        val perFile = allOptions.joinToString(",") { (key, value) -> "$key=$value" }
         val mergedOptions = listOfNotNull(startOpt, perFile.takeIf { it.isNotEmpty() })
             .joinToString(",")
         val loadArgs = if (mergedOptions.isNotEmpty()) {
