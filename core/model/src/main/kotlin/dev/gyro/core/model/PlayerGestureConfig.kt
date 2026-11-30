@@ -12,6 +12,9 @@ enum class VerticalSwipeMode {
  * Configuration for player gestures aligning with MX Player customizable gesture model:
  *
  * @property isLocked When true, locks all gestures except single tap (for HUD/unlock).
+ * @property isPlaybackReadyForGestures When false, only single tap (controls) is handled here.
+ *   Vertical swipe keeps the configured [verticalSwipeMode]: SWITCH_VIDEO still belongs to the pager,
+ *   while BRIGHTNESS_AND_VOLUME handlers are off, so the drag is ignored instead of overridden.
  * @property isVolumeEnabled Vertical swipe on volume area adjusts audio volume.
  * @property isBrightnessEnabled Vertical swipe on brightness area adjusts screen brightness.
  * @property isSeekEnabled Horizontal swipe scrubs/seeks through playback.
@@ -34,6 +37,7 @@ enum class VerticalSwipeMode {
 @Serializable
 data class PlayerGestureConfig(
     val isLocked: Boolean = false,
+    val isPlaybackReadyForGestures: Boolean = true,
     val isVolumeEnabled: Boolean = true,
     val isBrightnessEnabled: Boolean = true,
     val isSeekEnabled: Boolean = true,

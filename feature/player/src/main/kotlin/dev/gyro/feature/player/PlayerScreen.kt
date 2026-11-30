@@ -370,21 +370,25 @@ fun PlayerScreen(
     }
 
     val dynamicConfig = liveSettings.gestureConfig
-    val gestureConfig = remember(dynamicConfig, liveSettings.gesturesEnabled, playerState.isLocked) {
-        if (!liveSettings.gesturesEnabled) {
-            dynamicConfig.copy(
-                isLocked = playerState.isLocked,
-                isVolumeEnabled = false,
-                isBrightnessEnabled = false,
-                isSeekEnabled = false,
-                isDoubleTapSeekEnabled = false,
-                isDoubleTapPlayPauseEnabled = false,
-                isLongPressSpeedEnabled = false,
-                isZoomEnabled = false
-            )
-        } else {
-            dynamicConfig.copy(isLocked = playerState.isLocked)
-        }
+    // Error and first-frame init have no meaningful timeline to seek or frame to zoom: only
+    // tap-to-reveal-controls is left here. The configured vertical mode still applies - SWITCH_VIDEO
+    // is owned by the pager, BRIGHTNESS_AND_VOLUME is simply inert. Mid-play rebuffering counts as
+    // ready because a decoded frame is on screen.
+    val playbackReadyForGestures = snapshot.playbackState != PlaybackState.ERROR &&
+        !snapshot.session.isSwitching &&
+        snapshot.firstFrameRendered
+    val gestureConfig = remember(
+        dynamicConfig,
+        liveSettings.gesturesEnabled,
+        playerState.isLocked,
+        playbackReadyForGestures
+    ) {
+        effectiveGestureConfig(
+            base = dynamicConfig,
+            gesturesEnabled = liveSettings.gesturesEnabled,
+            locked = playerState.isLocked,
+            playbackReadyForGestures = playbackReadyForGestures,
+        )
     }
 
     LaunchedEffect(playlist, currentPlaylistIndex, gestureConfig.verticalSwipeMode) {

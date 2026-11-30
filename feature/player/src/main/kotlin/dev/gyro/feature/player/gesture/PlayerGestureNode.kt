@@ -108,10 +108,15 @@ class PlayerGestureNode(
     }
 
     fun update(newConfig: PlayerGestureConfig, newCallbacks: PlayerGestureCallbacks) {
-        val needsReset = this.config.isLocked != newConfig.isLocked
+        val needsReset = this.config.isLocked != newConfig.isLocked ||
+            this.config.isPlaybackReadyForGestures != newConfig.isPlaybackReadyForGestures
         this.config = newConfig
         this.callbacks = newCallbacks
         if (needsReset) {
+            // A pending single/double-tap timer must not fire after the player stops being a
+            // gesture target (error, first-frame init, lock) - it would seek a file that never
+            // decoded or reveal controls from a gesture that is no longer valid.
+            cancelTapTimers()
             pointerInputNode.resetPointerInputHandler()
         }
     }
@@ -137,6 +142,27 @@ class PlayerGestureNode(
                 awaitFirstDown(requireUnconsumed = true)
                 val up = waitForUpOrCancellation()
                 if (up != null) {
+                    callbacks.onSingleTap()
+                }
+                return@awaitEachGesture
+            }
+
+            if (!config.isPlaybackReadyForGestures) {
+                // Error / first-frame init: never enter double-tap / seek / brightness / volume /
+                // zoom. This branch only watches for a clean tap to show controls and consumes
+                // nothing, so a configured SWITCH_VIDEO pager can still own vertical drags; if the
+                // user configured BRIGHTNESS_AND_VOLUME, no handler claims the drag and nothing
+                // happens - do not silently turn it into a feed swipe.
+                val down = awaitFirstDown(requireUnconsumed = true)
+                var drift = 0f
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!pointer.pressed) break
+                    val delta = pointer.position - down.position
+                    drift = maxOf(drift, hypot(delta.x, delta.y))
+                }
+                if (drift <= viewConfiguration.touchSlop) {
                     callbacks.onSingleTap()
                 }
                 return@awaitEachGesture

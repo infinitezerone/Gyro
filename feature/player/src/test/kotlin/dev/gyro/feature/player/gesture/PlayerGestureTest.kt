@@ -3,6 +3,8 @@ package dev.gyro.feature.player.gesture
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
+import dev.gyro.core.model.VerticalSwipeMode
+import dev.gyro.feature.player.effectiveGestureConfig
 import dev.gyro.feature.player.PlayerScrubState
 import androidx.compose.ui.geometry.Offset
 import io.mockk.every
@@ -19,6 +21,7 @@ class PlayerGestureTest {
     fun testDefaultConfigAlignsWithMxPlayerStandards() {
         val config = PlayerGestureConfig()
         assertFalse(config.isLocked)
+        assertTrue(config.isPlaybackReadyForGestures)
         assertTrue(config.isVolumeEnabled)
         assertTrue(config.isBrightnessEnabled)
         assertTrue(config.isSeekEnabled)
@@ -36,6 +39,57 @@ class PlayerGestureTest {
         assertEquals(450L, config.longPressTimeoutMs)
         assertEquals(320L, config.doubleTapTimeoutMs)
         assertEquals(260L, config.singleTapDelayMs)
+    }
+
+    @Test
+    fun errorAndInitLeaveOnlyTapAndConfiguredVerticalMode() {
+        val config = effectiveGestureConfig(
+            base = PlayerGestureConfig(verticalSwipeMode = VerticalSwipeMode.BRIGHTNESS_AND_VOLUME),
+            gesturesEnabled = true,
+            locked = false,
+            playbackReadyForGestures = false,
+        )
+        assertFalse(config.isPlaybackReadyForGestures)
+        assertFalse(config.isSeekEnabled)
+        assertFalse(config.isVolumeEnabled)
+        assertFalse(config.isBrightnessEnabled)
+        assertFalse(config.isDoubleTapSeekEnabled)
+        assertFalse(config.isDoubleTapPlayPauseEnabled)
+        assertFalse(config.isLongPressSpeedEnabled)
+        assertFalse(config.isZoomEnabled)
+        // Keep the user's mode. If it is SWITCH_VIDEO the pager still scrolls; if it is
+        // BRIGHTNESS_AND_VOLUME the disabled handlers leave the drag alone - no silent override.
+        assertEquals(VerticalSwipeMode.BRIGHTNESS_AND_VOLUME, config.verticalSwipeMode)
+    }
+
+    @Test
+    fun errorAndInitKeepConfiguredFeedSwipe() {
+        val config = effectiveGestureConfig(
+            base = PlayerGestureConfig(verticalSwipeMode = VerticalSwipeMode.SWITCH_VIDEO),
+            gesturesEnabled = true,
+            locked = false,
+            playbackReadyForGestures = false,
+        )
+        assertEquals(VerticalSwipeMode.SWITCH_VIDEO, config.verticalSwipeMode)
+        assertFalse(config.isPlaybackReadyForGestures)
+    }
+
+    @Test
+    fun readyPlaybackRestoresAllConfiguredGestures() {
+        val base = PlayerGestureConfig(
+            isZoomEnabled = false,
+            verticalSwipeMode = VerticalSwipeMode.BRIGHTNESS_AND_VOLUME,
+        )
+        val config = effectiveGestureConfig(
+            base = base,
+            gesturesEnabled = true,
+            locked = false,
+            playbackReadyForGestures = true,
+        )
+        assertTrue(config.isPlaybackReadyForGestures)
+        assertTrue(config.isSeekEnabled)
+        assertFalse(config.isZoomEnabled)
+        assertEquals(VerticalSwipeMode.BRIGHTNESS_AND_VOLUME, config.verticalSwipeMode)
     }
 
     @Test

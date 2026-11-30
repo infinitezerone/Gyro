@@ -21,6 +21,28 @@ import kotlinx.coroutines.launch
 import android.annotation.SuppressLint
 
 /**
+ * One place for the three independent gesture gates: user master switch, screen lock, and whether
+ * the player has a decoded frame. Reading all three from a single copy avoids a state where, say,
+ * seek is still advertised as enabled while the gesture node ignores it as not-ready.
+ */
+internal fun effectiveGestureConfig(
+    base: PlayerGestureConfig,
+    gesturesEnabled: Boolean,
+    locked: Boolean,
+    playbackReadyForGestures: Boolean,
+): PlayerGestureConfig = base.copy(
+    isLocked = locked,
+    isPlaybackReadyForGestures = playbackReadyForGestures,
+    isVolumeEnabled = gesturesEnabled && playbackReadyForGestures && base.isVolumeEnabled,
+    isBrightnessEnabled = gesturesEnabled && playbackReadyForGestures && base.isBrightnessEnabled,
+    isSeekEnabled = gesturesEnabled && playbackReadyForGestures && base.isSeekEnabled,
+    isDoubleTapSeekEnabled = gesturesEnabled && playbackReadyForGestures && base.isDoubleTapSeekEnabled,
+    isDoubleTapPlayPauseEnabled = gesturesEnabled && playbackReadyForGestures && base.isDoubleTapPlayPauseEnabled,
+    isLongPressSpeedEnabled = gesturesEnabled && playbackReadyForGestures && base.isLongPressSpeedEnabled,
+    isZoomEnabled = gesturesEnabled && playbackReadyForGestures && base.isZoomEnabled,
+)
+
+/**
  * Builds the gesture-handling [Modifier] for the player surface and owns the zoom-animation
  * lifecycle that backs it: an in-flight zoom reset/settle coroutine must be cancelled when the
  * orientation flips or the file switches, so those two reset effects live here next to the
