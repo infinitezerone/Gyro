@@ -71,6 +71,12 @@ object SkipScopeKeys {
     private const val ENCODED_SLASH = "%2f"
     private const val FILE_SCHEME = "file://"
 
+    /**
+     * MediaStore 的 uri 形如 `content://media/external/video/media/123`，末段是行 id 而非文件名，
+     * 推导父路径会得到「所有媒体库视频共用的虚拟目录」——直接返回空串，让调用方退回目录名。
+     */
+    private const val MEDIA_STORE_PREFIX = "content://media/"
+
     fun file(uriString: String): String = FILE_PREFIX + uriString.trim()
 
     fun series(uriString: String, folderName: String): String {
@@ -86,6 +92,7 @@ object SkipScopeKeys {
     internal fun parentPath(uriString: String): String {
         val trimmed = uriString.trim().substringBefore('?')
         if (trimmed.isEmpty()) return ""
+        if (trimmed.startsWith(MEDIA_STORE_PREFIX, ignoreCase = true)) return ""
 
         val marker = when {
             trimmed.contains(DOCUMENT_MARKER) -> DOCUMENT_MARKER

@@ -58,6 +58,18 @@ class SkipScopeKeysTest {
     }
 
     @Test
+    fun `media store entries group by bucket name instead of the virtual media path`() {
+        val first = SkipScopeKeys.series("content://media/external/video/media/101", "Anime S1")
+        val second = SkipScopeKeys.series("content://media/external/video/media/102", "Anime S1")
+        val other = SkipScopeKeys.series("content://media/external/video/media/103", "Movies")
+
+        // 同一个 bucket 的条目必须共享剧集 key，绝不能落到共同的 content://media/... 虚拟目录上。
+        assertEquals("series:folder:Anime S1", first)
+        assertEquals(first, second)
+        assertNotEquals(first, other)
+    }
+
+    @Test
     fun `a file with neither parent nor folder name degrades to file scope`() {
         assertEquals(
             SkipScopeKeys.file("primary%3Aep01.mkv"),
