@@ -52,6 +52,32 @@ pub fn nlog_prio(prio: std::ffi::c_int, msg: &str) {
     let _ = (prio, msg);
 }
 
+/// Installs a process-wide panic hook that routes panic messages to logcat.
+///
+/// Without this a panic on any internal thread (the render lane, the event pump, the
+/// write queue) terminates that thread silently — stderr is invisible on Android — and
+/// the only symptom is a pipeline that stops producing logs. The hook reports the
+/// payload, source file and line, and the thread it happened on. Installed once.
+pub fn install_panic_hook() {
+    use std::sync::atomic::AtomicBool;
+    static INSTALLED: AtomicBool = AtomicBool::new(false);
+    if INSTALLED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::panic::set_hook(Box::new(|info| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("<unnamed>");
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "<unknown>".to_string());
+        nlog_prio(
+            6, // ERROR
+            &format!("RUST PANIC: thread={name} at {loc}: {info}"),
+        );
+    }));
+}
+
 #[macro_export]
 macro_rules! log_info {
     ($($arg:tt)*) => {

@@ -305,6 +305,7 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
 
 #[no_mangle]
 pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> jint {
+    crate::install_panic_hook();
     catch_jni_panic("JNI_OnLoad", jni::sys::JNI_ERR, std::panic::AssertUnwindSafe(|| {
         if !vm.is_null() {
             let _ = G_VM.set(crate::events::VmPtr(vm));
