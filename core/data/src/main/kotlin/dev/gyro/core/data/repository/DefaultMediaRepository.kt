@@ -470,6 +470,8 @@ class DefaultMediaRepository @Inject constructor(
             MediaStore.Video.Media.ORIENTATION,
             MediaStore.Video.Media.DATE_MODIFIED,
             MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.RELATIVE_PATH,
+            MediaStore.Video.Media.BUCKET_ID,
             MediaStore.Video.Media.MIME_TYPE,
         )
 
@@ -493,6 +495,9 @@ class DefaultMediaRepository @Inject constructor(
                 val orientationColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.ORIENTATION)
                 val dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
                 val bucketColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                // 这两个列不是所有 provider/卷都返回，缺失时按「无标识」处理，不能因此整批扫描失败。
+                val relativePathColumn = cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+                val bucketIdColumn = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_ID)
                 val mimeTypeColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
 
                 while (cursor.moveToNext()) {
@@ -525,6 +530,14 @@ class DefaultMediaRepository @Inject constructor(
                             dateModified = cursor.getLong(dateModifiedColumn),
                             folderName = cursor.getString(bucketColumn) ?: "Videos",
                             mimeType = cursor.getString(mimeTypeColumn),
+                            folderKey = mediaStoreFolderKey(
+                                relativePath = if (relativePathColumn >= 0) {
+                                    cursor.getString(relativePathColumn)
+                                } else {
+                                    null
+                                },
+                                bucketId = if (bucketIdColumn >= 0) cursor.getLong(bucketIdColumn) else 0L,
+                            ),
                         )
                     )
                 }
@@ -666,7 +679,18 @@ private fun MediaItemEntity.toModel(): VideoMediaItem = VideoMediaItem(
     dateModified = dateModified,
     folderName = folderName,
     mimeType = mimeType,
+    folderKey = folderKey,
 )
+
+/**
+ * MediaStore 的文件夹标识：优先 `RELATIVE_PATH`（可读、随重命名更新），退到 `BUCKET_ID`
+ * （父路径哈希，老卷或异常行可能没有 path）。两者都拿不到时才返回 null，由调用方回落到 uri 推导。
+ */
+internal fun mediaStoreFolderKey(relativePath: String?, bucketId: Long): String? {
+    val path = relativePath?.trim()?.trimEnd('/')
+    if (!path.isNullOrEmpty()) return "ms:$path"
+    return if (bucketId != 0L) "ms:bucket:$bucketId" else null
+}
 
 private fun VideoMediaItem.toEntity(source: String, now: Long): MediaItemEntity = MediaItemEntity(
     uri = uriString,
@@ -679,6 +703,7 @@ private fun VideoMediaItem.toEntity(source: String, now: Long): MediaItemEntity 
     height = height,
     dateModified = dateModified,
     folderName = folderName,
+    folderKey = folderKey,
     mimeType = mimeType,
     isVisible = true,
     metadataUpdatedAt = now,
@@ -693,4 +718,6 @@ private fun MediaItemEntity.differsFrom(other: MediaItemEntity): Boolean =
         height != other.height ||
         dateModified != other.dateModified ||
         folderName != other.folderName ||
+        // 升级后首次扫描会给历史行补上 folderKey，不比较它就永远写不进去。
+        folderKey != other.folderKey ||
         mimeType != other.mimeType

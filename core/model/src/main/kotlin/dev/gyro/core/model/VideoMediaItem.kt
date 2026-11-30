@@ -16,7 +16,14 @@ data class VideoMediaItem(
     val height: Int,
     val dateModified: Long,
     val folderName: String,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    /**
+     * 所在文件夹的稳定标识，由数据源给出（MediaStore 用 RELATIVE_PATH，SAF 用父 document id）。
+     *
+     * 为空表示来源没有提供，调用方需回落到从 uri 推导。不要用 [folderName] 代替它：
+     * 那是叶子目录名，不同父目录下的同名子目录会撞。
+     */
+    val folderKey: String? = null,
 ) {
     /**
      * URI 字符串别名，便于直接使用字符串访问

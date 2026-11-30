@@ -152,10 +152,12 @@ class PlayerViewModel @Inject constructor(
 
     private fun skipScopeKey(uriString: String): String? {
         if (uriString.isBlank()) return null
-        val folderName = session.playlist.items.value
-            .firstOrNull { it.uriString == uriString }?.folderName
-            .orEmpty()
-        return SkipScopeKeys.series(uriString, folderName)
+        val item = session.playlist.items.value.firstOrNull { it.uriString == uriString }
+        return SkipScopeKeys.series(
+            uriString = uriString,
+            folderName = item?.folderName.orEmpty(),
+            folderKey = item?.folderKey,
+        )
     }
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts

@@ -94,10 +94,16 @@ internal fun PlayerSheetsHost(
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
     val skipCalibrationAvailable = remember(activeUri, playlist) {
         val uriString = activeUri?.toString().orEmpty()
-        uriString.isNotBlank() && SkipScopeKeys.series(
-            uriString,
-            playlist.firstOrNull { it.uriString == uriString }?.folderName.orEmpty(),
-        ) != null
+        if (uriString.isBlank()) {
+            false
+        } else {
+            val item = playlist.firstOrNull { it.uriString == uriString }
+            SkipScopeKeys.series(
+                uriString = uriString,
+                folderName = item?.folderName.orEmpty(),
+                folderKey = item?.folderKey,
+            ) != null
+        }
     }
 
     LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {

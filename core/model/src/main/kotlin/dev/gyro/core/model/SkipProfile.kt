@@ -74,7 +74,11 @@ object SkipScopeKeys {
      * 又会和文件夹层互相覆盖。拿不到任何可用的文件夹标识时返回 null —— 该媒体不参与剧集标定，
      * 直接回落到章节识别与全局默认，而不是退化成一个共享的空 key。
      */
-    fun series(uriString: String, folderName: String): String? {
+    fun series(uriString: String, folderName: String, folderKey: String? = null): String? {
+        // 数据源给出的标识最可靠：MediaStore 的 RELATIVE_PATH 能区分同名子目录，uri 推导做不到。
+        val explicit = folderKey?.trim().orEmpty()
+        if (explicit.isNotEmpty()) return SERIES_PREFIX + explicit
+
         val parent = parentPath(uriString).trimEnd('/')
         if (parent.isNotBlank()) return SERIES_PREFIX + parent
         val folder = folderName.trim()

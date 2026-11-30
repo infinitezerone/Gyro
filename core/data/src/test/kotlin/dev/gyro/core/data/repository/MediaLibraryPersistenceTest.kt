@@ -205,6 +205,7 @@ class MediaLibraryPersistenceTest {
                         height = 1080,
                         dateModified = id,
                         folderName = "Movies",
+                        folderKey = "ms:Movies",
                         mimeType = "video/x-matroska",
                         isVisible = true,
                         metadataUpdatedAt = 0L,
@@ -227,6 +228,7 @@ class MediaLibraryPersistenceTest {
                         height = 1080,
                         dateModified = id,
                         folderName = "HeytapHealth",
+                        folderKey = "ms:HeytapHealth",
                         mimeType = "video/mp4",
                         isVisible = false,
                         metadataUpdatedAt = 0L,
@@ -301,6 +303,8 @@ class MediaLibraryPersistenceTest {
                 MediaStore.Video.Media.ORIENTATION,
                 MediaStore.Video.Media.DATE_MODIFIED,
                 MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+                MediaStore.Video.Media.RELATIVE_PATH,
+                MediaStore.Video.Media.BUCKET_ID,
                 MediaStore.Video.Media.MIME_TYPE,
             )
             val cursor = mockk<Cursor>(relaxed = true)
@@ -308,6 +312,7 @@ class MediaLibraryPersistenceTest {
             every { cursor.moveToNext() } answers { index++; index < ids.size }
             columns.forEachIndexed { columnIndex, name ->
                 every { cursor.getColumnIndexOrThrow(name) } returns columnIndex
+                every { cursor.getColumnIndex(name) } returns columnIndex
             }
             every { cursor.getLong(any()) } answers {
                 val column = firstArg<Int>()
@@ -317,6 +322,7 @@ class MediaLibraryPersistenceTest {
                     MediaStore.Video.Media.DURATION -> 30_000L
                     MediaStore.Video.Media.SIZE -> 1_000L
                     MediaStore.Video.Media.DATE_MODIFIED -> id
+                    MediaStore.Video.Media.BUCKET_ID -> 7L
                     else -> 0L
                 }
             }
@@ -334,6 +340,7 @@ class MediaLibraryPersistenceTest {
                 when (columns[column]) {
                     MediaStore.Video.Media.DISPLAY_NAME -> names[id] ?: "video-$id.mkv"
                     MediaStore.Video.Media.BUCKET_DISPLAY_NAME -> "Movies"
+                    MediaStore.Video.Media.RELATIVE_PATH -> "Movies/"
                     MediaStore.Video.Media.MIME_TYPE -> "video/x-matroska"
                     else -> null
                 }

@@ -214,6 +214,9 @@ class DefaultMediaRepositoryTest {
             add(MediaStore.Video.Media.DATE_MODIFIED)
             add(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
             add(MediaStore.Video.Media.MIME_TYPE)
+            // 新列追加在末尾，既有行数组不必重排；越界一律读成空值，等价于“provider 没给这两列”。
+            add(MediaStore.Video.Media.RELATIVE_PATH)
+            add(MediaStore.Video.Media.BUCKET_ID)
         }
         var rowIndex = -1
         val cursor = mockk<Cursor>(relaxed = true)
@@ -223,9 +226,21 @@ class DefaultMediaRepositoryTest {
             rowIndex++
             rowIndex in rows.indices
         }
-        every { cursor.getString(any()) } answers { rows[rowIndex][firstArg<Int>()] as? String }
-        every { cursor.getLong(any()) } answers { (rows[rowIndex][firstArg<Int>()] as? Number)?.toLong() ?: 0L }
-        every { cursor.getInt(any()) } answers { (rows[rowIndex][firstArg<Int>()] as? Number)?.toInt() ?: 0 }
+        every { cursor.getString(any()) } answers {
+            val row = rows[rowIndex]
+            val index = firstArg<Int>()
+            if (index in row.indices) row[index] as? String else null
+        }
+        every { cursor.getLong(any()) } answers {
+            val row = rows[rowIndex]
+            val index = firstArg<Int>()
+            if (index in row.indices) (row[index] as? Number)?.toLong() ?: 0L else 0L
+        }
+        every { cursor.getInt(any()) } answers {
+            val row = rows[rowIndex]
+            val index = firstArg<Int>()
+            if (index in row.indices) (row[index] as? Number)?.toInt() ?: 0 else 0
+        }
         return cursor
     }
 }
