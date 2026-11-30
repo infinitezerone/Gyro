@@ -132,7 +132,13 @@ class ExternalPlaybackActivity : ComponentActivity() {
                             finishWithResult(completed = false)
                         },
                         onOpenSettings = {
-                            startActivity(Intent(this@ExternalPlaybackActivity, MainActivity::class.java))
+                            // 主应用有自己的 affinity task。不带 NEW_TASK 的话，MainActivity 会被
+                            // 压进外部播放的空 affinity task：host 结束时 task 不空、卡片残留在
+                            // recents，launcher 图标也因找不到主 task 而新建重复实例。
+                            startActivity(
+                                Intent(this@ExternalPlaybackActivity, MainActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
