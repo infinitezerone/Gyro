@@ -221,6 +221,9 @@ class DefaultCustomFolderRepository @Inject constructor(
                                     dateModified = lastModified / 1000L,
                                     folderName = currentFolderName,
                                     mimeType = mimeType,
+                                    // 直接取遍历时的父目录 document id：document id 是不透明标识，
+                                    // 官方口径是不解析它的内部结构，而这里本来就有确定的父节点。
+                                    folderKey = "saf:$currentDocId",
                                 )
                             )
                         }
