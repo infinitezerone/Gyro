@@ -187,13 +187,13 @@
     <string name="settings_default_hwdec">Hardware Decoding</string>
     <string name="settings_hwdec_mediacodec">Hardware decoding</string>
     <string name="settings_hwdec_mediacodec_desc">Dedicated hardware chip, minimal battery consumption</string>
-    <string name="settings_hwdec_copy">HW + copy-back</string>
-    <string name="settings_hwdec_copy_desc">HW decode with filters</string>
+    <string name="settings_hwdec_copy">Hardware (enhancement-compatible)</string>
+    <string name="settings_hwdec_copy_desc">Works with picture enhancement</string>
     <string name="settings_hwdec_sw">Software decoding</string>
-    <string name="settings_hwdec_sw_desc">CPU decode, compatible</string>
-    <string name="settings_hwdec_active_mediacodec">HW decode</string>
-    <string name="settings_hwdec_active_copy">HW + copy-back</string>
-    <string name="settings_hwdec_active_sw">CPU decode</string>
+    <string name="settings_hwdec_sw_desc">Most compatible, higher battery use</string>
+    <string name="settings_hwdec_active_mediacodec">Chip decoding</string>
+    <string name="settings_hwdec_active_copy">Compatible mode</string>
+    <string name="settings_hwdec_active_sw">Software decoding</string>
     <string name="settings_hdr_output">HDR Display Mode</string>
     <string name="settings_hdr_output_auto">Auto</string>
     <string name="settings_hdr_output_auto_desc">Enable HDR when supported</string>
@@ -340,13 +340,13 @@
     <string name="hub_group_subtitles">Subtitles</string>
 
     <!-- Decoder modes -->
-    <string name="hwdec_copy">HW+ hardware copy</string>
-    <string name="hwdec_copy_recommended">HW+ copy</string>
-    <string name="hwdec_copy_desc">HW decode with GPU copy-back</string>
-    <string name="hwdec_direct">HW direct output</string>
-    <string name="hwdec_direct_desc">Zero-copy HW decode, lower power</string>
-    <string name="hwdec_sw">SW software decoding</string>
-    <string name="hwdec_sw_desc">CPU decode, all formats</string>
+    <string name="hwdec_copy">Hardware (enhancement-compatible)</string>
+    <string name="hwdec_copy_recommended">Compatible mode</string>
+    <string name="hwdec_copy_desc">Works with picture enhancement</string>
+    <string name="hwdec_direct">Direct output</string>
+    <string name="hwdec_direct_desc">Lowest power, no picture enhancement</string>
+    <string name="hwdec_sw">Software decoding</string>
+    <string name="hwdec_sw_desc">Most compatible, higher CPU use</string>
 
     <!-- Shaders and upscaling -->
     <string name="shader_none">None</string>
@@ -380,7 +380,7 @@
     <string name="color_state_standard">Standard</string>
 
     <!-- Deband and motion interpolation -->
-    <string name="settings_deband">Deband</string>
+    <string name="settings_deband">Banding reduction</string>
     <string name="video_deband_desc">Remove colour banding</string>
 
     <!-- Video scaling -->
@@ -411,11 +411,11 @@
 
     <!-- Audio -->
     <string name="settings_audio_track">Audio track</string>
-    <string name="settings_audio_boost">Software volume boost</string>
-    <string name="audio_boost_levels">Boost level</string>
+    <string name="settings_audio_boost">Volume boost</string>
+    <string name="audio_boost_levels">Boost amount</string>
     <string name="delay_synced_label">Synced</string>
     <string name="hub_stereo_downmix">Stereo downmix</string>
-    <string name="hub_audio_passthrough">Passthrough</string>
+    <string name="hub_audio_passthrough">Audio passthrough</string>
     <string name="downmix_desc">Downmix to stereo</string>
 
     <!-- Subtitles -->
@@ -643,7 +643,7 @@
     <string name="settings_rendering_entry_desc">Decoder, HDR, and rendering</string>
     <string name="settings_group_audio_subtitle">Audio &amp; Subtitles</string>
     <string name="settings_audio_subtitle_entry_title">Audio &amp; Subtitles</string>
-    <string name="settings_audio_subtitle_entry_desc">Preferred languages, passthrough, and subtitle style</string>
+    <string name="settings_audio_subtitle_entry_desc">Preferred languages, audio passthrough, and subtitle style</string>
     <string name="settings_audio_subtitle_summary_default">Default</string>
     <string name="settings_group_audio_prefs">Audio Preferences</string>
     <string name="settings_group_subtitle_prefs">Subtitle Loading &amp; Language</string>

@@ -134,7 +134,7 @@
     <string name="player_error_file_not_found">未找到视频文件，可能已被移动或删除</string>
     <string name="player_error_permission_denied">缺少文件访问权限，请重新选择或授权目录</string>
     <string name="player_error_codec_crash">解码器异常中断，请尝试重试或切换其他视频</string>
-    <string name="player_hwdec_fallback_toast">硬解异常，已自动切换至软解播放</string>
+    <string name="player_hwdec_fallback_toast">硬件解码失败，已自动切换为软件解码</string>
 
     <!-- Sheet Tabs -->
     <string name="sheet_tab_playlist">列表</string>
@@ -194,13 +194,13 @@
     <string name="settings_default_hwdec">硬件加速解码</string>
     <string name="settings_hwdec_mediacodec">硬件解码</string>
     <string name="settings_hwdec_mediacodec_desc">专用硬件解码，功耗低</string>
-    <string name="settings_hwdec_copy">硬解回写</string>
-    <string name="settings_hwdec_copy_desc">硬解并支持滤镜</string>
+    <string name="settings_hwdec_copy">硬件解码（兼容画质增强）</string>
+    <string name="settings_hwdec_copy_desc">画质增强可用，略耗电</string>
     <string name="settings_hwdec_sw">软件解码</string>
-    <string name="settings_hwdec_sw_desc">CPU 软解，兼容性好</string>
-    <string name="settings_hwdec_active_mediacodec">芯片硬解</string>
-    <string name="settings_hwdec_active_copy">硬解回写</string>
-    <string name="settings_hwdec_active_sw">CPU 软解</string>
+    <string name="settings_hwdec_sw_desc">兼容性最好，耗电较高</string>
+    <string name="settings_hwdec_active_mediacodec">芯片解码</string>
+    <string name="settings_hwdec_active_copy">兼容模式</string>
+    <string name="settings_hwdec_active_sw">软件解码</string>
     <string name="settings_hdr_output">HDR 显示模式</string>
     <string name="settings_hdr_output_auto">自适应</string>
     <string name="settings_hdr_output_auto_desc">屏幕支持时启用 HDR</string>
@@ -350,13 +350,13 @@
     <string name="hub_group_subtitles">字幕</string>
 
     <!-- R8: Decoder modes -->
-    <string name="hwdec_copy">HW+ 硬件复制</string>
-    <string name="hwdec_copy_recommended">HW+ 回写</string>
-    <string name="hwdec_copy_desc">硬解 + GPU 回写，支持着色器</string>
-    <string name="hwdec_direct">HW 硬解直出</string>
-    <string name="hwdec_direct_desc">硬解直出，省电但不支持着色器</string>
-    <string name="hwdec_sw">SW 纯软解</string>
-    <string name="hwdec_sw_desc">CPU 软解，兼容所有格式</string>
+    <string name="hwdec_copy">硬件解码（兼容画质增强）</string>
+    <string name="hwdec_copy_recommended">兼容模式</string>
+    <string name="hwdec_copy_desc">画质增强可用，略耗电</string>
+    <string name="hwdec_direct">直出模式</string>
+    <string name="hwdec_direct_desc">最省电，画质增强不可用</string>
+    <string name="hwdec_sw">软件解码</string>
+    <string name="hwdec_sw_desc">最兼容，耗电较高</string>
 
     <!-- R8: Shaders & Upscaling -->
     <string name="shader_none">原画</string>
@@ -389,7 +389,7 @@
     <string name="color_state_standard">标准原画</string>
 
     <!-- R8: Deband & motion interpolation -->
-    <string name="settings_deband">去色带 (Deband)</string>
+    <string name="settings_deband">色带消除</string>
     <string name="video_deband_desc">消除渐变色带</string>
 
     <!-- R8: Video scaling -->
@@ -420,11 +420,11 @@
 
     <!-- R8: Audio settings rows -->
     <string name="settings_audio_track">音频轨道</string>
-    <string name="settings_audio_boost">音量软增益</string>
-    <string name="audio_boost_levels">软增益档位</string>
+    <string name="settings_audio_boost">音量增强</string>
+    <string name="audio_boost_levels">增强幅度</string>
     <string name="delay_synced_label">已同步</string>
     <string name="hub_stereo_downmix">立体声下混</string>
-    <string name="hub_audio_passthrough">源码透传</string>
+    <string name="hub_audio_passthrough">音频直通</string>
 
     <!-- R8: Subtitle settings rows -->
     <string name="settings_subtitle_track">字幕轨道</string>
@@ -651,7 +651,7 @@
     <string name="settings_rendering_entry_desc">解码器、HDR 与画质参数</string>
     <string name="settings_group_audio_subtitle">音频与字幕</string>
     <string name="settings_audio_subtitle_entry_title">音频与字幕</string>
-    <string name="settings_audio_subtitle_entry_desc">首选语言、源码透传与默认字幕样式</string>
+    <string name="settings_audio_subtitle_entry_desc">首选语言、音频直通与默认字幕样式</string>
     <string name="settings_audio_subtitle_summary_default">默认</string>
     <string name="settings_group_audio_prefs">音频偏好</string>
     <string name="settings_group_subtitle_prefs">字幕加载与语言</string>
