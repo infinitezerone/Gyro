@@ -13,8 +13,8 @@ internal class FakeSkipProfileRepository(
     val saved = mutableListOf<SkipProfile>()
     val deleted = mutableListOf<String>()
 
-    override suspend fun resolve(fileKey: String, seriesKey: String): SkipProfile? =
-        profiles[fileKey] ?: profiles[seriesKey]
+    override suspend fun resolve(scopeKey: String?): SkipProfile? =
+        scopeKey?.let { profiles[it] }
 
     override suspend fun get(scopeKey: String): SkipProfile? = profiles[scopeKey]
 

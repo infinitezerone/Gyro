@@ -32,7 +32,6 @@ import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipScopeKeys
-import dev.gyro.core.model.SkipScopeLevel
 import dev.gyro.core.model.SkipSource
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
@@ -118,26 +117,16 @@ class PlayerViewModel @Inject constructor(
 
     private suspend fun loadSkipProfile(uriString: String): SkipProfile? {
         if (uriString.isBlank()) return null
-        val (fileKey, seriesKey) = skipKeys(uriString)
-        return skipProfileRepository.resolve(fileKey = fileKey, seriesKey = seriesKey)
+        return skipProfileRepository.resolve(skipScopeKey(uriString))
     }
 
-    /**
-     * 保存一次标定。
-     *
-     * 作用域是排他的：写到剧集就删掉该文件的单集记录（反之亦然），否则更具体的旧记录会在下次
-     * 解析时把刚保存的值盖回去。
-     */
-    fun saveSkipCalibration(scope: SkipScopeLevel, intro: SkipRange?, outro: SkipRange?) {
+    /** 保存一次标定，作用域固定为媒体所在文件夹。 */
+    fun saveSkipCalibration(intro: SkipRange?, outro: SkipRange?) {
         val uriString = session.currentUri.value?.toString().orEmpty()
-        if (uriString.isBlank()) return
+        val scopeKey = skipScopeKey(uriString) ?: return
         viewModelScope.launch {
-            val (fileKey, seriesKey) = skipKeys(uriString)
-            val target = if (scope == SkipScopeLevel.FILE) fileKey else seriesKey
-            val other = if (scope == SkipScopeLevel.FILE) seriesKey else fileKey
             val profile = SkipProfile(
-                scopeKey = target,
-                level = scope,
+                scopeKey = scopeKey,
                 intro = intro?.takeIf { it.isValid },
                 outro = outro?.takeIf { it.isValid },
                 source = SkipSource.MANUAL,
@@ -145,31 +134,28 @@ class PlayerViewModel @Inject constructor(
             )
             if (profile.hasAnyRange) {
                 skipProfileRepository.save(profile)
-                if (other != target) skipProfileRepository.delete(other)
                 _skipProfile.value = profile
             } else {
-                skipProfileRepository.delete(target)
-                _skipProfile.value = if (other != target) loadSkipProfile(uriString) else null
+                skipProfileRepository.delete(scopeKey)
+                _skipProfile.value = null
             }
         }
     }
 
     fun clearSkipCalibration() {
-        val uriString = session.currentUri.value?.toString().orEmpty()
-        if (uriString.isBlank()) return
+        val scopeKey = skipScopeKey(session.currentUri.value?.toString().orEmpty()) ?: return
         viewModelScope.launch {
-            val (fileKey, seriesKey) = skipKeys(uriString)
-            skipProfileRepository.delete(fileKey)
-            if (seriesKey != fileKey) skipProfileRepository.delete(seriesKey)
+            skipProfileRepository.delete(scopeKey)
             _skipProfile.value = null
         }
     }
 
-    private fun skipKeys(uriString: String): Pair<String, String> {
+    private fun skipScopeKey(uriString: String): String? {
+        if (uriString.isBlank()) return null
         val folderName = session.playlist.items.value
             .firstOrNull { it.uriString == uriString }?.folderName
             .orEmpty()
-        return SkipScopeKeys.file(uriString) to SkipScopeKeys.series(uriString, folderName)
+        return SkipScopeKeys.series(uriString, folderName)
     }
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts

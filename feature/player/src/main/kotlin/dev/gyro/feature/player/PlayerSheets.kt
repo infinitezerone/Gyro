@@ -92,15 +92,12 @@ internal fun PlayerSheetsHost(
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
-    // 只有能推出父容器时，「整部剧」才是有意义的作用域；散装文件只能按本集标定。
-    val skipSeriesScopeAvailable = remember(activeUri, playlist) {
+    val skipCalibrationAvailable = remember(activeUri, playlist) {
         val uriString = activeUri?.toString().orEmpty()
-        if (uriString.isBlank()) {
-            false
-        } else {
-            val folderName = playlist.firstOrNull { it.uriString == uriString }?.folderName.orEmpty()
-            SkipScopeKeys.series(uriString, folderName) != SkipScopeKeys.file(uriString)
-        }
+        uriString.isNotBlank() && SkipScopeKeys.series(
+            uriString,
+            playlist.firstOrNull { it.uriString == uriString }?.folderName.orEmpty(),
+        ) != null
     }
 
     LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {
@@ -195,7 +192,7 @@ internal fun PlayerSheetsHost(
         skipOutroSeconds = liveSettings.skipOutroSeconds,
         autoSkipIntroOutro = liveSettings.autoSkipIntroOutro,
         skipProfile = skipProfile,
-        skipCanUseSeriesScope = skipSeriesScopeAvailable,
+        skipCalibrationAvailable = skipCalibrationAvailable,
     )
 
     val sheetCallbacks = remember(
@@ -348,9 +345,7 @@ internal fun createPlayerSheetCallbacks(
         onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
         onSetSkipOutroSeconds = viewModel::setSkipOutroSeconds,
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
-        onSaveSkipCalibration = { scope, intro, outro ->
-            viewModel.saveSkipCalibration(scope, intro, outro)
-        },
+        onSaveSkipCalibration = viewModel::saveSkipCalibration,
         onClearSkipCalibration = viewModel::clearSkipCalibration,
     )
 }

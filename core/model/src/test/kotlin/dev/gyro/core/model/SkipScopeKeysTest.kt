@@ -70,24 +70,10 @@ class SkipScopeKeysTest {
     }
 
     @Test
-    fun `a file with neither parent nor folder name degrades to file scope`() {
-        assertEquals(
-            SkipScopeKeys.file("primary%3Aep01.mkv"),
-            SkipScopeKeys.series("primary%3Aep01.mkv", " "),
-        )
-        assertNotEquals(
-            SkipScopeKeys.series("primary%3Aep01.mkv", ""),
-            SkipScopeKeys.series("primary%3Aep02.mkv", ""),
-        )
-    }
-
-    @Test
-    fun `file keys stay distinct per episode`() {
-        val first = SkipScopeKeys.file(safEpisode1)
-        val second = SkipScopeKeys.file(safEpisode2)
-
-        assertNotEquals(first, second)
-        assertTrue(first.startsWith("file:"))
+    fun `a file with neither parent nor folder name has no series scope`() {
+        // 没有可用的文件夹标识时不产生标定作用域：宁可回落到章节/全局，也不退化成共享的空 key。
+        assertNull(SkipScopeKeys.series("primary%3Aep01.mkv", " "))
+        assertNull(SkipScopeKeys.series("primary%3Aep01.mkv", ""))
     }
 
     @Test

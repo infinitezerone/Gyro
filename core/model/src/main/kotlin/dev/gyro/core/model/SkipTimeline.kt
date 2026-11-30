@@ -1,7 +1,7 @@
 package dev.gyro.core.model
 
 /** 生效区间的来源，用于让 UI 说明「这一段是谁定的」。 */
-enum class SkipOrigin { FILE, SERIES, GLOBAL, CHAPTER }
+enum class SkipOrigin { CALIBRATED, GLOBAL, CHAPTER }
 
 /** 一段生效的区间及其来源。 */
 data class PlannedSkip(
@@ -103,9 +103,8 @@ object SkipTimeline {
         fromEnd: Boolean,
     ): List<PlannedSkip> = buildList {
         val configured = if (fromEnd) profile?.outro else profile?.intro
-        val level = profile?.level
-        if (configured != null && level != null) {
-            add(PlannedSkip(configured, level.toOrigin()))
+        if (configured != null) {
+            add(PlannedSkip(configured, SkipOrigin.CALIBRATED))
         }
         chapterRange(chapters, durationMs, isIntro = !fromEnd)?.let {
             add(PlannedSkip(it, SkipOrigin.CHAPTER))
@@ -113,11 +112,6 @@ object SkipTimeline {
         globalRange(globalSeconds, fromEnd, durationMs)?.let {
             add(PlannedSkip(it, SkipOrigin.GLOBAL))
         }
-    }
-
-    private fun SkipScopeLevel.toOrigin(): SkipOrigin = when (this) {
-        SkipScopeLevel.FILE -> SkipOrigin.FILE
-        SkipScopeLevel.SERIES -> SkipOrigin.SERIES
     }
 
     private fun isUsableIntro(range: SkipRange, durationMs: Long): Boolean =

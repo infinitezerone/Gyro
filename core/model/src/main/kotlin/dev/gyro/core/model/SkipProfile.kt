@@ -26,13 +26,6 @@ data class SkipRange(
     }
 }
 
-/**
- * 标定作用域：越具体越优先。
- *
- * [FILE] 用于「同一目录里混了不同字幕组/不同片头长度」的情况，只在用户显式选择「仅本集」时产生。
- */
-enum class SkipScopeLevel { SERIES, FILE }
-
 /** 区间从哪来：用户标定，还是采纳了章节标题的识别结果。 */
 enum class SkipSource { MANUAL, ADOPTED_CHAPTER }
 
@@ -41,7 +34,6 @@ enum class SkipSource { MANUAL, ADOPTED_CHAPTER }
  */
 data class SkipProfile(
     val scopeKey: String,
-    val level: SkipScopeLevel,
     val intro: SkipRange? = null,
     val outro: SkipRange? = null,
     val source: SkipSource = SkipSource.MANUAL,
@@ -63,9 +55,7 @@ data class SkipProfile(
  */
 object SkipScopeKeys {
 
-    private const val FILE_PREFIX = "file:"
     private const val SERIES_PREFIX = "series:"
-    private const val FOLDER_PREFIX = "series:folder:"
     private const val DOCUMENT_MARKER = "/document/"
     private const val TREE_MARKER = "/tree/"
     private const val ENCODED_SLASH = "%2f"
@@ -77,15 +67,18 @@ object SkipScopeKeys {
      */
     private const val MEDIA_STORE_PREFIX = "content://media/"
 
-    fun file(uriString: String): String = FILE_PREFIX + uriString.trim()
-
-    fun series(uriString: String, folderName: String): String {
+    /**
+     * 标定作用域只有一层：**所在文件夹**。
+     *
+     * 用户的文件组织本身就是「一季一个文件夹」，不需要理解更抽象的作用域；逐集标定既少见，
+     * 又会和文件夹层互相覆盖。拿不到任何可用的文件夹标识时返回 null —— 该媒体不参与剧集标定，
+     * 直接回落到章节识别与全局默认，而不是退化成一个共享的空 key。
+     */
+    fun series(uriString: String, folderName: String): String? {
         val parent = parentPath(uriString).trimEnd('/')
         if (parent.isNotBlank()) return SERIES_PREFIX + parent
         val folder = folderName.trim()
-        // 目录名也拿不到时退化为「本文件」作用域，绝不退回一个空目录名的共享 key——
-        // 那会让所有散装文件互相覆盖标定。
-        return if (folder.isBlank()) file(uriString) else FOLDER_PREFIX + folder
+        return if (folder.isBlank()) null else SERIES_PREFIX + "folder:" + folder
     }
 
     /** 从 URI 里尽力取出父容器；取不到返回空串，由调用方降级。 */

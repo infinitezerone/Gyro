@@ -16,10 +16,8 @@ class SkipTimelineTest {
     private fun profile(
         intro: SkipRange? = null,
         outro: SkipRange? = null,
-        level: SkipScopeLevel = SkipScopeLevel.SERIES,
     ): SkipProfile = SkipProfile(
         scopeKey = "series:test",
-        level = level,
         intro = intro,
         outro = outro,
     )
@@ -56,7 +54,7 @@ class SkipTimelineTest {
             profile = profile(outro = SkipRange(1_320_000L, 1_380_000L)),
         )
 
-        assertEquals(SkipOrigin.SERIES, plan.outro?.origin)
+        assertEquals(SkipOrigin.CALIBRATED, plan.outro?.origin)
         assertEquals(1_380_000L, SkipTimeline.activeAt(plan, 1_330_000L)?.range?.endMs)
         // 1:23:00 之后是下集预告，不在片尾区间内，不该被吃进跳过。
         assertNull(SkipTimeline.activeAt(plan, 1_450_000L))
@@ -70,12 +68,12 @@ class SkipTimelineTest {
         )
         val plan = SkipTimeline.plan(
             durationMs = durationMs,
-            profile = profile(intro = SkipRange(72_000L, 162_000L), level = SkipScopeLevel.FILE),
+            profile = profile(intro = SkipRange(72_000L, 162_000L)),
             chapters = chapters,
         )
 
         assertEquals(SkipRange(72_000L, 162_000L), plan.intro?.range)
-        assertEquals(SkipOrigin.FILE, plan.intro?.origin)
+        assertEquals(SkipOrigin.CALIBRATED, plan.intro?.origin)
     }
 
     @Test

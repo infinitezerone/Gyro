@@ -31,7 +31,7 @@ import dev.gyro.core.model.RemoteSourceParamsCodec
         MediaSyncStateEntity::class,
         SkipProfileEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -172,6 +172,28 @@ abstract class GyroDatabase : RoomDatabase() {
         }
 
         /**
+         * 逐集标定被移除：文件夹就是唯一作用域，`scopeLevel` 列随之消失。
+         * 该功能尚未发布，直接重建表最省事，不存在需要保留的单集记录。
+         */
+        private val MIGRATION_12_13: Migration = Migration(12, 13) { connection ->
+            connection.execSQL("DROP TABLE IF EXISTS `skip_profile`")
+            connection.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `skip_profile` (
+                    `scopeKey` TEXT NOT NULL,
+                    `introStartMs` INTEGER,
+                    `introEndMs` INTEGER,
+                    `outroStartMs` INTEGER,
+                    `outroEndMs` INTEGER,
+                    `source` TEXT NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`scopeKey`)
+                )
+                """.trimIndent()
+            )
+        }
+
+        /**
          * Preserves v6/v7 user data across video metadata additions while falling back
          * cleanly for older un-shipped dev schemas.
          */
@@ -181,7 +203,10 @@ abstract class GyroDatabase : RoomDatabase() {
                 GyroDatabase::class.java,
                 DB_NAME
             )
-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+                    MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+                )
                 .setDriver(BundledSQLiteDriver())
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

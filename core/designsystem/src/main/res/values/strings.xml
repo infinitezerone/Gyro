@@ -618,9 +618,7 @@
     <string name="skip_outro_action">跳过片尾</string>
     <string name="skip_outro_next_action">下一集</string>
     <string name="skip_seconds_fmt">%1$d秒</string>
-    <string name="skip_scope_title">应用范围</string>
-    <string name="skip_scope_series">整部剧</string>
-    <string name="skip_scope_file">仅本集</string>
+    <string name="skip_scope_unavailable">当前视频识别不到所在文件夹，无法保存标定</string>
     <string name="skip_mark_start">标记开始</string>
     <string name="skip_mark_end">标记结束</string>
     <string name="skip_mark_hint">播放到片头或片尾的端点，点「标记」取当前位置</string>

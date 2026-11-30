@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -34,7 +33,6 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.SkipRange
-import dev.gyro.core.model.SkipScopeLevel
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -55,20 +53,18 @@ internal fun SkipCalibrationPanelContent(
     onDismiss: () -> Unit,
 ) {
     val existing = state.skipProfile
-    val initialScope = existing?.level ?: defaultScope(state.skipCanUseSeriesScope)
 
-    var scopeName by rememberSaveable { mutableStateOf(initialScope.name) }
     var introStart by rememberSaveable { mutableStateOf(existing?.intro?.startMs ?: UNSET_MS) }
     var introEnd by rememberSaveable { mutableStateOf(existing?.intro?.endMs ?: UNSET_MS) }
     var outroStart by rememberSaveable { mutableStateOf(existing?.outro?.startMs ?: UNSET_MS) }
     var outroEnd by rememberSaveable { mutableStateOf(existing?.outro?.endMs ?: UNSET_MS) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
-    val scope = SkipScopeLevel.entries.firstOrNull { it.name == scopeName } ?: initialScope
     val intro = rangeOf(introStart, introEnd)
     val outro = rangeOf(outroStart, outroEnd)
-    val dirty = scope != initialScope || intro != existing?.intro || outro != existing?.outro
-    val canSave = dirty && (intro != null || outro != null || existing != null)
+    val dirty = intro != existing?.intro || outro != existing?.outro
+    val canSave = state.skipCalibrationAvailable && dirty &&
+        (intro != null || outro != null || existing != null)
 
     Column(
         modifier = Modifier
@@ -85,10 +81,6 @@ internal fun SkipCalibrationPanelContent(
                 checked = state.autoSkipIntroOutro,
                 onCheckedChange = callbacks.onSetAutoSkipIntroOutro,
             )
-        }
-
-        if (state.skipCanUseSeriesScope) {
-            ScopeCard(scope = scope, onSelect = { scopeName = it.name })
         }
 
         SegmentCard(
@@ -118,7 +110,11 @@ internal fun SkipCalibrationPanelContent(
         )
 
         Text(
-            text = stringResource(R.string.skip_mark_hint),
+            text = if (state.skipCalibrationAvailable) {
+                stringResource(R.string.skip_mark_hint)
+            } else {
+                stringResource(R.string.skip_scope_unavailable)
+            },
             style = GyroTypography.Caption,
             color = GyroColors.TextMuted,
             modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
@@ -149,7 +145,7 @@ internal fun SkipCalibrationPanelContent(
                     if (intro == null && outro == null) {
                         callbacks.onClearSkipCalibration()
                     } else {
-                        callbacks.onSaveSkipCalibration(scope, intro, outro)
+                        callbacks.onSaveSkipCalibration(intro, outro)
                     }
                     onDismiss()
                 },
@@ -186,35 +182,6 @@ internal fun SkipCalibrationPanelContent(
             },
             containerColor = GyroColors.PanelCardElevated,
         )
-    }
-}
-
-@Composable
-private fun ScopeCard(
-    scope: SkipScopeLevel,
-    onSelect: (SkipScopeLevel) -> Unit,
-) {
-    GyroSettingsGroup {
-        GyroSectionHeader(
-            title = stringResource(R.string.skip_scope_title),
-            horizontalPadding = GyroDimens.ContentInset,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = GyroDimens.ContentInset, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SkipScopeLevel.entries.forEach { level ->
-                GyroChip(
-                    label = stringResource(level.labelRes()),
-                    selected = scope == level,
-                    onClick = { onSelect(level) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
     }
 }
 
@@ -285,15 +252,7 @@ private fun EndpointRow(
     }
 }
 
-private fun defaultScope(canUseSeries: Boolean): SkipScopeLevel =
-    if (canUseSeries) SkipScopeLevel.SERIES else SkipScopeLevel.FILE
-
 private fun rangeOf(startMs: Long, endMs: Long): SkipRange? {
     if (startMs == UNSET_MS || endMs == UNSET_MS) return null
     return SkipRange.of(startMs, endMs)
-}
-
-private fun SkipScopeLevel.labelRes(): Int = when (this) {
-    SkipScopeLevel.SERIES -> R.string.skip_scope_series
-    SkipScopeLevel.FILE -> R.string.skip_scope_file
 }

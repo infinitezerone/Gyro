@@ -610,9 +610,7 @@
     <string name="skip_outro_action">Skip outro</string>
     <string name="skip_outro_next_action">Next episode</string>
     <string name="skip_seconds_fmt">%1$ds</string>
-    <string name="skip_scope_title">Applies to</string>
-    <string name="skip_scope_series">Whole series</string>
-    <string name="skip_scope_file">This episode</string>
+    <string name="skip_scope_unavailable">This video has no identifiable folder, so calibration cannot be saved</string>
     <string name="skip_mark_start">Mark start</string>
     <string name="skip_mark_end">Mark end</string>
     <string name="skip_mark_hint">Play to the edge of the intro or outro, then mark the position</string>

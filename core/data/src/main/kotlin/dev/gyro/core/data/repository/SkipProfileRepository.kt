@@ -11,9 +11,9 @@ import dev.gyro.core.model.SkipProfile
 interface SkipProfileRepository {
 
     /**
-     * 取当前媒体实际生效的标定：单集优先于剧集，两者都没有则返回 null（由调用方回落到全局默认或章节建议）。
+     * 取当前媒体所在文件夹的标定；没有则返回 null，由调用方回落到全局默认或章节建议。
      */
-    suspend fun resolve(fileKey: String, seriesKey: String): SkipProfile?
+    suspend fun resolve(scopeKey: String?): SkipProfile?
 
     suspend fun get(scopeKey: String): SkipProfile?
 
