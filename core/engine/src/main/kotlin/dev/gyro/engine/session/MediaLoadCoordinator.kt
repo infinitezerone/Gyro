@@ -333,7 +333,11 @@ class MediaLoadCoordinator(
                 it.copy(
                     session = SessionPhase.Resolving(target, startPositionMs),
                     error = null,
-                    currentUri = activeUri
+                    currentUri = activeUri,
+                    // The active decoder belongs to the previous file until this one decodes; a
+                    // stale value here is what made a never-decoded file look like a hardware
+                    // failure and trigger a pointless fallback.
+                    hwdecCurrent = "",
                 )
             }
             geometry.onSwitchStarted(target, startPositionMs, initialWidth, initialHeight)

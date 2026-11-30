@@ -341,13 +341,24 @@ class PlaybackSessionStateHolder @Inject constructor() {
         }
 
         val error = actionError ?: return
+        // What mpv actually decoded with, versus what was last requested. `hwdec-current` only
+        // changes once a file starts decoding, so the two must not be conflated: a load that failed
+        // before decoding must not be treated as a hardware failure.
         val runtimeHwdecMode = HwdecMode.fromRuntimeValue(snapshot.hwdecCurrent)
+        val requestedHwdecMode = HwdecMode.fromRuntimeValue(snapshot.hwdecRequested)
         val effectiveHwdecMode = synchronized(lock) {
-            lastRequestedHwdec ?: runtimeHwdecMode ?: defaultHwdecMode
+            lastRequestedHwdec ?: requestedHwdecMode ?: runtimeHwdecMode ?: defaultHwdecMode
         }
         val effectiveHwdecLabel = snapshot.hwdecCurrent.ifBlank { effectiveHwdecMode.persistedKey }
         val targetUri = snapshot.currentUri
-        val reason = classifyFailure(error, targetUri, effectiveHwdecMode, effectiveHwdecLabel)
+        // Classification follows the decoder that actually ran; with no decoder the failure can only
+        // be a source/demux problem, so SOFTWARE keeps it out of the CodecCrash branch.
+        val reason = classifyFailure(
+            error,
+            targetUri,
+            runtimeHwdecMode ?: HwdecMode.SOFTWARE,
+            effectiveHwdecLabel,
+        )
 
         val isSourceOpenFailure =
             reason is PlaybackFailureReason.FileNotFound ||
@@ -355,7 +366,9 @@ class PlaybackSessionStateHolder @Inject constructor() {
         // A stall means the native core stopped answering; reloading would queue behind the same
         // wall and hang again, so it never enters the hardware→software fallback path.
         val isEngineStall = reason is PlaybackFailureReason.PlaybackStalled
-        val isHardwareActive = effectiveHwdecMode.isHardware
+        // Only fall back when this file genuinely decoded on hardware: the request alone says
+        // nothing about whether a decoder ever ran.
+        val isHardwareActive = runtimeHwdecMode?.isHardware == true
 
         val shouldFallback = synchronized(lock) {
             if (!isSourceOpenFailure &&

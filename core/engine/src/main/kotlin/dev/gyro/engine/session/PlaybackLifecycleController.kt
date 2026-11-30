@@ -5,6 +5,7 @@ import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioFocusController
+import dev.gyro.engine.config.HwdecValues
 import dev.gyro.engine.model.EnginePlaybackException
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
@@ -372,14 +373,11 @@ open class PlaybackLifecycleController(
     }
 
     fun setHwdec(mode: HwdecMode) {
-        val target = when (mode) {
-            HwdecMode.HARDWARE_DIRECT ->
-                if (bridge.isZeroCopySafe()) "mediacodec,mediacodec-copy" else "mediacodec-copy"
-            HwdecMode.HARDWARE_COPY -> "mediacodec-copy"
-            HwdecMode.SOFTWARE -> "no"
-        }
+        val target = HwdecValues.forMode(mode, bridge.isZeroCopySafe())
         bridge.setPropertyString("hwdec", target)
-        store.update { it.copy(hwdecCurrent = target) }
+        // Request only: `hwdec-current` starts from the next decode, so the active mode must keep
+        // coming from mpv (FILE_LOADED / property echo) instead of echoing the request back.
+        store.update { it.copy(hwdecRequested = target) }
     }
 
     fun abandonAudioFocus() {

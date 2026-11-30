@@ -70,7 +70,8 @@ class MpvOptionConfigurator(
      */
     fun resolveEffectiveOptions(
         userOptions: Map<String, String> = currentState.userOptions,
-        settings: UserSettings = currentState.settings
+        settings: UserSettings = currentState.settings,
+        zeroCopySafe: Boolean = true,
     ): Map<String, String> = buildMap {
         val hq = settings.highQualityRendering
 
@@ -113,7 +114,7 @@ class MpvOptionConfigurator(
         putAll(userOptions.filterSanitized())
 
         // Layer 4: GUI Enforced Overrides (user UI choices win over mpv.conf)
-        put(MpvOption.HWDEC, settings.effectiveHwdec)
+        put(MpvOption.HWDEC, settings.resolvedHwdec(zeroCopySafe))
         put(MpvOption.HWDEC_CODECS, "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")
         put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "5")
         put(MpvOption.FRAMEDROP, "vo")
@@ -199,7 +200,7 @@ class MpvOptionConfigurator(
      * Dispatches the 5-layer merged effective configuration to the bridge in a single pass.
      */
     fun apply(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
-        resolveEffectiveOptions(userOptions, settings).forEach { (key, value) ->
+        resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe()).forEach { (key, value) ->
             val code = bridge.setOptionString(key, value)
             if (code != 0) {
                 EngineLog.w(TAG, "mpv rejected option '$key=$value' (code=$code)")
@@ -218,7 +219,7 @@ class MpvOptionConfigurator(
         }
 
         // 2. Hot-apply runtime-supported GUI properties derived from effective config
-        val effective = resolveEffectiveOptions(userOptions, settings)
+        val effective = resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe())
         MpvOption.HOT_APPLY_KEYS.forEach { key ->
             effective[key]?.let { value ->
                 bridge.setOptionString(key, value)
@@ -247,8 +248,9 @@ class MpvOptionConfigurator(
             }
         }
 
-        val prevEffective = resolveEffectiveOptions(previousUserOptions, previousSettings)
-        val newEffective = resolveEffectiveOptions(newUserOptions, newSettings)
+        val zeroCopySafe = bridge.isZeroCopySafe()
+        val prevEffective = resolveEffectiveOptions(previousUserOptions, previousSettings, zeroCopySafe)
+        val newEffective = resolveEffectiveOptions(newUserOptions, newSettings, zeroCopySafe)
         MpvOption.HOT_APPLY_KEYS.forEach { key ->
             val newValue = newEffective[key]
             if (newValue != null && newValue != prevEffective[key]) {
@@ -275,10 +277,8 @@ class MpvOptionConfigurator(
             !isProtected
         }
 
-    private val UserSettings.effectiveHwdec: String
-        get() = defaultHwdec.trim().ifBlank { HWDEC_HARDWARE }.let {
-            if (it == HWDEC_HARDWARE) "$HWDEC_HARDWARE,mediacodec-copy" else it
-        }
+    private fun UserSettings.resolvedHwdec(zeroCopySafe: Boolean): String =
+        HwdecValues.forPersisted(defaultHwdec, zeroCopySafe)
 
     private val UserSettings.subAuto: String
         get() = if (subAutoLoad) "fuzzy" else "no"

@@ -721,6 +721,60 @@ class DomainUseCasesTest {
     }
 
     @Test
+    fun testReloadWithoutExplicitHeadersReusesTheSessionHeaders() = runCaseTest {
+        val loadUseCase = buildLoadUseCase()
+        val uri = TestUri("https://cdn.example.com/protected.mp4")
+
+        loadUseCase(
+            PlaybackSource.Single(
+                uri = uri,
+                displayTitle = "Protected",
+                httpHeaders = mapOf("Authorization" to "Bearer token"),
+            )
+        )
+        runCurrent()
+        assertTrue((fakeBridge.properties["http-header-fields"] as? String).orEmpty().contains("Bearer token"))
+
+        // A hwdec fallback or a retry reloads the same URI without headers. Losing them would turn
+        // the second request into a 401 that the user only sees as "decode failed".
+        fakeBridge.properties["http-header-fields"] = ""
+        loadUseCase(PlaybackSource.UriItem(uri = uri))
+        runCurrent()
+        assertTrue((fakeBridge.properties["http-header-fields"] as? String).orEmpty().contains("Bearer token"))
+    }
+
+    @Test
+    fun testFailureBeforeAnyDecodeDoesNotTriggerHwdecFallback() = runCaseTest {
+        val holder = PlaybackSessionStateHolder()
+        holder.setSessionActive(true)
+
+        val uri = TestUri("file:///test/never_decoded.mkv")
+        var appliedHwdec: HwdecMode? = null
+        var reloads = 0
+
+        holder.onEngineSnapshot(
+            snapshot = PlaybackSnapshot(
+                playbackState = PlaybackState.ERROR,
+                currentUri = uri,
+                // No decoder ran for this file: hardware was only requested.
+                hwdecCurrent = "",
+                hwdecRequested = "mediacodec",
+                error = PlaybackError.PlaybackFailed("failed to decode", RuntimeException("boom")),
+            ),
+            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            currentTimePosMs = 0L,
+            setEngineHwdec = { appliedHwdec = it },
+            reloadUri = { _, _, _, _, _ -> reloads++ },
+            reloadRawTarget = { },
+        )
+        runCurrent()
+
+        assertNull(appliedHwdec)
+        assertEquals(0, reloads)
+        assertTrue(holder.failureReason.value is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
     fun testObservePlaybackSessionUseCase_seedsSynchronously() = runCaseTest {
         val observeSession = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope)
         val uri = TestUri("file:///test/active.mp4")
@@ -1132,6 +1186,11 @@ class DomainUseCasesTest {
             engine.setBackgroundPlaybackAllowed(true)
             val uri = TestUri("file:///test/ep1.mkv")
             loadUseCase(PlaybackSource.Single(uri = uri, displayTitle = "Ep 1"))
+            runCurrent()
+
+            // Fallback is gated on the decoder mpv actually used, so the file must reach FILE_LOADED
+            // (hwdec-current) before the failure: that is the real hardware decode-crash shape.
+            fakeBridge.emitFileLoaded()
             runCurrent()
 
             fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)

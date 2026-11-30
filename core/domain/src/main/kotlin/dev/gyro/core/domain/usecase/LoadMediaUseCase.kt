@@ -44,6 +44,12 @@ class LoadMediaUseCase @Inject constructor(
     private val saveProgressUseCase: SavePlaybackProgressUseCase,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
+    /**
+     * Headers each URI was last opened with, kept for the process lifetime so a reload of the same
+     * source keeps its auth. Credentials stay in memory: history persistence is intentionally avoided.
+     */
+    private val sessionHeaders = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
     operator fun invoke(source: PlaybackSource): Job? {
         val targetUri = when (source) {
             is PlaybackSource.FromPlaylist -> source.targetItem.contentUri
@@ -94,7 +100,13 @@ class LoadMediaUseCase @Inject constructor(
         val httpHeaders = when (source) {
             is PlaybackSource.FromPlaylist -> source.httpHeaders
             is PlaybackSource.Single -> source.httpHeaders
-            is PlaybackSource.UriItem -> emptyMap()
+            is PlaybackSource.UriItem -> source.httpHeaders
+        }
+        // Session-scoped memory of the headers each URI was opened with. Reloads (hwdec fallback,
+        // retry) come back as UriItem without headers, so without this the second request loses
+        // Authorization/Referer and surfaces as a decode error. Deliberately not persisted.
+        if (httpHeaders.isNotEmpty()) {
+            sessionHeaders[targetUri.toString()] = httpHeaders
         }
         val externalSubtitles = when (source) {
             is PlaybackSource.FromPlaylist -> source.externalSubtitles
@@ -171,6 +183,7 @@ class LoadMediaUseCase @Inject constructor(
                 httpHeaders.isNotEmpty() -> httpHeaders
                 (source as? PlaybackSource.Single)?.httpHeadersExplicit == true -> emptyMap()
                 else -> progress?.httpHeaders.orEmpty()
+                    .ifEmpty { sessionHeaders[targetUri.toString()].orEmpty() }
             }
             currentCoroutineContext().ensureActive()
             if (!isCurrentLoad()) return@launchLoad
@@ -288,7 +301,14 @@ class LoadMediaUseCase @Inject constructor(
                 )
             },
             onReloadRawTarget = { rawItem ->
-                engine.load(rawItem)
+                // Route through the same generation guard as a normal load: a reload must not
+                // outlive the session that asked for it, otherwise a late reload restarts playback
+                // after the user has already exited or opened something else.
+                val reloadTarget = rawItem.uri ?: Uri.parse(rawItem.target)
+                sessionStateHolder.launchLoad(uri = reloadTarget, scope = scope) { isCurrent ->
+                    if (!isCurrent()) return@launchLoad
+                    engine.load(rawItem)
+                }
             },
             onEnsureServiceRunning = {
                 serviceLauncher.start()

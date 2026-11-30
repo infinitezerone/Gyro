@@ -49,5 +49,11 @@ sealed interface PlaybackSource {
         val skipIfAlreadyActive: Boolean = false,
         val startPositionOverrideMs: Long? = null,
         val preserveHwdecOverride: Boolean = false,
+        /**
+         * Auth/UA headers for this request. Reloads (hwdec fallback, retry) must keep them: without
+         * them a stream that needed `Authorization`/`Referer` fails on the second load as a
+         * "decode error". Kept in memory only — never written to playback history.
+         */
+        val httpHeaders: Map<String, String> = emptyMap(),
     ) : PlaybackSource
 }

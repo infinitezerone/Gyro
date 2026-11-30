@@ -27,7 +27,10 @@ data class PlaybackSnapshot(
     val durationMs: Long = 0L,
 
     // Decode / configuration. Per-second telemetry lives in PlaybackDiagnostics, not here.
+    /** Decoder mpv reports as active for the current file; blank until it has decoded. */
     val hwdecCurrent: String = "",
+    /** Decoder mode requested last; takes effect on the next decode, so it is not [hwdecCurrent]. */
+    val hwdecRequested: String = "",
     val hdrOutputMode: HdrOutputMode = HdrOutputMode.AUTO,
     val toneMappingAlgorithm: ToneMappingAlgorithm = ToneMappingAlgorithm.AUTO,
     val videoScale: VideoScale = VideoScale.BILINEAR,
