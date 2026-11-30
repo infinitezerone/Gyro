@@ -60,6 +60,7 @@ enum class FolderSortOrder {
  * 本地媒体目录摘要模型，按目录聚合视频数量、累计体积与最新修改时间。
  */
 data class LocalFolderSummary(
+    val folderId: String,
     val folderName: String,
     val videoCount: Int,
     val totalSizeBytes: Long,
@@ -77,10 +78,11 @@ fun buildLocalFolderSummaries(
     if (videos.isEmpty()) return emptyList()
     return sortLocalFolderSummaries(
         videos
-            .groupBy { it.folderName }
-            .map { (folderName, items) ->
+            .groupBy { it.folderKey ?: it.folderName }
+            .map { (folderId, items) ->
                 LocalFolderSummary(
-                    folderName = folderName,
+                    folderId = folderId,
+                    folderName = items.first().folderName,
                     videoCount = items.size,
                     totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0L) },
                     latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,

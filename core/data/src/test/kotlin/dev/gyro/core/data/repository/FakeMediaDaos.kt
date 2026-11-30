@@ -32,10 +32,10 @@ internal class FakeMediaItemDao : MediaItemDao {
 
     override fun observeVisible(): StateFlow<List<MediaItemEntity>> = visible
 
-    override fun observeFolderNames(includeMediaStore: Boolean): Flow<List<String>> =
+    override fun observeFolderIds(includeMediaStore: Boolean): Flow<List<String>> =
         visible.map { list ->
             list.filter { includeMediaStore || it.source != "mediastore" }
-                .map { it.folderName }
+                .map { it.folderKey ?: "legacy:${it.folderName}" }
                 .distinct()
                 .sorted()
         }
@@ -43,10 +43,11 @@ internal class FakeMediaItemDao : MediaItemDao {
     override fun observeFolderAggregates(includeMediaStore: Boolean): Flow<List<MediaFolderAggregateRow>> =
         visible.map { list ->
             list.filter { includeMediaStore || it.source != "mediastore" }
-                .groupBy { it.folderName }
-                .map { (folder, items) ->
+                .groupBy { it.folderKey ?: "legacy:${it.folderName}" }
+                .map { (folderId, items) ->
                     MediaFolderAggregateRow(
-                        folderName = folder,
+                        folderId = folderId,
+                        folderName = items.first().folderName,
                         videoCount = items.size,
                         totalSizeBytes = items.sumOf { it.sizeBytes.coerceAtLeast(0) },
                         latestModified = items.maxOfOrNull { it.dateModified } ?: 0L,

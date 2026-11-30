@@ -13,8 +13,16 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_item WHERE isVisible = 1 ORDER BY dateModified DESC")
     fun observeVisible(): Flow<List<MediaItemEntity>>
 
-    @Query("SELECT DISTINCT folderName FROM media_item WHERE isVisible = 1 AND (:includeMediaStore = 1 OR source != 'mediastore') ORDER BY folderName")
-    fun observeFolderNames(includeMediaStore: Boolean = true): Flow<List<String>>
+    /** 文件夹身份（不是显示名）：同名的不同文件夹必须各算一个。 */
+    @Query(
+        """
+        SELECT DISTINCT COALESCE(folderKey, 'legacy:' || folderName) AS folderId
+        FROM media_item
+        WHERE isVisible = 1 AND (:includeMediaStore = 1 OR source != 'mediastore')
+        ORDER BY folderId
+        """
+    )
+    fun observeFolderIds(includeMediaStore: Boolean = true): Flow<List<String>>
 
     /**
      * Per-folder totals. The folder rows used to be derived from the whole library in memory, which
@@ -22,19 +30,22 @@ interface MediaItemDao {
      */
     @Query(
         """
-        SELECT folderName AS folderName,
+        SELECT COALESCE(folderKey, 'legacy:' || folderName) AS folderId,
+               MIN(folderName) AS folderName,
                COUNT(*) AS videoCount,
                SUM(sizeBytes) AS totalSizeBytes,
                MAX(dateModified) AS latestModified,
                (SELECT m2.uri FROM media_item AS m2
                 WHERE m2.isVisible = 1
                   AND (:includeMediaStore = 1 OR m2.source != 'mediastore')
-                  AND m2.folderName = media_item.folderName
+                  AND COALESCE(m2.folderKey, 'legacy:' || m2.folderName)
+                      = COALESCE(media_item.folderKey, 'legacy:' || media_item.folderName)
                 ORDER BY m2.dateModified DESC LIMIT 1) AS previewUriString
         FROM media_item
         WHERE isVisible = 1
           AND (:includeMediaStore = 1 OR source != 'mediastore')
-        GROUP BY folderName
+        GROUP BY COALESCE(folderKey, 'legacy:' || folderName)
+        ORDER BY MIN(folderName) COLLATE NOCASE
         """
     )
     fun observeFolderAggregates(includeMediaStore: Boolean = true): Flow<List<MediaFolderAggregateRow>>
@@ -51,7 +62,7 @@ interface MediaItemDao {
         SELECT * FROM media_item
         WHERE isVisible = 1
           AND (:includeMediaStore = 1 OR source != 'mediastore')
-          AND (:folder IS NULL OR folderName = :folder)
+          AND (:folder IS NULL OR COALESCE(folderKey, 'legacy:' || folderName) = :folder)
           AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
         ORDER BY
           CASE WHEN :sort = 0 THEN dateModified END DESC,
@@ -80,7 +91,7 @@ interface MediaItemDao {
         SELECT COUNT(*) FROM media_item
         WHERE isVisible = 1
           AND (:includeMediaStore = 1 OR source != 'mediastore')
-          AND (:folder IS NULL OR folderName = :folder)
+          AND (:folder IS NULL OR COALESCE(folderKey, 'legacy:' || folderName) = :folder)
           AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
         """
     )

@@ -132,9 +132,8 @@ fun HomeLocalTab(
         val previewMap = if (needsFallbackPreview) {
             buildMap {
                 readyFeed?.rawVideos?.forEach { video ->
-                    if (!containsKey(video.folderName)) {
-                        put(video.folderName, video.uriString)
-                    }
+                    val id = video.folderKey ?: video.folderName
+                    if (!containsKey(id)) put(id, video.uriString)
                 }
             }
         } else {
@@ -142,11 +141,12 @@ fun HomeLocalTab(
         }
         summaries.map {
             LocalFolderSummary(
+                folderId = it.folderId,
                 folderName = it.folderName,
                 videoCount = it.videoCount,
                 totalSizeBytes = it.totalSizeBytes,
                 latestModified = it.latestModified,
-                previewUriString = it.previewUriString ?: previewMap[it.folderName],
+                previewUriString = it.previewUriString ?: previewMap[it.folderId],
             )
         }
     }
@@ -187,12 +187,12 @@ fun HomeLocalTab(
                     )
                     add(
                         LocalFolderGridItem(
-                            id = "folder:${folder.folderName}",
+                            id = "folder:${folder.folderId}",
                             name = folder.folderName.ifBlank { unknownFolderTitle },
                             subtitle = videoCountText,
                             previewUriString = folder.previewUriString,
                             countBadge = folder.videoCount,
-                            onClick = { onOpenFolder(folder.folderName) },
+                            onClick = { onOpenFolder(folder.folderId) },
                             folderName = folder.folderName,
                         )
                     )
@@ -418,7 +418,7 @@ fun HomeLocalTab(
                                 MediaFolderRow(
                                     name = folderTitle,
                                     subtitle = videoCountText,
-                                    onClick = { onOpenFolder(folder.folderName) },
+                                    onClick = { onOpenFolder(folder.folderId) },
                                     onLongClick = { folderActionTarget = folder.folderName to videoCountText },
                                     showDivider = false,
                                     showChevron = false,

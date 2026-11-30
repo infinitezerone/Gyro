@@ -135,8 +135,8 @@ class DomainUseCasesTest {
             cached.value = videos
         }
 
-        override fun observeFolderNames(): Flow<List<String>> = cached.map { rows ->
-            rows.orEmpty().map { it.folderName }.distinct().sorted()
+        override fun observeFolderIds(): Flow<List<String>> = cached.map { rows ->
+            rows.orEmpty().map { it.folderKey ?: "legacy:${it.folderName}" }.distinct().sorted()
         }
 
         // Mirrors the SQL in MediaItemDao: same filter, same CASE-based ordering, same uri tie-break.
@@ -742,7 +742,8 @@ class DomainUseCasesTest {
         val initial = feedState.first { it is MediaFeedState.Ready }.ready()
         assertEquals(1, mediaRepo.getVideosCalls)
         assertEquals(2, initial.filteredVideos.size)
-        assertEquals(listOf("Anime", "Movies"), initial.folders)
+        // 文件夹以身份标识暴露：这些条目没有 folderKey，落到 legacy 前缀。
+        assertEquals(listOf("legacy:Anime", "legacy:Movies"), initial.folders)
 
         // Search query filters in-memory without re-scanning MediaRepository
         queryFlow.value = queryFlow.value.copy(searchQuery = "beta")

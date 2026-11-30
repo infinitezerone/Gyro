@@ -157,7 +157,7 @@ fun SearchScreen(
         },
     ) { contentPadding ->
         val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
-        val folders = readyFeed?.folders.orEmpty()
+        val folders = readyFeed?.folderSummaries.orEmpty()
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -177,11 +177,11 @@ fun SearchScreen(
                                 onClick = { viewModel.selectFolder(null) },
                             )
                         }
-                        items(folders, key = { "scope:$it" }) { folder ->
+                        items(folders, key = { "scope:${it.folderId}" }) { folder ->
                             GyroChip(
-                                label = folder.ifBlank { stringResource(R.string.home_folder_unknown) },
-                                selected = uiState.selectedFolder == folder,
-                                onClick = { viewModel.selectFolder(folder) },
+                                label = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) },
+                                selected = uiState.selectedFolder == folder.folderId,
+                                onClick = { viewModel.selectFolder(folder.folderId) },
                             )
                         }
                     }

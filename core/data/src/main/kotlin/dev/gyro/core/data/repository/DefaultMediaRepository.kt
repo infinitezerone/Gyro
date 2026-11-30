@@ -199,14 +199,15 @@ class DefaultMediaRepository @Inject constructor(
     private val includeMediaStoreFlow: kotlinx.coroutines.flow.Flow<Boolean> =
         _mediaPermission.map { it.snapshot.granted }.distinctUntilChanged()
 
-    override fun observeFolderNames(): kotlinx.coroutines.flow.Flow<List<String>> =
-        includeMediaStoreFlow.flatMapLatest { mediaItemDao.observeFolderNames(it) }
+    override fun observeFolderIds(): kotlinx.coroutines.flow.Flow<List<String>> =
+        includeMediaStoreFlow.flatMapLatest { mediaItemDao.observeFolderIds(it) }
 
     override fun observeFolderSummaries(): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
         includeMediaStoreFlow.flatMapLatest { granted ->
             mediaItemDao.observeFolderAggregates(granted).map { rows ->
                 rows.map {
                     MediaFolderSummary(
+                        folderId = it.folderId,
                         folderName = it.folderName,
                         videoCount = it.videoCount,
                         totalSizeBytes = it.totalSizeBytes.coerceAtLeast(0L),

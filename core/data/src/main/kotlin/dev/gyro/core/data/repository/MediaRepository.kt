@@ -50,7 +50,7 @@ interface MediaRepository {
      *
      * MediaStore 行是否计入由实现方按当前媒体权限门控（无权限时仅 SAF 目录）。
      */
-    fun observeFolderNames(): Flow<List<String>> = flowOf(emptyList())
+    fun observeFolderIds(): Flow<List<String>> = flowOf(emptyList())
 
     /** Per-folder totals, so folder rows do not need the whole library in memory. */
     fun observeFolderSummaries(): Flow<List<dev.gyro.core.model.MediaFolderSummary>> = flowOf(emptyList())

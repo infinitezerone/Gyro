@@ -57,7 +57,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 .distinctUntilChanged()
 
             val folderNamesFlow = combine(
-                mediaRepository.observeFolderNames(),
+                mediaRepository.observeFolderIds(),
                 hiddenFoldersFlow,
             ) { folders, hidden ->
                 if (hidden.isEmpty()) folders else folders.filterNot { it in hidden }
