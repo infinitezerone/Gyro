@@ -58,7 +58,6 @@ class GyroPlayerEngine(
     private val bridge: MpvNativeBridge = RealMpvNativeBridge,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val resolver: MediaResourceResolver = if (context != null) DefaultMediaResourceResolver(context, ioDispatcher) else MediaResourceResolver.Direct,
     private val configurator: MpvOptionConfigurator = MpvOptionConfigurator(
         tlsCaFile = context?.let { TlsCaBundle.ensureInstalled(it) },
@@ -146,7 +145,6 @@ class GyroPlayerEngine(
         ensureInitialized = { ensureNativeInitialized() },
         configurator = configurator,
         remoteResolver = remoteResolver,
-        mainDispatcher = mainDispatcher,
         context = context,
     )
 

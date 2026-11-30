@@ -19,13 +19,10 @@ import dev.gyro.engine.trace.SwitchTrace
 import dev.gyro.engine.tuning.SyncTuningController
 import dev.gyro.engine.video.VideoGeometryCoordinator
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import dev.gyro.engine.config.MpvOption
 import dev.gyro.engine.config.MpvOptionConfigurator
@@ -53,7 +50,6 @@ class MediaLoadCoordinator(
     private val ensureInitialized: () -> Unit,
     private val configurator: MpvOptionConfigurator,
     private val remoteResolver: RemoteMediaResolver? = null,
-    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val context: android.content.Context? = null,
 ) {
 
@@ -152,15 +148,12 @@ class MediaLoadCoordinator(
                     val resolved = resolver.resolve(resolvedItem)
                     owned = resolved
                     SwitchTrace.log("RESOLVE_PATH_DONE", "target=${resolved.targetDescription}, epoch=$jobEpoch")
-                    withContext(mainDispatcher) {
-                        if (jobEpoch == bridge.currentEpoch()) {
-                            submitOrQueue(resolved, item.startPositionMs, target, epoch = jobEpoch)
-                        } else {
-                            EngineLog.i(TAG, "load: resolved target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding")
-                            owned.close()
-                        }
+                    if (jobEpoch == bridge.currentEpoch()) {
+                        submitOrQueue(resolved, item.startPositionMs, target, epoch = jobEpoch)
+                        owned = null
+                    } else {
+                        EngineLog.i(TAG, "load: resolved target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding")
                     }
-                    owned = null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (t: Throwable) {
@@ -191,27 +184,25 @@ class MediaLoadCoordinator(
                         "RESOLVE_REMOTE_DONE",
                         "scheme=${target.substringBefore("://")}, epoch=$jobEpoch"
                     )
-                    withContext(mainDispatcher) {
-                        if (jobEpoch == bridge.currentEpoch()) {
-                            val resolvedHost = DemuxerCacheEvaluator.extractHost(resolved.targetUrl)
-                            if (resolvedHost != null && resolvedHost != "127.0.0.1" && resolvedHost != "localhost") {
-                                applyCacheProfile(resolved.targetUrl)
-                            }
-                            submitOrQueue(
-                                ResolvedMediaSource(
-                                    resolved.targetUrl,
-                                    perFileOptions = resolved.perFileOptions
-                                ),
-                                item.startPositionMs,
-                                target,
-                                epoch = jobEpoch
-                            )
-                        } else {
-                            EngineLog.i(
-                                TAG,
-                                "load: resolved remote target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding"
-                            )
+                    if (jobEpoch == bridge.currentEpoch()) {
+                        val resolvedHost = DemuxerCacheEvaluator.extractHost(resolved.targetUrl)
+                        if (resolvedHost != null && resolvedHost != "127.0.0.1" && resolvedHost != "localhost") {
+                            applyCacheProfile(resolved.targetUrl)
                         }
+                        submitOrQueue(
+                            ResolvedMediaSource(
+                                resolved.targetUrl,
+                                perFileOptions = resolved.perFileOptions
+                            ),
+                            item.startPositionMs,
+                            target,
+                            epoch = jobEpoch
+                        )
+                    } else {
+                        EngineLog.i(
+                            TAG,
+                            "load: resolved remote target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding"
+                        )
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

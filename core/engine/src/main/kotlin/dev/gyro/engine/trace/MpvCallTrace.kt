@@ -98,6 +98,7 @@ internal object MpvCallTrace {
 
     internal inline fun <T> read(key: String, block: () -> T): T {
         if (!enabled) return block()
+        warnBlockingReadOnUiThread(key)
         val start = System.nanoTime()
         return try {
             block()
@@ -105,6 +106,17 @@ internal object MpvCallTrace {
             val ms = elapsedMs(start)
             if (ms >= slowReadMs) emitSlowRead(key, ms)
         }
+    }
+
+    /**
+     * Reads cannot be queued (a blocked read would stall every later write), so they stay synchronous
+     * on the caller. On the UI thread that is a latent ANR; flag it instead of waiting for a report.
+     */
+    internal fun warnBlockingReadOnUiThread(key: String) {
+        val main = runCatching { android.os.Looper.getMainLooper() }.getOrNull() ?: return
+        if (runCatching { android.os.Looper.myLooper() }.getOrNull() !== main) return
+        if (!allow("blocking-read:$key")) return
+        Log.w(TAG, "BLOCKING_READ_ON_UI $key t=${threadLabel()}")
     }
 
     internal inline fun command(args: Array<out String>, block: () -> Unit) {

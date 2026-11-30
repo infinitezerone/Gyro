@@ -106,7 +106,6 @@ class PlaybackServiceTest {
             bridge = fakeBridge,
             ioDispatcher = testDispatcher,
             defaultDispatcher = testDispatcher,
-            mainDispatcher = testDispatcher,
             resolver = FakeMediaResourceResolver(),
         )
         engine.warmUp()
@@ -204,9 +203,9 @@ class PlaybackServiceTest {
 
     private fun buildAdapter(onInvalidate: () -> Unit = {}): SessionPlayerAdapter = SessionPlayerAdapter(
         session = session,
-        mainDispatcher = testDispatcher,
         compressionDispatcher = testDispatcher,
         looper = testLooper,
+        mainDispatcher = testDispatcher,
         coroutineScope = CoroutineScope(SupervisorJob() + testDispatcher),
         onInvalidateStateForTest = onInvalidate,
     )

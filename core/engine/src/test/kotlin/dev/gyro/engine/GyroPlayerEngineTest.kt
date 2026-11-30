@@ -651,7 +651,6 @@ class GyroPlayerEngineTest {
             bridge = localBridge,
             ioDispatcher = Dispatchers.Unconfined,
             defaultDispatcher = Dispatchers.Unconfined,
-            mainDispatcher = Dispatchers.Unconfined,
             resolver = recordingResolver,
         )
 

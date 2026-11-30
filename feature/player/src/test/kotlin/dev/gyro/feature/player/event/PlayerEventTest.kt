@@ -417,7 +417,6 @@ class PlayerEventTest {
                 bridge = localBridge,
                 ioDispatcher = testDispatcher,
                 defaultDispatcher = testDispatcher,
-                mainDispatcher = testDispatcher,
                 resolver = FakeMediaResourceResolver(failure = failure),
             )
             localEngine.warmUp()

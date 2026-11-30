@@ -26,13 +26,11 @@ object PlayerModule {
         @ApplicationContext context: Context,
         @Dispatcher(GyroDispatchers.IO) ioDispatcher: CoroutineDispatcher,
         @Dispatcher(GyroDispatchers.Default) defaultDispatcher: CoroutineDispatcher,
-        @Dispatcher(GyroDispatchers.Main) mainDispatcher: CoroutineDispatcher,
         remoteMediaResolver: RemoteMediaResolver,
     ): GyroPlayerEngine = GyroPlayerEngine(
         context = context,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher,
-        mainDispatcher = mainDispatcher,
         remoteResolver = remoteMediaResolver,
     )
 

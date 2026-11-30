@@ -39,7 +39,6 @@ class PlaybackStallTest {
             bridge = bridge,
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher,
-            mainDispatcher = dispatcher,
         )
     }
 
