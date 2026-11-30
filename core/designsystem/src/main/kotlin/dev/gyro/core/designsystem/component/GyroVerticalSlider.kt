@@ -26,8 +26,11 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlin.math.abs
 
-/** 拖动中的最小下发间隔：滤镜图重建比渲染贵得多，50ms 足够跟手又不会压垮引擎。 */
-private const val SLIDER_EMIT_INTERVAL_MS = 50L
+/**
+ * 拖动中的最小下发间隔：下游是滤镜图重建 / JNI 属性写入 / 落盘，比渲染贵得多。
+ * 50ms 足够跟手，又能把下发次数压到 20/s 量级。竖向推子与横向微调行共用。
+ */
+internal const val SLIDER_EMIT_INTERVAL_MS = 50L
 
 /**
  * 竖向微调滑杆，为均衡器这类多段并排的「推子」场景设计。
