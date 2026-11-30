@@ -65,6 +65,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -118,6 +119,11 @@ fun GyroGroupDivider(
 
 /**
  * 分区标题行，可选右侧重置/辅助文本按钮。
+ *
+ * 动作按钮的「是否可点」与「是否占位」是两件事：按钮自带 2dp 纵向内边距，若在不可用时直接
+ * 不渲染，整行会比可点击时矮 4dp —— 「重置」恰好在用户把值调离默认值的那一刻出现，行高跳变
+ * 会把下方滑杆/推子顶走，等于拖动中从手指底下抽走控件。因此标题补齐同样的纵向内边距，
+ * 让两种状态的行高恒等，同时用 alpha 而非移除来表达禁用。
  */
 @Composable
 fun GyroSectionHeader(
@@ -128,6 +134,11 @@ fun GyroSectionHeader(
     actionEnabled: Boolean = true,
     horizontalPadding: Dp = 20.dp,
 ) {
+    // 动作位存在即占位，与 actionEnabled 无关。
+    val actionClick = onActionClick ?: {}
+    val hasActionSlot = actionLabel != null && onActionClick != null
+    val actionSlotVerticalPadding = 2.dp
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -141,16 +152,28 @@ fun GyroSectionHeader(
             color = GyroColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (hasActionSlot) {
+                Modifier.padding(vertical = actionSlotVerticalPadding)
+            } else {
+                Modifier
+            },
         )
-        if (actionLabel != null && onActionClick != null && actionEnabled) {
+        if (hasActionSlot) {
             Text(
-                text = actionLabel,
+                text = actionLabel.orEmpty(),
                 style = GyroTypography.SectionHeader,
                 color = GyroColors.PrimaryLight,
+                maxLines = 1,
                 modifier = Modifier
+                    .alpha(if (actionEnabled) 1f else 0f)
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(role = Role.Button, onClick = onActionClick)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .clickable(
+                        enabled = actionEnabled,
+                        role = Role.Button,
+                        onClick = actionClick,
+                    )
+                    .padding(horizontal = 6.dp, vertical = actionSlotVerticalPadding)
+                    .then(if (actionEnabled) Modifier else Modifier.clearAndSetSemantics {}),
             )
         }
     }
