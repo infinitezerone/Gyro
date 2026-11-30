@@ -7,6 +7,7 @@ import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.core.model.MediaUrlTitleExtractor
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
@@ -456,12 +457,16 @@ class MediaLoadCoordinator(
      * When mpv's core is wedged (a vendor decoder stuck in `MediaCodec`), neither `FILE_LOADED`
      * nor `END_FILE` ever arrives, so the session would keep spinning forever. This check runs on
      * the engine scope — never on the blocked write path — and reads only the store and timeline,
-     * so it still fires when the event pump is dead. No progress within [STALL_TIMEOUT_MS]
-     * publishes a terminal [PlaybackError.PlaybackStalled] instead of an endless spinner.
+     * so it still fires when the event pump is dead.
+     *
+     * A slow source is not a stall: buffer growth, cache throughput or any position movement means
+     * data is still flowing, so the window is re-armed instead of failing a stream that is merely
+     * buffering. Only the complete absence of movement is terminal.
      */
     private fun armStallCheck(epoch: Long) {
         val startedAtPosition = timeline.timePosMs.value
         val startedAtBuffered = timeline.bufferedPosMs.value
+        val startedDiagnostics = store.diagnostics.value
         coroutineScope().launch {
             delay(STALL_TIMEOUT_MS)
             if (epoch != bridge.currentEpoch()) return@launch
@@ -469,19 +474,34 @@ class MediaLoadCoordinator(
             val stillWaiting = snapshot.session.isSwitching ||
                 snapshot.playbackState == PlaybackState.BUFFERING
             if (!stillWaiting) return@launch
-            val progressed = timeline.isFileLoaded ||
+            val diagnostics = store.diagnostics.value
+            val dataFlowing = timeline.isFileLoaded ||
                 snapshot.firstFrameRendered ||
                 timeline.timePosMs.value != startedAtPosition ||
-                timeline.bufferedPosMs.value != startedAtBuffered
-            if (progressed) {
-                // It is alive, just slow: give it another window instead of failing a loaded stream.
+                timeline.bufferedPosMs.value != startedAtBuffered ||
+                // Compare against the previous window instead of testing "> 0": a value left over
+                // from before the hang must buy at most one extra window, never mask a stall.
+                diagnostics.cacheSpeedBytesPerSec != startedDiagnostics.cacheSpeedBytesPerSec ||
+                diagnostics.cacheForwardBytes != startedDiagnostics.cacheForwardBytes ||
+                diagnostics.cacheDurationSec != startedDiagnostics.cacheDurationSec
+            if (dataFlowing) {
+                // Slow network or slow buffering: alive, so grant another window.
                 armStallCheck(epoch)
                 return@launch
             }
+            val uri = snapshot.currentUri?.toString().orEmpty()
+            val isNetwork = uri.isNotEmpty() && PlaybackProgress.isNetworkStreamUri(uri)
             val error = PlaybackError.PlaybackStalled(
-                "Playback made no progress for ${STALL_TIMEOUT_MS / 1000}s"
+                if (isNetwork) {
+                    "Network source delivered no data for ${STALL_TIMEOUT_MS / 1000}s"
+                } else {
+                    "Playback made no progress for ${STALL_TIMEOUT_MS / 1000}s"
+                }
             )
-            EngineLog.w(TAG, "stall check: no progress since epoch $epoch, reporting terminal error")
+            EngineLog.w(
+                TAG,
+                "stall check: no progress since epoch $epoch (network=$isNetwork), reporting terminal error",
+            )
             store.batch {
                 store.update {
                     it.copy(
@@ -493,6 +513,9 @@ class MediaLoadCoordinator(
             }
         }
     }
+
+    private fun createNetworkCheck(uri: String): Boolean =
+        uri.isNotEmpty() && PlaybackProgress.isNetworkStreamUri(uri)
 
     fun attachSurface(surface: Surface) {
         synchronized(surfaceLock) {

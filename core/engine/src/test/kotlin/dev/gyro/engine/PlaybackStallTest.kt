@@ -67,6 +67,35 @@ class PlaybackStallTest {
     }
 
     @Test
+    fun `buffering that still delivers data is not reported as stalled`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("https://cdn.example.com/stream.m3u8")
+
+            advanceTimeBy(MediaLoadCoordinator.STALL_TIMEOUT_MS / 2)
+            // The source is slow, not dead: the demuxer cache reports throughput.
+            bridge.emitPropertyLong("cache-speed", 4_096L)
+            runCurrent()
+
+            // Past the first deadline the window is re-armed because data moved.
+            advanceTimeBy(MediaLoadCoordinator.STALL_TIMEOUT_MS)
+            runCurrent()
+            assertNotEquals(PlaybackState.ERROR, engine.playbackState.value)
+
+            // With no further movement the stale value only bought one window, so the second
+            // deadline still fails instead of masking a hang.
+            advanceTimeBy(MediaLoadCoordinator.STALL_TIMEOUT_MS + 1)
+            runCurrent()
+            assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
     fun `a loaded file is not reported as stalled`() = runTest {
         val bridge = FakeMpvNativeBridge()
         val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
