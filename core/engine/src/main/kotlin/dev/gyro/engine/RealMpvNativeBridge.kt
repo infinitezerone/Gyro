@@ -17,6 +17,23 @@ open class RealMpvNativeBridge : MpvNativeBridge {
 
     companion object : RealMpvNativeBridge()
 
+    private val writeQueue by lazy { MpvWriteQueue() }
+
+    /** Only set once `mpv_initialize()` returned; before that options must be written inline. */
+    @Volatile
+    private var mpvInitialized = false
+
+    /**
+     * Runs a mutating call on the single write queue once mpv is initialized.
+     *
+     * Writes issued before `init()` are option setup and have to land synchronously, in order, on
+     * the caller. Afterwards every write is queued so no delivery thread can be parked inside mpv;
+     * the queue keeps FIFO order, and a call made by the queue itself runs inline.
+     */
+    private fun deferWrite(block: () -> Unit) {
+        if (!mpvInitialized || writeQueue.isWriterThread) block() else writeQueue.execute(block)
+    }
+
     override val events
         get() = GyroNative.events
 
@@ -32,9 +49,12 @@ open class RealMpvNativeBridge : MpvNativeBridge {
 
     override fun init() {
         MpvCallTrace.write("init", null, null) { GyroNative.init() }
+        mpvInitialized = true
     }
 
     override fun destroy() {
+        mpvInitialized = false
+        writeQueue.clear()
         MpvCallTrace.write("destroy", null, null) { GyroNative.destroy() }
     }
 
@@ -73,11 +93,16 @@ open class RealMpvNativeBridge : MpvNativeBridge {
     }
 
     override fun command(cmd: Array<out String>) {
-        MpvCallTrace.command(cmd) { GyroNative.command(cmd) }
+        deferWrite { MpvCallTrace.command(cmd) { GyroNative.command(cmd) } }
     }
 
     override fun setOptionString(name: String, value: String): Int {
-        return MpvCallTrace.write("setOption", name, value) { GyroNative.setOptionString(name, value) }
+        if (!mpvInitialized) {
+            return MpvCallTrace.write("setOption", name, value) { GyroNative.setOptionString(name, value) }
+        }
+        // No mpv return code crosses the queue hop; runtime option writes never read it.
+        deferWrite { MpvCallTrace.write("setOption", name, value) { GyroNative.setOptionString(name, value) } }
+        return 0
     }
 
     override fun getPropertyString(name: String): String? {
@@ -97,23 +122,23 @@ open class RealMpvNativeBridge : MpvNativeBridge {
     }
 
     override fun setPropertyString(name: String, value: String) {
-        MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyString(name, value) }
+        deferWrite { MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyString(name, value) } }
     }
 
     override fun setPropertyLong(name: String, value: Long) {
-        MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyLong(name, value) }
+        deferWrite { MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyLong(name, value) } }
     }
 
     override fun setPropertyDouble(name: String, value: Double) {
-        MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyDouble(name, value) }
+        deferWrite { MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyDouble(name, value) } }
     }
 
     override fun setPropertyBoolean(name: String, value: Boolean) {
-        MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyBoolean(name, value) }
+        deferWrite { MpvCallTrace.write("setProperty", name, value) { GyroNative.setPropertyBoolean(name, value) } }
     }
 
     override fun observeProperty(name: String, format: Int) {
-        MpvCallTrace.write("observe", name, format) { GyroNative.observeProperty(name, format) }
+        deferWrite { MpvCallTrace.write("observe", name, format) { GyroNative.observeProperty(name, format) } }
     }
 
     override fun isZeroCopySafe(): Boolean {

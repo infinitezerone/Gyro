@@ -150,11 +150,30 @@ internal object MpvCallTrace {
         append(' ').append(ms).append("ms")
     }
 
-    private fun threadLabel(): String {
+    private val labelOverride = ThreadLocal<String?>()
+
+    /**
+     * Label of the thread that issued the call. Writes may run on the queue consumer instead of
+     * the caller, so [withThreadLabel] carries the real origin across that hop.
+     */
+    internal fun currentThreadLabel(): String {
+        labelOverride.get()?.let { return it }
         val thread = Thread.currentThread()
         val tid = runCatching { android.os.Process.myTid() }.getOrDefault(thread.id.toInt())
         return "${thread.name}#$tid"
     }
+
+    internal fun <T> withThreadLabel(label: String, block: () -> T): T {
+        val previous = labelOverride.get()
+        labelOverride.set(label)
+        return try {
+            block()
+        } finally {
+            if (previous == null) labelOverride.remove() else labelOverride.set(previous)
+        }
+    }
+
+    private fun threadLabel(): String = currentThreadLabel()
 
     private fun epoch(): Long = runCatching { epochProvider() }.getOrDefault(0L)
 
