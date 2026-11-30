@@ -1,0 +1,23 @@
+package dev.gyro.core.database.dao
+
+import androidx.room3.Dao
+import androidx.room3.Query
+import androidx.room3.Upsert
+import dev.gyro.core.database.entity.SkipProfileEntity
+
+@Dao
+interface SkipProfileDao {
+
+    @Query("SELECT * FROM skip_profile WHERE scopeKey = :scopeKey")
+    suspend fun get(scopeKey: String): SkipProfileEntity?
+
+    /** 一次取出当前媒体命中的两个作用域（单集 + 剧集），由调用方决定优先级。 */
+    @Query("SELECT * FROM skip_profile WHERE scopeKey IN (:scopeKeys)")
+    suspend fun getAll(scopeKeys: List<String>): List<SkipProfileEntity>
+
+    @Upsert
+    suspend fun upsert(profile: SkipProfileEntity)
+
+    @Query("DELETE FROM skip_profile WHERE scopeKey = :scopeKey")
+    suspend fun delete(scopeKey: String)
+}

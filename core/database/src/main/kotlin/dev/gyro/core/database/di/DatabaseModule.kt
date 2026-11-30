@@ -12,6 +12,7 @@ import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.dao.RemoteSourceDao
+import dev.gyro.core.database.dao.SkipProfileDao
 import javax.inject.Singleton
 
 @Module
@@ -48,4 +49,9 @@ object DatabaseModule {
     fun provideMediaSyncStateDao(
         database: GyroDatabase,
     ): MediaSyncStateDao = database.mediaSyncStateDao()
+
+    @Provides
+    fun provideSkipProfileDao(
+        database: GyroDatabase,
+    ): SkipProfileDao = database.skipProfileDao()
 }

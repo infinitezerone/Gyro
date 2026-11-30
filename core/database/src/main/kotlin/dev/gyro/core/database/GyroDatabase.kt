@@ -12,11 +12,13 @@ import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.dao.RemoteSourceDao
+import dev.gyro.core.database.dao.SkipProfileDao
 import dev.gyro.core.database.entity.FavoriteNodeEntity
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSyncStateEntity
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
 import dev.gyro.core.database.entity.RemoteSourceEntity
+import dev.gyro.core.database.entity.SkipProfileEntity
 import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceParamsCodec
 
@@ -27,8 +29,9 @@ import dev.gyro.core.model.RemoteSourceParamsCodec
         FavoriteNodeEntity::class,
         MediaItemEntity::class,
         MediaSyncStateEntity::class,
+        SkipProfileEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -37,6 +40,7 @@ abstract class GyroDatabase : RoomDatabase() {
     abstract fun favoriteNodeDao(): FavoriteNodeDao
     abstract fun mediaItemDao(): MediaItemDao
     abstract fun mediaSyncStateDao(): MediaSyncStateDao
+    abstract fun skipProfileDao(): SkipProfileDao
 
     companion object {
         private const val DB_NAME = "gyro.db"
@@ -146,6 +150,28 @@ abstract class GyroDatabase : RoomDatabase() {
         }
 
         /**
+         * 跳过片头/片尾的标定按作用域独立成表：旧的一对全局秒数留作默认值，标定记录则可按剧、
+         * 按集分层，互不覆盖。区间以双端点存储，片头不必从 0 开始，片尾不必到结尾。
+         */
+        private val MIGRATION_11_12: Migration = Migration(11, 12) { connection ->
+            connection.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `skip_profile` (
+                    `scopeKey` TEXT NOT NULL,
+                    `scopeLevel` TEXT NOT NULL,
+                    `introStartMs` INTEGER,
+                    `introEndMs` INTEGER,
+                    `outroStartMs` INTEGER,
+                    `outroEndMs` INTEGER,
+                    `source` TEXT NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`scopeKey`)
+                )
+                """.trimIndent()
+            )
+        }
+
+        /**
          * Preserves v6/v7 user data across video metadata additions while falling back
          * cleanly for older un-shipped dev schemas.
          */
@@ -155,7 +181,7 @@ abstract class GyroDatabase : RoomDatabase() {
                 GyroDatabase::class.java,
                 DB_NAME
             )
-                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .setDriver(BundledSQLiteDriver())
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
