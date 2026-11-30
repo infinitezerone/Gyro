@@ -87,20 +87,6 @@ interface PlayerEngine {
         render.detachSurface()
     }
 
-    /**
-     * Session teardown that must not block the caller.
-     *
-     * [stop] issues synchronous mpv calls. If the native core is wedged (a vendor decoder stuck in
-     * `MediaCodec`, a dead network source, a blocked render context), those calls never return, and
-     * every exit path — back press, `Activity.finish()` — runs on the UI thread, which turns the
-     * wedge into an ANR. Implementations may therefore defer the work to their own execution
-     * context when called from the UI thread; the default stays synchronous.
-     */
-    fun stopAsync(restoreHwdec: HwdecMode? = null) {
-        restoreHwdec?.let(::setHwdec)
-        stop()
-    }
-
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
     fun seekRelative(offsetMs: Long)
