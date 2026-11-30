@@ -17,7 +17,7 @@ open class RealMpvNativeBridge : MpvNativeBridge {
 
     companion object : RealMpvNativeBridge()
 
-    private val writeQueue by lazy { MpvWriteQueue() }
+    private val writeQueue by lazy { SerialTaskQueue("MpvWrite") }
 
     /** Only set once `mpv_initialize()` returned; before that options must be written inline. */
     @Volatile
@@ -31,7 +31,7 @@ open class RealMpvNativeBridge : MpvNativeBridge {
      * the queue keeps FIFO order, and a call made by the queue itself runs inline.
      */
     private fun deferWrite(block: () -> Unit) {
-        if (!mpvInitialized || writeQueue.isWriterThread) block() else writeQueue.execute(block)
+        if (!mpvInitialized || writeQueue.isWorkerThread) block() else writeQueue.execute(block)
     }
 
     override val events

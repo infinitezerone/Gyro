@@ -73,8 +73,13 @@ class GyroPlayerEngine(
         }
     ),
     internal val store: PlaybackStore = PlaybackStore(),
+    /**
+     * Serial lane for work that reads mpv but is not a write: event handlers and HDR resolution.
+     * Kept separate from the write queue so a blocked read cannot stall playback commands.
+     */
+    private val eventWorkQueue: SerialTaskQueue = SerialTaskQueue("MpvEvents"),
     override val shaders: ShaderController = ShaderController(bridge, ShaderManager(context), store, ioDispatcher),
-    override val geometry: VideoGeometryCoordinator = VideoGeometryCoordinator(bridge, store),
+    override val geometry: VideoGeometryCoordinator = VideoGeometryCoordinator(bridge, store, eventWorkQueue),
     override val audio: AudioEffectsController = AudioEffectsController(bridge, store),
     override val video: VideoEffectsController = VideoEffectsController(bridge, store),
     override val trackManager: TrackAndChapterManager = TrackAndChapterManager(bridge, store),
@@ -326,9 +331,21 @@ class GyroPlayerEngine(
         start = CoroutineStart.UNDISPATCHED
     ) {
         bridge.events.collect { event ->
-            store.batch {
-                subsystems.forEach { it.onEvent(event) }
+            // The pump resumes this collector inline, and the handlers below read mpv
+            // (track-list, video-out-params, hwdec-current). A blocked read on the pump would stop
+            // every later event — including the one that explains the failure — so delivery only
+            // enqueues there. Off the pump (unit tests, fakes) handling stays synchronous.
+            if (EventDelivery.isDelivering) {
+                eventWorkQueue.execute { dispatchPlaybackEvent(event) }
+            } else {
+                dispatchPlaybackEvent(event)
             }
+        }
+    }
+
+    private fun dispatchPlaybackEvent(event: MpvEvent) {
+        store.batch {
+            subsystems.forEach { it.onEvent(event) }
         }
     }
 
@@ -473,6 +490,7 @@ class GyroPlayerEngine(
 
     override fun release() {
         engineJob.cancel()
+        eventWorkQueue.clear()
         loadCoordinator.release()
         store.batch {
             store.update {

@@ -41,7 +41,12 @@ internal sealed interface GeometrySessionState {
  */
 class VideoGeometryCoordinator(
     private val bridge: MpvNativeBridge,
-    private val store: PlaybackStore = PlaybackStore()
+    private val store: PlaybackStore = PlaybackStore(),
+    /**
+     * Serial lane for HDR resolution, which reads mpv. Calls arriving from the UI thread are posted
+     * here instead of running inline; null keeps the coordinator fully synchronous (unit tests).
+     */
+    private val workQueue: dev.gyro.engine.SerialTaskQueue? = null,
 ) : dev.gyro.engine.EngineSubsystem, dev.gyro.engine.api.controller.GeometryController {
 
     private val _sessionState = MutableStateFlow<GeometrySessionState>(GeometrySessionState.Idle)
@@ -402,7 +407,24 @@ class VideoGeometryCoordinator(
         return false
     }
 
+    /**
+     * Resolves and applies the HDR target for the current source.
+     *
+     * The resolution reads `video-params`, so it must not run on a thread that cannot afford to
+     * block: surface callbacks (`setDisplayCapabilities`, `setHdrOutputMode`) arrive on the UI
+     * thread, where a wedged core would turn this into an ANR. Those go through [workQueue];
+     * event handlers already run on that lane and stay inline.
+     */
     private fun updateHdrState() {
+        val queue = workQueue
+        if (queue != null && !queue.isWorkerThread && dev.gyro.engine.trace.MpvCallTrace.isOnUiThread()) {
+            queue.execute { applyHdrState() }
+            return
+        }
+        applyHdrState()
+    }
+
+    private fun applyHdrState() {
         if (_sessionState.value is GeometrySessionState.Switching) {
             return
         }

@@ -113,11 +113,15 @@ internal object MpvCallTrace {
      * on the caller. On the UI thread that is a latent ANR; flag it instead of waiting for a report.
      */
     internal fun warnBlockingReadOnUiThread(key: String) {
-        val main = runCatching { android.os.Looper.getMainLooper() }.getOrNull() ?: return
-        if (runCatching { android.os.Looper.myLooper() }.getOrNull() !== main) return
+        if (!isOnUiThread()) return
         if (!allow("blocking-read:$key")) return
         Log.w(TAG, "BLOCKING_READ_ON_UI $key t=${threadLabel()}")
     }
+
+    internal fun isOnUiThread(): Boolean = runCatching {
+        val main = android.os.Looper.getMainLooper() ?: return@runCatching false
+        android.os.Looper.myLooper() === main
+    }.getOrDefault(false)
 
     internal inline fun command(args: Array<out String>, block: () -> Unit) {
         if (!enabled) return block()

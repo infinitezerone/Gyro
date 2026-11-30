@@ -8,11 +8,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MpvWriteQueueTest {
+class SerialTaskQueueTest {
 
     @Test
     fun `runs tasks in fifo order off the caller thread`() {
-        val queue = MpvWriteQueue("test-mpv-write")
+        val queue = SerialTaskQueue("serial-queue")
         val caller = Thread.currentThread()
         val done = CountDownLatch(3)
         val order = Collections.synchronizedList(mutableListOf<Int>())
@@ -21,7 +21,7 @@ class MpvWriteQueueTest {
             queue.execute {
                 order += index
                 assertFalse("tasks must not run on the caller", Thread.currentThread() === caller)
-                assertTrue(queue.isWriterThread)
+                assertTrue(queue.isWorkerThread)
                 done.countDown()
             }
         }
@@ -32,7 +32,7 @@ class MpvWriteQueueTest {
 
     @Test
     fun `clear drops tasks that have not started`() {
-        val queue = MpvWriteQueue("test-mpv-write-clear")
+        val queue = SerialTaskQueue("serial-clear")
         val blocking = CountDownLatch(1)
         val blockedTaskStarted = CountDownLatch(1)
         val droppedTaskRan = CountDownLatch(1)

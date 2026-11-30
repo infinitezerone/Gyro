@@ -93,14 +93,14 @@ class MpvEventPipeline(
         pumpScope.launch {
             for (event in lifecycleChannel) {
                 if (event.epoch >= _currentEpoch.get()) {
-                    _events.emit(event)
+                    emitFromPump(event)
                 }
                 // A gap is reported only once the surviving backlog is out, so consumers see a
                 // consistent prefix before being told to re-read mpv.
                 if (desyncPending.get() && lifecycleChannel.isEmpty) {
                     if (desyncPending.compareAndSet(true, false)) {
                         val dropped = droppedLifecycleEvents.getAndSet(0)
-                        _events.emit(MpvEvent.Desync(dropped, _currentEpoch.get()))
+                        emitFromPump(MpvEvent.Desync(dropped, _currentEpoch.get()))
                     }
                 }
             }
@@ -115,12 +115,26 @@ class MpvEventPipeline(
                         continue
                     }
                     if (propertyLatest.remove(key, event)) {
-                        _events.emit(event)
+                        emitFromPump(event)
                     }
                 }
             }
         },
     )
+
+    /**
+     * Collector bodies run inline on this pump thread, and they read mpv. Marking the delivery
+     * lets the engine move that work off the pump: a blocked read here would stop every later
+     * event, including the one that reports why the engine stalled.
+     */
+    private suspend fun emitFromPump(event: MpvEvent) {
+        EventDelivery.enter()
+        try {
+            _events.emit(event)
+        } finally {
+            EventDelivery.exit()
+        }
+    }
 
     /**
      * Ingestion point for JNI callback threads. Never blocks and never fails: lifecycle
@@ -167,5 +181,27 @@ class MpvEventPipeline(
 
     private companion object {
         private const val TAG = "MpvEventPipeline"
+    }
+}
+
+/**
+ * Marks the thread that is currently delivering a pump event to its collectors.
+ *
+ * Delivery is inline: `SharedFlow.emit` resumes an unconfined collector on the pump thread, so
+ * whatever the collector does — including blocking mpv reads — happens there. Consumers use this
+ * flag to hand such work to their own queue and keep the pump free.
+ */
+internal object EventDelivery {
+    private val delivering = ThreadLocal<Boolean>()
+
+    val isDelivering: Boolean
+        get() = delivering.get() == true
+
+    fun enter() {
+        delivering.set(true)
+    }
+
+    fun exit() {
+        delivering.remove()
     }
 }
