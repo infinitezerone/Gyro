@@ -504,6 +504,7 @@ impl SurfaceSlot {
     unsafe fn create_window_surface(&self, window: *mut ANativeWindow) -> (EGLSurface, u8) {
         let requested = super::output_colorspace();
         let supported = super::hdr_colorspace_support();
+        nlog(&format!("ATTACH[4a]: create_window_surface 进入 window={window:?}, requested_colorspace={requested}"));
         let colorspace = match requested {
             super::OUTPUT_COLORSPACE_PQ if supported.map(|(pq, _)| pq) != Some(false) => {
                 Some((EGL_GL_COLORSPACE_BT2020_PQ_EXT, "BT2020_PQ"))
@@ -520,7 +521,9 @@ impl SurfaceSlot {
 
         if let Some((attribute, name)) = colorspace {
             let attribs = [EGL_GL_COLORSPACE_KHR, attribute, EGL_NONE];
+            nlog(&format!("ATTACH[4b]: eglCreateWindowSurface(HDR {name}) 调用"));
             let surface = eglCreateWindowSurface(self.display, self.config, window, attribs.as_ptr());
+            nlog("ATTACH[4c]: eglCreateWindowSurface(HDR) 返回");
             if surface != EGL_NO_SURFACE {
                 nlog(&format!("EGL: 成功创建 {name} HDR Window Surface ✨"));
                 return (surface, requested);
@@ -528,7 +531,9 @@ impl SurfaceSlot {
             nlog(&format!("EGL: {name} colorspace 失败，回退默认 colorspace"));
         }
         let attribs = [EGL_NONE];
+        nlog("ATTACH[4b]: eglCreateWindowSurface(SDR) 调用");
         let surface = eglCreateWindowSurface(self.display, self.config, window, attribs.as_ptr());
+        nlog("ATTACH[4c]: eglCreateWindowSurface(SDR) 返回");
         (surface, super::OUTPUT_COLORSPACE_SDR)
     }
 
