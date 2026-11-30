@@ -42,17 +42,16 @@ class SkipIntroOutroTest {
         )
         val durationMs = 1_320_000L
 
-        // Before OP chapter starts, manual intro does not suppress or collide unless inside 0..manualEnd
-        val manualBeforeChapter = SkipIntroOutroResolver.resolveActiveSkipSegment(
-            timePosMs = 5_000L,
-            durationMs = durationMs,
-            chapters = chapters,
-            skipIntroSeconds = 90,
-            skipOutroSeconds = 90,
+        // 有章节时片头只认章节：冷开场（OP 之前的正片）不再被全局秒数误吞。
+        assertNull(
+            SkipIntroOutroResolver.resolveActiveSkipSegment(
+                timePosMs = 5_000L,
+                durationMs = durationMs,
+                chapters = chapters,
+                skipIntroSeconds = 90,
+                skipOutroSeconds = 90,
+            )
         )
-        assertNotNull(manualBeforeChapter)
-        assertFalse(manualBeforeChapter!!.fromChapter)
-        assertEquals(SkipSegmentKind.INTRO, manualBeforeChapter.kind)
 
         // Inside OP chapter: chapter beats manual intro duration
         val introChapter = SkipIntroOutroResolver.resolveActiveSkipSegment(
