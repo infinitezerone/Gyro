@@ -32,10 +32,9 @@ class EndPlaybackSessionUseCase @Inject constructor(
         }
         saveProgressUseCase()
         playlistStateHolder.clear()
-        if (restoreHwdec != null) {
-            engine.setHwdec(restoreHwdec)
-        }
-        engine.stop()
+        // Deferred on the UI thread: every exit path (back press, Activity.finish) runs there, and
+        // mpv calls to a wedged core never return, which would ANR the app instead of exiting.
+        engine.stopAsync(restoreHwdec)
         thumbnailRepository.release()
         if (reason.shouldStopService) {
             serviceLauncher.stop()

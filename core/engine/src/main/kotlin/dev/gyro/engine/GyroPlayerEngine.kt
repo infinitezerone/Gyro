@@ -3,6 +3,7 @@ package dev.gyro.engine
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.Looper
 import android.view.Display
 import android.view.Surface
 import dev.gyro.core.model.HwdecMode
@@ -36,6 +37,7 @@ import dev.gyro.engine.video.ShaderManager
 import dev.gyro.engine.video.VideoEffectsController
 import dev.gyro.engine.video.VideoGeometryCoordinator
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -43,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import dev.gyro.engine.config.TlsCaBundle
 import java.io.File
@@ -101,6 +105,13 @@ class GyroPlayerEngine(
     private val isInitialized = AtomicBoolean(false)
     private var engineJob = SupervisorJob()
     private var engineScope = CoroutineScope(engineJob + defaultDispatcher)
+
+    /**
+     * Serialises surface-driven property writes that are posted off the UI thread, and holds the
+     * generation of the newest one so superseded writes are dropped instead of landing late.
+     */
+    private val surfaceWriteMutex = Mutex()
+    private val surfaceSizeGeneration = AtomicLong(0)
 
     init {
         shaders.bindScopeProvider { engineScope }
@@ -200,8 +211,7 @@ class GyroPlayerEngine(
         override fun updateDisplayRefreshRate(rate: Float) =
             geometry.updateDisplayRefreshRate(rate)
 
-        override fun updateSurfaceSize(width: Int, height: Int) =
-            tuning.updateSurfaceSize(width, height)
+        override fun updateSurfaceSize(width: Int, height: Int) = applySurfaceSize(width, height)
 
         override fun setDisplayCapabilities(capabilities: HdrDisplayCapabilities) =
             geometry.setDisplayCapabilities(capabilities)
@@ -363,6 +373,56 @@ class GyroPlayerEngine(
             }
         }
     }
+    override fun stopAsync(restoreHwdec: HwdecMode?) {
+        if (!isUiThread()) {
+            restoreHwdec?.let { setHwdec(it) }
+            stop()
+            return
+        }
+        // Defer the teardown off the UI thread: `stop()` blocks inside mpv_set_property/command
+        // until the core answers, and a wedged core never answers. The epoch check keeps a late
+        // stop from tearing down a session that was opened right after the user exited.
+        val epoch = bridge.currentEpoch()
+        engineScope.launch {
+            if (bridge.currentEpoch() != epoch) {
+                dev.gyro.engine.trace.EngineLog.i(
+                    "GyroPlayerEngine",
+                    "stopAsync: dropping teardown for superseded epoch $epoch (current=${bridge.currentEpoch()})",
+                )
+                return@launch
+            }
+            restoreHwdec?.let { setHwdec(it) }
+            stop()
+        }
+    }
+
+    private fun isUiThread(): Boolean = runCatching {
+        val main = Looper.getMainLooper() ?: return@runCatching false
+        Looper.myLooper() === main
+    }.getOrDefault(false)
+
+    /**
+     * Applies the subtitle viewport properties driven by the surface size.
+     *
+     * `surfaceChanged` runs on the UI thread while those two property writes are synchronous mpv
+     * calls, so a wedged core blocks the UI thread right there (observed as an ANR while the
+     * decoder was stuck in `MediaCodec`). Off the UI thread the call keeps blocking semantics;
+     * posted writes stay serialised and latest-wins so a rotation cannot land out of order.
+     */
+    private fun applySurfaceSize(width: Int, height: Int) {
+        if (!isUiThread()) {
+            tuning.updateSurfaceSize(width, height)
+            return
+        }
+        val generation = surfaceSizeGeneration.incrementAndGet()
+        engineScope.launch {
+            surfaceWriteMutex.withLock {
+                if (surfaceSizeGeneration.get() != generation) return@withLock
+                tuning.updateSurfaceSize(width, height)
+            }
+        }
+    }
+
     override fun togglePlayPause() = playback.togglePlayPause()
     override fun setSpeed(speed: Float) = playback.setSpeed(speed)
     override fun setHwdec(mode: HwdecMode) = playback.setHwdec(mode)
