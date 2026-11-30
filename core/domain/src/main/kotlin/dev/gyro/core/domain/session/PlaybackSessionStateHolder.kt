@@ -352,10 +352,14 @@ class PlaybackSessionStateHolder @Inject constructor() {
         val isSourceOpenFailure =
             reason is PlaybackFailureReason.FileNotFound ||
                 reason is PlaybackFailureReason.PermissionDenied
+        // A stall means the native core stopped answering; reloading would queue behind the same
+        // wall and hang again, so it never enters the hardware→software fallback path.
+        val isEngineStall = reason is PlaybackFailureReason.PlaybackStalled
         val isHardwareActive = effectiveHwdecMode.isHardware
 
         val shouldFallback = synchronized(lock) {
             if (!isSourceOpenFailure &&
+                !isEngineStall &&
                 isHardwareActive &&
                 currentKey != null &&
                 hwdecFallbackAttemptedKey != currentKey
@@ -432,6 +436,8 @@ class PlaybackSessionStateHolder @Inject constructor() {
             } else {
                 PlaybackFailureReason.DemuxError(error.message ?: "Playback failed")
             }
+
+        is PlaybackError.PlaybackStalled -> PlaybackFailureReason.PlaybackStalled
 
         is PlaybackError.Unknown -> PlaybackFailureReason.Unknown
     }

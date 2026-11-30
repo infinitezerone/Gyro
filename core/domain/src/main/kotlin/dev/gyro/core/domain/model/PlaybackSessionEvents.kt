@@ -18,6 +18,9 @@ sealed interface PlaybackFailureReason {
     data class CodecCrash(val codecName: String) : PlaybackFailureReason
     data class FileNotFound(val uri: Uri) : PlaybackFailureReason
     data class PermissionDenied(val uri: Uri) : PlaybackFailureReason
+
+    /** The engine stopped answering mid-load; retrying in-process cannot recover it. */
+    data object PlaybackStalled : PlaybackFailureReason
     data object Unknown : PlaybackFailureReason
 }
 

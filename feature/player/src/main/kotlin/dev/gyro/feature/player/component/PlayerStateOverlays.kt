@@ -66,6 +66,7 @@ fun PlayerPlaybackErrorCard(
         is PlaybackFailureReason.PermissionDenied -> R.string.player_error_permission_denied
         is PlaybackFailureReason.CodecCrash -> R.string.player_error_codec_crash
         is PlaybackFailureReason.DemuxError,
+        PlaybackFailureReason.PlaybackStalled,
         PlaybackFailureReason.Unknown,
         null -> R.string.player_error_desc
     }

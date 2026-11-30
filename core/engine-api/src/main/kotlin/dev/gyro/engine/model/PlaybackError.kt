@@ -37,6 +37,17 @@ sealed class PlaybackError(
         cause: Throwable? = null,
     ) : PlaybackError(message, cause)
 
+    /**
+     * A load produced no progress at all: mpv neither loaded the file nor reported an error.
+     *
+     * This is the only signal available when the native core is wedged (a vendor decoder stuck in
+     * `MediaCodec`) — the event pump receives nothing, so no `end-file` ever arrives. It is a
+     * terminal engine verdict, not a retryable source problem.
+     */
+    class PlaybackStalled(
+        message: String?,
+    ) : PlaybackError(message)
+
     /** The engine could not attribute the failure to a source or a playback stage. */
     class Unknown(
         message: String?,

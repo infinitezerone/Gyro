@@ -10,6 +10,7 @@ import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
+import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.state.PlaybackStore
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -57,6 +59,12 @@ class MediaLoadCoordinator(
 
     companion object {
         private const val TAG = "MediaLoadCoordinator"
+
+        /**
+         * How long a submitted load may make no progress before it is reported as stalled.
+         * Must stay well above mpv's `network-timeout` (15 s) so slow sources are not misread.
+         */
+        internal const val STALL_TIMEOUT_MS = 30_000L
 
         /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
         private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
@@ -444,6 +452,51 @@ class MediaLoadCoordinator(
         }
         bridge.command(loadArgs)
         playbackController.play()
+        armStallCheck(epoch)
+    }
+
+    /**
+     * Bounds a submitted load that produced no signal at all.
+     *
+     * When mpv's core is wedged (a vendor decoder stuck in `MediaCodec`), neither `FILE_LOADED`
+     * nor `END_FILE` ever arrives, so the session would keep spinning forever. This check runs on
+     * the engine scope — never on the blocked write path — and reads only the store and timeline,
+     * so it still fires when the event pump is dead. No progress within [STALL_TIMEOUT_MS]
+     * publishes a terminal [PlaybackError.PlaybackStalled] instead of an endless spinner.
+     */
+    private fun armStallCheck(epoch: Long) {
+        val startedAtPosition = timeline.timePosMs.value
+        val startedAtBuffered = timeline.bufferedPosMs.value
+        coroutineScope().launch {
+            delay(STALL_TIMEOUT_MS)
+            if (epoch != bridge.currentEpoch()) return@launch
+            val snapshot = store.current
+            val stillWaiting = snapshot.session.isSwitching ||
+                snapshot.playbackState == PlaybackState.BUFFERING
+            if (!stillWaiting) return@launch
+            val progressed = timeline.isFileLoaded ||
+                snapshot.firstFrameRendered ||
+                timeline.timePosMs.value != startedAtPosition ||
+                timeline.bufferedPosMs.value != startedAtBuffered
+            if (progressed) {
+                // It is alive, just slow: give it another window instead of failing a loaded stream.
+                armStallCheck(epoch)
+                return@launch
+            }
+            val error = PlaybackError.PlaybackStalled(
+                "Playback made no progress for ${STALL_TIMEOUT_MS / 1000}s"
+            )
+            EngineLog.w(TAG, "stall check: no progress since epoch $epoch, reporting terminal error")
+            store.batch {
+                store.update {
+                    it.copy(
+                        session = SessionPhase.Failed(it.currentUri?.toString(), error),
+                        error = error,
+                        playbackState = PlaybackState.ERROR,
+                    )
+                }
+            }
+        }
     }
 
     fun attachSurface(surface: Surface) {
