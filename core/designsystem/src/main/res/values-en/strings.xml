@@ -610,6 +610,17 @@
     <string name="skip_outro_action">Skip outro</string>
     <string name="skip_outro_next_action">Next episode</string>
     <string name="skip_seconds_fmt">%1$ds</string>
+    <string name="skip_scope_title">Applies to</string>
+    <string name="skip_scope_series">Whole series</string>
+    <string name="skip_scope_file">This episode</string>
+    <string name="skip_mark_start">Mark start</string>
+    <string name="skip_mark_end">Mark end</string>
+    <string name="skip_mark_hint">Play to the edge of the intro or outro, then mark the position</string>
+    <string name="skip_unsaved">Unsaved changes</string>
+    <string name="skip_confirm_discard_title">Discard these changes?</string>
+    <string name="skip_confirm_discard_desc">Your marks will not be applied. Saved calibrations are unaffected.</string>
+    <string name="action_save">Save</string>
+    <string name="action_discard">Discard</string>
     <string name="track_secondary_subtitle">Secondary subtitle</string>
     <string name="track_secondary_none">None</string>
 

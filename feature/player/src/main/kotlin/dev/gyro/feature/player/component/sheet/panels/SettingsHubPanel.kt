@@ -68,6 +68,7 @@ import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
+import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -75,11 +76,10 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
+import dev.gyro.core.model.time.formatDuration
 import java.util.Locale
-import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import kotlin.math.abs
 import kotlin.math.round
-import kotlin.math.roundToInt
 
 private val HubSpeedPresets = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f, 4.0f)
 
@@ -115,6 +115,7 @@ internal fun SettingsHubPanelContent(
             timerExpanded = timerExpanded,
             onToggleTimerExpanded = { timerExpanded = !timerExpanded },
             callbacks = callbacks,
+            onNavigate = onNavigate,
         )
 
         SpeedQuickCard(
@@ -164,6 +165,7 @@ private fun PlaybackModesGroup(
     timerExpanded: Boolean,
     onToggleTimerExpanded: () -> Unit,
     callbacks: PlayerSheetCallbacks,
+    onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
     val timerBadge = if (state.sleepTimerSecondsRemaining > 0L) {
         val rem = state.sleepTimerSecondsRemaining
@@ -181,7 +183,6 @@ private fun PlaybackModesGroup(
     val timerActive = state.sleepTimerSecondsRemaining > 0L
 
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
-    var skipExpanded by rememberSaveable { mutableStateOf(false) }
 
     GyroSettingsGroup {
         // 1. 循环模式：三态平铺直选，消除连点盲盒
@@ -318,15 +319,13 @@ private fun PlaybackModesGroup(
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 4. 跳过片头/片尾：折叠行 + 自动跳过开关 + 片头/片尾预设秒数
-        val skipActive = state.skipIntroSeconds > 0 || state.skipOutroSeconds > 0 || state.autoSkipIntroOutro
+        // 4. 跳过片头/片尾：标定与自动跳过都在二级页，这里只留摘要与入口。
+        val skipProfile = state.skipProfile
         val skipSummary = when {
-            state.skipIntroSeconds > 0 && state.skipOutroSeconds > 0 ->
-                "${state.skipIntroSeconds}s / ${state.skipOutroSeconds}s"
-            state.skipIntroSeconds > 0 ->
-                "${stringResource(R.string.skip_intro_title)} ${stringResource(R.string.skip_seconds_fmt, state.skipIntroSeconds)}"
-            state.skipOutroSeconds > 0 ->
-                "${stringResource(R.string.skip_outro_title)} ${stringResource(R.string.skip_seconds_fmt, state.skipOutroSeconds)}"
+            skipProfile?.intro != null || skipProfile?.outro != null -> listOfNotNull(
+                skipProfile.intro?.let { "${stringResource(R.string.skip_intro_title)} ${formatSkipRange(it)}" },
+                skipProfile.outro?.let { "${stringResource(R.string.skip_outro_title)} ${formatSkipRange(it)}" },
+            ).joinToString(" · ")
             state.autoSkipIntroOutro -> stringResource(R.string.skip_intro_outro_auto_only)
             else -> stringResource(R.string.skip_intro_outro_off)
         }
@@ -334,96 +333,9 @@ private fun PlaybackModesGroup(
             title = stringResource(R.string.skip_intro_outro_title),
             icon = GyroIcons.FastForward,
             value = skipSummary,
-            valueHighlighted = skipActive,
-            onClick = { skipExpanded = !skipExpanded },
+            valueHighlighted = skipProfile != null || state.autoSkipIntroOutro,
+            onClick = { onNavigate(PlayerSheetRoute.SKIP) },
         )
-
-        AnimatedVisibility(
-            visible = skipExpanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-            ) {
-                GyroSwitchRow(
-                    title = stringResource(R.string.skip_auto_title),
-                    subtitle = stringResource(R.string.skip_auto_desc),
-                    checked = state.autoSkipIntroOutro,
-                    onCheckedChange = callbacks.onSetAutoSkipIntroOutro,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                GyroFineTuneSliderRow(
-                    label = stringResource(R.string.skip_intro_title),
-                    valueText = stringResource(R.string.skip_seconds_fmt, state.skipIntroSeconds),
-                    value = state.skipIntroSeconds.toFloat(),
-                    valueRange = 0f..300f,
-                    step = 5f,
-                    snapValue = 0f,
-                    snapThreshold = 2f,
-                    isModified = state.skipIntroSeconds != 0,
-                    onValueChange = { raw ->
-                        callbacks.onSetSkipIntroSeconds(((raw / 5f).roundToInt() * 5).coerceIn(0, 300))
-                    },
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(0, 60, 90, 120).forEach { seconds ->
-                        val label = if (seconds == 0) {
-                            stringResource(R.string.skip_intro_outro_off)
-                        } else {
-                            stringResource(R.string.skip_seconds_fmt, seconds)
-                        }
-                        GyroChip(
-                            label = label,
-                            selected = state.skipIntroSeconds == seconds,
-                            onClick = { callbacks.onSetSkipIntroSeconds(seconds) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                GyroFineTuneSliderRow(
-                    label = stringResource(R.string.skip_outro_title),
-                    valueText = stringResource(R.string.skip_seconds_fmt, state.skipOutroSeconds),
-                    value = state.skipOutroSeconds.toFloat(),
-                    valueRange = 0f..300f,
-                    step = 5f,
-                    snapValue = 0f,
-                    snapThreshold = 2f,
-                    isModified = state.skipOutroSeconds != 0,
-                    onValueChange = { raw ->
-                        callbacks.onSetSkipOutroSeconds(((raw / 5f).roundToInt() * 5).coerceIn(0, 300))
-                    },
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(0, 60, 90, 120).forEach { seconds ->
-                        val label = if (seconds == 0) {
-                            stringResource(R.string.skip_intro_outro_off)
-                        } else {
-                            stringResource(R.string.skip_seconds_fmt, seconds)
-                        }
-                        GyroChip(
-                            label = label,
-                            selected = state.skipOutroSeconds == seconds,
-                            onClick = { callbacks.onSetSkipOutroSeconds(seconds) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
     }
 
     if (showCustomDialog) {
@@ -648,6 +560,9 @@ private fun FooterActionsCard(
         )
     }
 }
+
+private fun formatSkipRange(range: SkipRange): String =
+    "${formatDuration(range.startMs)}–${formatDuration(range.endMs)}"
 
 internal fun formatSpeedValue(speed: Float): String {
     val rounded = round(speed * 100f) / 100f

@@ -30,7 +30,10 @@ import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.SkipProfile
+import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipScopeKeys
+import dev.gyro.core.model.SkipScopeLevel
+import dev.gyro.core.model.SkipSource
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
@@ -51,6 +54,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -100,22 +104,72 @@ class PlayerViewModel @Inject constructor(
      * 只在换片时查库：时间轴判定每帧都要跑，不能让它带上一次 suspend 查询。
      * 查库失败或没有标定时为 null，由时间轴回落到章节与全局默认。
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val skipProfile: StateFlow<SkipProfile?> = session.currentUri
-        .map { it?.toString().orEmpty() }
-        .distinctUntilChanged()
-        .mapLatest { uriString -> loadSkipProfile(uriString) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _skipProfile = MutableStateFlow<SkipProfile?>(null)
+    val skipProfile: StateFlow<SkipProfile?> = _skipProfile.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            session.currentUri
+                .map { it?.toString().orEmpty() }
+                .distinctUntilChanged()
+                .collectLatest { uriString -> _skipProfile.value = loadSkipProfile(uriString) }
+        }
+    }
 
     private suspend fun loadSkipProfile(uriString: String): SkipProfile? {
         if (uriString.isBlank()) return null
+        val (fileKey, seriesKey) = skipKeys(uriString)
+        return skipProfileRepository.resolve(fileKey = fileKey, seriesKey = seriesKey)
+    }
+
+    /**
+     * 保存一次标定。
+     *
+     * 作用域是排他的：写到剧集就删掉该文件的单集记录（反之亦然），否则更具体的旧记录会在下次
+     * 解析时把刚保存的值盖回去。
+     */
+    fun saveSkipCalibration(scope: SkipScopeLevel, intro: SkipRange?, outro: SkipRange?) {
+        val uriString = session.currentUri.value?.toString().orEmpty()
+        if (uriString.isBlank()) return
+        viewModelScope.launch {
+            val (fileKey, seriesKey) = skipKeys(uriString)
+            val target = if (scope == SkipScopeLevel.FILE) fileKey else seriesKey
+            val other = if (scope == SkipScopeLevel.FILE) seriesKey else fileKey
+            val profile = SkipProfile(
+                scopeKey = target,
+                level = scope,
+                intro = intro?.takeIf { it.isValid },
+                outro = outro?.takeIf { it.isValid },
+                source = SkipSource.MANUAL,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            )
+            if (profile.hasAnyRange) {
+                skipProfileRepository.save(profile)
+                if (other != target) skipProfileRepository.delete(other)
+                _skipProfile.value = profile
+            } else {
+                skipProfileRepository.delete(target)
+                _skipProfile.value = if (other != target) loadSkipProfile(uriString) else null
+            }
+        }
+    }
+
+    fun clearSkipCalibration() {
+        val uriString = session.currentUri.value?.toString().orEmpty()
+        if (uriString.isBlank()) return
+        viewModelScope.launch {
+            val (fileKey, seriesKey) = skipKeys(uriString)
+            skipProfileRepository.delete(fileKey)
+            if (seriesKey != fileKey) skipProfileRepository.delete(seriesKey)
+            _skipProfile.value = null
+        }
+    }
+
+    private fun skipKeys(uriString: String): Pair<String, String> {
         val folderName = session.playlist.items.value
             .firstOrNull { it.uriString == uriString }?.folderName
             .orEmpty()
-        return skipProfileRepository.resolve(
-            fileKey = SkipScopeKeys.file(uriString),
-            seriesKey = SkipScopeKeys.series(uriString, folderName),
-        )
+        return SkipScopeKeys.file(uriString) to SkipScopeKeys.series(uriString, folderName)
     }
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts

@@ -1011,9 +1011,13 @@ private fun BoxScope.PlayerSkipSegmentHost(
         }
     }
     val activeSkipKind = activeSkipSegment?.kind
-    LaunchedEffect(activeUri, activeSkipKind, liveSettings.autoSkipIntroOutro, isPlaying) {
+    // 标定页打开时挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
+    val isSkipCalibrationOpen = playerState.activeSheetTab == PlayerSheetRoute.SKIP
+    LaunchedEffect(activeUri, activeSkipKind, liveSettings.autoSkipIntroOutro, isPlaying, isSkipCalibrationOpen) {
         val segment = activeSkipSegment
-        if (liveSettings.autoSkipIntroOutro && isPlaying && segment != null && segment.kind !in autoSkippedKinds) {
+        if (liveSettings.autoSkipIntroOutro && isPlaying && !isSkipCalibrationOpen &&
+            segment != null && segment.kind !in autoSkippedKinds
+        ) {
             autoSkippedKinds.add(segment.kind)
             performSkip(segment)
         }

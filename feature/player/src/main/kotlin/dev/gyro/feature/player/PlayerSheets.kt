@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.SkipScopeKeys
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
@@ -58,8 +59,9 @@ internal fun PlayerSheetsHost(
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
+    val isSkipRoute = sheetNav.current == PlayerSheetRoute.SKIP
 
-    val timePosMs by if (isPlaylistScene) {
+    val timePosMs by if (isPlaylistScene || isSkipRoute) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
@@ -89,6 +91,17 @@ internal fun PlayerSheetsHost(
     val customShaders by viewModel.customShaders.collectAsStateWithLifecycle()
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
+    val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
+    // 只有能推出父容器时，「整部剧」才是有意义的作用域；散装文件只能按本集标定。
+    val skipSeriesScopeAvailable = remember(activeUri, playlist) {
+        val uriString = activeUri?.toString().orEmpty()
+        if (uriString.isBlank()) {
+            false
+        } else {
+            val folderName = playlist.firstOrNull { it.uriString == uriString }?.folderName.orEmpty()
+            SkipScopeKeys.series(uriString, folderName) != SkipScopeKeys.file(uriString)
+        }
+    }
 
     LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {
         if (isMediaInfoRoute) {
@@ -181,6 +194,8 @@ internal fun PlayerSheetsHost(
         skipIntroSeconds = liveSettings.skipIntroSeconds,
         skipOutroSeconds = liveSettings.skipOutroSeconds,
         autoSkipIntroOutro = liveSettings.autoSkipIntroOutro,
+        skipProfile = skipProfile,
+        skipCanUseSeriesScope = skipSeriesScopeAvailable,
     )
 
     val sheetCallbacks = remember(
@@ -333,5 +348,9 @@ internal fun createPlayerSheetCallbacks(
         onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
         onSetSkipOutroSeconds = viewModel::setSkipOutroSeconds,
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
+        onSaveSkipCalibration = { scope, intro, outro ->
+            viewModel.saveSkipCalibration(scope, intro, outro)
+        },
+        onClearSkipCalibration = viewModel::clearSkipCalibration,
     )
 }

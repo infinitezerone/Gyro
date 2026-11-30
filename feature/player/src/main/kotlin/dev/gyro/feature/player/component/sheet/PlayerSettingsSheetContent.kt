@@ -33,6 +33,7 @@ import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
+import dev.gyro.feature.player.component.sheet.panels.SkipCalibrationPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SubtitleSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.VideoSettingsPanelContent
@@ -117,6 +118,7 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
                 PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.SKIP -> SkipCalibrationPanelContent(state, callbacks, onDismiss)
                 PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)
                 PlayerSheetRoute.PLAYLIST -> PlaylistPanelContent(state, callbacks)
                 PlayerSheetRoute.CHAPTERS -> ChaptersPanelContent(state, callbacks)

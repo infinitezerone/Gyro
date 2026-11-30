@@ -15,6 +15,9 @@ import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SubAssOverrideMode
+import dev.gyro.core.model.SkipProfile
+import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipScopeLevel
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.VideoMediaItem
@@ -103,6 +106,10 @@ data class PlayerSheetUiState(
     val skipIntroSeconds: Int = 0,
     val skipOutroSeconds: Int = 0,
     val autoSkipIntroOutro: Boolean = false,
+    /** 当前媒体的生效标定；null 表示还没标过，回落到章节/全局。 */
+    val skipProfile: SkipProfile? = null,
+    /** 能否按「整部剧」标定：散装文件没有可聚合的父容器时只能按本集。 */
+    val skipCanUseSeriesScope: Boolean = false,
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }
@@ -181,4 +188,6 @@ class PlayerSheetCallbacks(
     val onSetSkipIntroSeconds: (Int) -> Unit = {},
     val onSetSkipOutroSeconds: (Int) -> Unit = {},
     val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
+    val onSaveSkipCalibration: (SkipScopeLevel, SkipRange?, SkipRange?) -> Unit = { _, _, _ -> },
+    val onClearSkipCalibration: () -> Unit = {},
 )
