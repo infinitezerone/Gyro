@@ -110,6 +110,8 @@ class GyroPlayerEngine(
         shaders.bindScopeProvider { engineScope }
     }
 
+    private var loadCoordinatorRef: (() -> Unit)? = null
+
     internal val playback: PlaybackLifecycleController = PlaybackLifecycleController(
         bridge = bridge,
         store = store,
@@ -134,7 +136,8 @@ class GyroPlayerEngine(
         },
         getTimePosMs = { timeline.timePosMs.value },
         getRequestedTitle = { loadCoordinator.requestedTitle },
-        onReplay = { timeline.seekTo(0L) }
+        onReplay = { timeline.seekTo(0L) },
+        onHwdecFallback = { loadCoordinatorRef?.invoke() }
     )
 
     internal val loadCoordinator: MediaLoadCoordinator = MediaLoadCoordinator(
@@ -152,6 +155,10 @@ class GyroPlayerEngine(
         remoteResolver = remoteResolver,
         context = context,
     )
+
+    init {
+        loadCoordinatorRef = { loadCoordinator.reloadWithSafeHwdec() }
+    }
 
     /**
      * Managed domain subsystems: observers, event dispatch, and state reset are orchestrated uniformly.

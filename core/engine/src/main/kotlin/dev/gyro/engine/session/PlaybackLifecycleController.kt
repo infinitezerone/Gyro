@@ -29,7 +29,8 @@ open class PlaybackLifecycleController(
     private val audioFocusManager: AudioFocusController,
     private val getTimePosMs: () -> Long,
     private val getRequestedTitle: () -> String = { "" },
-    private val onReplay: () -> Unit = NoOpReplay
+    private val onReplay: () -> Unit = NoOpReplay,
+    private val onHwdecFallback: () -> Unit = NoOpReplay
 ) : EngineSubsystem {
 
     private var cumulativeVoDropped: Long = 0L
@@ -37,6 +38,9 @@ open class PlaybackLifecycleController(
 
     private var cumulativeDecDropped: Long = 0L
     private var lastRawDecDrop: Long = 0L
+
+    /** 零拷贝硬解互操作已被判定不可用，一次会话内只降级一次，避免失败循环。 */
+    private var hwdecFallbackTriggered: Boolean = false
 
     companion object {
         private const val TAG = "PlaybackLifecycle"
@@ -85,6 +89,7 @@ open class PlaybackLifecycleController(
                     SwitchTrace.log("KOTLIN_EVENT_FIRST_FRAME", "timePos=${pos}ms")
                     EngineLog.i(TAG, "First frame presented at ${pos}ms")
                 }
+                MpvNativeBridge.Event.HWDEC_FALLBACK -> handleHwdecFallback()
                 MpvNativeBridge.Event.FILE_LOADED -> {
                     SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
                     cumulativeVoDropped = 0L
@@ -378,6 +383,19 @@ open class PlaybackLifecycleController(
         // Request only: `hwdec-current` starts from the next decode, so the active mode must keep
         // coming from mpv (FILE_LOADED / property echo) instead of echoing the request back.
         store.update { it.copy(hwdecRequested = target) }
+    }
+
+    /**
+     * Native reported the AImageReader zero-copy interop failing repeatedly. Degrading is
+     * delegated to the load coordinator (it owns user-option precedence and the reload path);
+     * this guard only makes the event one-shot per engine instance.
+     */
+    private fun handleHwdecFallback() {
+        if (hwdecFallbackTriggered) return
+        hwdecFallbackTriggered = true
+        EngineLog.w(TAG, "Zero-copy hwdec interop failed repeatedly, requesting fallback reload")
+        SwitchTrace.log("HWDEC_FALLBACK", "request mediacodec-copy reload")
+        onHwdecFallback()
     }
 
     fun abandonAudioFocus() {

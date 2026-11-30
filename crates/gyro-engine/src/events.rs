@@ -7,7 +7,7 @@ use jni::signature::{Primitive, ReturnType};
 use jni::sys::jvalue;
 use jni::{JNIEnv, JavaVM};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread::JoinHandle;
 
@@ -271,6 +271,29 @@ pub fn emit_event(env: &mut JNIEnv, event_id: i32, epoch: i64) {
     if let Some(cb) = G_CALLBACKS.get() {
         let args = [jvalue { i: event_id }, jvalue { j: epoch }];
         call_cached(env, cb.on_event, &args);
+    }
+}
+
+/// Kotlin 侧自定义事件 id：硬件解码的 AImageReader 零拷贝通道被判定不可用，
+/// 请求上层降级为 `mediacodec-copy` 并重载当前文件。与 FIRST_FRAME(1002) 同段位。
+pub const EVENT_HWDEC_FALLBACK: i32 = 1003;
+
+static HWDEC_FALLBACK_COUNT: AtomicU32 = AtomicU32::new(0);
+static HWDEC_FALLBACK_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// mpv 渲染器反复无法读取硬解码 buffer（`aimagereader` 的 ENOENT）时，说明本机
+/// 零拷贝互操作不可用。连续两次失败即上报一次降级请求；epoch 变化时重新计数。
+fn note_hwdec_render_failure(env: &mut JNIEnv) {
+    let epoch = current_epoch();
+    let prev = HWDEC_FALLBACK_EPOCH.load(Ordering::Acquire);
+    if prev != epoch {
+        HWDEC_FALLBACK_EPOCH.store(epoch, Ordering::Release);
+        HWDEC_FALLBACK_COUNT.store(0, Ordering::Release);
+    }
+    let hits = HWDEC_FALLBACK_COUNT.fetch_add(1, Ordering::AcqRel) + 1;
+    if hits == 2 {
+        nlog("RECOVERY: aimagereader 反复读取硬解 buffer 失败，请求降级 hwdec=mediacodec-copy");
+        emit_event(env, EVENT_HWDEC_FALLBACK, epoch as i64);
     }
 }
 
@@ -580,6 +603,10 @@ pub fn event_thread() {
                     if !log.is_null() && !(*log).text.is_null() {
                         let prefix = if (*log).prefix.is_null() { "" } else { CStr::from_ptr((*log).prefix).to_str().unwrap_or("") };
                         let text = CStr::from_ptr((*log).text).to_string_lossy();
+                        // AImageReader 零拷贝互操作失效的固定特征：渲染器连续读不出硬解 buffer。
+                        if prefix.contains("aimagereader") && text.contains("Failed to render buffer") {
+                            note_hwdec_render_failure(env);
+                        }
                         nlog(&format!("[mpv/{prefix}] {}", text.trim_end()));
                     }
                 }

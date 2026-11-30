@@ -191,6 +191,13 @@ interface MpvNativeBridge {
          * this is what lets the UI drop the cover over it.
          */
         const val FIRST_FRAME: Int = 1002
+
+        /**
+         * Native detected repeated AImageReader render-buffer failures: the zero-copy
+         * hardware interop is unusable on this device. The engine must degrade to
+         * `mediacodec-copy` and reload the current file.
+         */
+        const val HWDEC_FALLBACK: Int = 1003
     }
 
     object EndReason {

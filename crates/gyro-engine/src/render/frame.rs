@@ -339,6 +339,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         return;
     }
     assert_render_thread("ensure_render_context");
+    nlog("ATTACH[7]: mpv_render_context_create 开始");
     with_api_logged("mpv_render_context_create", |api| {
         let (_guard, handle) = match mpv_handle_guarded() {
             Ok(h) => h,
@@ -376,6 +377,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             },
         ];
         let rc = (api.mpv_render_context_create)(mpv_render_ctx, handle, params.as_mut_ptr());
+        nlog("ATTACH[8]: mpv_render_context_create 返回");
         if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
             nlog("EGL: mpv_render_context (OpenGL) 创建成功");
         } else {

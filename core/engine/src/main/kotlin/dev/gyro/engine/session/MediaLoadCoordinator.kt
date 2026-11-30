@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
+import dev.gyro.core.model.HWDEC_HARDWARE_COPY
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
@@ -413,6 +414,7 @@ class MediaLoadCoordinator(
         label: String,
         epoch: Long = bridge.currentEpoch()
     ) {
+        EngineLog.i(TAG, "submit: ENTER epoch=$epoch, label=$label")
         if (epoch != bridge.currentEpoch()) {
             EngineLog.i(TAG, "submit: dropping obsolete load for epoch $epoch (current=${bridge.currentEpoch()})")
             source.close()

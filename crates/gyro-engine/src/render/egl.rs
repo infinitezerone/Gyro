@@ -547,6 +547,7 @@ impl SurfaceSlot {
             }
 
             if !self.window.is_null() && self.window == new_window && self.surface != EGL_NO_SURFACE {
+                nlog("ATTACH[3]: 同窗口重挂路径");
                 window_ref(-2, "attach(same-window) release handoff");
                 ANativeWindow_release(new_window);
                 ANativeWindow_release(new_window);
@@ -557,9 +558,12 @@ impl SurfaceSlot {
                 return Ok(());
             }
 
+            nlog("ATTACH[3]: 新窗口路径，先 detach_with_context");
             self.detach_with_context(context);
+            nlog("ATTACH[4]: detach_with_context 完成，创建 EGL window surface");
 
             let (surface, colorspace) = self.create_window_surface(new_window);
+            nlog("ATTACH[5]: eglCreateWindowSurface 返回");
             if surface == EGL_NO_SURFACE {
                 let err = egl_failure("eglCreateWindowSurface");
                 window_ref(-2, "attach(createSurface failed) release handoff");
@@ -569,6 +573,7 @@ impl SurfaceSlot {
             }
 
             if eglMakeCurrent(self.display, surface, surface, context) != EGL_TRUE {
+                nlog("ATTACH[6]: eglMakeCurrent 失败");
                 let err = egl_failure("eglMakeCurrent(attach)");
                 eglDestroySurface(self.display, surface);
                 window_ref(-2, "attach(makeCurrent failed) release handoff");
@@ -576,6 +581,7 @@ impl SurfaceSlot {
                 ANativeWindow_release(new_window);
                 return Err(err);
             }
+            nlog("ATTACH[6]: eglMakeCurrent 完成");
 
             eglSwapInterval(self.display, 1);
             clear_window_surface(self.display, surface, context_major);
@@ -719,7 +725,9 @@ impl RenderStrategy for EglRenderStrategy {
     }
 
     fn attach_surface(&mut self, window: *mut c_void, mpv_render_ctx: &mut *mut c_void) -> Result<(), i32> {
+        nlog("ATTACH[1]: revive_dead_pipeline 开始");
         let _ = unsafe { revive_dead_pipeline(&mut self.core, mpv_render_ctx) };
+        nlog("ATTACH[2]: revive_dead_pipeline 完成，进入 slot.attach");
         unsafe { self.slot.attach(window, self.core.context, self.core.context_major, self.core.visual_id) }
     }
 
