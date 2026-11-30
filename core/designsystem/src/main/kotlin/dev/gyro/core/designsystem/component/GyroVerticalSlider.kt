@@ -1,5 +1,6 @@
 package dev.gyro.core.designsystem.component
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -7,7 +8,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlin.math.abs
+
+/** 拖动中的最小下发间隔：滤镜图重建比渲染贵得多，50ms 足够跟手又不会压垮引擎。 */
+private const val SLIDER_EMIT_INTERVAL_MS = 50L
 
 /**
  * 竖向微调滑杆，为均衡器这类多段并排的「推子」场景设计。
@@ -56,7 +62,27 @@ fun GyroVerticalSlider(
 
     val latestOnValueChange by rememberUpdatedState(onValueChange)
 
-    fun resolveAtY(yPx: Float, totalHeightPx: Float) {
+    // 拖动期间的本地值：引擎确认回环有延迟，拇指若直接跟随 value 就会落后于手指。
+    var dragValue by remember { mutableStateOf<Float?>(null) }
+    var lastEmitAtMs by remember { mutableLongStateOf(0L) }
+    val displayValue = dragValue ?: value
+
+    // 每次跨档都下发会重建成串的音频滤镜图，因此节流；抬手时再强制落地最终值。
+    fun emit(resolved: Float, immediate: Boolean) {
+        dragValue = resolved
+        val now = SystemClock.uptimeMillis()
+        if (immediate || now - lastEmitAtMs >= SLIDER_EMIT_INTERVAL_MS) {
+            lastEmitAtMs = now
+            latestOnValueChange(resolved)
+        }
+    }
+
+    // 引擎回环到达后交还控制权；拖动期间的回环不回填，避免拇指在拖动中被下拉。
+    LaunchedEffect(value) {
+        if (!isDragging && dragValue != null) dragValue = null
+    }
+
+    fun resolveAtY(yPx: Float, totalHeightPx: Float, immediate: Boolean = false) {
         val usable = (totalHeightPx - padPx * 2f).coerceAtLeast(1f)
         val fraction = 1f - ((yPx - padPx) / usable).coerceIn(0f, 1f)
         val raw = valueRange.start + fraction * span
@@ -65,7 +91,7 @@ fun GyroVerticalSlider(
         } else {
             raw
         }
-        latestOnValueChange(resolved)
+        emit(resolved, immediate)
     }
 
     Canvas(
@@ -75,10 +101,18 @@ fun GyroVerticalSlider(
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         isDragging = true
-                        resolveAtY(offset.y, size.height.toFloat())
+                        resolveAtY(offset.y, size.height.toFloat(), immediate = true)
                     },
-                    onDragEnd = { isDragging = false },
-                    onDragCancel = { isDragging = false },
+                    onDragEnd = {
+                        isDragging = false
+                        // 节流窗口内抬手的最后一次移动必须补发，否则值会停在上一档。
+                        dragValue?.let(latestOnValueChange)
+                        lastEmitAtMs = SystemClock.uptimeMillis()
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        dragValue = null
+                    },
                     onVerticalDrag = { change, _ ->
                         change.consume()
                         resolveAtY(change.position.y, size.height.toFloat())
@@ -87,8 +121,8 @@ fun GyroVerticalSlider(
             }
             .pointerInput(valueRange, snapValue, snapThreshold) {
                 detectTapGestures(
-                    onDoubleTap = { snapValue?.let(latestOnValueChange) },
-                    onTap = { offset -> resolveAtY(offset.y, size.height.toFloat()) },
+                    onDoubleTap = { snapValue?.let { emit(it, immediate = true) } },
+                    onTap = { offset -> resolveAtY(offset.y, size.height.toFloat(), immediate = true) },
                 )
             },
     ) {
@@ -96,7 +130,7 @@ fun GyroVerticalSlider(
         val trackWidthPx = 4.dp.toPx()
         val usableHeight = (size.height - padPx * 2f).coerceAtLeast(1f)
         val centerX = size.width / 2f
-        val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+        val fraction = ((displayValue - valueRange.start) / span).coerceIn(0f, 1f)
         val thumbY = size.height - padPx - usableHeight * fraction
         val centerValueFraction = ((snapValue ?: valueRange.start) - valueRange.start) / span
         val centerTickY = size.height - padPx - usableHeight * centerValueFraction.coerceIn(0f, 1f)
