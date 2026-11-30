@@ -229,6 +229,27 @@ class MediaLoadCoordinator(
     }
 
     /**
+     * The AImageReader zero-copy interop proved unusable (native saw repeated render-buffer
+     * failures): pin `hwdec` to `mediacodec-copy` for this engine instance and reload the
+     * current file in place. Explicit user configuration wins — the fallback only applies to
+     * the auto-resolved default, never to a mode the user picked.
+     */
+    fun reloadWithSafeHwdec() {
+        val userConfigured = configurator.currentState.userOptions.keys
+            .any { it.trim().lowercase() == "hwdec" }
+        val uri = store.current.currentUri
+        if (userConfigured || uri == null) {
+            EngineLog.i(TAG, "hwdec fallback skipped (userConfigured=$userConfigured, uri=$uri)")
+            return
+        }
+        val safeMode = HWDEC_HARDWARE_COPY
+        EngineLog.w(TAG, "hwdec fallback: pinning hwdec=$safeMode and reloading $uri")
+        bridge.setPropertyString("hwdec", safeMode)
+        store.update { it.copy(hwdecRequested = safeMode) }
+        load(MediaItem(uri = uri, startPositionMs = timeline.timePosMs.value))
+    }
+
+    /**
      * Sizes the demuxer cache for the target that is about to be loaded, as per-file options.
      *
      * Sized from three dimensions: source (local vs LAN/NAS vs public stream), network metering
