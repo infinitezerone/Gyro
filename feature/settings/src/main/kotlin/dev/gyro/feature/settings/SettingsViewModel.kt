@@ -111,6 +111,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun clearHardwareDecodeWedged() {
+        viewModelScope.launch {
+            repository.clearHardwareDecodeWedged()
+        }
+    }
+
     fun setHighQualityRendering(enabled: Boolean) {
         viewModelScope.launch {
             repository.setHighQualityRendering(enabled)

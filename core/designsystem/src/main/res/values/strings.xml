@@ -202,6 +202,9 @@
     <string name="settings_hwdec_active_mediacodec">芯片解码</string>
     <string name="settings_hwdec_active_copy">兼容模式</string>
     <string name="settings_hwdec_active_sw">软件解码</string>
+    <string name="settings_hwdec_wedged_title">已暂时切换为软件解码</string>
+    <string name="settings_hwdec_wedged_desc">此前硬件解码在当前系统版本下无响应，已自动回退以防止卡死。</string>
+    <string name="settings_hwdec_wedged_reset">恢复硬件解码</string>
     <string name="settings_hdr_output">HDR 显示模式</string>
     <string name="settings_hdr_output_auto">自适应</string>
     <string name="settings_hdr_output_auto_desc">屏幕支持时启用 HDR</string>

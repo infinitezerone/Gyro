@@ -195,6 +195,9 @@
     <string name="settings_hwdec_active_mediacodec">Chip decoding</string>
     <string name="settings_hwdec_active_copy">Compatible mode</string>
     <string name="settings_hwdec_active_sw">Software decoding</string>
+    <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
+    <string name="settings_hwdec_wedged_desc">Hardware decoding previously stopped responding on this system build and was disabled to prevent hangs.</string>
+    <string name="settings_hwdec_wedged_reset">Re-enable hardware decoding</string>
     <string name="settings_hdr_output">HDR Display Mode</string>
     <string name="settings_hdr_output_auto">Auto</string>
     <string name="settings_hdr_output_auto_desc">Enable HDR when supported</string>

@@ -1,5 +1,6 @@
 package dev.gyro.feature.settings
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +55,8 @@ fun VideoRenderingSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val isHardwareDecodeWedged = settings.hardwareDecodeWedgedOn.isNotBlank() &&
+        settings.hardwareDecodeWedgedOn == Build.FINGERPRINT
     VideoRenderingSettingsContent(
         settings = settings,
         onBack = onBack,
@@ -63,6 +68,8 @@ fun VideoRenderingSettingsScreen(
         onUpdateToneMapping = { viewModel.setToneMappingAlgorithm(it) },
         onUpdateInterpolation = { viewModel.setInterpolation(it) },
         onUpdateDeband = { viewModel.setDebandStrength(it) },
+        isHardwareDecodeWedged = isHardwareDecodeWedged,
+        onClearHardwareDecodeWedged = { viewModel.clearHardwareDecodeWedged() },
         modifier = modifier,
     )
 }
@@ -78,6 +85,8 @@ fun VideoRenderingSettingsContent(
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInterpolation: (Boolean) -> Unit,
     onUpdateDeband: (DebandStrength) -> Unit = {},
+    isHardwareDecodeWedged: Boolean = false,
+    onClearHardwareDecodeWedged: () -> Unit = {},
     modifier: Modifier = Modifier,
     onNavigateToMpvConfig: () -> Unit = {},
 ) {
@@ -137,6 +146,29 @@ fun VideoRenderingSettingsContent(
                             selected = settings.defaultHwdecMode == HwdecMode.SOFTWARE,
                             onClick = { onUpdateHwdec(HwdecMode.SOFTWARE) },
                         )
+                        if (isHardwareDecodeWedged) {
+                            GyroGroupDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_hwdec_wedged_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = GyroColors.Error,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_hwdec_wedged_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = GyroColors.TextSecondary,
+                                )
+                                OutlinedButton(onClick = onClearHardwareDecodeWedged) {
+                                    Text(stringResource(R.string.settings_hwdec_wedged_reset))
+                                }
+                            }
+                        }
                     }
                 }
             }
