@@ -7,11 +7,14 @@ import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.core.model.HWDEC_HARDWARE_COPY
+import dev.gyro.core.model.HWDEC_SOFTWARE
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
+import dev.gyro.engine.media.VideoDecodeCapability
+import dev.gyro.engine.media.resolveVideoMimeType
 import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -55,6 +58,7 @@ class MediaLoadCoordinator(
     private val configurator: MpvOptionConfigurator,
     private val remoteResolver: RemoteMediaResolver? = null,
     private val context: android.content.Context? = null,
+    private val capability: VideoDecodeCapability = VideoDecodeCapability(),
 ) {
 
     companion object {
@@ -124,6 +128,7 @@ class MediaLoadCoordinator(
 
     @Volatile
     private var pendingEpoch: Long = 0L
+    private var pendingOptions: List<Pair<String, String>> = emptyList()
 
     @Volatile
     private var currentLoadJob: Job? = null
@@ -154,6 +159,7 @@ class MediaLoadCoordinator(
         // Kotlin mirror and Rust authority out of sync for that session. Idempotent (CAS).
         ensureInitialized()
         val epoch = bridge.nextEpoch()
+        val capabilityOptions = decodeCapabilityOptions(item)
         beginLoad(
             target = target,
             title = item.title,
@@ -184,7 +190,13 @@ class MediaLoadCoordinator(
                     owned = resolved
                     SwitchTrace.log("RESOLVE_PATH_DONE", "target=${resolved.targetDescription}, epoch=$jobEpoch")
                     if (jobEpoch == bridge.currentEpoch()) {
-                        submitOrQueue(resolved, item.startPositionMs, target, epoch = jobEpoch)
+                        submitOrQueue(
+                            source = resolved,
+                            startPositionMs = item.startPositionMs,
+                            label = target,
+                            epoch = jobEpoch,
+                            extraOptions = capabilityOptions,
+                        )
                         owned = null
                     } else {
                         EngineLog.i(TAG, "load: resolved target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding")
@@ -221,13 +233,14 @@ class MediaLoadCoordinator(
                     )
                     if (jobEpoch == bridge.currentEpoch()) {
                         submitOrQueue(
-                            ResolvedMediaSource(
+                            source = ResolvedMediaSource(
                                 resolved.targetUrl,
                                 perFileOptions = resolved.perFileOptions
                             ),
-                            item.startPositionMs,
-                            target,
-                            epoch = jobEpoch
+                            startPositionMs = item.startPositionMs,
+                            label = target,
+                            epoch = jobEpoch,
+                            extraOptions = capabilityOptions,
                         )
                     } else {
                         EngineLog.i(
@@ -253,10 +266,11 @@ class MediaLoadCoordinator(
             }
         } else {
             submitOrQueue(
-                ResolvedMediaSource(target),
-                item.startPositionMs,
-                target,
+                source = ResolvedMediaSource(target),
+                startPositionMs = item.startPositionMs,
+                label = target,
                 epoch = epoch,
+                extraOptions = capabilityOptions,
             )
         }
     }
@@ -413,6 +427,7 @@ class MediaLoadCoordinator(
         startPositionMs: Long,
         label: String,
         epoch: Long = bridge.currentEpoch(),
+        extraOptions: List<Pair<String, String>> = emptyList(),
     ) {
         synchronized(surfaceLock) {
             if (epoch != bridge.currentEpoch()) {
@@ -427,6 +442,7 @@ class MediaLoadCoordinator(
                 pendingStartMs = startPositionMs
                 pendingLabel = label
                 pendingEpoch = epoch
+                pendingOptions = extraOptions
                 store.batch {
                     store.update {
                         it.copy(
@@ -437,7 +453,7 @@ class MediaLoadCoordinator(
                 }
                 return
             }
-            submit(source, startPositionMs, label, epoch = epoch)
+            submit(source, startPositionMs, label, epoch = epoch, extraOptions = extraOptions)
         }
     }
 
@@ -446,6 +462,7 @@ class MediaLoadCoordinator(
         startPositionMs: Long,
         label: String,
         epoch: Long = bridge.currentEpoch(),
+        extraOptions: List<Pair<String, String>> = emptyList(),
     ) {
         EngineLog.i(TAG, "submit: ENTER epoch=$epoch, label=$label")
         if (epoch != bridge.currentEpoch()) {
@@ -454,6 +471,11 @@ class MediaLoadCoordinator(
             return
         }
         val target = source.takeTargetUrl()
+        extraOptions.firstOrNull { it.first == MpvOption.HWDEC.key }?.let { (_, value) ->
+            // Keep the reported fact in step with what this load actually asks for: `hwdec-current`
+            // stays empty until a decoder runs, so this is the only truthful source until then.
+            store.update { it.copy(hwdecRequested = value) }
+        }
         SwitchTrace.log("LOAD_COMMAND_ISSUED", "url=$target, isSurfaceAttached=$isSurfaceAttached, epoch=$epoch")
         EngineLog.i(TAG, "submit: url=$target, startPositionMs=$startPositionMs, epoch=$epoch")
         store.batch {
@@ -477,7 +499,7 @@ class MediaLoadCoordinator(
         // load can escape it and no global write can leak into the running session.
         val allOptions = buildList {
             val seen = HashSet<String>()
-            (source.perFileOptions + demuxerCacheOptions(label)).forEach { (key, value) ->
+            (source.perFileOptions + demuxerCacheOptions(label) + extraOptions).forEach { (key, value) ->
                 if (seen.add(key)) add(key to value)
             }
         }
@@ -492,6 +514,36 @@ class MediaLoadCoordinator(
         bridge.command(loadArgs)
         playbackController.play()
         watchLoadProgress(epoch, label)
+    }
+
+    /**
+     * Per-file decoder override derived from the platform's codec table, or nothing.
+     *
+     * This is the cheap, standard first line: if no hardware decoder even claims this MIME and
+     * size, the file must not start on one. It costs one provider `getType` call and a table scan,
+     * changes nothing for files we have no information about, and never overrides a decoder the
+     * user pinned themselves.
+     */
+    private fun decodeCapabilityOptions(item: MediaItem): List<Pair<String, String>> = runCatching {
+        val pinnedByUser = configurator.currentState.userOptions.keys
+            .any { it.trim().lowercase() == MpvOption.HWDEC.key }
+        if (pinnedByUser) return@runCatching emptyList()
+
+        val uri = item.uri ?: item.target.takeIf { it.startsWith("content://") }?.toUri()
+        val mime = resolveVideoMimeType(uri, context?.contentResolver) ?: return@runCatching emptyList()
+        if (capability.verdict(mime, item.initialWidth, item.initialHeight) !=
+            VideoDecodeCapability.Verdict.NO_HARDWARE
+        ) {
+            return@runCatching emptyList()
+        }
+
+        EngineLog.i(TAG, "decode capability: no hardware decoder claims $mime, forcing software decode")
+        listOf(MpvOption.HWDEC.key to HWDEC_SOFTWARE)
+    }.getOrElse { failure ->
+        // A capability probe must never be able to break loading: any surprise here means
+        // "no opinion", which leaves the configured decoder exactly as it was.
+        EngineLog.w(TAG, "decode capability probe failed, keeping configured decoder", failure)
+        emptyList()
     }
 
     /**
@@ -656,12 +708,14 @@ class MediaLoadCoordinator(
                 val startMs = pendingStartMs
                 val label = pendingLabel
                 val epoch = pendingEpoch
+                val options = pendingOptions
                 pendingSource = null
+                pendingOptions = emptyList()
                 pendingLabel = ""
                 pendingEpoch = 0L
                 if (epoch == bridge.currentEpoch()) {
                     EngineLog.i(TAG, "attachSurface: surface ready, flushing queued $label (epoch=$epoch)")
-                    submit(source, startMs, label, epoch = epoch)
+                    submit(source, startMs, label, epoch = epoch, extraOptions = options)
                 } else {
                     EngineLog.i(TAG, "attachSurface: discarding stale queued source for epoch $epoch (current=${bridge.currentEpoch()})")
                     source.close()
