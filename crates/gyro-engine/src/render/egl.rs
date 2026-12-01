@@ -776,8 +776,8 @@ impl RenderStrategy for EglRenderStrategy {
         unsafe { free_render_context(self.core.display, self.core.context, mpv_render_ctx) };
     }
 
-    fn draw_frame(&mut self, mpv_render_ctx: *mut c_void, force: bool) -> DrawOutcome {
-        if !self.slot.is_ready() || mpv_render_ctx.is_null() {
+    fn draw_frame(&mut self, mpv_render_ctx: &mut *mut c_void, force: bool) -> DrawOutcome {
+        if !self.slot.is_ready() || (*mpv_render_ctx).is_null() {
             return DrawOutcome::Skipped;
         }
         // The surface colours space is fixed at creation, and a PQ <-> HLG switch keeps the 10-bit
@@ -833,7 +833,7 @@ impl RenderStrategy for EglRenderStrategy {
             let mut outcome = draw_frame_native(
                 self.core.display,
                 self.slot.surface(),
-                mpv_render_ctx,
+                *mpv_render_ctx,
                 force,
                 &mut self.blit,
                 self.core.context_major,
@@ -841,12 +841,11 @@ impl RenderStrategy for EglRenderStrategy {
             if outcome == DrawOutcome::ContextLost {
                 nlog("EGL: eglSwapBuffers 报告上下文丢失，开始重建管线");
                 self.blit.destroy();
-                let mut ctx_box = mpv_render_ctx;
-                if recover_gl_context(&mut self.core, &mut self.slot, &mut ctx_box) {
+                if recover_gl_context(&mut self.core, &mut self.slot, mpv_render_ctx) {
                     return draw_frame_native(
                         self.core.display,
                         self.slot.surface(),
-                        ctx_box,
+                        *mpv_render_ctx,
                         true,
                         &mut self.blit,
                         self.core.context_major,
@@ -874,7 +873,7 @@ impl RenderStrategy for EglRenderStrategy {
                     outcome = draw_frame_native(
                         self.core.display,
                         self.slot.surface(),
-                        mpv_render_ctx,
+                        *mpv_render_ctx,
                         true,
                         &mut self.blit,
                         self.core.context_major,

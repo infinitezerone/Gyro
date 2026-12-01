@@ -12,7 +12,7 @@ use super::egl::init_egl_strategy;
 use super::G_SESSION;
 use crate::logic::{AffinityVerdict, FrameCoalescer, ThreadAffinity};
 use crate::strategy::RenderStrategy;
-use crate::{nlog, reset_engine_lifecycle_state};
+use crate::nlog;
 
 pub enum RenderCommand {
     AttachSurface(NativeWindowPtr),
@@ -172,7 +172,7 @@ fn render_pipeline_frame(
 ) {
     if strategy.is_ready() {
         strategy.ensure_render_context(mpv_render_ctx);
-        strategy.draw_frame(*mpv_render_ctx, force);
+        strategy.draw_frame(mpv_render_ctx, force);
     } else if !mpv_render_ctx.is_null() && !force {
         strategy.skip_frame(*mpv_render_ctx);
     }
@@ -292,11 +292,15 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     nlog(&format!("{}: 渲染线程正在退出并清理资源", strategy.name()));
                     strategy.free_render_context(&mut mpv_render_ctx);
                     strategy.destroy();
-                    reset_engine_lifecycle_state();
                     if let Ok(mut affinity) = G_AFFINITY.lock() {
                         affinity.release(owner_tid);
                     }
-                    G_AFFINITY_OWNER.store(0, Ordering::Release);
+                    let _ = G_AFFINITY_OWNER.compare_exchange(
+                        owner_tid,
+                        0,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    );
                     break;
                 }
             }

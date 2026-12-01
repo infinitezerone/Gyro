@@ -421,8 +421,11 @@ pub unsafe extern "C" fn mpv_update_callback(_ctx: *mut c_void) {
     if !super::thread::G_FRAME_GATE.try_acquire() {
         return;
     }
-    if let Some(sender) = super::thread::render_sender() {
-        let _ = sender.send(super::thread::RenderCommand::NotifyFrame);
+    let sent = super::thread::render_sender()
+        .map(|sender| sender.send(super::thread::RenderCommand::NotifyFrame).is_ok())
+        .unwrap_or(false);
+    if !sent {
+        super::thread::G_FRAME_GATE.release();
     }
 }
 
@@ -537,9 +540,13 @@ pub unsafe fn draw_frame_native(
 
         let presentation_ns = if has_new_mpv_frame && have_info && !is_redraw && frame_info.target_time > 0 {
             let mpv_h = G_MPVP.load(Ordering::Acquire);
-            let now_mpv_us = (api.mpv_get_time_us)(mpv_h);
-            let now_mono_ns = monotonic_ns();
-            compute_monotonic_presentation_ns(frame_info.target_time, now_mpv_us, now_mono_ns)
+            if mpv_h.is_null() {
+                None
+            } else {
+                let now_mpv_us = (api.mpv_get_time_us)(mpv_h);
+                let now_mono_ns = monotonic_ns();
+                compute_monotonic_presentation_ns(frame_info.target_time, now_mpv_us, now_mono_ns)
+            }
         } else {
             None
         };

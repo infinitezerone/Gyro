@@ -29,7 +29,7 @@ pub trait RenderStrategy: Send {
     fn is_ready(&self) -> bool;
     fn ensure_render_context(&mut self, mpv_render_ctx: &mut *mut c_void) -> bool;
     fn free_render_context(&mut self, mpv_render_ctx: &mut *mut c_void);
-    fn draw_frame(&mut self, mpv_render_ctx: *mut c_void, force: bool) -> DrawOutcome;
+    fn draw_frame(&mut self, mpv_render_ctx: &mut *mut c_void, force: bool) -> DrawOutcome;
     fn skip_frame(&mut self, mpv_render_ctx: *mut c_void);
     fn destroy(&mut self);
 }
@@ -84,7 +84,7 @@ mod tests {
             self.ctx_created = false;
         }
 
-        fn draw_frame(&mut self, _mpv_render_ctx: *mut c_void, _force: bool) -> DrawOutcome {
+        fn draw_frame(&mut self, _mpv_render_ctx: &mut *mut c_void, _force: bool) -> DrawOutcome {
             self.drawn_count += 1;
             DrawOutcome::Presented
         }
@@ -116,7 +116,7 @@ mod tests {
         assert!(strategy.ensure_render_context(&mut dummy_ctx));
         assert!(!dummy_ctx.is_null());
 
-        let outcome = strategy.draw_frame(dummy_ctx, false);
+        let outcome = strategy.draw_frame(&mut dummy_ctx, false);
         assert_eq!(outcome, DrawOutcome::Presented);
         assert_eq!(strategy.drawn_count, 1);
 
