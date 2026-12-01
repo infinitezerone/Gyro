@@ -27,6 +27,7 @@ Two consequences worth keeping in mind:
   answer, used both for the engine-wide `hwdec` option and for the per-file `loadfile` option.
 - **What happens after a failure is policy.** The engine never reloads, never picks a cheaper
   decoder, and never decides to give up.
+- **The engine is a process-lifetime singleton.** `libmpv` is initialized once per process; normal switches and exits use `stop` + `detachSurface` + `epoch++`, and `EGL_CONTEXT_LOST` rebuilds only the EGL/render context without touching `mpv_handle`. `release()` / `native_destroy` exists only for test teardown and process exit, not runtime engine recreation.
 
 ## Facts the engine emits
 

@@ -79,10 +79,10 @@
 | B 僵尸 + 用户重启 | 标记引擎不可用、停服务、提示重启 | 同上，用户可能不重启 | 中 |
 | C 实例可重建 | 泄漏旧 mpv 实例、重置 Rust 全局、新建实例并先走软解 | 动 Rust 全局与渲染上下文，风险最高 | 低（历史上已判定走不通） |
 
-## 六、遗留问题
+## 六、遗留问题（已全部收敛）
 
-1. 失败路径重复 `loadfile`（实测复现，未定位）。
-2. 设备 wedge 状态对用户不可见；`clearHardwareDecodeWedged()` 仍无调用者，用户被永久锁在软解且无从得知。
-3. `PlayerUnresponsive` 的 Retry 按钮仍存在，点了必然无效（本轮只记录，未改）。
-4. 引擎没有生产销毁路径 —— 这是第 3 步所有取舍的根因，也是将来若要"实例可重建"必须先解决的问题。
-5. 外部播放意图的 origin 仍未建模：会话自然结束不会注入 Home，但"会话因其他原因结束且栈根是 Player"时仍会把用户丢进媒体库，属于未复现的窄场景。
+1. ~~失败路径重复 `loadfile`~~：已在 `PlaybackSessionStateHolder.isSessionHandlingUri` 中将活跃会话当前 URI 上的 `ERROR` 视为已处理（`1ad8bf11`），并在 `DefaultPlaybackSession` 常驻监听（`7f5d3ff0`）收口。
+2. ~~设备 wedge 状态对用户不可见~~：已在 `VideoRenderingSettingsScreen` 展示自动回退提示并提供「恢复硬件解码」重置按钮（`4d3e2bd6`），配合 `MediaLoadCoordinator` 的 2s 核心活性探针避免网络卡顿误触发（`f78659e6`）。
+3. ~~`PlayerUnresponsive` 的 Retry 按钮仍存在~~：已在 `PlayerPlaybackErrorCard` 中对 `PlayerUnresponsive` 隐藏 Retry/Skip 按钮并更新引导文案（`581eca9b`）。
+4. ~~引擎没有生产销毁路径~~：已明确约定为**进程级单例**（仅在 `EGL_CONTEXT_LOST` 时重建渲染上下文，运行期不销毁重建 `mpv_handle`），并补齐了 `WedgedCoreGuard` 进程级常驻（`7f5d3ff0`）与 `release()` 状态复位（`edf3a063`）。
+5. ~~外部播放意图的 origin 仍未建模~~：已在 `GyroAppState` 记录 `startedFromExternalIntent`，会话因外部意图结束且栈仅剩 `Player` 时直接 `finish()` Activity 而不再注入 `Home`。
