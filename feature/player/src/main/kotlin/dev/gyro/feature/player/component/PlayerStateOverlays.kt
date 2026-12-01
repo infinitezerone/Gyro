@@ -103,30 +103,32 @@ fun PlayerPlaybackErrorCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = onRetry,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GyroColors.Primary,
-                        contentColor = GyroColors.OnPrimary,
-                    )
+            if (failureReason !is PlaybackFailureReason.PlayerUnresponsive) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.action_retry))
-                }
-                if (onSkipNext != null) {
-                    OutlinedButton(
-                        onClick = onSkipNext,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GyroColors.Primary,
+                            contentColor = GyroColors.OnPrimary,
+                        )
                     ) {
-                        Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_skip_next))
+                        Text(stringResource(R.string.action_retry))
+                    }
+                    if (onSkipNext != null) {
+                        OutlinedButton(
+                            onClick = onSkipNext,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        ) {
+                            Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.action_skip_next))
+                        }
                     }
                 }
             }

@@ -129,7 +129,7 @@
     <string name="player_empty_desc">请从媒体库选择或打开视频文件</string>
     <string name="player_error_title">无法播放此视频</string>
     <string name="player_error_desc">文件可能已损坏或格式不受支持</string>
-    <string name="player_error_stalled">播放器停止响应，视频没有开始播放。若反复出现，请在「解码与渲染」中改用软件解码</string>
+    <string name="player_error_stalled">播放器停止响应，请重新打开应用；下次启动将自动改用软件解码</string>
     <string name="action_retry">重试</string>
     <string name="action_skip_next">跳过</string>
     <string name="player_error_file_not_found">未找到视频文件，可能已被移动或删除</string>
