@@ -26,11 +26,6 @@ import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.PlaybackSessionStateHolder
 import dev.gyro.core.domain.session.PlaylistStateHolder
-import dev.gyro.core.domain.usecase.EndPlaybackSessionUseCase
-import dev.gyro.core.domain.usecase.HandleAppBackgroundUseCase
-import dev.gyro.core.domain.usecase.LoadMediaUseCase
-import dev.gyro.core.domain.usecase.NavigatePlaylistUseCase
-import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
@@ -85,9 +80,6 @@ class PlayerScreenActionsTest {
     private lateinit var thumbnailRepo: DefaultThumbnailRepository
     private lateinit var fakeSubtitleRepo: SubtitleRepository
     private lateinit var fakeScreenshotRepo: ScreenshotRepository
-    private lateinit var loadMediaUseCase: LoadMediaUseCase
-    private lateinit var navigatePlaylistUseCase: NavigatePlaylistUseCase
-    private lateinit var endPlaybackSessionUseCase: EndPlaybackSessionUseCase
     private lateinit var baseSession: PlaybackSession
     private lateinit var viewModel: PlayerViewModel
     private lateinit var playerState: PlayerState
@@ -136,47 +128,18 @@ class PlayerScreenActionsTest {
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
-        loadMediaUseCase = LoadMediaUseCase(
+        baseSession = DefaultPlaybackSession(
             engine = engine,
             mediaRepository = fakeMediaRepo,
             historyRepository = historyRepo,
             settingsRepository = settingsRepo,
-            subtitleRepository = fakeSubtitleRepo,
-            serviceLauncher = serviceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            saveProgressUseCase = saveProgressUseCase,
-            scope = testScope,
-        )
-        navigatePlaylistUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadMediaUseCase)
-        val handleAppBackgroundUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            saveProgressUseCase = saveProgressUseCase,
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
-        endPlaybackSessionUseCase = EndPlaybackSessionUseCase(
-            engine = engine,
-            saveProgressUseCase = saveProgressUseCase,
-            thumbnailRepository = thumbnailRepo,
-            serviceLauncher = serviceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-        )
-        val observePlaybackSessionUseCase = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope)
-        baseSession = DefaultPlaybackSession(
-            engine = engine,
-            settingsRepository = settingsRepo,
             mpvConfigRepository = MpvConfigRepository.Empty,
             subtitleRepository = fakeSubtitleRepo,
+            thumbnailRepository = thumbnailRepo,
+            serviceLauncher = serviceLauncher,
+            saveProgressUseCase = saveProgressUseCase,
             sessionStateHolder = sessionStateHolder,
             playlistStateHolder = playlistStateHolder,
-            loadMediaUseCase = loadMediaUseCase,
-            navigatePlaylistUseCase = navigatePlaylistUseCase,
-            handleAppBackgroundUseCase = handleAppBackgroundUseCase,
-            endPlaybackSessionUseCase = endPlaybackSessionUseCase,
-            observePlaybackSessionUseCase = observePlaybackSessionUseCase,
             scope = testScope,
         )
 

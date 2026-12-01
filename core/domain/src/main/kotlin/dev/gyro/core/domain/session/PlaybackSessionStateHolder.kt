@@ -4,45 +4,33 @@ import android.net.Uri
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
-import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
-
-private const val AUTO_ADVANCE_DELAY_MS = 500L
-private const val CHECKPOINT_INTERVAL_MS = 10_000L
-private const val CHECKPOINT_MIN_DELTA_MS = 5_000L
 
 /**
- * Single source of truth for the application-scoped playback session lifecycle:
+ * Single source of truth for the application-scoped playback session state:
  * - In-flight media load coordination and monotonic generation cancellation
- * - Session-bounded background monitoring (10s / pause checkpoints and `ENDED` auto-advance)
  * - Hardware-decode auto-fallback state machine and failure classification
  * - Session-scoped sleep timer countdown (survives UI/Activity lifecycle changes)
  *
- * All mutation and monitoring entry points are `internal` to `:core:domain` so external layers
- * only transition session state through domain UseCases or [PlaybackSession].
+ * All mutation entry points are `internal` to `:core:domain` so external layers
+ * only transition session state through [DefaultPlaybackSession] / [PlaybackSession].
  */
 @Singleton
 class PlaybackSessionStateHolder @Inject constructor() {
@@ -60,7 +48,6 @@ class PlaybackSessionStateHolder @Inject constructor() {
 
     private val lock = Any()
     private var activeLoadJob: Job? = null
-    private var trackingJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var pendingLoadUri: Uri? = null
     private var loadGeneration: Long = 0L
@@ -205,126 +192,6 @@ class PlaybackSessionStateHolder @Inject constructor() {
     }
 
     /**
-     * Ensures the session-bounded monitor is running while the session is active, automatically
-     * persisting pause / 10s heartbeat checkpoints, auto-advancing on [PlaybackState.ENDED],
-     * and classifying failures / falling back from hardware to software decoding independently of UI.
-     */
-    internal fun ensureSessionMonitor(
-        scope: CoroutineScope,
-        engine: PlayerEngine,
-        playlist: Playlist,
-        defaultHwdecFlow: Flow<HwdecMode>,
-        onSaveProgress: () -> Unit,
-        onAutoAdvanceNext: () -> Unit,
-        onReloadUri: (Uri, Long, String?, Int, Int) -> Unit,
-        onReloadRawTarget: (MediaItem) -> Unit,
-        onEnsureServiceRunning: () -> Unit = {},
-    ) {
-        synchronized(lock) {
-            if (trackingJob?.isActive == true) return
-            trackingJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                var advanceJob: Job? = null
-
-                // 1. Track configured default decoder mode while the session is active
-                launch {
-                    defaultHwdecFlow.collect { mode ->
-                        latestDefaultHwdecMode = mode
-                    }
-                }
-
-                // 2. Auto-advance when video ends, or clear sleep timer when queue finishes
-                launch {
-                    engine.playbackState.collect { state ->
-                        if (!_sessionActive.value) return@collect
-                        if (state == PlaybackState.ENDED) {
-                            if (playlist.hasAutoAdvanceTarget) {
-                                val endedIndex = playlist.currentIndex.value
-                                advanceJob?.cancel()
-                                advanceJob = launch {
-                                    delay(AUTO_ADVANCE_DELAY_MS)
-                                    if (!_sessionActive.value ||
-                                        engine.isPlaying.value ||
-                                        playlist.currentIndex.value != endedIndex ||
-                                        !playlist.hasAutoAdvanceTarget
-                                    ) {
-                                        return@launch
-                                    }
-                                    onAutoAdvanceNext()
-                                }
-                            } else {
-                                // 播放列表全部结束且无后续自动连播目标时，主动清空未耗尽的定时器，避免后台空转残留
-                                cancelSleepTimer()
-                            }
-                        }
-                    }
-                }
-
-                // 3. Persist progress immediately when playback transitions from playing to paused,
-                // and re-ensure the playback service is started when resuming from pause
-                launch {
-                    var wasPlaying = engine.isPlaying.value
-                    engine.isPlaying.collect { playing ->
-                        if (!_sessionActive.value) {
-                            wasPlaying = playing
-                            return@collect
-                        }
-                        if (wasPlaying && !playing) {
-                            onSaveProgress()
-                        } else if (!wasPlaying && playing) {
-                            onEnsureServiceRunning()
-                        }
-                        wasPlaying = playing
-                    }
-                }
-
-                // 4. Periodic 10s checkpoint while playing (handles both forward playback and backward seeks)
-                launch {
-                    engine.isPlaying.collectLatest { playing ->
-                        if (!playing) return@collectLatest
-                        var lastCheckpointUri: Uri? = null
-                        var lastCheckpointPosMs = 0L
-                        while (isActive) {
-                            delay(CHECKPOINT_INTERVAL_MS)
-                            if (!_sessionActive.value) return@collectLatest
-                            val snapshot = engine.state.value
-                            val uri = snapshot.currentUri ?: continue
-                            val dur = snapshot.durationMs
-                            val pos = engine.timePosMs.value
-                            if (dur > 0L && (uri != lastCheckpointUri || abs(pos - lastCheckpointPosMs) >= CHECKPOINT_MIN_DELTA_MS)) {
-                                onSaveProgress()
-                                lastCheckpointUri = uri
-                                lastCheckpointPosMs = pos
-                            }
-                        }
-                    }
-                }
-
-                // 5. Facts in, decisions out. One channel carries everything the engine observed,
-                // so a decision can never depend on which callback happened to fire first. The
-                // snapshot collector below only maintains state (failure text, override scope).
-                launch {
-                    engine.state.collect { snapshot ->
-                        onEngineSnapshot(snapshot, engine::setHwdec, latestDefaultHwdecMode)
-                    }
-                }
-
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    engine.facts.collect { fact ->
-                        onEngineFact(
-                            fact = fact,
-                            snapshot = engine.state.value,
-                            currentTimePosMs = engine.timePosMs.value,
-                            setEngineHwdec = engine::setHwdec,
-                            reloadUri = onReloadUri,
-                            reloadRawTarget = onReloadRawTarget,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    /**
      * Maintains the state derived from the engine snapshot.
      *
      * Deliberately decision-free: whether a failure earns another attempt is decided in
@@ -368,7 +235,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
         currentTimePosMs: Long,
         setEngineHwdec: (HwdecMode) -> Unit,
         reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
-        reloadRawTarget: (MediaItem) -> Unit,
+        reloadRawTarget: (dev.gyro.engine.api.media.MediaItem) -> Unit,
     ) {
         val failedTarget = (snapshot.session as? SessionPhase.Failed)?.target?.takeIf { it.isNotBlank() }
         val currentKey = snapshot.currentUri?.toString()?.takeIf { it.isNotBlank() } ?: failedTarget
@@ -422,7 +289,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
         failedTarget: String?,
         setEngineHwdec: (HwdecMode) -> Unit,
         reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
-        reloadRawTarget: (MediaItem) -> Unit,
+        reloadRawTarget: (dev.gyro.engine.api.media.MediaItem) -> Unit,
     ) {
         when (action) {
             is PlaybackRecoveryPolicy.Action.Fail -> {
@@ -537,28 +404,26 @@ class PlaybackSessionStateHolder @Inject constructor() {
             playbackState != PlaybackState.IDLE
     }
 
-    /**
-     * Atomically transitions the session from active to inactive and cancels any in-flight load.
-     * Returns the configured default [HwdecMode] to restore if an auto-fallback override was
-     * active when the session ended, or null if no override was active.
-     */
-    internal fun consumeAutoFallbackOnEnd(): HwdecMode? = synchronized(lock) {
-        when (hwdecOverride) {
-            null -> null
-            is HwdecOverride.Recovery, is HwdecOverride.User -> latestDefaultHwdecMode
-        }
-    }
+    internal data class EndSessionResult(
+        val ended: Boolean,
+        val restoreHwdec: HwdecMode?,
+    )
 
     /**
-     * Atomically transitions the session from active to inactive and cancels any in-flight load.
-     * Returns true if the session transitioned from active to inactive; false if already inactive.
+     * Atomically transitions the session from active to inactive, cancels any in-flight load,
+     * and returns the configured default [HwdecMode] to restore if an override was active.
      */
-    internal fun endSession(): Boolean {
+    internal fun endSession(): EndSessionResult {
         val jobToCancel: Job?
         val sleepToCancel: Job?
+        val restoreHwdec: HwdecMode?
         synchronized(lock) {
             if (!_sessionActive.compareAndSet(expect = true, update = false)) {
-                return false
+                return EndSessionResult(ended = false, restoreHwdec = null)
+            }
+            restoreHwdec = when (hwdecOverride) {
+                null -> null
+                is HwdecOverride.Recovery, is HwdecOverride.User -> latestDefaultHwdecMode
             }
             loadGeneration++
             pendingLoadUri = null
@@ -571,7 +436,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
         }
         jobToCancel?.cancel()
         sleepToCancel?.cancel()
-        return true
+        return EndSessionResult(ended = true, restoreHwdec = restoreHwdec)
     }
 
     private fun clearFailureStateLocked() {

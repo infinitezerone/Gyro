@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Read-only view of the playback queue owned by `:core:domain`.
  *
- * Callers observe [items] and [currentIndex]; cursor mutations happen exclusively through domain
- * UseCases ([dev.gyro.core.domain.usecase.LoadMediaUseCase] / [dev.gyro.core.domain.usecase.NavigatePlaylistUseCase])
+ * Callers observe [items] and [currentIndex]; cursor mutations happen exclusively through
+ * [PlaybackSession] (`load` / `navigate`)
  * so queue traversal and session resume logic never diverge.
  */
 interface Playlist {

@@ -15,13 +15,8 @@ import dev.gyro.core.datastore.UserSettingsDataStoreFactory
 import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
-import dev.gyro.core.domain.usecase.EndPlaybackSessionUseCase
-import dev.gyro.core.domain.usecase.LoadMediaUseCase
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.domain.model.PlaybackSessionEvent
-import dev.gyro.core.domain.usecase.HandleAppBackgroundUseCase
-import dev.gyro.core.domain.usecase.NavigatePlaylistUseCase
-import dev.gyro.core.domain.usecase.ObservePlaybackSessionUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.PlaybackProgress
@@ -78,9 +73,8 @@ class PlaybackSessionMonitorTest {
     private lateinit var mediaRepo: FakeMediaRepository
     private lateinit var sessionStateHolder: PlaybackSessionStateHolder
     private lateinit var playlistStateHolder: PlaylistStateHolder
-    private lateinit var loadMediaUseCase: LoadMediaUseCase
+    private lateinit var session: DefaultPlaybackSession
     private lateinit var saveProgressUseCase: SavePlaybackProgressUseCase
-    private lateinit var endPlaybackSessionUseCase: EndPlaybackSessionUseCase
     private lateinit var testScope: CoroutineScope
 
     private class FakeMediaRepository : MediaRepository {
@@ -135,26 +129,19 @@ class PlaybackSessionMonitorTest {
             override fun release() {}
         }
 
-        loadMediaUseCase = LoadMediaUseCase(
+        session = DefaultPlaybackSession(
             engine = engine,
             mediaRepository = mediaRepo,
             historyRepository = historyRepo,
             settingsRepository = settingsRepo,
+            mpvConfigRepository = MpvConfigRepository.Empty,
             subtitleRepository = fakeSubtitleRepo,
-            serviceLauncher = serviceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            saveProgressUseCase = saveProgressUseCase,
-            scope = testScope,
-        )
-
-        endPlaybackSessionUseCase = EndPlaybackSessionUseCase(
-            engine = engine,
-            saveProgressUseCase = saveProgressUseCase,
             thumbnailRepository = fakeThumbnailRepo,
             serviceLauncher = serviceLauncher,
+            saveProgressUseCase = saveProgressUseCase,
             sessionStateHolder = sessionStateHolder,
             playlistStateHolder = playlistStateHolder,
+            scope = testScope,
         )
     }
 
@@ -177,7 +164,7 @@ class PlaybackSessionMonitorTest {
     fun testAutoAdvance_advancesWhenPlaybackEnds() = runMonitorTest {
         val item1 = VideoMediaItem(1L, "file:///tmp/a.mp4", "A", 1000L, 100L, 0, 0, 0L, "F")
         val item2 = VideoMediaItem(2L, "file:///tmp/b.mp4", "B", 2000L, 200L, 0, 0, 0L, "F")
-        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
         runCurrent()
 
         assertEquals(0, playlistStateHolder.currentIndex.value)
@@ -194,7 +181,7 @@ class PlaybackSessionMonitorTest {
     @Test
     fun testPeriodicCheckpoint_savesProgressWhilePlaying() = runMonitorTest {
         val item = VideoMediaItem(1L, "file:///tmp/checkpoint.mp4", "Checkpoint", 60000L, 100L, 0, 0, 0L, "F")
-        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item), item))
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item))
         runCurrent()
 
         fakeBridge.emitPropertyDouble("duration", 60.0)
@@ -214,7 +201,7 @@ class PlaybackSessionMonitorTest {
     fun testPeriodicCheckpoint_savesProgressAfterBackwardSeek() = runMonitorTest {
         val uri = TestUri("file:///tmp/rewind_checkpoint.mp4")
         val item = VideoMediaItem(1L, uri.toString(), "Rewind", 120_000L, 100L, 0, 0, 0L, "F")
-        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item), item))
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item))
         runCurrent()
 
         fakeBridge.emitPropertyDouble("duration", 120.0)
@@ -239,7 +226,7 @@ class PlaybackSessionMonitorTest {
     fun testPauseTransition_savesProgressImmediately() = runMonitorTest {
         val uri = TestUri("file:///tmp/pause_save.mp4")
         val item = VideoMediaItem(1L, uri.toString(), "PauseSave", 90_000L, 100L, 0, 0, 0L, "F")
-        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item), item))
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item))
         runCurrent()
 
         fakeBridge.emitPropertyDouble("duration", 90.0)
@@ -263,11 +250,11 @@ class PlaybackSessionMonitorTest {
         val item1 = VideoMediaItem(1L, "file:///tmp/end1.mp4", "One", 1000L, 100L, 0, 0, 0L, "F")
         val item2 = VideoMediaItem(2L, "file:///tmp/end2.mp4", "Two", 2000L, 200L, 0, 0, 0L, "F")
         engine.attachSurface()
-        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
         runCurrent()
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
-        endPlaybackSessionUseCase(SessionEndReason.USER_EXIT)
+        session.endSession(SessionEndReason.USER_EXIT)
         runCurrent()
 
         fakeBridge.emitEndFile()
@@ -285,7 +272,7 @@ class PlaybackSessionMonitorTest {
     fun testPlaybackEndedWithoutAutoAdvanceTarget_cancelsSleepTimer() = runMonitorTest {
         val item = VideoMediaItem(1L, "file:///tmp/single_ended.mp4", "SingleEnded", 5000L, 100L, 0, 0, 0L, "F")
         engine.attachSurface()
-        loadMediaUseCase(PlaybackSource.FromPlaylist(listOf(item), item))
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item))
         runCurrent()
 
         // Set 30 min sleep timer
@@ -301,24 +288,6 @@ class PlaybackSessionMonitorTest {
 
     @Test
     fun testAbLoop_minimumIntervalEnforced() = runMonitorTest {
-        val fakeSubtitleRepo = object : SubtitleRepository {
-            override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> = emptyList()
-        }
-        val session = DefaultPlaybackSession(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            mpvConfigRepository = MpvConfigRepository.Empty,
-            subtitleRepository = fakeSubtitleRepo,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            loadMediaUseCase = loadMediaUseCase,
-            navigatePlaylistUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadMediaUseCase),
-            handleAppBackgroundUseCase = HandleAppBackgroundUseCase(engine, settingsRepo, saveProgressUseCase, sessionStateHolder, testScope),
-            endPlaybackSessionUseCase = endPlaybackSessionUseCase,
-            observePlaybackSessionUseCase = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope),
-            scope = testScope,
-        )
-
         val capturedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectJob = launch {
             session.events.collect { capturedEvents.add(it) }
@@ -357,7 +326,7 @@ class PlaybackSessionMonitorTest {
 
         // Completing B at or behind current playhead immediately seeks back to A
         session.clearAbLoop()
-        loadMediaUseCase(PlaybackSource.Single(android.net.TestUri("file:///tmp/loop.mp4")))
+        session.load(PlaybackSource.Single(android.net.TestUri("file:///tmp/loop.mp4")))
         runCurrent()
         fakeBridge.emitFileLoaded()
         fakeBridge.emitPropertyDouble("time-pos", 20.0)

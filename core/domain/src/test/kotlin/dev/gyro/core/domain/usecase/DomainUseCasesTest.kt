@@ -358,11 +358,11 @@ class DomainUseCasesTest {
         assertEquals(1080, saved?.videoHeight)
         assertEquals(true, saved?.isHdr)
 
-        // 重启会话或以未知尺寸入口（Single / 0x0 item）重新打开时，LoadMediaUseCase 应从历史回填宽高（HDR 色彩空间需等解码探测后协商，不做预热）
+        // 重启会话或以未知尺寸入口（Single / 0x0 item）重新打开时，DefaultPlaybackSession 应从历史回填宽高（HDR 色彩空间需等解码探测后协商，不做预热）
         engine.stop()
         runCurrent()
-        val loadUseCase = buildLoadUseCase()
-        loadUseCase(PlaybackSource.Single(uri = uri))
+        val session = buildSession()
+        session.load(PlaybackSource.Single(uri = uri))
         runCurrent()
 
         assertEquals(1920, engine.state.value.videoDimensions.width)
@@ -370,32 +370,28 @@ class DomainUseCasesTest {
         assertTrue(engine.state.value.geometryReady)
     }
 
-    private fun buildLoadUseCase(
+    private fun buildSession(
         subRepo: SubtitleRepository = subtitleRepo,
-    ) = LoadMediaUseCase(
+        settingsRepository: SettingsRepository = settingsRepo,
+        scope: CoroutineScope = testScope,
+    ) = DefaultPlaybackSession(
         engine = engine,
         mediaRepository = mediaRepo,
         historyRepository = historyRepo,
-        settingsRepository = settingsRepo,
+        settingsRepository = settingsRepository,
+        mpvConfigRepository = MpvConfigRepository.Empty,
         subtitleRepository = subRepo,
+        thumbnailRepository = fakeThumbnailRepo,
         serviceLauncher = fakeServiceLauncher,
+        saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
         sessionStateHolder = sessionStateHolder,
         playlistStateHolder = playlistStateHolder,
-        saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-        scope = testScope,
+        scope = scope,
     )
 
     @Test
     fun testEndPlaybackSessionUseCase_distinguishesEndReason() = runCaseTest {
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val endUseCase = EndPlaybackSessionUseCase(
-            engine = engine,
-            saveProgressUseCase = saveUseCase,
-            thumbnailRepository = fakeThumbnailRepo,
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-        )
+        val session = buildSession()
 
         sessionStateHolder.setSessionActive(true)
         val uri = TestUri("file:///test/end.mp4")
@@ -406,7 +402,7 @@ class DomainUseCasesTest {
         fakeBridge.emitPropertyDouble("duration", 100.0)
         runCurrent()
 
-        endUseCase(SessionEndReason.USER_EXIT)
+        session.endSession(SessionEndReason.USER_EXIT)
         runCurrent()
 
         assertEquals(1, serviceStopCalls)
@@ -421,7 +417,7 @@ class DomainUseCasesTest {
 
         // SERVICE_STOPPED must not request redundant service stop
         sessionStateHolder.setSessionActive(true)
-        endUseCase(SessionEndReason.SERVICE_STOPPED)
+        session.endSession(SessionEndReason.SERVICE_STOPPED)
         runCurrent()
         assertEquals(1, serviceStopCalls)
         assertEquals(2, thumbnailReleaseCalls)
@@ -438,27 +434,17 @@ class DomainUseCasesTest {
             }
         }
 
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val loadUseCase = buildLoadUseCase()
-        val navigatePlaylistUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadUseCase)
-        val endUseCase = EndPlaybackSessionUseCase(
-            engine = engine,
-            saveProgressUseCase = saveUseCase,
-            thumbnailRepository = fakeThumbnailRepo,
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-        )
+        val session = buildSession()
 
         val item1 = VideoMediaItem(1L, "content://videos/1", "", 1000L, 100L, 0, 0, 0L, "F")
         val item2 = VideoMediaItem(2L, "content://videos/2", "", 2000L, 200L, 0, 0, 0L, "F")
         playlistStateHolder.setPlaylist(listOf(item1, item2), 0)
 
-        assertTrue(navigatePlaylistUseCase(PlaylistStep.Next))
+        assertTrue(session.navigate(PlaylistStep.Next))
         runCurrent()
         assertNull(engine.currentUri.value)
 
-        endUseCase(SessionEndReason.USER_EXIT)
+        session.endSession(SessionEndReason.USER_EXIT)
         runCurrent()
 
         assertTrue(lookupCancelled)
@@ -468,30 +454,29 @@ class DomainUseCasesTest {
 
     @Test
     fun testNavigatePlaylistUseCase_stepsAndBounds() = runCaseTest {
-        val loadUseCase = buildLoadUseCase()
-        val navigatePlaylistUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadUseCase)
+        val session = buildSession()
 
         val item1 = VideoMediaItem(1L, "file:///1.mp4", "One", 1000L, 100L, 0, 0, 0L, "F")
         val item2 = VideoMediaItem(2L, "file:///2.mp4", "Two", 2000L, 200L, 0, 0, 0L, "F")
 
-        loadUseCase(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
         runCurrent()
         assertEquals(0, playlistStateHolder.currentIndex.value)
-        assertFalse(navigatePlaylistUseCase(PlaylistStep.Previous))
+        assertFalse(session.navigate(PlaylistStep.Previous))
 
-        assertTrue(navigatePlaylistUseCase(PlaylistStep.Next))
+        assertTrue(session.navigate(PlaylistStep.Next))
         runCurrent()
         assertEquals(1, playlistStateHolder.currentIndex.value)
-        assertFalse(navigatePlaylistUseCase(PlaylistStep.Next))
+        assertFalse(session.navigate(PlaylistStep.Next))
 
-        assertTrue(navigatePlaylistUseCase(PlaylistStep.Previous))
+        assertTrue(session.navigate(PlaylistStep.Previous))
         runCurrent()
         assertEquals(0, playlistStateHolder.currentIndex.value)
 
-        assertTrue(navigatePlaylistUseCase(PlaylistStep.AtIndex(1)))
+        assertTrue(session.navigate(PlaylistStep.AtIndex(1)))
         runCurrent()
         assertEquals(1, playlistStateHolder.currentIndex.value)
-        assertFalse(navigatePlaylistUseCase(PlaylistStep.AtIndex(99)))
+        assertFalse(session.navigate(PlaylistStep.AtIndex(99)))
     }
 
     @Test
@@ -500,9 +485,9 @@ class DomainUseCasesTest {
         historyRepo.saveProgress(uri, positionMs = 15000L, durationMs = 60000L)
         runCurrent()
 
-        val loadUseCase = buildLoadUseCase()
+        val session = buildSession()
 
-        loadUseCase(PlaybackSource.UriItem(uri = uri, displayTitle = "Resume Video"))
+        session.load(PlaybackSource.UriItem(uri = uri, displayTitle = "Resume Video"))
         runCurrent()
 
         assertEquals(1, serviceStartCalls)
@@ -512,14 +497,7 @@ class DomainUseCasesTest {
 
     @Test
     fun testHandleAppBackgroundUseCase_checkpointsAndRespectsBackgroundAudioSetting() = runCaseTest {
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val bgUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            saveProgressUseCase = saveUseCase,
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
+        val session = buildSession()
 
         sessionStateHolder.setSessionActive(true)
         val uri = TestUri("file:///test/bg.mp4")
@@ -533,7 +511,7 @@ class DomainUseCasesTest {
         runCurrent()
 
         // Default backgroundAudio is false -> checkpoints progress and pauses playback
-        bgUseCase(isPip = false)
+        session.handleAppBackground(isPip = false)
         runCurrent()
 
         assertEquals(33_000L, historyRepo.getProgress(uri)?.positionMs)
@@ -542,14 +520,7 @@ class DomainUseCasesTest {
 
     @Test
     fun testHandleAppBackgroundUseCase_pausesBufferingAndSavesPausedPosition() = runCaseTest {
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val bgUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            saveProgressUseCase = saveUseCase,
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
+        val session = buildSession()
 
         sessionStateHolder.setSessionActive(true)
         engine.setBackgroundPlaybackAllowed(true)
@@ -558,7 +529,7 @@ class DomainUseCasesTest {
         runCurrent()
 
         // Even while BUFFERING (isPlaying == false), backgrounding must disarm headless and pause
-        bgUseCase(isPip = false)
+        session.handleAppBackground(isPip = false)
         runCurrent()
 
         assertFalse(engine.isBackgroundPlaybackAllowed)
@@ -572,7 +543,7 @@ class DomainUseCasesTest {
         fakeBridge.emitPropertyFlag("pause", true)
         runCurrent()
 
-        bgUseCase(isPip = false)
+        session.handleAppBackground(isPip = false)
         runCurrent()
 
         assertEquals(42_000L, historyRepo.getProgress(uri)?.positionMs)
@@ -584,14 +555,7 @@ class DomainUseCasesTest {
         settingsRepo.setBackgroundAudio(true)
         runCurrent()
 
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val bgUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            saveProgressUseCase = saveUseCase,
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
+        val session = buildSession()
 
         sessionStateHolder.setSessionActive(true)
         engine.attachSurface()
@@ -606,7 +570,7 @@ class DomainUseCasesTest {
         engine.setBackgroundPlaybackAllowed(true)
         runCurrent()
 
-        bgUseCase.onPipDismissed()
+        session.handlePipDismissed()
         runCurrent()
 
         assertEquals(45_000L, historyRepo.getProgress(uri)?.positionMs)
@@ -619,14 +583,7 @@ class DomainUseCasesTest {
 
     @Test
     fun testHandleAppBackgroundUseCase_onPipDismissedWhenSessionInactiveIsNoOp() = runCaseTest {
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val bgUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            saveProgressUseCase = saveUseCase,
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
+        val session = buildSession()
 
         engine.attachSurface()
         val uri = TestUri("file:///test/pip_inactive.mp4")
@@ -639,7 +596,7 @@ class DomainUseCasesTest {
         fakeBridge.emitPropertyFlag("pause", false)
         runCurrent()
 
-        bgUseCase.onPipDismissed()
+        session.handlePipDismissed()
         runCurrent()
 
         assertEquals(false, fakeBridge.properties["pause"])
@@ -649,10 +606,10 @@ class DomainUseCasesTest {
     @Test
     fun testSessionMonitor_restartsServiceWhenPlaybackResumesFromPause() = runCaseTest {
         engine.attachSurface()
-        val loadUseCase = buildLoadUseCase()
+        val session = buildSession()
         val uri = TestUri("file:///test/resume_service.mp4")
 
-        loadUseCase(PlaybackSource.UriItem(uri = uri, displayTitle = "Resume Service"))
+        session.load(PlaybackSource.UriItem(uri = uri, displayTitle = "Resume Service"))
         runCurrent()
 
         fakeBridge.emitFileLoaded()
@@ -787,10 +744,10 @@ class DomainUseCasesTest {
 
     @Test
     fun testReloadWithoutExplicitHeadersReusesTheSessionHeaders() = runCaseTest {
-        val loadUseCase = buildLoadUseCase()
+        val session = buildSession()
         val uri = TestUri("https://cdn.example.com/protected.mp4")
 
-        loadUseCase(
+        session.load(
             PlaybackSource.Single(
                 uri = uri,
                 displayTitle = "Protected",
@@ -803,7 +760,7 @@ class DomainUseCasesTest {
         // A hwdec fallback or a retry reloads the same URI without headers. Losing them would turn
         // the second request into a 401 that the user only sees as "decode failed".
         fakeBridge.properties["http-header-fields"] = ""
-        loadUseCase(PlaybackSource.UriItem(uri = uri))
+        session.load(PlaybackSource.UriItem(uri = uri))
         runCurrent()
         assertTrue((fakeBridge.properties["http-header-fields"] as? String).orEmpty().contains("Bearer token"))
     }
@@ -841,13 +798,13 @@ class DomainUseCasesTest {
 
     @Test
     fun testObservePlaybackSessionUseCase_seedsSynchronously() = runCaseTest {
-        val observeSession = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope)
+        val session = buildSession()
         val uri = TestUri("file:///test/active.mp4")
         sessionStateHolder.setSessionActive(true)
         engine.load(uri, displayTitle = "Active")
         runCurrent()
 
-        val stateFlow = observeSession()
+        val stateFlow = session.sessionInfo
         assertTrue(stateFlow.value.isActive)
         assertEquals(uri, stateFlow.value.activeUri)
     }
@@ -976,10 +933,10 @@ class DomainUseCasesTest {
             }
         }
 
-        val loadUseCase = buildLoadUseCase(subRepo = trackingSubRepo)
+        val session = buildSession(subRepo = trackingSubRepo)
 
         val uri = TestUri("file:///test/movie.mkv")
-        loadUseCase(PlaybackSource.Single(uri = uri, displayTitle = "Movie"))
+        session.load(PlaybackSource.Single(uri = uri, displayTitle = "Movie"))
         runCurrent()
 
         // While AwaitingSurface, companion subtitles must NOT be queried or opened
@@ -1008,7 +965,7 @@ class DomainUseCasesTest {
         openGate = gate
         val uri2 = TestUri("file:///test/movie2.mkv")
         val uri3 = TestUri("file:///test/movie3.mkv")
-        loadUseCase(PlaybackSource.Single(uri = uri2, displayTitle = "Movie 2"))
+        session.load(PlaybackSource.Single(uri = uri2, displayTitle = "Movie 2"))
         runCurrent()
         fakeBridge.emitFileLoaded()
         runCurrent()
@@ -1016,7 +973,7 @@ class DomainUseCasesTest {
 
         // Supersede uri2 with uri3 before openGate completes -> stale descriptor must be rejected
         openGate = null
-        loadUseCase(PlaybackSource.Single(uri = uri3, displayTitle = "Movie 3"))
+        session.load(PlaybackSource.Single(uri = uri3, displayTitle = "Movie 3"))
         runCurrent()
         assertEquals(false, staleAccepted)
         assertEquals(1, fakeBridge.findCommands("sub-add").size)
@@ -1039,14 +996,14 @@ class DomainUseCasesTest {
             }
         }
 
-        val loadUseCase = buildLoadUseCase(subRepo = trackingSubRepo)
+        val session = buildSession(subRepo = trackingSubRepo)
 
         settingsRepo.setDefaultHwdec(HwdecMode.SOFTWARE)
         runCurrent()
 
         engine.attachSurface()
         val uri = TestUri("file:///test/broken.mkv")
-        loadUseCase(PlaybackSource.Single(uri = uri, displayTitle = "Broken"))
+        session.load(PlaybackSource.Single(uri = uri, displayTitle = "Broken"))
         runCurrent()
 
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
@@ -1202,23 +1159,15 @@ class DomainUseCasesTest {
         settingsRepo.setBackgroundAudio(true)
         runCurrent()
 
-        val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-        val loadUseCase = buildLoadUseCase()
-        val bgUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = settingsRepo,
-            saveProgressUseCase = saveUseCase,
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
+        val session = buildSession()
 
         val item1 = VideoMediaItem(1L, "file:///test/a.mp4", "Ep 1", 1000L, 100L, 0, 0, 0L, "Anime")
         val item2 = VideoMediaItem(2L, "file:///test/b.mp4", "Ep 2", 2000L, 200L, 0, 0, 0L, "Anime")
         engine.attachSurface()
-        loadUseCase(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
         runCurrent()
 
-        bgUseCase(isPip = false)
+        session.handleAppBackground(isPip = false)
         runCurrent()
         assertTrue(engine.isBackgroundPlaybackAllowed)
 
@@ -1241,7 +1190,7 @@ class DomainUseCasesTest {
             override suspend fun openSubtitle(subtitleUri: Uri, consume: suspend (String) -> Boolean): Boolean =
                 consume("fdclose://77")
         }
-        val loadUseCase = buildLoadUseCase(subRepo = trackingSubRepo)
+        val session = buildSession(subRepo = trackingSubRepo)
 
         val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -1250,7 +1199,7 @@ class DomainUseCasesTest {
         try {
             engine.setBackgroundPlaybackAllowed(true)
             val uri = TestUri("file:///test/ep1.mkv")
-            loadUseCase(PlaybackSource.Single(uri = uri, displayTitle = "Ep 1"))
+            session.load(PlaybackSource.Single(uri = uri, displayTitle = "Ep 1"))
             runCurrent()
 
             // Fallback is gated on the decoder mpv actually used, so the file must reach FILE_LOADED
@@ -1277,33 +1226,7 @@ class DomainUseCasesTest {
     fun testSleepTimer_countsDownInApplicationScopeAndCancelsOnSessionEnd() = runCaseTest {
         val sessionScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
-            val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-            val loadUseCase = buildLoadUseCase()
-            val navUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadUseCase)
-            val bgUseCase = HandleAppBackgroundUseCase(engine, settingsRepo, saveUseCase, sessionStateHolder, testScope)
-            val endUseCase = EndPlaybackSessionUseCase(
-                engine = engine,
-                saveProgressUseCase = saveUseCase,
-                thumbnailRepository = fakeThumbnailRepo,
-                serviceLauncher = fakeServiceLauncher,
-                sessionStateHolder = sessionStateHolder,
-                playlistStateHolder = playlistStateHolder,
-            )
-            val observeUseCase = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope)
-            val session = DefaultPlaybackSession(
-                engine = engine,
-                settingsRepository = settingsRepo,
-                mpvConfigRepository = MpvConfigRepository.Empty,
-                subtitleRepository = subtitleRepo,
-                sessionStateHolder = sessionStateHolder,
-                playlistStateHolder = playlistStateHolder,
-                loadMediaUseCase = loadUseCase,
-                navigatePlaylistUseCase = navUseCase,
-                handleAppBackgroundUseCase = bgUseCase,
-                endPlaybackSessionUseCase = endUseCase,
-                observePlaybackSessionUseCase = observeUseCase,
-                scope = sessionScope,
-            )
+            val session = buildSession(scope = sessionScope)
 
             engine.attachSurface()
             session.load(PlaybackSource.Single(TestUri("file:///test/sleep.mp4"), displayTitle = "Sleep"))
@@ -1335,33 +1258,7 @@ class DomainUseCasesTest {
         val sessionScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             engine.warmUp()
-            val saveUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
-            val loadUseCase = buildLoadUseCase()
-            val navUseCase = NavigatePlaylistUseCase(playlistStateHolder, sessionStateHolder, loadUseCase)
-            val bgUseCase = HandleAppBackgroundUseCase(engine, settingsRepo, saveUseCase, sessionStateHolder, testScope)
-            val endUseCase = EndPlaybackSessionUseCase(
-                engine = engine,
-                saveProgressUseCase = saveUseCase,
-                thumbnailRepository = fakeThumbnailRepo,
-                serviceLauncher = fakeServiceLauncher,
-                sessionStateHolder = sessionStateHolder,
-                playlistStateHolder = playlistStateHolder,
-            )
-            val observeUseCase = ObservePlaybackSessionUseCase(sessionStateHolder, engine, testScope)
-            val session = DefaultPlaybackSession(
-                engine = engine,
-                settingsRepository = settingsRepo,
-                mpvConfigRepository = MpvConfigRepository.Empty,
-                subtitleRepository = subtitleRepo,
-                sessionStateHolder = sessionStateHolder,
-                playlistStateHolder = playlistStateHolder,
-                loadMediaUseCase = loadUseCase,
-                navigatePlaylistUseCase = navUseCase,
-                handleAppBackgroundUseCase = bgUseCase,
-                endPlaybackSessionUseCase = endUseCase,
-                observePlaybackSessionUseCase = observeUseCase,
-                scope = sessionScope,
-            )
+            val session = buildSession(scope = sessionScope)
             runCurrent()
 
             engine.setBackgroundPlaybackAllowed(true)
@@ -1413,24 +1310,13 @@ class DomainUseCasesTest {
 
     @Test
     fun testLoadMediaUseCase_forwardsExternalHeadersPositionAndSubtitles() = runCaseTest {
-        val useCase = LoadMediaUseCase(
-            engine = engine,
-            mediaRepository = mediaRepo,
-            historyRepository = historyRepo,
-            settingsRepository = settingsRepo,
-            subtitleRepository = subtitleRepo,
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-            scope = testScope,
-        )
+        val session = buildSession()
         engine.setBackgroundPlaybackAllowed(true)
 
         val videoUri = TestUri("https://cdn.example.com/movie.mkv")
         val sub1 = TestUri("https://cdn.example.com/en.srt")
         val sub2 = TestUri("https://cdn.example.com/zh.ass")
-        useCase(
+        session.load(
             PlaybackSource.Single(
                 uri = videoUri,
                 displayTitle = "External Movie",
@@ -1466,22 +1352,11 @@ class DomainUseCasesTest {
 
     @Test
     fun testLoadMediaUseCase_skipIfAlreadyActiveSkipsReloadAfterError() = runCaseTest {
-        val useCase = LoadMediaUseCase(
-            engine = engine,
-            mediaRepository = mediaRepo,
-            historyRepository = historyRepo,
-            settingsRepository = settingsRepo,
-            subtitleRepository = subtitleRepo,
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-            scope = testScope,
-        )
+        val session = buildSession()
         engine.setBackgroundPlaybackAllowed(true)
 
         val videoUri = TestUri("https://cdn.example.com/broken.mkv")
-        useCase(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
+        session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
         runCurrent()
         val initialLoadCount = fakeBridge.commands.count { it.firstOrNull() == "loadfile" }
         assertEquals(1, initialLoadCount)
@@ -1497,13 +1372,13 @@ class DomainUseCasesTest {
 
         // PlayerScreen initialization passes skipIfAlreadyActive = true; it must not re-fire
         // loadfile for an already-failed active URI.
-        val skippedJob = useCase(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = true))
+        val skippedJob = session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = true))
         runCurrent()
         assertNull(skippedJob)
         assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
 
         // Explicit retry / new external intent passes skipIfAlreadyActive = false and does reload.
-        val retryJob = useCase(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
+        val retryJob = session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
         runCurrent()
         assertNotNull(retryJob)
         assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
@@ -1511,36 +1386,16 @@ class DomainUseCasesTest {
 
     @Test
     fun testEndPlaybackSessionUseCase_restoresDefaultHwdecAfterExplicitUserOverride() = runCaseTest {
-        val loadUseCase = LoadMediaUseCase(
-            engine = engine,
-            mediaRepository = mediaRepo,
-            historyRepository = historyRepo,
-            settingsRepository = settingsRepo,
-            subtitleRepository = subtitleRepo,
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-            scope = testScope,
-        )
-        val endUseCase = EndPlaybackSessionUseCase(
-            engine = engine,
-            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-            thumbnailRepository = dev.gyro.core.data.repository.DefaultThumbnailRepository(testContext, testScope, testDispatcher),
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-        )
+        val session = buildSession()
         engine.setBackgroundPlaybackAllowed(true)
 
-        loadUseCase(PlaybackSource.Single(TestUri("file:///first.mp4")))
+        session.load(PlaybackSource.Single(TestUri("file:///first.mp4")))
         runCurrent()
 
-        sessionStateHolder.onExplicitHwdecSelected(HwdecMode.SOFTWARE)
-        engine.setHwdec(HwdecMode.SOFTWARE)
+        session.setHwdec(HwdecMode.SOFTWARE)
         assertEquals("no", fakeBridge.properties["hwdec"])
 
-        endUseCase(SessionEndReason.USER_EXIT)
+        session.endSession(SessionEndReason.USER_EXIT)
         runCurrent()
 
         // Exiting the session must restore the engine's hwdec back to the configured default.
@@ -1555,21 +1410,15 @@ class DomainUseCasesTest {
                 emit(gate.await())
             }
         }
-        val bgUseCase = HandleAppBackgroundUseCase(
-            engine = engine,
-            settingsRepository = delayedSettings,
-            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-            sessionStateHolder = sessionStateHolder,
-            scope = testScope,
-        )
+        val session = buildSession(settingsRepository = delayedSettings)
         sessionStateHolder.setSessionActive(true)
         fakeBridge.emitPropertyFlag("pause", false)
         runCurrent()
 
-        bgUseCase(isPip = false)
+        session.handleAppBackground(isPip = false)
         runCurrent()
         // User returns to foreground before DataStore emits.
-        bgUseCase.onAppForeground()
+        session.handleAppForeground()
         gate.complete(dev.gyro.core.model.UserSettings(backgroundAudio = false))
         runCurrent()
 
@@ -1585,21 +1434,10 @@ class DomainUseCasesTest {
             durationMs = 100_000L,
             httpHeaders = mapOf("Authorization" to "Bearer from-history"),
         )
-        val useCase = LoadMediaUseCase(
-            engine = engine,
-            mediaRepository = mediaRepo,
-            historyRepository = historyRepo,
-            settingsRepository = settingsRepo,
-            subtitleRepository = subtitleRepo,
-            serviceLauncher = fakeServiceLauncher,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
-            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
-            scope = testScope,
-        )
+        val session = buildSession()
         engine.setBackgroundPlaybackAllowed(true)
 
-        useCase(PlaybackSource.Single(uri = videoUri))
+        session.load(PlaybackSource.Single(uri = videoUri))
         runCurrent()
         assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
 

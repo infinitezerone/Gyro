@@ -11,7 +11,7 @@ data class ExternalSubtitle(
 )
 
 /**
- * Describes the media source and queue strategy for [dev.gyro.core.domain.usecase.LoadMediaUseCase].
+ * Describes the media source and queue strategy for [dev.gyro.core.domain.session.PlaybackSession.load].
  */
 sealed interface PlaybackSource {
     /** Replaces the playback queue with [playlist] and starts playing [targetItem]. */
