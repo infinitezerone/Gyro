@@ -19,6 +19,7 @@ import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.player.MainActivity
+import dev.gyro.player.playback.WedgedCoreGuard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ class PlaybackService : MediaSessionService() {
 
     @Inject lateinit var session: PlaybackSession
     @Inject lateinit var thumbnailRepository: ThumbnailRepository
+    @Inject lateinit var wedgedCoreGuard: WedgedCoreGuard
 
     @Inject
     @Dispatcher(GyroDispatchers.MainImmediate)
@@ -77,6 +79,10 @@ class PlaybackService : MediaSessionService() {
         Log.i(TAG, "PlaybackService created (Media3)")
         val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
         serviceScope = scope
+        // Playback can only happen while this service exists, so this is where a wedged core must
+        // be caught: waiting for the UI to notice would leave a dead engine running behind a
+        // notification.
+        wedgedCoreGuard.start(scope)
 
         val adapter = SessionPlayerAdapter(
             session = session,

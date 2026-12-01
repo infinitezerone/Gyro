@@ -12,12 +12,8 @@ class PlaybackRecoveryPolicyTest {
 
     private val policy = PlaybackRecoveryPolicy()
 
-    private fun decide(
-        trigger: NoProgressCause,
-        hwdec: String,
-        pinned: Boolean = false,
-    ): PlaybackRecoveryPolicy.Action =
-        policy.decide(trigger, hwdec, pinned, failedSourceLabel = hwdec)
+    private fun decide(trigger: NoProgressCause, hwdec: String): PlaybackRecoveryPolicy.Action =
+        policy.decide(trigger, hwdec, failedSourceLabel = hwdec)
 
     @Test
     fun `no data is reported instead of retried`() {
@@ -56,15 +52,6 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `a dropped video output respects a decoder the user pinned`() {
-        val action = policy.decideOnSignal(
-            DegradationSignal.VideoOutputDropped("mediacodec", hwdecPinnedByUser = true),
-            "mediacodec",
-        )
-        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
-    }
-
-    @Test
     fun `the ladder ends at software and then gives up`() {
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
@@ -78,13 +65,6 @@ class PlaybackRecoveryPolicyTest {
         val exhausted = decide(NoProgressCause.NO_PICTURE, "no")
         assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((exhausted as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
-    }
-
-    @Test
-    fun `a user-pinned decoder is not degraded behind their back`() {
-        val action = decide(NoProgressCause.NO_PICTURE, "mediacodec", pinned = true)
-        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
-        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.CodecCrash)
     }
 
     @Test

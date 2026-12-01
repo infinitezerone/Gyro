@@ -13,16 +13,10 @@ sealed interface DegradationSignal {
     /** Decoder reported active when the pipeline broke, so policy can pick the next rung. */
     val hwdecInUse: String
 
-    /** Whether that decoder came from the user's own configuration. */
-    val hwdecPinnedByUser: Boolean
-
     /**
      * The zero-copy hardware handoff failed repeatedly while the session is otherwise alive.
      */
-    data class HwdecInteropFailed(
-        override val hwdecInUse: String,
-        override val hwdecPinnedByUser: Boolean = false,
-    ) : DegradationSignal
+    data class HwdecInteropFailed(override val hwdecInUse: String) : DegradationSignal
 
     /**
      * The file has a video track but the output stayed empty after a native re-arm.
@@ -31,8 +25,5 @@ sealed interface DegradationSignal {
      * stares at a black screen. It is only distinguishable from an audio file natively, which is
      * why it is reported from there.
      */
-    data class VideoOutputDropped(
-        override val hwdecInUse: String,
-        override val hwdecPinnedByUser: Boolean = false,
-    ) : DegradationSignal
+    data class VideoOutputDropped(override val hwdecInUse: String) : DegradationSignal
 }

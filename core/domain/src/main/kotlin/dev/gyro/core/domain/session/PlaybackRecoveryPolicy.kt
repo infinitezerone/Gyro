@@ -50,12 +50,10 @@ class PlaybackRecoveryPolicy(
     /**
      * @param trigger what the engine reported
      * @param hwdecInUse decoder active when it was reported (blank when nothing decoded yet)
-     * @param hwdecPinnedByUser the mode came from the user's own configuration
      */
     fun decide(
         trigger: NoProgressCause,
         hwdecInUse: String,
-        hwdecPinnedByUser: Boolean,
         failedSourceLabel: String,
     ): Action {
         // No data at all means the native core stopped answering. A reload would queue behind the
@@ -65,12 +63,6 @@ class PlaybackRecoveryPolicy(
         }
 
         val running = HwdecMode.fromRuntimeValue(hwdecInUse) ?: HwdecMode.HARDWARE_DIRECT
-        // A user who pinned the decoder asked for it explicitly; degrading behind their back is a
-        // surprise, not a rescue. Only an auto-resolved default may be walked down the ladder.
-        if (hwdecPinnedByUser) {
-            return Action.Fail(codecFailure(running, failedSourceLabel))
-        }
-
         val cheaper = running.nextCheaper
         if (cheaper == null) {
             // Already at the bottom of the ladder: this source genuinely cannot be decoded.
@@ -93,7 +85,6 @@ class PlaybackRecoveryPolicy(
         // delivering, on a session that is still alive.
         trigger = NoProgressCause.NO_PICTURE,
         hwdecInUse = signal.hwdecInUse,
-        hwdecPinnedByUser = signal.hwdecPinnedByUser,
         failedSourceLabel = failedSourceLabel,
     )
 

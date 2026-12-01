@@ -38,6 +38,7 @@ import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
@@ -665,6 +666,54 @@ class DomainUseCasesTest {
         runCurrent()
 
         assertEquals(beforeResume + 1, serviceStartCalls)
+    }
+
+    @Test
+    fun testAWedgedCoreIsReportedAsUnrecoverableButAMissingPictureIsNot() = runCaseTest {
+        val holder = PlaybackSessionStateHolder()
+        holder.setSessionActive(true)
+        val events = mutableListOf<PlaybackSessionEvent>()
+        val collector = launch { holder.events.collect { events += it } }
+        runCurrent()
+
+        val uri = TestUri("file:///test/wedged.mkv")
+        fun snapshot(error: PlaybackError) = PlaybackSnapshot(
+            playbackState = PlaybackState.ERROR,
+            currentUri = uri,
+            hwdecCurrent = "mediacodec",
+            error = error,
+        )
+
+        // No picture: the core still answers, so the answer is a decoder change, not a process exit.
+        holder.onEngineSnapshot(
+            snapshot = snapshot(
+                PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec")
+            ),
+            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            currentTimePosMs = 0L,
+            setEngineHwdec = { },
+            reloadUri = { _, _, _, _, _ -> },
+            reloadRawTarget = { },
+        )
+        runCurrent()
+        assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
+
+        // No data at all: every later load would queue behind the same blocked call.
+        holder.onEngineSnapshot(
+            snapshot = snapshot(
+                PlaybackError.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")
+            ),
+            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            currentTimePosMs = 0L,
+            setEngineHwdec = { },
+            reloadUri = { _, _, _, _, _ -> },
+            reloadRawTarget = { },
+        )
+        runCurrent()
+        assertTrue(events.any { it is PlaybackSessionEvent.EngineUnrecoverable })
+        assertTrue(holder.failureReason.value is PlaybackFailureReason.PlayerUnresponsive)
+
+        collector.cancel()
     }
 
     @Test

@@ -107,16 +107,6 @@ class GyroPlayerEngine(
         }.getOrNull()
     }
 
-    /** True when the user's own configuration names a decoder; the engine reports it as a fact. */
-    private fun hwdecConfiguredByUser(): Boolean =
-        configurator.currentState.userOptions.keys.any { it.trim().lowercase() == "hwdec" }
-
-    private fun DegradationSignal.withPinnedByUser(pinned: Boolean): DegradationSignal =
-        when (this) {
-            is DegradationSignal.HwdecInteropFailed -> copy(hwdecPinnedByUser = pinned)
-            is DegradationSignal.VideoOutputDropped -> copy(hwdecPinnedByUser = pinned)
-        }
-
     private val _degradationSignals = MutableSharedFlow<DegradationSignal>(extraBufferCapacity = 8)
     override val degradationSignals: Flow<DegradationSignal> = _degradationSignals.asSharedFlow()
 
@@ -154,9 +144,7 @@ class GyroPlayerEngine(
         getTimePosMs = { timeline.timePosMs.value },
         getRequestedTitle = { loadCoordinator.requestedTitle },
         onReplay = { timeline.seekTo(0L) },
-        onDegradation = { signal ->
-            _degradationSignals.tryEmit(signal.withPinnedByUser(hwdecConfiguredByUser()))
-        }
+        onDegradation = { signal -> _degradationSignals.tryEmit(signal) }
     )
 
     internal val loadCoordinator: MediaLoadCoordinator = MediaLoadCoordinator(

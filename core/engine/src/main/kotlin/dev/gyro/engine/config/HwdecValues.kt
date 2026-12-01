@@ -25,6 +25,23 @@ internal object HwdecValues {
         HwdecMode.SOFTWARE -> HWDEC_SOFTWARE
     }
 
+    /**
+     * The value for this specific device.
+     *
+     * Hardware decoding that wedges the core once leaves no room for a second attempt in this
+     * process, so a build that has already done it gets software decoding until the fingerprint
+     * changes (a new ROM may well carry a fixed decoder).
+     */
+    fun forDevice(
+        persisted: String,
+        zeroCopySafe: Boolean,
+        wedgedOn: String,
+        fingerprint: String?,
+    ): String {
+        val wedgedHere = wedgedOn.isNotBlank() && wedgedOn == fingerprint
+        return forPersisted(if (wedgedHere) HWDEC_SOFTWARE else persisted, zeroCopySafe)
+    }
+
     /** Resolves the persisted settings value; explicit non-default choices pass through. */
     fun forPersisted(persisted: String, zeroCopySafe: Boolean): String {
         val value = persisted.trim()

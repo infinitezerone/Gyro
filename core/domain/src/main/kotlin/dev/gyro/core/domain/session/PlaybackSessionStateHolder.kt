@@ -376,7 +376,6 @@ class PlaybackSessionStateHolder @Inject constructor() {
             is PlaybackError.NoProgress -> recoveryPolicy.decide(
                 trigger = error.trigger,
                 hwdecInUse = error.hwdecInUse,
-                hwdecPinnedByUser = error.hwdecPinnedByUser,
                 failedSourceLabel = error.hwdecInUse.ifBlank { snapshot.hwdecRequested },
             )
 
@@ -429,6 +428,12 @@ class PlaybackSessionStateHolder @Inject constructor() {
             is PlaybackRecoveryPolicy.Action.Fail -> {
                 synchronized(lock) { _failureReason.value = action.reason }
                 _events.tryEmit(PlaybackSessionEvent.ErrorOccurred(action.reason))
+                // No data at all means the native core itself stopped answering: every later load
+                // in this process would queue behind the same blocked call. Tell the app layer so it
+                // can end the process instead of leaving a shell that cannot play anything.
+                if (action.reason == PlaybackFailureReason.PlayerUnresponsive) {
+                    _events.tryEmit(PlaybackSessionEvent.EngineUnrecoverable)
+                }
             }
 
             is PlaybackRecoveryPolicy.Action.ReloadWith -> {

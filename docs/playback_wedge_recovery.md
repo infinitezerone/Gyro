@@ -1,6 +1,6 @@
 # A wedged playback core is terminal
 
-Decision: **we do not try to recover from it.** No engine rebuild, no process restart, no retry
+Decision: **we do not try to recover from it — we end the process.** No engine rebuild, no retry
 ladder. This note records why, so the question is not reopened every few months.
 
 ## What the failure is
@@ -40,13 +40,18 @@ including the `loadfile` queued by a retry. The engine instance is unusable and 
 | Prevention | `VideoDecodeCapability` starts the load on software decoding when no hardware decoder claims the format; this is what makes the emulator playable at all |
 | Detection | The load watchdog samples progress every 500 ms off the event path (10 s local, 30 s network) and reports `NoProgress(NO_DATA)` |
 | Reporting | The error card says the player stopped responding and points at the decoder setting, instead of blaming the file |
-| Nothing else | No automatic retry, no rebuild, no persisted "this device is broken" flag |
+| Ending | `WedgedCoreGuard` writes the position, remembers the build fingerprint, and raises a fatal exception on a plain thread |
+| Next launch | `HwdecValues.forDevice` resolves to software decoding while that fingerprint matches, so the restarted process does not walk into the same decoder |
 
-## Known loose end
+## Why crash instead of showing an error
 
-The error card still offers Retry, and Retry re-issues `loadfile` onto the same blocked write queue,
-so on this particular error it does nothing. Either hide the button for `PlayerUnresponsive` or make
-it say what actually helps (reopen the file). Tracked, not fixed.
+The engine is process-wide and has no release path, so a wedged core does not cost the user one
+file — it costs every file until the process dies, with a foreground service still running. An error
+card with a Retry button that provably does nothing (it queues `loadfile` behind the same blocked
+call) is a worse outcome than an honest crash.
+
+Persisting the fingerprint before dying is what keeps this from becoming a crash loop: the second
+launch starts on software decoding and plays.
 
 ## Evidence
 

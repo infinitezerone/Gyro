@@ -67,6 +67,14 @@ data class UserSettings(
     val backgroundAudio: Boolean = false,
     val seekStepSeconds: Int = 10, // 5, 10, 15, 30
     val defaultHwdec: String = HWDEC_HARDWARE, // HWDEC_HARDWARE, "mediacodec-copy", HWDEC_SOFTWARE
+    /**
+     * `Build.FINGERPRINT` observed when hardware decoding wedged the native core on this device.
+     *
+     * Stored as a fingerprint rather than a boolean on purpose: flashing a new ROM can fix the
+     * vendor decoder, and a stale "this device is broken" flag would then keep hardware decoding
+     * off forever.
+     */
+    val hardwareDecodeWedgedOn: String = "",
     val hdrOutputMode: String = HDR_OUTPUT_AUTO, // HDR_OUTPUT_AUTO, HDR_OUTPUT_PQ, HDR_OUTPUT_HLG, HDR_OUTPUT_SDR
     val toneMappingAlgorithm: String = TONE_MAPPING_AUTO,
     val videoScale: String = SCALE_BILINEAR,

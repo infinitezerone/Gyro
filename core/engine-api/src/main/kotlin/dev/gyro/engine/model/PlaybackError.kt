@@ -47,14 +47,11 @@ sealed class PlaybackError(
      * @param trigger what was missing, see [NoProgressCause]
      * @param waitedMs how long the engine waited before reporting
      * @param hwdecInUse decoder that was active when progress stopped, if it had reported one
-     * @param hwdecPinnedByUser whether the mode came from the user's own configuration; a policy
-     *   that respects user intent must leave such a load alone
      */
     class NoProgress(
         val trigger: NoProgressCause,
         val waitedMs: Long,
         val hwdecInUse: String = "",
-        val hwdecPinnedByUser: Boolean = false,
     ) : PlaybackError(
         when (trigger) {
             NoProgressCause.NO_DATA -> "Playback made no progress for ${waitedMs / 1000}s"

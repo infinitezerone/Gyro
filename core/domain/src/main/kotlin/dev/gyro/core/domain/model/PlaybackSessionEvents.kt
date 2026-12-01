@@ -53,4 +53,7 @@ sealed interface PlaybackSessionEvent {
     data class AbLoopIntervalTooShort(
         val minDurationSeconds: Double = 0.5,
     ) : PlaybackSessionEvent
+
+    /** The native core stopped answering; no playback is possible in this process any more. */
+    data object EngineUnrecoverable : PlaybackSessionEvent
 }

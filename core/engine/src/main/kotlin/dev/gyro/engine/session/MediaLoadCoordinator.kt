@@ -525,10 +525,6 @@ class MediaLoadCoordinator(
      * user pinned themselves.
      */
     private fun decodeCapabilityOptions(item: MediaItem): List<Pair<String, String>> = runCatching {
-        val pinnedByUser = configurator.currentState.userOptions.keys
-            .any { it.trim().lowercase() == MpvOption.HWDEC.key }
-        if (pinnedByUser) return@runCatching emptyList()
-
         val uri = item.uri ?: item.target.takeIf { it.startsWith("content://") }?.toUri()
         val mime = resolveVideoMimeType(uri, context?.contentResolver) ?: return@runCatching emptyList()
         if (capability.verdict(mime, item.initialWidth, item.initialHeight) !=
@@ -576,10 +572,6 @@ class MediaLoadCoordinator(
         // network too — opening a file from a NAS is exactly as slow as streaming it.
         val isNetwork = createNetworkCheck(label) ||
             REMOTE_SCHEMES.any { label.startsWith(it, ignoreCase = true) }
-        // Reported as part of the fact below: a policy that respects user intent must not degrade a
-        // decoder the user picked on purpose.
-        val hwdecPinnedByUser = configurator.currentState.userOptions.keys
-            .any { it.trim().lowercase() == "hwdec" }
         val noSignalTimeout = if (isNetwork) STALL_TIMEOUT_MS else LOCAL_STALL_TIMEOUT_MS
         val noPictureTimeout = if (isNetwork) NETWORK_NO_PICTURE_TIMEOUT_MS else NO_PICTURE_TIMEOUT_MS
         coroutineScope().launch {
@@ -633,13 +625,11 @@ class MediaLoadCoordinator(
                         trigger = NoProgressCause.NO_PICTURE,
                         waitedMs = noPictureTimeout,
                         hwdecInUse = snapshot.effectiveDecoderLabel(),
-                        hwdecPinnedByUser = hwdecPinnedByUser,
                     )
                     idleMs > noSignalTimeout -> PlaybackError.NoProgress(
                         trigger = NoProgressCause.NO_DATA,
                         waitedMs = noSignalTimeout,
                         hwdecInUse = snapshot.effectiveDecoderLabel(),
-                        hwdecPinnedByUser = hwdecPinnedByUser,
                     )
                     else -> null
                 }
