@@ -134,10 +134,14 @@ class PlayerViewModel @Inject constructor(
             )
             if (profile.hasAnyRange) {
                 skipProfileRepository.save(profile)
-                _skipProfile.value = profile
+                if (skipScopeKey(session.currentUri.value?.toString().orEmpty()) == scopeKey) {
+                    _skipProfile.value = profile
+                }
             } else {
                 skipProfileRepository.delete(scopeKey)
-                _skipProfile.value = null
+                if (skipScopeKey(session.currentUri.value?.toString().orEmpty()) == scopeKey) {
+                    _skipProfile.value = null
+                }
             }
         }
     }
@@ -146,7 +150,9 @@ class PlayerViewModel @Inject constructor(
         val scopeKey = skipScopeKey(session.currentUri.value?.toString().orEmpty()) ?: return
         viewModelScope.launch {
             skipProfileRepository.delete(scopeKey)
-            _skipProfile.value = null
+            if (skipScopeKey(session.currentUri.value?.toString().orEmpty()) == scopeKey) {
+                _skipProfile.value = null
+            }
         }
     }
 
@@ -351,6 +357,7 @@ class PlayerViewModel @Inject constructor(
 
     fun downloadAndApplyOnlineSubtitle(item: OnlineSubtitleItem) {
         onlineDownloadJob?.cancel()
+        val targetUri = activeUri.value
         onlineDownloadJob = viewModelScope.launch {
             _onlineSubtitleState.update {
                 it.copy(
@@ -359,6 +366,10 @@ class PlayerViewModel @Inject constructor(
                 )
             }
             val uri = onlineSubtitleRepository.downloadToCache(item)
+            if (activeUri.value != targetUri) {
+                _onlineSubtitleState.update { it.copy(downloadingId = null) }
+                return@launch
+            }
             val applied = uri != null && session.addExternalSubtitle(uri)
             _onlineSubtitleState.update {
                 it.copy(
@@ -440,17 +451,24 @@ class PlayerViewModel @Inject constructor(
 
     fun setVideoHFlip(enabled: Boolean) = session.setVideoHFlip(enabled)
 
+    private var mediaInfoJob: Job? = null
+
     fun refreshMediaInfo(
         fallbackTitle: String = "",
         fallbackUri: String = "",
         fallbackSize: Long = 0L,
     ) {
-        viewModelScope.launch {
-            _mediaInfo.value = session.queryMediaInfo(
+        mediaInfoJob?.cancel()
+        val targetUri = activeUri.value
+        mediaInfoJob = viewModelScope.launch {
+            val info = session.queryMediaInfo(
                 fallbackTitle = fallbackTitle,
                 fallbackUri = fallbackUri,
                 fallbackSize = fallbackSize,
             )
+            if (activeUri.value == targetUri) {
+                _mediaInfo.value = info
+            }
         }
     }
 

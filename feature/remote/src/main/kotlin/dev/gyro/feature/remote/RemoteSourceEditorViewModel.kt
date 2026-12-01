@@ -703,16 +703,25 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
             return false
         }
         val model = currentModel()
+        val testedSignature = form.connectionSignature()
         val preservePassword = form.passwordState is PasswordInputState.KeepExisting
         _state.update { it.copy(isTesting = true, testSucceeded = false, testError = null) }
         return try {
             testSource(model, preserveExistingPassword = preservePassword)
+            if (_state.value.form.connectionSignature() != testedSignature) {
+                _state.update { it.copy(isTesting = false) }
+                return false
+            }
             _state.update { it.copy(isTesting = false, testSucceeded = true) }
             true
         } catch (ce: CancellationException) {
             _state.update { it.copy(isTesting = false) }
             throw ce
         } catch (t: Throwable) {
+            if (_state.value.form.connectionSignature() != testedSignature) {
+                _state.update { it.copy(isTesting = false) }
+                return false
+            }
             val remoteError = (t as? RemoteOperationException)?.error
                 ?: RemoteError.Unknown(t.message ?: t.javaClass.simpleName)
             _state.update {

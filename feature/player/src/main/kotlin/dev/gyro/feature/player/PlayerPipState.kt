@@ -317,23 +317,32 @@ fun rememberUserLeavingHint(onControlsHide: () -> Unit, enabled: Boolean = true)
 
     var leaving by remember(activity) { mutableStateOf(false) }
 
+    // Keep ON_RESUME observed regardless of `enabled` so returning from a paused/dismissed PiP
+    // session always clears `leaving = false` instead of latching controls/gestures hidden.
+    DisposableEffect(activity) {
+        val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) leaving = false
+        }
+        activity.lifecycle.addObserver(lifecycleObserver)
+        onDispose {
+            activity.lifecycle.removeObserver(lifecycleObserver)
+        }
+    }
+
     DisposableEffect(activity, enabled) {
         // Without auto-PiP a Home press leads nowhere: nothing shrinks into a floating window, so
         // reacting to it only hid the chrome and collapsed the controls on the way out.
-        if (!enabled) return@DisposableEffect onDispose {}
+        if (!enabled) {
+            leaving = false
+            return@DisposableEffect onDispose {}
+        }
         val hintListener = Runnable {
             leaving = true
             onControlsHide()
         }
-        val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            // Coming back to the front (from PiP or from another app) clears the flag.
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) leaving = false
-        }
         activity.addOnUserLeaveHintListener(hintListener)
-        activity.lifecycle.addObserver(lifecycleObserver)
         onDispose {
             activity.removeOnUserLeaveHintListener(hintListener)
-            activity.lifecycle.removeObserver(lifecycleObserver)
         }
     }
 

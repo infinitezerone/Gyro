@@ -78,6 +78,7 @@ class FolderDetailViewModel @AssistedInject constructor(
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
         observeAllFavorites()
+            .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),

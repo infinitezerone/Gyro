@@ -65,8 +65,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Cold start (process was dead) does not go through onNewIntent.
-        consumeIntent(intent)
+        // Cold start (process was dead) does not go through onNewIntent; skip on Activity
+        // recreation (e.g. Dark Mode / font-scale change) so an old external intent is not replayed.
+        if (savedInstanceState == null) {
+            consumeIntent(intent)
+        }
         val initialSystemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdge(

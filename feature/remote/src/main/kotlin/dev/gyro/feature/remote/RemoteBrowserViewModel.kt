@@ -20,15 +20,15 @@ import dev.gyro.core.model.RemoteSource
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -151,8 +151,8 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     )
     val state: StateFlow<RemoteBrowserUiState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<RemoteBrowserEvent>()
-    val events: SharedFlow<RemoteBrowserEvent> = _events.asSharedFlow()
+    private val _events = Channel<RemoteBrowserEvent>(Channel.BUFFERED)
+    val events: Flow<RemoteBrowserEvent> = _events.receiveAsFlow()
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
         observeAllFavorites()
@@ -175,7 +175,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 .collect { observed ->
                     val source = observed ?: getSource(sourceId)
                     if (source == null) {
-                        _events.emit(RemoteBrowserEvent.SourceDeleted)
+                        _events.send(RemoteBrowserEvent.SourceDeleted)
                         return@collect
                     }
                     val previous = _state.value.source
@@ -259,7 +259,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
             addFavoriteUseCase(uri, title, parentId)
-            _events.emit(RemoteBrowserEvent.ShowMessage("已加入合集"))
+            _events.send(RemoteBrowserEvent.ShowMessage("已加入合集"))
         }
     }
 
@@ -267,7 +267,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val folder = createFavoriteFolderUseCase(null, folderName)
             addFavoriteUseCase(uri, title, folder.id)
-            _events.emit(RemoteBrowserEvent.ShowMessage("已加入合集"))
+            _events.send(RemoteBrowserEvent.ShowMessage("已加入合集"))
         }
     }
 

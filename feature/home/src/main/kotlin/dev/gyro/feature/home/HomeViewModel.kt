@@ -155,6 +155,7 @@ class HomeViewModel @Inject constructor(
     /** 收藏夹里的全部文件夹；收藏时选择目标目录（有子夹才弹选择）。 */
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
         observeAllFavorites()
+            .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),

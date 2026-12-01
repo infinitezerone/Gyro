@@ -199,7 +199,7 @@ fun GyroNavDisplay(
             ) { folderDetailRoute ->
                 FolderDetailScreen(
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     onPlayVideo = { item, currentList ->
                         viewModel.onPlayVideo(item, currentList)
@@ -356,7 +356,7 @@ fun GyroNavDisplay(
                     isActiveDestination = appState.currentScreen is Screen.Player,
                     isExitingDestination = !appState.isPlayerOnStack,
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     onOpenSettings = {
                         appState.navigateToSettings()
@@ -384,7 +384,7 @@ fun GyroNavDisplay(
                 SettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     onOpenFolderManagement = {
                         appState.openSettingsDetail(Screen.FolderManagement, isTwoPane)
@@ -407,7 +407,7 @@ fun GyroNavDisplay(
                 AudioSubtitleSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     onNavigateToOnlineSubtitleSources = {
                         appState.navigateToOnlineSubtitleSources()
@@ -421,7 +421,7 @@ fun GyroNavDisplay(
                 OnlineSubtitleSourcesScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -432,7 +432,7 @@ fun GyroNavDisplay(
                 VideoRenderingSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     onNavigateToMpvConfig = {
                         appState.navigateToMpvConfig()
@@ -449,7 +449,7 @@ fun GyroNavDisplay(
                 FolderManagementScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -460,7 +460,7 @@ fun GyroNavDisplay(
                 MpvConfigEditorScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -471,7 +471,7 @@ fun GyroNavDisplay(
                 GestureSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        appState.popBack()
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )
