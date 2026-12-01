@@ -67,3 +67,24 @@ is what once let a loaded-but-blind file re-arm the window forever.
 3. Does the user need to see it? → add a `PlaybackFailureReason` and one string per locale.
 
 If a change needs an `if` in two layers, the split is wrong.
+
+## Appendix: attributing a wedged core
+
+A stack from a device only names offsets (`libmpv.so+0x38457c`) because the shipped library is
+stripped. The `mpv-libs-symbols-<abi>.tar.gz` release asset and the `SHA256SUMS-<abi>.txt` next to
+it are what make it readable:
+
+```bash
+# 1. Prove the symbols belong to the shipped build: same bytes after stripping.
+cp libmpv.so /tmp/libmpv_unstripped.so
+llvm-strip --strip-unneeded -o /tmp/libmpv_stripped.so /tmp/libmpv_unstripped.so
+sha256sum /tmp/libmpv_stripped.so           # must equal SHA256SUMS-<abi>.txt
+
+# 2. Translate every frame the dump reported for that module.
+grep -o "pc [0-9a-f]*" stack.txt | awk '{print $2}' | sort -u |
+  xargs llvm-addr2line -e /tmp/libmpv_unstripped.so -f -C
+```
+
+This is how `mpv_get_property → mp_dispatch_lock` and
+`core_thread → run_playloop → write_video → send_packet → avcodec_send_packet` were identified; the
+same offsets read as three anonymous addresses before that.
