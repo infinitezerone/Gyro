@@ -66,9 +66,13 @@ class MediaLoadCoordinator(
 
         /**
          * How long a network load may make no progress before it is reported as stalled.
-         * Must stay well above mpv's `network-timeout` (15 s) so slow sources are not misread.
+         *
+         * Measured, not guessed: with `network-timeout=15`, a server that accepts and never answers
+         * is aborted by mpv itself at 24–29 s, and a 1-byte-per-2s trickle at ~31 s. The window has
+         * to sit clearly above both, or this watchdog wins the race and reports a network problem as
+         * a dead core — which now means killing the process.
          */
-        internal const val STALL_TIMEOUT_MS = 30_000L
+        internal const val STALL_TIMEOUT_MS = 40_000L
 
         /**
          * The same bound for a local source. There is no network to wait for: a local file either
