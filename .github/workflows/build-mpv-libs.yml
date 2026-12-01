@@ -112,7 +112,19 @@ jobs:
               "$ndk_lib_root/$triple/libc++_shared.so" \
               "$stage/"
 
+            # Keep the symbols: a stack trace from a device is only offsets without them, and
+            # this archive is what turns libmpv.so+0x38457c back into mpv_get_property. Published
+            # separately so the shipped archive stays as small as before.
+            mkdir -p "dist/symbols-$abi"
+            cp -f "$stage"/*.so "dist/symbols-$abi/"
+            tar -czf "dist/mpv-libs-symbols-$abi.tar.gz" -C "dist/symbols-$abi" .
+            rm -rf "dist/symbols-$abi"
+
             "$ndk_toolchain/bin/llvm-strip" --strip-unneeded "$stage"/*.so
+
+            # Identifies the shipped build so a local rebuild can be proven to match it
+            # (strip an unstripped copy; equal hash means the symbols apply to shipped offsets).
+            sha256sum "$stage"/*.so > "dist/SHA256SUMS-$abi.txt"
 
             local filter_size
             filter_size="$(wc -c < "$stage/libavfilter.so")"
@@ -135,9 +147,15 @@ jobs:
         run: |
           tag="mpv-libs-latest"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz --clobber
+            gh release upload "$tag" \
+              dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz \
+              dist/mpv-libs-symbols-arm64-v8a.tar.gz dist/mpv-libs-symbols-x86_64.tar.gz \
+              dist/SHA256SUMS-arm64-v8a.txt dist/SHA256SUMS-x86_64.txt --clobber
           else
-            gh release create "$tag" dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz \
+            gh release create "$tag" \
+              dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz \
+              dist/mpv-libs-symbols-arm64-v8a.tar.gz dist/mpv-libs-symbols-x86_64.tar.gz \
+              dist/SHA256SUMS-arm64-v8a.txt dist/SHA256SUMS-x86_64.txt \
               --title "mpv native libraries (latest)" \
               --notes "Prebuilt libmpv + FFmpeg + libc++_shared for Gyro (arm64-v8a, x86_64) built from mpv master with patches/mpv applied."
           fi
