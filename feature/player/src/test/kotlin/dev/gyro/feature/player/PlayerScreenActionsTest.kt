@@ -24,8 +24,6 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSession
-import dev.gyro.core.domain.session.PlaybackSessionStateHolder
-import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
@@ -123,8 +121,6 @@ class PlayerScreenActionsTest {
             override suspend fun getDisplayName(uri: Uri): String? = null
         }
 
-        val sessionStateHolder = PlaybackSessionStateHolder()
-        val playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
@@ -138,8 +134,6 @@ class PlayerScreenActionsTest {
             thumbnailRepository = thumbnailRepo,
             serviceLauncher = serviceLauncher,
             saveProgressUseCase = saveProgressUseCase,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
             scope = testScope,
         )
 

@@ -20,8 +20,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Single source of truth for the application-scoped playback session state:
@@ -32,8 +30,7 @@ import javax.inject.Singleton
  * All mutation entry points are `internal` to `:core:domain` so external layers
  * only transition session state through [DefaultPlaybackSession] / [PlaybackSession].
  */
-@Singleton
-class PlaybackSessionStateHolder @Inject constructor() {
+internal class PlaybackSessionStateHolder {
     private val _sessionActive = MutableStateFlow(false)
     val sessionActive: StateFlow<Boolean> = _sessionActive.asStateFlow()
 

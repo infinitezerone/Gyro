@@ -63,7 +63,7 @@ private const val CHECKPOINT_MIN_DELTA_MS = 5_000L
  * media loading, background/PiP transitions, playlist stepping, and eager fact monitoring.
  */
 @Singleton
-class DefaultPlaybackSession @Inject constructor(
+class DefaultPlaybackSession internal constructor(
     private val engine: PlayerEngine,
     private val mediaRepository: MediaRepository,
     private val historyRepository: PlaybackHistoryRepository,
@@ -73,10 +73,37 @@ class DefaultPlaybackSession @Inject constructor(
     private val thumbnailRepository: ThumbnailRepository,
     private val serviceLauncher: PlaybackServiceLauncher,
     private val saveProgressUseCase: SavePlaybackProgressUseCase,
-    private val sessionStateHolder: PlaybackSessionStateHolder,
-    private val playlistStateHolder: PlaylistStateHolder,
     @ApplicationScope private val scope: CoroutineScope,
+    private val sessionStateHolder: PlaybackSessionStateHolder = PlaybackSessionStateHolder(),
+    private val playlistStateHolder: PlaylistStateHolder = PlaylistStateHolder(),
 ) : PlaybackSession {
+
+    @Inject
+    constructor(
+        engine: PlayerEngine,
+        mediaRepository: MediaRepository,
+        historyRepository: PlaybackHistoryRepository,
+        settingsRepository: SettingsRepository,
+        mpvConfigRepository: MpvConfigRepository,
+        subtitleRepository: SubtitleRepository,
+        thumbnailRepository: ThumbnailRepository,
+        serviceLauncher: PlaybackServiceLauncher,
+        saveProgressUseCase: SavePlaybackProgressUseCase,
+        @ApplicationScope scope: CoroutineScope,
+    ) : this(
+        engine = engine,
+        mediaRepository = mediaRepository,
+        historyRepository = historyRepository,
+        settingsRepository = settingsRepository,
+        mpvConfigRepository = mpvConfigRepository,
+        subtitleRepository = subtitleRepository,
+        thumbnailRepository = thumbnailRepository,
+        serviceLauncher = serviceLauncher,
+        saveProgressUseCase = saveProgressUseCase,
+        scope = scope,
+        sessionStateHolder = PlaybackSessionStateHolder(),
+        playlistStateHolder = PlaylistStateHolder(),
+    )
 
     private var backgroundJob: Job? = null
 
@@ -626,6 +653,10 @@ class DefaultPlaybackSession @Inject constructor(
             engine.setAbLoopB(seconds)
         }
         return true
+    }
+
+    override fun warmUp() {
+        scope.launch { engine.preloadLibraries() }
     }
 
     override fun clearAbLoop() = engine.clearAbLoop()

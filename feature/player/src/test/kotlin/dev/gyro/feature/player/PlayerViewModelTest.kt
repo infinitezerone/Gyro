@@ -26,8 +26,6 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
-import dev.gyro.core.domain.session.PlaybackSessionStateHolder
-import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
@@ -122,8 +120,6 @@ class PlayerViewModelTest {
             override suspend fun saveScreenshot(bitmap: android.graphics.Bitmap, mediaTitle: String, positionMs: Long): Boolean = true
         }
 
-        val sessionStateHolder = PlaybackSessionStateHolder()
-        val playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
@@ -137,8 +133,6 @@ class PlayerViewModelTest {
             thumbnailRepository = thumbnailRepo,
             serviceLauncher = serviceLauncher,
             saveProgressUseCase = saveProgressUseCase,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
             scope = testScope,
         )
 

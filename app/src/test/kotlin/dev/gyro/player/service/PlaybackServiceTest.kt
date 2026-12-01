@@ -19,8 +19,6 @@ import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
-import dev.gyro.core.domain.session.PlaybackSessionStateHolder
-import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.VideoMediaItem
@@ -76,8 +74,6 @@ class PlaybackServiceTest {
     private lateinit var fakeBridge: FakeMpvNativeBridge
     private lateinit var engine: GyroPlayerEngine
     private lateinit var settingsRepo: DefaultSettingsRepository
-    private lateinit var sessionStateHolder: PlaybackSessionStateHolder
-    private lateinit var playlistStateHolder: PlaylistStateHolder
     private lateinit var session: DefaultPlaybackSession
     private lateinit var service: PlaybackService
     private lateinit var testLooper: Looper
@@ -120,8 +116,6 @@ class PlaybackServiceTest {
         }
         val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
 
-        sessionStateHolder = PlaybackSessionStateHolder()
-        playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         session = DefaultPlaybackSession(
@@ -134,8 +128,6 @@ class PlaybackServiceTest {
             thumbnailRepository = thumbnailRepo,
             serviceLauncher = serviceLauncher,
             saveProgressUseCase = saveProgressUseCase,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
             scope = testScope,
         )
 

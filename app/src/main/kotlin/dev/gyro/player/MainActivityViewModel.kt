@@ -11,7 +11,6 @@ import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.core.domain.usecase.WarmUpPlayerEngineUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -32,7 +31,6 @@ sealed interface MainActivityUiState {
 class MainActivityViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     private val session: PlaybackSession,
-    private val warmUpPlayerEngineUseCase: WarmUpPlayerEngineUseCase,
 ) : ViewModel() {
 
     val uiState: StateFlow<MainActivityUiState> = settingsRepository.settings
@@ -111,6 +109,6 @@ class MainActivityViewModel @Inject constructor(
      * 「首次进入播放页」的导航转场瞬间，消除该场景的掉帧。幂等，已在播放中调用为 no-op。
      */
     fun warmUpPlayerEngine() {
-        warmUpPlayerEngineUseCase()
+        session.warmUp()
     }
 }

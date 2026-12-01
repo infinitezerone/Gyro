@@ -52,6 +52,7 @@ interface PlaybackSession {
     val sleepTimerSecondsRemaining: StateFlow<Long>
 
     fun load(source: PlaybackSource): Job?
+    fun warmUp() {}
     fun navigate(step: PlaylistStep, triggerSource: PlaybackTriggerSource? = null): Boolean
     fun handleAppBackground(isPip: Boolean): Job?
     fun handleAppForeground() {}

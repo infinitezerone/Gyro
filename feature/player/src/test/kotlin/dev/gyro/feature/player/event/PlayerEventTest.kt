@@ -26,8 +26,6 @@ import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
-import dev.gyro.core.domain.session.PlaybackSessionStateHolder
-import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.VideoMediaItem
@@ -120,8 +118,6 @@ class PlayerEventTest {
             override suspend fun saveScreenshot(bitmap: android.graphics.Bitmap, mediaTitle: String, positionMs: Long): Boolean = true
         }
 
-        val sessionStateHolder = PlaybackSessionStateHolder()
-        val playlistStateHolder = PlaylistStateHolder()
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
@@ -135,8 +131,6 @@ class PlayerEventTest {
             thumbnailRepository = thumbnailRepo,
             serviceLauncher = serviceLauncher,
             saveProgressUseCase = saveProgressUseCase,
-            sessionStateHolder = sessionStateHolder,
-            playlistStateHolder = playlistStateHolder,
             scope = testScope,
         )
 
@@ -386,8 +380,6 @@ class PlayerEventTest {
                 resolver = FakeMediaResourceResolver(failure = failure),
             )
             localEngine.warmUp()
-            val localSessionHolder = PlaybackSessionStateHolder()
-            val localPlaylistHolder = PlaylistStateHolder()
             val localSubtitleRepo = object : SubtitleRepository {
                 override suspend fun findCompanionSubtitles(
                     videoUri: Uri,
@@ -406,8 +398,6 @@ class PlayerEventTest {
                 thumbnailRepository = localThumbnailRepo,
                 serviceLauncher = PlaybackServiceLauncher.NoOp,
                 saveProgressUseCase = localSaveProgress,
-                sessionStateHolder = localSessionHolder,
-                playlistStateHolder = localPlaylistHolder,
                 scope = testScope,
             )
             val localVm = PlayerViewModel(

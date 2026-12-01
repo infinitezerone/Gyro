@@ -1300,8 +1300,19 @@ class DomainUseCasesTest {
                 warmUpCalls++
             }
         }
-        val warmUpUseCase = WarmUpPlayerEngineUseCase(fakeEngine, testScope)
-        warmUpUseCase()
+        val session = DefaultPlaybackSession(
+            engine = fakeEngine,
+            mediaRepository = mediaRepo,
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            mpvConfigRepository = MpvConfigRepository.Empty,
+            subtitleRepository = subtitleRepo,
+            thumbnailRepository = fakeThumbnailRepo,
+            serviceLauncher = fakeServiceLauncher,
+            saveProgressUseCase = SavePlaybackProgressUseCase(fakeEngine, historyRepo),
+            scope = testScope,
+        )
+        session.warmUp()
         runCurrent()
 
         assertEquals(1, fakeEngine.preloadCalls)

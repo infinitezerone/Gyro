@@ -5,17 +5,14 @@ import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Mutable application-scoped queue holder owned by `:core:domain`.
  *
  * External modules depend only on the read-only [Playlist] view; all mutators are `internal` to
- * `:core:domain` so every queue change passes through domain UseCases.
+ * `:core:domain` so every queue change passes through [DefaultPlaybackSession].
  */
-@Singleton
-class PlaylistStateHolder @Inject constructor() : Playlist {
+internal class PlaylistStateHolder : Playlist {
 
     private val _items = MutableStateFlow<List<VideoMediaItem>>(emptyList())
     override val items: StateFlow<List<VideoMediaItem>> = _items.asStateFlow()
