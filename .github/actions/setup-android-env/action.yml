@@ -1,0 +1,66 @@
+name: Setup Android & Rust NDK environment
+description: Configures JDK 21, Gradle cache, Rust Android targets, Android NDK, cargo-ndk, and libmpv native libraries.
+
+inputs:
+  github-token:
+    description: GitHub token used to download prebuilt mpv-libs release assets
+    required: true
+  gradle-cache-read-only:
+    description: Whether Gradle cache writes are disabled (true on non-master branches)
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: ${{ inputs.gradle-cache-read-only }}
+        cache-cleanup: always
+
+    # :core:engine's preBuild depends on cargoNdkBuild, so even pure JVM unit tests need
+    # the Rust toolchain with the two android targets installed (rust-toolchain.toml).
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,x86_64-linux-android
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          .
+        key: android-targets
+
+    # NDK version pinned to the one used locally (29.0.14206865); cargo-ndk locates it
+    # through ANDROID_NDK_HOME. Installed via sdkmanager - the runner's prebuilt
+    # setup-ndk actions lag behind new NDK releases (r29 404s in nttld/setup-ndk).
+    - name: Install NDK 29.0.14206865
+      shell: bash
+      run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" > /dev/null'
+
+    - name: Export NDK path for cargo-ndk
+      shell: bash
+      run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-ndk
+
+    # libmpv's .so files are not committed (see .gitignore); the build requires them because
+    # libmpv is dlopen'ed rather than pulled from the prebuilt AAR. Cached by script + patches
+    # hash so a new mpv-libs-latest release is fetched whenever patches or the script change.
+    - name: Cache mpv native libraries
+      uses: actions/cache@v4
+      with:
+        path: app/src/main/jniLibs
+        key: mpv-libs-${{ hashFiles('scripts/fetch_mpv_libs.sh', 'patches/mpv/**') }}
+
+    - name: Fetch mpv native libraries
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: ./scripts/fetch_mpv_libs.sh
