@@ -9,13 +9,16 @@ import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.network.RemoteCredentialsCipher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +40,20 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
     private val writesSinceTrim = AtomicInteger(0)
     private val writeMutex = Mutex()
+    private val writeChannel = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val clearEpoch = AtomicLong(0L)
+    private val writeSequence = AtomicLong(0L)
+    private val uriDeleteSequence = ConcurrentHashMap<String, Long>()
+
+    init {
+        appScope.launch {
+            for (op in writeChannel) {
+                writeMutex.withLock {
+                    runCatching { op() }
+                }
+            }
+        }
+    }
 
     override val progressMap: Flow<Map<String, PlaybackProgress>> =
         dao.observeRecentHistory(MAX_ENTRIES)
@@ -62,12 +79,15 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
     override suspend fun deleteProgress(uri: Uri) {
         writeMutex.withLock {
+            uriDeleteSequence[uri.toString()] = writeSequence.incrementAndGet()
             dao.deleteByUri(uri.toString())
         }
     }
 
     override suspend fun clearAll() {
         writeMutex.withLock {
+            clearEpoch.incrementAndGet()
+            uriDeleteSequence.clear()
             dao.clearAll()
         }
     }
@@ -89,64 +109,73 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
         if (!isNetwork && durationMs <= 0L) return
 
+        val seq = writeSequence.incrementAndGet()
+        val capturedClearEpoch = clearEpoch.get()
+
         if (!isNetwork && positionMs < MIN_RESUME_POSITION_MS) {
-            appScope.launch {
-                writeMutex.withLock {
-                    val existing = dao.getByUri(uriStr)
-                    // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
-                    // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
-                    // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
-                    if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
-                        dao.deleteByUri(uriStr)
-                    }
+            writeChannel.trySend {
+                if (clearEpoch.get() != capturedClearEpoch ||
+                    (uriDeleteSequence[uriStr] ?: 0L) > seq
+                ) {
+                    return@trySend
+                }
+                val existing = dao.getByUri(uriStr)
+                // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
+                // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
+                // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
+                if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
+                    dao.deleteByUri(uriStr)
                 }
             }
             return
         }
 
-        appScope.launch {
-            writeMutex.withLock {
-                val existing = if (videoWidth <= 0 || videoHeight <= 0 || httpHeaders == null) {
-                    dao.getByUri(uriStr)
-                } else {
-                    null
-                }
-                // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
-                val (effectiveWidth, effectiveHeight, effectiveIsHdr) = if (videoWidth > 0 && videoHeight > 0) {
-                    Triple(videoWidth, videoHeight, isHdr)
-                } else {
-                    Triple(
-                        existing?.videoWidth ?: 0,
-                        existing?.videoHeight ?: 0,
-                        existing?.isHdr ?: isHdr,
-                    )
-                }
-                val effectiveHeadersRaw = if (httpHeaders != null) {
-                    cipher.encryptPrefixed(CustomHttpHeaders.serialize(httpHeaders))
-                } else {
-                    existing?.httpHeadersRaw.orEmpty()
-                }
-                dao.upsert(
-                    PlaybackHistoryEntity(
-                        uriString = uriStr,
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        updatedAt = System.currentTimeMillis(),
-                        title = title,
-                        videoWidth = effectiveWidth,
-                        videoHeight = effectiveHeight,
-                        isHdr = effectiveIsHdr,
-                        subtitleDelaySec = perFileState?.subtitleDelaySec,
-                        audioDelaySec = perFileState?.audioDelaySec,
-                        speed = perFileState?.speed,
-                        abLoopASeconds = perFileState?.abLoopASeconds,
-                        abLoopBSeconds = perFileState?.abLoopBSeconds,
-                        httpHeadersRaw = effectiveHeadersRaw,
-                    )
+        writeChannel.trySend {
+            if (clearEpoch.get() != capturedClearEpoch ||
+                (uriDeleteSequence[uriStr] ?: 0L) > seq
+            ) {
+                return@trySend
+            }
+            val existing = if (videoWidth <= 0 || videoHeight <= 0 || httpHeaders == null) {
+                dao.getByUri(uriStr)
+            } else {
+                null
+            }
+            // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
+            val (effectiveWidth, effectiveHeight, effectiveIsHdr) = if (videoWidth > 0 && videoHeight > 0) {
+                Triple(videoWidth, videoHeight, isHdr)
+            } else {
+                Triple(
+                    existing?.videoWidth ?: 0,
+                    existing?.videoHeight ?: 0,
+                    existing?.isHdr ?: isHdr,
                 )
-                if (writesSinceTrim.incrementAndGet() % TRIM_INTERVAL == 0) {
-                    dao.trimOldHistory(MAX_ENTRIES)
-                }
+            }
+            val effectiveHeadersRaw = if (httpHeaders != null) {
+                cipher.encryptPrefixed(CustomHttpHeaders.serialize(httpHeaders))
+            } else {
+                existing?.httpHeadersRaw.orEmpty()
+            }
+            dao.upsert(
+                PlaybackHistoryEntity(
+                    uriString = uriStr,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    updatedAt = System.currentTimeMillis(),
+                    title = title,
+                    videoWidth = effectiveWidth,
+                    videoHeight = effectiveHeight,
+                    isHdr = effectiveIsHdr,
+                    subtitleDelaySec = perFileState?.subtitleDelaySec,
+                    audioDelaySec = perFileState?.audioDelaySec,
+                    speed = perFileState?.speed,
+                    abLoopASeconds = perFileState?.abLoopASeconds,
+                    abLoopBSeconds = perFileState?.abLoopBSeconds,
+                    httpHeadersRaw = effectiveHeadersRaw,
+                )
+            )
+            if (writesSinceTrim.incrementAndGet() % TRIM_INTERVAL == 0) {
+                dao.trimOldHistory(MAX_ENTRIES)
             }
         }
     }

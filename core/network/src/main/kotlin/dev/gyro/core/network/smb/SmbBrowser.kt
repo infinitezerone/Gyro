@@ -117,12 +117,15 @@ class SmbBrowser @Inject constructor(
     override fun peekCachedListing(sourceId: String, path: String): List<RemoteFileEntry>? =
         listingCache.get(sourceId, path)
 
+    private val sourceGenerations = mutableMapOf<String, Long>()
+
     /** 使指定来源的目录缓存与 SMB 长连接失效（例如来源配置被修改或删除）。 */
     override fun invalidateSource(sourceId: String) {
         if (sourceId.isBlank()) return
         listingCache.invalidateSource(sourceId)
         val prefix = "$sourceId#"
         val removedEntries = synchronized(poolLock) {
+            sourceGenerations[sourceId] = (sourceGenerations[sourceId] ?: 0L) + 1L
             val matchingKeys = sharePool.keys.filter { it.startsWith(prefix) }
             matchingKeys.mapNotNull { key ->
                 connectLocks.remove(key)
@@ -262,9 +265,21 @@ class SmbBrowser @Inject constructor(
                 runCatching { stale.share.close() }
                 runCatching { stale.connection.close() }
             }
+            val gen = synchronized(poolLock) { sourceGenerations[source.id] ?: 0L }
             val created = connectShare(source, shareName)
+            var invalidated = false
             val replaced = synchronized(poolLock) {
-                sharePool.put(key, created)
+                if ((sourceGenerations[source.id] ?: 0L) != gen) {
+                    invalidated = true
+                    null
+                } else {
+                    sharePool.put(key, created)
+                }
+            }
+            if (invalidated) {
+                runCatching { created.share.close() }
+                runCatching { created.connection.close() }
+                throw IOException("SMB source ${source.id} was invalidated while connecting")
             }
             if (replaced != null) {
                 runCatching { replaced.share.close() }

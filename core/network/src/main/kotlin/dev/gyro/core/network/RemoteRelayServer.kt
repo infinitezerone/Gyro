@@ -14,6 +14,7 @@ import java.net.URLDecoder
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,6 +54,8 @@ class RemoteRelayServer @Inject constructor(
     private var acceptJob: Job? = null
     private var idleJob: Job? = null
     private val lastUsedMs = AtomicLong(0L)
+    private val activeStreams = AtomicInteger(0)
+    private var sessionGeneration: Long = 0L
 
     @Volatile
     private var activeSession: RelaySession? = null
@@ -81,6 +84,7 @@ class RemoteRelayServer @Inject constructor(
             val socket = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
             serverSocket = socket
             activeSession = newSession
+            sessionGeneration++
             Log.i(TAG, "relay started: port=${socket.localPort}, source=${source.name}")
             acceptJob = appScope.launch(ioDispatcher) {
                 acceptLoop(socket)
@@ -111,6 +115,7 @@ class RemoteRelayServer @Inject constructor(
         "http://127.0.0.1:${serverSocket?.localPort ?: 0}/$token"
 
     private fun stopLocked() {
+        sessionGeneration++
         idleJob?.cancel()
         idleJob = null
         acceptJob?.cancel()
@@ -123,15 +128,24 @@ class RemoteRelayServer @Inject constructor(
 
     private fun rearmIdleTimerLocked() {
         idleJob?.cancel()
+        val expectedGen = sessionGeneration
         idleJob = appScope.launch {
             // 周期性检查而不是一次性 delay：窗口期内有活动就再来一轮，
             // 直到真正空闲才 stop——一次性检查若碰上活动会让中继永不回收。
             while (isActive) {
                 delay(IDLE_TIMEOUT_MS)
-                if (System.currentTimeMillis() - lastUsedMs.get() >= IDLE_TIMEOUT_MS) {
-                    stop()
-                    return@launch
+                val stopped = synchronized(lock) {
+                    if (sessionGeneration == expectedGen &&
+                        activeStreams.get() == 0 &&
+                        System.currentTimeMillis() - lastUsedMs.get() >= IDLE_TIMEOUT_MS
+                    ) {
+                        stopLocked()
+                        true
+                    } else {
+                        false
+                    }
                 }
+                if (stopped) return@launch
             }
         }
     }
@@ -254,6 +268,7 @@ class RemoteRelayServer @Inject constructor(
         if (method == "HEAD") return
 
         lastUsedMs.set(System.currentTimeMillis())
+        activeStreams.incrementAndGet()
         try {
             session.reader.streamRange(session.source, relPath, start, contentLength, socket.getOutputStream())
             socket.getOutputStream().flush()
@@ -262,6 +277,9 @@ class RemoteRelayServer @Inject constructor(
         } catch (_: Exception) {
             // 远端读取失败：使该路径大小缓存失效，连接随 use{} 关闭由 mpv 重试。
             session.fileSizeCache.remove(relPath)
+        } finally {
+            activeStreams.decrementAndGet()
+            lastUsedMs.set(System.currentTimeMillis())
         }
     }
 

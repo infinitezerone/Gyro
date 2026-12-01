@@ -179,10 +179,17 @@ class DefaultMediaRepository @Inject constructor(
                 }
                 val flags = pendingSyncFlags.getAndSet(0)
                 if (flags != 0) {
-                    sync(
-                        syncMediaStore = (flags and SYNC_MEDIASTORE) != 0,
-                        syncSaf = (flags and SYNC_SAF) != 0,
-                    )
+                    try {
+                        sync(
+                            syncMediaStore = (flags and SYNC_MEDIASTORE) != 0,
+                            syncSaf = (flags and SYNC_SAF) != 0,
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Media sync failed", t)
+                        _isSyncing.value = false
+                    }
                 } else {
                     _isSyncing.value = false
                 }
