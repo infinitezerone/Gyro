@@ -278,6 +278,7 @@ class GyroPlayerEngine(
                 )
             }
         } else {
+            playback.clearRequestedHwdec()
             store.update {
                 it.copy(
                     nightMode = settings.nightMode,
@@ -367,6 +368,9 @@ class GyroPlayerEngine(
     }
 
     private fun dispatchPlaybackEvent(event: MpvEvent) {
+        // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
+        // advanced the epoch while this event was queued behind a slow mpv property read.
+        if (event.epoch < bridge.currentEpoch()) return
         store.batch {
             subsystems.forEach { it.onEvent(event) }
         }

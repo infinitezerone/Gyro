@@ -820,6 +820,14 @@ class MediaLoadCoordinator(
     fun release() {
         bridge.nextEpoch()
         currentLoadJob?.cancel()
+        currentLoadJob = null
         discardPending()
+        synchronized(surfaceLock) {
+            isSurfaceAttached = false
+            attachedSurfaceRef = null
+            isBackgroundPlaybackAllowed = false
+            hasExternalHttpHeaders = false
+            requestedTitle = ""
+        }
     }
 }

@@ -276,24 +276,30 @@ open class PlaybackLifecycleController(
                 when (event.name) {
                     "pause" -> {
                         store.update {
-                            it.copy(
-                                isPlaying = !event.value,
-                                playbackState = if (!event.value && it.playbackState != PlaybackState.BUFFERING) {
-                                    PlaybackState.READY
-                                } else {
-                                    it.playbackState
-                                }
-                            )
+                            when (it.playbackState) {
+                                PlaybackState.ENDED,
+                                PlaybackState.ERROR -> it
+                                PlaybackState.BUFFERING -> it.copy(isPlaying = !event.value)
+                                PlaybackState.IDLE,
+                                PlaybackState.READY -> it.copy(
+                                    isPlaying = !event.value,
+                                    playbackState = if (!event.value) PlaybackState.READY else it.playbackState,
+                                )
+                            }
                         }
                     }
                     "paused-for-cache" -> {
                         store.update {
-                            if (event.value) {
-                                it.copy(playbackState = PlaybackState.BUFFERING)
-                            } else if (it.isPlaying) {
-                                it.copy(playbackState = PlaybackState.READY)
-                            } else {
-                                it
+                            when (it.playbackState) {
+                                PlaybackState.ENDED,
+                                PlaybackState.ERROR -> it
+                                PlaybackState.IDLE,
+                                PlaybackState.BUFFERING,
+                                PlaybackState.READY -> when {
+                                    event.value -> it.copy(playbackState = PlaybackState.BUFFERING)
+                                    it.isPlaying -> it.copy(playbackState = PlaybackState.READY)
+                                    else -> it
+                                }
                             }
                         }
                     }
@@ -343,11 +349,30 @@ open class PlaybackLifecycleController(
         }
     }
 
+    internal fun clearRequestedHwdec() {
+        requestedHwdec = null
+    }
+
+    override fun onConfigChanged(
+        previousSettings: dev.gyro.core.model.UserSettings,
+        newSettings: dev.gyro.core.model.UserSettings,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>,
+    ) {
+        if (previousSettings.defaultHwdec != newSettings.defaultHwdec ||
+            previousUserOptions["hwdec"] != newUserOptions["hwdec"]
+        ) {
+            requestedHwdec = null
+        }
+    }
+
     override fun reset() {
         cumulativeVoDropped = 0L
         lastRawVoDrop = 0L
         cumulativeDecDropped = 0L
         lastRawDecDrop = 0L
+        hwdecFallbackTriggered = false
+        requestedHwdec = null
         release()
     }
 

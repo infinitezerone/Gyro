@@ -94,6 +94,7 @@ class GyroPlayerEngineTest {
         // mpv is still paused from the previous session.
         stickyBridge.properties["pause"] = true
 
+        stickyEngine.attachSurface(Any())
         stickyEngine.load("file:///tmp/two.mp4")
         // Re-initialization must reset the audio focus manager, so play() unpauses mpv
         // instead of being suppressed forever.
@@ -699,5 +700,58 @@ class GyroPlayerEngineTest {
         assertFalse(engine.isBackgroundPlaybackAllowed)
         assertFalse(engine.isSurfaceAttached)
         assertTrue(fakeBridge.hasCommand("stop"))
+    }
+
+    @Test
+    fun testStaleEpochEndFileIsIgnoredByDispatch() {
+        engine.attachSurface(Any())
+        val firstUri = TestUri("file:///tmp/first.mp4")
+        engine.load(firstUri)
+        val staleEpoch = fakeBridge.currentEpoch()
+
+        val secondUri = TestUri("file:///tmp/second.mp4")
+        engine.load(secondUri)
+        assertTrue(fakeBridge.currentEpoch() > staleEpoch)
+
+        // A queued EndFile(ERROR) from the superseded epoch must not fail the new load.
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR, epoch = staleEpoch)
+        assertEquals(PlaybackState.BUFFERING, engine.playbackState.value)
+        assertEquals(secondUri, engine.currentUri.value)
+    }
+
+    @Test
+    fun testPauseAndCachePropertiesDoNotClobberTerminalErrorOrEnded() {
+        engine.attachSurface(Any())
+        engine.load(TestUri("file:///tmp/terminal.mp4"))
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+
+        fakeBridge.emitPropertyFlag("pause", false)
+        assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+        assertFalse(engine.isPlaying.value)
+
+        fakeBridge.emitPropertyFlag("paused-for-cache", true)
+        assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+
+        engine.load(TestUri("file:///tmp/terminal_eof.mp4"))
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.EOF)
+        assertEquals(PlaybackState.ENDED, engine.playbackState.value)
+
+        fakeBridge.emitPropertyFlag("pause", false)
+        assertEquals(PlaybackState.ENDED, engine.playbackState.value)
+        assertFalse(engine.isPlaying.value)
+    }
+
+    @Test
+    fun testRelease_resetsSurfaceAttachmentForSubsequentLoad() {
+        engine.attachSurface(Any())
+        assertTrue(engine.isSurfaceAttached)
+
+        engine.release()
+        assertFalse(engine.isSurfaceAttached)
+
+        engine.load(TestUri("file:///tmp/after_release.mp4"))
+        assertTrue(engine.state.value.session is SessionPhase.AwaitingSurface)
     }
 }
