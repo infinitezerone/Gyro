@@ -38,7 +38,7 @@ including the `loadfile` queued by a retry. The engine instance is unusable and 
 | Layer | Behaviour |
 |---|---|
 | Prevention | `VideoDecodeCapability` starts the load on software decoding when no hardware decoder claims the format; this is what makes the emulator playable at all |
-| Detection | The load watchdog samples progress every 500 ms off the event path (10 s local, 40 s network — above mpv's own abort) and reports `NoProgress(NO_DATA)` |
+| Detection | The load watchdog samples progress every 500 ms off the event path (10 s local, 40 s network — above mpv's own abort); on timeout it runs a 2 s liveness probe and reports `CORE_UNRESPONSIVE` only if the core fails to answer (otherwise `NO_DATA`) |
 | Reporting | The error card says the player stopped responding and points at the decoder setting, instead of blaming the file |
 | Ending | `WedgedCoreGuard` writes the position, remembers the build fingerprint, and raises a fatal exception on a plain thread |
 | Next launch | `HwdecValues.forDevice` resolves to software decoding while that fingerprint matches, so the restarted process does not walk into the same decoder |

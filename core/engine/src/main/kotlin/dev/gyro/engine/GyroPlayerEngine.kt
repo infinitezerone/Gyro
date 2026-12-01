@@ -166,6 +166,7 @@ class GyroPlayerEngine(
         remoteResolver = remoteResolver,
         context = context,
         decoderResolver = decoderResolver,
+        ioDispatcher = ioDispatcher,
         emitFact = { fact -> _facts.tryEmit(fact) },
     )
 

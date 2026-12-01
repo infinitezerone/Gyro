@@ -44,8 +44,9 @@ class PlaybackStallTest {
     }
 
     @Test
-    fun `a local load with no signal fails without waiting for the network window`() = runTest {
-        val engine = buildEngine(FakeMpvNativeBridge(), StandardTestDispatcher(testScheduler))
+    fun `a local load with no signal fails as NO_DATA and stops the stalled load when core is alive`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
         try {
             engine.warmUp()
             engine.attachSurface(Any())
@@ -65,6 +66,28 @@ class PlaybackStallTest {
             assertEquals(PlaybackState.ERROR, engine.playbackState.value)
             val verdict = engine.state.value.error as? PlaybackError.NoProgress
             assertEquals(NoProgressCause.NO_DATA, verdict?.trigger)
+            assertTrue(bridge.commands.any { it.firstOrNull() == "stop" })
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `a local load with no signal and unresponsive core fails as CORE_UNRESPONSIVE without queueing stop`() = runTest {
+        val bridge = FakeMpvNativeBridge(coreResponsive = false)
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("file:///tmp/wedged.mp4")
+
+            advanceTimeBy(MediaLoadCoordinator.LOCAL_STALL_TIMEOUT_MS + 1_000)
+            runCurrent()
+
+            assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+            val verdict = engine.state.value.error as? PlaybackError.NoProgress
+            assertEquals(NoProgressCause.CORE_UNRESPONSIVE, verdict?.trigger)
+            assertTrue(bridge.commands.none { it.firstOrNull() == "stop" })
         } finally {
             engine.release()
         }

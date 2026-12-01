@@ -79,10 +79,14 @@ class PlaybackRecoveryPolicy {
         configuredHwdec: String,
         failedSourceLabel: String,
     ): Action {
-        // No data at all means the native core stopped answering. A reload would queue behind the
-        // same wall and hang again, so there is nothing to try — only something to report.
-        if (cause == NoProgressCause.NO_DATA) {
+        // Native core failed the liveness probe: every later load would queue behind the same
+        // wedged call, so there is nothing to try — only something to report.
+        if (cause == NoProgressCause.CORE_UNRESPONSIVE) {
             return Action.Fail(PlaybackFailureReason.PlayerUnresponsive)
+        }
+        // Source delivered no data while the core is still responsive (e.g. hung network/provider).
+        if (cause == NoProgressCause.NO_DATA) {
+            return Action.Fail(PlaybackFailureReason.DemuxError(REASON_NO_DATA))
         }
 
         val running = decoderInUse.toHwdecMode(configuredHwdec)
@@ -131,5 +135,6 @@ class PlaybackRecoveryPolicy {
     private companion object {
         const val REASON_EXHAUSTED = "This source could not be decoded with any available decoder"
         const val REASON_BEFORE_DECODE = "Playback failed before any decoder reported for this file"
+        const val REASON_NO_DATA = "No data arrived before the load timed out"
     }
 }

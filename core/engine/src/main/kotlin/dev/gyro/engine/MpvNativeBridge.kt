@@ -167,6 +167,12 @@ interface MpvNativeBridge {
      */
     fun getGpuRenderer(): String
 
+    /**
+     * Checks whether the native mpv core can still answer a lightweight property read within
+     * [timeoutMs]. Returns false when mpv's dispatch lock is wedged (e.g. a stuck MediaCodec).
+     */
+    fun probeCoreResponsive(timeoutMs: Long): Boolean = true
+
     // ---------- Format & Event Constants ----------
 
     object Format {

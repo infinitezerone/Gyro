@@ -25,10 +25,19 @@ class PlaybackRecoveryPolicyTest {
         PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, decoder)
 
     @Test
-    fun `no data is reported instead of retried`() {
+    fun `unresponsive core is reported instead of retried`() {
         // A wedged core answers nothing, so a reload would queue behind the same wall.
-        val action = decide(PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec"))
+        val action = decide(PlaybackFact.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec"))
         assertEquals(PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.PlayerUnresponsive), action)
+    }
+
+    @Test
+    fun `no data while core is responsive fails as a source or demux timeout without spending budget`() {
+        repeat(3) {
+            val action = decide(PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 40_000L, "mediacodec"))
+            assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+            assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+        }
     }
 
     @Test
@@ -104,13 +113,13 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `a repeated no-data report after the budget is spent still says the core is gone`() {
-        // NO_DATA never spends the ladder: it is not a decoder problem, and the verdict must not
-        // drift into "this file cannot be decoded".
+    fun `a repeated unresponsive-core report after the budget is spent still says the core is gone`() {
+        // CORE_UNRESPONSIVE never spends the ladder: it is not a decoder problem, and the verdict
+        // must not drift into "this file cannot be decoded".
         repeat(3) {
             assertEquals(
                 PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.PlayerUnresponsive),
-                decide(PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")),
+                decide(PlaybackFact.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec")),
             )
         }
     }

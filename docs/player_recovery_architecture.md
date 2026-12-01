@@ -33,7 +33,7 @@ Two consequences worth keeping in mind:
 All of it travels on one channel — `PlayerEngine.facts: Flow<PlaybackFact>` — so a policy never has
 to reconstruct an input from a mix of snapshot fields and callbacks:
 
-- `PlaybackFact.NoProgress` — `cause` is `NO_DATA` (nothing arrived at all), `NO_PICTURE` (file
+- `PlaybackFact.NoProgress` — `cause` is `NO_DATA` (nothing arrived while core still answers), `CORE_UNRESPONSIVE` (nothing arrived and liveness probe timed out), `NO_PICTURE` (file
   opened, no frame presented), or `DECODER_INTEROP`. Carries `decoderInUse`, resolved through
   `PlaybackSnapshot.effectiveDecoderLabel()` so an unreported decoder falls back to what this load
   actually asked for instead of "software".
@@ -59,7 +59,8 @@ it cannot leak from one file to the next.
 
 | Trigger | Decoder in use | Action |
 |---|---|---|
-| `NoProgress(NO_DATA)` | any | Fail `PlayerUnresponsive` — a dead core cannot be reloaded in-process |
+| `NoProgress(CORE_UNRESPONSIVE)` | any | Fail `PlayerUnresponsive` — a dead core cannot be reloaded in-process |
+| `NoProgress(NO_DATA)` | any | Fail `DemuxError` (core answered probe; stop stalled load without killing process) |
 | `NoProgress(NO_PICTURE)` / `PipelineBroken` | hardware | Reload one rung cheaper |
 | `NoProgress(NO_PICTURE)` / `PipelineBroken` | software | Fail `DemuxError` — nothing left to try |
 | `DecoderFailed` | hardware | Reload with software (one attempt per source) |

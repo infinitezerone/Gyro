@@ -27,10 +27,13 @@ import dev.gyro.engine.trace.SwitchTrace
 import dev.gyro.engine.tuning.SyncTuningController
 import dev.gyro.engine.video.VideoGeometryCoordinator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import dev.gyro.engine.config.MpvOption
 import dev.gyro.engine.config.MpvOptionConfigurator
@@ -61,6 +64,7 @@ class MediaLoadCoordinator(
     private val context: android.content.Context? = null,
     /** Single owner of "which decoder does this load ask for"; see [DecoderResolver]. */
     private val decoderResolver: DecoderResolver = DecoderResolver(),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Publishes observations to the session layer; the engine never acts on them itself. */
     private val emitFact: (PlaybackFact) -> Unit = {},
 ) {
@@ -101,6 +105,9 @@ class MediaLoadCoordinator(
 
         /** Progress is sampled at this cadence; it also rounds the timeouts above. */
         private const val PROGRESS_POLL_MS = 500L
+
+        /** Bound on the liveness probe used to tell a stalled source apart from a wedged core. */
+        internal const val LIVENESS_PROBE_TIMEOUT_MS = 2_000L
 
         /**
          * How long a load is still watched while the user keeps it paused. A paused player
@@ -667,11 +674,25 @@ class MediaLoadCoordinator(
                         waitedMs = noPictureTimeout,
                         hwdecInUse = snapshot.effectiveDecoderLabel(),
                     )
-                    idleMs > noSignalTimeout -> PlaybackError.NoProgress(
-                        trigger = NoProgressCause.NO_DATA,
-                        waitedMs = noSignalTimeout,
-                        hwdecInUse = snapshot.effectiveDecoderLabel(),
-                    )
+                    idleMs > noSignalTimeout -> {
+                        val coreAlive = withContext(ioDispatcher) {
+                            bridge.probeCoreResponsive(LIVENESS_PROBE_TIMEOUT_MS)
+                        }
+                        if (epoch != bridge.currentEpoch()) return@launch
+                        if (coreAlive) {
+                            // Core is alive; abort the stalled load so it stops spinning in the background.
+                            bridge.command(arrayOf("stop"))
+                        }
+                        PlaybackError.NoProgress(
+                            trigger = if (coreAlive) {
+                                NoProgressCause.NO_DATA
+                            } else {
+                                NoProgressCause.CORE_UNRESPONSIVE
+                            },
+                            waitedMs = noSignalTimeout,
+                            hwdecInUse = snapshot.effectiveDecoderLabel(),
+                        )
+                    }
                     else -> null
                 }
                 if (error == null) continue

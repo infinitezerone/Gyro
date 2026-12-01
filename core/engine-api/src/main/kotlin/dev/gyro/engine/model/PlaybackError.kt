@@ -55,6 +55,8 @@ sealed class PlaybackError(
     ) : PlaybackError(
         when (trigger) {
             NoProgressCause.NO_DATA -> "Playback made no progress for ${waitedMs / 1000}s"
+            NoProgressCause.CORE_UNRESPONSIVE ->
+                "Playback engine stopped responding after ${waitedMs / 1000}s"
             NoProgressCause.NO_PICTURE ->
                 "No picture ${waitedMs / 1000}s after the file was loaded"
             NoProgressCause.DECODER_INTEROP ->
@@ -71,8 +73,11 @@ sealed class PlaybackError(
 
 /** What a [PlaybackError.NoProgress] was missing, in the engine's own terms. */
 enum class NoProgressCause {
-    /** Nothing arrived at all: no `FILE_LOADED`, no clock, no buffer movement. */
+    /** Nothing arrived within the timeout while the native core is still responsive. */
     NO_DATA,
+
+    /** Nothing arrived and the native mpv core failed to answer a liveness probe. */
+    CORE_UNRESPONSIVE,
 
     /** The file opened and the event pump works, but not a single frame was presented. */
     NO_PICTURE,

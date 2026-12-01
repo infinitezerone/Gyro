@@ -16,8 +16,8 @@ sealed interface PlaybackFact {
     /**
      * A load stopped making observable progress.
      *
-     * [NoProgressCause.NO_DATA] means nothing arrived at all — the core may be wedged, which is the
-     * only case that is not retryable in-process.
+     * [NoProgressCause.CORE_UNRESPONSIVE] means nothing arrived and the native core failed a
+     * liveness probe — the core is wedged, which is the only case that is not retryable in-process.
      */
     data class NoProgress(
         val cause: NoProgressCause,

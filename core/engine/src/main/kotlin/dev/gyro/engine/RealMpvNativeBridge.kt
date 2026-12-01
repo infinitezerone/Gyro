@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.Surface
 import dev.gyro.engine.trace.MpvCallTrace
 import dev.gyro.engine.video.HdrColorSpaceSupport
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Bit 0 / bit 1 of the native EGL colours-space probe result. */
 private const val PQ_COLORSPACE_BIT = 1
@@ -147,5 +149,18 @@ open class RealMpvNativeBridge : MpvNativeBridge {
 
     override fun getGpuRenderer(): String {
         return GyroNative.getGpuRenderer()
+    }
+
+    override fun probeCoreResponsive(timeoutMs: Long): Boolean {
+        if (!mpvInitialized) return true
+        val answered = CountDownLatch(1)
+        Thread(
+            {
+                runCatching { getPropertyBoolean("idle-active") }
+                answered.countDown()
+            },
+            "mpv-liveness-probe",
+        ).apply { isDaemon = true }.start()
+        return runCatching { answered.await(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)
     }
 }

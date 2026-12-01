@@ -699,11 +699,26 @@ class DomainUseCasesTest {
         runCurrent()
         assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
 
-        // No data at all: every later load would queue behind the same blocked call.
+        // No data while core is still alive: timeout/demux error, never kills the process.
         holder.onEngineFact(
             fact = PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec"),
             snapshot = snapshot(
                 PlaybackError.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")
+            ),
+            currentTimePosMs = 0L,
+            setEngineHwdec = { },
+            reloadUri = { _, _, _, _, _ -> },
+            reloadRawTarget = { },
+        )
+        runCurrent()
+        assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
+        assertTrue(holder.failureReason.value is PlaybackFailureReason.DemuxError)
+
+        // Core failed liveness probe: every later load would queue behind the same blocked call.
+        holder.onEngineFact(
+            fact = PlaybackFact.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec"),
+            snapshot = snapshot(
+                PlaybackError.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec")
             ),
             currentTimePosMs = 0L,
             setEngineHwdec = { },

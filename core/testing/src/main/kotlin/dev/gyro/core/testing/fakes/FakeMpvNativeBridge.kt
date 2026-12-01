@@ -35,8 +35,11 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class FakeMpvNativeBridge(
     @Volatile var isZeroCopySafeResult: Boolean = true,
-    @Volatile var gpuRendererResult: String = "Adreno (TM) 750"
+    @Volatile var gpuRendererResult: String = "Adreno (TM) 750",
+    @Volatile var coreResponsive: Boolean = true,
 ) : MpvNativeBridge {
+
+    override fun probeCoreResponsive(timeoutMs: Long): Boolean = coreResponsive
 
     // Deliberately NOT the production MpvEventPipeline: the production pipeline pumps events
     // off a merge map on real dispatchers, which would make every emit* below asynchronous and
