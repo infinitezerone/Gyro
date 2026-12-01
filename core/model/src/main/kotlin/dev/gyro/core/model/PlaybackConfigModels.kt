@@ -35,6 +35,20 @@ enum class HwdecMode(
     /** Pure CPU software decoding. */
     SOFTWARE(persistedKey = HWDEC_SOFTWARE, isHardware = false);
 
+    /**
+     * The next cheaper mode down the ladder zero-copy → copy-back → software.
+     *
+     * This is the *only* place the decoding ladder is expressed: recovery policies ask for the
+     * cheaper mode instead of hard-coding pairs, so adding a rung never means hunting for the
+     * places that assumed three.
+     */
+    val nextCheaper: HwdecMode?
+        get() = when (this) {
+            HARDWARE_DIRECT -> HARDWARE_COPY
+            HARDWARE_COPY -> SOFTWARE
+            SOFTWARE -> null
+        }
+
     companion object {
         /**
          * Parses a runtime decoder report (for example `"mediacodec"`, `"mediacodec,mediacodec-copy"`,

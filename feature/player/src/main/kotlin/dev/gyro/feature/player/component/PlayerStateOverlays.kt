@@ -67,8 +67,10 @@ fun PlayerPlaybackErrorCard(
         is PlaybackFailureReason.FileNotFound -> R.string.player_error_file_not_found
         is PlaybackFailureReason.PermissionDenied -> R.string.player_error_permission_denied
         is PlaybackFailureReason.CodecCrash -> R.string.player_error_codec_crash
+        // Not a broken file: the player stopped answering, so saying "corrupted or unsupported"
+        // sends the user to fix the wrong thing.
+        is PlaybackFailureReason.PlayerUnresponsive -> R.string.player_error_stalled
         is PlaybackFailureReason.DemuxError,
-        PlaybackFailureReason.PlaybackStalled,
         PlaybackFailureReason.Unknown,
         null -> R.string.player_error_desc
     }

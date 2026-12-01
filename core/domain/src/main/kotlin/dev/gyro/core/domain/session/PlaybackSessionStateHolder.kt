@@ -63,9 +63,18 @@ class PlaybackSessionStateHolder @Inject constructor() {
     private var loadGeneration: Long = 0L
 
     private var lastHandledError: PlaybackError? = null
-    private var hwdecFallbackAttemptedKey: String? = null
-    private var autoFallbackTargetKey: String? = null
-    private var lastRequestedHwdec: HwdecMode? = null
+
+    /** Decoder forced on the engine: either a runtime user choice or a recovery decision. */
+    private var hwdecOverride: HwdecMode? = null
+
+    /** True when [hwdecOverride] came from [recoveryPolicy] rather than from the user. */
+    private var overrideFromRecovery: Boolean = false
+
+    /** Source the current recovery override belongs to; a new source drops it. */
+    private var degradedSourceKey: String? = null
+
+    /** The only place that decides whether a failing playback gets another attempt. */
+    private val recoveryPolicy = PlaybackRecoveryPolicy()
 
     @Volatile
     internal var latestDefaultHwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT
@@ -80,26 +89,23 @@ class PlaybackSessionStateHolder @Inject constructor() {
     }
 
     internal fun resolveEffectiveHwdecKey(configuredDefaultHwdec: String): String = synchronized(lock) {
-        when {
-            autoFallbackTargetKey != null -> HwdecMode.SOFTWARE.persistedKey
-            lastRequestedHwdec != null -> lastRequestedHwdec!!.persistedKey
-            else -> configuredDefaultHwdec
-        }
+        hwdecOverride?.persistedKey ?: configuredDefaultHwdec
     }
 
     internal fun onDefaultHwdecChanged(newDefaultMode: HwdecMode) {
         synchronized(lock) {
             latestDefaultHwdecMode = newDefaultMode
-            autoFallbackTargetKey = null
-            lastRequestedHwdec = null
-            hwdecFallbackAttemptedKey = null
+            hwdecOverride = null
+            overrideFromRecovery = false
+            degradedSourceKey = null
+            recoveryPolicy.onSourceChanged(null)
         }
     }
 
     internal fun onExplicitHwdecSelected(mode: HwdecMode) {
         synchronized(lock) {
-            autoFallbackTargetKey = null
-            lastRequestedHwdec = mode
+            hwdecOverride = mode
+            overrideFromRecovery = false
         }
     }
 
@@ -111,13 +117,14 @@ class PlaybackSessionStateHolder @Inject constructor() {
         latestDefaultHwdecMode = defaultHwdecMode
         if (preserveHwdecOverride) return
         val shouldRestore = synchronized(lock) {
-            hwdecFallbackAttemptedKey = null
             _failureReason.value = null
-            val hadOverride = autoFallbackTargetKey != null
+            val hadOverride = hwdecOverride != null
             if (hadOverride) {
-                autoFallbackTargetKey = null
-                lastRequestedHwdec = null
+                hwdecOverride = null
+                overrideFromRecovery = false
+                degradedSourceKey = null
             }
+            recoveryPolicy.onSourceChanged(null)
             hadOverride
         }
         if (shouldRestore) {
@@ -278,13 +285,41 @@ class PlaybackSessionStateHolder @Inject constructor() {
                     }
                 }
 
-                // 5. Session-scoped error classification & hwdec -> swdec fallback
+                // 5. Facts in, decisions out: error verdicts and recovery signals both go through
+                // PlaybackRecoveryPolicy, so retry behaviour lives in exactly one place.
                 launch {
                     engine.state.collect { snapshot ->
                         onEngineSnapshot(
                             snapshot = snapshot,
                             defaultHwdecMode = latestDefaultHwdecMode,
                             currentTimePosMs = engine.timePosMs.value,
+                            setEngineHwdec = engine::setHwdec,
+                            reloadUri = onReloadUri,
+                            reloadRawTarget = onReloadRawTarget,
+                        )
+                    }
+                }
+
+                launch {
+                    engine.degradationSignals.collect { signal ->
+                        val snapshot = engine.state.value
+                        val sourceKey = snapshot.currentUri?.toString()
+                        val action = synchronized(lock) {
+                            if (!_sessionActive.value) return@collect
+                            recoveryPolicy.onSourceChanged(sourceKey)
+                            recoveryPolicy.decideOnSignal(
+                                signal = signal,
+                                failedSourceLabel = snapshot.hwdecCurrent.ifBlank {
+                                    snapshot.hwdecRequested
+                                },
+                            )
+                        }
+                        applyRecovery(
+                            action = action,
+                            snapshot = snapshot,
+                            sourceKey = sourceKey,
+                            currentTimePosMs = engine.timePosMs.value,
+                            failedTarget = null,
                             setEngineHwdec = engine::setHwdec,
                             reloadUri = onReloadUri,
                             reloadRawTarget = onReloadRawTarget,
@@ -311,24 +346,20 @@ class PlaybackSessionStateHolder @Inject constructor() {
         synchronized(lock) {
             if (!_sessionActive.value) return
 
-            if (currentKey != null && autoFallbackTargetKey != null && currentKey != autoFallbackTargetKey) {
-                autoFallbackTargetKey = null
-                lastRequestedHwdec = null
-                hwdecFallbackAttemptedKey = null
+            // Carrying a recovery override into a different source would silently cripple it.
+            if (currentKey != null && overrideFromRecovery && currentKey != degradedSourceKey) {
+                hwdecOverride = null
+                overrideFromRecovery = false
+                degradedSourceKey = null
                 shouldRestoreHwdec = true
             }
 
             if (snapshot.playbackState != PlaybackState.ERROR || snapshot.error == null) {
                 lastHandledError = null
                 _failureReason.value = null
-                if (snapshot.playbackState == PlaybackState.READY &&
-                    snapshot.hwdecCurrent.isNotBlank() &&
-                    autoFallbackTargetKey == null
-                ) {
-                    lastRequestedHwdec = null
-                }
             } else {
                 val error = snapshot.error
+                // Identity, not equality: the watcher reports a fresh instance per verdict.
                 if (error != null && error !== lastHandledError) {
                     lastHandledError = error
                     actionError = error
@@ -336,123 +367,109 @@ class PlaybackSessionStateHolder @Inject constructor() {
             }
         }
 
-        if (shouldRestoreHwdec) {
-            setEngineHwdec(defaultHwdecMode)
-        }
+        recoveryPolicy.onSourceChanged(currentKey)
+        if (shouldRestoreHwdec) setEngineHwdec(defaultHwdecMode)
 
         val error = actionError ?: return
-        // What mpv actually decoded with, versus what was last requested. `hwdec-current` only
-        // changes once a file starts decoding, so the two must not be conflated: a load that failed
-        // before decoding must not be treated as a hardware failure.
-        val runtimeHwdecMode = HwdecMode.fromRuntimeValue(snapshot.hwdecCurrent)
-        val requestedHwdecMode = HwdecMode.fromRuntimeValue(snapshot.hwdecRequested)
-        val effectiveHwdecMode = synchronized(lock) {
-            lastRequestedHwdec ?: requestedHwdecMode ?: runtimeHwdecMode ?: defaultHwdecMode
-        }
-        val effectiveHwdecLabel = snapshot.hwdecCurrent.ifBlank { effectiveHwdecMode.persistedKey }
-        val targetUri = snapshot.currentUri
-        // Classification follows the decoder that actually ran; with no decoder the failure can only
-        // be a source/demux problem, so SOFTWARE keeps it out of the CodecCrash branch.
-        val reason = classifyFailure(
-            error,
-            targetUri,
-            runtimeHwdecMode ?: HwdecMode.SOFTWARE,
-            effectiveHwdecLabel,
-        )
-
-        val isSourceOpenFailure =
-            reason is PlaybackFailureReason.FileNotFound ||
-                reason is PlaybackFailureReason.PermissionDenied
-        // A stall means the native core stopped answering; reloading would queue behind the same
-        // wall and hang again, so it never enters the hardware→software fallback path.
-        val isEngineStall = reason is PlaybackFailureReason.PlaybackStalled
-        // Only fall back when this file genuinely decoded on hardware: the request alone says
-        // nothing about whether a decoder ever ran.
-        val isHardwareActive = runtimeHwdecMode?.isHardware == true
-
-        val shouldFallback = synchronized(lock) {
-            if (!isSourceOpenFailure &&
-                !isEngineStall &&
-                isHardwareActive &&
-                currentKey != null &&
-                hwdecFallbackAttemptedKey != currentKey
-            ) {
-                hwdecFallbackAttemptedKey = currentKey
-                autoFallbackTargetKey = currentKey
-                lastRequestedHwdec = HwdecMode.SOFTWARE
-                _failureReason.value = null
-                true
-            } else {
-                _failureReason.value = reason
-                false
-            }
-        }
-
-        if (shouldFallback) {
-            setEngineHwdec(HwdecMode.SOFTWARE)
-            _events.tryEmit(
-                PlaybackSessionEvent.HwdecAutoFallback(
-                    from = effectiveHwdecMode,
-                    to = HwdecMode.SOFTWARE,
-                )
+        // The engine reports facts; this is the only place that turns them into an action.
+        val action = when (error) {
+            is PlaybackError.NoProgress -> recoveryPolicy.decide(
+                trigger = error.trigger,
+                hwdecInUse = error.hwdecInUse,
+                hwdecPinnedByUser = error.hwdecPinnedByUser,
+                failedSourceLabel = error.hwdecInUse.ifBlank { snapshot.hwdecRequested },
             )
-            val resumePosMs = currentTimePosMs.coerceAtLeast(0L)
-            val title = snapshot.mediaTitle.ifBlank { null }
-            if (targetUri != null) {
-                reloadUri(
-                    targetUri,
-                    resumePosMs,
-                    title,
-                    snapshot.videoDimensions.width,
-                    snapshot.videoDimensions.height,
+
+            is PlaybackError.PlaybackFailed -> recoveryPolicy.decideOnDecoderError(
+                hwdecInUse = snapshot.hwdecCurrent,
+                failedSourceLabel = snapshot.hwdecCurrent.ifBlank { defaultHwdecMode.persistedKey },
+            )
+
+            is PlaybackError.SourcePermissionDenied ->
+                PlaybackRecoveryPolicy.Action.Fail(
+                    PlaybackFailureReason.PermissionDenied(snapshot.currentUri ?: Uri.EMPTY)
                 )
-            } else if (failedTarget != null) {
-                reloadRawTarget(
-                    MediaItem(
-                        target = failedTarget,
-                        title = title,
-                        startPositionMs = resumePosMs,
-                        initialDurationMs = snapshot.durationMs,
-                        initialWidth = snapshot.videoDimensions.width,
-                        initialHeight = snapshot.videoDimensions.height,
-                    )
+
+            is PlaybackError.SourceUnreadable ->
+                PlaybackRecoveryPolicy.Action.Fail(
+                    PlaybackFailureReason.FileNotFound(snapshot.currentUri ?: Uri.EMPTY)
                 )
-            }
-        } else {
-            _events.tryEmit(PlaybackSessionEvent.ErrorOccurred(reason))
+
+            is PlaybackError.Unknown -> PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.Unknown)
         }
+        applyRecovery(
+            action = action,
+            snapshot = snapshot,
+            sourceKey = currentKey,
+            currentTimePosMs = currentTimePosMs,
+            failedTarget = failedTarget,
+            setEngineHwdec = setEngineHwdec,
+            reloadUri = reloadUri,
+            reloadRawTarget = reloadRawTarget,
+        )
     }
 
     /**
-     * Maps an engine-classified [PlaybackError] onto the UI-facing reason.
+     * Carries out a [PlaybackRecoveryPolicy] decision.
      *
-     * mpv reports `end-file` failures without a structured cause, so a playback failure is
-     * attributed to the decoder only when hardware decoding is the active configuration — that is
-     * the single fact the domain actually knows. Under software decoding the same failure means the
-     * container or the stream itself is unreadable, which surfaces as [PlaybackFailureReason.DemuxError].
+     * The retry path is identical whether the trigger was a deadline or a native signal, which is
+     * the point of routing both through one policy: one reload implementation, one budget.
      */
-    private fun classifyFailure(
-        error: PlaybackError,
-        uri: Uri?,
-        hwdecMode: HwdecMode,
-        hwdecLabel: String,
-    ): PlaybackFailureReason = when (error) {
-        is PlaybackError.SourcePermissionDenied ->
-            PlaybackFailureReason.PermissionDenied(uri ?: Uri.EMPTY)
-
-        is PlaybackError.SourceUnreadable ->
-            PlaybackFailureReason.FileNotFound(uri ?: Uri.EMPTY)
-
-        is PlaybackError.PlaybackFailed ->
-            if (hwdecMode.isHardware) {
-                PlaybackFailureReason.CodecCrash(hwdecLabel)
-            } else {
-                PlaybackFailureReason.DemuxError(error.message ?: "Playback failed")
+    private fun applyRecovery(
+        action: PlaybackRecoveryPolicy.Action,
+        snapshot: PlaybackSnapshot,
+        sourceKey: String?,
+        currentTimePosMs: Long,
+        failedTarget: String?,
+        setEngineHwdec: (HwdecMode) -> Unit,
+        reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
+        reloadRawTarget: (MediaItem) -> Unit,
+    ) {
+        when (action) {
+            is PlaybackRecoveryPolicy.Action.Fail -> {
+                synchronized(lock) { _failureReason.value = action.reason }
+                _events.tryEmit(PlaybackSessionEvent.ErrorOccurred(action.reason))
             }
 
-        is PlaybackError.PlaybackStalled -> PlaybackFailureReason.PlaybackStalled
-
-        is PlaybackError.Unknown -> PlaybackFailureReason.Unknown
+            is PlaybackRecoveryPolicy.Action.ReloadWith -> {
+                val from = HwdecMode.fromRuntimeValue(snapshot.hwdecCurrent)
+                    ?: synchronized(lock) { hwdecOverride }
+                    ?: latestDefaultHwdecMode
+                synchronized(lock) {
+                    hwdecOverride = action.hwdec
+                    overrideFromRecovery = true
+                    degradedSourceKey = sourceKey
+                    _failureReason.value = null
+                }
+                setEngineHwdec(action.hwdec)
+                _events.tryEmit(
+                    PlaybackSessionEvent.HwdecAutoFallback(from = from, to = action.hwdec)
+                )
+                val resumePosMs = currentTimePosMs.coerceAtLeast(0L)
+                val title = snapshot.mediaTitle.ifBlank { null }
+                val targetUri = snapshot.currentUri
+                if (targetUri != null) {
+                    reloadUri(
+                        targetUri,
+                        resumePosMs,
+                        title,
+                        snapshot.videoDimensions.width,
+                        snapshot.videoDimensions.height,
+                    )
+                } else if (failedTarget != null) {
+                    reloadRawTarget(
+                        MediaItem(
+                            target = failedTarget,
+                            title = title,
+                            startPositionMs = resumePosMs,
+                            initialDurationMs = snapshot.durationMs,
+                            initialWidth = snapshot.videoDimensions.width,
+                            initialHeight = snapshot.videoDimensions.height,
+                        )
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -519,7 +536,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
      * active when the session ended, or null if no override was active.
      */
     internal fun consumeAutoFallbackOnEnd(): HwdecMode? = synchronized(lock) {
-        if (autoFallbackTargetKey != null) latestDefaultHwdecMode else null
+        if (overrideFromRecovery) latestDefaultHwdecMode else null
     }
 
     /**
@@ -553,9 +570,10 @@ class PlaybackSessionStateHolder @Inject constructor() {
 
     private fun clearFailureStateLocked() {
         lastHandledError = null
-        hwdecFallbackAttemptedKey = null
-        autoFallbackTargetKey = null
-        lastRequestedHwdec = null
+        hwdecOverride = null
+        overrideFromRecovery = false
+        degradedSourceKey = null
+        recoveryPolicy.onSourceChanged(null)
         _failureReason.value = null
     }
 }

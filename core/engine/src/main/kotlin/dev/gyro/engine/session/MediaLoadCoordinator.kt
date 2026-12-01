@@ -12,7 +12,9 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
+import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
+import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.state.PlaybackStore
@@ -59,10 +61,41 @@ class MediaLoadCoordinator(
         private const val TAG = "MediaLoadCoordinator"
 
         /**
-         * How long a submitted load may make no progress before it is reported as stalled.
+         * How long a network load may make no progress before it is reported as stalled.
          * Must stay well above mpv's `network-timeout` (15 s) so slow sources are not misread.
          */
         internal const val STALL_TIMEOUT_MS = 30_000L
+
+        /**
+         * The same bound for a local source. There is no network to wait for: a local file either
+         * opens in milliseconds or the native core is wedged, so sitting on a spinner for 30 s only
+         * delays the verdict.
+         */
+        internal const val LOCAL_STALL_TIMEOUT_MS = 10_000L
+
+        /**
+         * How long an already-loaded file may keep the video clock frozen without presenting a
+         * single frame before it is treated as a decoder failure. First frames land in 0.2–0.6 s
+         * on healthy hardware, so this is generous while still being an order of magnitude faster
+         * than the generic stall bound.
+         */
+        internal const val NO_PICTURE_TIMEOUT_MS = 6_000L
+
+        /**
+         * The same bound for a network source, where joining a live playlist or waiting for the
+         * first segment can legitimately hold the picture back for several seconds.
+         */
+        internal const val NETWORK_NO_PICTURE_TIMEOUT_MS = 15_000L
+
+        /** Progress is sampled at this cadence; it also rounds the timeouts above. */
+        private const val PROGRESS_POLL_MS = 500L
+
+        /**
+         * How long a load is still watched while the user keeps it paused. A paused player
+         * advances nothing by design, and nothing here should outlive the user's intent: past
+         * this point the watch ends and any later failure is mpv's own to report.
+         */
+        private const val PAUSED_WATCH_LIMIT_MS = 60_000L
 
         /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
         private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
@@ -229,27 +262,6 @@ class MediaLoadCoordinator(
     }
 
     /**
-     * The AImageReader zero-copy interop proved unusable (native saw repeated render-buffer
-     * failures): pin `hwdec` to `mediacodec-copy` for this engine instance and reload the
-     * current file in place. Explicit user configuration wins — the fallback only applies to
-     * the auto-resolved default, never to a mode the user picked.
-     */
-    fun reloadWithSafeHwdec() {
-        val userConfigured = configurator.currentState.userOptions.keys
-            .any { it.trim().lowercase() == "hwdec" }
-        val uri = store.current.currentUri
-        if (userConfigured || uri == null) {
-            EngineLog.i(TAG, "hwdec fallback skipped (userConfigured=$userConfigured, uri=$uri)")
-            return
-        }
-        val safeMode = HWDEC_HARDWARE_COPY
-        EngineLog.w(TAG, "hwdec fallback: pinning hwdec=$safeMode and reloading $uri")
-        bridge.setPropertyString("hwdec", safeMode)
-        store.update { it.copy(hwdecRequested = safeMode) }
-        load(MediaItem(uri = uri, startPositionMs = timeline.timePosMs.value))
-    }
-
-    /**
      * Sizes the demuxer cache for the target that is about to be loaded, as per-file options.
      *
      * Sized from three dimensions: source (local vs LAN/NAS vs public stream), network metering
@@ -400,7 +412,7 @@ class MediaLoadCoordinator(
         source: ResolvedMediaSource,
         startPositionMs: Long,
         label: String,
-        epoch: Long = bridge.currentEpoch()
+        epoch: Long = bridge.currentEpoch(),
     ) {
         synchronized(surfaceLock) {
             if (epoch != bridge.currentEpoch()) {
@@ -433,7 +445,7 @@ class MediaLoadCoordinator(
         source: ResolvedMediaSource,
         startPositionMs: Long,
         label: String,
-        epoch: Long = bridge.currentEpoch()
+        epoch: Long = bridge.currentEpoch(),
     ) {
         EngineLog.i(TAG, "submit: ENTER epoch=$epoch, label=$label")
         if (epoch != bridge.currentEpoch()) {
@@ -479,70 +491,137 @@ class MediaLoadCoordinator(
         }
         bridge.command(loadArgs)
         playbackController.play()
-        armStallCheck(epoch)
+        watchLoadProgress(epoch, label)
     }
 
     /**
-     * Bounds a submitted load that produced no signal at all.
+     * Watches a submitted load and terminates it when it stops making observable progress.
      *
-     * When mpv's core is wedged (a vendor decoder stuck in `MediaCodec`), neither `FILE_LOADED`
-     * nor `END_FILE` ever arrives, so the session would keep spinning forever. This check runs on
-     * the engine scope — never on the blocked write path — and reads only the store and timeline,
-     * so it still fires when the event pump is dead.
+     * Two different failures look identical on screen (a spinner), but they need different
+     * verdicts and different timeouts:
+     *
+     * - **No signal at all.** A wedged native core (a vendor decoder stuck inside `MediaCodec`)
+     *   never delivers `FILE_LOADED`, so nothing upstream notices. This watcher runs on the engine
+     *   scope — never on the blocked write path — and reads only the store and timeline, so it
+     *   still fires when the event pump is dead.
+     * - **Loaded, but no picture.** The file opened and the event pump is alive, yet no frame is
+     *   ever presented — mpv may well keep decoding audio and advancing its clock while its video
+     *   output stays silent, so position movement is not evidence of health here. Reporting this
+     *   as a stall would be wrong: the core is answering, so the session layer's hardware →
+     *   software fallback can still recover it. It is therefore reported as an ordinary
+     *   [PlaybackError.PlaybackFailed].
      *
      * A slow source is not a stall: buffer growth, cache throughput or any position movement means
-     * data is still flowing, so the window is re-armed instead of failing a stream that is merely
-     * buffering. Only the complete absence of movement is terminal.
+     * data is still flowing. Only the absence of all movement is terminal.
+     *
+     * `isFileLoaded` used to be one of the "alive" signals. It is a state, not progress, and it
+     * hid exactly the second failure mode above: a loaded file with a frozen clock re-armed the
+     * window forever and the session spun indefinitely.
      */
-    private fun armStallCheck(epoch: Long) {
-        val startedAtPosition = timeline.timePosMs.value
-        val startedAtBuffered = timeline.bufferedPosMs.value
-        val startedDiagnostics = store.diagnostics.value
+    private fun watchLoadProgress(epoch: Long, label: String) {
+        // The submitted label, not `currentUri`: a String load keeps no Uri, and network sources
+        // need the longer window that mpv's own `network-timeout` implies. LAN sources count as
+        // network too — opening a file from a NAS is exactly as slow as streaming it.
+        val isNetwork = createNetworkCheck(label) ||
+            REMOTE_SCHEMES.any { label.startsWith(it, ignoreCase = true) }
+        // Reported as part of the fact below: a policy that respects user intent must not degrade a
+        // decoder the user picked on purpose.
+        val hwdecPinnedByUser = configurator.currentState.userOptions.keys
+            .any { it.trim().lowercase() == "hwdec" }
+        val noSignalTimeout = if (isNetwork) STALL_TIMEOUT_MS else LOCAL_STALL_TIMEOUT_MS
+        val noPictureTimeout = if (isNetwork) NETWORK_NO_PICTURE_TIMEOUT_MS else NO_PICTURE_TIMEOUT_MS
         coroutineScope().launch {
-            delay(STALL_TIMEOUT_MS)
-            if (epoch != bridge.currentEpoch()) return@launch
-            val snapshot = store.current
-            val stillWaiting = snapshot.session.isSwitching ||
-                snapshot.playbackState == PlaybackState.BUFFERING
-            if (!stillWaiting) return@launch
-            val diagnostics = store.diagnostics.value
-            val dataFlowing = timeline.isFileLoaded ||
-                snapshot.firstFrameRendered ||
-                timeline.timePosMs.value != startedAtPosition ||
-                timeline.bufferedPosMs.value != startedAtBuffered ||
-                // Compare against the previous window instead of testing "> 0": a value left over
-                // from before the hang must buy at most one extra window, never mask a stall.
-                diagnostics.cacheSpeedBytesPerSec != startedDiagnostics.cacheSpeedBytesPerSec ||
-                diagnostics.cacheForwardBytes != startedDiagnostics.cacheForwardBytes ||
-                diagnostics.cacheDurationSec != startedDiagnostics.cacheDurationSec
-            if (dataFlowing) {
-                // Slow network or slow buffering: alive, so grant another window.
-                armStallCheck(epoch)
+            var lastPosition = timeline.timePosMs.value
+            var lastBuffered = timeline.bufferedPosMs.value
+            var lastDiagnostics = store.diagnostics.value
+            var idleMs = 0L
+            var noPictureMs = 0L
+            var pausedMs = 0L
+            while (true) {
+                delay(PROGRESS_POLL_MS)
+                if (epoch != bridge.currentEpoch()) return@launch
+                val snapshot = store.current
+                if (!isAwaitingPlayback(snapshot)) return@launch
+
+                val diagnostics = store.diagnostics.value
+                val position = timeline.timePosMs.value
+                val buffered = timeline.bufferedPosMs.value
+                val moved = position != lastPosition ||
+                    buffered != lastBuffered ||
+                    diagnostics.cacheSpeedBytesPerSec != lastDiagnostics.cacheSpeedBytesPerSec ||
+                    diagnostics.cacheForwardBytes != lastDiagnostics.cacheForwardBytes ||
+                    diagnostics.cacheDurationSec != lastDiagnostics.cacheDurationSec
+                lastPosition = position
+                lastBuffered = buffered
+                lastDiagnostics = diagnostics
+
+                // A paused file advances nothing by design; time spent paused never counts toward
+                // a deadline, so resuming always grants a full window. The watch itself does not
+                // run forever on a player the user parked on purpose.
+                if (snapshot.playbackState == PlaybackState.READY && !snapshot.isPlaying) {
+                    idleMs = 0L
+                    noPictureMs = 0L
+                    pausedMs += PROGRESS_POLL_MS
+                    if (pausedMs >= PAUSED_WATCH_LIMIT_MS) {
+                        EngineLog.i(TAG, "progress watch: giving up on a paused load (epoch=$epoch)")
+                        return@launch
+                    }
+                    continue
+                }
+                pausedMs = 0L
+
+                idleMs = if (moved || snapshot.firstFrameRendered) 0L else idleMs + PROGRESS_POLL_MS
+                // The clock is deliberately not part of this signal: mpv happily keeps decoding
+                // audio while its video output never presents, so a moving position is exactly
+                // what a dead decoder looks like from here.
+                val loadedButBlind = timeline.isFileLoaded && !snapshot.firstFrameRendered
+                noPictureMs = if (loadedButBlind) noPictureMs + PROGRESS_POLL_MS else 0L
+                val error = when {
+                    noPictureMs > noPictureTimeout -> PlaybackError.NoProgress(
+                        trigger = NoProgressCause.NO_PICTURE,
+                        waitedMs = noPictureTimeout,
+                        hwdecInUse = snapshot.effectiveDecoderLabel(),
+                        hwdecPinnedByUser = hwdecPinnedByUser,
+                    )
+                    idleMs > noSignalTimeout -> PlaybackError.NoProgress(
+                        trigger = NoProgressCause.NO_DATA,
+                        waitedMs = noSignalTimeout,
+                        hwdecInUse = snapshot.effectiveDecoderLabel(),
+                        hwdecPinnedByUser = hwdecPinnedByUser,
+                    )
+                    else -> null
+                }
+                if (error == null) continue
+
+                EngineLog.w(
+                    TAG,
+                    "progress watch: '${error.message}' since epoch $epoch " +
+                        "(loaded=${timeline.isFileLoaded}, firstFrame=${snapshot.firstFrameRendered})",
+                )
+                store.batch {
+                    store.update {
+                        it.copy(
+                            session = SessionPhase.Failed(it.currentUri?.toString(), error),
+                            error = error,
+                            playbackState = PlaybackState.ERROR,
+                        )
+                    }
+                }
                 return@launch
             }
-            val uri = snapshot.currentUri?.toString().orEmpty()
-            val isNetwork = uri.isNotEmpty() && PlaybackProgress.isNetworkStreamUri(uri)
-            val error = PlaybackError.PlaybackStalled(
-                if (isNetwork) {
-                    "Network source delivered no data for ${STALL_TIMEOUT_MS / 1000}s"
-                } else {
-                    "Playback made no progress for ${STALL_TIMEOUT_MS / 1000}s"
-                }
-            )
-            EngineLog.w(
-                TAG,
-                "stall check: no progress since epoch $epoch (network=$isNetwork), reporting terminal error",
-            )
-            store.batch {
-                store.update {
-                    it.copy(
-                        session = SessionPhase.Failed(it.currentUri?.toString(), error),
-                        error = error,
-                        playbackState = PlaybackState.ERROR,
-                    )
-                }
-            }
         }
+    }
+
+    /**
+     * True while the load is still expected to produce a first picture.
+     *
+     * Once a frame has been presented the session is considered live: mid-playback freezes are
+     * mpv's to report (`end-file`), and this watcher would otherwise have to model buffering.
+     */
+    private fun isAwaitingPlayback(snapshot: PlaybackSnapshot): Boolean = when (snapshot.playbackState) {
+        PlaybackState.IDLE, PlaybackState.ENDED, PlaybackState.ERROR -> false
+        PlaybackState.BUFFERING -> true
+        PlaybackState.READY -> !snapshot.firstFrameRendered
     }
 
     private fun createNetworkCheck(uri: String): Boolean =

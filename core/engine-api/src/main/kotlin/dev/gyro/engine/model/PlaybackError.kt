@@ -38,19 +38,48 @@ sealed class PlaybackError(
     ) : PlaybackError(message, cause)
 
     /**
-     * A load produced no progress at all: mpv neither loaded the file nor reported an error.
+     * A submitted load stopped making observable progress, and why.
      *
-     * This is the only signal available when the native core is wedged (a vendor decoder stuck in
-     * `MediaCodec`) — the event pump receives nothing, so no `end-file` ever arrives. It is a
-     * terminal engine verdict, not a retryable source problem.
+     * This is a *fact*, not a verdict about what to do with it. The engine states what it saw and
+     * what configuration it saw it under; whether that is worth another attempt — and with which
+     * decoder — is a product decision that belongs to the session layer, not here.
+     *
+     * @param trigger what was missing, see [NoProgressCause]
+     * @param waitedMs how long the engine waited before reporting
+     * @param hwdecInUse decoder that was active when progress stopped, if it had reported one
+     * @param hwdecPinnedByUser whether the mode came from the user's own configuration; a policy
+     *   that respects user intent must leave such a load alone
      */
-    class PlaybackStalled(
-        message: String?,
-    ) : PlaybackError(message)
+    class NoProgress(
+        val trigger: NoProgressCause,
+        val waitedMs: Long,
+        val hwdecInUse: String = "",
+        val hwdecPinnedByUser: Boolean = false,
+    ) : PlaybackError(
+        when (trigger) {
+            NoProgressCause.NO_DATA -> "Playback made no progress for ${waitedMs / 1000}s"
+            NoProgressCause.NO_PICTURE ->
+                "No picture ${waitedMs / 1000}s after the file was loaded"
+            NoProgressCause.DECODER_INTEROP ->
+                "Hardware decoder interop failed ${waitedMs / 1000}s into playback"
+        }
+    )
 
     /** The engine could not attribute the failure to a source or a playback stage. */
     class Unknown(
         message: String?,
         cause: Throwable? = null,
     ) : PlaybackError(message, cause)
+}
+
+/** What a [PlaybackError.NoProgress] was missing, in the engine's own terms. */
+enum class NoProgressCause {
+    /** Nothing arrived at all: no `FILE_LOADED`, no clock, no buffer movement. */
+    NO_DATA,
+
+    /** The file opened and the event pump works, but not a single frame was presented. */
+    NO_PICTURE,
+
+    /** A frame pipeline reported itself broken repeatedly (zero-copy interop handoff). */
+    DECODER_INTEROP,
 }

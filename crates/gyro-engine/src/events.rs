@@ -278,6 +278,13 @@ pub fn emit_event(env: &mut JNIEnv, event_id: i32, epoch: i64) {
 /// 请求上层降级为 `mediacodec-copy` 并重载当前文件。与 FIRST_FRAME(1002) 同段位。
 pub const EVENT_HWDEC_FALLBACK: i32 = 1003;
 
+/// The video output stayed empty after a re-arm even though the container has a video track.
+/// Reported once per load: the app decides whether that is worth reloading with a cheaper decoder.
+pub const EVENT_VIDEO_OUTPUT_DROPPED: i32 = 1004;
+
+/// How long a re-arm is given to produce a frame before it counts as failed.
+const VO_DROP_GRACE_MS: u64 = 1_500;
+
 static HWDEC_FALLBACK_COUNT: AtomicU32 = AtomicU32::new(0);
 static HWDEC_FALLBACK_EPOCH: AtomicU64 = AtomicU64::new(0);
 
@@ -542,10 +549,40 @@ pub(crate) fn maybe_rearm_video_output() {
     ) {
         nlog("RECOVERY: mpv 在渲染上下文就绪前放弃了视频输出（Video: no video），重挂视频轨");
         rearm_video_output();
+        G_SESSION
+            .vo_rearm_issued_ms
+            .store(crate::events::monotonic_ms() as u64, Ordering::Release);
     } else {
         nlog(&format!(
             "RECOVERY: VO 检查无需重挂 (render_ready={render_ready}, video_disabled={video_disabled}, has_video_track={has_video_track})"
         ));
+    }
+}
+
+/// Decides, from atomics only, whether a re-arm produced nothing.
+///
+/// Reading mpv state here would block the event thread on exactly the wedged core this is meant to
+/// report, so the verdict is inferred from two flags: a re-arm was issued, and after the grace
+/// period the pipeline still waits for its first frame.
+fn check_video_output_drop(env: &mut JNIEnv) {
+    let issued_at = G_SESSION.vo_rearm_issued_ms.load(Ordering::Acquire);
+    if issued_at == 0 {
+        return;
+    }
+    if !G_SESSION.awaiting_first_frame.load(Ordering::Acquire) {
+        // A frame arrived: the re-arm worked, nothing to report.
+        G_SESSION.vo_rearm_issued_ms.store(0, Ordering::Release);
+        return;
+    }
+    let now = crate::events::monotonic_ms() as u64;
+    if now.saturating_sub(issued_at) < VO_DROP_GRACE_MS {
+        return;
+    }
+    G_SESSION.vo_rearm_issued_ms.store(0, Ordering::Release);
+    if !G_SESSION.vo_dropped.swap(true, Ordering::AcqRel) {
+        nlog("RECOVERY: 重挂后仍无画面，上报视频输出丢失");
+        let epoch = current_epoch() as i64;
+        emit_event(env, EVENT_VIDEO_OUTPUT_DROPPED, epoch);
     }
 }
 
@@ -574,6 +611,7 @@ pub fn event_thread() {
 
         let event = unsafe { wait_event(handle, 0.5) };
         if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) { break; }
+        check_video_output_drop(env);
         if G_SESSION.rearm_video.swap(false, Ordering::AcqRel) {
             nlog("event_thread: 渲染线程请求重新启用视频输出");
             crate::work::request(crate::work::WorkItem::RearmVideo);
@@ -626,6 +664,8 @@ pub fn event_thread() {
                     G_SESSION.cached_rotate.store(0, Ordering::Release);
                     G_SESSION.file_loaded_reached.store(false, Ordering::Release);
                     G_SESSION.awaiting_first_frame.store(true, Ordering::Release);
+                    G_SESSION.vo_rearm_issued_ms.store(0, Ordering::Release);
+                    G_SESSION.vo_dropped.store(false, Ordering::Release);
                     crate::render::set_output_colorspace(crate::render::OUTPUT_COLORSPACE_SDR);
                     crate::render::G_RENDER_EPOCH.store(epoch, Ordering::Release);
                 }

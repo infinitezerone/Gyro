@@ -16,6 +16,7 @@ import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
 import dev.gyro.engine.audio.GyroAudioFocusManager
+import dev.gyro.engine.config.HwdecValues
 import dev.gyro.engine.config.MpvOptionConfigurator
 import dev.gyro.engine.media.DefaultMediaResourceResolver
 import dev.gyro.engine.media.MediaInfoExtractor
@@ -23,6 +24,7 @@ import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.model.HdrDisplayCapabilities
 import dev.gyro.engine.model.PlaybackSnapshot
+import dev.gyro.engine.model.DegradationSignal
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.session.MediaLoadCoordinator
@@ -41,6 +43,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,6 +107,19 @@ class GyroPlayerEngine(
         }.getOrNull()
     }
 
+    /** True when the user's own configuration names a decoder; the engine reports it as a fact. */
+    private fun hwdecConfiguredByUser(): Boolean =
+        configurator.currentState.userOptions.keys.any { it.trim().lowercase() == "hwdec" }
+
+    private fun DegradationSignal.withPinnedByUser(pinned: Boolean): DegradationSignal =
+        when (this) {
+            is DegradationSignal.HwdecInteropFailed -> copy(hwdecPinnedByUser = pinned)
+            is DegradationSignal.VideoOutputDropped -> copy(hwdecPinnedByUser = pinned)
+        }
+
+    private val _degradationSignals = MutableSharedFlow<DegradationSignal>(extraBufferCapacity = 8)
+    override val degradationSignals: Flow<DegradationSignal> = _degradationSignals.asSharedFlow()
+
     private val isInitialized = AtomicBoolean(false)
     private var engineJob = SupervisorJob()
     private var engineScope = CoroutineScope(engineJob + defaultDispatcher)
@@ -110,7 +128,6 @@ class GyroPlayerEngine(
         shaders.bindScopeProvider { engineScope }
     }
 
-    private var loadCoordinatorRef: (() -> Unit)? = null
 
     internal val playback: PlaybackLifecycleController = PlaybackLifecycleController(
         bridge = bridge,
@@ -137,7 +154,9 @@ class GyroPlayerEngine(
         getTimePosMs = { timeline.timePosMs.value },
         getRequestedTitle = { loadCoordinator.requestedTitle },
         onReplay = { timeline.seekTo(0L) },
-        onHwdecFallback = { loadCoordinatorRef?.invoke() }
+        onDegradation = { signal ->
+            _degradationSignals.tryEmit(signal.withPinnedByUser(hwdecConfiguredByUser()))
+        }
     )
 
     internal val loadCoordinator: MediaLoadCoordinator = MediaLoadCoordinator(
@@ -155,10 +174,6 @@ class GyroPlayerEngine(
         remoteResolver = remoteResolver,
         context = context,
     )
-
-    init {
-        loadCoordinatorRef = { loadCoordinator.reloadWithSafeHwdec() }
-    }
 
     /**
      * Managed domain subsystems: observers, event dispatch, and state reset are orchestrated uniformly.
@@ -248,7 +263,13 @@ class GyroPlayerEngine(
                 deband = settings.deband,
                 debandStrength = settings.debandStrengthLevel,
                 interpolation = settings.interpolation,
-                audioPassthrough = settings.audioPassthrough
+                audioPassthrough = settings.audioPassthrough,
+                // Record what was asked for. `hwdec-current` is empty until a decoder actually
+                // runs, so a pipeline that dies before that has no other source for this fact.
+                hwdecRequested = userOptions.entries
+                    .firstOrNull { it.key.trim().lowercase() == "hwdec" }
+                    ?.value
+                    ?: HwdecValues.forPersisted(settings.defaultHwdec, zeroCopySafe = true),
             )
         }
         if (isInitialized.get()) {

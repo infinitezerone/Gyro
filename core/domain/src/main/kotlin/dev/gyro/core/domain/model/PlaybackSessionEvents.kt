@@ -19,8 +19,12 @@ sealed interface PlaybackFailureReason {
     data class FileNotFound(val uri: Uri) : PlaybackFailureReason
     data class PermissionDenied(val uri: Uri) : PlaybackFailureReason
 
-    /** The engine stopped answering mid-load; retrying in-process cannot recover it. */
-    data object PlaybackStalled : PlaybackFailureReason
+    /**
+     * The native core stopped answering: nothing loaded, nothing moved.
+     *
+     * Retrying in-process cannot recover it — the player, not the file, is what failed.
+     */
+    data object PlayerUnresponsive : PlaybackFailureReason
     data object Unknown : PlaybackFailureReason
 }
 

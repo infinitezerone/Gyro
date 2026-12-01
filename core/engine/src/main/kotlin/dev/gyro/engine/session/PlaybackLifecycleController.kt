@@ -6,6 +6,7 @@ import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioFocusController
 import dev.gyro.engine.config.HwdecValues
+import dev.gyro.engine.model.DegradationSignal
 import dev.gyro.engine.model.EnginePlaybackException
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
@@ -30,7 +31,7 @@ open class PlaybackLifecycleController(
     private val getTimePosMs: () -> Long,
     private val getRequestedTitle: () -> String = { "" },
     private val onReplay: () -> Unit = NoOpReplay,
-    private val onHwdecFallback: () -> Unit = NoOpReplay
+    private val onDegradation: (DegradationSignal) -> Unit = {}
 ) : EngineSubsystem {
 
     private var cumulativeVoDropped: Long = 0L
@@ -90,6 +91,7 @@ open class PlaybackLifecycleController(
                     EngineLog.i(TAG, "First frame presented at ${pos}ms")
                 }
                 MpvNativeBridge.Event.HWDEC_FALLBACK -> handleHwdecFallback()
+                MpvNativeBridge.Event.VIDEO_OUTPUT_DROPPED -> handleVideoOutputDropped()
                 MpvNativeBridge.Event.FILE_LOADED -> {
                     SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
                     cumulativeVoDropped = 0L
@@ -386,16 +388,30 @@ open class PlaybackLifecycleController(
     }
 
     /**
-     * Native reported the AImageReader zero-copy interop failing repeatedly. Degrading is
-     * delegated to the load coordinator (it owns user-option precedence and the reload path);
-     * this guard only makes the event one-shot per engine instance.
+     * Native reported the AImageReader zero-copy interop failing repeatedly.
+     *
+     * The engine reports it and stops there: whether that is worth reloading with a cheaper
+     * decoder is policy, and policy lives in the session layer. This guard only makes the report
+     * one-shot per engine instance so a noisy log cannot spam that layer.
      */
     private fun handleHwdecFallback() {
         if (hwdecFallbackTriggered) return
         hwdecFallbackTriggered = true
-        EngineLog.w(TAG, "Zero-copy hwdec interop failed repeatedly, requesting fallback reload")
-        SwitchTrace.log("HWDEC_FALLBACK", "request mediacodec-copy reload")
-        onHwdecFallback()
+        val hwdecInUse = store.current.effectiveDecoderLabel()
+        EngineLog.w(TAG, "Zero-copy hwdec interop failed repeatedly (hwdec=$hwdecInUse)")
+        SwitchTrace.log("HWDEC_FALLBACK", "report interop failure, hwdec=$hwdecInUse")
+        onDegradation(DegradationSignal.HwdecInteropFailed(hwdecInUse))
+    }
+
+    /**
+     * The native side reports a video track whose output stayed empty after a re-arm. Reported as a
+     * fact; whether that earns a retry with a cheaper decoder is the session layer's call.
+     */
+    private fun handleVideoOutputDropped() {
+        val hwdecInUse = store.current.effectiveDecoderLabel()
+        EngineLog.w(TAG, "Video output dropped after re-arm (hwdec=$hwdecInUse)")
+        SwitchTrace.log("VIDEO_OUTPUT_DROPPED", "hwdec=$hwdecInUse")
+        onDegradation(DegradationSignal.VideoOutputDropped(hwdecInUse))
     }
 
     fun abandonAudioFocus() {

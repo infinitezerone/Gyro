@@ -12,9 +12,12 @@ import dev.gyro.engine.api.controller.TuningController
 import dev.gyro.engine.api.controller.VideoController
 import dev.gyro.engine.api.extension.ShaderExtension
 import dev.gyro.engine.api.media.MediaItem
+import dev.gyro.engine.model.DegradationSignal
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -33,6 +36,18 @@ interface PlayerEngine {
      * snapshot would invalidate every consumer of playback state on every counter tick.
      */
     val diagnostics: StateFlow<PlaybackDiagnostics>
+
+    /**
+     * Recoverable observations that still need a policy decision upstream.
+     *
+     * The engine never acts on these itself: it reports the fact ([DegradationSignal]) and the
+     * session layer decides whether that means "reload with a cheaper decoder" or nothing at all.
+     * Cold signals are not errors — nothing failed to load, a sub-pipeline merely reported
+     * something it cannot fix.
+     */
+    val degradationSignals: Flow<DegradationSignal>
+        get() = emptyFlow()
+
     val isPlaying: StateFlow<Boolean>
     val playbackState: StateFlow<PlaybackState>
     val currentUri: StateFlow<Uri?>
