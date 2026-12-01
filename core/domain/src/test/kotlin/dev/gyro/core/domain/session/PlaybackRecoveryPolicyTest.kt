@@ -2,105 +2,155 @@ package dev.gyro.core.domain.session
 
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.engine.model.DegradationSignal
 import dev.gyro.engine.model.NoProgressCause
+import dev.gyro.engine.model.PipelineFault
+import dev.gyro.engine.model.PlaybackFact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * The policy is now pure: facts in, action out, and the only accumulating state is the budget it is
+ * handed. These tests therefore build a fresh budget per case unless the case is about spending it.
+ */
 class PlaybackRecoveryPolicyTest {
 
     private val policy = PlaybackRecoveryPolicy()
+    private val budget = RecoveryBudget()
 
-    private fun decide(trigger: NoProgressCause, hwdec: String): PlaybackRecoveryPolicy.Action =
-        policy.decide(trigger, hwdec, failedSourceLabel = hwdec)
+    private fun decide(fact: PlaybackFact, configured: String = ""): PlaybackRecoveryPolicy.Action =
+        policy.decide(fact, budget, configuredHwdec = configured, failedSourceLabel = fact.decoderInUse)
+
+    private fun noPicture(decoder: String) =
+        PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, decoder)
 
     @Test
     fun `no data is reported instead of retried`() {
         // A wedged core answers nothing, so a reload would queue behind the same wall.
-        val action = decide(NoProgressCause.NO_DATA, "mediacodec")
+        val action = decide(PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec"))
         assertEquals(PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.PlayerUnresponsive), action)
     }
 
     @Test
     fun `no picture walks zero-copy down to copy-back`() {
-        val action = decide(NoProgressCause.NO_PICTURE, "mediacodec")
-        assertEquals(PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY), action)
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
+            decide(noPicture("mediacodec")),
+        )
     }
 
     @Test
-    fun `interop failure uses the same ladder as no picture`() {
-        val action = policy.decideOnSignal(
-            DegradationSignal.HwdecInteropFailed("mediacodec"),
-            failedSourceLabel = "mediacodec",
+    fun `a broken pipeline uses the same ladder as no picture`() {
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
+            decide(PlaybackFact.PipelineBroken(PipelineFault.HWDEC_INTEROP, "mediacodec")),
         )
-        assertEquals(PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY), action)
     }
 
     @Test
     fun `a dropped video output walks the ladder and ends in software`() {
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            policy.decideOnSignal(DegradationSignal.VideoOutputDropped("mediacodec"), "mediacodec"),
+            decide(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, "mediacodec")),
         )
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE),
-            policy.decideOnSignal(DegradationSignal.VideoOutputDropped("mediacodec-copy"), "mediacodec-copy"),
+            decide(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, "mediacodec-copy")),
         )
-        val done = policy.decideOnSignal(DegradationSignal.VideoOutputDropped("no"), "no")
-        assertTrue(done is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue(
+            decide(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, "no")) is
+                PlaybackRecoveryPolicy.Action.Fail
+        )
     }
 
     @Test
     fun `the ladder ends at software and then gives up`() {
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            decide(NoProgressCause.NO_PICTURE, "mediacodec"),
+            decide(noPicture("mediacodec")),
         )
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE),
-            decide(NoProgressCause.NO_PICTURE, "mediacodec-copy"),
+            decide(noPicture("mediacodec-copy")),
         )
         // Software produced no picture either: nothing cheaper exists, so the source is broken.
-        val exhausted = decide(NoProgressCause.NO_PICTURE, "no")
+        val exhausted = decide(noPicture("no"))
         assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((exhausted as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
     }
 
     @Test
-    fun `the budget is per source and refills when the source changes`() {
-        decide(NoProgressCause.NO_PICTURE, "mediacodec")
-        decide(NoProgressCause.NO_PICTURE, "mediacodec-copy")
-        // Third attempt on the same source: the budget is spent.
-        val spent = decide(NoProgressCause.NO_PICTURE, "no")
-        assertTrue(spent is PlaybackRecoveryPolicy.Action.Fail)
-
-        policy.onSourceChanged("file:///next.mp4")
+    fun `an unreported decoder falls back to the configured one`() {
+        // The engine could not say which decoder ran, but the configuration can. Treating that as
+        // "software is already in use" is what made recovery give up without trying.
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            decide(NoProgressCause.NO_PICTURE, "mediacodec"),
+            decide(noPicture(""), configured = "mediacodec"),
         )
     }
 
     @Test
+    fun `the budget is per source and refills when the source changes`() {
+        decide(noPicture("mediacodec"))
+        decide(noPicture("mediacodec-copy"))
+        // Third attempt on the same source: the budget is spent.
+        assertTrue(decide(noPicture("no")) is PlaybackRecoveryPolicy.Action.Fail)
+
+        budget.onSourceChanged("file:///next.mp4")
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
+            decide(noPicture("mediacodec")),
+        )
+    }
+
+    @Test
+    fun `a repeated no-data report after the budget is spent still says the core is gone`() {
+        // NO_DATA never spends the ladder: it is not a decoder problem, and the verdict must not
+        // drift into "this file cannot be decoded".
+        repeat(3) {
+            assertEquals(
+                PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.PlayerUnresponsive),
+                decide(PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")),
+            )
+        }
+    }
+
+    @Test
     fun `an mpv decoder error skips copy-back and goes straight to software`() {
-        val action = policy.decideOnDecoderError("mediacodec", failedSourceLabel = "mediacodec")
-        assertEquals(PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE), action)
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE),
+            decide(PlaybackFact.DecoderFailed("mediacodec")),
+        )
+    }
+
+    @Test
+    fun `repeated decoder errors are only retried once`() {
+        decide(PlaybackFact.DecoderFailed("mediacodec"))
+        val second = decide(PlaybackFact.DecoderFailed("mediacodec"))
+        assertTrue(second is PlaybackRecoveryPolicy.Action.Fail)
     }
 
     @Test
     fun `a failure before any decoder reported is a source problem`() {
-        // Nothing decoded, so nothing can be blamed on the decoder: spending a retry here was the
-        // old heuristic's cost.
-        val action = policy.decideOnDecoderError("", failedSourceLabel = "")
+        val action = decide(PlaybackFact.DecoderFailed(""))
         assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
     }
 
     @Test
     fun `a decoder error under software decoding is a source problem`() {
-        val action = policy.decideOnDecoderError("no", failedSourceLabel = "no")
+        val action = decide(PlaybackFact.DecoderFailed("no"))
         assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `a source that cannot be opened is not the policy's business`() {
+        // The session layer owns the URI and reports it directly; spending a retry here would
+        // pretend a decoder change could fix a missing file.
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.Ignore,
+            decide(PlaybackFact.SourceUnavailable(permissionDenied = true)),
+        )
     }
 }

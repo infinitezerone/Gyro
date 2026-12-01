@@ -40,6 +40,7 @@ import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
+import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import kotlinx.coroutines.CancellationException
@@ -685,11 +686,11 @@ class DomainUseCasesTest {
         )
 
         // No picture: the core still answers, so the answer is a decoder change, not a process exit.
-        holder.onEngineSnapshot(
+        holder.onEngineFact(
+            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
             snapshot = snapshot(
                 PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec")
             ),
-            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
             currentTimePosMs = 0L,
             setEngineHwdec = { },
             reloadUri = { _, _, _, _, _ -> },
@@ -699,11 +700,11 @@ class DomainUseCasesTest {
         assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
 
         // No data at all: every later load would queue behind the same blocked call.
-        holder.onEngineSnapshot(
+        holder.onEngineFact(
+            fact = PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec"),
             snapshot = snapshot(
                 PlaybackError.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")
             ),
-            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
             currentTimePosMs = 0L,
             setEngineHwdec = { },
             reloadUri = { _, _, _, _, _ -> },
@@ -736,9 +737,9 @@ class DomainUseCasesTest {
             error = PlaybackError.PlaybackFailed("failed to decode", RuntimeException("boom")),
         )
 
-        holder.onEngineSnapshot(
+        holder.onEngineFact(
+            fact = PlaybackFact.DecoderFailed("mediacodec"),
             snapshot = failureSnapshot(),
-            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
             currentTimePosMs = 0L,
             setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },
@@ -754,9 +755,9 @@ class DomainUseCasesTest {
         // Switching back to hardware by hand and failing again must not loop: the one-shot retry is
         // already spent, so the failure surfaces as a decoder crash instead of falling back twice.
         holder.onExplicitHwdecSelected(HwdecMode.HARDWARE_DIRECT)
-        holder.onEngineSnapshot(
+        holder.onEngineFact(
+            fact = PlaybackFact.DecoderFailed("mediacodec"),
             snapshot = failureSnapshot(),
-            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
             currentTimePosMs = 0L,
             setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },
@@ -801,7 +802,8 @@ class DomainUseCasesTest {
         var appliedHwdec: HwdecMode? = null
         var reloads = 0
 
-        holder.onEngineSnapshot(
+        holder.onEngineFact(
+            fact = PlaybackFact.DecoderFailed(""),
             snapshot = PlaybackSnapshot(
                 playbackState = PlaybackState.ERROR,
                 currentUri = uri,
@@ -810,7 +812,6 @@ class DomainUseCasesTest {
                 hwdecRequested = "mediacodec",
                 error = PlaybackError.PlaybackFailed("failed to decode", RuntimeException("boom")),
             ),
-            defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
             currentTimePosMs = 0L,
             setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },

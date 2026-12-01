@@ -17,6 +17,7 @@ import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
 import dev.gyro.engine.audio.GyroAudioFocusManager
 import dev.gyro.engine.config.HwdecValues
+import dev.gyro.engine.config.DecoderResolver
 import dev.gyro.engine.config.MpvOptionConfigurator
 import dev.gyro.engine.media.DefaultMediaResourceResolver
 import dev.gyro.engine.media.MediaInfoExtractor
@@ -24,7 +25,7 @@ import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.model.HdrDisplayCapabilities
 import dev.gyro.engine.model.PlaybackSnapshot
-import dev.gyro.engine.model.DegradationSignal
+import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.session.MediaLoadCoordinator
@@ -64,6 +65,8 @@ class GyroPlayerEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val resolver: MediaResourceResolver = if (context != null) DefaultMediaResourceResolver(context, ioDispatcher) else MediaResourceResolver.Direct,
+    /** Shared by the option configurator and the load path; see [DecoderResolver]. */
+    private val decoderResolver: DecoderResolver = DecoderResolver(),
     private val configurator: MpvOptionConfigurator = MpvOptionConfigurator(
         tlsCaFile = context?.let { TlsCaBundle.ensureInstalled(it) },
         shaderCacheDir = context?.let {
@@ -75,7 +78,8 @@ class GyroPlayerEngine(
             runCatching {
                 File(it.filesDir, SUBTITLE_FONTS_DIR_NAME).apply { mkdirs() }.absolutePath
             }.getOrNull()
-        }
+        },
+        decoderResolver = decoderResolver,
     ),
     internal val store: PlaybackStore = PlaybackStore(),
     /**
@@ -107,8 +111,8 @@ class GyroPlayerEngine(
         }.getOrNull()
     }
 
-    private val _degradationSignals = MutableSharedFlow<DegradationSignal>(extraBufferCapacity = 8)
-    override val degradationSignals: Flow<DegradationSignal> = _degradationSignals.asSharedFlow()
+    private val _facts = MutableSharedFlow<PlaybackFact>(extraBufferCapacity = 8)
+    override val facts: Flow<PlaybackFact> = _facts.asSharedFlow()
 
     private val isInitialized = AtomicBoolean(false)
     private var engineJob = SupervisorJob()
@@ -144,7 +148,7 @@ class GyroPlayerEngine(
         getTimePosMs = { timeline.timePosMs.value },
         getRequestedTitle = { loadCoordinator.requestedTitle },
         onReplay = { timeline.seekTo(0L) },
-        onDegradation = { signal -> _degradationSignals.tryEmit(signal) }
+        onFact = { fact -> _facts.tryEmit(fact) }
     )
 
     internal val loadCoordinator: MediaLoadCoordinator = MediaLoadCoordinator(
@@ -161,6 +165,8 @@ class GyroPlayerEngine(
         configurator = configurator,
         remoteResolver = remoteResolver,
         context = context,
+        decoderResolver = decoderResolver,
+        emitFact = { fact -> _facts.tryEmit(fact) },
     )
 
     /**

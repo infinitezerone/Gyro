@@ -1,7 +1,5 @@
 package dev.gyro.engine.config
 
-import android.os.Build
-import dev.gyro.core.model.HWDEC_HARDWARE
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -27,6 +25,8 @@ class MpvOptionConfigurator(
     private val tlsCaFile: String? = null,
     private val shaderCacheDir: String? = null,
     private val subFontsDir: String? = null,
+    /** Single owner of the decoder decision; see [DecoderResolver]. */
+    private val decoderResolver: DecoderResolver = DecoderResolver(),
 ) {
 
     companion object {
@@ -281,17 +281,12 @@ class MpvOptionConfigurator(
     /**
      * The configured decoder, unless hardware decoding already wedged the core on this build.
      *
-     * A wedged core poisons the first process-wide engine instance: the decoder never returns, all
-     * property access parks behind it, and nothing afterwards can play. There is no in-process
-     * recovery for that (see docs/playback_wedge_recovery.md), so the one useful action is to make
-     * sure the restarted process never chooses that decoder again.
+     * The rules live in [DecoderResolver] so this call site and the per-load path can never
+     * disagree; a wedged core poisons the first process-wide engine instance, and there is no
+     * in-process recovery for it (see docs/playback_wedge_recovery.md).
      */
-    private fun UserSettings.resolvedHwdec(zeroCopySafe: Boolean): String = HwdecValues.forDevice(
-        persisted = defaultHwdec,
-        zeroCopySafe = zeroCopySafe,
-        wedgedOn = hardwareDecodeWedgedOn,
-        fingerprint = Build.FINGERPRINT,
-    )
+    private fun UserSettings.resolvedHwdec(zeroCopySafe: Boolean): String =
+        decoderResolver.forConfiguration(this, zeroCopySafe).value
 
     private val UserSettings.subAuto: String
         get() = if (subAutoLoad) "fuzzy" else "no"

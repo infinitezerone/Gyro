@@ -7,6 +7,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.PlaybackError
+import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
@@ -62,16 +63,11 @@ class PlaybackSessionStateHolder @Inject constructor() {
     private var pendingLoadUri: Uri? = null
     private var loadGeneration: Long = 0L
 
-    private var lastHandledError: PlaybackError? = null
+    /** Decoder forced on the engine, and who forced it; null when the configuration decides. */
+    private var hwdecOverride: HwdecOverride? = null
 
-    /** Decoder forced on the engine: either a runtime user choice or a recovery decision. */
-    private var hwdecOverride: HwdecMode? = null
-
-    /** True when [hwdecOverride] came from [recoveryPolicy] rather than from the user. */
-    private var overrideFromRecovery: Boolean = false
-
-    /** Source the current recovery override belongs to; a new source drops it. */
-    private var degradedSourceKey: String? = null
+    /** What the recovery policy may still spend on the current source. */
+    private val recoveryBudget = RecoveryBudget()
 
     /** The only place that decides whether a failing playback gets another attempt. */
     private val recoveryPolicy = PlaybackRecoveryPolicy()
@@ -89,23 +85,20 @@ class PlaybackSessionStateHolder @Inject constructor() {
     }
 
     internal fun resolveEffectiveHwdecKey(configuredDefaultHwdec: String): String = synchronized(lock) {
-        hwdecOverride?.persistedKey ?: configuredDefaultHwdec
+        hwdecOverride?.mode?.persistedKey ?: configuredDefaultHwdec
     }
 
     internal fun onDefaultHwdecChanged(newDefaultMode: HwdecMode) {
         synchronized(lock) {
             latestDefaultHwdecMode = newDefaultMode
             hwdecOverride = null
-            overrideFromRecovery = false
-            degradedSourceKey = null
-            recoveryPolicy.onSourceChanged(null)
+            recoveryBudget.onSourceChanged(null)
         }
     }
 
     internal fun onExplicitHwdecSelected(mode: HwdecMode) {
         synchronized(lock) {
-            hwdecOverride = mode
-            overrideFromRecovery = false
+            hwdecOverride = HwdecOverride.User(mode)
         }
     }
 
@@ -121,10 +114,8 @@ class PlaybackSessionStateHolder @Inject constructor() {
             val hadOverride = hwdecOverride != null
             if (hadOverride) {
                 hwdecOverride = null
-                overrideFromRecovery = false
-                degradedSourceKey = null
             }
-            recoveryPolicy.onSourceChanged(null)
+            recoveryBudget.onSourceChanged(null)
             hadOverride
         }
         if (shouldRestore) {
@@ -285,41 +276,21 @@ class PlaybackSessionStateHolder @Inject constructor() {
                     }
                 }
 
-                // 5. Facts in, decisions out: error verdicts and recovery signals both go through
-                // PlaybackRecoveryPolicy, so retry behaviour lives in exactly one place.
+                // 5. Facts in, decisions out. One channel carries everything the engine observed,
+                // so a decision can never depend on which callback happened to fire first. The
+                // snapshot collector below only maintains state (failure text, override scope).
                 launch {
                     engine.state.collect { snapshot ->
-                        onEngineSnapshot(
-                            snapshot = snapshot,
-                            defaultHwdecMode = latestDefaultHwdecMode,
-                            currentTimePosMs = engine.timePosMs.value,
-                            setEngineHwdec = engine::setHwdec,
-                            reloadUri = onReloadUri,
-                            reloadRawTarget = onReloadRawTarget,
-                        )
+                        onEngineSnapshot(snapshot, engine::setHwdec, latestDefaultHwdecMode)
                     }
                 }
 
                 launch {
-                    engine.degradationSignals.collect { signal ->
-                        val snapshot = engine.state.value
-                        val sourceKey = snapshot.currentUri?.toString()
-                        val action = synchronized(lock) {
-                            if (!_sessionActive.value) return@collect
-                            recoveryPolicy.onSourceChanged(sourceKey)
-                            recoveryPolicy.decideOnSignal(
-                                signal = signal,
-                                failedSourceLabel = snapshot.hwdecCurrent.ifBlank {
-                                    snapshot.hwdecRequested
-                                },
-                            )
-                        }
-                        applyRecovery(
-                            action = action,
-                            snapshot = snapshot,
-                            sourceKey = sourceKey,
+                    engine.facts.collect { fact ->
+                        onEngineFact(
+                            fact = fact,
+                            snapshot = engine.state.value,
                             currentTimePosMs = engine.timePosMs.value,
-                            failedTarget = null,
                             setEngineHwdec = engine::setHwdec,
                             reloadUri = onReloadUri,
                             reloadRawTarget = onReloadRawTarget,
@@ -330,9 +301,47 @@ class PlaybackSessionStateHolder @Inject constructor() {
         }
     }
 
+    /**
+     * Maintains the state derived from the engine snapshot.
+     *
+     * Deliberately decision-free: whether a failure earns another attempt is decided in
+     * [onEngineFact], from the fact channel. This only keeps the recovery override scoped to the
+     * source it was made for and clears stale failure text.
+     */
     internal fun onEngineSnapshot(
         snapshot: PlaybackSnapshot,
-        defaultHwdecMode: HwdecMode,
+        setEngineHwdec: (HwdecMode) -> Unit = {},
+        defaultHwdecMode: HwdecMode = latestDefaultHwdecMode,
+    ) {
+        val failedTarget = (snapshot.session as? SessionPhase.Failed)?.target?.takeIf { it.isNotBlank() }
+        val currentKey = snapshot.currentUri?.toString()?.takeIf { it.isNotBlank() } ?: failedTarget
+
+        var shouldRestoreHwdec = false
+        synchronized(lock) {
+            if (!_sessionActive.value) return
+
+            // Carrying a recovery override into a different source would silently cripple it.
+            val override = hwdecOverride
+            if (override is HwdecOverride.Recovery && currentKey != null && currentKey != override.sourceKey) {
+                hwdecOverride = null
+                shouldRestoreHwdec = true
+            }
+            if (snapshot.playbackState != PlaybackState.ERROR || snapshot.error == null) {
+                _failureReason.value = null
+            }
+        }
+        recoveryBudget.onSourceChanged(currentKey)
+        if (shouldRestoreHwdec) setEngineHwdec(defaultHwdecMode)
+    }
+
+    /**
+     * Turns one fact into an action.
+     *
+     * This is the only place that decides to retry, degrade or give up; the engine never does.
+     */
+    internal fun onEngineFact(
+        fact: PlaybackFact,
+        snapshot: PlaybackSnapshot,
         currentTimePosMs: Long,
         setEngineHwdec: (HwdecMode) -> Unit,
         reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
@@ -341,61 +350,29 @@ class PlaybackSessionStateHolder @Inject constructor() {
         val failedTarget = (snapshot.session as? SessionPhase.Failed)?.target?.takeIf { it.isNotBlank() }
         val currentKey = snapshot.currentUri?.toString()?.takeIf { it.isNotBlank() } ?: failedTarget
 
-        var shouldRestoreHwdec = false
-        var actionError: PlaybackError? = null
-        synchronized(lock) {
+        val action = synchronized(lock) {
             if (!_sessionActive.value) return
-
-            // Carrying a recovery override into a different source would silently cripple it.
-            if (currentKey != null && overrideFromRecovery && currentKey != degradedSourceKey) {
-                hwdecOverride = null
-                overrideFromRecovery = false
-                degradedSourceKey = null
-                shouldRestoreHwdec = true
-            }
-
-            if (snapshot.playbackState != PlaybackState.ERROR || snapshot.error == null) {
-                lastHandledError = null
-                _failureReason.value = null
+            recoveryBudget.onSourceChanged(currentKey)
+            // A source that could not be opened is reported with the URI this layer owns; there is
+            // nothing for the policy to decide about it.
+            if (fact is PlaybackFact.SourceUnavailable) {
+                PlaybackRecoveryPolicy.Action.Fail(
+                    if (fact.permissionDenied) {
+                        PlaybackFailureReason.PermissionDenied(snapshot.currentUri ?: Uri.EMPTY)
+                    } else {
+                        PlaybackFailureReason.FileNotFound(snapshot.currentUri ?: Uri.EMPTY)
+                    }
+                )
             } else {
-                val error = snapshot.error
-                // Identity, not equality: the watcher reports a fresh instance per verdict.
-                if (error != null && error !== lastHandledError) {
-                    lastHandledError = error
-                    actionError = error
-                }
+                recoveryPolicy.decide(
+                    fact = fact,
+                    budget = recoveryBudget,
+                    configuredHwdec = latestDefaultHwdecMode.persistedKey,
+                    failedSourceLabel = fact.decoderInUse.ifBlank { snapshot.hwdecRequested },
+                )
             }
         }
 
-        recoveryPolicy.onSourceChanged(currentKey)
-        if (shouldRestoreHwdec) setEngineHwdec(defaultHwdecMode)
-
-        val error = actionError ?: return
-        // The engine reports facts; this is the only place that turns them into an action.
-        val action = when (error) {
-            is PlaybackError.NoProgress -> recoveryPolicy.decide(
-                trigger = error.trigger,
-                hwdecInUse = error.hwdecInUse,
-                failedSourceLabel = error.hwdecInUse.ifBlank { snapshot.hwdecRequested },
-            )
-
-            is PlaybackError.PlaybackFailed -> recoveryPolicy.decideOnDecoderError(
-                hwdecInUse = snapshot.hwdecCurrent,
-                failedSourceLabel = snapshot.hwdecCurrent.ifBlank { defaultHwdecMode.persistedKey },
-            )
-
-            is PlaybackError.SourcePermissionDenied ->
-                PlaybackRecoveryPolicy.Action.Fail(
-                    PlaybackFailureReason.PermissionDenied(snapshot.currentUri ?: Uri.EMPTY)
-                )
-
-            is PlaybackError.SourceUnreadable ->
-                PlaybackRecoveryPolicy.Action.Fail(
-                    PlaybackFailureReason.FileNotFound(snapshot.currentUri ?: Uri.EMPTY)
-                )
-
-            is PlaybackError.Unknown -> PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.Unknown)
-        }
         applyRecovery(
             action = action,
             snapshot = snapshot,
@@ -438,12 +415,10 @@ class PlaybackSessionStateHolder @Inject constructor() {
 
             is PlaybackRecoveryPolicy.Action.ReloadWith -> {
                 val from = HwdecMode.fromRuntimeValue(snapshot.hwdecCurrent)
-                    ?: synchronized(lock) { hwdecOverride }
+                    ?: synchronized(lock) { hwdecOverride?.mode }
                     ?: latestDefaultHwdecMode
                 synchronized(lock) {
-                    hwdecOverride = action.hwdec
-                    overrideFromRecovery = true
-                    degradedSourceKey = sourceKey
+                    hwdecOverride = HwdecOverride.Recovery(action.hwdec, sourceKey)
                     _failureReason.value = null
                 }
                 setEngineHwdec(action.hwdec)
@@ -474,6 +449,8 @@ class PlaybackSessionStateHolder @Inject constructor() {
                     )
                 }
             }
+
+            PlaybackRecoveryPolicy.Action.Ignore -> Unit
         }
     }
 
@@ -541,7 +518,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
      * active when the session ended, or null if no override was active.
      */
     internal fun consumeAutoFallbackOnEnd(): HwdecMode? = synchronized(lock) {
-        if (overrideFromRecovery) latestDefaultHwdecMode else null
+        if (hwdecOverride is HwdecOverride.Recovery) latestDefaultHwdecMode else null
     }
 
     /**
@@ -574,11 +551,23 @@ class PlaybackSessionStateHolder @Inject constructor() {
     }
 
     private fun clearFailureStateLocked() {
-        lastHandledError = null
         hwdecOverride = null
-        overrideFromRecovery = false
-        degradedSourceKey = null
-        recoveryPolicy.onSourceChanged(null)
+        recoveryBudget.onSourceChanged(null)
         _failureReason.value = null
+    }
+
+    /**
+     * Who forced a decoder on the engine, and for which source.
+     *
+     * Two facts share one field on purpose: only a recovery override is scoped to a source and
+     * must be dropped when the user opens something else, while a user's explicit choice survives
+     * until they change it. Keeping them as separate flags let the two disagree.
+     */
+    private sealed interface HwdecOverride {
+        val mode: HwdecMode
+
+        data class User(override val mode: HwdecMode) : HwdecOverride
+
+        data class Recovery(override val mode: HwdecMode, val sourceKey: String?) : HwdecOverride
     }
 }

@@ -2,25 +2,21 @@ package dev.gyro.core.domain.session
 
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.engine.model.DegradationSignal
 import dev.gyro.engine.model.NoProgressCause
+import dev.gyro.engine.model.PlaybackFact
 
 /**
- * The single place that decides what to do about a playback that is going wrong.
+ * The single rule book that says what a playback fact means for recovery.
  *
- * Everything upstream reports facts: the engine says *what* happened (no data, no picture,
- * interop failure) and *under which decoder*; the session layer asks this policy what that means.
- * Keeping the decision here is what stops a rule from being re-implemented at three layers —
- * previously the engine reloaded on one signal, the session layer reloaded on another, and the
- * decoder ladder was implied in both.
+ * Stateless on purpose: every input it needs is passed in, and the only thing that accumulates
+ * across attempts — the budget — has its own object with its own lifetime ([RecoveryBudget]). Facts
+ * arrive from exactly one channel ([PlaybackFact]), so a decision here can never depend on which of
+ * several callbacks happened to fire first.
  *
- * The policy is stateful only in one respect: how many degradations a given source has already
- * spent. One counter, one ladder, no per-uri flags scattered around.
+ * The ladder itself lives in [HwdecMode.nextCheaper], so adding a rung never means editing this
+ * class.
  */
-class PlaybackRecoveryPolicy(
-    /** How many rungs of the decoder ladder one source may descend before it is declared broken. */
-    private val maxDegradationsPerSource: Int = 2,
-) {
+class PlaybackRecoveryPolicy {
 
     /** What the session layer should do next. */
     sealed interface Action {
@@ -29,87 +25,101 @@ class PlaybackRecoveryPolicy(
 
         /** Stop trying: surface this reason to the user. */
         data class Fail(val reason: PlaybackFailureReason) : Action
-    }
 
-    private var source: String? = null
-
-    /** Rungs descended for a broken picture (interop failure / no frame presented). */
-    private var ladderStepsUsed: Int = 0
-
-    /** Attempts spent on files mpv itself reported as undecodable. */
-    private var decoderRetriesUsed: Int = 0
-
-    /** Forgets the budget when the user moves to a different source. */
-    fun onSourceChanged(uri: String?) {
-        if (uri == source) return
-        source = uri
-        ladderStepsUsed = 0
-        decoderRetriesUsed = 0
+        /** Nothing to do: the fact is informational, or it is already being handled. */
+        data object Ignore : Action
     }
 
     /**
-     * @param trigger what the engine reported
-     * @param hwdecInUse decoder active when it was reported (blank when nothing decoded yet)
+     * @param fact what the engine observed, with the decoder it observed it under
+     * @param budget attempts this source still has
+     * @param configuredHwdec decoder the engine is configured to use, when no decoder reported
      */
     fun decide(
-        trigger: NoProgressCause,
-        hwdecInUse: String,
+        fact: PlaybackFact,
+        budget: RecoveryBudget,
+        configuredHwdec: String,
+        failedSourceLabel: String,
+    ): Action = when (fact) {
+        is PlaybackFact.NoProgress -> decideNoProgress(
+            cause = fact.cause,
+            decoderInUse = fact.decoderInUse,
+            budget = budget,
+            configuredHwdec = configuredHwdec,
+            failedSourceLabel = failedSourceLabel,
+        )
+
+        is PlaybackFact.PipelineBroken -> decideNoProgress(
+            // A broken picture pipeline is the same situation for policy purposes: the session is
+            // alive, the picture is not, and only the decoder can be changed.
+            cause = NoProgressCause.NO_PICTURE,
+            decoderInUse = fact.decoderInUse,
+            budget = budget,
+            configuredHwdec = configuredHwdec,
+            failedSourceLabel = failedSourceLabel,
+        )
+
+        is PlaybackFact.DecoderFailed -> decideOnDecoderError(
+            hwdecInUse = fact.decoderInUse,
+            budget = budget,
+            failedSourceLabel = failedSourceLabel,
+        )
+
+        // Source problems are not decoder problems: the session layer reports them with the URI it
+        // knows, and no retry can fix them.
+        is PlaybackFact.SourceUnavailable -> Action.Ignore
+
+        PlaybackFact.Unattributed -> Action.Fail(PlaybackFailureReason.Unknown)
+    }
+
+    private fun decideNoProgress(
+        cause: NoProgressCause,
+        decoderInUse: String,
+        budget: RecoveryBudget,
+        configuredHwdec: String,
         failedSourceLabel: String,
     ): Action {
         // No data at all means the native core stopped answering. A reload would queue behind the
         // same wall and hang again, so there is nothing to try — only something to report.
-        if (trigger == NoProgressCause.NO_DATA) {
+        if (cause == NoProgressCause.NO_DATA) {
             return Action.Fail(PlaybackFailureReason.PlayerUnresponsive)
         }
 
-        val running = HwdecMode.fromRuntimeValue(hwdecInUse) ?: HwdecMode.HARDWARE_DIRECT
+        val running = decoderInUse.toHwdecMode(configuredHwdec)
         val cheaper = running.nextCheaper
-        if (cheaper == null) {
-            // Already at the bottom of the ladder: this source genuinely cannot be decoded.
-            return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
-        }
-        if (ladderStepsUsed >= maxDegradationsPerSource) {
+        // Already at the bottom of the ladder: this source genuinely cannot be decoded.
+        if (cheaper == null) return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
+        if (!budget.trySpendLadderStep()) {
             return Action.Fail(codecFailure(running, failedSourceLabel))
         }
-
-        ladderStepsUsed += 1
         return Action.ReloadWith(cheaper)
     }
 
     /**
-     * A degradation signal is not an error: the session is alive, a sub-pipeline is broken. It uses
-     * the same ladder and the same budget, so a source cannot be degraded twice for the same reason.
-     */
-    fun decideOnSignal(signal: DegradationSignal, failedSourceLabel: String): Action = decide(
-        // Both signals mean the same thing for policy purposes: a picture pipeline that is not
-        // delivering, on a session that is still alive.
-        trigger = NoProgressCause.NO_PICTURE,
-        hwdecInUse = signal.hwdecInUse,
-        failedSourceLabel = failedSourceLabel,
-    )
-
-    /**
      * mpv reported a decoder/demux error for the file itself.
      *
-     * This is a different situation from a broken frame handoff: a decoder that returned an error
-     * is unlikely to behave better one rung down, so the ladder skips straight past copy-back to
-     * software. A user-pinned decoder is still degraded — an error is not a preference.
+     * A decoder that returned an error is unlikely to behave better one rung down, so the ladder
+     * skips straight past copy-back to software. No decoder ever reporting means the failure was in
+     * opening or demuxing, and blaming the decoder would be a guess.
      */
-    fun decideOnDecoderError(hwdecInUse: String, failedSourceLabel: String): Action {
-        // No decoder ever reported for this file: the failure was opening or demuxing it, so
-        // blaming the decoder and spending a retry on it would be a guess.
+    private fun decideOnDecoderError(
+        hwdecInUse: String,
+        budget: RecoveryBudget,
+        failedSourceLabel: String,
+    ): Action {
         val running = HwdecMode.fromRuntimeValue(hwdecInUse)
             ?: return Action.Fail(PlaybackFailureReason.DemuxError(REASON_BEFORE_DECODE))
-        if (!running.isHardware) {
-            return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
-        }
-        // An errored decoder jumps straight to software, so there is exactly one rung to spend.
-        if (decoderRetriesUsed >= 1) {
+        if (!running.isHardware) return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
+        if (!budget.trySpendDecoderRetry()) {
             return Action.Fail(codecFailure(running, failedSourceLabel))
         }
-        decoderRetriesUsed += 1
         return Action.ReloadWith(HwdecMode.SOFTWARE)
     }
+
+    private fun String.toHwdecMode(configuredHwdec: String): HwdecMode =
+        HwdecMode.fromRuntimeValue(this)
+            ?: HwdecMode.fromRuntimeValue(configuredHwdec)
+            ?: HwdecMode.HARDWARE_DIRECT
 
     private fun codecFailure(mode: HwdecMode, label: String): PlaybackFailureReason =
         if (mode.isHardware) {

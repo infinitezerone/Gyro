@@ -6,20 +6,21 @@ import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
-import dev.gyro.core.model.HWDEC_HARDWARE_COPY
-import dev.gyro.core.model.HWDEC_SOFTWARE
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
-import dev.gyro.engine.media.VideoDecodeCapability
 import dev.gyro.engine.media.resolveVideoMimeType
+import dev.gyro.engine.config.DecoderResolver
+import dev.gyro.engine.config.HwdecDecision
 import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
+import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
+import dev.gyro.engine.model.toFact
 import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.trace.EngineLog
 import dev.gyro.engine.trace.SwitchTrace
@@ -58,7 +59,10 @@ class MediaLoadCoordinator(
     private val configurator: MpvOptionConfigurator,
     private val remoteResolver: RemoteMediaResolver? = null,
     private val context: android.content.Context? = null,
-    private val capability: VideoDecodeCapability = VideoDecodeCapability(),
+    /** Single owner of "which decoder does this load ask for"; see [DecoderResolver]. */
+    private val decoderResolver: DecoderResolver = DecoderResolver(),
+    /** Publishes observations to the session layer; the engine never acts on them itself. */
+    private val emitFact: (PlaybackFact) -> Unit = {},
 ) {
 
     companion object {
@@ -134,6 +138,16 @@ class MediaLoadCoordinator(
     private var pendingEpoch: Long = 0L
     private var pendingOptions: List<Pair<String, String>> = emptyList()
 
+    /**
+     * Decoder decision of the load in flight, read again when that load is finally submitted.
+     *
+     * A load that parks until the surface arrives is submitted later, and the value it reports has
+     * to keep describing *this* file: recomputing it at submit time would read whatever the engine
+     * was configured with since, which is exactly how a previous file's decoder leaked forward.
+     */
+    @Volatile
+    private var loadDecoder: HwdecDecision? = null
+
     @Volatile
     private var currentLoadJob: Job? = null
 
@@ -163,7 +177,9 @@ class MediaLoadCoordinator(
         // Kotlin mirror and Rust authority out of sync for that session. Idempotent (CAS).
         ensureInitialized()
         val epoch = bridge.nextEpoch()
-        val capabilityOptions = decodeCapabilityOptions(item)
+        val decoder = resolveDecoder(item)
+        loadDecoder = decoder
+        val extraOptions = decoder.toPerFileOptions()
         beginLoad(
             target = target,
             title = item.title,
@@ -199,7 +215,7 @@ class MediaLoadCoordinator(
                             startPositionMs = item.startPositionMs,
                             label = target,
                             epoch = jobEpoch,
-                            extraOptions = capabilityOptions,
+                            extraOptions = extraOptions,
                         )
                         owned = null
                     } else {
@@ -218,6 +234,7 @@ class MediaLoadCoordinator(
                                 playbackState = PlaybackState.ERROR
                             )
                         }
+                        emitFact(error.toFact(""))
                     }
                 } finally {
                     owned?.close()
@@ -244,7 +261,7 @@ class MediaLoadCoordinator(
                             startPositionMs = item.startPositionMs,
                             label = target,
                             epoch = jobEpoch,
-                            extraOptions = capabilityOptions,
+                            extraOptions = extraOptions,
                         )
                     } else {
                         EngineLog.i(
@@ -265,6 +282,7 @@ class MediaLoadCoordinator(
                                 playbackState = PlaybackState.ERROR
                             )
                         }
+                        emitFact(error.toFact(""))
                     }
                 }
             }
@@ -274,7 +292,7 @@ class MediaLoadCoordinator(
                 startPositionMs = item.startPositionMs,
                 label = target,
                 epoch = epoch,
-                extraOptions = capabilityOptions,
+                extraOptions = extraOptions,
             )
         }
     }
@@ -475,10 +493,15 @@ class MediaLoadCoordinator(
             return
         }
         val target = source.takeTargetUrl()
-        extraOptions.firstOrNull { it.first == MpvOption.HWDEC.key }?.let { (_, value) ->
-            // Keep the reported fact in step with what this load actually asks for: `hwdec-current`
-            // stays empty until a decoder runs, so this is the only truthful source until then.
-            store.update { it.copy(hwdecRequested = value) }
+        // Report the decoder this load actually asks for, in priority order: a per-file option for
+        // this file, a decoder the user (or a recovery decision) switched on at runtime, and only
+        // then this load's own decision. Leaving the previous file's value in place is what let a
+        // forced-software file make the next one look like it was already decoding in software.
+        val requestedHwdec = extraOptions.firstOrNull { it.first == MpvOption.HWDEC.key }?.second
+            ?: playbackController.requestedHwdec
+            ?: loadDecoder?.value
+        if (requestedHwdec != null) {
+            store.update { it.copy(hwdecRequested = requestedHwdec) }
         }
         SwitchTrace.log("LOAD_COMMAND_ISSUED", "url=$target, isSurfaceAttached=$isSurfaceAttached, epoch=$epoch")
         EngineLog.i(TAG, "submit: url=$target, startPositionMs=$startPositionMs, epoch=$epoch")
@@ -521,30 +544,44 @@ class MediaLoadCoordinator(
     }
 
     /**
-     * Per-file decoder override derived from the platform's codec table, or nothing.
+     * The decoder decision for [item]: the engine-wide configuration, narrowed to what the codec
+     * table says this source can actually run on.
      *
-     * This is the cheap, standard first line: if no hardware decoder even claims this MIME and
-     * size, the file must not start on one. It costs one provider `getType` call and a table scan,
-     * changes nothing for files we have no information about, and never overrides a decoder the
-     * user pinned themselves.
+     * Resolution itself lives in [DecoderResolver]; this only feeds it the facts it cannot know
+     * (this item's MIME, size, and whether the user pinned a decoder themselves) and records the
+     * answer so the reported decoder is never a stale value from a previous file.
      */
-    private fun decodeCapabilityOptions(item: MediaItem): List<Pair<String, String>> = runCatching {
-        val uri = item.uri ?: item.target.takeIf { it.startsWith("content://") }?.toUri()
-        val mime = resolveVideoMimeType(uri, context?.contentResolver) ?: return@runCatching emptyList()
-        if (capability.verdict(mime, item.initialWidth, item.initialHeight) !=
-            VideoDecodeCapability.Verdict.NO_HARDWARE
-        ) {
-            return@runCatching emptyList()
-        }
+    private fun resolveDecoder(item: MediaItem): HwdecDecision {
+        val state = configurator.currentState
+        val configured = decoderResolver.forConfiguration(state.settings, bridge.isZeroCopySafe())
 
-        EngineLog.i(TAG, "decode capability: no hardware decoder claims $mime, forcing software decode")
-        listOf(MpvOption.HWDEC.key to HWDEC_SOFTWARE)
-    }.getOrElse { failure ->
-        // A capability probe must never be able to break loading: any surprise here means
-        // "no opinion", which leaves the configured decoder exactly as it was.
-        EngineLog.w(TAG, "decode capability probe failed, keeping configured decoder", failure)
-        emptyList()
+        // Everything here is best-effort: a resolver, a URI parse or a codec-table query may be
+        // unavailable (unit tests, stripped builds) and "no opinion" must never break a load.
+        val mime = runCatching {
+            val uri = item.uri ?: item.target.takeIf { it.startsWith("content://") }?.toUri()
+            resolveVideoMimeType(uri, context?.contentResolver)
+        }.getOrNull()
+        val decision = decoderResolver.forLoad(
+            configured = configured,
+            mime = mime,
+            width = item.initialWidth,
+            height = item.initialHeight,
+        )
+        EngineLog.i(
+            TAG,
+            "decoder: value=${decision.value} reason=${decision.reason} mime=$mime " +
+                "size=${item.initialWidth}x${item.initialHeight}",
+        )
+        return decision
     }
+
+    /**
+     * The `loadfile` options implied by a decision. Only a decision that *narrows* the engine-wide
+     * configuration becomes a per-file option; restating it would pin the decoder to this file for
+     * no reason and outlive the evidence that produced it.
+     */
+    private fun HwdecDecision.toPerFileOptions(): List<Pair<String, String>> =
+        if (needsPerFileOption) listOf(MpvOption.HWDEC.key to value) else emptyList()
 
     /**
      * Watches a submitted load and terminates it when it stops making observable progress.
@@ -558,10 +595,10 @@ class MediaLoadCoordinator(
      *   still fires when the event pump is dead.
      * - **Loaded, but no picture.** The file opened and the event pump is alive, yet no frame is
      *   ever presented — mpv may well keep decoding audio and advancing its clock while its video
-     *   output stays silent, so position movement is not evidence of health here. Reporting this
-     *   as a stall would be wrong: the core is answering, so the session layer's hardware →
-     *   software fallback can still recover it. It is therefore reported as an ordinary
-     *   [PlaybackError.PlaybackFailed].
+     *   output stays silent, so position movement is not evidence of health here. This is reported
+     *   as [PlaybackError.NoProgress] with [NoProgressCause.NO_PICTURE]: not a stall (the core is
+     *   answering), and not a verdict either — the session layer decides whether that earns a
+     *   cheaper decoder.
      *
      * A slow source is not a stall: buffer growth, cache throughput or any position movement means
      * data is still flowing. Only the absence of all movement is terminal.
@@ -653,6 +690,7 @@ class MediaLoadCoordinator(
                         )
                     }
                 }
+                emitFact(error.toFact(error.hwdecInUse))
                 return@launch
             }
         }

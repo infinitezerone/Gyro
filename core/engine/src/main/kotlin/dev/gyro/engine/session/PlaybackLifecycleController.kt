@@ -6,10 +6,12 @@ import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioFocusController
 import dev.gyro.engine.config.HwdecValues
-import dev.gyro.engine.model.DegradationSignal
 import dev.gyro.engine.model.EnginePlaybackException
+import dev.gyro.engine.model.PipelineFault
+import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
+import dev.gyro.engine.model.toFact
 import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.trace.EngineLog
 import dev.gyro.engine.trace.SwitchTrace
@@ -31,7 +33,7 @@ open class PlaybackLifecycleController(
     private val getTimePosMs: () -> Long,
     private val getRequestedTitle: () -> String = { "" },
     private val onReplay: () -> Unit = NoOpReplay,
-    private val onDegradation: (DegradationSignal) -> Unit = {}
+    private val onFact: (PlaybackFact) -> Unit = {}
 ) : EngineSubsystem {
 
     private var cumulativeVoDropped: Long = 0L
@@ -42,6 +44,17 @@ open class PlaybackLifecycleController(
 
     /** 零拷贝硬解互操作已被判定不可用，一次会话内只降级一次，避免失败循环。 */
     private var hwdecFallbackTriggered: Boolean = false
+
+    /**
+     * 运行时切过的解码器（用户手动切换或恢复策略决定），null 表示从未切过。
+     *
+     * `hwdec-current` 只有真正开始解码才有值，而 mpv 的 `hwdec` 属性在一次 load 期间保持这个
+     * 请求值。加载路径据此区分"本次文件要求的值"和"引擎当前要求的值"，避免把上一支片子的
+     * per-file 覆盖当成当前值继续上报。
+     */
+    @Volatile
+    var requestedHwdec: String? = null
+        private set
 
     companion object {
         private const val TAG = "PlaybackLifecycle"
@@ -162,6 +175,7 @@ open class PlaybackLifecycleController(
                         message = "mpv failed to load or play media (reason=${event.reason}, target=$target)"
                     )
                     val error = PlaybackErrorClassifier.fromMpvEndFileError(cause)
+                    val decoderInUse = store.current.effectiveDecoderLabel()
                     store.update {
                         it.copy(
                             session = SessionPhase.Failed(target.ifBlank { null }, error),
@@ -170,6 +184,9 @@ open class PlaybackLifecycleController(
                             isPlaying = false
                         )
                     }
+                    // The snapshot carries the error for the UI; the fact carries what the policy
+                    // needs. Emitting here keeps both derived from the same classification.
+                    onFact(error.toFact(decoderInUse))
                 }
                 MpvNativeBridge.EndReason.QUIT -> {
                     store.update {
@@ -384,6 +401,7 @@ open class PlaybackLifecycleController(
         bridge.setPropertyString("hwdec", target)
         // Request only: `hwdec-current` starts from the next decode, so the active mode must keep
         // coming from mpv (FILE_LOADED / property echo) instead of echoing the request back.
+        requestedHwdec = target
         store.update { it.copy(hwdecRequested = target) }
     }
 
@@ -400,7 +418,7 @@ open class PlaybackLifecycleController(
         val hwdecInUse = store.current.effectiveDecoderLabel()
         EngineLog.w(TAG, "Zero-copy hwdec interop failed repeatedly (hwdec=$hwdecInUse)")
         SwitchTrace.log("HWDEC_FALLBACK", "report interop failure, hwdec=$hwdecInUse")
-        onDegradation(DegradationSignal.HwdecInteropFailed(hwdecInUse))
+        onFact(PlaybackFact.PipelineBroken(PipelineFault.HWDEC_INTEROP, hwdecInUse))
     }
 
     /**
@@ -411,7 +429,7 @@ open class PlaybackLifecycleController(
         val hwdecInUse = store.current.effectiveDecoderLabel()
         EngineLog.w(TAG, "Video output dropped after re-arm (hwdec=$hwdecInUse)")
         SwitchTrace.log("VIDEO_OUTPUT_DROPPED", "hwdec=$hwdecInUse")
-        onDegradation(DegradationSignal.VideoOutputDropped(hwdecInUse))
+        onFact(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, hwdecInUse))
     }
 
     fun abandonAudioFocus() {

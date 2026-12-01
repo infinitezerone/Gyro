@@ -16,35 +16,60 @@ apart.
 | Layer | Owns | Does not own |
 |---|---|---|
 | Native (Rust) | Reporting broken sub-pipelines (`aimagereader` handoff, VO re-arm gate), self-repairing mpv state | Deciding to reload the file |
-| Engine (Kotlin) | Watching a load for progress; emitting `PlaybackError.NoProgress(trigger, …)` and `DegradationSignal` | Choosing a decoder, retrying, deciding when to give up |
+| Engine (Kotlin) | **Resolving the decoder from device facts** (`DecoderResolver`: codec table, remembered wedge, configured default), watching a load for progress, emitting `PlaybackFact` on a single channel | Retrying, degrading after a failure, deciding when to give up |
 | Session (domain) | `PlaybackRecoveryPolicy`: the decoder ladder, the retry budget, the user-facing reason | Sniffing logs, reading mpv properties, knowing what a decoder is doing |
 | UI | Rendering the reason, offering Retry | Inferring causes from messages |
 
+Two consequences worth keeping in mind:
+
+- **Decoder resolution is not policy.** "No hardware decoder claims this codec at this size" is a
+  machine fact, so it belongs next to the EGL probe and the remembered wedge — one resolver, one
+  answer, used both for the engine-wide `hwdec` option and for the per-file `loadfile` option.
+- **What happens after a failure is policy.** The engine never reloads, never picks a cheaper
+  decoder, and never decides to give up.
+
 ## Facts the engine emits
 
-- `PlaybackError.NoProgress` — `trigger` is `NO_DATA` (nothing arrived at all), `NO_PICTURE` (file
-  opened, no frame ever presented), or `DECODER_INTEROP` (frame handoff reported broken). It also
-  carries `hwdecInUse` and `hwdecPinnedByUser`, so policy can decide without guessing.
-- `DegradationSignal.HwdecInteropFailed` — same information, but nothing failed *yet*: the session is
-  alive and a sub-pipeline is broken. It exists so a recoverable observation does not have to be
-  dressed up as an error, which would flash the error card for a session that is about to reload.
+All of it travels on one channel — `PlayerEngine.facts: Flow<PlaybackFact>` — so a policy never has
+to reconstruct an input from a mix of snapshot fields and callbacks:
+
+- `PlaybackFact.NoProgress` — `cause` is `NO_DATA` (nothing arrived at all), `NO_PICTURE` (file
+  opened, no frame presented), or `DECODER_INTEROP`. Carries `decoderInUse`, resolved through
+  `PlaybackSnapshot.effectiveDecoderLabel()` so an unreported decoder falls back to what this load
+  actually asked for instead of "software".
+- `PlaybackFact.DecoderFailed` — mpv ended the file with `reason=error`.
+- `PlaybackFact.SourceUnavailable` — the source could not be opened at all (missing / refused).
+- `PlaybackFact.PipelineBroken` — a sub-pipeline reported itself broken while the session is alive
+  (`HWDEC_INTEROP`, `VIDEO_OUTPUT_DROPPED`). Not an error: nothing failed to load.
+- `PlaybackFact.Unattributed` — the engine could not classify it.
+
+The snapshot still carries a `PlaybackError` for the UI and media3; both are produced from the same
+classification at the same moment, so they cannot disagree. No layer above the engine decides from
+`PlaybackSnapshot.error`.
+
+Every load also logs one line — `decoder: value=… reason=… mime=… size=…` — because `hwdec-current`
+stays empty until a decoder runs, and "which decoder did we ask for" is otherwise unknowable.
 
 ## The policy table
 
 `PlaybackRecoveryPolicy` holds the only copy of the ladder (`HwdecMode.nextCheaper`:
-direct → copy-back → software) and the only retry budget.
+direct → copy-back → software). It is stateless: facts in, action out. The only thing that
+accumulates — the budget — is a separate object (`RecoveryBudget`) whose lifetime is the source, so
+it cannot leak from one file to the next.
 
 | Trigger | Decoder in use | Action |
 |---|---|---|
-| `NO_DATA` | any | Fail `PlayerUnresponsive` — a dead core cannot be reloaded in-process |
-| `NO_PICTURE` / `DECODER_INTEROP` | hardware | Reload one rung cheaper |
-| `NO_PICTURE` / `DECODER_INTEROP` | software | Fail `DemuxError` — nothing left to try |
-| `NO_PICTURE` / `DECODER_INTEROP` | pinned by user | Fail `CodecCrash` — do not override an explicit choice |
-| mpv decoder error | hardware | Reload with software (one attempt per source) |
-| mpv decoder error | software or unreported | Fail `DemuxError` |
+| `NoProgress(NO_DATA)` | any | Fail `PlayerUnresponsive` — a dead core cannot be reloaded in-process |
+| `NoProgress(NO_PICTURE)` / `PipelineBroken` | hardware | Reload one rung cheaper |
+| `NoProgress(NO_PICTURE)` / `PipelineBroken` | software | Fail `DemuxError` — nothing left to try |
+| `DecoderFailed` | hardware | Reload with software (one attempt per source) |
+| `DecoderFailed` | software or unreported | Fail `DemuxError` |
+| `SourceUnavailable` | — | `Ignore`; the session layer reports it with its own URI |
 | any | budget spent | Fail `CodecCrash` |
 
 Budgets are per source and reset when the source changes: two ladder steps, one decoder-error retry.
+There is no "the user pinned a decoder" case: the GUI settings layer is applied last and always wins
+over an `hwdec` written in mpv.conf, so such a state cannot exist to be respected.
 
 ## Deadlines
 
@@ -53,7 +78,7 @@ still works when the event pump is wedged.
 
 | Situation | Local | Network / LAN |
 |---|---|---|
-| No signal at all | 10 s | 30 s (must stay above mpv's `network-timeout`) |
+| No signal at all | 10 s | 40 s (must stay above mpv's own abort at 24–31 s) |
 | Loaded but no picture | 6 s | 15 s |
 | Paused by the user | stops watching after 60 s | same |
 
