@@ -44,12 +44,6 @@ class LoadMediaUseCase @Inject constructor(
     private val saveProgressUseCase: SavePlaybackProgressUseCase,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
-    /**
-     * Headers each URI was last opened with, kept for the process lifetime so a reload of the same
-     * source keeps its auth. Credentials stay in memory: history persistence is intentionally avoided.
-     */
-    private val sessionHeaders = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
-
     operator fun invoke(source: PlaybackSource): Job? {
         val targetUri = when (source) {
             is PlaybackSource.FromPlaylist -> source.targetItem.contentUri
@@ -106,7 +100,7 @@ class LoadMediaUseCase @Inject constructor(
         // retry) come back as UriItem without headers, so without this the second request loses
         // Authorization/Referer and surfaces as a decode error. Deliberately not persisted.
         if (httpHeaders.isNotEmpty()) {
-            sessionHeaders[targetUri.toString()] = httpHeaders
+            sessionStateHolder.rememberSessionHeaders(targetUri.toString(), httpHeaders)
         }
         val externalSubtitles = when (source) {
             is PlaybackSource.FromPlaylist -> source.externalSubtitles
@@ -146,6 +140,7 @@ class LoadMediaUseCase @Inject constructor(
             }
         }
 
+        ensureSessionMonitorActive()
         val job = sessionStateHolder.launchLoad(
             uri = targetUri,
             scope = scope,
@@ -183,7 +178,10 @@ class LoadMediaUseCase @Inject constructor(
                 httpHeaders.isNotEmpty() -> httpHeaders
                 (source as? PlaybackSource.Single)?.httpHeadersExplicit == true -> emptyMap()
                 else -> progress?.httpHeaders.orEmpty()
-                    .ifEmpty { sessionHeaders[targetUri.toString()].orEmpty() }
+                    .ifEmpty { sessionStateHolder.getSessionHeaders(targetUri.toString()) }
+            }
+            if (effectiveHeaders.isNotEmpty()) {
+                sessionStateHolder.rememberSessionHeaders(targetUri.toString(), effectiveHeaders)
             }
             currentCoroutineContext().ensureActive()
             if (!isCurrentLoad()) return@launchLoad
@@ -250,7 +248,6 @@ class LoadMediaUseCase @Inject constructor(
                 }
             }
         }
-        ensureSessionMonitorActive()
         serviceLauncher.start()
         return job
     }
@@ -269,7 +266,7 @@ class LoadMediaUseCase @Inject constructor(
         return isCurrentLoad() && loadedSnapshot.session is SessionPhase.Loaded
     }
 
-    private fun ensureSessionMonitorActive() {
+    internal fun ensureSessionMonitorActive() {
         sessionStateHolder.ensureSessionMonitor(
             scope = scope,
             engine = engine,

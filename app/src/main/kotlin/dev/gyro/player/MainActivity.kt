@@ -194,6 +194,11 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.handleAppStart()
+    }
+
     override fun onStop() {
         super.onStop()
         viewModel.handleAppStop(isInPictureInPictureMode)

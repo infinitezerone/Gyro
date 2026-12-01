@@ -1508,6 +1508,108 @@ class DomainUseCasesTest {
         assertNotNull(retryJob)
         assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
     }
+
+    @Test
+    fun testEndPlaybackSessionUseCase_restoresDefaultHwdecAfterExplicitUserOverride() = runCaseTest {
+        val loadUseCase = LoadMediaUseCase(
+            engine = engine,
+            mediaRepository = mediaRepo,
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            subtitleRepository = subtitleRepo,
+            serviceLauncher = fakeServiceLauncher,
+            sessionStateHolder = sessionStateHolder,
+            playlistStateHolder = playlistStateHolder,
+            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+            scope = testScope,
+        )
+        val endUseCase = EndPlaybackSessionUseCase(
+            engine = engine,
+            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+            thumbnailRepository = dev.gyro.core.data.repository.DefaultThumbnailRepository(testContext, testScope, testDispatcher),
+            serviceLauncher = fakeServiceLauncher,
+            sessionStateHolder = sessionStateHolder,
+            playlistStateHolder = playlistStateHolder,
+        )
+        engine.setBackgroundPlaybackAllowed(true)
+
+        loadUseCase(PlaybackSource.Single(TestUri("file:///first.mp4")))
+        runCurrent()
+
+        sessionStateHolder.onExplicitHwdecSelected(HwdecMode.SOFTWARE)
+        engine.setHwdec(HwdecMode.SOFTWARE)
+        assertEquals("no", fakeBridge.properties["hwdec"])
+
+        endUseCase(SessionEndReason.USER_EXIT)
+        runCurrent()
+
+        // Exiting the session must restore the engine's hwdec back to the configured default.
+        assertEquals("mediacodec,mediacodec-copy", fakeBridge.properties["hwdec"])
+    }
+
+    @Test
+    fun testHandleAppBackgroundUseCase_onAppForegroundCancelsPendingPause() = runCaseTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<dev.gyro.core.model.UserSettings>()
+        val delayedSettings = object : dev.gyro.core.data.repository.SettingsRepository by settingsRepo {
+            override val settings: Flow<dev.gyro.core.model.UserSettings> = kotlinx.coroutines.flow.flow {
+                emit(gate.await())
+            }
+        }
+        val bgUseCase = HandleAppBackgroundUseCase(
+            engine = engine,
+            settingsRepository = delayedSettings,
+            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+            sessionStateHolder = sessionStateHolder,
+            scope = testScope,
+        )
+        sessionStateHolder.setSessionActive(true)
+        fakeBridge.emitPropertyFlag("pause", false)
+        runCurrent()
+
+        bgUseCase(isPip = false)
+        runCurrent()
+        // User returns to foreground before DataStore emits.
+        bgUseCase.onAppForeground()
+        gate.complete(dev.gyro.core.model.UserSettings(backgroundAudio = false))
+        runCurrent()
+
+        assertEquals(false, fakeBridge.properties["pause"])
+    }
+
+    @Test
+    fun testLoadMediaUseCase_preservesHistoryHeadersAcrossHwdecFallbackReload() = runCaseTest {
+        val videoUri = TestUri("https://cdn.example.com/auth.mkv")
+        historyRepo.saveProgress(
+            uri = videoUri,
+            positionMs = 15_000L,
+            durationMs = 100_000L,
+            httpHeaders = mapOf("Authorization" to "Bearer from-history"),
+        )
+        val useCase = LoadMediaUseCase(
+            engine = engine,
+            mediaRepository = mediaRepo,
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            subtitleRepository = subtitleRepo,
+            serviceLauncher = fakeServiceLauncher,
+            sessionStateHolder = sessionStateHolder,
+            playlistStateHolder = playlistStateHolder,
+            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+            scope = testScope,
+        )
+        engine.setBackgroundPlaybackAllowed(true)
+
+        useCase(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+        assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
+
+        // Trigger hwdec auto-fallback reload (onReloadUri passes startPositionOverrideMs != null).
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        runCurrent()
+
+        assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+        assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */

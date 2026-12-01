@@ -61,6 +61,7 @@ class DefaultPlaybackSession @Inject constructor(
 ) : PlaybackSession {
 
     init {
+        loadMediaUseCase.ensureSessionMonitorActive()
         scope.launch {
             var previousDefaultHwdec: String? = null
             combine(
@@ -112,6 +113,8 @@ class DefaultPlaybackSession @Inject constructor(
         navigatePlaylistUseCase(step, triggerSource)
 
     override fun handleAppBackground(isPip: Boolean): Job? = handleAppBackgroundUseCase(isPip)
+
+    override fun handleAppForeground() = handleAppBackgroundUseCase.onAppForeground()
 
     override fun handlePipDismissed() = handleAppBackgroundUseCase.onPipDismissed()
 

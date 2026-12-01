@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,7 +35,10 @@ class WedgedCoreGuard @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) {
 
+    private val started = AtomicBoolean(false)
+
     fun start(scope: CoroutineScope) {
+        if (!started.compareAndSet(false, true)) return
         scope.launch {
             session.events
                 .filterIsInstance<PlaybackSessionEvent.EngineUnrecoverable>()

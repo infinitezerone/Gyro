@@ -94,6 +94,10 @@ class MainActivityViewModel @Inject constructor(
         session.load(source)
     }
 
+    fun handleAppStart() {
+        session.handleAppForeground()
+    }
+
     fun handleAppStop(isPip: Boolean) {
         session.handleAppBackground(isPip)
     }

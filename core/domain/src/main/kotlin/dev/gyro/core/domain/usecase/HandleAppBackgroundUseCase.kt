@@ -34,9 +34,14 @@ class HandleAppBackgroundUseCase @Inject constructor(
         saveProgressUseCase()
         engine.render.detachSurface()
         backgroundJob?.cancel()
+        val capturedGen = sessionStateHolder.currentLoadGeneration()
         val job = scope.launch {
             val backgroundAudioEnabled = settingsRepository.settings.first().backgroundAudio
-            if (!sessionStateHolder.sessionActive.value) return@launch
+            if (!sessionStateHolder.sessionActive.value ||
+                sessionStateHolder.currentLoadGeneration() != capturedGen
+            ) {
+                return@launch
+            }
             if (backgroundAudioEnabled) {
                 engine.setBackgroundPlaybackAllowed(true)
             } else {
@@ -46,6 +51,12 @@ class HandleAppBackgroundUseCase @Inject constructor(
         }
         backgroundJob = job
         return job
+    }
+
+    /** Cancels any pending background-audio preference read when the app returns to foreground. */
+    fun onAppForeground() {
+        backgroundJob?.cancel()
+        backgroundJob = null
     }
 
     /**

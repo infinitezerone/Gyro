@@ -12,6 +12,7 @@ import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -62,6 +64,23 @@ class PlaybackSessionStateHolder @Inject constructor() {
     private var sleepTimerJob: Job? = null
     private var pendingLoadUri: Uri? = null
     private var loadGeneration: Long = 0L
+
+    /**
+     * Headers each URI was last opened with, kept for the process lifetime so a reload of the same
+     * source keeps its auth across non-singleton UseCase instances. Credentials stay in memory.
+     */
+    private val sessionHeaders = ConcurrentHashMap<String, Map<String, String>>()
+
+    internal fun rememberSessionHeaders(uriKey: String, headers: Map<String, String>) {
+        if (headers.isNotEmpty()) {
+            sessionHeaders[uriKey] = headers
+        }
+    }
+
+    internal fun getSessionHeaders(uriKey: String): Map<String, String> =
+        sessionHeaders[uriKey].orEmpty()
+
+    internal fun currentLoadGeneration(): Long = synchronized(lock) { loadGeneration }
 
     /** Decoder forced on the engine, and who forced it; null when the configuration decides. */
     private var hwdecOverride: HwdecOverride? = null
@@ -111,12 +130,15 @@ class PlaybackSessionStateHolder @Inject constructor() {
         if (preserveHwdecOverride) return
         val shouldRestore = synchronized(lock) {
             _failureReason.value = null
-            val hadOverride = hwdecOverride != null
-            if (hadOverride) {
-                hwdecOverride = null
+            val hadRecovery = when (hwdecOverride) {
+                null, is HwdecOverride.User -> false
+                is HwdecOverride.Recovery -> {
+                    hwdecOverride = null
+                    true
+                }
             }
             recoveryBudget.onSourceChanged(null)
-            hadOverride
+            hadRecovery
         }
         if (shouldRestore) {
             setEngineHwdec(defaultHwdecMode)
@@ -125,7 +147,6 @@ class PlaybackSessionStateHolder @Inject constructor() {
 
     internal fun setSessionActive(active: Boolean) {
         val jobToCancel: Job?
-        val monitorToCancel: Job?
         val sleepToCancel: Job?
         synchronized(lock) {
             _sessionActive.value = active
@@ -134,20 +155,16 @@ class PlaybackSessionStateHolder @Inject constructor() {
                 pendingLoadUri = null
                 jobToCancel = activeLoadJob
                 activeLoadJob = null
-                monitorToCancel = trackingJob
-                trackingJob = null
                 sleepToCancel = sleepTimerJob
                 sleepTimerJob = null
                 _sleepTimerSecondsRemaining.value = 0L
                 clearFailureStateLocked()
             } else {
                 jobToCancel = null
-                monitorToCancel = null
                 sleepToCancel = null
             }
         }
         jobToCancel?.cancel()
-        monitorToCancel?.cancel()
         sleepToCancel?.cancel()
     }
 
@@ -204,8 +221,8 @@ class PlaybackSessionStateHolder @Inject constructor() {
         onEnsureServiceRunning: () -> Unit = {},
     ) {
         synchronized(lock) {
-            if (!_sessionActive.value || trackingJob?.isActive == true) return
-            trackingJob = scope.launch {
+            if (trackingJob?.isActive == true) return
+            trackingJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 var advanceJob: Job? = null
 
                 // 1. Track configured default decoder mode while the session is active
@@ -218,6 +235,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
                 // 2. Auto-advance when video ends, or clear sleep timer when queue finishes
                 launch {
                     engine.playbackState.collect { state ->
+                        if (!_sessionActive.value) return@collect
                         if (state == PlaybackState.ENDED) {
                             if (playlist.hasAutoAdvanceTarget) {
                                 val endedIndex = playlist.currentIndex.value
@@ -246,6 +264,10 @@ class PlaybackSessionStateHolder @Inject constructor() {
                 launch {
                     var wasPlaying = engine.isPlaying.value
                     engine.isPlaying.collect { playing ->
+                        if (!_sessionActive.value) {
+                            wasPlaying = playing
+                            return@collect
+                        }
                         if (wasPlaying && !playing) {
                             onSaveProgress()
                         } else if (!wasPlaying && playing) {
@@ -263,6 +285,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
                         var lastCheckpointPosMs = 0L
                         while (isActive) {
                             delay(CHECKPOINT_INTERVAL_MS)
+                            if (!_sessionActive.value) return@collectLatest
                             val snapshot = engine.state.value
                             val uri = snapshot.currentUri ?: continue
                             val dur = snapshot.durationMs
@@ -285,7 +308,7 @@ class PlaybackSessionStateHolder @Inject constructor() {
                     }
                 }
 
-                launch {
+                launch(start = CoroutineStart.UNDISPATCHED) {
                     engine.facts.collect { fact ->
                         onEngineFact(
                             fact = fact,
@@ -329,8 +352,8 @@ class PlaybackSessionStateHolder @Inject constructor() {
             if (snapshot.playbackState != PlaybackState.ERROR || snapshot.error == null) {
                 _failureReason.value = null
             }
+            recoveryBudget.onSourceChanged(currentKey)
         }
-        recoveryBudget.onSourceChanged(currentKey)
         if (shouldRestoreHwdec) setEngineHwdec(defaultHwdecMode)
     }
 
@@ -520,7 +543,10 @@ class PlaybackSessionStateHolder @Inject constructor() {
      * active when the session ended, or null if no override was active.
      */
     internal fun consumeAutoFallbackOnEnd(): HwdecMode? = synchronized(lock) {
-        if (hwdecOverride is HwdecOverride.Recovery) latestDefaultHwdecMode else null
+        when (hwdecOverride) {
+            null -> null
+            is HwdecOverride.Recovery, is HwdecOverride.User -> latestDefaultHwdecMode
+        }
     }
 
     /**
@@ -529,7 +555,6 @@ class PlaybackSessionStateHolder @Inject constructor() {
      */
     internal fun endSession(): Boolean {
         val jobToCancel: Job?
-        val monitorToCancel: Job?
         val sleepToCancel: Job?
         synchronized(lock) {
             if (!_sessionActive.compareAndSet(expect = true, update = false)) {
@@ -539,15 +564,12 @@ class PlaybackSessionStateHolder @Inject constructor() {
             pendingLoadUri = null
             jobToCancel = activeLoadJob
             activeLoadJob = null
-            monitorToCancel = trackingJob
-            trackingJob = null
             sleepToCancel = sleepTimerJob
             sleepTimerJob = null
             _sleepTimerSecondsRemaining.value = 0L
             clearFailureStateLocked()
         }
         jobToCancel?.cancel()
-        monitorToCancel?.cancel()
         sleepToCancel?.cancel()
         return true
     }
