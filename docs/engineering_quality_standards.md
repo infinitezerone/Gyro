@@ -71,3 +71,23 @@
 4. **单向棘轮与死路状态**
    - 新增的标志位、持久化故障记忆（如 `hardwareDecodeWedgedOn`）、UI 锁（如 `isExiting`、`leaving`）是否有明确的复位路径和用户可见出口？
    - 失败卡片、空状态、返回键在边界栈（如外部 Intent 单页栈 `[Player]`）下是否会卡死无响应？
+
+---
+
+## 三、Domain 分层与抽象取舍原则
+
+借鉴社区复杂单页（如多轨视频剪辑）的 `UI → StateHolder/ViewModel → UseCase → Repository` 分层时，应按**「变化原因」与「状态归属」**裁剪，而不是按分层图对称套模板：
+
+1. **Domain 层（UseCase）是可选层，不做无意义透传**
+   - **保留 UseCase 的三种正当理由**：
+     1. **跨多 Repository / 跨组件协同**：例如 `DeleteRemoteSourceUseCase` 同步清理配置、连接池、活跃中继、连接状态与离线字幕缓存；`ObserveMediaFeedUseCase` 聚合本地扫描、历史进度、自定义目录与设置。
+     2. **多方复用且含业务不变量**：例如 `SavePlaybackProgressUseCase` 同时服务 `DefaultPlaybackSession` 与 `WedgedCoreGuard`，并封装 EOF 进度落盘保护规则。
+     3. **模块边界隔离**：例如 `DiscoverSmbHostsUseCase` 隔离 `:feature:remote` 与 `:core:network` 的 `SmbDiscovery`，避免 UI 模块直接依赖网络实现细节。
+   - **直接注入 Repository**：单表 CRUD、1 行透传读写（如收藏夹增删改查、远程来源列表与单条查询）直接由 ViewModel 注入 `FavoritesRepository` / `RemoteSourceRepository`，避免构造函数膨胀与样板代码。
+
+2. **有状态聚合根 vs 无状态 UseCase，以及 UI StateHolder vs Domain 状态机**
+   - 共享同一套锁、代际（`loadGeneration`）与状态转移的全局会话能力，应收拢在聚合根 [`DefaultPlaybackSession`](../core/domain/src/main/kotlin/dev/gyro/core/domain/session/DefaultPlaybackSession.kt) 内，而不是把一次会话的几个状态转移拆成多个外部 UseCase。
+   - 内部协作者（[`PlaybackSessionStateHolder`](../core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaybackSessionStateHolder.kt)、[`PlaylistStateHolder`](../core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaylistStateHolder.kt)）属于 Domain 层全局状态机而非 UI 层的 `UiStateHolder`，以 `internal` 封装在 `:core:domain` 内部，防止外部绕过 [`PlaybackSession`](../core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaybackSession.kt) 门面。
+
+3. **引入统一门面后同步做减法**
+   - 每次新增聚合入口统一外部调用时，立即核查旧的底层拆分是否还有外部调用者；若无，及时合并或收紧为 `internal`，避免两代架构长期并存产生隐性时序耦合。
