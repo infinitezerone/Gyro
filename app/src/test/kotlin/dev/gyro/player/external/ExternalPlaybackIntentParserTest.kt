@@ -36,7 +36,6 @@ class ExternalPlaybackIntentParserTest {
             subUris = listOf(subEn, subZh),
             subNames = listOf("English", "中文"),
             enabledSubUris = listOf(subZh),
-            returnResult = true,
         )
 
         assertNotNull(request)
@@ -57,7 +56,6 @@ class ExternalPlaybackIntentParserTest {
         assertFalse(request.subtitles[0].select)
         assertEquals("中文", request.subtitles[1].title)
         assertTrue(request.subtitles[1].select)
-        assertTrue(request.returnResult)
         assertTrue(request.playlist.isEmpty())
     }
 

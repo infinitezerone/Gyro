@@ -1,5 +1,6 @@
 package dev.gyro.player
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
@@ -31,6 +32,8 @@ import javax.inject.Inject
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.model.ThemeMode
+import dev.gyro.player.external.ExternalPlaybackIntentParser
+import dev.gyro.player.external.ExternalPlaybackRequest
 import dev.gyro.player.navigation.GyroNavDisplay
 import dev.gyro.player.navigation.rememberGyroAppState
 
@@ -42,6 +45,19 @@ import dev.gyro.player.navigation.rememberGyroAppState
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    /** A VIEW/SEND intent waiting to be loaded once the composition is ready. */
+    private var externalRequest by mutableStateOf<ExternalPlaybackRequest?>(null)
+
+    private fun consumeIntent(intent: Intent?) {
+        ExternalPlaybackIntentParser.parse(intent)?.let { externalRequest = it }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeIntent(intent)
+    }
+
     private val viewModel: MainActivityViewModel by viewModels()
 
     @Inject
@@ -49,6 +65,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Cold start (process was dead) does not go through onNewIntent.
+        consumeIntent(intent)
         val initialSystemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdge(
@@ -104,6 +122,16 @@ class MainActivity : ComponentActivity() {
                 initialSessionActive = sessionInfo.isActive,
                 initialActiveUri = sessionInfo.activeUri,
             )
+
+            // A video handed to us by another app: load it and show the player, exactly like
+            // tapping it in the library.
+            LaunchedEffect(externalRequest) {
+                val request = externalRequest ?: return@LaunchedEffect
+                externalRequest = null
+                viewModel.onExternalRequest(request)
+                appState.navigateToPlayer(request.primaryUri)
+            }
+
 
             var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }
             LaunchedEffect(sessionInfo.isActive) {

@@ -63,6 +63,37 @@ class MainActivityViewModel @Inject constructor(
         )
     }
 
+    /**
+     * Loads a playback request that arrived from outside the app (VIEW / SEND intent).
+     *
+     * This used to live in a separate host activity. It does not any more: without a result to
+     * report, the only thing a second host bought was a second task -- and with it a duplicate
+     * recents entry, a picture-in-picture window floating over the library, and Back from settings
+     * landing back in the video.
+     */
+    fun onExternalRequest(request: dev.gyro.player.external.ExternalPlaybackRequest) {
+        val source = if (request.playlist.size > 1) {
+            val target = request.playlist.getOrElse(request.targetItemIndex) { request.playlist.first() }
+            PlaybackSource.FromPlaylist(
+                playlist = request.playlist,
+                targetItem = target,
+                startPositionOverrideMs = request.startPositionMs,
+                httpHeaders = request.httpHeaders,
+                externalSubtitles = request.subtitles,
+            )
+        } else {
+            PlaybackSource.Single(
+                uri = request.primaryUri,
+                displayTitle = request.title,
+                skipIfAlreadyActive = false,
+                startPositionOverrideMs = request.startPositionMs,
+                httpHeaders = request.httpHeaders,
+                externalSubtitles = request.subtitles,
+            )
+        }
+        session.load(source)
+    }
+
     fun handleAppStop(isPip: Boolean) {
         session.handleAppBackground(isPip)
     }

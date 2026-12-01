@@ -16,7 +16,6 @@ data class ExternalPlaybackRequest(
     val subtitles: List<ExternalSubtitle> = emptyList(),
     val playlist: List<VideoMediaItem> = emptyList(),
     val targetItemIndex: Int = 0,
-    val returnResult: Boolean = false,
 )
 
 object ExternalPlaybackIntentParser {
@@ -95,7 +94,6 @@ object ExternalPlaybackIntentParser {
             enabledSubUris = enabledSubUris,
             videoListUris = videoListUris,
             videoListNames = videoListNames,
-            returnResult = intent.getBooleanExtra(EXTRA_RETURN_RESULT, false),
         )
     }
 
@@ -112,7 +110,6 @@ object ExternalPlaybackIntentParser {
         enabledSubUris: List<Uri> = emptyList(),
         videoListUris: List<Uri> = emptyList(),
         videoListNames: List<String> = emptyList(),
-        returnResult: Boolean = false,
     ): ExternalPlaybackRequest? {
         val candidateStreams = when (action) {
             Intent.ACTION_SEND -> streamUris.ifEmpty { clipUris.take(1) }
@@ -147,17 +144,9 @@ object ExternalPlaybackIntentParser {
             subtitles = subtitles,
             playlist = playlist,
             targetItemIndex = targetIndex,
-            returnResult = returnResult,
         )
     }
 
-    fun buildResultIntent(completed: Boolean, positionMs: Long, durationMs: Long): Intent =
-        Intent(RESULT_ACTION).apply {
-            val (endBy, clampedPos, clampedDur) = buildResultValues(completed, positionMs, durationMs)
-            putExtra(EXTRA_END_BY, endBy)
-            putExtra(EXTRA_POSITION, clampedPos)
-            putExtra(EXTRA_DURATION, clampedDur)
-        }
 
     internal fun buildResultValues(
         completed: Boolean,
