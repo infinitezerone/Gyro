@@ -12,18 +12,15 @@ import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.domain.usecase.AddFavoriteUseCase
-import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesOverviewUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
-import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
@@ -75,11 +72,8 @@ class HomeViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val playbackHistoryRepository: PlaybackHistoryRepository,
-    observeRemoteSources: ObserveRemoteSourcesUseCase,
-    observeFavoritesOverview: ObserveFavoritesOverviewUseCase,
-    observeAllFavorites: ObserveFavoritesAllUseCase,
-    private val addFavoriteUseCase: AddFavoriteUseCase,
-    private val createFavoriteFolderUseCase: CreateFavoriteFolderUseCase,
+    remoteSourceRepository: RemoteSourceRepository,
+    private val favoritesRepository: FavoritesRepository,
     private val deleteRemoteSourceUseCase: DeleteRemoteSourceUseCase,
     private val testRemoteSourceUseCase: TestRemoteSourceUseCase,
     private val settingsRepository: SettingsRepository,
@@ -145,7 +139,7 @@ class HomeViewModel @Inject constructor(
 
     /** 收藏夹概览（首页入口卡的「N 个文件夹 · M 项」）。 */
     val favoritesOverview: StateFlow<FavoritesOverview> =
-        observeFavoritesOverview()
+        favoritesRepository.observeOverview()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -154,7 +148,7 @@ class HomeViewModel @Inject constructor(
 
     /** 收藏夹里的全部文件夹；收藏时选择目标目录（有子夹才弹选择）。 */
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
-        observeAllFavorites()
+        favoritesRepository.observeAll()
             .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(
                 scope = viewModelScope,
@@ -164,7 +158,7 @@ class HomeViewModel @Inject constructor(
 
     /** 远程来源（SMB / WebDAV）列表，「网络位置」分组的数据源。 */
     val remoteSources: StateFlow<List<RemoteSource>> =
-        observeRemoteSources()
+        remoteSourceRepository.observeSources()
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
@@ -382,7 +376,7 @@ class HomeViewModel @Inject constructor(
     /** 收藏内容到指定文件夹（null = 收藏夹根目录）。 */
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
-            addFavoriteUseCase(uri, title, parentId)
+            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
             _events.emit(HomeUiEvent.ShowMessage("已加入合集"))
         }
     }
@@ -390,8 +384,8 @@ class HomeViewModel @Inject constructor(
     /** 先在收藏夹根目录建一个新文件夹，再把内容收进去（收藏目标弹层的「＋新建文件夹」）。 */
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
-            val folder = createFavoriteFolderUseCase(null, folderName)
-            addFavoriteUseCase(uri, title, folder.id)
+            val folder = favoritesRepository.createFolder(null, folderName)
+            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
             _events.emit(HomeUiEvent.ShowMessage("已加入合集"))
         }
     }

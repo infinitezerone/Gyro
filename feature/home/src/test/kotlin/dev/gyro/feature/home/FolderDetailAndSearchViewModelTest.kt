@@ -3,13 +3,12 @@ package dev.gyro.feature.home
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
-import dev.gyro.core.domain.usecase.AddFavoriteUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.UserSettings
 import io.mockk.every
@@ -82,11 +81,10 @@ class FolderDetailAndSearchViewModelTest {
             mediaRepository = mediaRepository,
             customFolderRepository = customFolderRepo,
             subtitleRepository = mockk<SubtitleRepository>(relaxed = true),
-            addFavoriteUseCase = mockk<AddFavoriteUseCase>(relaxed = true),
-            settingsRepository = settingsRepository,
-            observeAllFavorites = mockk<ObserveFavoritesAllUseCase>(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(emptyList())
+            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+                every { observeAll() } returns flowOf(emptyList())
             },
+            settingsRepository = settingsRepository,
             folderName = "MiniBgm",
         )
 
@@ -110,9 +108,8 @@ class FolderDetailAndSearchViewModelTest {
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             mediaRepository = mediaRepository,
             settingsRepository = settingsRepository,
-            addFavoriteUseCase = mockk<AddFavoriteUseCase>(relaxed = true),
-            observeAllFavorites = mockk<ObserveFavoritesAllUseCase>(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(emptyList())
+            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+                every { observeAll() } returns flowOf(emptyList())
             },
             initialFolder = null,
         )

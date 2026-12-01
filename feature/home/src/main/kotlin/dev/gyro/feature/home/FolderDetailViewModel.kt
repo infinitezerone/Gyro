@@ -12,13 +12,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.domain.usecase.AddFavoriteUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.MediaSort
@@ -54,9 +53,8 @@ class FolderDetailViewModel @AssistedInject constructor(
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleRepository: SubtitleRepository,
-    private val addFavoriteUseCase: AddFavoriteUseCase,
+    private val favoritesRepository: FavoritesRepository,
     private val settingsRepository: SettingsRepository,
-    observeAllFavorites: ObserveFavoritesAllUseCase,
     @Assisted val folderName: String?,
 ) : ViewModel() {
 
@@ -77,7 +75,7 @@ class FolderDetailViewModel @AssistedInject constructor(
     }
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
-        observeAllFavorites()
+        favoritesRepository.observeAll()
             .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(
                 scope = viewModelScope,
@@ -202,7 +200,7 @@ class FolderDetailViewModel @AssistedInject constructor(
 
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
-            addFavoriteUseCase(uri, title, parentId)
+            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
             _events.emit(FolderDetailEvent.ShowMessage("已加入合集"))
         }
     }

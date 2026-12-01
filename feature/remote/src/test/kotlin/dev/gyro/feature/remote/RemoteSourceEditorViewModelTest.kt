@@ -3,7 +3,6 @@ package dev.gyro.feature.remote
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.DiscoverSmbHostsUseCase
-import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.domain.usecase.SaveRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.RemoteSource
@@ -62,7 +61,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = testUseCase,
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(repo),
+            remoteSourceRepository = repo,
             sourceId = null,
         )
 
@@ -98,7 +97,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = testUseCase,
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(repo),
+            remoteSourceRepository = repo,
             sourceId = null,
         )
 
@@ -144,7 +143,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = mockk<TestRemoteSourceUseCase>(relaxed = true),
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(repo),
+            remoteSourceRepository = repo,
             sourceId = null,
         )
 
@@ -267,7 +266,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = mockk<TestRemoteSourceUseCase>(relaxed = true),
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(stubRepo()),
+            remoteSourceRepository = stubRepo(),
             sourceId = null,
         )
         vm.updateForm { it.copy(isAnonymous = true) }
@@ -292,7 +291,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = mockk<TestRemoteSourceUseCase>(relaxed = true),
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(stubRepo()),
+            remoteSourceRepository = stubRepo(),
             sourceId = null,
         )
         vm.updateForm { it.copy(host = "nas.local", port = "99999", isAnonymous = true) }
@@ -335,12 +334,12 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = mockk<TestRemoteSourceUseCase>(relaxed = true),
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(object : RemoteSourceRepository {
+            remoteSourceRepository = object : RemoteSourceRepository {
                 override fun observeSources(): Flow<List<RemoteSource>> = sourcesFlow
                 override suspend fun getSource(id: String): RemoteSource? = null
                 override suspend fun saveSource(source: RemoteSource, preserveExistingPassword: Boolean) = source
                 override suspend fun deleteSource(id: String) = Unit
-            }),
+            },
             sourceId = null,
         )
         advanceUntilIdle()
@@ -383,12 +382,12 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = mockk<TestRemoteSourceUseCase>(relaxed = true),
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(object : RemoteSourceRepository {
+            remoteSourceRepository = object : RemoteSourceRepository {
                 override fun observeSources(): Flow<List<RemoteSource>> = sourcesFlow
                 override suspend fun getSource(id: String): RemoteSource? = null
                 override suspend fun saveSource(source: RemoteSource, preserveExistingPassword: Boolean) = source
                 override suspend fun deleteSource(id: String) = Unit
-            }),
+            },
             sourceId = "existing-1",
         )
         advanceUntilIdle()
@@ -408,7 +407,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = testUseCase,
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(stubRepo()),
+            remoteSourceRepository = stubRepo(),
             sourceId = null,
         )
         vm.updateForm { it.copy(host = "nas.local", port = "5005", isAnonymous = true) }
@@ -431,7 +430,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = testUseCase,
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(stubRepo()),
+            remoteSourceRepository = stubRepo(),
             sourceId = null,
         )
         vm.updateForm { it.copy(host = "nas.local", port = "5005", isAnonymous = true) }
@@ -459,7 +458,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = testUseCase,
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(stubRepo()),
+            remoteSourceRepository = stubRepo(),
             sourceId = null,
         )
         vm.updateForm { it.copy(host = "nas.local", port = "5005", isAnonymous = true) }
@@ -484,7 +483,7 @@ class RemoteSourceEditorViewModelTest {
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
             testSource = mockk<TestRemoteSourceUseCase>(relaxed = true),
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
-            observeSources = ObserveRemoteSourcesUseCase(repo),
+            remoteSourceRepository = repo,
             sourceId = null,
         )
 }

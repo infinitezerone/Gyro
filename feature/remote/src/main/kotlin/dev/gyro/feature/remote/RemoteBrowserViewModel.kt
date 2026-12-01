@@ -6,12 +6,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.domain.usecase.AddFavoriteUseCase
+import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
-import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
-import dev.gyro.core.domain.usecase.GetRemoteSourceUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
-import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
@@ -129,11 +126,8 @@ data class RemoteBrowserUiState(
 @HiltViewModel(assistedFactory = RemoteBrowserViewModel.Factory::class)
 class RemoteBrowserViewModel @AssistedInject constructor(
     private val browseDirectory: BrowseRemoteDirectoryUseCase,
-    private val getSource: GetRemoteSourceUseCase,
-    private val observeSources: ObserveRemoteSourcesUseCase,
-    observeAllFavorites: ObserveFavoritesAllUseCase,
-    private val addFavoriteUseCase: AddFavoriteUseCase,
-    private val createFavoriteFolderUseCase: CreateFavoriteFolderUseCase,
+    private val remoteSourceRepository: RemoteSourceRepository,
+    private val favoritesRepository: FavoritesRepository,
     @Assisted("sourceId") val sourceId: String,
     @Assisted("initialPath") initialPath: String?,
 ) : ViewModel() {
@@ -155,7 +149,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     val events: Flow<RemoteBrowserEvent> = _events.receiveAsFlow()
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
-        observeAllFavorites()
+        favoritesRepository.observeAll()
             .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(
                 scope = viewModelScope,
@@ -169,11 +163,11 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         viewModelScope.launch {
             var initialized = false
             // 持续观察服务器配置变更：编辑返回自动重拉；若来源被删除则自动退出浏览页。
-            observeSources()
+            remoteSourceRepository.observeSources()
                 .map { list -> list.firstOrNull { it.id == sourceId } }
                 .distinctUntilChanged()
                 .collect { observed ->
-                    val source = observed ?: getSource(sourceId)
+                    val source = observed ?: remoteSourceRepository.getSource(sourceId)
                     if (source == null) {
                         _events.send(RemoteBrowserEvent.SourceDeleted)
                         return@collect
@@ -258,15 +252,15 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     /** 收藏远程视频或目录快捷方式到指定合集。 */
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
-            addFavoriteUseCase(uri, title, parentId)
+            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
             _events.send(RemoteBrowserEvent.ShowMessage("已加入合集"))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
-            val folder = createFavoriteFolderUseCase(null, folderName)
-            addFavoriteUseCase(uri, title, folder.id)
+            val folder = favoritesRepository.createFolder(null, folderName)
+            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
             _events.send(RemoteBrowserEvent.ShowMessage("已加入合集"))
         }
     }

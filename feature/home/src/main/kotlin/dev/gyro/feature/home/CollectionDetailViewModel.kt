@@ -6,12 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
-import dev.gyro.core.domain.usecase.DeleteFavoriteUseCase
-import dev.gyro.core.domain.usecase.MoveFavoriteUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoriteChildrenUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
-import dev.gyro.core.domain.usecase.RenameFavoriteUseCase
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.model.FavoriteNode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,17 +26,12 @@ data class CollectionDetailUiState(
 class CollectionDetailViewModel @AssistedInject constructor(
     @Assisted("folderId") private val folderId: String,
     @Assisted("initialTitle") private val initialTitle: String,
-    observeChildren: ObserveFavoriteChildrenUseCase,
-    observeAll: ObserveFavoritesAllUseCase,
-    private val createFolderUseCase: CreateFavoriteFolderUseCase,
-    private val renameUseCase: RenameFavoriteUseCase,
-    private val moveUseCase: MoveFavoriteUseCase,
-    private val deleteUseCase: DeleteFavoriteUseCase,
+    private val favoritesRepository: FavoritesRepository,
 ) : ViewModel() {
 
     val state: StateFlow<CollectionDetailUiState> = combine(
-        observeChildren(folderId),
-        observeAll(),
+        favoritesRepository.observeChildren(folderId),
+        favoritesRepository.observeAll(),
     ) { children, all ->
         val currentTitle = all.firstOrNull { it.id == folderId }?.title ?: initialTitle
         CollectionDetailUiState(
@@ -59,20 +49,20 @@ class CollectionDetailViewModel @AssistedInject constructor(
 
     fun createFolder(title: String, onCreated: (FavoriteNode) -> Unit = {}) {
         viewModelScope.launch {
-            onCreated(createFolderUseCase(folderId, title))
+            onCreated(favoritesRepository.createFolder(folderId, title))
         }
     }
 
     fun rename(id: String, title: String) {
-        viewModelScope.launch { renameUseCase(id, title) }
+        viewModelScope.launch { favoritesRepository.rename(id, title) }
     }
 
     fun move(id: String, newParentId: String?) {
-        viewModelScope.launch { moveUseCase(id, newParentId) }
+        viewModelScope.launch { favoritesRepository.move(id, newParentId) }
     }
 
     fun delete(id: String) {
-        viewModelScope.launch { deleteUseCase(id) }
+        viewModelScope.launch { favoritesRepository.delete(id) }
     }
 
     fun movableFoldersFor(nodeId: String, allFolders: List<FavoriteNode>): List<FavoriteNode> {

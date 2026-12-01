@@ -1,12 +1,8 @@
 package dev.gyro.feature.remote
 
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
-import dev.gyro.core.domain.usecase.AddFavoriteUseCase
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
-import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
-import dev.gyro.core.domain.usecase.GetRemoteSourceUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
-import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
@@ -74,17 +70,14 @@ class RemoteBrowserViewModelTest {
             slowGate.await()
             listOf(RemoteFileEntry("stale.mkv", "/slow/stale.mkv", false))
         }
-        val observeFavorites = mockk<ObserveFavoritesAllUseCase> {
-            every { this@mockk.invoke() } returns flowOf(emptyList())
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
         }
 
         val vm = RemoteBrowserViewModel(
             browseDirectory = browseDirectory,
-            getSource = GetRemoteSourceUseCase(sourceRepo),
-            observeSources = ObserveRemoteSourcesUseCase(sourceRepo),
-            observeAllFavorites = observeFavorites,
-            addFavoriteUseCase = mockk<AddFavoriteUseCase>(relaxed = true),
-            createFavoriteFolderUseCase = mockk<CreateFavoriteFolderUseCase>(relaxed = true),
+            remoteSourceRepository = sourceRepo,
+            favoritesRepository = favoritesRepository,
             sourceId = "nas-1",
             initialPath = null,
         )

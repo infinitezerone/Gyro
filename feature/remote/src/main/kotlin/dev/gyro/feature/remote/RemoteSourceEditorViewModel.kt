@@ -6,9 +6,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.DiscoverSmbHostsUseCase
-import dev.gyro.core.domain.usecase.ObserveRemoteSourcesUseCase
 import dev.gyro.core.domain.usecase.SaveRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.DiscoveredSmbHost
@@ -180,7 +180,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     private val deleteSource: DeleteRemoteSourceUseCase,
     private val testSource: TestRemoteSourceUseCase,
     private val discoverSmbHostsUseCase: DiscoverSmbHostsUseCase,
-    private val observeSources: ObserveRemoteSourcesUseCase,
+    private val remoteSourceRepository: RemoteSourceRepository,
     @Assisted val sourceId: String?,
 ) : ViewModel() {
 
@@ -196,7 +196,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
 
     init {
         viewModelScope.launch {
-            observeSources().collect { sources ->
+            remoteSourceRepository.observeSources().collect { sources ->
                 val hostIds = sources
                     .filter { it.id != sourceId }
                     .associate { source ->
@@ -207,7 +207,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         }
         if (sourceId != null) {
             viewModelScope.launch {
-                val existing = observeSources()
+                val existing = remoteSourceRepository.observeSources()
                     .first { sources -> sources.any { it.id == sourceId } }
                     .first { it.id == sourceId }
                 existingCreatedAtEpochMs = existing.createdAtEpochMs

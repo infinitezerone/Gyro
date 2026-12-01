@@ -9,12 +9,11 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.model.MediaDeleteResult
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.domain.usecase.AddFavoriteUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.MediaFolderSummary
@@ -49,8 +48,7 @@ class SearchViewModel @AssistedInject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
-    private val addFavoriteUseCase: AddFavoriteUseCase,
-    observeAllFavorites: ObserveFavoritesAllUseCase,
+    private val favoritesRepository: FavoritesRepository,
     @Assisted val initialFolder: String?,
 ) : ViewModel() {
 
@@ -70,7 +68,7 @@ class SearchViewModel @AssistedInject constructor(
     val events: SharedFlow<SearchUiEvent> = _events.asSharedFlow()
 
     val favoriteFolders: StateFlow<List<FavoriteNode>> =
-        observeAllFavorites()
+        favoritesRepository.observeAll()
             .map { nodes -> nodes.filter { it.isFolder } }
             .stateIn(
                 scope = viewModelScope,
@@ -175,7 +173,7 @@ class SearchViewModel @AssistedInject constructor(
 
     fun addFavorite(uri: String, title: String, parentId: String?) {
         viewModelScope.launch {
-            addFavoriteUseCase(uri, title, parentId)
+            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
             _events.emit(SearchUiEvent.ShowMessage("已加入合集"))
         }
     }

@@ -3,8 +3,10 @@ package dev.gyro.feature.home
 import android.net.Uri
 import android.net.TestUri
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
@@ -117,17 +119,13 @@ class HomeViewModelTest {
             mediaRepository = mediaRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
-            observeRemoteSources = mockk(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(emptyList())
+            remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
+                every { observeSources() } returns flowOf(emptyList())
             },
-            observeFavoritesOverview = mockk(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(FavoritesOverview(0, 0))
+            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+                every { observeAll() } returns flowOf(emptyList())
             },
-            observeAllFavorites = mockk(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(emptyList())
-            },
-            addFavoriteUseCase = mockk(relaxed = true),
-            createFavoriteFolderUseCase = mockk(relaxed = true),
             deleteRemoteSourceUseCase = mockk(relaxed = true),
             testRemoteSourceUseCase = mockk(relaxed = true),
             settingsRepository = mockk(relaxed = true) {
@@ -276,17 +274,13 @@ class HomeViewModelTest {
             mediaRepository = grantedRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
-            observeRemoteSources = mockk(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(emptyList())
+            remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
+                every { observeSources() } returns flowOf(emptyList())
             },
-            observeFavoritesOverview = mockk(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(FavoritesOverview(0, 0))
+            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+                every { observeAll() } returns flowOf(emptyList())
             },
-            observeAllFavorites = mockk(relaxed = true) {
-                every { this@mockk.invoke() } returns flowOf(emptyList())
-            },
-            addFavoriteUseCase = mockk(relaxed = true),
-            createFavoriteFolderUseCase = mockk(relaxed = true),
             deleteRemoteSourceUseCase = mockk(relaxed = true),
             testRemoteSourceUseCase = mockk(relaxed = true),
             settingsRepository = mockk(relaxed = true) {

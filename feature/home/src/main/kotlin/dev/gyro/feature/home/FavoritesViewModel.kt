@@ -4,14 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.domain.usecase.CreateFavoriteFolderUseCase
-import dev.gyro.core.domain.usecase.DeleteFavoriteUseCase
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.domain.usecase.ImportM3uPlaylistUseCase
 import dev.gyro.core.domain.usecase.ImportM3uResult
-import dev.gyro.core.domain.usecase.MoveFavoriteUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoriteChildrenUseCase
-import dev.gyro.core.domain.usecase.ObserveFavoritesAllUseCase
-import dev.gyro.core.domain.usecase.RenameFavoriteUseCase
 import dev.gyro.core.model.FavoriteNode
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,12 +40,7 @@ data class M3uImportUiState(
 
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
-    observeChildren: ObserveFavoriteChildrenUseCase,
-    observeAll: ObserveFavoritesAllUseCase,
-    private val createFolder: CreateFavoriteFolderUseCase,
-    private val rename: RenameFavoriteUseCase,
-    private val move: MoveFavoriteUseCase,
-    private val delete: DeleteFavoriteUseCase,
+    private val favoritesRepository: FavoritesRepository,
     private val importM3uPlaylist: ImportM3uPlaylistUseCase,
 ) : ViewModel() {
 
@@ -62,8 +52,8 @@ class FavoritesViewModel @Inject constructor(
     private val stack = MutableStateFlow<List<StackNode>>(emptyList())
 
     val state: StateFlow<FavoritesUiState> = combine(
-        stack.flatMapLatest { nodes -> observeChildren(nodes.lastOrNull()?.id) },
-        observeAll(),
+        stack.flatMapLatest { nodes -> favoritesRepository.observeChildren(nodes.lastOrNull()?.id) },
+        favoritesRepository.observeAll(),
         stack,
     ) { children, all, stackNodes ->
         FavoritesUiState(
@@ -92,20 +82,20 @@ class FavoritesViewModel @Inject constructor(
 
     fun createFolder(title: String, onCreated: (FavoriteNode) -> Unit = {}) {
         viewModelScope.launch {
-            onCreated(createFolder(currentParentId, title))
+            onCreated(favoritesRepository.createFolder(currentParentId, title))
         }
     }
 
     fun rename(id: String, title: String) {
-        viewModelScope.launch { rename(id, title) }
+        viewModelScope.launch { favoritesRepository.rename(id, title) }
     }
 
     fun move(id: String, newParentId: String?) {
-        viewModelScope.launch { move(id, newParentId) }
+        viewModelScope.launch { favoritesRepository.move(id, newParentId) }
     }
 
     fun delete(id: String) {
-        viewModelScope.launch { delete(id) }
+        viewModelScope.launch { favoritesRepository.delete(id) }
     }
 
     fun clearM3uImportError() {
