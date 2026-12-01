@@ -1463,6 +1463,51 @@ class DomainUseCasesTest {
         assertEquals(listOf("sub-add", sub1.toString(), "auto", "English"), subAdds[0])
         assertEquals(listOf("sub-add", sub2.toString(), "select", "Chinese"), subAdds[1])
     }
+
+    @Test
+    fun testLoadMediaUseCase_skipIfAlreadyActiveSkipsReloadAfterError() = runCaseTest {
+        val useCase = LoadMediaUseCase(
+            engine = engine,
+            mediaRepository = mediaRepo,
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            subtitleRepository = subtitleRepo,
+            serviceLauncher = fakeServiceLauncher,
+            sessionStateHolder = sessionStateHolder,
+            playlistStateHolder = playlistStateHolder,
+            saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+            scope = testScope,
+        )
+        engine.setBackgroundPlaybackAllowed(true)
+
+        val videoUri = TestUri("https://cdn.example.com/broken.mkv")
+        useCase(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
+        runCurrent()
+        val initialLoadCount = fakeBridge.commands.count { it.firstOrNull() == "loadfile" }
+        assertEquals(1, initialLoadCount)
+
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        runCurrent()
+        // First failure under hardware decoding auto-falls back to software decoding.
+        assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        runCurrent()
+        assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+
+        // PlayerScreen initialization passes skipIfAlreadyActive = true; it must not re-fire
+        // loadfile for an already-failed active URI.
+        val skippedJob = useCase(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = true))
+        runCurrent()
+        assertNull(skippedJob)
+        assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+
+        // Explicit retry / new external intent passes skipIfAlreadyActive = false and does reload.
+        val retryJob = useCase(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
+        runCurrent()
+        assertNotNull(retryJob)
+        assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */

@@ -507,9 +507,11 @@ class PlaybackSessionStateHolder @Inject constructor() {
             if (!_sessionActive.value) return false
             if (pendingLoadUri == uri && activeLoadJob?.isActive == true) return true
         }
+        // Treat ERROR on the active session's current URI as still handled for `skipIfAlreadyActive`
+        // (used by PlayerScreen initialization) so a failed external intent is not loaded twice.
+        // Explicit retries and new external intents pass `skipIfAlreadyActive = false`.
         return currentEngineUri == uri &&
-            playbackState != PlaybackState.IDLE &&
-            playbackState != PlaybackState.ERROR
+            playbackState != PlaybackState.IDLE
     }
 
     /**
