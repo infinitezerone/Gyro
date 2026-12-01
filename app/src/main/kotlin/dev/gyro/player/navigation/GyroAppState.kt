@@ -35,6 +35,7 @@ fun rememberGyroAppState(
     // - Cold-starting from an external VIEW/SEND intent: [Player(uri)] - the library is skipped
     //   entirely, so Back leaves the app and no repository ever opens on this path.
     // - Otherwise: [Home].
+    val isExternalStart = !(initialSessionActive && initialActiveUri != null) && initialExternalUri != null
     val initialKeys = remember {
         when {
             initialSessionActive && initialActiveUri != null ->
@@ -49,7 +50,11 @@ fun rememberGyroAppState(
     val backStack = rememberNavBackStack(*initialKeys)
 
     return remember(backStack, coroutineScope) {
-        GyroAppState(backStack = backStack, coroutineScope = coroutineScope)
+        GyroAppState(
+            backStack = backStack,
+            coroutineScope = coroutineScope,
+            startedFromExternalIntent = isExternalStart,
+        )
     }
 }
 
@@ -62,6 +67,7 @@ fun rememberGyroAppState(
 class GyroAppState(
     val backStack: NavBackStack<NavKey>,
     val coroutineScope: CoroutineScope,
+    val startedFromExternalIntent: Boolean = false,
 ) {
     val currentScreen: Screen?
         get() = backStack.lastOrNull() as? Screen
@@ -175,14 +181,22 @@ class GyroAppState(
     }
 
     /**
-     * Removes any active [Screen.Player] entries from the back stack, ensuring [Screen.Home]
-     * remains if removing player entries empties the stack.
+     * Removes any active [Screen.Player] entries from the back stack.
+     *
+     * Returns `false` when the app was started from an external intent and removing the player
+     * would empty the stack — the caller should finish the Activity instead of dropping the user
+     * into the local library. The stack is left non-empty until the Activity finishes so
+     * Navigation3 never observes an empty back stack during teardown.
      */
-    fun removePlayerScreens() {
+    fun removePlayerScreens(): Boolean {
+        if (startedFromExternalIntent && backStack.all { it is Screen.Player }) {
+            return false
+        }
         backStack.removeAll { it is Screen.Player }
         if (backStack.isEmpty()) {
             backStack.add(Screen.Home)
         }
+        return true
     }
 }
 

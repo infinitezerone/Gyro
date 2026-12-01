@@ -135,11 +135,18 @@ class GyroAppStateTest {
         assertEquals(listOf(Screen.Home), stackHomePlayer.toList())
 
         val stackOnlyPlayer = NavBackStack<NavKey>(Screen.Player(uri1))
-        GyroAppState(stackOnlyPlayer, testScope).removePlayerScreens()
+        assertTrue(GyroAppState(stackOnlyPlayer, testScope).removePlayerScreens())
         assertEquals(listOf(Screen.Home), stackOnlyPlayer.toList())
 
+        val stackExternalPlayer = NavBackStack<NavKey>(Screen.Player(uri1))
+        assertFalse(
+            GyroAppState(stackExternalPlayer, testScope, startedFromExternalIntent = true)
+                .removePlayerScreens()
+        )
+        assertEquals(listOf(Screen.Player(uri1)), stackExternalPlayer.toList())
+
         val stackHomePlayerSettings = NavBackStack<NavKey>(Screen.Home, Screen.Player(uri1), Screen.Settings)
-        GyroAppState(stackHomePlayerSettings, testScope).removePlayerScreens()
+        assertTrue(GyroAppState(stackHomePlayerSettings, testScope).removePlayerScreens())
         assertEquals(listOf(Screen.Home, Screen.Settings), stackHomePlayerSettings.toList())
     }
 }

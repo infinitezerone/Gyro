@@ -142,7 +142,9 @@ class MainActivity : ComponentActivity() {
             var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }
             LaunchedEffect(sessionInfo.isActive) {
                 if (wasSessionActive && !sessionInfo.isActive) {
-                    appState.removePlayerScreens()
+                    if (!appState.removePlayerScreens()) {
+                        finish()
+                    }
                 }
                 wasSessionActive = sessionInfo.isActive
             }
