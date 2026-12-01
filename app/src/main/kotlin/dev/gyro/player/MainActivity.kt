@@ -121,6 +121,9 @@ class MainActivity : ComponentActivity() {
             val appState = rememberGyroAppState(
                 initialSessionActive = sessionInfo.isActive,
                 initialActiveUri = sessionInfo.activeUri,
+                // The external request was parsed in onCreate/onNewIntent, before composition:
+                // making the player the start destination skips the library entirely on this path.
+                initialExternalUri = externalRequest?.primaryUri,
             )
 
             // A video handed to us by another app: load it and show the player, exactly like

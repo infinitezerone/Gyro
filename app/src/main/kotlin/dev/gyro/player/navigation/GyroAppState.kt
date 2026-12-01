@@ -27,16 +27,22 @@ import kotlinx.coroutines.CoroutineScope
 fun rememberGyroAppState(
     initialSessionActive: Boolean = false,
     initialActiveUri: Uri? = null,
+    initialExternalUri: Uri? = null,
     coroutineScope: CoroutineScope = rememberCoroutineScope(),
 ): GyroAppState {
     // Determine the initial backstack keys ONCE at initial composition / restoration.
-    // If a background playback session is already active with a valid URI, restore to [Home, Player(activeUri)].
-    // Otherwise, start clean on [Home].
+    // - Restoring with an active session: [Home, Player(activeUri)].
+    // - Cold-starting from an external VIEW/SEND intent: [Player(uri)] - the library is skipped
+    //   entirely, so Back leaves the app and no repository ever opens on this path.
+    // - Otherwise: [Home].
     val initialKeys = remember {
-        if (initialSessionActive && initialActiveUri != null) {
-            arrayOf(Screen.Home, Screen.Player(initialActiveUri))
-        } else {
-            arrayOf(Screen.Home)
+        when {
+            initialSessionActive && initialActiveUri != null ->
+                arrayOf(Screen.Home, Screen.Player(initialActiveUri))
+            initialExternalUri != null ->
+                arrayOf(Screen.Player(initialExternalUri))
+            else ->
+                arrayOf(Screen.Home)
         }
     }
 
