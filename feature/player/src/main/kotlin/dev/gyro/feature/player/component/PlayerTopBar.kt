@@ -87,6 +87,7 @@ fun PlayerTopBar(
     hdrFormat: String = "",
     hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
     onSelectHwdec: (HwdecMode) -> Unit = {},
+    onCast: () -> Unit = {},
 ) {
     val rowHeight = if (isLandscape) 44.dp else 48.dp
     val buttonSize = if (isLandscape) LandscapeActionButtonSize else 44.dp
@@ -174,6 +175,18 @@ fun PlayerTopBar(
                 SystemStatusIndicator()
                 Spacer(modifier = Modifier.width(8.dp))
 
+                GyroCircleActionButton(
+                    onClick = onCast,
+                    icon = GyroIcons.Cast,
+                    contentDescription = stringResource(R.string.cd_cast),
+                    size = buttonSize,
+                    iconSize = 23.dp,
+                    containerColor = Color.Transparent,
+                    contentColor = Color.White,
+                    border = null,
+                    hasDiffuseShadow = false
+                )
+                Spacer(modifier = Modifier.width(4.dp))
                 GyroCircleActionButton(
                     onClick = onEnterPiP,
                     icon = GyroIcons.Pip,

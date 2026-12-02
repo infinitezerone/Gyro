@@ -54,6 +54,7 @@ internal fun PlayerSheetsHost(
     onOpenFullSettings: () -> Unit,
     onEnterPip: () -> Unit,
     onEnterBackgroundPlayback: () -> Unit = {},
+    onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
     onHidden: () -> Unit,
 ) {
@@ -228,6 +229,7 @@ internal fun PlayerSheetsHost(
         onOpenFullSettings,
         onEnterPip,
         onEnterBackgroundPlayback,
+        onCast,
         onAddToCollection,
     ) {
         createPlayerSheetCallbacks(
@@ -250,6 +252,7 @@ internal fun PlayerSheetsHost(
             onOpenFullSettings = onOpenFullSettings,
             onEnterPip = onEnterPip,
             onEnterBackgroundPlayback = onEnterBackgroundPlayback,
+            onCast = onCast,
             onAddToCollection = onAddToCollection,
         )
     }
@@ -318,6 +321,7 @@ internal fun createPlayerSheetCallbacks(
     onOpenFullSettings: () -> Unit = {},
     onEnterPip: () -> Unit = {},
     onEnterBackgroundPlayback: () -> Unit = {},
+    onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
 ): PlayerSheetCallbacks {
     val session = viewModel.session
@@ -377,6 +381,10 @@ internal fun createPlayerSheetCallbacks(
         onEnterBackgroundPlayback = {
             playerState.activeSheetTab = null
             onEnterBackgroundPlayback()
+        },
+        onCast = {
+            playerState.activeSheetTab = null
+            onCast()
         },
         onAddToCollection = onAddToCollection,
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },

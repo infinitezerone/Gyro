@@ -1,9 +1,11 @@
 package dev.gyro.feature.player
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import android.provider.Settings
 import android.util.Rational
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -349,6 +351,16 @@ fun PlayerScreen(
 
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
+    val handleCast: () -> Unit = {
+        val started = runCatching {
+            context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
+        }.isSuccess
+        if (!started) {
+            playerState.showNotice(
+                resources.getString(dev.gyro.core.designsystem.R.string.cast_unavailable_notice),
+            )
+        }
+    }
     val overlayActions = rememberPlayerScreenActions(
         viewModel = viewModel,
         playerState = playerState,
@@ -362,7 +374,8 @@ fun PlayerScreen(
         mediaTitleProvider = { snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
         lastSubTrackId = lastSubTrackId,
-        onEnterPiP = { pipState.enterPip() }
+        onEnterPiP = { pipState.enterPip() },
+        onCast = handleCast,
     )
 
     val scrubState = playerState.scrubState
@@ -717,6 +730,7 @@ fun PlayerScreen(
                 disableAutoEnterPip(componentActivity)
                 componentActivity?.moveTaskToBack(true)
             },
+            onCast = handleCast,
         )
 
         // 7b. Skip Intro / Outro floating capsule & auto-skip undo pill
@@ -965,6 +979,7 @@ private fun PlayerSheetMountHost(
     onOpenSettings: () -> Unit,
     onEnterPip: () -> Unit,
     onEnterBackgroundPlayback: () -> Unit,
+    onCast: () -> Unit,
 ) {
     // Keep the sheet mounted until AnchoredSheetScaffold finishes sliding to Hidden so exit
     // springs and drag-dismiss settle cleanly without a second wrapper animation fighting them.
@@ -991,6 +1006,13 @@ private fun PlayerSheetMountHost(
             playerState.activeSheetTab = null
             mountedSheetTab = null
             onEnterBackgroundPlayback()
+        }
+    }
+    val handleCast = remember(playerState, onCast) {
+        {
+            playerState.activeSheetTab = null
+            mountedSheetTab = null
+            onCast()
         }
     }
     val handleAddToCollection = remember(playerState, activeUri) {
@@ -1031,6 +1053,7 @@ private fun PlayerSheetMountHost(
             onOpenFullSettings = onOpenSettings,
             onEnterPip = handleEnterPip,
             onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
+            onCast = handleCast,
             onAddToCollection = handleAddToCollection,
             onHidden = handleHidden,
         )

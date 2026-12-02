@@ -274,6 +274,7 @@ fun BoxScope.PlayerControlsOverlay(
                     hdrFormat = hdrFormat,
                     hwdecMode = hwdecMode,
                     onSelectHwdec = actions.onSelectHwdec,
+                    onCast = actions.onCast,
                 )
             }
         }

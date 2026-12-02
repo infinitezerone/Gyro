@@ -637,6 +637,9 @@
     <!-- Player Sheet Progressive Disclosure -->
     <string name="sheet_quick_timer">定时</string>
     <string name="sheet_quick_bg_audio">后台听视频</string>
+    <string name="sheet_quick_cast">投屏</string>
+    <string name="cd_cast">投屏</string>
+    <string name="cast_unavailable_notice">当前设备未提供系统投屏入口</string>
     <string name="sheet_quick_pip">画中画</string>
     <string name="sheet_section_picture_enhance">画质增强</string>
     <string name="sheet_section_audio_effects">音效与均衡器</string>

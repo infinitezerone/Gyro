@@ -163,6 +163,13 @@ private fun HubQuickActionRow(
             modifier = Modifier.weight(1f),
         )
         GyroQuickTile(
+            label = stringResource(R.string.sheet_quick_cast),
+            icon = GyroIcons.Cast,
+            selected = false,
+            onClick = callbacks.onCast,
+            modifier = Modifier.weight(1f),
+        )
+        GyroQuickTile(
             label = stringResource(R.string.action_add_favorite),
             icon = GyroIcons.Star,
             selected = false,

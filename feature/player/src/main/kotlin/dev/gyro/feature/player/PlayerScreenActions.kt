@@ -34,6 +34,7 @@ fun rememberPlayerScreenActions(
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
     onEnterPiP: () -> Unit = {},
+    onCast: () -> Unit = {},
 ): PlayerOverlayActions {
     val durationMsProviderState = rememberUpdatedState(durationMsProvider)
     val timePosMsProviderState = rememberUpdatedState(timePosMsProvider)
@@ -41,6 +42,7 @@ fun rememberPlayerScreenActions(
     val mediaTitleProviderState = rememberUpdatedState(mediaTitleProvider)
     val onBackState = rememberUpdatedState(onBack)
     val onEnterPiPState = rememberUpdatedState(onEnterPiP)
+    val onCastState = rememberUpdatedState(onCast)
 
     return remember(
         viewModel,
@@ -65,6 +67,7 @@ fun rememberPlayerScreenActions(
             subtitleEnabled = subtitleEnabled,
             lastSubTrackId = lastSubTrackId,
             onEnterPiP = { onEnterPiPState.value() },
+            onCast = { onCastState.value() },
         )
     }
 }
@@ -87,6 +90,7 @@ fun createPlayerOverlayActions(
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
     onEnterPiP: () -> Unit = {},
+    onCast: () -> Unit = {},
     onResetControlsTimeout: () -> Unit = { playerState.resetControlsTimeout() },
 ): PlayerOverlayActions {
     return PlayerOverlayActions(
@@ -106,6 +110,10 @@ fun createPlayerOverlayActions(
         },
         onEnterPiP = {
             onEnterPiP()
+        },
+        onCast = {
+            onResetControlsTimeout()
+            onCast()
         },
         onOpenSheetTab = { tab: PlayerSheetRoute ->
             onResetControlsTimeout()

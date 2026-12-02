@@ -74,6 +74,9 @@ object GyroIcons {
 
         /** Material Symbols `pip` · fill=1 · wght=500 */
         @DrawableRes val Pip: Int = R.drawable.ic_pip
+
+        /** Material Symbols `cast` · fill=1 · wght=500 */
+        @DrawableRes val Cast: Int = R.drawable.ic_cast
         // endregion
 
         // region 手势反馈与定时/同步
@@ -327,6 +330,9 @@ object GyroIcons {
     val Pip: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Pip)
 
+    val Cast: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Cast)
+
     // endregion
 
     // region 手势反馈与定时/同步
@@ -551,6 +557,7 @@ object GyroIcons {
         "ic_lock_open",
         "ic_screenshot",
         "ic_pip",
+        "ic_cast",
         "ic_brightness",
         "ic_volume_high",
         "ic_volume_low",
@@ -633,6 +640,7 @@ object GyroIcons {
         Res.LockOpen,
         Res.Screenshot,
         Res.Pip,
+        Res.Cast,
         Res.Brightness,
         Res.VolumeHigh,
         Res.VolumeLow,
