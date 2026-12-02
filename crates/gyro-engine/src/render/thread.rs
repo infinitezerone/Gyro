@@ -317,7 +317,6 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     let _ = ack.send(());
                 }
                 RenderCommand::Shutdown => {
-                    reset_engine_lifecycle_state();
                     break;
                 }
                 _ => {}
