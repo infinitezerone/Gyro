@@ -1,0 +1,211 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroMotion
+import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroTheme
+
+/**
+ * Gyro 风格分段选择器（凹槽轨道 + 弹簧滑动高亮块 + [expressivePress] 物理微缩放）。
+ *
+ * 用于 2~4 选 1 的互斥设置项，替代繁琐的底部弹窗或纵向单选列表；
+ * 自动响应 [GyroColors]，在全局设置页呈现品牌强调色、在播放页抽屉呈现光学中性黑白灰。
+ */
+@Composable
+fun GyroSegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (options.isEmpty()) return
+
+    val haptics = LocalHapticFeedback.current
+    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    val trackBackground = if (GyroColors.IsDark) GyroColors.Surface else GyroColors.PanelTrack
+    val thumbShape = RoundedCornerShape(8.dp)
+    val thumbColor = when {
+        GyroColors.IsMonochrome -> Color.White
+        GyroColors.IsDark -> GyroColors.PanelCardElevated
+        else -> GyroColors.PanelCard
+    }
+    val thumbBorder = when {
+        GyroColors.IsMonochrome -> null
+        GyroColors.IsDark -> BorderStroke(0.75.dp, GyroColors.Primary.copy(alpha = 0.38f))
+        else -> BorderStroke(0.75.dp, GyroColors.Primary.copy(alpha = 0.25f))
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(GyroDimens.ChipHeight + 4.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(GyroShapes.Chip)
+            .background(trackBackground)
+            .border(0.5.dp, GyroColors.PanelBorder, GyroShapes.Chip)
+            .padding(3.dp),
+    ) {
+        val segmentWidth = maxWidth / options.size
+        val thumbOffsetX by animateDpAsState(
+            targetValue = segmentWidth * safeIndex,
+            animationSpec = GyroMotion.defaultSpatialSpec(),
+            label = "segmentedThumbOffset",
+        )
+
+        Surface(
+            shape = thumbShape,
+            color = thumbColor,
+            border = thumbBorder,
+            modifier = Modifier
+                .offset(x = thumbOffsetX)
+                .width(segmentWidth)
+                .fillMaxHeight(),
+            content = {},
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            options.forEachIndexed { index, label ->
+                val selected = index == safeIndex
+                val interactionSource = remember { MutableInteractionSource() }
+                val textColor = when {
+                    selected && GyroColors.IsMonochrome -> GyroColors.OnPrimary
+                    selected -> GyroColors.PrimaryLight
+                    else -> GyroColors.TextSecondary
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(thumbShape)
+                        .expressivePress(
+                            interactionSource = interactionSource,
+                            pressedScale = 0.96f,
+                            enabled = enabled,
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.Tab,
+                            onClick = {
+                                if (index != safeIndex) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(index)
+                                }
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun GyroSegmentedControlDarkPreview() {
+    GyroTheme(darkTheme = true) {
+        var idx by remember { mutableIntStateOf(0) }
+        Column(
+            modifier = Modifier
+                .background(GyroColors.PanelCard)
+                .padding(16.dp),
+        ) {
+            GyroSegmentedControl(
+                options = listOf("跟随系统", "浅色", "深色"),
+                selectedIndex = idx,
+                onSelect = { idx = it },
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun GyroSegmentedControlLightPreview() {
+    GyroTheme(darkTheme = false) {
+        var idx by remember { mutableIntStateOf(1) }
+        Column(
+            modifier = Modifier
+                .background(GyroColors.PanelCard)
+                .padding(16.dp),
+        ) {
+            GyroSegmentedControl(
+                options = listOf("5s", "10s", "15s", "30s"),
+                selectedIndex = idx,
+                onSelect = { idx = it },
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun GyroSegmentedControlMonochromePreview() {
+    GyroTheme(monochrome = true) {
+        var idx by remember { mutableIntStateOf(2) }
+        Column(
+            modifier = Modifier
+                .background(GyroColors.PanelCard)
+                .padding(16.dp),
+        ) {
+            GyroSegmentedControl(
+                options = listOf("硬件直出", "兼容拷贝", "软件解码"),
+                selectedIndex = idx,
+                onSelect = { idx = it },
+            )
+        }
+    }
+}

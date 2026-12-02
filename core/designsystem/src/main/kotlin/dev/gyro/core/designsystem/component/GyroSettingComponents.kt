@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import kotlin.math.abs
@@ -584,6 +585,7 @@ fun GyroFineTuneSliderRow(
     snapValue: Float? = null,
     snapThreshold: Float = 0f,
     isModified: Boolean = false,
+    centeredZero: Boolean = false,
     onStepDown: (() -> Unit)? = null,
     onStepUp: (() -> Unit)? = null,
 ) {
@@ -668,6 +670,7 @@ fun GyroFineTuneSliderRow(
                 valueRange = valueRange,
                 snapValue = snapValue,
                 snapThreshold = snapThreshold,
+                centeredZero = centeredZero,
                 onValueChange = { resolved, immediate ->
                     val crossedSnap = snapValue != null &&
                         abs(resolved - snapValue) < 1e-4f &&
@@ -718,12 +721,15 @@ private fun SleekFineTuneSlider(
     snapThreshold: Float,
     onValueChange: (value: Float, immediate: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    centeredZero: Boolean = false,
     onDragStart: () -> Unit = {},
     onDragEnd: () -> Unit = {},
 ) {
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
     val snapFraction = snapValue?.let { ((it - valueRange.start) / span).coerceIn(0f, 1f) }
+    val isCentered = centeredZero && valueRange.start < 0f && valueRange.endInclusive > 0f
+    val zeroFraction = if (isCentered) ((0f - valueRange.start) / span).coerceIn(0f, 1f) else 0f
 
     var isDragging by remember { mutableStateOf(false) }
     val thumbRadiusDp by animateFloatAsState(
@@ -796,8 +802,9 @@ private fun SleekFineTuneSlider(
             cornerRadius = corner,
         )
 
-        if (snapFraction != null) {
-            val tickX = startX + usableWidth * snapFraction
+        val tickFraction = snapFraction ?: if (isCentered) zeroFraction else null
+        if (tickFraction != null) {
+            val tickX = startX + usableWidth * tickFraction
             drawCircle(
                 color = tickColor,
                 radius = 2.dp.toPx(),
@@ -805,12 +812,24 @@ private fun SleekFineTuneSlider(
             )
         }
 
-        drawRoundRect(
-            color = activeColor,
-            topLeft = Offset(startX, centerY - trackHeightPx / 2f),
-            size = Size((thumbX - startX).coerceAtLeast(0f), trackHeightPx),
-            cornerRadius = corner,
-        )
+        if (isCentered) {
+            val zeroX = startX + usableWidth * zeroFraction
+            val activeStart = minOf(zeroX, thumbX)
+            val activeWidth = abs(thumbX - zeroX)
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(activeStart, centerY - trackHeightPx / 2f),
+                size = Size(activeWidth, trackHeightPx),
+                cornerRadius = corner,
+            )
+        } else {
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(startX, centerY - trackHeightPx / 2f),
+                size = Size((thumbX - startX).coerceAtLeast(0f), trackHeightPx),
+                cornerRadius = corner,
+            )
+        }
 
         val thumbRadiusPx = thumbRadiusDp.dp.toPx()
         drawCircle(
@@ -902,6 +921,38 @@ fun GyroInfoRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 180.dp),
+        )
+    }
+}
+
+/**
+ * 列表内主强调动作行（如“添加外挂字幕”、“导入本地 .glsl 滤镜”、“清除播放记录”）。
+ */
+@Composable
+fun GyroActionRow(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = GyroDimens.RowMinHeight)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GyroRowIconAndLabel(
+            title = title,
+            subtitle = subtitle,
+            icon = icon,
+            titleColor = GyroColors.PrimaryLight,
+            iconTint = GyroColors.PrimaryLight,
+            modifier = Modifier.weight(1f),
         )
     }
 }
