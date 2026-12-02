@@ -190,7 +190,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            GyroThemeRevealHost(themeKey = themeSettings) {
+            GyroThemeRevealHost(
+                themeKey = themeSettings,
+                isDark = themeSettings.darkTheme,
+            ) {
                 GyroTheme(
                     darkTheme = themeSettings.darkTheme,
                     dynamicColor = themeSettings.dynamicColor,
