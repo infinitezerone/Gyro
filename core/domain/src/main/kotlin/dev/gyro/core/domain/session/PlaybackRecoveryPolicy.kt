@@ -23,6 +23,9 @@ class PlaybackRecoveryPolicy {
         /** Reload the same source with a cheaper decoder. */
         data class ReloadWith(val hwdec: HwdecMode) : Action
 
+        /** Retry the same network source after a short backoff without downgrading hwdec. */
+        data class RetryAfterDelay(val delayMs: Long) : Action
+
         /** Stop trying: surface this reason to the user. */
         data class Fail(val reason: PlaybackFailureReason) : Action
 
@@ -40,6 +43,7 @@ class PlaybackRecoveryPolicy {
         budget: RecoveryBudget,
         configuredHwdec: String,
         failedSourceLabel: String,
+        isNetworkSource: Boolean = false,
     ): Action = when (fact) {
         is PlaybackFact.NoProgress -> decideNoProgress(
             cause = fact.cause,
@@ -47,6 +51,7 @@ class PlaybackRecoveryPolicy {
             budget = budget,
             configuredHwdec = configuredHwdec,
             failedSourceLabel = failedSourceLabel,
+            isNetworkSource = isNetworkSource,
         )
 
         is PlaybackFact.PipelineBroken -> decideNoProgress(
@@ -57,12 +62,14 @@ class PlaybackRecoveryPolicy {
             budget = budget,
             configuredHwdec = configuredHwdec,
             failedSourceLabel = failedSourceLabel,
+            isNetworkSource = false,
         )
 
         is PlaybackFact.DecoderFailed -> decideOnDecoderError(
             hwdecInUse = fact.decoderInUse,
             budget = budget,
             failedSourceLabel = failedSourceLabel,
+            isNetworkSource = isNetworkSource,
         )
 
         // Source problems are not decoder problems: the session layer reports them with the URI it
@@ -78,6 +85,7 @@ class PlaybackRecoveryPolicy {
         budget: RecoveryBudget,
         configuredHwdec: String,
         failedSourceLabel: String,
+        isNetworkSource: Boolean,
     ): Action {
         // Native core failed the liveness probe: every later load would queue behind the same
         // wedged call, so there is nothing to try — only something to report.
@@ -86,6 +94,9 @@ class PlaybackRecoveryPolicy {
         }
         // Source delivered no data while the core is still responsive (e.g. hung network/provider).
         if (cause == NoProgressCause.NO_DATA) {
+            if (isNetworkSource && budget.trySpendNetworkRetry()) {
+                return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
+            }
             return Action.Fail(PlaybackFailureReason.DemuxError(REASON_NO_DATA))
         }
 
@@ -110,9 +121,15 @@ class PlaybackRecoveryPolicy {
         hwdecInUse: String,
         budget: RecoveryBudget,
         failedSourceLabel: String,
+        isNetworkSource: Boolean,
     ): Action {
         val running = HwdecMode.fromRuntimeValue(hwdecInUse)
-            ?: return Action.Fail(PlaybackFailureReason.DemuxError(REASON_BEFORE_DECODE))
+        if (running == null) {
+            if (isNetworkSource && budget.trySpendNetworkRetry()) {
+                return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
+            }
+            return Action.Fail(PlaybackFailureReason.DemuxError(REASON_BEFORE_DECODE))
+        }
         if (!running.isHardware) return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
         if (!budget.trySpendDecoderRetry()) {
             return Action.Fail(codecFailure(running, failedSourceLabel))
@@ -133,6 +150,7 @@ class PlaybackRecoveryPolicy {
         }
 
     private companion object {
+        const val NETWORK_RETRY_DELAY_MS = 1_500L
         const val REASON_EXHAUSTED = "This source could not be decoded with any available decoder"
         const val REASON_BEFORE_DECODE = "Playback failed before any decoder reported for this file"
         const val REASON_NO_DATA = "No data arrived before the load timed out"

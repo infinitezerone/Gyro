@@ -4,6 +4,7 @@ import android.net.Uri
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -49,6 +50,7 @@ internal class PlaybackSessionStateHolder {
     private val lock = Any()
     private var activeLoadJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var networkRetryJob: Job? = null
     private var pendingLoadUri: Uri? = null
     private var loadGeneration: Long = 0L
 
@@ -135,6 +137,7 @@ internal class PlaybackSessionStateHolder {
     internal fun setSessionActive(active: Boolean) {
         val jobToCancel: Job?
         val sleepToCancel: Job?
+        val retryToCancel: Job?
         synchronized(lock) {
             _sessionActive.value = active
             if (!active) {
@@ -144,16 +147,20 @@ internal class PlaybackSessionStateHolder {
                 activeLoadJob = null
                 sleepToCancel = sleepTimerJob
                 sleepTimerJob = null
+                retryToCancel = networkRetryJob
+                networkRetryJob = null
                 _sleepTimerSecondsRemaining.value = 0L
                 _sleepTimerMode.value = SleepTimerMode.Off
                 clearFailureStateLocked()
             } else {
                 jobToCancel = null
                 sleepToCancel = null
+                retryToCancel = null
             }
         }
         jobToCancel?.cancel()
         sleepToCancel?.cancel()
+        retryToCancel?.cancel()
     }
 
     internal fun cancelSleepTimer() {
@@ -265,9 +272,11 @@ internal class PlaybackSessionStateHolder {
         setEngineHwdec: (HwdecMode) -> Unit,
         reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
         reloadRawTarget: (dev.gyro.engine.api.media.MediaItem) -> Unit,
+        scope: CoroutineScope? = null,
     ) {
         val failedTarget = (snapshot.session as? SessionPhase.Failed)?.target?.takeIf { it.isNotBlank() }
         val currentKey = snapshot.currentUri?.toString()?.takeIf { it.isNotBlank() } ?: failedTarget
+        val isNetworkSource = currentKey != null && PlaybackProgress.isNetworkStreamUri(currentKey)
 
         val action = synchronized(lock) {
             if (!_sessionActive.value) return
@@ -288,6 +297,7 @@ internal class PlaybackSessionStateHolder {
                     budget = recoveryBudget,
                     configuredHwdec = latestDefaultHwdecMode.persistedKey,
                     failedSourceLabel = fact.decoderInUse.ifBlank { snapshot.hwdecRequested },
+                    isNetworkSource = isNetworkSource,
                 )
             }
         }
@@ -301,6 +311,7 @@ internal class PlaybackSessionStateHolder {
             setEngineHwdec = setEngineHwdec,
             reloadUri = reloadUri,
             reloadRawTarget = reloadRawTarget,
+            scope = scope,
         )
     }
 
@@ -319,6 +330,7 @@ internal class PlaybackSessionStateHolder {
         setEngineHwdec: (HwdecMode) -> Unit,
         reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
         reloadRawTarget: (dev.gyro.engine.api.media.MediaItem) -> Unit,
+        scope: CoroutineScope?,
     ) {
         when (action) {
             is PlaybackRecoveryPolicy.Action.Fail -> {
@@ -344,32 +356,66 @@ internal class PlaybackSessionStateHolder {
                 _events.tryEmit(
                     PlaybackSessionEvent.HwdecAutoFallback(from = from, to = action.hwdec)
                 )
+                dispatchReload(snapshot, currentTimePosMs, failedTarget, reloadUri, reloadRawTarget)
+            }
+
+            is PlaybackRecoveryPolicy.Action.RetryAfterDelay -> {
                 val resumePosMs = currentTimePosMs.coerceAtLeast(0L)
-                val title = snapshot.mediaTitle.ifBlank { null }
-                val targetUri = snapshot.currentUri
-                if (targetUri != null) {
-                    reloadUri(
-                        targetUri,
-                        resumePosMs,
-                        title,
-                        snapshot.videoDimensions.width,
-                        snapshot.videoDimensions.height,
-                    )
-                } else if (failedTarget != null) {
-                    reloadRawTarget(
-                        MediaItem(
-                            target = failedTarget,
-                            title = title,
-                            startPositionMs = resumePosMs,
-                            initialDurationMs = snapshot.durationMs,
-                            initialWidth = snapshot.videoDimensions.width,
-                            initialHeight = snapshot.videoDimensions.height,
-                        )
-                    )
+                if (scope == null) {
+                    synchronized(lock) { _failureReason.value = null }
+                    dispatchReload(snapshot, resumePosMs, failedTarget, reloadUri, reloadRawTarget)
+                    return
                 }
+                val previousRetry: Job?
+                synchronized(lock) {
+                    _failureReason.value = null
+                    previousRetry = networkRetryJob
+                    val expectedGen = loadGeneration
+                    networkRetryJob = scope.launch {
+                        delay(action.delayMs)
+                        val stillValid = synchronized(lock) {
+                            _sessionActive.value && loadGeneration == expectedGen
+                        }
+                        if (!stillValid) return@launch
+                        dispatchReload(snapshot, resumePosMs, failedTarget, reloadUri, reloadRawTarget)
+                    }
+                }
+                previousRetry?.cancel()
             }
 
             PlaybackRecoveryPolicy.Action.Ignore -> Unit
+        }
+    }
+
+    private fun dispatchReload(
+        snapshot: PlaybackSnapshot,
+        currentTimePosMs: Long,
+        failedTarget: String?,
+        reloadUri: (Uri, Long, String?, Int, Int) -> Unit,
+        reloadRawTarget: (dev.gyro.engine.api.media.MediaItem) -> Unit,
+    ) {
+        val resumePosMs = currentTimePosMs.coerceAtLeast(0L)
+        val title = snapshot.mediaTitle.ifBlank { null }
+        val targetUri = snapshot.currentUri
+        if (targetUri != null) {
+            reloadUri(
+                targetUri,
+                resumePosMs,
+                title,
+                snapshot.videoDimensions.width,
+                snapshot.videoDimensions.height,
+            )
+        } else if (failedTarget != null) {
+            reloadRawTarget(
+                MediaItem(
+                    target = failedTarget,
+                    title = title,
+                    startPositionMs = resumePosMs,
+                    initialDurationMs = snapshot.durationMs,
+                    initialWidth = snapshot.videoDimensions.width,
+                    initialHeight = snapshot.videoDimensions.height,
+                )
+            )
         }
     }
 
@@ -384,10 +430,13 @@ internal class PlaybackSessionStateHolder {
         block: suspend (isCurrentLoad: () -> Boolean) -> Unit,
     ): Job {
         val previousJob: Job?
+        val previousRetry: Job?
         val newJob: Job
         synchronized(lock) {
             _sessionActive.value = true
             previousJob = activeLoadJob
+            previousRetry = networkRetryJob
+            networkRetryJob = null
             val token = ++loadGeneration
             pendingLoadUri = uri
             val isCurrent: () -> Boolean = {
@@ -409,6 +458,7 @@ internal class PlaybackSessionStateHolder {
             }
             activeLoadJob = newJob
         }
+        previousRetry?.cancel()
         previousJob?.cancel()
         return newJob
     }
@@ -445,6 +495,7 @@ internal class PlaybackSessionStateHolder {
     internal fun endSession(): EndSessionResult {
         val jobToCancel: Job?
         val sleepToCancel: Job?
+        val retryToCancel: Job?
         val restoreHwdec: HwdecMode?
         synchronized(lock) {
             if (!_sessionActive.compareAndSet(expect = true, update = false)) {
@@ -460,12 +511,15 @@ internal class PlaybackSessionStateHolder {
             activeLoadJob = null
             sleepToCancel = sleepTimerJob
             sleepTimerJob = null
+            retryToCancel = networkRetryJob
+            networkRetryJob = null
             _sleepTimerSecondsRemaining.value = 0L
             _sleepTimerMode.value = SleepTimerMode.Off
             clearFailureStateLocked()
         }
         jobToCancel?.cancel()
         sleepToCancel?.cancel()
+        retryToCancel?.cancel()
         return EndSessionResult(ended = true, restoreHwdec = restoreHwdec)
     }
 

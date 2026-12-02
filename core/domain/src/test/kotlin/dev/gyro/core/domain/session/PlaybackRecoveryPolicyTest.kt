@@ -162,4 +162,32 @@ class PlaybackRecoveryPolicyTest {
             decide(PlaybackFact.SourceUnavailable(permissionDenied = true)),
         )
     }
+
+    @Test
+    fun `network source retries transient no-data and pre-decode failures up to budget then fails`() {
+        val fact = PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 40_000L, "mediacodec")
+        assertTrue(
+            policy.decide(fact, budget, "mediacodec", "mediacodec", isNetworkSource = true)
+                is PlaybackRecoveryPolicy.Action.RetryAfterDelay
+        )
+        assertTrue(
+            policy.decide(PlaybackFact.DecoderFailed(""), budget, "mediacodec", "mediacodec", isNetworkSource = true)
+                is PlaybackRecoveryPolicy.Action.RetryAfterDelay
+        )
+        val exhausted = policy.decide(fact, budget, "mediacodec", "mediacodec", isNetworkSource = true)
+        assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((exhausted as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `network source never retries unresponsive core`() {
+        val action = policy.decide(
+            PlaybackFact.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec"),
+            budget,
+            "mediacodec",
+            "mediacodec",
+            isNetworkSource = true,
+        )
+        assertEquals(PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.PlayerUnresponsive), action)
+    }
 }

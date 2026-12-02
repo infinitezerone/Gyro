@@ -210,6 +210,7 @@ class DefaultPlaybackSession internal constructor(
                     setEngineHwdec = engine::setHwdec,
                     reloadUri = loadOrchestrator::reloadUriForRecovery,
                     reloadRawTarget = loadOrchestrator::reloadRawTargetForRecovery,
+                    scope = scope,
                 )
             }
         }
