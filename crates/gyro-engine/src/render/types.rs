@@ -85,6 +85,7 @@ pub const GL_RGB10_A2: i32 = 0x8059;
 pub const GL_UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
 pub const GL_ARRAY_BUFFER: u32 = 0x8892;
 pub const GL_STATIC_DRAW: u32 = 0x88E4;
+pub const GL_PACK_ALIGNMENT: u32 = 0x0D05;
 
 /// Upper bound on how long the DestroyContext *caller* waits for the render thread's ack.
 pub const DESTROY_ACK_TIMEOUT_MS: u64 = 2000;
@@ -249,4 +250,14 @@ extern "C" {
     pub fn glViewport(x: i32, y: i32, width: i32, height: i32);
     pub fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
     pub fn glClear(mask: u32);
+    pub fn glPixelStorei(pname: u32, param: i32);
+    pub fn glReadPixels(
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        type_: u32,
+        pixels: *mut c_void,
+    );
 }

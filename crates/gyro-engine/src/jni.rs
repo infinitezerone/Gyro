@@ -3,7 +3,7 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_imports))]
 
 use jni::objects::{JClass, JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION_1_6};
+use jni::sys::{jboolean, jbyteArray, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION_1_6};
 use jni::{JNIEnv, JavaVM};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::Ordering;
@@ -213,6 +213,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             name: "rebuildSurface".into(),
             sig: "()V".into(),
             fn_ptr: native_rebuild_surface as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "captureFrame".into(),
+            sig: "(II)[B".into(),
+            fn_ptr: native_capture_frame as *mut c_void,
         },
         jni::NativeMethod {
             name: "setContentTransform".into(),
@@ -919,5 +924,26 @@ jni_fn! {
         _class: JClass
     ) -> jlong, default = 0; {
         crate::events::current_epoch() as jlong
+    }
+}
+
+jni_fn! {
+    fn native_capture_frame(
+        env: JNIEnv,
+        _class: JClass,
+        width: jint,
+        height: jint
+    ) -> jbyteArray, default = std::ptr::null_mut(); {
+        let Some((w, h, rgba)) = crate::render::capture_frame_sync(width, height) else {
+            return std::ptr::null_mut();
+        };
+        let mut packed = Vec::with_capacity(8 + rgba.len());
+        packed.extend_from_slice(&w.to_be_bytes());
+        packed.extend_from_slice(&h.to_be_bytes());
+        packed.extend_from_slice(&rgba);
+        match env.byte_array_from_slice(&packed) {
+            Ok(arr) => arr.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
     }
 }

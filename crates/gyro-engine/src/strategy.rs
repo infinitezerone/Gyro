@@ -30,6 +30,14 @@ pub trait RenderStrategy: Send {
     fn ensure_render_context(&mut self, mpv_render_ctx: &mut *mut c_void) -> bool;
     fn free_render_context(&mut self, mpv_render_ctx: &mut *mut c_void);
     fn draw_frame(&mut self, mpv_render_ctx: &mut *mut c_void, force: bool) -> DrawOutcome;
+    fn capture_frame(
+        &mut self,
+        _mpv_render_ctx: &mut *mut c_void,
+        _width: i32,
+        _height: i32,
+    ) -> Option<(i32, i32, Vec<u8>)> {
+        None
+    }
     fn skip_frame(&mut self, mpv_render_ctx: *mut c_void);
     fn destroy(&mut self);
 }

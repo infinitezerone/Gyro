@@ -21,6 +21,11 @@ pub enum RenderCommand {
     RebuildSurface,
     Redraw,
     NotifyFrame,
+    CaptureFrame {
+        width: i32,
+        height: i32,
+        reply: std::sync::mpsc::SyncSender<Option<(i32, i32, Vec<u8>)>>,
+    },
     DestroyContext(std::sync::mpsc::SyncSender<()>),
     Shutdown,
 }
@@ -140,6 +145,25 @@ pub fn detach_surface_sync() {
             nlog("detach_surface_sync: 渲染线程已退出，无需解绑");
         }
     }
+}
+
+pub fn capture_frame_sync(width: i32, height: i32) -> Option<(i32, i32, Vec<u8>)> {
+    let sender = render_sender()?;
+    let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(0);
+    if sender
+        .send(RenderCommand::CaptureFrame {
+            width,
+            height,
+            reply: reply_tx,
+        })
+        .is_err()
+    {
+        return None;
+    }
+    reply_rx
+        .recv_timeout(std::time::Duration::from_millis(3000))
+        .ok()
+        .flatten()
 }
 
 #[cfg(target_os = "android")]
@@ -283,6 +307,10 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     G_FRAME_GATE.release();
                     render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, false);
                 }
+                RenderCommand::CaptureFrame { width, height, reply } => {
+                    let frame = strategy.capture_frame(&mut mpv_render_ctx, width, height);
+                    let _ = reply.send(frame);
+                }
                 RenderCommand::DestroyContext(ack) => {
                     nlog(&format!("{}: 收到 DestroyContext 请求，开始销毁 mpv_render_context", strategy.name()));
                     strategy.free_render_context(&mut mpv_render_ctx);
@@ -315,6 +343,9 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                 }
                 RenderCommand::DestroyContext(ack) => {
                     let _ = ack.send(());
+                }
+                RenderCommand::CaptureFrame { reply, .. } => {
+                    let _ = reply.send(None);
                 }
                 RenderCommand::Shutdown => {
                     break;

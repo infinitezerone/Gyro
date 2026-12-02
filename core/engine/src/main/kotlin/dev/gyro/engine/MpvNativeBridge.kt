@@ -103,6 +103,12 @@ interface MpvNativeBridge {
     }
 
     /**
+     * Captures the current rendered video frame into an offscreen FBO at `[width] x [height]`
+     * (or cached display dimensions if `<= 0`), returning `[w(4B BE) | h(4B BE) | RGBA]`.
+     */
+    fun captureFrame(width: Int, height: Int): ByteArray? = null
+
+    /**
      * Executes [cmd] only if the native epoch still matches [expectedEpoch] when dispatched.
      */
     fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {

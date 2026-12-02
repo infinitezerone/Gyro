@@ -668,3 +668,163 @@ pub unsafe fn draw_frame_native(
 ) -> DrawOutcome {
     DrawOutcome::Skipped
 }
+
+/// 将截图宽高限制在 `[1, max_dim]` 内，超过上限时等比缩放。
+pub fn clamp_screenshot_dimensions(width: i32, height: i32, max_dim: i32) -> Option<(i32, i32)> {
+    if width <= 0 || height <= 0 || max_dim <= 0 {
+        return None;
+    }
+    let longest = width.max(height);
+    if longest <= max_dim {
+        return Some((width, height));
+    }
+    let scale = max_dim as f64 / longest as f64;
+    let w = ((width as f64 * scale).round() as i32).max(1);
+    let h = ((height as f64 * scale).round() as i32).max(1);
+    Some((w, h))
+}
+
+/// 在渲染线程当前 EGL 上下文中创建临时离屏 FBO，调用 `mpv_render_context_render`
+/// 按视频原始显示分辨率渲染当前帧并通过 `glReadPixels` 读回顶部朝上的 RGBA 像素。
+#[cfg(target_os = "android")]
+pub unsafe fn capture_frame_native(
+    ctx: *mut c_void,
+    req_width: i32,
+    req_height: i32,
+) -> Option<(i32, i32, Vec<u8>)> {
+    if ctx.is_null() {
+        return None;
+    }
+    assert_render_thread("capture_frame_native");
+    let (raw_w, raw_h) = if req_width > 0 && req_height > 0 {
+        (req_width, req_height)
+    } else {
+        (
+            G_SESSION.cached_dwidth.load(Ordering::Acquire) as i32,
+            G_SESSION.cached_dheight.load(Ordering::Acquire) as i32,
+        )
+    };
+    let (w, h) = clamp_screenshot_dimensions(raw_w, raw_h, 4096)?;
+
+    with_api(|api| {
+        let mut tex_id: u32 = 0;
+        let mut fbo_id: u32 = 0;
+        glGenTextures(1, &mut tex_id);
+        glGenFramebuffers(1, &mut fbo_id);
+        if tex_id == 0 || fbo_id == 0 {
+            if fbo_id != 0 {
+                glDeleteFramebuffers(1, &fbo_id);
+            }
+            if tex_id != 0 {
+                glDeleteTextures(1, &tex_id);
+            }
+            return None;
+        }
+
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGBA as i32,
+            w,
+            h,
+            0,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            std::ptr::null(),
+        );
+
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo_id);
+        glFramebufferTexture2D(
+            GL_FRAMEBUFFER,
+            GL_COLOR_ATTACHMENT0,
+            GL_TEXTURE_2D,
+            tex_id,
+            0,
+        );
+
+        let result = if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE {
+            nlog(&format!("CAPTURE: FBO 未就绪 ({w}x{h})"));
+            None
+        } else {
+            let fbo = MpvOpenGLFbo {
+                fbo: fbo_id as c_int,
+                w,
+                h,
+                internal_format: 0,
+            };
+            // FLIP_Y = 0 使 glReadPixels 的第 0 行直接对应画面顶部，免去 CPU 垂直翻转。
+            let flip: c_int = 0;
+            let block_for_target: c_int = 0;
+            let mut params = [
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_OPENGL_FBO,
+                    data: &fbo as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_FLIP_Y,
+                    data: &flip as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                    data: &block_for_target as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: 0,
+                    data: std::ptr::null_mut(),
+                },
+            ];
+            let rc = (api.mpv_render_context_render)(ctx, params.as_mut_ptr());
+            if rc != MPV_ERROR_SUCCESS {
+                nlog(&format!("CAPTURE: mpv_render_context_render 失败 rc={rc}"));
+                None
+            } else {
+                let byte_len = (w as usize) * (h as usize) * 4;
+                let mut pixels = vec![0u8; byte_len];
+                glBindFramebuffer(GL_FRAMEBUFFER, fbo_id);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(
+                    0,
+                    0,
+                    w,
+                    h,
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    pixels.as_mut_ptr() as *mut c_void,
+                );
+                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                Some((w, h, pixels))
+            }
+        };
+
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDeleteFramebuffers(1, &fbo_id);
+        glDeleteTextures(1, &tex_id);
+        result
+    })
+    .ok()
+    .flatten()
+}
+
+#[cfg(test)]
+mod screenshot_tests {
+    use super::clamp_screenshot_dimensions;
+
+    #[test]
+    fn clamp_keeps_valid_dimensions_under_limit() {
+        assert_eq!(clamp_screenshot_dimensions(1920, 1080, 4096), Some((1920, 1080)));
+        assert_eq!(clamp_screenshot_dimensions(3840, 2160, 4096), Some((3840, 2160)));
+    }
+
+    #[test]
+    fn clamp_scales_oversized_dimensions_preserving_aspect() {
+        assert_eq!(clamp_screenshot_dimensions(8192, 4096, 4096), Some((4096, 2048)));
+        assert_eq!(clamp_screenshot_dimensions(0, 1080, 4096), None);
+        assert_eq!(clamp_screenshot_dimensions(1920, -1, 4096), None);
+    }
+}

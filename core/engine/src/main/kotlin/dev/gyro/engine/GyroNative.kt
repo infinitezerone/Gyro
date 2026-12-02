@@ -68,6 +68,7 @@ internal object GyroNative {
     external fun detachSurface()
     external fun redraw()
     external fun rebuildSurface()
+    external fun captureFrame(width: Int, height: Int): ByteArray?
     external fun setContentTransform(matrix: FloatArray, isIdentity: Boolean)
 
     external fun command(cmd: Array<out String>)

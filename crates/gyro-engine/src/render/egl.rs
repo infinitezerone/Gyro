@@ -891,6 +891,26 @@ impl RenderStrategy for EglRenderStrategy {
         }
     }
 
+    fn capture_frame(
+        &mut self,
+        mpv_render_ctx: &mut *mut c_void,
+        width: i32,
+        height: i32,
+    ) -> Option<(i32, i32, Vec<u8>)> {
+        #[cfg(target_os = "android")]
+        {
+            if !self.is_ready() || (*mpv_render_ctx).is_null() {
+                return None;
+            }
+            unsafe { super::frame::capture_frame_native(*mpv_render_ctx, width, height) }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (mpv_render_ctx, width, height);
+            None
+        }
+    }
+
     fn destroy(&mut self) {
         unsafe {
             self.blit.destroy();

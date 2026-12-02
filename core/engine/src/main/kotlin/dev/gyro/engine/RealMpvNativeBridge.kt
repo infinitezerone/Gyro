@@ -84,6 +84,11 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         MpvCallTrace.write("rebuildSurface", null, null) { GyroNative.rebuildSurface() }
     }
 
+    override fun captureFrame(width: Int, height: Int): ByteArray? {
+        if (!mpvInitialized) return null
+        return runCatching { GyroNative.captureFrame(width, height) }.getOrNull()
+    }
+
     override fun hdrColorSpaceSupport(): HdrColorSpaceSupport {
         val mask = GyroNative.hdrColorSpaceSupport()
         // -1 is the native "not probed yet" sentinel; the bits only mean anything after a probe.
