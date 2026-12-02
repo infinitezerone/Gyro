@@ -1,7 +1,6 @@
 package dev.gyro.feature.player.component.sheet.panels
 
 import android.os.SystemClock
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -61,9 +60,9 @@ private enum class DualBarHandle { INTRO_END, OUTRO_START }
 
 /**
  * 抽屉内「跳过片头/片尾」精简设定页：
- * - 上：自动跳过总开关；
+ * - 上：自动跳过开关；
  * - 中：单条全片进度条 + 左端片头滑块（0 → 结束）与右端片尾滑块（开始 → 结尾）；
- * - 下：清空 / 取消 / 保存按钮。
+ * - 下：取消 / 保存按钮。
  */
 @Composable
 internal fun SkipCalibrationPanelContent(
@@ -103,7 +102,6 @@ internal fun SkipCalibrationPanelContent(
         GyroSettingsGroup {
             GyroSwitchRow(
                 title = stringResource(R.string.skip_auto_title),
-                subtitle = stringResource(R.string.skip_auto_desc),
                 checked = state.autoSkipIntroOutro,
                 onCheckedChange = callbacks.onSetAutoSkipIntroOutro,
             )
@@ -164,22 +162,6 @@ internal fun SkipCalibrationPanelContent(
                         style = GyroTypography.Caption,
                         color = GyroColors.TextMuted,
                     )
-                    if (draftIntro != null || draftOutro != null) {
-                        TextButton(
-                            onClick = {
-                                introEndMs = 0L
-                                outroStartMs = durationMs
-                            },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_clear),
-                                style = GyroTypography.Caption,
-                                color = GyroColors.TextSecondary,
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.height(1.dp))
-                    }
                     Text(
                         text = formatDuration(durationMs, padHours = padHours),
                         style = GyroTypography.Caption,

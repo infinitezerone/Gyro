@@ -612,7 +612,6 @@
     <string name="skip_intro_title">跳过片头</string>
     <string name="skip_outro_title">跳过片尾</string>
     <string name="skip_auto_title">自动跳过</string>
-    <string name="skip_auto_desc">进入设定的片头/片尾区间时自动跳过</string>
     <string name="skip_intro_action">跳过片头</string>
     <string name="skip_outro_action">跳过片尾</string>
     <string name="skip_outro_next_action">下一集</string>

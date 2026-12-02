@@ -603,7 +603,6 @@
     <string name="skip_intro_title">Skip intro</string>
     <string name="skip_outro_title">Skip outro</string>
     <string name="skip_auto_title">Auto-skip</string>
-    <string name="skip_auto_desc">Automatically skip configured intro &amp; outro ranges</string>
     <string name="skip_intro_action">Skip intro</string>
     <string name="skip_outro_action">Skip outro</string>
     <string name="skip_outro_next_action">Next episode</string>
