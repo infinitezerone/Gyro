@@ -309,6 +309,7 @@ class DefaultPlaybackSession internal constructor(
     override val timePosMs: StateFlow<Long> get() = engine.timePosMs
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
     override val playlist: Playlist get() = playlistStateHolder
+    override val queue: QueueController get() = playlistStateHolder
     override val skip: SessionSkipController get() = skipCoordinator
     override val render: RenderController get() = engine.render
     override val video: VideoController get() = engine.video

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * External modules depend only on the read-only [Playlist] view; all mutators are `internal` to
  * `:core:domain` so every queue change passes through [DefaultPlaybackSession].
  */
-internal class PlaylistStateHolder : Playlist {
+internal class PlaylistStateHolder : Playlist, QueueController {
 
     private val _items = MutableStateFlow<List<VideoMediaItem>>(emptyList())
     override val items: StateFlow<List<VideoMediaItem>> = _items.asStateFlow()
@@ -120,6 +120,66 @@ internal class PlaylistStateHolder : Playlist {
     @Synchronized
     internal fun setSingle(uri: Uri, displayName: String) {
         setSingle(uri.toString(), displayName)
+    }
+
+    @Synchronized
+    override fun insertNext(item: VideoMediaItem): Boolean {
+        val currentList = _items.value
+        val cur = _currentIndex.value
+        val updated = currentList.toMutableList()
+        if (currentList.isEmpty() || cur !in currentList.indices) {
+            updated.add(item)
+        } else {
+            updated.add(cur + 1, item)
+        }
+        _items.value = updated
+        return true
+    }
+
+    @Synchronized
+    override fun enqueue(item: VideoMediaItem): Boolean {
+        _items.value = _items.value + item
+        return true
+    }
+
+    @Synchronized
+    override fun removeAt(index: Int): Boolean {
+        val currentList = _items.value
+        val cur = _currentIndex.value
+        if (index !in currentList.indices || index == cur) {
+            return false
+        }
+        val updated = currentList.toMutableList()
+        updated.removeAt(index)
+        _items.value = updated
+        if (index < cur) {
+            _currentIndex.value = cur - 1
+        }
+        return true
+    }
+
+    @Synchronized
+    override fun moveItem(fromIndex: Int, toIndex: Int): Boolean {
+        val currentList = _items.value
+        if (fromIndex !in currentList.indices || toIndex !in currentList.indices) {
+            return false
+        }
+        if (fromIndex == toIndex) {
+            return true
+        }
+        val updated = currentList.toMutableList()
+        val moved = updated.removeAt(fromIndex)
+        updated.add(toIndex, moved)
+        _items.value = updated
+
+        val cur = _currentIndex.value
+        _currentIndex.value = when {
+            cur == fromIndex -> toIndex
+            fromIndex < cur && cur <= toIndex -> cur - 1
+            toIndex <= cur && cur < fromIndex -> cur + 1
+            else -> cur
+        }
+        return true
     }
 
     @Synchronized
