@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -56,8 +55,9 @@ val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?
 
 /**
  * Telegram 风格全屏圆形扩散（Circular Reveal）主题切换宿主：
- * 切换前先暂存旧画面快照，仅当 [themeKey] 实际发生重组变化时，由 `LaunchedEffect(themeKey)`
- * 自动挂载叠层并从点击坐标扩散露出新主题；无任何硬编码超时或竞态阻塞。
+ * 切换前先暂存旧画面快照，当 [themeKey] 在重组中发生实际变化时同步将快照晋升为
+ * [activeSnapshot]（确保新主题第一帧即被旧快照覆盖，消除闪烁），再由 `LaunchedEffect(activeSnapshot)`
+ * 从点击坐标扩散露出新主题；无任何硬编码超时或竞态阻塞。
  */
 @Composable
 fun GyroThemeRevealHost(
@@ -67,31 +67,35 @@ fun GyroThemeRevealHost(
 ) {
     val view = LocalView.current
 
-    // 暂存快照：尚未渲染叠层、不拦截触摸；只有 themeKey 真正变化时才晋升为 activeSnapshot。
+    // 暂存快照：尚未渲染叠层、不拦截触摸；只有 themeKey 真正变化时才同步晋升为 activeSnapshot。
     var pendingSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
     var pendingOrigin by remember { mutableStateOf(Offset.Zero) }
     var pendingMaxRadius by remember { mutableFloatStateOf(0f) }
 
     var activeSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
     var activeOrigin by remember { mutableStateOf(Offset.Zero) }
+    var activeMaxRadius by remember { mutableFloatStateOf(0f) }
     val revealRadius = remember { Animatable(0f) }
     var lastCommittedKey by remember { mutableStateOf(themeKey) }
     var hostPositionInWindow by remember { mutableStateOf(Offset.Zero) }
 
-    LaunchedEffect(themeKey) {
-        if (themeKey == lastCommittedKey) return@LaunchedEffect
+    if (themeKey != lastCommittedKey) {
         lastCommittedKey = themeKey
-        val bmp = pendingSnapshot ?: return@LaunchedEffect
-        val origin = pendingOrigin
-        val maxRadius = pendingMaxRadius
-        pendingSnapshot = null
-        activeSnapshot = bmp
-        activeOrigin = origin
+        val bmp = pendingSnapshot
+        if (bmp != null) {
+            pendingSnapshot = null
+            activeSnapshot = bmp
+            activeOrigin = pendingOrigin
+            activeMaxRadius = pendingMaxRadius
+        }
+    }
+
+    LaunchedEffect(activeSnapshot) {
+        if (activeSnapshot == null) return@LaunchedEffect
         try {
             revealRadius.snapTo(0f)
-            withFrameNanos { }
             revealRadius.animateTo(
-                targetValue = maxRadius,
+                targetValue = activeMaxRadius,
                 animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
             )
         } finally {
