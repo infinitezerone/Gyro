@@ -231,14 +231,15 @@ class AudioEffectsController(
      * This only works because the bundled libavfilter was replaced with a complete build: the
      * original AAR shipped a 138 KB libavfilter in which `equalizer`, `bass` and `superequalizer`
      * were all absent, and any of them took the whole audio graph down with "No such filter".
-     * Bands share a 1.5-octave width so neighbours overlap instead of leaving notches.
+     * Bands share a 1.0-octave width matching ISO ten-band octave spacing so adjacent bands
+     * sum smoothly without excessive low-end buildup.
      */
     private fun equalizerFilter(): String? {
         val bands = dev.gyro.engine.api.controller.AudioController.EQUALIZER_BANDS
         val nodes = bands.zip(_equalizerGains.value)
             .filter { (_, gain) -> kotlin.math.abs(gain) > 0.1 }
             .map { (freq, gain) ->
-                "equalizer=f=${freq.toInt()}:width_type=o:width=1.5:g=${String.format(Locale.US, "%.1f", gain)}"
+                "equalizer=f=${freq.toInt()}:width_type=o:width=1.0:g=${String.format(Locale.US, "%.1f", gain)}"
             }
         if (nodes.isEmpty()) return null
         return "lavfi=[${nodes.joinToString(",")}]"

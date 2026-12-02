@@ -60,13 +60,13 @@ private val EqPresets: List<Pair<Int, List<Double>>> = listOf(
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
     ),
     R.string.eq_preset_vocal to listOf(
-        -3.0, -2.0, 0.0, 2.0, 3.0, 3.0, 2.0, 1.0, 0.0, -1.0,
+        -3.0, -2.5, -1.5, 0.0, 1.0, 2.5, 3.0, 2.0, 0.5, 0.0,
     ),
     R.string.eq_preset_bass to listOf(
-        6.0, 6.0, 4.0, 2.0, 1.0, 0.0, -1.0, -1.0, -2.0, -2.0,
+        1.5, 3.5, 3.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
     ),
-    R.string.eq_preset_treble to listOf(
-        -2.0, -2.0, -1.0, -1.0, 0.0, 1.0, 2.0, 3.0, 5.0, 5.0,
+    R.string.eq_preset_cinema to listOf(
+        1.0, 2.5, 2.0, 0.0, -0.5, 1.0, 2.0, 1.5, 1.0, 0.5,
     ),
 )
 

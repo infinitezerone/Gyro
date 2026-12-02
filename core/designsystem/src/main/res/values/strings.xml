@@ -353,6 +353,7 @@
     <string name="audio_equalizer_flat">平直</string>
     <string name="eq_preset_vocal">人声</string>
     <string name="eq_preset_bass">低音</string>
+    <string name="eq_preset_cinema">影院</string>
     <string name="eq_preset_treble">高音</string>
     <string name="hub_group_video">画面</string>
     <string name="hub_group_audio">声音</string>

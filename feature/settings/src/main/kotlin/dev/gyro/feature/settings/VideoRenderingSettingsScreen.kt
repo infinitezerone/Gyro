@@ -97,12 +97,9 @@ fun VideoRenderingSettingsContent(
     val scaleOptions = listOf(VideoScale.BILINEAR, VideoScale.LANCZOS, VideoScale.SPLINE36)
     val toneAlgorithms = listOf(
         ToneMappingAlgorithm.AUTO,
-        ToneMappingAlgorithm.HABLE,
-        ToneMappingAlgorithm.BT_2446A,
-        ToneMappingAlgorithm.BT_2390,
-        ToneMappingAlgorithm.MOBIUS,
         ToneMappingAlgorithm.SPLINE,
-        ToneMappingAlgorithm.REINHARD,
+        ToneMappingAlgorithm.BT_2390,
+        ToneMappingAlgorithm.BT_2446A,
     )
 
     GyroFloatingPageScaffold(
@@ -358,14 +355,9 @@ fun VideoRenderingSettingsContent(
                     selected = settings.toneMapping == ToneMappingAlgorithm.AUTO,
                 ),
                 GyroOptionItem(
-                    title = stringResource(R.string.tone_map_hable),
-                    subtitle = stringResource(R.string.tone_map_hable_desc),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.HABLE,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_bt2446a),
-                    subtitle = stringResource(R.string.tone_map_bt2446a_desc),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.BT_2446A,
+                    title = stringResource(R.string.tone_map_spline),
+                    subtitle = stringResource(R.string.tone_map_spline_desc),
+                    selected = settings.toneMapping == ToneMappingAlgorithm.SPLINE,
                 ),
                 GyroOptionItem(
                     title = stringResource(R.string.tone_map_bt2390),
@@ -373,19 +365,9 @@ fun VideoRenderingSettingsContent(
                     selected = settings.toneMapping == ToneMappingAlgorithm.BT_2390,
                 ),
                 GyroOptionItem(
-                    title = stringResource(R.string.tone_map_mobius),
-                    subtitle = stringResource(R.string.tone_map_mobius_desc),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.MOBIUS,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_spline),
-                    subtitle = stringResource(R.string.tone_map_spline_desc),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.SPLINE,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_reinhard),
-                    subtitle = stringResource(R.string.tone_map_reinhard_desc),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.REINHARD,
+                    title = stringResource(R.string.tone_map_bt2446a),
+                    subtitle = stringResource(R.string.tone_map_bt2446a_desc),
+                    selected = settings.toneMapping == ToneMappingAlgorithm.BT_2446A,
                 ),
             ),
             onSelect = { idx -> onUpdateToneMapping(toneAlgorithms[idx]) },

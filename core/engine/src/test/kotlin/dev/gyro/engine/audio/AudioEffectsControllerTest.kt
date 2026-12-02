@@ -109,7 +109,7 @@ class AudioEffectsControllerTest {
         // 10 段（31/62/125/.../16k）：非零增益在第 1、3 段。
         controller.setEqualizerGains(listOf(3.5, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
 
-        val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.5:g=3.5,equalizer=f=125:width_type=o:width=1.5:g=-2.0],${AudioEffectsController.FILTER_ALIMITER}"
+        val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.0:g=3.5,equalizer=f=125:width_type=o:width=1.0:g=-2.0],${AudioEffectsController.FILTER_ALIMITER}"
         assertEquals(expected, bridge.properties["af"])
     }
 
@@ -117,7 +117,7 @@ class AudioEffectsControllerTest {
     fun testEqualizer_cutOnlyDoesNotTriggerLimiter() {
         controller.setEqualizerGains(listOf(-3.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
 
-        val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.5:g=-3.0,equalizer=f=62:width_type=o:width=1.5:g=-1.0]"
+        val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.0:g=-3.0,equalizer=f=62:width_type=o:width=1.0:g=-1.0]"
         assertEquals(expected, bridge.properties["af"])
     }
 
@@ -126,7 +126,7 @@ class AudioEffectsControllerTest {
         // 5 段输入被视为升级前的旧数据，按最近频点迁移（60→62 / 230→250 / ...）。
         controller.setEqualizerGains(listOf(3.5, -1.0, 0.0, 0.0, 0.0))
 
-        val expected = "lavfi=[equalizer=f=62:width_type=o:width=1.5:g=3.5,equalizer=f=250:width_type=o:width=1.5:g=-1.0],${AudioEffectsController.FILTER_ALIMITER}"
+        val expected = "lavfi=[equalizer=f=62:width_type=o:width=1.0:g=3.5,equalizer=f=250:width_type=o:width=1.0:g=-1.0],${AudioEffectsController.FILTER_ALIMITER}"
         assertEquals(expected, bridge.properties["af"])
     }
 
@@ -137,7 +137,7 @@ class AudioEffectsControllerTest {
             Locale.setDefault(Locale.GERMANY)
             controller.setEqualizerGains(listOf(3.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
 
-            val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.5:g=3.5],${AudioEffectsController.FILTER_ALIMITER}"
+            val expected = "lavfi=[equalizer=f=31:width_type=o:width=1.0:g=3.5],${AudioEffectsController.FILTER_ALIMITER}"
             assertEquals(expected, bridge.properties["af"])
             assertFalse(
                 "Filter string must not contain comma as decimal separator",

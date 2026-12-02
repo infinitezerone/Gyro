@@ -173,33 +173,33 @@ enum class DebandStrength(val persistedKey: String) {
 
     val radius: Int
         get() = when (this) {
-            LOW -> 8
+            LOW -> 16
             MEDIUM -> 16
-            HIGH -> 24
+            HIGH -> 16
             OFF -> 0
         }
 
     val iterations: Int
         get() = when (this) {
             LOW -> 1
-            MEDIUM -> 2
-            HIGH -> 3
+            MEDIUM -> 1
+            HIGH -> 2
             OFF -> 0
         }
 
     val thresholds: Int
         get() = when (this) {
-            LOW -> 48
-            MEDIUM -> 64
-            HIGH -> 96
+            LOW -> 32
+            MEDIUM -> 48
+            HIGH -> 64
             OFF -> 0
         }
 
     val grain: Int
         get() = when (this) {
-            LOW -> 24
-            MEDIUM -> 48
-            HIGH -> 96
+            LOW -> 16
+            MEDIUM -> 32
+            HIGH -> 48
             OFF -> 0
         }
 

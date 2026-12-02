@@ -343,6 +343,7 @@
     <string name="audio_equalizer_flat">Flat</string>
     <string name="eq_preset_vocal">Vocal</string>
     <string name="eq_preset_bass">Bass</string>
+    <string name="eq_preset_cinema">Cinema</string>
     <string name="eq_preset_treble">Treble</string>
     <string name="hub_group_video">Video</string>
     <string name="hub_group_audio">Audio</string>

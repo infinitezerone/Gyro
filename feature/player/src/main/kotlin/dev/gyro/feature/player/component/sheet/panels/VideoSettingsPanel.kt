@@ -276,13 +276,6 @@ private fun ColorCalibrationCard(
         stringResource(R.string.color_state_standard)
     }
 
-    val presets = listOf(
-        R.string.color_preset_original to Triple(0, 0, 0),
-        R.string.color_preset_vivid to Triple(0, 10, 20),
-        R.string.color_preset_cinema to Triple(-5, 15, 5),
-        R.string.color_preset_soft to Triple(5, -10, -10),
-    )
-
     GyroSettingsGroup {
         GyroExpandableSection(
             title = stringResource(R.string.settings_video_color_calibration),
@@ -293,36 +286,13 @@ private fun ColorCalibrationCard(
             onToggle = onToggle,
         ) {
             GyroSectionHeader(
-                title = stringResource(R.string.color_preset_section),
+                title = stringResource(R.string.settings_video_color_calibration),
                 actionLabel = stringResource(R.string.action_reset),
                 onActionClick = callbacks.onResetColors,
                 actionEnabled = hasModifications,
                 horizontalPadding = 16.dp,
                 modifier = Modifier.padding(top = 8.dp),
             )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                presets.forEach { (labelRes, values) ->
-                    val selected = state.brightness == values.first &&
-                        state.contrast == values.second &&
-                        state.saturation == values.third
-                    GyroChip(
-                        label = stringResource(labelRes),
-                        selected = selected,
-                        onClick = {
-                            callbacks.onSetBrightness(values.first)
-                            callbacks.onSetContrast(values.second)
-                            callbacks.onSetSaturation(values.third)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
 
             GyroFineTuneSliderRow(
                 label = stringResource(R.string.color_label_brightness),
