@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component
 
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
@@ -17,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,12 +26,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -37,7 +41,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,10 +51,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,12 +71,75 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.PlayerScrubState
-import dev.gyro.core.designsystem.icon.GyroIcons
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+internal fun filmstripStepMs(durationMs: Long): Long = when {
+    durationMs <= 15_000L -> 1_000L
+    durationMs <= 300_000L -> 3_000L
+    durationMs <= 1_800_000L -> 5_000L
+    else -> 10_000L
+}
+
+internal fun filmstripStepCount(durationMs: Long, stepMs: Long): Int {
+    if (durationMs <= 0L || stepMs <= 0L) return 1
+    return ((durationMs + stepMs - 1L) / stepMs).toInt().coerceAtLeast(1)
+}
+
+internal fun filmstripSlotFraction(index: Int, durationMs: Long, stepMs: Long): Float {
+    if (durationMs <= 0L || stepMs <= 0L) return 1f
+    val startMs = index.toLong() * stepMs
+    val endMs = ((index + 1).toLong() * stepMs).coerceAtMost(durationMs)
+    return ((endMs - startMs).coerceAtLeast(0L).toFloat() / stepMs.toFloat()).coerceIn(0f, 1f)
+}
+
+/**
+ * Maps a playback timestamp [timeMs] onto the filmstrip's `(itemIndex, offsetInItemPx)` so
+ * `0ms` sits at the left edge of item 0 and `durationMs` sits at the right edge of the last item.
+ */
+internal fun filmstripScrollTarget(
+    timeMs: Long,
+    durationMs: Long,
+    stepMs: Long,
+    slotWidthPx: Float,
+): Pair<Int, Int> {
+    if (durationMs <= 0L || stepMs <= 0L || slotWidthPx <= 0f) return 0 to 0
+    val totalSteps = filmstripStepCount(durationMs, stepMs)
+    val clampedMs = timeMs.coerceIn(0L, durationMs)
+    if (clampedMs >= durationMs) {
+        val lastIdx = totalSteps - 1
+        val lastSlotDurationMs = (durationMs - lastIdx.toLong() * stepMs).coerceIn(0L, stepMs)
+        val lastSlotWidthPx = (lastSlotDurationMs.toFloat() / stepMs.toFloat()) * slotWidthPx
+        return lastIdx to lastSlotWidthPx.roundToInt()
+    }
+    val targetIdx = (clampedMs / stepMs).toInt().coerceIn(0, totalSteps - 1)
+    val offsetInside = (((clampedMs % stepMs).toFloat() / stepMs.toFloat()) * slotWidthPx).roundToInt()
+    return targetIdx to offsetInside
+}
+
+/**
+ * Inverse mapping from `LazyListLayoutInfo.visibleItemsInfo.first()` to timeline milliseconds
+ * under the center cursor. Using the viewport center coordinate avoids contentPadding / clamp drift.
+ */
+internal fun filmstripTimeFromVisibleItem(
+    firstVisibleIndex: Int,
+    firstVisibleOffsetPx: Int,
+    viewportStartOffsetPx: Int,
+    viewportEndOffsetPx: Int,
+    slotWidthPx: Float,
+    stepMs: Long,
+    durationMs: Long,
+): Long {
+    if (durationMs <= 0L || stepMs <= 0L || slotWidthPx <= 0f) return 0L
+    val centerInLayout = (viewportStartOffsetPx + viewportEndOffsetPx) / 2f
+    val totalScrollPx = firstVisibleIndex * slotWidthPx + (centerInLayout - firstVisibleOffsetPx)
+    return ((totalScrollPx / slotWidthPx) * stepMs.toFloat()).roundToLong().coerceIn(0L, durationMs)
+}
 
 /**
  * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
@@ -125,34 +190,16 @@ fun PreciseSeekingPanel(
         val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
 
         // 关键帧自适应分档：契合常规视频 3~5s 关键帧间隔，大幅减少相同重复帧并实现极速渲染
-        val stepMs = remember(durationMs) {
-            when {
-                durationMs <= 15_000L -> 1_000L       // <= 15s 短片: 1s 一张
-                durationMs <= 300_000L -> 3_000L      // <= 5 min: 3s 一张
-                durationMs <= 1_800_000L -> 5_000L    // 5 ~ 30 min: 5s 一张
-                else -> 10_000L                       // > 30 min: 10s 一张
-            }
-        }
-        val totalSteps = remember(durationMs, stepMs) {
-            if (durationMs <= 0L) 1 else (durationMs / stepMs).toInt() + 1
-        }
+        val stepMs = remember(durationMs) { filmstripStepMs(durationMs) }
+        val totalSteps = remember(durationMs, stepMs) { filmstripStepCount(durationMs, stepMs) }
 
-        // Same height in both modes: a shorter ruler made the whole panel jump when the source
-        // changed, and the strip is anchored to the bottom edge.
         val itemHeightDp = 70.dp
         val effectiveAspect = if (videoAspectRatio > 0f) videoAspectRatio.coerceIn(0.5f, 2.5f) else (16f / 9f)
         val itemWidthDp = (itemHeightDp.value * effectiveAspect).dp
         val slotWidthPx = with(LocalDensity.current) { itemWidthDp.toPx() }
-        val screenWidthDp = with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width.toDp()
-        }
-        val contentPaddingHorizontal = (screenWidthDp / 2 - itemWidthDp / 2).coerceAtLeast(0.dp)
 
-        val initialIndex = remember {
-            if (stepMs > 0L) (currentTimeMs / stepMs).toInt().coerceIn(0, (totalSteps - 1).coerceAtLeast(0)) else 0
-        }
-        val initialOffset = remember {
-            if (stepMs > 0L) ((currentTimeMs % stepMs).toFloat() / stepMs * slotWidthPx).toInt() else 0
+        val (initialIndex, initialOffset) = remember(durationMs, stepMs, slotWidthPx) {
+            filmstripScrollTarget(currentTimeMs, durationMs, stepMs, slotWidthPx)
         }
         val listState = rememberLazyListState(
             initialFirstVisibleItemIndex = initialIndex,
@@ -160,10 +207,9 @@ fun PreciseSeekingPanel(
         )
 
         // 首次进入精准微调时，滚动对齐至当前播放位置
-        LaunchedEffect(scrubState.isPreciseSeeking) {
+        LaunchedEffect(scrubState.isPreciseSeeking, durationMs) {
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
-                val targetIndex = (currentTimeMs / stepMs).toInt().coerceIn(0, totalSteps - 1)
-                val offsetInsideStep = ((currentTimeMs % stepMs).toFloat() / stepMs * slotWidthPx).toInt()
+                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(currentTimeMs, durationMs, stepMs, slotWidthPx)
                 listState.scrollToItem(targetIndex, offsetInsideStep)
             }
         }
@@ -172,19 +218,33 @@ fun PreciseSeekingPanel(
         LaunchedEffect(scrubState.fraction, scrubState.isActive) {
             if (scrubState.isActive && !listState.isScrollInProgress && durationMs > 0L) {
                 val targetMs = (scrubState.fraction * durationMs).toLong()
-                val targetIndex = (targetMs / stepMs).toInt().coerceIn(0, totalSteps - 1)
-                val offsetInsideStep = ((targetMs % stepMs).toFloat() / stepMs * slotWidthPx).toInt()
+                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
                 listState.scrollToItem(targetIndex, offsetInsideStep)
             }
         }
 
-        // 2. 缩略图胶卷条当前指示的时间（中心游标对齐的时间）
-        val currentScrollTimeMs by remember {
+        val hasLaidOutItems by remember {
+            derivedStateOf { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }
+        }
+
+        // 2. 缩略图胶卷条当前指示的时间（以 LazyRow 视口正中心线对齐为准，起点=首帧左沿，终点=末帧右沿）
+        val currentScrollTimeMs by remember(durationMs, stepMs, slotWidthPx) {
             derivedStateOf {
-                val firstIdx = listState.firstVisibleItemIndex
-                val firstOffset = listState.firstVisibleItemScrollOffset
-                val totalScrollPx = firstIdx * slotWidthPx + firstOffset
-                ((totalScrollPx / slotWidthPx) * stepMs).toLong().coerceIn(0L, durationMs)
+                val layoutInfo = listState.layoutInfo
+                val firstItem = layoutInfo.visibleItemsInfo.firstOrNull()
+                if (firstItem == null) {
+                    currentTimeMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                } else {
+                    filmstripTimeFromVisibleItem(
+                        firstVisibleIndex = firstItem.index,
+                        firstVisibleOffsetPx = firstItem.offset,
+                        viewportStartOffsetPx = layoutInfo.viewportStartOffset,
+                        viewportEndOffsetPx = layoutInfo.viewportEndOffset,
+                        slotWidthPx = slotWidthPx,
+                        stepMs = stepMs,
+                        durationMs = durationMs,
+                    )
+                }
             }
         }
 
@@ -202,8 +262,8 @@ fun PreciseSeekingPanel(
         }
 
         // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）
-        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress) {
-            if (!scrubState.isActive && durationMs > 0L) {
+        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems) {
+            if (!scrubState.isActive && hasLaidOutItems && durationMs > 0L) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 scrubState.update(frac)
                 onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
@@ -250,7 +310,7 @@ fun PreciseSeekingPanel(
                     }
                 )
         ) {
-            // 1. 顶行：章节提示（若有） + 精准时间码 + 取消/关闭按钮
+            // 1. 顶行：章节提示（若有） + 精准时间码
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,8 +416,7 @@ fun PreciseSeekingPanel(
                         onSeekToFraction(frac)
                         if (durationMs > 0L) {
                             val targetMs = (frac * durationMs).toLong()
-                            val targetIndex = (targetMs / stepMs).toInt().coerceIn(0, totalSteps - 1)
-                            val offsetInsideStep = ((targetMs % stepMs).toFloat() / stepMs * slotWidthPx).toInt()
+                            val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
                             coroutineScope.launch {
                                 listState.scrollToItem(targetIndex, offsetInsideStep)
                             }
@@ -371,13 +430,14 @@ fun PreciseSeekingPanel(
                 )
             }
 
-            // 3. 一排连续可横向滚动的无缝缩略图胶卷带 (Filmstrip，0 间距连续无缝拼接)
-            Box(
+            // 3. 连续无缝缩略图胶卷带：左右留白精确等于视口半宽，确保首帧左缘对应 0:00、末帧右缘对应总时长
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(itemHeightDp),
                 contentAlignment = Alignment.Center
             ) {
+                val contentPaddingHorizontal = (maxWidth / 2f).coerceAtLeast(0.dp)
                 LazyRow(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -386,7 +446,9 @@ fun PreciseSeekingPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items(totalSteps) { idx ->
-                        val itemTimeMs = (idx * stepMs).coerceIn(0L, durationMs)
+                        val itemTimeMs = (idx.toLong() * stepMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
+                        val slotFraction = filmstripSlotFraction(idx, durationMs, stepMs)
+                        val slotActualWidthDp = (itemWidthDp * slotFraction).coerceAtLeast(1.dp)
 
                         val onItemClick = {
                             coroutineScope.launch {
@@ -398,7 +460,8 @@ fun PreciseSeekingPanel(
                             FilmstripThumbnailCard(
                                 timeMs = itemTimeMs,
                                 fallbackBitmap = fallbackBitmap,
-                                cardWidth = itemWidthDp,
+                                slotWidth = slotActualWidthDp,
+                                fullImageWidth = itemWidthDp,
                                 cardHeight = itemHeightDp,
                                 loadThumbnail = loadThumbnail,
                                 onClick = onItemClick
@@ -407,7 +470,7 @@ fun PreciseSeekingPanel(
                             TimeRulerCard(
                                 timeMs = itemTimeMs,
                                 durationMs = durationMs,
-                                cardWidth = itemWidthDp,
+                                cardWidth = slotActualWidthDp,
                                 cardHeight = itemHeightDp,
                                 onClick = onItemClick
                             )
@@ -415,7 +478,7 @@ fun PreciseSeekingPanel(
                     }
                 }
 
-                // 中心高亮标尺指针线（固定在屏幕正中，游标对准帧即为当前画面）
+                // 中心高亮标尺指针线（固定在视口正中，游标左缘/右缘严丝合缝对齐起止帧）
                 Canvas(
                     modifier = Modifier
                         .width(3.dp)
@@ -469,9 +532,8 @@ private fun AbLoopMarkChip(
 }
 
 /**
- * Degraded stand-in for the filmstrip: the same slots, drawn as a tick + timestamp ruler instead of
- * frames. Used whenever frame extraction cannot work (network sources), so the panel still gives
- * precise positional feedback instead of a row of empty boxes.
+ * Degraded stand-in for the filmstrip: ticks sit on each slot's left boundary so time matches
+ * the center cursor line pixel-for-pixel.
  */
 @Composable
 private fun TimeRulerCard(
@@ -481,37 +543,46 @@ private fun TimeRulerCard(
     cardHeight: Dp,
     onClick: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .size(width = cardWidth, height = cardHeight)
-            .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clickable(onClick = onClick)
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .width(1.dp)
-                .height(10.dp)
-                .background(Color.White.copy(alpha = 0.45f))
-        )
-        Text(
-            text = formatDuration(timeMs, padHours = durationMs >= 3600_000L),
-            fontSize = 9.sp,
-            color = Color.White.copy(alpha = 0.75f),
-            style = TextStyle(fontFeatureSettings = "tnum"),
-            maxLines = 1
-        )
+                .fillMaxHeight()
+                .align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(14.dp)
+                    .background(Color.White.copy(alpha = 0.50f))
+            )
+            if (cardWidth >= 34.dp) {
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = formatDuration(timeMs, padHours = durationMs >= 3600_000L),
+                    fontSize = 9.sp,
+                    color = Color.White.copy(alpha = 0.78f),
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
 /**
- * 胶卷单张缩略图纯 UI 展示卡片（0 边距连续无缝拼接，无多余边框）
+ * 胶卷单张缩略图展示卡片：尾段不足完整步长时按比例裁切右侧，避免最后一帧横向挤压失真。
  */
 @Composable
 private fun FilmstripThumbnailCard(
     timeMs: Long,
     fallbackBitmap: Bitmap?,
-    cardWidth: Dp,
+    slotWidth: Dp,
+    fullImageWidth: Dp,
     cardHeight: Dp = 70.dp,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)?,
     onClick: () -> Unit
@@ -524,9 +595,11 @@ private fun FilmstripThumbnailCard(
 
     Box(
         modifier = Modifier
-            .size(width = cardWidth, height = cardHeight)
+            .size(width = slotWidth, height = cardHeight)
+            .clipToBounds()
             .background(Color.Black)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
     ) {
         val bitmap = frameBitmap
         if (bitmap != null) {
@@ -534,13 +607,16 @@ private fun FilmstripThumbnailCard(
             Image(
                 bitmap = imageBitmap,
                 contentDescription = null,
-                contentScale = ContentScale.Fit, // 严格按照视频原本宽高比完整呈现，绝不裁剪失真
-                modifier = Modifier.fillMaxSize()
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .requiredWidth(fullImageWidth)
+                    .height(cardHeight)
             )
         } else {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .requiredWidth(fullImageWidth)
+                    .height(cardHeight)
                     .background(Color(0xFF1A1A1D)),
                 contentAlignment = Alignment.Center
             ) {

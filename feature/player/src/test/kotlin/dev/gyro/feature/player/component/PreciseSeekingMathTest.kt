@@ -1,0 +1,98 @@
+package dev.gyro.feature.player.component
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PreciseSeekingMathTest {
+
+    @Test
+    fun stepCountAndSlotFraction_exactMultipleHasNoExtraTrailingSlot() {
+        val durationMs = 12_000L
+        val stepMs = filmstripStepMs(durationMs) // 1s
+        assertEquals(1_000L, stepMs)
+        assertEquals(12, filmstripStepCount(durationMs, stepMs))
+        assertEquals(1f, filmstripSlotFraction(0, durationMs, stepMs), 0.0001f)
+        assertEquals(1f, filmstripSlotFraction(11, durationMs, stepMs), 0.0001f)
+    }
+
+    @Test
+    fun stepCountAndSlotFraction_nonMultipleSizesTailProportionalToRemainder() {
+        val durationMs = 100_000L // 100s -> step 3s
+        val stepMs = filmstripStepMs(durationMs)
+        assertEquals(3_000L, stepMs)
+        // 33 full slots (0..99s) + 1 tail slot (99..100s, 1/3 width) = 34
+        assertEquals(34, filmstripStepCount(durationMs, stepMs))
+        assertEquals(1f, filmstripSlotFraction(32, durationMs, stepMs), 0.0001f)
+        assertEquals(1f / 3f, filmstripSlotFraction(33, durationMs, stepMs), 0.001f)
+    }
+
+    @Test
+    fun scrollTargetAndInverse_alignStartAndEndExactlyWithThumbnailEdges() {
+        val durationMs = 100_000L
+        val stepMs = 3_000L
+        val slotWidthPx = 120f
+        val viewportWidth = 1000
+        val viewportStart = -(viewportWidth / 2)
+        val viewportEnd = viewportWidth - (viewportWidth / 2)
+
+        // Start (0ms): left edge of item 0 aligns with center -> scroll (0, 0), inverse = 0ms
+        assertEquals(0 to 0, filmstripScrollTarget(0L, durationMs, stepMs, slotWidthPx))
+        assertEquals(
+            0L,
+            filmstripTimeFromVisibleItem(
+                firstVisibleIndex = 0,
+                firstVisibleOffsetPx = 0,
+                viewportStartOffsetPx = viewportStart,
+                viewportEndOffsetPx = viewportEnd,
+                slotWidthPx = slotWidthPx,
+                stepMs = stepMs,
+                durationMs = durationMs,
+            )
+        )
+
+        // Midpoint inside item 1 (4.5s -> index 1, offset 60px)
+        assertEquals(1 to 60, filmstripScrollTarget(4_500L, durationMs, stepMs, slotWidthPx))
+        assertEquals(
+            4_500L,
+            filmstripTimeFromVisibleItem(
+                firstVisibleIndex = 1,
+                firstVisibleOffsetPx = -60,
+                viewportStartOffsetPx = viewportStart,
+                viewportEndOffsetPx = viewportEnd,
+                slotWidthPx = slotWidthPx,
+                stepMs = stepMs,
+                durationMs = durationMs,
+            )
+        )
+
+        // End (100s): right edge of last item (index 33, width 40px) aligns with center -> (33, 40)
+        assertEquals(33 to 40, filmstripScrollTarget(durationMs, durationMs, stepMs, slotWidthPx))
+        assertEquals(
+            durationMs,
+            filmstripTimeFromVisibleItem(
+                firstVisibleIndex = 33,
+                firstVisibleOffsetPx = -40,
+                viewportStartOffsetPx = viewportStart,
+                viewportEndOffsetPx = viewportEnd,
+                slotWidthPx = slotWidthPx,
+                stepMs = stepMs,
+                durationMs = durationMs,
+            )
+        )
+
+        // Exact-multiple end (e.g. 120s, step 3s -> 40 slots, last idx 39, width 120px)
+        assertEquals(39 to 120, filmstripScrollTarget(120_000L, 120_000L, stepMs, slotWidthPx))
+        assertEquals(
+            120_000L,
+            filmstripTimeFromVisibleItem(
+                firstVisibleIndex = 39,
+                firstVisibleOffsetPx = -120,
+                viewportStartOffsetPx = viewportStart,
+                viewportEndOffsetPx = viewportEnd,
+                slotWidthPx = slotWidthPx,
+                stepMs = stepMs,
+                durationMs = 120_000L,
+            )
+        )
+    }
+}
