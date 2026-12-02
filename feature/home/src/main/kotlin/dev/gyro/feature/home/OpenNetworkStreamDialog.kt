@@ -72,7 +72,7 @@ fun OpenNetworkStreamDialog(
     initialHeaders: String = "",
     favoriteFolders: List<FavoriteFolderOption> = emptyList(),
     onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
-    onAddFavorite: ((uri: String, title: String, parentId: String?) -> Unit)? = null,
+    onAddFavorite: ((uri: String, title: String, folderId: String) -> Unit)? = null,
     onAddFavoriteToNewFolder: ((uri: String, title: String, folderName: String) -> Unit)? = null,
 ) {
     var inputUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
@@ -127,13 +127,8 @@ fun OpenNetworkStreamDialog(
 
     fun playResolved(url: String, headers: Map<String, String>) {
         if (favoriteChecked && onAddFavorite != null) {
-            if (favoriteFolders.isEmpty()) {
-                onAddFavorite(url, StreamUrlParser.inferTitleFromUrl(url), null)
-                dispatchPlay(url, headers)
-            } else {
-                // 先在当前弹窗流内选好目标合集，再跳转播放器，避免起播后选择器被压在底层。
-                pendingFavoritePlay = url to headers
-            }
+            // 先在当前弹窗流内选好目标合集，再跳转播放器，避免起播后选择器被压在底层。
+            pendingFavoritePlay = url to headers
         } else {
             dispatchPlay(url, headers)
         }
@@ -166,11 +161,7 @@ fun OpenNetworkStreamDialog(
             },
             onCreateNewFolder = { folderName ->
                 pendingFavoritePlay = null
-                if (onAddFavoriteToNewFolder != null) {
-                    onAddFavoriteToNewFolder(url, inferredTitle, folderName)
-                } else {
-                    onAddFavorite?.invoke(url, inferredTitle, null)
-                }
+                onAddFavoriteToNewFolder?.invoke(url, inferredTitle, folderName)
                 dispatchPlay(url, headers)
             },
             onDismiss = { pendingFavoritePlay = null },

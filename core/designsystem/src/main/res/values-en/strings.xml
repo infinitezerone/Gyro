@@ -761,7 +761,9 @@
     <string name="favorite_remove_folder_confirm">Remove collection "%1$s"? Items inside will be removed too — source files are not affected.</string>
     <string name="favorite_open_dir">Open Folder</string>
     <string name="favorite_pick_target_title">Add to Collection</string>
+    <string name="favorite_pick_empty_hint">No collections yet — create one</string>
     <string name="favorite_added_snackbar">Added to Collection</string>
+    <string name="favorite_added_to_fmt">Added to "%1$s"</string>
     <string name="favorite_new_folder_hint">Collection name</string>
     <string name="action_add_favorite">Add to Collection</string>
 

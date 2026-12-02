@@ -249,7 +249,7 @@ fun HomeContent(
     onRefreshRemoteSources: (Boolean) -> Unit = {},
     onTestRemoteSource: (RemoteSource) -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    onAddFavorite: (String, String, String?) -> Unit = { _, _, _ -> },
+    onAddFavorite: (String, String, String) -> Unit = { _, _, _ -> },
     onAddFavoriteToNewFolder: (String, String, String) -> Unit = { _, _, _ -> },
     favoriteFolders: List<FavoriteNode> = emptyList(),
     onOpenUri: (Uri) -> Unit = {},

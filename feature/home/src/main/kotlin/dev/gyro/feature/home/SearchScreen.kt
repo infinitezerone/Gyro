@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroEmptyState
@@ -52,8 +54,6 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -112,25 +112,17 @@ fun SearchScreen(
 
     if (showFavoritePicker && favoriteTargetItem != null) {
         val target = favoriteTargetItem!!
-        val options = listOf(
-            GyroOptionItem(
-                title = stringResource(R.string.favorite_title),
-                selected = false,
-            ),
-        ) + favoriteFolders.map { folder ->
-            GyroOptionItem(
-                title = folder.title,
-                selected = false,
-            )
-        }
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.favorite_pick_target_title),
-            options = options,
-            onSelect = { index ->
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { folderId ->
                 showFavoritePicker = false
                 favoriteTargetItem = null
-                val parentId = if (index == 0) null else favoriteFolders[index - 1].id
-                viewModel.addFavorite(target.first, target.second, parentId)
+                viewModel.addFavorite(target.first, target.second, folderId)
+            },
+            onCreateNewFolder = { folderName ->
+                showFavoritePicker = false
+                favoriteTargetItem = null
+                viewModel.addFavoriteToNewFolder(target.first, target.second, folderName)
             },
             onDismiss = {
                 showFavoritePicker = false

@@ -70,12 +70,12 @@ fun GyroNameInputDialog(
 }
 
 /**
- * 统一的「添加到合集」目标选择弹窗（支持直接放入根目录、选择已有合集或「＋ 新建合集」）。
+ * 统一的「添加到合集」目标选择弹窗（选择已有合集，或「＋ 新建合集」）。
  */
 @Composable
 fun FavoriteTargetPickerSheet(
     folders: List<FavoriteFolderOption>,
-    onPickFolder: (parentId: String?) -> Unit,
+    onPickFolder: (folderId: String) -> Unit,
     onCreateNewFolder: (folderName: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -98,17 +98,21 @@ fun FavoriteTargetPickerSheet(
         GyroOptionBottomSheet(
             title = stringResource(R.string.favorite_pick_target_title),
             options = buildList {
-                add(GyroOptionItem(title = stringResource(R.string.favorite_title), selected = true))
                 folders.forEach { folder ->
                     add(GyroOptionItem(title = folder.title))
                 }
-                add(GyroOptionItem(title = "＋ " + stringResource(R.string.favorite_new_folder)))
+                add(
+                    GyroOptionItem(
+                        title = "＋ " + stringResource(R.string.favorite_new_folder),
+                        subtitle = if (folders.isEmpty()) stringResource(R.string.favorite_pick_empty_hint) else null,
+                    ),
+                )
             },
             onSelect = { index ->
-                when {
-                    index == 0 -> onPickFolder(null)
-                    index <= folders.size -> onPickFolder(folders[index - 1].id)
-                    else -> showNewFolderDialog = true
+                if (index < folders.size) {
+                    onPickFolder(folders[index].id)
+                } else {
+                    showNewFolderDialog = true
                 }
             },
             onDismiss = onDismiss,

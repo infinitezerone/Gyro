@@ -162,6 +162,18 @@ class PlayerViewModelTest {
                 override suspend fun deleteFont(fileName: String) = false
                 override suspend fun clearAllFonts() = 0
             },
+            favoritesRepository = object : dev.gyro.core.data.repository.FavoritesRepository {
+                override fun observeChildren(parentId: String?) = kotlinx.coroutines.flow.emptyFlow<List<dev.gyro.core.model.FavoriteNode>>()
+                override fun observeNode(id: String) = kotlinx.coroutines.flow.emptyFlow<dev.gyro.core.model.FavoriteNode?>()
+                override fun observeAll() = kotlinx.coroutines.flow.flowOf(emptyList<dev.gyro.core.model.FavoriteNode>())
+                override suspend fun getNode(id: String): dev.gyro.core.model.FavoriteNode? = null
+                override suspend fun createFolder(parentId: String?, title: String) = dev.gyro.core.model.FavoriteNode("f1", parentId, true, title, createdAtEpochMs = 0L)
+                override suspend fun addItem(parentId: String?, targetUri: String, title: String) = dev.gyro.core.model.FavoriteNode("i1", parentId, false, title, targetUri, createdAtEpochMs = 0L)
+                override suspend fun rename(id: String, title: String) {}
+                override suspend fun move(id: String, newParentId: String?) {}
+                override suspend fun delete(id: String) {}
+                override fun observeOverview() = kotlinx.coroutines.flow.emptyFlow<dev.gyro.core.model.FavoritesOverview>()
+            },
         )
     }
 

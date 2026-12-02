@@ -770,7 +770,9 @@
     <string name="favorite_remove_folder_confirm">确定移除合集「%1$s」吗？其中的条目会一并移除，源文件不受影响。</string>
     <string name="favorite_open_dir">打开目录</string>
     <string name="favorite_pick_target_title">添加到合集</string>
+    <string name="favorite_pick_empty_hint">暂无合集，先新建一个</string>
     <string name="favorite_added_snackbar">已加入合集</string>
+    <string name="favorite_added_to_fmt">已加入「%1$s」</string>
     <string name="favorite_new_folder_hint">合集名称</string>
     <string name="action_add_favorite">加入合集</string>
 

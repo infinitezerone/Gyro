@@ -161,11 +161,7 @@ fun RemoteBrowserScreen(
         val source = state.source ?: return
         val remoteUri = RemoteUri.build(source.type, source.id, entry.path)
         val title = if (entry.isDirectory) entry.name else entry.displayTitle
-        if (favoriteFolders.isEmpty()) {
-            viewModel.addFavorite(remoteUri, title, null)
-        } else {
-            favoriteRequest = remoteUri to title
-        }
+        favoriteRequest = remoteUri to title
     }
 
     actionTargetEntry?.let { entry ->

@@ -56,6 +56,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
+import dev.gyro.core.designsystem.component.GyroQuickTile
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -86,11 +87,12 @@ private val HubSpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 /**
  * 播放页抽屉首页 (SettingsHubPanel)。
  *
- * 按渐进式披露组织，全页最多 2 层：
- * 1. 播放方式分组：循环模式（Chips 平铺直选）、后台播放（Switch）、定时关闭、跳过片头/片尾、画中画；
- * 2. 倍速直控卡片：5 个高频倍速单行平铺，标题栏可进入完整微调面板；
- * 3. 三大核心领域（画面 / 声音 / 字幕）：带状态摘要与非默认高亮；
- * 4. 媒体信息与诊断 + 应用设置。
+ * 按渐进式披露与“纯动作归磁贴、状态归列表行”原则组织，全页最多 2 层：
+ * 1. 顶部纯动作磁贴：画中画、加入合集；
+ * 2. 播放方式分组：循环模式（Chips 平铺直选）、后台播放（Switch）、定时关闭、跳过片头/片尾；
+ * 3. 倍速直控卡片：5 个高频倍速单行平铺，标题栏可进入完整微调面板；
+ * 4. 三大核心领域（画面 / 声音 / 字幕）：带状态摘要与非默认高亮；
+ * 5. 媒体信息与诊断 + 应用设置。
  */
 @Composable
 internal fun SettingsHubPanelContent(
@@ -107,6 +109,8 @@ internal fun SettingsHubPanelContent(
             .padding(top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
     ) {
+        HubQuickActionRow(callbacks = callbacks)
+
         PlaybackModesGroup(
             state = state,
             timerExpanded = timerExpanded,
@@ -130,6 +134,33 @@ internal fun SettingsHubPanelContent(
             state = state,
             callbacks = callbacks,
             onNavigate = onNavigate,
+        )
+    }
+}
+
+@Composable
+private fun HubQuickActionRow(
+    callbacks: PlayerSheetCallbacks,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GyroQuickTile(
+            label = stringResource(R.string.sheet_quick_pip),
+            icon = GyroIcons.Pip,
+            selected = false,
+            onClick = callbacks.onEnterPip,
+            modifier = Modifier.weight(1f),
+        )
+        GyroQuickTile(
+            label = stringResource(R.string.action_add_favorite),
+            icon = GyroIcons.Star,
+            selected = false,
+            onClick = callbacks.onAddToCollection,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -367,14 +398,6 @@ private fun PlaybackModesGroup(
                 onClick = { onNavigate(PlayerSheetRoute.SKIP) },
             )
         }
-
-        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-
-        GyroNavigationRow(
-            title = stringResource(R.string.sheet_quick_pip),
-            icon = GyroIcons.Pip,
-            onClick = callbacks.onEnterPip,
-        )
     }
 
     if (showCustomDialog) {

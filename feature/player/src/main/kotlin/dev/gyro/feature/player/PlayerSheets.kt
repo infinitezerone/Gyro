@@ -53,6 +53,7 @@ internal fun PlayerSheetsHost(
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
     onEnterPip: () -> Unit,
+    onAddToCollection: () -> Unit = {},
     onHidden: () -> Unit,
 ) {
     // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
@@ -225,6 +226,7 @@ internal fun PlayerSheetsHost(
         onAddExternalAudio,
         onOpenFullSettings,
         onEnterPip,
+        onAddToCollection,
     ) {
         createPlayerSheetCallbacks(
             viewModel = viewModel,
@@ -245,6 +247,7 @@ internal fun PlayerSheetsHost(
             onAddExternalAudio = onAddExternalAudio,
             onOpenFullSettings = onOpenFullSettings,
             onEnterPip = onEnterPip,
+            onAddToCollection = onAddToCollection,
         )
     }
 
@@ -311,6 +314,7 @@ internal fun createPlayerSheetCallbacks(
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onEnterPip: () -> Unit = {},
+    onAddToCollection: () -> Unit = {},
 ): PlayerSheetCallbacks {
     val session = viewModel.session
     return PlayerSheetCallbacks(
@@ -366,6 +370,7 @@ internal fun createPlayerSheetCallbacks(
             playerState.activeSheetTab = null
             onEnterPip()
         },
+        onAddToCollection = onAddToCollection,
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
         onSetSubAssOverride = viewModel::setSubAssOverride,
         onSetSubCodepage = viewModel::setSubtitleCodepage,

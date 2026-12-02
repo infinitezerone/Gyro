@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -25,6 +26,7 @@ import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.DebandStrength
+import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
@@ -76,6 +78,7 @@ class PlayerViewModel @Inject constructor(
     private val onlineSubtitleRepository: OnlineSubtitleRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleFontRepository: SubtitleFontRepository,
+    private val favoritesRepository: FavoritesRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
@@ -107,6 +110,39 @@ class PlayerViewModel @Inject constructor(
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val favoriteFolders: StateFlow<List<FavoriteNode>> =
+        favoritesRepository.observeAll()
+            .map { nodes -> nodes.filter { it.isFolder } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addToCollection(
+        uri: String,
+        title: String,
+        folderId: String,
+        onAdded: (folderTitle: String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            favoritesRepository.addItem(parentId = folderId, targetUri = uri, title = title)
+            val folderTitle = favoriteFolders.value.firstOrNull { it.id == folderId }?.title
+                ?: favoritesRepository.getNode(folderId)?.title
+                ?: ""
+            onAdded(folderTitle)
+        }
+    }
+
+    fun addToNewCollection(
+        uri: String,
+        title: String,
+        folderName: String,
+        onAdded: (folderTitle: String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val folder = favoritesRepository.createFolder(null, folderName)
+            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
+            onAdded(folder.title)
+        }
+    }
 
     suspend fun importSubtitleFonts(uris: List<Uri>): SubtitleFontImportResult =
         subtitleFontRepository.importFonts(uris)

@@ -60,6 +60,8 @@ import kotlinx.coroutines.launch
 import coil3.request.ImageRequest
 import dev.gyro.core.common.toUri
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
@@ -963,10 +965,12 @@ private fun PlayerSheetMountHost(
     val openSheetTab = playerState.activeSheetTab
     val isSheetVisible = openSheetTab != null && !isPipLayout && !hideChrome
     var mountedSheetTab by remember { mutableStateOf<PlayerSheetRoute?>(null) }
+    var showFavoritePicker by remember { mutableStateOf(false) }
     if (isSheetVisible) {
         mountedSheetTab = openSheetTab
     } else if (isPipLayout || hideChrome) {
         mountedSheetTab = null
+        showFavoritePicker = false
     }
 
     val handleEnterPip = remember(playerState, onEnterPip) {
@@ -974,6 +978,15 @@ private fun PlayerSheetMountHost(
             playerState.activeSheetTab = null
             mountedSheetTab = null
             onEnterPip()
+        }
+    }
+    val handleAddToCollection = remember(playerState, activeUri) {
+        {
+            if (activeUri != null) {
+                playerState.activeSheetTab = null
+                mountedSheetTab = null
+                showFavoritePicker = true
+            }
         }
     }
     val handleHidden = remember(isSheetVisible) {
@@ -1004,7 +1017,40 @@ private fun PlayerSheetMountHost(
             onAddExternalAudio = filePickers.onAddExternalAudio,
             onOpenFullSettings = onOpenSettings,
             onEnterPip = handleEnterPip,
+            onAddToCollection = handleAddToCollection,
             onHidden = handleHidden,
+        )
+    }
+
+    if (showFavoritePicker && activeUri != null) {
+        val uriString = activeUri.toString()
+        val displayTitle = mediaTitle.ifBlank {
+            activeUri.lastPathSegment.orEmpty().ifBlank { uriString }
+        }
+        val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+        val resources = LocalResources.current
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { folderId ->
+                showFavoritePicker = false
+                viewModel.addToCollection(uriString, displayTitle, folderId) { folderTitle ->
+                    val message = if (folderTitle.isNotBlank()) {
+                        resources.getString(dev.gyro.core.designsystem.R.string.favorite_added_to_fmt, folderTitle)
+                    } else {
+                        resources.getString(dev.gyro.core.designsystem.R.string.favorite_added_snackbar)
+                    }
+                    playerState.showNotice(message)
+                }
+            },
+            onCreateNewFolder = { folderName ->
+                showFavoritePicker = false
+                viewModel.addToNewCollection(uriString, displayTitle, folderName) { createdTitle ->
+                    playerState.showNotice(
+                        resources.getString(dev.gyro.core.designsystem.R.string.favorite_added_to_fmt, createdTitle),
+                    )
+                }
+            },
+            onDismiss = { showFavoritePicker = false },
         )
     }
 }

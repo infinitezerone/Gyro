@@ -2,8 +2,10 @@ package dev.gyro.feature.home
 
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,11 +15,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -39,8 +44,19 @@ fun HistoryScreen(
 ) {
     val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val readyFeed = uiState.mediaFeed as? dev.gyro.core.domain.model.MediaFeedState.Ready
     var showClearConfirm by remember { mutableStateOf(false) }
+    var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            if (event is HomeUiEvent.ShowMessage) {
+                snackbarHostState.showSnackbar(event.message)
+            }
+        }
+    }
 
     if (showClearConfirm) {
         GyroConfirmDialog(
@@ -56,10 +72,26 @@ fun HistoryScreen(
         )
     }
 
+    favoriteRequest?.let { (uri, title) ->
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { folderId ->
+                favoriteRequest = null
+                viewModel.addFavorite(uri, title, folderId)
+            },
+            onCreateNewFolder = { folderName ->
+                favoriteRequest = null
+                viewModel.addFavoriteToNewFolder(uri, title, folderName)
+            },
+            onDismiss = { favoriteRequest = null },
+        )
+    }
+
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.home_history_title),
@@ -99,6 +131,9 @@ fun HistoryScreen(
                 },
                 onDeleteItem = { record ->
                     viewModel.deletePlaybackRecord(record.uriString.toUri())
+                },
+                onAddFavorite = { record ->
+                    favoriteRequest = record.uriString to record.title.ifBlank { record.uriString }
                 },
                 contentPadding = contentPadding,
             )

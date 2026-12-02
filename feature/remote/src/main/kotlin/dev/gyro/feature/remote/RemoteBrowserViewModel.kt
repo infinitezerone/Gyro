@@ -250,10 +250,13 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     /** 收藏远程视频或目录快捷方式到指定合集。 */
-    fun addFavorite(uri: String, title: String, parentId: String?) {
+    fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
             favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
-            _events.send(RemoteBrowserEvent.ShowMessage("已加入合集"))
+            val folderTitle = favoriteFolders.value.firstOrNull { it.id == parentId }?.title
+                ?: favoritesRepository.getNode(parentId)?.title
+            val msg = if (folderTitle != null) "已加入「${folderTitle}」" else "已加入合集"
+            _events.send(RemoteBrowserEvent.ShowMessage(msg))
         }
     }
 
@@ -261,7 +264,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val folder = favoritesRepository.createFolder(null, folderName)
             favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
-            _events.send(RemoteBrowserEvent.ShowMessage("已加入合集"))
+            _events.send(RemoteBrowserEvent.ShowMessage("已加入「${folder.title}」"))
         }
     }
 

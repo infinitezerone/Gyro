@@ -105,7 +105,7 @@ fun HomeNetworkTab(
     onPlayNetworkStream: (Uri) -> Unit,
     onPlayExistingStream: (Uri) -> Unit,
     onDeletePlaybackRecord: (String) -> Unit,
-    onAddFavorite: (String, String, String?) -> Unit,
+    onAddFavorite: (String, String, String) -> Unit,
     onAddFavoriteToNewFolder: (String, String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -174,11 +174,7 @@ fun HomeNetworkTab(
     }
 
     val requestFavorite: (String, String) -> Unit = { uri, title ->
-        if (favoriteFolders.isEmpty()) {
-            onAddFavorite(uri, title, null)
-        } else {
-            favoriteRequest = uri to title
-        }
+        favoriteRequest = uri to title
     }
 
     sourceActionTarget?.let { source ->
