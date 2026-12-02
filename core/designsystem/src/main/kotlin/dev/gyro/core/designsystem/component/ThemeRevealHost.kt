@@ -13,14 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -43,9 +42,6 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlin.math.hypot
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Stable
 class ThemeRevealController internal constructor(
@@ -60,7 +56,8 @@ val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?
 
 /**
  * Telegram 风格全屏圆形扩散（Circular Reveal）主题切换宿主：
- * 切换前截取当前画面作为叠层，随后以点击坐标为圆心裁切扩散，平滑露出底层新主题。
+ * 切换前先暂存旧画面快照，仅当 [themeKey] 实际发生重组变化时，由 `LaunchedEffect(themeKey)`
+ * 自动挂载叠层并从点击坐标扩散露出新主题；无任何硬编码超时或竞态阻塞。
  */
 @Composable
 fun GyroThemeRevealHost(
@@ -69,63 +66,62 @@ fun GyroThemeRevealHost(
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    val latestThemeKey = rememberUpdatedState(themeKey)
 
-    var snapshotBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    var revealOrigin by remember { mutableStateOf(Offset.Zero) }
+    // 暂存快照：尚未渲染叠层、不拦截触摸；只有 themeKey 真正变化时才晋升为 activeSnapshot。
+    var pendingSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    var pendingOrigin by remember { mutableStateOf(Offset.Zero) }
+    var pendingMaxRadius by remember { mutableFloatStateOf(0f) }
+
+    var activeSnapshot by remember { mutableStateOf<ImageBitmap?>(null) }
+    var activeOrigin by remember { mutableStateOf(Offset.Zero) }
     val revealRadius = remember { Animatable(0f) }
-    var isAnimating by remember { mutableStateOf(false) }
+    var lastCommittedKey by remember { mutableStateOf(themeKey) }
     var hostPositionInWindow by remember { mutableStateOf(Offset.Zero) }
 
-    val controller = remember(view, scope) {
+    LaunchedEffect(themeKey) {
+        if (themeKey == lastCommittedKey) return@LaunchedEffect
+        lastCommittedKey = themeKey
+        val bmp = pendingSnapshot ?: return@LaunchedEffect
+        val origin = pendingOrigin
+        val maxRadius = pendingMaxRadius
+        pendingSnapshot = null
+        activeSnapshot = bmp
+        activeOrigin = origin
+        try {
+            revealRadius.snapTo(0f)
+            withFrameNanos { }
+            revealRadius.animateTo(
+                targetValue = maxRadius,
+                animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+            )
+        } finally {
+            activeSnapshot = null
+            revealRadius.snapTo(0f)
+        }
+    }
+
+    val controller = remember(view) {
         ThemeRevealController { originInWindow, onSwitchTheme ->
-            if (isAnimating || view.width <= 0 || view.height <= 0) {
-                onSwitchTheme()
-                return@ThemeRevealController
-            }
-            val captured = runCatching { view.drawToBitmap(Bitmap.Config.ARGB_8888) }.getOrNull()
-            if (captured == null) {
-                onSwitchTheme()
-                return@ThemeRevealController
-            }
-
-            val width = view.width.toFloat()
-            val height = view.height.toFloat()
-            val localOrigin = Offset(
-                x = (originInWindow.x - hostPositionInWindow.x).coerceIn(0f, width),
-                y = (originInWindow.y - hostPositionInWindow.y).coerceIn(0f, height),
-            )
-            val maxRadius = maxOf(
-                hypot(localOrigin.x, localOrigin.y),
-                hypot(width - localOrigin.x, localOrigin.y),
-                hypot(localOrigin.x, height - localOrigin.y),
-                hypot(width - localOrigin.x, height - localOrigin.y),
-            )
-
-            val previousKey = latestThemeKey.value
-            snapshotBitmap = captured.asImageBitmap()
-            revealOrigin = localOrigin
-            isAnimating = true
-            onSwitchTheme()
-
-            scope.launch {
-                try {
-                    revealRadius.snapTo(0f)
-                    withTimeoutOrNull(250L) {
-                        snapshotFlow { latestThemeKey.value }.first { it != previousKey }
-                    }
-                    withFrameNanos { }
-                    revealRadius.animateTo(
-                        targetValue = maxRadius,
-                        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+            if (activeSnapshot == null && view.width > 0 && view.height > 0) {
+                val captured = runCatching { view.drawToBitmap(Bitmap.Config.ARGB_8888) }.getOrNull()
+                if (captured != null) {
+                    val width = view.width.toFloat()
+                    val height = view.height.toFloat()
+                    val localOrigin = Offset(
+                        x = (originInWindow.x - hostPositionInWindow.x).coerceIn(0f, width),
+                        y = (originInWindow.y - hostPositionInWindow.y).coerceIn(0f, height),
                     )
-                } finally {
-                    snapshotBitmap = null
-                    isAnimating = false
-                    revealRadius.snapTo(0f)
+                    pendingSnapshot = captured.asImageBitmap()
+                    pendingOrigin = localOrigin
+                    pendingMaxRadius = maxOf(
+                        hypot(localOrigin.x, localOrigin.y),
+                        hypot(width - localOrigin.x, localOrigin.y),
+                        hypot(localOrigin.x, height - localOrigin.y),
+                        hypot(width - localOrigin.x, height - localOrigin.y),
+                    )
                 }
             }
+            onSwitchTheme()
         }
     }
 
@@ -138,7 +134,7 @@ fun GyroThemeRevealHost(
             content()
         }
 
-        snapshotBitmap?.let { bmp ->
+        activeSnapshot?.let { bmp ->
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -154,7 +150,7 @@ fun GyroThemeRevealHost(
                 if (radius > 0f) {
                     clipPath(
                         path = Path().apply {
-                            addOval(Rect(center = revealOrigin, radius = radius))
+                            addOval(Rect(center = activeOrigin, radius = radius))
                         },
                         clipOp = ClipOp.Difference,
                     ) {
