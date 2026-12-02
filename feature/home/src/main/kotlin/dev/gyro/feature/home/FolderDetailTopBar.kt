@@ -3,13 +3,16 @@ package dev.gyro.feature.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +48,7 @@ import dev.gyro.core.domain.model.VideoSortField
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.feature.home.component.FolderViewMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FolderDetailTopBar(
     isSearching: Boolean,
@@ -65,7 +69,7 @@ fun FolderDetailTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -2,14 +2,17 @@ package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.Text
@@ -146,6 +149,7 @@ fun rememberCollapseProgress(
  * 统一的悬浮沉浸式顶栏，配合 [GyroFloatingPageScaffold] 使用：
  * 左侧固定 40dp 返回圆钮，中间支持主标题 + 可选副标题与标题后缀，右侧支持动作按钮槽。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GyroFloatingTopBar(
     title: String,
@@ -159,7 +163,7 @@ fun GyroFloatingTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
             .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

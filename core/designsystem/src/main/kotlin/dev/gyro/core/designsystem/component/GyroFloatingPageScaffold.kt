@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -72,6 +73,7 @@ object GyroFloatingPageScaffoldDefaults {
  * - [topBarMode] 为 [GyroTopBarMode.Immersive] 时自动叠加 [GyroTopChromeScrim] 顶部渐隐天幕；
  * - [floatingBottomBar] 独立悬浮在内容层上方，并自动附带 [GyroFloatingChromeScrim] 与导航栏安全区呼吸距离。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GyroFloatingPageScaffold(
     modifier: Modifier = Modifier,
@@ -110,7 +112,7 @@ fun GyroFloatingPageScaffold(
         else -> GyroFloatingPageScaffoldDefaults.ContentBottomClearance
     }
 
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottom = if (floatingBottomBar == null) {
         WindowInsets.ime.asPaddingValues().calculateBottomPadding()

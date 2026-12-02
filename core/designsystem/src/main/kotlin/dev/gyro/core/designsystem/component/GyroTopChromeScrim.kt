@@ -2,11 +2,12 @@ package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -23,6 +24,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
  * - 顶部安全区（solidHeight，默认覆盖状态栏）保持 100% 页面底色，确保状态栏与顶栏元素具有清晰对比度；
  * - 安全区下方衔接平滑的多段衰减渐隐，使向上滚动的列表内容自然滑入消融，与悬浮顶栏融为一体。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GyroTopChromeScrim(
     modifier: Modifier = Modifier,
@@ -30,7 +32,8 @@ fun GyroTopChromeScrim(
     solidHeight: Dp? = null,
     scrimAlpha: Float = 1f,
 ) {
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarHeight =
+        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val topBarHeight = GyroFloatingPageScaffoldDefaults.TopBarHeight
     val fadeTailHeight = GyroFloatingPageScaffoldDefaults.TopScrimFadeTail
 
