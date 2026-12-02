@@ -6,8 +6,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -194,24 +198,52 @@ private fun PlaybackModesGroup(
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(
-                    PlaylistRepeatMode.STOP to R.string.loop_mode_stop,
-                    PlaylistRepeatMode.SEQUENTIAL to R.string.loop_mode_none,
-                    PlaylistRepeatMode.LOOP_ALL to R.string.loop_mode_all,
-                    PlaylistRepeatMode.LOOP_ONE to R.string.loop_mode_single,
-                ).forEach { (mode, labelRes) ->
-                    val isSelected = state.playlistRepeatMode == mode
-                    GyroChip(
-                        label = stringResource(labelRes),
-                        selected = isSelected,
-                        onClick = { callbacks.onSetPlaylistRepeatMode(mode) },
-                        modifier = Modifier.weight(1f),
+            val loopScrollState = rememberScrollState()
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(loopScrollState)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        PlaylistRepeatMode.STOP to R.string.loop_mode_stop,
+                        PlaylistRepeatMode.SEQUENTIAL to R.string.loop_mode_none,
+                        PlaylistRepeatMode.LOOP_ALL to R.string.loop_mode_all,
+                        PlaylistRepeatMode.LOOP_ONE to R.string.loop_mode_single,
+                    ).forEach { (mode, labelRes) ->
+                        GyroChip(
+                            label = stringResource(labelRes),
+                            selected = state.playlistRepeatMode == mode,
+                            onClick = { callbacks.onSetPlaylistRepeatMode(mode) },
+                        )
+                    }
+                }
+                if (loopScrollState.canScrollBackward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(28.dp)
+                            .height(34.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(GyroColors.PanelCard.copy(alpha = 0.95f), Color.Transparent),
+                                ),
+                            ),
+                    )
+                }
+                if (loopScrollState.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(28.dp)
+                            .height(34.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, GyroColors.PanelCard.copy(alpha = 0.95f)),
+                                ),
+                            ),
                     )
                 }
             }
