@@ -583,4 +583,9 @@ class DefaultPlaybackSession internal constructor(
         fallbackUri = fallbackUri,
         fallbackSize = fallbackSize,
     )
+
+    override suspend fun captureScreenshot(
+        outputFile: File,
+        includeSubtitles: Boolean,
+    ): Boolean = engine.captureScreenshot(outputFile, includeSubtitles)
 }

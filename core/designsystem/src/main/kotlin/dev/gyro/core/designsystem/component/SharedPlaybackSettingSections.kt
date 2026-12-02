@@ -23,3 +23,21 @@ fun BackgroundPlaybackSwitchRow(
         modifier = modifier,
     )
 }
+
+/**
+ * 全局设置与播放页抽屉共用的「截图包含字幕」开关行。
+ */
+@Composable
+fun ScreenshotIncludeSubtitlesSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.settings_screenshot_include_subtitles),
+        icon = GyroIcons.Screenshot,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
+}

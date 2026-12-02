@@ -94,6 +94,15 @@ interface MpvNativeBridge {
     fun command(cmd: Array<out String>)
 
     /**
+     * Dispatches an mpv command synchronously and waits for completion.
+     * Used by callers that observe side effects on disk (e.g. `screenshot-to-file`).
+     */
+    fun commandSync(cmd: Array<out String>): Boolean {
+        command(cmd)
+        return true
+    }
+
+    /**
      * Executes [cmd] only if the native epoch still matches [expectedEpoch] when dispatched.
      */
     fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {

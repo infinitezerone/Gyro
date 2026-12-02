@@ -514,6 +514,18 @@ class GyroPlayerEngine(
         )
     }
 
+    override suspend fun captureScreenshot(
+        outputFile: File,
+        includeSubtitles: Boolean,
+    ): Boolean = withContext(ioDispatcher) {
+        if (!isInitialized.get()) return@withContext false
+        outputFile.parentFile?.mkdirs()
+        if (outputFile.exists()) outputFile.delete()
+        val mode = if (includeSubtitles) "subtitles" else "video"
+        val ok = bridge.commandSync(arrayOf("screenshot-to-file", outputFile.absolutePath, mode))
+        ok && outputFile.isFile && outputFile.length() > 0L
+    }
+
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()

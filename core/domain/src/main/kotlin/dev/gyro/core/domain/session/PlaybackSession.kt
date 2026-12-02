@@ -100,4 +100,9 @@ interface PlaybackSession {
         fallbackUri: String = "",
         fallbackSize: Long = 0L,
     ): MediaInfo
+
+    suspend fun captureScreenshot(
+        outputFile: File,
+        includeSubtitles: Boolean = true,
+    ): Boolean = false
 }

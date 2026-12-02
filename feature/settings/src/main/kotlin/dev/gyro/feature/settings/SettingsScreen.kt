@@ -35,6 +35,7 @@ import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
+import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
 import dev.gyro.core.designsystem.component.hwdecShortLabel
 import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -82,6 +83,7 @@ fun SettingsScreen(
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
+        onUpdateScreenshotIncludeSubtitles = { viewModel.setScreenshotIncludeSubtitles(it) },
         onUpdateSeekStepSeconds = { viewModel.setSeekStepSeconds(it) },
         modifier = modifier,
     )
@@ -103,6 +105,7 @@ fun SettingsContent(
     onNavigateToMpvConfig: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
+    onUpdateScreenshotIncludeSubtitles: (Boolean) -> Unit = {},
     onUpdateSeekStepSeconds: (Int) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
     onUpdateDynamicColor: (Boolean) -> Unit = {},
@@ -152,6 +155,11 @@ fun SettingsContent(
                         BackgroundPlaybackSwitchRow(
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        ScreenshotIncludeSubtitlesSwitchRow(
+                            checked = settings.screenshotIncludeSubtitles,
+                            onCheckedChange = onUpdateScreenshotIncludeSubtitles,
                         )
                     }
                 }

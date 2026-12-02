@@ -61,6 +61,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setBackgroundAudio(enabled: Boolean) =
         updateSettings { it.copy(backgroundAudio = enabled) }
 
+    override suspend fun setScreenshotIncludeSubtitles(enabled: Boolean) =
+        updateSettings { it.copy(screenshotIncludeSubtitles = enabled) }
+
     override suspend fun setSeekStepSeconds(seconds: Int) = updateSettings { current ->
         current.copy(
             seekStepSeconds = seconds,

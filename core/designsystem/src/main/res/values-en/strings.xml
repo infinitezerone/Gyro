@@ -187,6 +187,7 @@
     <string name="settings_auto_pip_desc">Automatically play in a floating window when leaving app</string>
     <string name="settings_bg_audio">Background Playback</string>
     <string name="settings_bg_audio_desc">Continue playing audio when leaving app or screen is off</string>
+    <string name="settings_screenshot_include_subtitles">Include subtitles in screenshots</string>
     <!-- Settings: Decoder & Video -->
     <string name="settings_group_decoder">Video</string>
     <string name="stats_tone_mapping">Tone Mapping</string>

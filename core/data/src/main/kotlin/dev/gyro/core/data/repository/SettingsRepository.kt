@@ -33,6 +33,8 @@ interface SettingsRepository {
     suspend fun setAutoResume(enabled: Boolean): UserSettings
     suspend fun setAutoPip(enabled: Boolean): UserSettings
     suspend fun setBackgroundAudio(enabled: Boolean): UserSettings
+    suspend fun setScreenshotIncludeSubtitles(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(screenshotIncludeSubtitles = enabled) }
     suspend fun setSeekStepSeconds(seconds: Int): UserSettings
     suspend fun setDefaultHwdec(hwdec: String): UserSettings
 

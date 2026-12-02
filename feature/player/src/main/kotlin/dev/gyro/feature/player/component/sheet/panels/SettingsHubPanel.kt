@@ -60,6 +60,7 @@ import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroQuickTile
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -302,6 +303,13 @@ private fun PlaybackModesGroup(
         BackgroundPlaybackSwitchRow(
             checked = state.backgroundAudio,
             onCheckedChange = callbacks.onToggleBackgroundAudio,
+        )
+
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+
+        ScreenshotIncludeSubtitlesSwitchRow(
+            checked = state.screenshotIncludeSubtitles,
+            onCheckedChange = callbacks.onToggleScreenshotIncludeSubtitles,
         )
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

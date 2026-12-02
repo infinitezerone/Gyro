@@ -61,6 +61,7 @@ data class UserSettings(
     val autoResume: Boolean = true,
     val autoPip: Boolean = true,
     val backgroundAudio: Boolean = false,
+    val screenshotIncludeSubtitles: Boolean = true,
     val seekStepSeconds: Int = 10, // 5, 10, 15, 30
     val defaultHwdec: String = HWDEC_HARDWARE, // HWDEC_HARDWARE, "mediacodec-copy", HWDEC_SOFTWARE
     /**

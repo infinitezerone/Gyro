@@ -161,6 +161,12 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun setScreenshotIncludeSubtitles(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setScreenshotIncludeSubtitles(enabled)
+        }
+    }
+
     fun requestBackgroundPlayback() {
         session.requestOneShotBackgroundPlayback()
     }
@@ -718,4 +724,28 @@ class PlayerViewModel @Inject constructor(
 
     suspend fun saveScreenshot(bitmap: Bitmap, mediaTitle: String, positionMs: Long): Boolean =
         screenshotRepository.saveScreenshot(bitmap, mediaTitle, positionMs)
+
+    suspend fun captureNativeScreenshot(
+        cacheDir: java.io.File,
+        mediaTitle: String,
+        positionMs: Long,
+    ): Boolean {
+        val dir = java.io.File(cacheDir, "screenshots").apply { mkdirs() }
+        val tempFile = java.io.File(dir, "mpv_shot_${System.currentTimeMillis()}.png")
+        val captured = session.captureScreenshot(
+            outputFile = tempFile,
+            includeSubtitles = settings.value.screenshotIncludeSubtitles,
+        )
+        if (!captured) {
+            runCatching { tempFile.delete() }
+            return false
+        }
+        return screenshotRepository.saveScreenshotFile(
+            sourceFile = tempFile,
+            mediaTitle = mediaTitle,
+            positionMs = positionMs,
+            extension = "png",
+            mimeType = "image/png",
+        )
+    }
 }

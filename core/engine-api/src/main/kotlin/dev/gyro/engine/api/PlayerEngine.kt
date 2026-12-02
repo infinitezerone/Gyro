@@ -19,6 +19,7 @@ import dev.gyro.engine.model.PlaybackState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 
 /**
  * Common playback engine facade interface following Now in Android (NiA) architecture guidelines.
@@ -130,6 +131,11 @@ interface PlayerEngine {
         fallbackUri: String = "",
         fallbackSize: Long = 0L
     ): MediaInfo
+
+    suspend fun captureScreenshot(
+        outputFile: File,
+        includeSubtitles: Boolean = true,
+    ): Boolean = false
 
     fun abandonAudioFocus()
     fun release()

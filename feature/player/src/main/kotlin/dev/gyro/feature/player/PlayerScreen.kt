@@ -226,6 +226,9 @@ fun PlayerScreen(
     var surfaceViewRef by remember { mutableStateOf<GyroSurfaceView?>(null) }
     val screenshotController = rememberPlayerScreenshotController(
         onSaveScreenshot = viewModel::saveScreenshot,
+        onCaptureNativeScreenshot = { title, pos ->
+            viewModel.captureNativeScreenshot(context.cacheDir, title, pos)
+        },
         onShowNotice = playerState::showNotice,
     )
 

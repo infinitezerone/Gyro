@@ -38,6 +38,7 @@ class PlayerScreenshotController(
     private val scope: CoroutineScope,
     private val view: View,
     private val onSaveScreenshot: suspend (Bitmap, String, Long) -> Boolean,
+    private val onCaptureNativeScreenshot: (suspend (String, Long) -> Boolean)? = null,
     private val onShowNotice: (String) -> Unit = {},
 ) {
     private val isCapturing = AtomicBoolean(false)
@@ -49,7 +50,7 @@ class PlayerScreenshotController(
         mediaTitle: String,
         positionMs: Long,
     ) {
-        if (surfaceView == null) return
+        if (surfaceView == null && onCaptureNativeScreenshot == null) return
         if (!isCapturing.compareAndSet(false, true)) return
 
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -57,15 +58,20 @@ class PlayerScreenshotController(
 
         scope.launch {
             try {
-                val bitmap = surfaceView.captureBitmap()
-                val saved = if (bitmap != null) {
-                    try {
-                        onSaveScreenshot(bitmap, mediaTitle, positionMs)
-                    } finally {
-                        bitmap.recycle()
-                    }
+                val nativeSaved = onCaptureNativeScreenshot?.invoke(mediaTitle, positionMs) == true
+                val saved = if (nativeSaved) {
+                    true
                 } else {
-                    false
+                    val bitmap = surfaceView?.captureBitmap()
+                    if (bitmap != null) {
+                        try {
+                            onSaveScreenshot(bitmap, mediaTitle, positionMs)
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    } else {
+                        false
+                    }
                 }
                 onShowNotice(
                     context.getString(if (saved) R.string.screenshot_saved else R.string.screenshot_failed),
@@ -80,12 +86,14 @@ class PlayerScreenshotController(
 @Composable
 fun rememberPlayerScreenshotController(
     onSaveScreenshot: suspend (Bitmap, String, Long) -> Boolean,
+    onCaptureNativeScreenshot: (suspend (String, Long) -> Boolean)? = null,
     onShowNotice: (String) -> Unit = {},
     context: Context = LocalContext.current,
     scope: CoroutineScope = rememberCoroutineScope(),
     view: View = LocalView.current,
 ): PlayerScreenshotController {
     val saveState = rememberUpdatedState(onSaveScreenshot)
+    val nativeCaptureState = rememberUpdatedState(onCaptureNativeScreenshot)
     val noticeState = rememberUpdatedState(onShowNotice)
     return remember(context, scope, view) {
         PlayerScreenshotController(
@@ -93,6 +101,9 @@ fun rememberPlayerScreenshotController(
             scope = scope,
             view = view,
             onSaveScreenshot = { bitmap, title, pos -> saveState.value(bitmap, title, pos) },
+            onCaptureNativeScreenshot = nativeCaptureState.value?.let {
+                { title, pos -> nativeCaptureState.value?.invoke(title, pos) == true }
+            },
             onShowNotice = { message -> noticeState.value(message) },
         )
     }

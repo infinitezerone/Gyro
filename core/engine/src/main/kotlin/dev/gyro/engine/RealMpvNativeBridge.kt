@@ -98,6 +98,19 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         deferWrite { MpvCallTrace.command(cmd) { GyroNative.command(cmd) } }
     }
 
+    override fun commandSync(cmd: Array<out String>): Boolean {
+        if (!mpvInitialized) return false
+        val done = CountDownLatch(1)
+        deferWrite {
+            try {
+                MpvCallTrace.command(cmd) { GyroNative.command(cmd) }
+            } finally {
+                done.countDown()
+            }
+        }
+        return runCatching { done.await(5_000L, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+    }
+
     override fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {
         deferWrite {
             if (currentEpoch() == expectedEpoch) {
