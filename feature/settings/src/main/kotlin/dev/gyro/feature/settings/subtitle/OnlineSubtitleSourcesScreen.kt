@@ -112,16 +112,9 @@ fun OnlineSubtitleSourcesContent(
                             if (index > 0) GyroGroupDivider()
                             val config = settings.onlineSubtitleSources[sourceId.key]
                                 ?: OnlineSubtitleSourceConfig()
-                            val descRes = when (sourceId) {
-                                OnlineSubtitleSourceId.OPENSUBTITLES ->
-                                    R.string.sub_online_source_opensubtitles_desc
-                                OnlineSubtitleSourceId.ASSRT ->
-                                    R.string.sub_online_source_assrt_desc
-                            }
                             val hasKey = config.apiKey.isNotBlank()
                             GyroSwitchRow(
                                 title = sourceId.displayName,
-                                subtitle = stringResource(descRes),
                                 checked = config.enabled && hasKey,
                                 onCheckedChange = { checked ->
                                     if (checked && !hasKey) {

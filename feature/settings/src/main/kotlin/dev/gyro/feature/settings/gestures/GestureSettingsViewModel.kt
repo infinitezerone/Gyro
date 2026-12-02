@@ -28,6 +28,7 @@ class GestureSettingsViewModel @Inject constructor(
     val uiState: StateFlow<GestureSettingsUiState> = repository.settings
         .map { settings ->
             GestureSettingsUiState(
+                isLoaded = true,
                 gesturesEnabled = settings.gesturesEnabled,
                 config = settings.gestureConfig,
             )
@@ -35,7 +36,10 @@ class GestureSettingsViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = GestureSettingsUiState(config = gestureConfig.value),
+            initialValue = GestureSettingsUiState(
+                isLoaded = false,
+                config = gestureConfig.value,
+            ),
         )
 
     fun setGesturesEnabled(enabled: Boolean) {

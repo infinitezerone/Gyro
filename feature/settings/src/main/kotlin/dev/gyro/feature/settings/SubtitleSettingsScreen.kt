@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -279,17 +277,9 @@ fun SubtitleSettingsContent(
                                 start = GyroDimens.ContentInset,
                                 end = GyroDimens.ContentInset,
                                 top = 12.dp,
-                                bottom = 4.dp,
+                                bottom = 6.dp,
                             ),
                         )
-
-                        Text(
-                            text = stringResource(R.string.sub_style_scope_hint),
-                            style = GyroTypography.Subtitle,
-                            color = GyroColors.TextMuted,
-                            modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
 
                         SubtitleStyleForm(
                             scaleApplies = true,
@@ -395,7 +385,6 @@ private fun SubtitleFontsBottomSheet(
 
     GyroBottomSheet(
         title = stringResource(R.string.sub_fonts_title),
-        subtitle = stringResource(R.string.sub_fonts_applying_hint),
         onDismissRequest = onDismiss,
     ) {
         Column(

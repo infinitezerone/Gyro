@@ -10,6 +10,7 @@ import dev.gyro.core.model.PlayerGestureConfig
  * @property availableSpeedMultipliers Supported long-press playback speed multipliers (1.5x, 2.0x, 3.0x).
  */
 data class GestureSettingsUiState(
+    val isLoaded: Boolean = true,
     val gesturesEnabled: Boolean = true,
     val config: PlayerGestureConfig = PlayerGestureConfig(),
     val availableSeekSteps: List<Int> = listOf(5, 10, 15, 30),

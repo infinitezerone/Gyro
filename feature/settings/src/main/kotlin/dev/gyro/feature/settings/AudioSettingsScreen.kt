@@ -81,7 +81,6 @@ fun AudioSettingsContent(
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                     GyroSwitchRow(
                         title = stringResource(R.string.audio_loudness_leveling),
-                        subtitle = stringResource(R.string.audio_loudness_leveling_desc),
                         icon = GyroIcons.GraphicEq,
                         checked = settings.nightMode,
                         onCheckedChange = onUpdateNightMode,
@@ -89,7 +88,6 @@ fun AudioSettingsContent(
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                     GyroSwitchRow(
                         title = stringResource(R.string.hub_audio_passthrough),
-                        subtitle = stringResource(R.string.settings_audio_passthrough_desc),
                         icon = GyroIcons.Headphones,
                         checked = settings.audioPassthrough,
                         onCheckedChange = onUpdateAudioPassthrough,

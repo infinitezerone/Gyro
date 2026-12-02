@@ -59,6 +59,7 @@ fun GestureSettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     GestureSettingsContent(
+        isLoaded = uiState.isLoaded,
         gesturesEnabled = uiState.gesturesEnabled,
         onSetGesturesEnabled = viewModel::setGesturesEnabled,
         config = uiState.config,
@@ -105,6 +106,7 @@ fun GestureSettingsContent(
     onSetPinchZoomEnabled: (Boolean) -> Unit,
     onResetToDefault: () -> Unit,
     modifier: Modifier = Modifier,
+    isLoaded: Boolean = true,
     gesturesEnabled: Boolean = true,
     onSetGesturesEnabled: (Boolean) -> Unit = {},
     onSetVerticalSwipeMode: (VerticalSwipeMode) -> Unit = {},
@@ -130,6 +132,7 @@ fun GestureSettingsContent(
             )
         },
     ) { contentPadding ->
+        if (!isLoaded) return@GyroFloatingPageScaffold
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
@@ -139,7 +142,6 @@ fun GestureSettingsContent(
                 GyroSettingsGroup {
                     GyroSwitchRow(
                         title = stringResource(R.string.settings_gestures_enabled),
-                        subtitle = stringResource(R.string.settings_gestures_enabled_desc),
                         icon = GyroIcons.Tune,
                         checked = gesturesEnabled,
                         onCheckedChange = onSetGesturesEnabled,
@@ -188,21 +190,18 @@ fun GestureSettingsContent(
                                 GyroGroupDivider()
                                 GyroSwitchRow(
                                     title = stringResource(R.string.settings_gesture_volume),
-                                    subtitle = stringResource(R.string.settings_gesture_volume_desc),
                                     checked = config.isVolumeEnabled,
                                     onCheckedChange = onSetVolumeEnabled,
                                 )
                                 GyroGroupDivider()
                                 GyroSwitchRow(
                                     title = stringResource(R.string.settings_gesture_brightness),
-                                    subtitle = stringResource(R.string.settings_gesture_brightness_desc),
                                     checked = config.isBrightnessEnabled,
                                     onCheckedChange = onSetBrightnessEnabled,
                                 )
                                 GyroGroupDivider()
                                 GyroSwitchRow(
                                     title = stringResource(R.string.settings_gesture_swap_sides),
-                                    subtitle = stringResource(R.string.settings_gesture_swap_sides_desc),
                                     checked = config.swapVolumeAndBrightness,
                                     onCheckedChange = onSetInvertSwipeDirections,
                                 )
@@ -261,7 +260,6 @@ fun GestureSettingsContent(
                     GyroSettingsGroup {
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_seek),
-                            subtitle = stringResource(R.string.settings_gesture_seek_desc),
                             checked = config.isSeekEnabled,
                             onCheckedChange = onSetSeekEnabled,
                         )
@@ -297,7 +295,6 @@ fun GestureSettingsContent(
                         GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_double_tap_seek),
-                            subtitle = stringResource(R.string.settings_gesture_double_tap_seek_desc),
                             checked = config.isDoubleTapSeekEnabled,
                             onCheckedChange = onSetDoubleTapSeekEnabled,
                         )
@@ -341,14 +338,12 @@ fun GestureSettingsContent(
                     GyroSettingsGroup {
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_double_tap_play),
-                            subtitle = stringResource(R.string.settings_gesture_double_tap_play_desc),
                             checked = config.isDoubleTapPlayPauseEnabled,
                             onCheckedChange = onSetDoubleTapPlayPauseEnabled,
                         )
                         GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_long_press_speed),
-                            subtitle = stringResource(R.string.settings_gesture_long_press_speed_desc),
                             checked = config.isLongPressSpeedEnabled,
                             onCheckedChange = onSetLongPressSpeedEnabled,
                         )
@@ -395,7 +390,6 @@ fun GestureSettingsContent(
                     GyroSettingsGroup {
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gesture_zoom),
-                            subtitle = stringResource(R.string.settings_gesture_zoom_desc),
                             checked = config.isZoomEnabled,
                             onCheckedChange = onSetPinchZoomEnabled,
                         )

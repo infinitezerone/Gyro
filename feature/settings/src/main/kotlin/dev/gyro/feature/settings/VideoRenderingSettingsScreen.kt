@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
@@ -126,21 +125,18 @@ fun VideoRenderingSettingsContent(
                     GyroSettingsGroup {
                         GyroRadioRow(
                             title = stringResource(R.string.settings_hwdec_mediacodec),
-                            subtitle = stringResource(R.string.settings_hwdec_mediacodec_desc),
                             selected = settings.defaultHwdecMode == HwdecMode.HARDWARE_DIRECT,
                             onClick = { onUpdateHwdec(HwdecMode.HARDWARE_DIRECT) },
                         )
                         GyroGroupDivider()
                         GyroRadioRow(
                             title = stringResource(R.string.settings_hwdec_copy),
-                            subtitle = stringResource(R.string.settings_hwdec_copy_desc),
                             selected = settings.defaultHwdecMode == HwdecMode.HARDWARE_COPY,
                             onClick = { onUpdateHwdec(HwdecMode.HARDWARE_COPY) },
                         )
                         GyroGroupDivider()
                         GyroRadioRow(
                             title = stringResource(R.string.settings_hwdec_sw),
-                            subtitle = stringResource(R.string.settings_hwdec_sw_desc),
                             selected = settings.defaultHwdecMode == HwdecMode.SOFTWARE,
                             onClick = { onUpdateHwdec(HwdecMode.SOFTWARE) },
                         )
@@ -182,7 +178,7 @@ fun VideoRenderingSettingsContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             GyroChip(
@@ -198,24 +194,11 @@ fun VideoRenderingSettingsContent(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        Text(
-                            text = stringResource(
-                                if (isSdr) {
-                                    R.string.settings_hdr_output_sdr_desc
-                                } else {
-                                    R.string.settings_hdr_output_auto_desc
-                                }
-                            ),
-                            fontSize = 12.sp,
-                            color = GyroColors.TextSecondary,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
-                        )
 
                         GyroGroupDivider()
 
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_high_quality_rendering),
-                            subtitle = stringResource(R.string.settings_high_quality_rendering_desc),
                             checked = settings.highQualityRendering,
                             onCheckedChange = onUpdateHighQuality,
                         )
@@ -267,7 +250,6 @@ fun VideoRenderingSettingsContent(
                         GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_interpolation),
-                            subtitle = stringResource(R.string.settings_interpolation_desc),
                             checked = settings.interpolation,
                             onCheckedChange = onUpdateInterpolation,
                         )
@@ -279,7 +261,7 @@ fun VideoRenderingSettingsContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             listOf(
@@ -296,12 +278,6 @@ fun VideoRenderingSettingsContent(
                                 )
                             }
                         }
-                        Text(
-                            text = stringResource(R.string.video_deband_desc),
-                            fontSize = 11.5.sp,
-                            color = GyroColors.TextMuted,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                        )
                     }
                 }
             }
@@ -313,7 +289,6 @@ fun VideoRenderingSettingsContent(
                     GyroSettingsGroup {
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_mpv_conf),
-                            subtitle = stringResource(R.string.settings_mpv_conf_desc),
                             icon = GyroIcons.Tune,
                             onClick = onNavigateToMpvConfig,
                         )
@@ -329,17 +304,14 @@ fun VideoRenderingSettingsContent(
             options = listOf(
                 GyroOptionItem(
                     title = stringResource(R.string.settings_video_scale_bilinear_item),
-                    subtitle = stringResource(R.string.video_scale_bilinear_desc),
                     selected = settings.videoScalePreset == VideoScale.BILINEAR,
                 ),
                 GyroOptionItem(
                     title = stringResource(R.string.settings_video_scale_lanczos_item),
-                    subtitle = stringResource(R.string.video_scale_lanczos_desc),
                     selected = settings.videoScalePreset == VideoScale.LANCZOS,
                 ),
                 GyroOptionItem(
                     title = stringResource(R.string.settings_video_scale_spline36_item),
-                    subtitle = stringResource(R.string.video_scale_spline36_desc),
                     selected = settings.videoScalePreset == VideoScale.SPLINE36,
                 ),
             ),
@@ -354,22 +326,18 @@ fun VideoRenderingSettingsContent(
             options = listOf(
                 GyroOptionItem(
                     title = stringResource(R.string.tone_map_auto),
-                    subtitle = stringResource(R.string.tone_map_auto_desc),
                     selected = settings.toneMapping == ToneMappingAlgorithm.AUTO,
                 ),
                 GyroOptionItem(
                     title = stringResource(R.string.tone_map_spline),
-                    subtitle = stringResource(R.string.tone_map_spline_desc),
                     selected = settings.toneMapping == ToneMappingAlgorithm.SPLINE,
                 ),
                 GyroOptionItem(
                     title = stringResource(R.string.tone_map_bt2390),
-                    subtitle = stringResource(R.string.tone_map_bt2390_desc),
                     selected = settings.toneMapping == ToneMappingAlgorithm.BT_2390,
                 ),
                 GyroOptionItem(
                     title = stringResource(R.string.tone_map_bt2446a),
-                    subtitle = stringResource(R.string.tone_map_bt2446a_desc),
                     selected = settings.toneMapping == ToneMappingAlgorithm.BT_2446A,
                 ),
             ),
