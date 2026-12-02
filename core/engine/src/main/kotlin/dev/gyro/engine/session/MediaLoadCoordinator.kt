@@ -681,7 +681,7 @@ class MediaLoadCoordinator(
                         if (epoch != bridge.currentEpoch()) return@launch
                         if (coreAlive) {
                             // Core is alive; abort the stalled load so it stops spinning in the background.
-                            bridge.command(arrayOf("stop"))
+                            bridge.commandIfEpoch(epoch, arrayOf("stop"))
                         }
                         PlaybackError.NoProgress(
                             trigger = if (coreAlive) {

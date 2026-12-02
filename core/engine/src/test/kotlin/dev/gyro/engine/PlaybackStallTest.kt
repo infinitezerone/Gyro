@@ -240,4 +240,17 @@ class PlaybackStallTest {
             engine.release()
         }
     }
+
+    @Test
+    fun `commandIfEpoch drops stale stop commands when epoch has advanced`() {
+        val bridge = FakeMpvNativeBridge()
+        val epoch1 = bridge.nextEpoch()
+
+        bridge.commandIfEpoch(epoch1, arrayOf("stop"))
+        assertEquals(1, bridge.commands.count { it == listOf("stop") })
+
+        bridge.nextEpoch()
+        bridge.commandIfEpoch(epoch1, arrayOf("stop"))
+        assertEquals(1, bridge.commands.count { it == listOf("stop") })
+    }
 }

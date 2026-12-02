@@ -94,6 +94,13 @@ interface MpvNativeBridge {
     fun command(cmd: Array<out String>)
 
     /**
+     * Executes [cmd] only if the native epoch still matches [expectedEpoch] when dispatched.
+     */
+    fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {
+        if (currentEpoch() == expectedEpoch) command(cmd)
+    }
+
+    /**
      * Sets an mpv configuration option string prior to [init].
      * @return 0 on success, negative error code on failure.
      */
