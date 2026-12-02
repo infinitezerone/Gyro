@@ -627,6 +627,9 @@
     <string name="action_undo">Undo</string>
     <string name="cd_dismiss_skip">Dismiss skip prompt</string>
     <string name="skip_range_unset">Not set</string>
+    <string name="skip_handle_start">Start</string>
+    <string name="skip_handle_end">End</string>
+    <string name="skip_slider_unset_hint">Drag slider to select range or pick a preset</string>
     <string name="action_save">Save</string>
     <string name="action_discard">Discard</string>
     <string name="track_secondary_subtitle">Secondary subtitle</string>

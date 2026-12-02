@@ -235,6 +235,7 @@ fun PlayerScreen(
     val currentPlaylistIndex by playlistMgr.currentIndex.collectAsStateWithLifecycle()
     LaunchedEffect(activeUri) {
         pendingAutoSkipUndo = null
+        playerState.isSkipCalibrating = false
     }
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
     val skipPlan = remember(
@@ -748,7 +749,6 @@ fun PlayerScreen(
                 isPlaying = isPlaying,
                 timePosMsProvider = { timePosState.value },
                 durationMs = durationMs,
-                bufferedPosMsProvider = { bufferedPosState.value },
                 chapters = chapters,
                 isLandscape = isLandscape,
                 landscapeHorizontalInset = landscapeHorizontalInset,

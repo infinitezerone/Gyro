@@ -1,6 +1,7 @@
 package dev.gyro.core.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -164,5 +165,72 @@ class SkipTimelineTest {
         val plan = SkipTimeline.plan(durationMs = 120_000L, chapters = chapters)
 
         assertNull(plan.intro)
+    }
+
+    @Test
+    fun `short or unknown duration videos do not support calibration`() {
+        assertFalse(SkipTimeline.supportsCalibration(0L))
+        assertFalse(SkipTimeline.supportsCalibration(-1L))
+        assertFalse(SkipTimeline.supportsCalibration(45_000L))
+        assertFalse(SkipTimeline.supportsCalibration(59_999L))
+        assertTrue(SkipTimeline.supportsCalibration(60_000L))
+        assertTrue(SkipTimeline.supportsCalibration(1_440_000L))
+    }
+
+    @Test
+    fun `calibration window uses full video when short and zooms head or tail when long`() {
+        assertEquals(
+            SkipCalibrationWindow(0L, 300_000L),
+            SkipTimeline.calibrationWindow(SkipSegmentKind.INTRO, durationMs = 300_000L),
+        )
+        assertEquals(
+            SkipCalibrationWindow(0L, 300_000L),
+            SkipTimeline.calibrationWindow(SkipSegmentKind.OUTRO, durationMs = 300_000L),
+        )
+
+        // 24min video focuses on first 6min / last 6min by default
+        assertEquals(
+            SkipCalibrationWindow(0L, 360_000L),
+            SkipTimeline.calibrationWindow(SkipSegmentKind.INTRO, durationMs = 1_440_000L),
+        )
+        assertEquals(
+            SkipCalibrationWindow(1_080_000L, 1_440_000L),
+            SkipTimeline.calibrationWindow(SkipSegmentKind.OUTRO, durationMs = 1_440_000L),
+        )
+
+        // Existing range beyond 6min expands window to enclose it
+        assertEquals(
+            SkipCalibrationWindow(0L, 450_000L),
+            SkipTimeline.calibrationWindow(
+                SkipSegmentKind.INTRO,
+                durationMs = 1_440_000L,
+                currentRange = SkipRange(330_000L, 420_000L),
+            ),
+        )
+    }
+
+    @Test
+    fun `clampRangeForCalibration enforces max segment length and preserves main content`() {
+        // Intro cannot exceed MAX_SEGMENT_MS or crowd main content / outro
+        val clampedIntro = SkipTimeline.clampRangeForCalibration(
+            kind = SkipSegmentKind.INTRO,
+            candidateStartMs = 0L,
+            candidateEndMs = 500_000L,
+            adjustStart = false,
+            durationMs = 600_000L,
+            siblingRange = SkipRange(250_000L, 300_000L),
+        )
+        assertEquals(SkipRange(0L, 220_000L), clampedIntro)
+
+        // Outro leaves >= MIN_MAIN_CONTENT_MS from intro end and from duration end
+        val clampedOutro = SkipTimeline.clampRangeForCalibration(
+            kind = SkipSegmentKind.OUTRO,
+            candidateStartMs = 100_000L,
+            candidateEndMs = 600_000L,
+            adjustStart = true,
+            durationMs = 600_000L,
+            siblingRange = SkipRange(0L, 90_000L),
+        )
+        assertEquals(SkipRange(300_000L, 600_000L), clampedOutro) // limited to MAX_SEGMENT_MS = 300s
     }
 }

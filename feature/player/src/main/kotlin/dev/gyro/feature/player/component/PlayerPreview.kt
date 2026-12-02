@@ -234,6 +234,7 @@ fun PlayerSettingsHubPreview() {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.SETTINGS_HUB,
             state = PlayerSheetUiState(
+                durationMs = 1_440_000L,
                 tracks = sampleTracks,
                 softwareVolume = 125.0,
                 hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
@@ -300,6 +301,7 @@ fun PlayerSubtitlesSheetPreview() {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.SUBTITLES,
             state = PlayerSheetUiState(
+                durationMs = 1_440_000L,
                 tracks = sampleTracks,
                 subDelaySec = 0.5,
                 subScale = 1.2,
@@ -331,6 +333,7 @@ fun PlayerAudioSheetPreview() {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.AUDIO,
             state = PlayerSheetUiState(
+                durationMs = 1_440_000L,
                 tracks = sampleTracks,
                 softwareVolume = 125.0,
                 nightMode = true,

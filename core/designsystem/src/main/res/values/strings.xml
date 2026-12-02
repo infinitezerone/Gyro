@@ -635,6 +635,9 @@
     <string name="action_undo">撤销</string>
     <string name="cd_dismiss_skip">忽略本次跳过提示</string>
     <string name="skip_range_unset">未设置</string>
+    <string name="skip_handle_start">起点</string>
+    <string name="skip_handle_end">终点</string>
+    <string name="skip_slider_unset_hint">拖动滑块选区，或点下方预设</string>
     <string name="action_save">保存</string>
     <string name="action_discard">放弃</string>
     <string name="track_secondary_subtitle">次字幕 (双语)</string>

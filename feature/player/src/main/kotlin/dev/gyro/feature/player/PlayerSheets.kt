@@ -155,6 +155,7 @@ internal fun PlayerSheetsHost(
         chapters = snapshot.chapters,
         currentChapterIndex = snapshot.currentChapter,
         currentTimePosMs = timePosMs,
+        durationMs = snapshot.durationMs,
         tracks = snapshot.tracks,
         secondarySubId = snapshot.secondarySubId,
         statsOverlayEnabled = playerState.statsOverlayEnabled,

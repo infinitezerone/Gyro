@@ -64,6 +64,7 @@ import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -313,25 +314,27 @@ private fun PlaybackModesGroup(
             }
         }
 
-        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        // 4. 跳过片头/片尾：仅时长 >= 60s 时展示入口；过短的短视频或直播流直接隐藏。
+        if (SkipTimeline.supportsCalibration(state.durationMs)) {
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 4. 跳过片头/片尾：标定与自动跳过都在二级页，这里只留摘要与入口。
-        val skipProfile = state.skipProfile
-        val skipSummary = when {
-            skipProfile?.intro != null || skipProfile?.outro != null -> listOfNotNull(
-                skipProfile.intro?.let { "${stringResource(R.string.skip_intro_title)} ${formatSkipRange(it)}" },
-                skipProfile.outro?.let { "${stringResource(R.string.skip_outro_title)} ${formatSkipRange(it)}" },
-            ).joinToString(" · ")
-            state.autoSkipIntroOutro -> stringResource(R.string.skip_intro_outro_auto_only)
-            else -> stringResource(R.string.skip_intro_outro_off)
+            val skipProfile = state.skipProfile
+            val skipSummary = when {
+                skipProfile?.intro != null || skipProfile?.outro != null -> listOfNotNull(
+                    skipProfile.intro?.let { "${stringResource(R.string.skip_intro_title)} ${formatSkipRange(it)}" },
+                    skipProfile.outro?.let { "${stringResource(R.string.skip_outro_title)} ${formatSkipRange(it)}" },
+                ).joinToString(" · ")
+                state.autoSkipIntroOutro -> stringResource(R.string.skip_intro_outro_auto_only)
+                else -> stringResource(R.string.skip_intro_outro_off)
+            }
+            GyroNavigationRow(
+                title = stringResource(R.string.skip_intro_outro_title),
+                icon = GyroIcons.FastForward,
+                value = skipSummary,
+                valueHighlighted = skipProfile != null || state.autoSkipIntroOutro,
+                onClick = callbacks.onEnterSkipCalibration,
+            )
         }
-        GyroNavigationRow(
-            title = stringResource(R.string.skip_intro_outro_title),
-            icon = GyroIcons.FastForward,
-            value = skipSummary,
-            valueHighlighted = skipProfile != null || state.autoSkipIntroOutro,
-            onClick = callbacks.onEnterSkipCalibration,
-        )
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 

@@ -52,6 +52,7 @@ data class PlayerSheetUiState(
     val chapters: List<ChapterInfo> = emptyList(),
     val currentChapterIndex: Int = -1,
     val currentTimePosMs: Long = 0L,
+    val durationMs: Long = 0L,
     val tracks: List<TrackInfo> = emptyList(),
     val secondarySubId: Int = 0,
     val statsOverlayEnabled: Boolean = false,
