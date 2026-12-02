@@ -1,7 +1,6 @@
 package dev.gyro.feature.player
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -10,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.domain.session.SleepTimerMode
@@ -21,6 +19,7 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
+import dev.gyro.feature.player.component.sheet.PlayerChaptersSheet
 import dev.gyro.feature.player.component.sheet.PlayerPlaylistSheet
 import dev.gyro.feature.player.component.sheet.PlayerSettingsSheet
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -57,16 +56,17 @@ internal fun PlayerSheetsHost(
     onHidden: () -> Unit,
 ) {
     // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
-    val context = LocalContext.current
     val resources = LocalResources.current
     val sheetNav = rememberSheetNavState(tab)
-    val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST || tab == PlayerSheetRoute.CHAPTERS
+    val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST
+    val isChaptersScene = tab == PlayerSheetRoute.CHAPTERS
+    val isSkipRoute = sheetNav.current == PlayerSheetRoute.SKIP
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
 
-    val timePosMs by if (isPlaylistScene) {
+    val timePosMs by if (isPlaylistScene || isChaptersScene || isSkipRoute) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
@@ -217,7 +217,6 @@ internal fun PlayerSheetsHost(
         viewModel,
         playerState,
         sheetNav,
-        context,
         resources,
         onImportCustomShader,
         onAddExternalSubtitle,
@@ -236,11 +235,9 @@ internal fun PlayerSheetsHost(
             },
             onImportCustomShader = onImportCustomShader,
             onAutoSwitchedToHwPlus = {
-                Toast.makeText(
-                    context,
+                playerState.showNotice(
                     resources.getString(dev.gyro.core.designsystem.R.string.shader_auto_switched_hw_plus),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             },
             onAddExternalSubtitle = onAddExternalSubtitle,
             onImportSubtitleFonts = onImportSubtitleFonts,
@@ -251,34 +248,50 @@ internal fun PlayerSheetsHost(
         )
     }
 
-    if (isPlaylistScene) {
-        PlayerPlaylistSheet(
-            state = sheetUiState,
-            callbacks = sheetCallbacks,
-            nav = sheetNav,
-            isLandscape = isLandscape,
-            visible = visible,
-            onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
-            onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
-            onDismiss = {
-                playerState.activeSheetTab = null
-            },
-            onHidden = onHidden,
-        )
-    } else {
-        PlayerSettingsSheet(
-            nav = sheetNav,
-            visible = visible,
-            isLandscape = isLandscape,
-            state = sheetUiState,
-            callbacks = sheetCallbacks,
-            onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
-            onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
-            onDismiss = {
-                playerState.activeSheetTab = null
-            },
-            onHidden = onHidden,
-        )
+    when {
+        isPlaylistScene -> {
+            PlayerPlaylistSheet(
+                state = sheetUiState,
+                callbacks = sheetCallbacks,
+                isLandscape = isLandscape,
+                visible = visible,
+                onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
+                onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
+                onDismiss = {
+                    playerState.activeSheetTab = null
+                },
+                onHidden = onHidden,
+            )
+        }
+        isChaptersScene -> {
+            PlayerChaptersSheet(
+                state = sheetUiState,
+                callbacks = sheetCallbacks,
+                isLandscape = isLandscape,
+                visible = visible,
+                onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
+                onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
+                onDismiss = {
+                    playerState.activeSheetTab = null
+                },
+                onHidden = onHidden,
+            )
+        }
+        else -> {
+            PlayerSettingsSheet(
+                nav = sheetNav,
+                visible = visible,
+                isLandscape = isLandscape,
+                state = sheetUiState,
+                callbacks = sheetCallbacks,
+                onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
+                onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
+                onDismiss = {
+                    playerState.activeSheetTab = null
+                },
+                onHidden = onHidden,
+            )
+        }
     }
 }
 
@@ -376,10 +389,6 @@ internal fun createPlayerSheetCallbacks(
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
         onSaveSkipCalibration = viewModel::saveSkipCalibration,
         onClearSkipCalibration = viewModel::clearSkipCalibration,
-        onEnterSkipCalibration = {
-            playerState.activeSheetTab = null
-            playerState.hideControls()
-            playerState.isSkipCalibrating = true
-        },
+        onSeekToMs = viewModel::seekTo,
     )
 }

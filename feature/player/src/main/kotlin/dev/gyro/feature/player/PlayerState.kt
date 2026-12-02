@@ -13,6 +13,7 @@ import dev.gyro.feature.player.gesture.rememberPlayerZoomState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +41,6 @@ class PlayerState(
     var showControls by mutableStateOf(true)
 
     var isLocked by mutableStateOf(false)
-
-    var isSkipCalibrating by mutableStateOf(false)
 
     var activeSheetTab by mutableStateOf<PlayerSheetRoute?>(null)
 
@@ -80,6 +79,22 @@ class PlayerState(
     var lastInteractionTrigger by mutableLongStateOf(0L)
         private set
 
+    var noticeMessage by mutableStateOf<String?>(null)
+        private set
+
+    var noticeTrigger by mutableIntStateOf(0)
+        private set
+
+    fun showNotice(message: String) {
+        if (message.isBlank()) return
+        noticeMessage = message
+        noticeTrigger++
+    }
+
+    fun clearNotice() {
+        noticeMessage = null
+    }
+
     fun toggleControls() {
         if (showControls) {
             hideControls()
@@ -116,7 +131,7 @@ class PlayerState(
         isPipLayout: Boolean,
         isPreciseSeeking: Boolean = false
     ): Boolean =
-        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null && !isSkipCalibrating
+        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null
 
     /** Sleeps out the idle window, then hides the controls. Call only when [canAutoHide] holds. */
     suspend fun autoHideAfter(delayMs: Long = AUTO_HIDE_DELAY_MS) {

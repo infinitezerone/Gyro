@@ -477,10 +477,6 @@
     <string name="ab_loop_interval_too_short">A-B loop interval must be at least 0.5s</string>
     <string name="track_builtin_subtitle_fmt">Embedded subtitle #%1$d</string>
     <string name="track_audio_index_fmt">Audio track #%1$d</string>
-    <plurals name="chapters_banner_fmt">
-        <item quantity="one">This video has %1$d embedded chapter; open Chapters at the top to browse it</item>
-        <item quantity="other">This video has %1$d embedded chapters; open Chapters at the top to browse them</item>
-    </plurals>
 
     <!-- Sleep Timer -->
     <string name="sleep_timer_title">Sleep timer</string>
@@ -619,9 +615,6 @@
     <string name="skip_unsaved">Unsaved changes</string>
     <string name="skip_confirm_discard_title">Discard these changes?</string>
     <string name="skip_confirm_discard_desc">Your marks will not be applied. Saved calibrations are unaffected.</string>
-    <string name="skip_preset_from_start">Start to here</string>
-    <string name="skip_preset_plus_90s">Here +90s</string>
-    <string name="skip_preset_to_end">Here to end</string>
     <string name="skip_auto_skipped_intro">Skipped intro</string>
     <string name="skip_auto_skipped_outro">Skipped outro</string>
     <string name="skip_upcoming_intro_fmt">Skipping intro in %1$ds</string>
@@ -630,9 +623,6 @@
     <string name="action_undo">Undo</string>
     <string name="cd_dismiss_skip">Dismiss skip prompt</string>
     <string name="skip_range_unset">Not set</string>
-    <string name="skip_handle_start">Start</string>
-    <string name="skip_handle_end">End</string>
-    <string name="skip_slider_unset_hint">Drag slider to select range or pick a preset</string>
     <string name="action_save">Save</string>
     <string name="action_discard">Discard</string>
     <string name="track_secondary_subtitle">Secondary subtitle</string>

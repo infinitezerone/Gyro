@@ -239,6 +239,7 @@ fun BoxScope.PlayerControlsOverlay(
                         bottom = PortraitBarBottomPadding +
                             PortraitControlRowHeight +
                             PortraitScrubRowHeight +
+                            BottomTimeChapterRowHeight +
                             PortraitSideRowBottomPadding,
                     )
                     .height(PortraitSideRowHeight),

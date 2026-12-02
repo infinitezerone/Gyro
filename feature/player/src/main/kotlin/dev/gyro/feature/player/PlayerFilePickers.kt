@@ -1,14 +1,13 @@
 package dev.gyro.feature.player
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.launch
 
@@ -26,10 +25,13 @@ internal class PlayerFilePickers(
 )
 
 @Composable
-internal fun rememberPlayerFilePickers(viewModel: PlayerViewModel): PlayerFilePickers {
-    val context = LocalContext.current
+internal fun rememberPlayerFilePickers(
+    viewModel: PlayerViewModel,
+    onShowNotice: (String) -> Unit = {},
+): PlayerFilePickers {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val showNoticeState = rememberUpdatedState(onShowNotice)
 
     val subtitlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -58,7 +60,7 @@ internal fun rememberPlayerFilePickers(viewModel: PlayerViewModel): PlayerFilePi
                         dev.gyro.core.designsystem.R.string.sub_fonts_import_none,
                     )
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                showNoticeState.value(message)
             }
         }
     }
@@ -80,7 +82,7 @@ internal fun rememberPlayerFilePickers(viewModel: PlayerViewModel): PlayerFilePi
                             dev.gyro.core.designsystem.R.string.subtitle_auto_match_granted_empty,
                         )
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    showNoticeState.value(message)
                 }
             }
         }
@@ -103,11 +105,9 @@ internal fun rememberPlayerFilePickers(viewModel: PlayerViewModel): PlayerFilePi
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             viewModel.importCustomShaders(uris) {
-                Toast.makeText(
-                    context,
+                showNoticeState.value(
                     resources.getString(dev.gyro.core.designsystem.R.string.shader_auto_switched_hw_plus),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         }
     }

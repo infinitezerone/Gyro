@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.widget.Toast
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -39,6 +38,7 @@ class PlayerScreenshotController(
     private val scope: CoroutineScope,
     private val view: View,
     private val onSaveScreenshot: suspend (Bitmap, String, Long) -> Boolean,
+    private val onShowNotice: (String) -> Unit = {},
 ) {
     private val isCapturing = AtomicBoolean(false)
     var isFlashActive by mutableStateOf(false)
@@ -67,11 +67,9 @@ class PlayerScreenshotController(
                 } else {
                     false
                 }
-                Toast.makeText(
-                    context,
+                onShowNotice(
                     context.getString(if (saved) R.string.screenshot_saved else R.string.screenshot_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             } finally {
                 isCapturing.set(false)
             }
@@ -82,17 +80,20 @@ class PlayerScreenshotController(
 @Composable
 fun rememberPlayerScreenshotController(
     onSaveScreenshot: suspend (Bitmap, String, Long) -> Boolean,
+    onShowNotice: (String) -> Unit = {},
     context: Context = LocalContext.current,
     scope: CoroutineScope = rememberCoroutineScope(),
     view: View = LocalView.current,
 ): PlayerScreenshotController {
     val saveState = rememberUpdatedState(onSaveScreenshot)
+    val noticeState = rememberUpdatedState(onShowNotice)
     return remember(context, scope, view) {
         PlayerScreenshotController(
             context = context,
             scope = scope,
             view = view,
             onSaveScreenshot = { bitmap, title, pos -> saveState.value(bitmap, title, pos) },
+            onShowNotice = { message -> noticeState.value(message) },
         )
     }
 }

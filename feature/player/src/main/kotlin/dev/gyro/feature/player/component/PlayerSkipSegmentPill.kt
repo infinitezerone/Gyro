@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -37,6 +38,46 @@ import dev.gyro.core.model.SkipOrigin
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.UpcomingSkip
+
+@Composable
+private fun SkipActionPillContainer(
+    borderColor: Color = Color.White.copy(alpha = 0.22f),
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Black.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, borderColor),
+        content = content,
+    )
+}
+
+@Composable
+internal fun PlayerNoticePill(
+    visible: Boolean,
+    message: String?,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible && !message.isNullOrBlank(),
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        if (message.isNullOrBlank()) return@AnimatedVisibility
+        SkipActionPillContainer {
+            Text(
+                text = message,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
 
 @Composable
 internal fun PlayerSkipSegmentPill(
@@ -66,11 +107,7 @@ internal fun PlayerSkipSegmentPill(
                 }
             }
         }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color.Black.copy(alpha = 0.68f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-        ) {
+        SkipActionPillContainer {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -140,11 +177,7 @@ internal fun PlayerSkipUndoPill(
             SkipSegmentKind.INTRO -> R.string.skip_auto_skipped_intro
             SkipSegmentKind.OUTRO -> R.string.skip_auto_skipped_outro
         }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color.Black.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-        ) {
+        SkipActionPillContainer {
             Row(
                 modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,11 +238,7 @@ internal fun PlayerSkipUpcomingPill(
                 }
             }
         }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color.Black.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, GyroColors.PrimaryLight.copy(alpha = 0.45f)),
-        ) {
+        SkipActionPillContainer(borderColor = GyroColors.PrimaryLight.copy(alpha = 0.45f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {

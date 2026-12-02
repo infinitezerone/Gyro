@@ -38,7 +38,6 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.icon.GyroIcons
-import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 播放列表选集 (PlaylistPanel)
@@ -57,21 +56,11 @@ internal fun PlaylistPanelContent(
                 .padding(vertical = 32.dp, horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.playlist_empty),
-                    color = GyroColors.TextSecondary,
-                    fontSize = 14.sp
-                )
-                if (state.chapters.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = pluralStringResource(R.plurals.chapters_banner_fmt, state.chapters.size, state.chapters.size),
-                        color = GyroColors.Primary,
-                        fontSize = 12.sp
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.playlist_empty),
+                color = GyroColors.TextSecondary,
+                fontSize = 14.sp
+            )
         }
     } else {
         val listState = rememberLazyListState()

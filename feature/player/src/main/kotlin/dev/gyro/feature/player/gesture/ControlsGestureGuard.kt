@@ -2,6 +2,7 @@ package dev.gyro.feature.player.gesture
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import dev.gyro.feature.player.component.BottomTimeChapterRowHeight
 import dev.gyro.feature.player.component.LandscapeActionButtonSize
 import dev.gyro.feature.player.component.LandscapeBarHorizontalExtra
 import dev.gyro.feature.player.component.LandscapeBottomBarBottomPadding
@@ -82,7 +83,8 @@ internal fun computeControlsGestureGuardMetrics(
         LandscapeBottomBarBottomPadding.value +
             LANDSCAPE_BOTTOM_CONTROL_ROW_HEIGHT_DP +
             LANDSCAPE_BOTTOM_SPACER_HEIGHT_DP +
-            LANDSCAPE_SCRUB_BAR_ESTIMATED_HEIGHT_DP
+            LANDSCAPE_SCRUB_BAR_ESTIMATED_HEIGHT_DP +
+            BottomTimeChapterRowHeight.value
     val landscapeBottomGuardPx =
         (landscapeBottomBarHeightDp + LANDSCAPE_BOTTOM_GUARD_BUFFER_DP) * safeDensity
 
@@ -98,7 +100,10 @@ internal fun computeControlsGestureGuardMetrics(
         maxOf(safeStatusBarTopPx, safeCutoutTopPx) + (portraitTopBarHeightDp + TOP_GUARD_BUFFER_DP) * safeDensity
 
     val portraitBottomMainHeightDp =
-        PortraitBarBottomPadding.value + PortraitControlRowHeight.value + PortraitScrubRowHeight.value
+        PortraitBarBottomPadding.value +
+            PortraitControlRowHeight.value +
+            PortraitScrubRowHeight.value +
+            BottomTimeChapterRowHeight.value
     val portraitBottomGuardPx =
         safeNavBarBottomPx + (portraitBottomMainHeightDp + PORTRAIT_BOTTOM_GUARD_BUFFER_DP) * safeDensity
 

@@ -235,6 +235,63 @@ class SkipTimelineTest {
     }
 
     @Test
+    fun `single bar handle clamps cap each end at MAX_SEGMENT_MS and keep main content`() {
+        // 10 分钟视频：片头最长 5 分钟，且不能挤压片尾前 MIN_MAIN_CONTENT_MS
+        assertEquals(
+            SkipTimeline.MAX_SEGMENT_MS,
+            SkipTimeline.clampIntroEndForSingleBar(
+                candidateEndMs = 450_000L,
+                currentOutroStartMs = 540_000L,
+                durationMs = 600_000L,
+            ),
+        )
+        assertEquals(
+            270_000L,
+            SkipTimeline.clampIntroEndForSingleBar(
+                candidateEndMs = 350_000L,
+                currentOutroStartMs = 300_000L,
+                durationMs = 600_000L,
+            ),
+        )
+        // 小于 1s 归零（取消片头）
+        assertEquals(
+            0L,
+            SkipTimeline.clampIntroEndForSingleBar(
+                candidateEndMs = 600L,
+                currentOutroStartMs = 600_000L,
+                durationMs = 600_000L,
+            ),
+        )
+
+        // 片尾起点：最少留出 durationMs - MAX_SEGMENT_MS，且不侵占 intro + MIN_MAIN_CONTENT_MS
+        assertEquals(
+            300_000L,
+            SkipTimeline.clampOutroStartForSingleBar(
+                candidateStartMs = 150_000L,
+                currentIntroEndMs = 90_000L,
+                durationMs = 600_000L,
+            ),
+        )
+        assertEquals(
+            230_000L,
+            SkipTimeline.clampOutroStartForSingleBar(
+                candidateStartMs = 100_000L,
+                currentIntroEndMs = 200_000L,
+                durationMs = 450_000L,
+            ),
+        )
+        // 距离片尾 < 1s 时吸附到总时长（取消片尾）
+        assertEquals(
+            600_000L,
+            SkipTimeline.clampOutroStartForSingleBar(
+                candidateStartMs = 599_400L,
+                currentIntroEndMs = 60_000L,
+                durationMs = 600_000L,
+            ),
+        )
+    }
+
+    @Test
     fun `upcomingBefore fires only within lead window before segment start`() {
         val plan = SkipTimeline.plan(
             durationMs = 600_000L,

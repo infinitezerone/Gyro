@@ -75,6 +75,40 @@ object SkipTimeline {
     fun supportsCalibration(durationMs: Long): Boolean = durationMs >= MIN_CALIBRATABLE_DURATION_MS
 
     /**
+     * 单进度条双端滑块（左端设片头长度 `0..introEndMs`，右端设片尾起点 `outroStartMs..durationMs`）
+     * 的端点约束：分别上限 [MAX_SEGMENT_MS]，且两端之间至少保留 [MIN_MAIN_CONTENT_MS] 正片。
+     */
+    fun clampIntroEndForSingleBar(
+        candidateEndMs: Long,
+        currentOutroStartMs: Long,
+        durationMs: Long,
+    ): Long {
+        if (durationMs <= MIN_MAIN_CONTENT_MS) return 0L
+        val maxEnd = minOf(
+            MAX_SEGMENT_MS,
+            currentOutroStartMs - MIN_MAIN_CONTENT_MS,
+            durationMs - MIN_MAIN_CONTENT_MS,
+        ).coerceAtLeast(0L)
+        val clamped = candidateEndMs.coerceIn(0L, maxEnd)
+        return if (clamped < MIN_RANGE_GAP_MS) 0L else clamped
+    }
+
+    fun clampOutroStartForSingleBar(
+        candidateStartMs: Long,
+        currentIntroEndMs: Long,
+        durationMs: Long,
+    ): Long {
+        if (durationMs <= MIN_MAIN_CONTENT_MS) return durationMs.coerceAtLeast(0L)
+        val minStart = maxOf(
+            durationMs - MAX_SEGMENT_MS,
+            currentIntroEndMs + MIN_MAIN_CONTENT_MS,
+            MIN_MAIN_CONTENT_MS,
+        ).coerceAtMost(durationMs)
+        val clamped = candidateStartMs.coerceIn(minStart, durationMs)
+        return if (durationMs - clamped < MIN_RANGE_GAP_MS) durationMs else clamped
+    }
+
+    /**
      * 按视频总时长自适应给出双端滑块的显示窗口：
      * - 8 分钟以内覆盖全片；
      * - 长视频默认聚焦片头前 6 分钟或片尾后 6 分钟，如有更远已标定区间则自动扩展包住。

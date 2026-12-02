@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,15 +61,17 @@ internal val PortraitBarBottomPadding = 20.dp
 internal val PortraitControlRowHeight = 52.dp
 internal val PortraitScrubRowHeight = 28.dp
 internal val PortraitSideRowHeight = 48.dp
-internal val PortraitSideRowBottomPadding = 84.dp
+internal val PortraitSideRowBottomPadding = 62.dp
 internal val PortraitSideRowHorizontalPadding = 10.dp
 internal val PortraitActionButtonSize = 46.dp
+internal val BottomTimeChapterRowHeight = 22.dp
 
 /**
  * 沉浸式底部控制栏 (PlayerBottomBar)
  *
  * - 竖屏专属辅助行（仅竖屏显示）：左 [锁屏]、右 [截图]，无圆形底框纯白图标下沉收拢至下半区；
- * - 进度条行：[当前时间] + [自适应长进度条] + [总时长/剩余时间]（恢复经典左右同行排布）；
+ * - 进度条左上角行：[当前时间 / 总时长或剩余时间]，有章节时在右侧以 `·` 衔接可点击的当前章节入口；
+ * - 进度条行：全宽通栏自适应弹性进度条；
  * - 核心操作行：左 [播放/暂停/重播]，右 [字幕(横)] + [比例(横)] + [选集] + [倍速] + [全屏/退出全屏]。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -199,35 +201,106 @@ fun PlayerBottomBar(
             )
         }
 
-        // 2. 时间 + 通栏进度条 + 时间（左右同行，两侧等宽，点击右侧切换总时长/剩余时间）
+        // 2. 进度条左上方：时间（当前 / 总时长或剩余时间）+ 章节入口（有章节时点右侧「· 章节名 ›」）
         var showRemainingTime by remember { mutableStateOf(false) }
-        val timeLabelWidth = if (totalMs >= 3_600_000L) 64.dp else 46.dp
-        val rightTimeText = if (showRemainingTime && totalMs > 0L) {
-            "-" + formatDuration((totalMs - displayPos).coerceAtLeast(0L), padHours = true)
+        val padHours = totalMs >= 3_600_000L
+        val currentText = formatDuration(displayPos, padHours = padHours)
+        val totalOrRemainingText = if (showRemainingTime && totalMs > 0L) {
+            "-" + formatDuration((totalMs - displayPos).coerceAtLeast(0L), padHours = padHours)
         } else {
-            formatDuration(totalMs, padHours = true)
+            formatDuration(totalMs, padHours = padHours)
         }
+        val activeChapter = remember(chapters, displayPos) {
+            if (chapters.isEmpty()) null
+            else chapters.lastOrNull { it.timeMs <= displayPos } ?: chapters.first()
+        }
+        val rowHorizontalPadding = if (isLandscape) LandscapeBarHorizontalExtra + 6.dp else 14.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(BottomTimeChapterRowHeight)
+                .padding(horizontal = rowHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(enabled = isVisible) { showRemainingTime = !showRemainingTime }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = currentText,
+                    style = TextStyle(
+                        fontSize = timeFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
+                    ),
+                    maxLines = 1,
+                )
+                Text(
+                    text = " / $totalOrRemainingText",
+                    style = TextStyle(
+                        fontSize = timeFontSize,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
+                    ),
+                    maxLines = 1,
+                )
+            }
+
+            if (activeChapter != null && isVisible) {
+                Text(
+                    text = " · ",
+                    style = TextStyle(
+                        fontSize = timeFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.55f),
+                        shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
+                    ),
+                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = activeChapter.title.ifBlank { stringResource(R.string.sheet_tab_chapters) },
+                        style = TextStyle(
+                            fontSize = timeFontSize,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f),
+                            shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        imageVector = GyroIcons.ChevronRight,
+                        contentDescription = stringResource(R.string.sheet_tab_chapters),
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
+
+        // 3. 通栏全宽进度条
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (!isLandscape) Modifier.height(PortraitScrubRowHeight) else Modifier)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = rowHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = formatDuration(displayPos, padHours = true),
-                style = TextStyle(
-                    fontSize = timeFontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontFeatureSettings = "tnum",
-                    shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f)
-                ),
-                maxLines = 1,
-                textAlign = TextAlign.Start,
-                modifier = Modifier.width(timeLabelWidth)
-            )
-
             PlayerScrubBar(
                 timePosMs = displayPos,
                 durationMs = totalMs,
@@ -240,27 +313,7 @@ fun PlayerBottomBar(
                 skipIntroRange = skipIntroRange,
                 skipOutroRange = skipOutroRange,
                 onEnterPreciseSeeking = onEnterPreciseSeeking,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp)
-            )
-
-            Text(
-                text = rightTimeText,
-                style = TextStyle(
-                    fontSize = timeFontSize,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontFeatureSettings = "tnum",
-                    shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f)
-                ),
-                maxLines = 1,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .width(timeLabelWidth)
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { showRemainingTime = !showRemainingTime }
-                    .padding(vertical = 2.dp)
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 

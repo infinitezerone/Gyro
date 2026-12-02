@@ -7,7 +7,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,9 +50,28 @@ class PlayerStateTest {
         subject.activeSheetTab = PlayerSheetRoute.STATS_INFO
         assertFalse("sheet open", subject.canAutoHide(isScrubbing = false, isPipLayout = false))
         subject.activeSheetTab = null
+        assertTrue("back to normal", subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+    }
 
-        subject.isSkipCalibrating = true
-        assertFalse("skip calibration overlay open", subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+    @Test
+    fun showNotice_updatesMessageAndMonotonicTrigger_clearNoticeResetsMessage() {
+        val subject = PlayerState(
+            scrubState = PlayerScrubState(),
+            zoomState = PlayerZoomState(),
+            activity = null,
+        )
+        subject.showNotice("  ")
+        assertEquals(0, subject.noticeTrigger)
+
+        subject.showNotice("Saved")
+        assertEquals("Saved", subject.noticeMessage)
+        assertEquals(1, subject.noticeTrigger)
+
+        subject.showNotice("Saved")
+        assertEquals(2, subject.noticeTrigger)
+
+        subject.clearNotice()
+        assertNull(subject.noticeMessage)
     }
 
     @Test

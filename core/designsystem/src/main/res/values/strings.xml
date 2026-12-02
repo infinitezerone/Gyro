@@ -485,9 +485,6 @@
     <string name="ab_loop_interval_too_short">AB 循环区间至少需要 0.5 秒</string>
     <string name="track_builtin_subtitle_fmt">内置字幕 #%1$d</string>
     <string name="track_audio_index_fmt">音频轨道 #%1$d</string>
-    <plurals name="chapters_banner_fmt">
-        <item quantity="other">本视频包含 %1$d 个内嵌章节，可点击顶部【章节】查看</item>
-    </plurals>
 
     <!-- Sleep Timer -->
     <string name="sleep_timer_title">定时关闭</string>
@@ -627,9 +624,6 @@
     <string name="skip_unsaved">有未保存的修改</string>
     <string name="skip_confirm_discard_title">放弃这些修改？</string>
     <string name="skip_confirm_discard_desc">离开后本次标记不会生效，已保存的标定不受影响。</string>
-    <string name="skip_preset_from_start">从开头至此</string>
-    <string name="skip_preset_plus_90s">此处 +90秒</string>
-    <string name="skip_preset_to_end">此处至片尾</string>
     <string name="skip_auto_skipped_intro">已跳过片头</string>
     <string name="skip_auto_skipped_outro">已跳过片尾</string>
     <string name="skip_upcoming_intro_fmt">%1$ds 后跳过片头</string>
@@ -638,9 +632,6 @@
     <string name="action_undo">撤销</string>
     <string name="cd_dismiss_skip">忽略本次跳过提示</string>
     <string name="skip_range_unset">未设置</string>
-    <string name="skip_handle_start">起点</string>
-    <string name="skip_handle_end">终点</string>
-    <string name="skip_slider_unset_hint">拖动滑块选区，或点下方预设</string>
     <string name="action_save">保存</string>
     <string name="action_discard">放弃</string>
     <string name="track_secondary_subtitle">次字幕 (双语)</string>
