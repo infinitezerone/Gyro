@@ -3,8 +3,6 @@ package dev.gyro.feature.settings
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,22 +19,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.DebandSelectorControl
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
-import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
-import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
+import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.HwdecSelectorControl
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -89,8 +84,6 @@ fun VideoRenderingSettingsContent(
     modifier: Modifier = Modifier,
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
-    var showScaleSheet by remember { mutableStateOf(false) }
-    var showToneMappingSheet by remember { mutableStateOf(false) }
 
     val scaleOptions = listOf(VideoScale.BILINEAR, VideoScale.LANCZOS, VideoScale.SPLINE36)
     val toneAlgorithms = listOf(
@@ -106,7 +99,7 @@ fun VideoRenderingSettingsContent(
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
         topBar = {
             GyroFloatingTopBar(
-                title = stringResource(R.string.settings_group_decoder),
+                title = stringResource(R.string.settings_rendering_entry_title),
                 onBack = onBack,
             )
         },
@@ -116,27 +109,18 @@ fun VideoRenderingSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 默认解码器（带说明直接列表勾选，淘汰弹窗）
+            // 1. 默认解码器（分段直选）
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_default_hwdec))
                     GyroSettingsGroup {
-                        GyroRadioRow(
-                            title = stringResource(R.string.settings_hwdec_mediacodec),
-                            selected = settings.defaultHwdecMode == HwdecMode.HARDWARE_DIRECT,
-                            onClick = { onUpdateHwdec(HwdecMode.HARDWARE_DIRECT) },
-                        )
-                        GyroGroupDivider()
-                        GyroRadioRow(
-                            title = stringResource(R.string.settings_hwdec_copy),
-                            selected = settings.defaultHwdecMode == HwdecMode.HARDWARE_COPY,
-                            onClick = { onUpdateHwdec(HwdecMode.HARDWARE_COPY) },
-                        )
-                        GyroGroupDivider()
-                        GyroRadioRow(
-                            title = stringResource(R.string.settings_hwdec_sw),
-                            selected = settings.defaultHwdecMode == HwdecMode.SOFTWARE,
-                            onClick = { onUpdateHwdec(HwdecMode.SOFTWARE) },
+                        HwdecSelectorControl(
+                            selectedMode = settings.defaultHwdecMode,
+                            onSelectMode = onUpdateHwdec,
+                            modifier = Modifier.padding(
+                                horizontal = GyroDimens.ContentInset,
+                                vertical = 12.dp,
+                            ),
                         )
                         if (isHardwareDecodeWedged) {
                             GyroGroupDivider()
@@ -173,25 +157,20 @@ fun VideoRenderingSettingsContent(
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_hdr_output))
                     GyroSettingsGroup {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            GyroChip(
-                                label = stringResource(R.string.settings_hdr_output_auto),
-                                selected = !isSdr,
-                                onClick = { onUpdateHdrOutput(HdrOutputMode.AUTO) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            GyroChip(
-                                label = stringResource(R.string.settings_hdr_output_sdr),
-                                selected = isSdr,
-                                onClick = { onUpdateHdrOutput(HdrOutputMode.SDR) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        GyroSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.settings_hdr_output_auto),
+                                stringResource(R.string.settings_hdr_output_sdr),
+                            ),
+                            selectedIndex = if (isSdr) 1 else 0,
+                            onSelect = { idx ->
+                                onUpdateHdrOutput(if (idx == 1) HdrOutputMode.SDR else HdrOutputMode.AUTO)
+                            },
+                            modifier = Modifier.padding(
+                                horizontal = GyroDimens.ContentInset,
+                                vertical = 12.dp,
+                            ),
+                        )
                     }
                 }
             }
@@ -230,18 +209,39 @@ fun VideoRenderingSettingsContent(
                         expanded = advancedExpanded,
                         onToggle = { advancedExpanded = !advancedExpanded },
                     ) {
-                        GyroNavigationRow(
+                        GyroSectionHeader(
                             title = stringResource(R.string.settings_video_scale),
-                            value = scaleShort,
-                            valueHighlighted = settings.videoScalePreset != VideoScale.BILINEAR,
-                            onClick = { showScaleSheet = true },
+                            horizontalPadding = GyroDimens.ContentInset,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        GyroSegmentedControl(
+                            options = listOf("Bilinear", "Lanczos", "Spline36"),
+                            selectedIndex = scaleOptions.indexOf(settings.videoScalePreset).coerceAtLeast(0),
+                            onSelect = { idx -> onUpdateVideoScale(scaleOptions[idx]) },
+                            modifier = Modifier.padding(
+                                horizontal = GyroDimens.ContentInset,
+                                vertical = 6.dp,
+                            ),
                         )
                         GyroGroupDivider()
-                        GyroNavigationRow(
+                        GyroSectionHeader(
                             title = stringResource(R.string.stats_tone_mapping),
-                            value = toneShort,
-                            valueHighlighted = settings.toneMapping != ToneMappingAlgorithm.AUTO,
-                            onClick = { showToneMappingSheet = true },
+                            horizontalPadding = GyroDimens.ContentInset,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        GyroSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.tone_map_auto),
+                                stringResource(R.string.tone_map_spline),
+                                stringResource(R.string.tone_map_bt2390),
+                                stringResource(R.string.tone_map_bt2446a),
+                            ),
+                            selectedIndex = toneAlgorithms.indexOf(settings.toneMapping).coerceAtLeast(0),
+                            onSelect = { idx -> onUpdateToneMapping(toneAlgorithms[idx]) },
+                            modifier = Modifier.padding(
+                                horizontal = GyroDimens.ContentInset,
+                                vertical = 6.dp,
+                            ),
                         )
                         GyroGroupDivider()
                         GyroSwitchRow(
@@ -252,80 +252,23 @@ fun VideoRenderingSettingsContent(
                         GyroGroupDivider()
                         GyroSectionHeader(
                             title = stringResource(R.string.settings_deband),
-                            horizontalPadding = 16.dp,
+                            horizontalPadding = GyroDimens.ContentInset,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                DebandStrength.OFF to stringResource(R.string.deband_level_off),
-                                DebandStrength.LOW to stringResource(R.string.deband_level_low),
-                                DebandStrength.MEDIUM to stringResource(R.string.deband_level_medium),
-                                DebandStrength.HIGH to stringResource(R.string.deband_level_high),
-                            ).forEach { (strength, label) ->
-                                GyroChip(
-                                    label = label,
-                                    selected = settings.debandStrengthLevel == strength,
-                                    onClick = { onUpdateDeband(strength) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
+                        DebandSelectorControl(
+                            selectedStrength = settings.debandStrengthLevel,
+                            onSelectStrength = onUpdateDeband,
+                            modifier = Modifier.padding(
+                                start = GyroDimens.ContentInset,
+                                end = GyroDimens.ContentInset,
+                                top = 6.dp,
+                                bottom = 10.dp,
+                            ),
+                        )
                     }
                 }
             }
         }
-    }
-
-    if (showScaleSheet) {
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.settings_video_scale),
-            options = listOf(
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_video_scale_bilinear_item),
-                    selected = settings.videoScalePreset == VideoScale.BILINEAR,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_video_scale_lanczos_item),
-                    selected = settings.videoScalePreset == VideoScale.LANCZOS,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_video_scale_spline36_item),
-                    selected = settings.videoScalePreset == VideoScale.SPLINE36,
-                ),
-            ),
-            onSelect = { idx -> onUpdateVideoScale(scaleOptions[idx]) },
-            onDismiss = { showScaleSheet = false },
-        )
-    }
-
-    if (showToneMappingSheet) {
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.stats_tone_mapping),
-            options = listOf(
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_auto),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.AUTO,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_spline),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.SPLINE,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_bt2390),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.BT_2390,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.tone_map_bt2446a),
-                    selected = settings.toneMapping == ToneMappingAlgorithm.BT_2446A,
-                ),
-            ),
-            onSelect = { idx -> onUpdateToneMapping(toneAlgorithms[idx]) },
-            onDismiss = { showToneMappingSheet = false },
-        )
     }
 }
 

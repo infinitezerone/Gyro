@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.DebandSelectorControl
+import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
@@ -43,14 +45,15 @@ import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
+import dev.gyro.core.designsystem.component.HwdecSelectorControl
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
-import dev.gyro.feature.player.component.sheet.common.SheetActionRow
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import java.io.File
 import kotlin.math.roundToInt
@@ -220,7 +223,7 @@ private fun PictureEnhanceCard(
                 }
             }
             GyroGroupDivider()
-            SheetActionRow(
+            GyroActionRow(
                 title = stringResource(R.string.shader_import_glsl),
                 icon = GyroIcons.Add,
                 onClick = callbacks.onImportCustomShader,
@@ -228,28 +231,16 @@ private fun PictureEnhanceCard(
             GyroGroupDivider()
             GyroSectionHeader(
                 title = stringResource(R.string.settings_deband),
-                horizontalPadding = 16.dp,
+                horizontalPadding = GyroDimens.ContentInset,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(
-                    DebandStrength.OFF to stringResource(R.string.deband_level_off),
-                    DebandStrength.LOW to stringResource(R.string.deband_level_low),
-                    DebandStrength.MEDIUM to stringResource(R.string.deband_level_medium),
-                    DebandStrength.HIGH to stringResource(R.string.deband_level_high),
-                ).forEach { (strength, label) ->
-                    GyroChip(
-                        label = label,
-                        selected = state.debandStrength == strength,
-                        onClick = { callbacks.onSetDebandStrength(strength) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            DebandSelectorControl(
+                selectedStrength = state.debandStrength,
+                onSelectStrength = callbacks.onSetDebandStrength,
+                modifier = Modifier.padding(
+                    horizontal = GyroDimens.ContentInset,
+                    vertical = 6.dp,
+                ),
+            )
         }
     }
 }
@@ -302,6 +293,7 @@ private fun ColorCalibrationCard(
                 snapValue = 0f,
                 snapThreshold = 2.5f,
                 isModified = state.brightness != 0,
+                centeredZero = true,
                 onValueChange = { callbacks.onSetBrightness(it.roundToInt()) },
             )
             GyroFineTuneSliderRow(
@@ -312,6 +304,7 @@ private fun ColorCalibrationCard(
                 snapValue = 0f,
                 snapThreshold = 2.5f,
                 isModified = state.contrast != 0,
+                centeredZero = true,
                 onValueChange = { callbacks.onSetContrast(it.roundToInt()) },
             )
             GyroFineTuneSliderRow(
@@ -322,6 +315,7 @@ private fun ColorCalibrationCard(
                 snapValue = 0f,
                 snapThreshold = 2.5f,
                 isModified = state.saturation != 0,
+                centeredZero = true,
                 onValueChange = { callbacks.onSetSaturation(it.roundToInt()) },
             )
         }
@@ -351,22 +345,13 @@ private fun DecoderModeCard(
             expanded = expanded,
             onToggle = onToggle,
         ) {
-            GyroRadioRow(
-                title = stringResource(R.string.settings_hwdec_mediacodec),
-                selected = state.hwdecMode == HwdecMode.HARDWARE_DIRECT,
-                onClick = { callbacks.onSetHwdec(HwdecMode.HARDWARE_DIRECT) },
-            )
-            GyroGroupDivider()
-            GyroRadioRow(
-                title = stringResource(R.string.settings_hwdec_copy),
-                selected = state.hwdecMode == HwdecMode.HARDWARE_COPY,
-                onClick = { callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY) },
-            )
-            GyroGroupDivider()
-            GyroRadioRow(
-                title = stringResource(R.string.settings_hwdec_sw),
-                selected = state.hwdecMode == HwdecMode.SOFTWARE,
-                onClick = { callbacks.onSetHwdec(HwdecMode.SOFTWARE) },
+            HwdecSelectorControl(
+                selectedMode = state.hwdecMode,
+                onSelectMode = callbacks.onSetHwdec,
+                modifier = Modifier.padding(
+                    horizontal = GyroDimens.ContentInset,
+                    vertical = 10.dp,
+                ),
             )
         }
     }

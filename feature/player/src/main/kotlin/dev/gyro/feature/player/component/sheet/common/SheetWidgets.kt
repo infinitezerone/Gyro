@@ -75,6 +75,7 @@ internal fun DelayCalibrationBlock(
             snapValue = 0f,
             snapThreshold = 0.08f,
             isModified = isModified,
+            centeredZero = true,
             onStepDown = {
                 onValueChange((round((currentSec - 0.1) * 10.0) / 10.0).coerceIn(DELAY_MIN_SEC, DELAY_MAX_SEC))
             },
