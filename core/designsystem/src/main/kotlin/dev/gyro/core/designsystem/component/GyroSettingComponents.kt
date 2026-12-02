@@ -15,8 +15,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -678,10 +678,6 @@ fun GyroFineTuneSliderRow(
                     lastSliderReported = resolved
                     emit(resolved, immediate)
                 },
-                onTapCommit = { resolved ->
-                    dragValue = resolved
-                    latestOnValueChangeFinished?.invoke(resolved)
-                },
                 onDragStart = { isDragging = true },
                 onDragEnd = {
                     isDragging = false
@@ -722,7 +718,6 @@ private fun SleekFineTuneSlider(
     snapThreshold: Float,
     onValueChange: (value: Float, immediate: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onTapCommit: (Float) -> Unit = {},
     onDragStart: () -> Unit = {},
     onDragEnd: () -> Unit = {},
 ) {
@@ -744,7 +739,6 @@ private fun SleekFineTuneSlider(
     val tickColor = GyroColors.TextMuted.copy(alpha = 0.55f)
 
     val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val latestOnTapCommit by rememberUpdatedState(onTapCommit)
     fun resolveAtX(xPx: Float, totalWidthPx: Float, thumbPadPx: Float, immediate: Boolean = false): Float {
         val usable = (totalWidthPx - thumbPadPx * 2f).coerceAtLeast(1f)
         val f = ((xPx - thumbPadPx) / usable).coerceIn(0f, 1f)
@@ -765,35 +759,25 @@ private fun SleekFineTuneSlider(
         modifier = modifier
             .height(32.dp)
             .pointerInput(valueRange, snapValue, snapThreshold) {
-                detectTapGestures { offset ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     val pad = 9.dp.toPx()
-                    // 点击不是拖动，没有抬手补发的机会，必须立即下发并触发完成回调。
-                    val resolved = resolveAtX(offset.x, size.width.toFloat(), pad, immediate = true)
-                    latestOnTapCommit(resolved)
-                }
-            }
-            .pointerInput(valueRange, snapValue, snapThreshold) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        onDragStart()
-                        val pad = 9.dp.toPx()
-                        resolveAtX(offset.x, size.width.toFloat(), pad, immediate = true)
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        onDragEnd()
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        onDragEnd()
-                    },
-                    onHorizontalDrag = { change, _ ->
+                    isDragging = true
+                    onDragStart()
+                    resolveAtX(down.position.x, size.width.toFloat(), pad, immediate = true)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
-                        val pad = 9.dp.toPx()
+                        if (!change.pressed) break
                         resolveAtX(change.position.x, size.width.toFloat(), pad)
-                    },
-                )
+                    }
+
+                    isDragging = false
+                    onDragEnd()
+                }
             },
     ) {
         val padPx = 9.dp.toPx()
