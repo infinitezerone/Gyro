@@ -96,6 +96,8 @@ class PlayerViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
 
     val skipProfile: StateFlow<SkipProfile?> get() = session.skip.currentProfile
+    val suppressedAutoSkipKinds: StateFlow<Set<dev.gyro.core.model.SkipSegmentKind>>
+        get() = session.skip.suppressedAutoSkipKinds
 
     /** 保存一次标定，作用域固定为媒体所在文件夹。 */
     fun saveSkipCalibration(intro: SkipRange?, outro: SkipRange?) =

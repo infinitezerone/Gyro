@@ -38,6 +38,9 @@ internal class SessionSkipCoordinator(
     private val _currentProfile = MutableStateFlow<SkipProfile?>(null)
     override val currentProfile: StateFlow<SkipProfile?> = _currentProfile.asStateFlow()
 
+    private val _suppressedAutoSkipKinds = MutableStateFlow<Set<SkipSegmentKind>>(emptySet())
+    override val suppressedAutoSkipKinds: StateFlow<Set<SkipSegmentKind>> = _suppressedAutoSkipKinds.asStateFlow()
+
     private val calibrationOpen = MutableStateFlow(false)
 
     private val autoSkipLock = Any()
@@ -54,6 +57,7 @@ internal class SessionSkipCoordinator(
                         if (autoSkipTrackedUri != uriString) {
                             autoSkipTrackedUri = uriString
                             autoSkippedKinds.clear()
+                            _suppressedAutoSkipKinds.value = emptySet()
                         }
                     }
                     _currentProfile.value = loadSkipProfile(uriString)
@@ -102,7 +106,11 @@ internal class SessionSkipCoordinator(
                         autoSkipTrackedUri = uriString
                         autoSkippedKinds.clear()
                     }
-                    autoSkippedKinds.add(activeSkip.kind)
+                    autoSkippedKinds.add(activeSkip.kind).also { added ->
+                        if (added) {
+                            _suppressedAutoSkipKinds.value = autoSkippedKinds.toSet()
+                        }
+                    }
                 }
                 if (shouldSkip) {
                     val targetMs = performSkipInternal(activeSkip.kind, activeSkip.range.endMs)
@@ -185,6 +193,15 @@ internal class SessionSkipCoordinator(
     }
 
     override fun undoAutoSkip(kind: SkipSegmentKind, fromPositionMs: Long) {
+        markKindHandledForCurrentItem(kind)
+        engine.seekTo(fromPositionMs.coerceAtLeast(0L))
+    }
+
+    override fun suppressAutoSkipForCurrentItem(kind: SkipSegmentKind) {
+        markKindHandledForCurrentItem(kind)
+    }
+
+    private fun markKindHandledForCurrentItem(kind: SkipSegmentKind) {
         val uriString = engine.currentUri.value?.toString().orEmpty()
         synchronized(autoSkipLock) {
             if (uriString.isNotBlank()) {
@@ -193,9 +210,9 @@ internal class SessionSkipCoordinator(
                     autoSkippedKinds.clear()
                 }
                 autoSkippedKinds.add(kind)
+                _suppressedAutoSkipKinds.value = autoSkippedKinds.toSet()
             }
         }
-        engine.seekTo(fromPositionMs.coerceAtLeast(0L))
     }
 
     override fun setCalibrationOpen(open: Boolean) {
@@ -207,6 +224,7 @@ internal class SessionSkipCoordinator(
         synchronized(autoSkipLock) {
             autoSkipTrackedUri = null
             autoSkippedKinds.clear()
+            _suppressedAutoSkipKinds.value = emptySet()
         }
     }
 

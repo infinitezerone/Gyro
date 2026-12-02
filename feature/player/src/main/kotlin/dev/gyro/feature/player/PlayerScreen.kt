@@ -93,6 +93,7 @@ import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSkipCalibrationOverlay
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerSkipUndoPill
+import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
@@ -728,6 +729,7 @@ fun PlayerScreen(
             scrubState = scrubState,
             viewModel = viewModel,
             skipPlan = skipPlan,
+            autoSkipEnabled = liveSettings.autoSkipIntroOutro,
             pendingAutoSkipUndo = pendingAutoSkipUndo,
             onClearAutoSkipUndo = { pendingAutoSkipUndo = null },
             isPipLayout = isPipLayout,
@@ -1021,6 +1023,7 @@ private fun BoxScope.PlayerSkipSegmentHost(
     scrubState: PlayerScrubState,
     viewModel: PlayerViewModel,
     skipPlan: SkipPlan,
+    autoSkipEnabled: Boolean,
     pendingAutoSkipUndo: PlaybackSessionEvent.AutoSkipped?,
     onClearAutoSkipUndo: () -> Unit,
     isPipLayout: Boolean,
@@ -1036,10 +1039,28 @@ private fun BoxScope.PlayerSkipSegmentHost(
     val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
     val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
     var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
+    val suppressedAutoSkipKinds by viewModel.suppressedAutoSkipKinds.collectAsStateWithLifecycle()
     val activeSkip by remember(isPipLayout, hideChrome, isScrubbingOrSeeking, skipPlan) {
         derivedStateOf {
             if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
                 SkipTimeline.activeAt(skipPlan, timePosMsProvider())
+            } else {
+                null
+            }
+        }
+    }
+    val upcomingSkip by remember(
+        autoSkipEnabled,
+        isPipLayout,
+        hideChrome,
+        isScrubbingOrSeeking,
+        skipPlan,
+        suppressedAutoSkipKinds,
+    ) {
+        derivedStateOf {
+            if (autoSkipEnabled && !isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
+                SkipTimeline.upcomingBefore(skipPlan, timePosMsProvider())
+                    ?.takeIf { it.kind !in suppressedAutoSkipKinds }
             } else {
                 null
             }
@@ -1066,7 +1087,11 @@ private fun BoxScope.PlayerSkipSegmentHost(
         activeSkipSegment.kind !in dismissedSkipKinds &&
         !isPipLayout && !hideChrome && !playerState.isLocked &&
         !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
-    val showUndoPill = !showSkipPill &&
+    val showUpcomingPill = !showSkipPill &&
+        upcomingSkip != null &&
+        !isPipLayout && !hideChrome && !playerState.isLocked &&
+        !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
+    val showUndoPill = !showSkipPill && !showUpcomingPill &&
         pendingAutoSkipUndo != null &&
         !isPipLayout && !hideChrome && !playerState.isLocked &&
         !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
@@ -1080,6 +1105,22 @@ private fun BoxScope.PlayerSkipSegmentHost(
         durationMs = durationMs,
         onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
         onDismiss = { kind -> dismissedSkipKinds = dismissedSkipKinds + kind },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(end = pillPaddingEnd, bottom = pillPaddingBottom),
+    )
+
+    PlayerSkipUpcomingPill(
+        visible = showUpcomingPill,
+        upcoming = upcomingSkip,
+        hasNextEpisode = hasNextEpisode,
+        durationMs = durationMs,
+        onSkipNow = { target -> viewModel.session.skip.performSkip(target.kind, target.range.endMs) },
+        onCancel = { kind ->
+            viewModel.session.skip.suppressAutoSkipForCurrentItem(kind)
+            dismissedSkipKinds = dismissedSkipKinds + kind
+        },
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()

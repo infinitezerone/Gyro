@@ -632,6 +632,9 @@
     <string name="skip_preset_to_end">此处至片尾</string>
     <string name="skip_auto_skipped_intro">已跳过片头</string>
     <string name="skip_auto_skipped_outro">已跳过片尾</string>
+    <string name="skip_upcoming_intro_fmt">%1$ds 后跳过片头</string>
+    <string name="skip_upcoming_outro_fmt">%1$ds 后跳过片尾</string>
+    <string name="skip_upcoming_outro_next_fmt">%1$ds 后下一集</string>
     <string name="action_undo">撤销</string>
     <string name="cd_dismiss_skip">忽略本次跳过提示</string>
     <string name="skip_range_unset">未设置</string>

@@ -11,9 +11,11 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface SessionSkipController {
     val currentProfile: StateFlow<SkipProfile?>
+    val suppressedAutoSkipKinds: StateFlow<Set<SkipSegmentKind>>
     fun saveCalibration(intro: SkipRange?, outro: SkipRange?)
     fun clearCalibration()
     fun performSkip(kind: SkipSegmentKind, endMs: Long)
     fun undoAutoSkip(kind: SkipSegmentKind, fromPositionMs: Long)
+    fun suppressAutoSkipForCurrentItem(kind: SkipSegmentKind)
     fun setCalibrationOpen(open: Boolean)
 }

@@ -33,8 +33,10 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.SkipOrigin
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.UpcomingSkip
 
 @Composable
 internal fun PlayerSkipSegmentPill(
@@ -163,6 +165,92 @@ internal fun PlayerSkipUndoPill(
                 ) {
                     Text(
                         text = stringResource(R.string.action_undo),
+                        color = GyroColors.PrimaryLight,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerSkipUpcomingPill(
+    visible: Boolean,
+    upcoming: UpcomingSkip?,
+    hasNextEpisode: Boolean,
+    durationMs: Long,
+    onSkipNow: (UpcomingSkip) -> Unit,
+    onCancel: (SkipSegmentKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible && upcoming != null,
+        enter = fadeIn() + slideInHorizontally { it / 2 },
+        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        modifier = modifier,
+    ) {
+        if (upcoming == null) return@AnimatedVisibility
+        val secondsLeft = ((upcoming.remainingMs + 999L) / 1_000L).toInt().coerceIn(1, 99)
+        val labelRes = when (upcoming.kind) {
+            SkipSegmentKind.INTRO -> R.string.skip_upcoming_intro_fmt
+            SkipSegmentKind.OUTRO -> {
+                val hasPostCredits = upcoming.origin == SkipOrigin.CHAPTER &&
+                    upcoming.range.endMs < durationMs - 3_000L
+                if (!hasPostCredits && hasNextEpisode) {
+                    R.string.skip_upcoming_outro_next_fmt
+                } else {
+                    R.string.skip_upcoming_outro_fmt
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Color.Black.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, GyroColors.PrimaryLight.copy(alpha = 0.45f)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp))
+                        .clickable(role = Role.Button) { onSkipNow(upcoming) }
+                        .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.FastForward,
+                        contentDescription = null,
+                        tint = GyroColors.PrimaryLight,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(labelRes, secondsLeft),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(0.8.dp)
+                        .height(16.dp)
+                        .background(Color.White.copy(alpha = 0.22f)),
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                        .clickable(role = Role.Button) { onCancel(upcoming.kind) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
                         color = GyroColors.PrimaryLight,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,

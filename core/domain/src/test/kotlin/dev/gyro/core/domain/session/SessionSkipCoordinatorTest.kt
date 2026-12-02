@@ -298,4 +298,38 @@ class SessionSkipCoordinatorTest {
 
         collectorJob.cancel()
     }
+
+    @Test
+    fun suppressAutoSkipForCurrentItemPreventsAutoSkipAndClearsOnNextEpisode() = runSkipTest {
+        settingsRepo.setAutoSkipIntroOutro(true)
+        settingsRepo.setSkipOutroSeconds(30)
+        runCurrent()
+
+        val item1 = VideoMediaItem(1L, "file:///shows/ep1.mkv", "Ep1", 300_000L, 100L, 0, 0, 0L, "Shows")
+        val item2 = VideoMediaItem(2L, "file:///shows/ep2.mkv", "Ep2", 300_000L, 100L, 0, 0, 0L, "Shows")
+        engine.attachSurface()
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        runCurrent()
+
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        fakeBridge.emitPropertyDouble("time-pos", 268.0) // 2s before 270s outro
+        runCurrent()
+
+        // User cancels upcoming outro skip during countdown
+        session.skip.suppressAutoSkipForCurrentItem(SkipSegmentKind.OUTRO)
+        assertTrue(SkipSegmentKind.OUTRO in session.skip.suppressedAutoSkipKinds.value)
+
+        // Crossing into outro must NOT auto-skip or switch episode
+        fakeBridge.emitPropertyDouble("time-pos", 272.0)
+        runCurrent()
+        assertEquals(0, session.playlist.currentIndex.value)
+        assertEquals(0, fakeBridge.findCommands("seek").size)
+
+        // Loading next episode resets suppressed state
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item2))
+        runCurrent()
+        assertTrue(session.skip.suppressedAutoSkipKinds.value.isEmpty())
+    }
 }

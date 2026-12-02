@@ -233,4 +233,34 @@ class SkipTimelineTest {
         )
         assertEquals(SkipRange(300_000L, 600_000L), clampedOutro) // limited to MAX_SEGMENT_MS = 300s
     }
+
+    @Test
+    fun `upcomingBefore fires only within lead window before segment start`() {
+        val plan = SkipTimeline.plan(
+            durationMs = 600_000L,
+            profile = profile(
+                intro = SkipRange(30_000L, 120_000L),
+                outro = SkipRange(510_000L, 600_000L),
+            ),
+        )
+
+        assertNull(SkipTimeline.upcomingBefore(plan, positionMs = 26_000L))
+        val introUpcoming = SkipTimeline.upcomingBefore(plan, positionMs = 27_500L)
+        assertNotNull(introUpcoming)
+        assertEquals(SkipSegmentKind.INTRO, introUpcoming!!.kind)
+        assertEquals(2_500L, introUpcoming.remainingMs)
+        assertNull(SkipTimeline.upcomingBefore(plan, positionMs = 30_000L))
+
+        val outroUpcoming = SkipTimeline.upcomingBefore(plan, positionMs = 508_200L)
+        assertNotNull(outroUpcoming)
+        assertEquals(SkipSegmentKind.OUTRO, outroUpcoming!!.kind)
+        assertEquals(1_800L, outroUpcoming.remainingMs)
+
+        // Intro starting at 0:00 has no pre-skip countdown
+        val zeroIntroPlan = SkipTimeline.plan(
+            durationMs = 600_000L,
+            profile = profile(intro = SkipRange(0L, 90_000L)),
+        )
+        assertNull(SkipTimeline.upcomingBefore(zeroIntroPlan, positionMs = 0L))
+    }
 }

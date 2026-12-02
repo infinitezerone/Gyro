@@ -624,6 +624,9 @@
     <string name="skip_preset_to_end">Here to end</string>
     <string name="skip_auto_skipped_intro">Skipped intro</string>
     <string name="skip_auto_skipped_outro">Skipped outro</string>
+    <string name="skip_upcoming_intro_fmt">Skipping intro in %1$ds</string>
+    <string name="skip_upcoming_outro_fmt">Skipping outro in %1$ds</string>
+    <string name="skip_upcoming_outro_next_fmt">Next episode in %1$ds</string>
     <string name="action_undo">Undo</string>
     <string name="cd_dismiss_skip">Dismiss skip prompt</string>
     <string name="skip_range_unset">Not set</string>

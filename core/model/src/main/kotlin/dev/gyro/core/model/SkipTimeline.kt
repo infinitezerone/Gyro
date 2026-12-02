@@ -37,6 +37,14 @@ data class ActiveSkip(
     val origin: SkipOrigin,
 )
 
+/** 即将进入的可跳区间（用于自动跳过前的倒计时预告）。 */
+data class UpcomingSkip(
+    val kind: SkipSegmentKind,
+    val range: SkipRange,
+    val origin: SkipOrigin,
+    val remainingMs: Long,
+)
+
 /**
  * 跳过片头/片尾的时间轴解析，纯函数、无副作用，全部逻辑都在 `:core:model` 内闭环。
  *
@@ -182,6 +190,9 @@ object SkipTimeline {
     /** 距离区间末端这么近时不再提示跳过，避免刚跳完又立刻弹一次。 */
     private const val END_GUARD_MS: Long = 1_000L
 
+    /** 自动跳过前提前预告的引导窗口（3 秒倒计时）。 */
+    const val UPCOMING_LEAD_MS: Long = 3_000L
+
     fun plan(
         durationMs: Long,
         profile: SkipProfile? = null,
@@ -221,6 +232,31 @@ object SkipTimeline {
         plan.outro?.let { planned ->
             if (planned.range.activeAt(positionMs)) {
                 return ActiveSkip(SkipSegmentKind.OUTRO, planned.range, planned.origin)
+            }
+        }
+        return null
+    }
+
+    /**
+     * 若当前位置正好位于某段有效跳过区间之前的 `[startMs - leadMs, startMs)` 窗口内，
+     * 返回即将进入的区间及剩余毫秒数；`startMs == 0` 的开播片头不会返回倒计时。
+     */
+    fun upcomingBefore(
+        plan: SkipPlan,
+        positionMs: Long,
+        leadMs: Long = UPCOMING_LEAD_MS,
+    ): UpcomingSkip? {
+        if (leadMs <= 0L || positionMs < 0L) return null
+        plan.intro?.let { planned ->
+            val remaining = planned.range.startMs - positionMs
+            if (planned.range.isValid && remaining in 1L..leadMs) {
+                return UpcomingSkip(SkipSegmentKind.INTRO, planned.range, planned.origin, remaining)
+            }
+        }
+        plan.outro?.let { planned ->
+            val remaining = planned.range.startMs - positionMs
+            if (planned.range.isValid && remaining in 1L..leadMs) {
+                return UpcomingSkip(SkipSegmentKind.OUTRO, planned.range, planned.origin, remaining)
             }
         }
         return null
