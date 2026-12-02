@@ -67,7 +67,6 @@ import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.core.model.SkipOrigin
 import dev.gyro.core.model.SkipPlan
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipSegment
@@ -241,7 +240,6 @@ fun PlayerScreen(
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
     val skipPlan = remember(
         durationMs,
-        chapters,
         skipProfile,
         liveSettings.skipIntroSeconds,
         liveSettings.skipOutroSeconds,
@@ -249,7 +247,6 @@ fun PlayerScreen(
         SkipTimeline.plan(
             durationMs = durationMs,
             profile = skipProfile,
-            chapters = chapters,
             globalIntroSeconds = liveSettings.skipIntroSeconds,
             globalOutroSeconds = liveSettings.skipOutroSeconds,
         )
@@ -1064,7 +1061,6 @@ private fun BoxScope.PlayerSkipSegmentHost(
             kind = active.kind,
             startMs = active.range.startMs,
             endMs = active.range.endMs,
-            fromChapter = active.origin == SkipOrigin.CHAPTER,
         )
     }
     val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex

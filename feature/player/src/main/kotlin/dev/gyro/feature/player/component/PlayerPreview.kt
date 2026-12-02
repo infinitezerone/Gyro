@@ -637,7 +637,6 @@ fun PlayerFloatingPillsPreview() {
                 kind = SkipSegmentKind.OUTRO,
                 startMs = 1_320_000L,
                 endMs = 1_440_000L,
-                fromChapter = false,
             ),
             hasNextEpisode = true,
             durationMs = 1_440_000L,

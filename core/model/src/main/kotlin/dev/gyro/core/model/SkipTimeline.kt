@@ -1,7 +1,7 @@
 package dev.gyro.core.model
 
-/** 生效区间的来源，用于让 UI 说明「这一段是谁定的」。 */
-enum class SkipOrigin { CALIBRATED, GLOBAL, CHAPTER }
+/** 生效区间的来源。 */
+enum class SkipOrigin { CALIBRATED, GLOBAL }
 
 /** 一段生效的区间及其来源。 */
 data class PlannedSkip(
@@ -9,18 +9,10 @@ data class PlannedSkip(
     val origin: SkipOrigin,
 )
 
-/** 标定界面双端滑块的可视时间窗口 `[startMs, endMs]`。 */
-data class SkipCalibrationWindow(
-    val startMs: Long,
-    val endMs: Long,
-) {
-    val spanMs: Long get() = (endMs - startMs).coerceAtLeast(1L)
-}
-
 /**
  * 一次解析出的完整计划：片头与片尾各自最多一个区间。
  *
- * 两段独立解析，任一可为空；为空表示既没有标定，也没有可用的章节或全局默认。
+ * 两段独立解析，任一可为空；为空表示既没有标定，也没有全局默认秒数。
  */
 data class SkipPlan(
     val intro: PlannedSkip? = null,
@@ -48,11 +40,8 @@ data class UpcomingSkip(
 /**
  * 跳过片头/片尾的时间轴解析，纯函数、无副作用，全部逻辑都在 `:core:model` 内闭环。
  *
- * 核心约定：**每段只取一个来源**，按「单集/剧集标定 > 章节识别 > 全局默认」解析后，再判断
- * 当前位置是否落在该区间内。旧实现是位置相关的多来源回退——没有命中章节时用全局秒数，
- * 于是「有 OP 章节但前面还有冷开场」的片子会被全局秒数误吞正片开头。单一来源没有这个问题。
- *
- * 章节识别因此降级为「建议」：一旦某个作用域有用户标定，它就不再静默生效。
+ * 与视频章节完全解耦：每段按「按文件夹保存的片头/片尾设定 > 全局默认秒数」解析，
+ * 再校验时长上限与正片留白。
  */
 object SkipTimeline {
 
@@ -65,12 +54,13 @@ object SkipTimeline {
     /** 低于 1 分钟的短视频或直播/未知时长流不显示跳过片头/片尾入口。 */
     const val MIN_CALIBRATABLE_DURATION_MS: Long = 60_000L
 
-    /** 8 分钟以内的视频直接在整条时间轴上标定；更长视频自动放大到前/后 6 分钟窗口。 */
-    const val CALIBRATION_WINDOW_THRESHOLD_MS: Long = 480_000L
-    const val CALIBRATION_WINDOW_MAX_MS: Long = 360_000L
     private const val MIN_RANGE_GAP_MS: Long = 1_000L
-    private const val DEFAULT_TAP_SEGMENT_MS: Long = 90_000L
-    private const val WINDOW_EXPAND_PADDING_MS: Long = 30_000L
+
+    /** 距离区间末端这么近时不再提示跳过，避免刚跳完又立刻弹一次。 */
+    private const val END_GUARD_MS: Long = 1_000L
+
+    /** 自动跳过前提前预告的引导窗口（3 秒倒计时）。 */
+    const val UPCOMING_LEAD_MS: Long = 3_000L
 
     fun supportsCalibration(durationMs: Long): Boolean = durationMs >= MIN_CALIBRATABLE_DURATION_MS
 
@@ -108,129 +98,9 @@ object SkipTimeline {
         return if (durationMs - clamped < MIN_RANGE_GAP_MS) durationMs else clamped
     }
 
-    /**
-     * 按视频总时长自适应给出双端滑块的显示窗口：
-     * - 8 分钟以内覆盖全片；
-     * - 长视频默认聚焦片头前 6 分钟或片尾后 6 分钟，如有更远已标定区间则自动扩展包住。
-     */
-    fun calibrationWindow(
-        kind: SkipSegmentKind,
-        durationMs: Long,
-        currentRange: SkipRange? = null,
-    ): SkipCalibrationWindow {
-        if (durationMs <= 0L) return SkipCalibrationWindow(0L, 0L)
-        if (durationMs <= CALIBRATION_WINDOW_THRESHOLD_MS) {
-            return SkipCalibrationWindow(0L, durationMs)
-        }
-        return when (kind) {
-            SkipSegmentKind.INTRO -> {
-                val rangeEdge = currentRange?.endMs?.let { it + WINDOW_EXPAND_PADDING_MS } ?: 0L
-                val endMs = maxOf(CALIBRATION_WINDOW_MAX_MS, rangeEdge).coerceIn(0L, durationMs)
-                SkipCalibrationWindow(0L, endMs)
-            }
-            SkipSegmentKind.OUTRO -> {
-                val baseStart = (durationMs - CALIBRATION_WINDOW_MAX_MS).coerceAtLeast(0L)
-                val rangeEdge = currentRange?.startMs?.let { (it - WINDOW_EXPAND_PADDING_MS).coerceAtLeast(0L) }
-                    ?: durationMs
-                val startMs = minOf(baseStart, rangeEdge).coerceIn(0L, durationMs)
-                SkipCalibrationWindow(startMs, durationMs)
-            }
-        }
-    }
-
-    /**
-     * 钳制拖拽或微调后的起止端点，保证满足 [MAX_SEGMENT_MS] 上限及片头/片尾之间
-     * 至少留出 [MIN_MAIN_CONTENT_MS] 正片。
-     */
-    fun clampRangeForCalibration(
-        kind: SkipSegmentKind,
-        candidateStartMs: Long,
-        candidateEndMs: Long,
-        adjustStart: Boolean,
-        durationMs: Long,
-        siblingRange: SkipRange? = null,
-    ): SkipRange {
-        val safeDuration = durationMs.coerceAtLeast(MIN_RANGE_GAP_MS)
-        val gap = minOf(MIN_RANGE_GAP_MS, safeDuration)
-        return when (kind) {
-            SkipSegmentKind.INTRO -> {
-                val minStart = 0L
-                val maxEndLimit = minOf(
-                    safeDuration - MIN_MAIN_CONTENT_MS,
-                    (siblingRange?.startMs ?: safeDuration) - MIN_MAIN_CONTENT_MS,
-                ).coerceAtLeast(gap)
-                if (adjustStart) {
-                    val end = candidateEndMs.coerceIn(gap, maxEndLimit)
-                    val minAllowedStart = maxOf(minStart, end - MAX_SEGMENT_MS)
-                    val start = candidateStartMs.coerceIn(minAllowedStart, (end - gap).coerceAtLeast(minAllowedStart))
-                    SkipRange(start, end)
-                } else {
-                    val start = candidateStartMs.coerceIn(minStart, (maxEndLimit - gap).coerceAtLeast(minStart))
-                    val minAllowedEnd = start + gap
-                    val maxAllowedEnd = minOf(maxEndLimit, start + MAX_SEGMENT_MS).coerceAtLeast(minAllowedEnd)
-                    val end = candidateEndMs.coerceIn(minAllowedEnd, maxAllowedEnd)
-                    SkipRange(start, end)
-                }
-            }
-            SkipSegmentKind.OUTRO -> {
-                val minStartLimit = ((siblingRange?.endMs ?: 0L) + MIN_MAIN_CONTENT_MS)
-                    .coerceIn(0L, (safeDuration - gap).coerceAtLeast(0L))
-                val maxStartForMainContent = (safeDuration - MIN_MAIN_CONTENT_MS).coerceAtLeast(minStartLimit)
-                if (adjustStart) {
-                    val end = candidateEndMs.coerceIn(minStartLimit + gap, safeDuration)
-                    val minAllowedStart = maxOf(minStartLimit, end - MAX_SEGMENT_MS)
-                    val maxAllowedStart = minOf(end - gap, maxStartForMainContent).coerceAtLeast(minAllowedStart)
-                    val start = candidateStartMs.coerceIn(minAllowedStart, maxAllowedStart)
-                    SkipRange(start, end)
-                } else {
-                    val start = candidateStartMs.coerceIn(minStartLimit, maxStartForMainContent)
-                    val minAllowedEnd = start + gap
-                    val maxAllowedEnd = minOf(safeDuration, start + MAX_SEGMENT_MS).coerceAtLeast(minAllowedEnd)
-                    val end = candidateEndMs.coerceIn(minAllowedEnd, maxAllowedEnd)
-                    SkipRange(start, end)
-                }
-            }
-        }
-    }
-
-    /** 未设定区间时在轨道上点按生成的初始范围。 */
-    fun defaultRangeFromTap(
-        kind: SkipSegmentKind,
-        tapMs: Long,
-        durationMs: Long,
-        siblingRange: SkipRange? = null,
-    ): SkipRange {
-        val clampedTap = tapMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
-        return when (kind) {
-            SkipSegmentKind.INTRO -> {
-                val start = if (clampedTap <= DEFAULT_TAP_SEGMENT_MS * 2L) 0L else clampedTap - DEFAULT_TAP_SEGMENT_MS
-                val end = if (clampedTap <= DEFAULT_TAP_SEGMENT_MS * 2L) {
-                    clampedTap.coerceAtLeast(15_000L)
-                } else {
-                    clampedTap
-                }
-                clampRangeForCalibration(kind, start, end, adjustStart = false, durationMs = durationMs, siblingRange = siblingRange)
-            }
-            SkipSegmentKind.OUTRO -> {
-                val start = clampedTap.coerceAtMost((durationMs - 15_000L).coerceAtLeast(0L))
-                val end = durationMs
-                clampRangeForCalibration(kind, start, end, adjustStart = true, durationMs = durationMs, siblingRange = siblingRange)
-            }
-        }
-    }
-
-    private const val MIN_CHAPTER_MS: Long = 5_000L
-
-    /** 距离区间末端这么近时不再提示跳过，避免刚跳完又立刻弹一次。 */
-    private const val END_GUARD_MS: Long = 1_000L
-
-    /** 自动跳过前提前预告的引导窗口（3 秒倒计时）。 */
-    const val UPCOMING_LEAD_MS: Long = 3_000L
-
     fun plan(
         durationMs: Long,
         profile: SkipProfile? = null,
-        chapters: List<ChapterInfo> = emptyList(),
         globalIntroSeconds: Int = 0,
         globalOutroSeconds: Int = 0,
     ): SkipPlan {
@@ -238,7 +108,6 @@ object SkipTimeline {
 
         val intro = candidates(
             profile = profile,
-            chapters = chapters,
             durationMs = durationMs,
             globalSeconds = globalIntroSeconds,
             fromEnd = false,
@@ -246,7 +115,6 @@ object SkipTimeline {
 
         val outro = candidates(
             profile = profile,
-            chapters = chapters,
             durationMs = durationMs,
             globalSeconds = globalOutroSeconds,
             fromEnd = true,
@@ -298,7 +166,6 @@ object SkipTimeline {
 
     private fun candidates(
         profile: SkipProfile?,
-        chapters: List<ChapterInfo>,
         durationMs: Long,
         globalSeconds: Int,
         fromEnd: Boolean,
@@ -306,9 +173,6 @@ object SkipTimeline {
         val configured = if (fromEnd) profile?.outro else profile?.intro
         if (configured != null) {
             add(PlannedSkip(configured, SkipOrigin.CALIBRATED))
-        }
-        chapterRange(chapters, durationMs, isIntro = !fromEnd)?.let {
-            add(PlannedSkip(it, SkipOrigin.CHAPTER))
         }
         globalRange(globalSeconds, fromEnd, durationMs)?.let {
             add(PlannedSkip(it, SkipOrigin.GLOBAL))
@@ -330,33 +194,6 @@ object SkipTimeline {
     private fun leavesMainContent(intro: SkipRange?, outro: SkipRange): Boolean {
         val introEnd = intro?.endMs ?: 0L
         return outro.startMs - introEnd >= MIN_MAIN_CONTENT_MS
-    }
-
-    /**
-     * 章节区间：从命中章节起到下一章（或片尾）。
-     * 过短/过长/超过全片一半的章节一律忽略——那多半是章节切得稀碎或整片只有一个章节。
-     */
-    private fun chapterRange(
-        chapters: List<ChapterInfo>,
-        durationMs: Long,
-        isIntro: Boolean,
-    ): SkipRange? {
-        for (index in chapters.indices) {
-            val chapter = chapters[index]
-            val matches = if (isIntro) {
-                SkipIntroOutroResolver.isIntroChapterTitle(chapter.title)
-            } else {
-                SkipIntroOutroResolver.isOutroChapterTitle(chapter.title)
-            }
-            if (!matches) continue
-
-            val startMs = chapter.timeMs
-            val endMs = chapters.getOrNull(index + 1)?.timeMs ?: durationMs
-            val length = endMs - startMs
-            if (length < MIN_CHAPTER_MS || length > MAX_SEGMENT_MS || length > durationMs / 2L) continue
-            return SkipRange(startMs, endMs)
-        }
-        return null
     }
 
     private fun globalRange(seconds: Int, fromEnd: Boolean, durationMs: Long): SkipRange? {

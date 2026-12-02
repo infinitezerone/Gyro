@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.model.SkipOrigin
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.UpcomingSkip
@@ -96,7 +95,7 @@ internal fun PlayerSkipSegmentPill(
         val labelRes = when (segment.kind) {
             SkipSegmentKind.INTRO -> R.string.skip_intro_action
             SkipSegmentKind.OUTRO -> {
-                val hasPostCredits = segment.fromChapter && segment.endMs < durationMs - 3_000L
+                val hasPostCredits = segment.endMs < durationMs - 3_000L
                 if (!hasPostCredits && hasNextEpisode) {
                     R.string.skip_outro_next_action
                 } else {
@@ -226,8 +225,7 @@ internal fun PlayerSkipUpcomingPill(
         val labelRes = when (upcoming.kind) {
             SkipSegmentKind.INTRO -> R.string.skip_upcoming_intro_fmt
             SkipSegmentKind.OUTRO -> {
-                val hasPostCredits = upcoming.origin == SkipOrigin.CHAPTER &&
-                    upcoming.range.endMs < durationMs - 3_000L
+                val hasPostCredits = upcoming.range.endMs < durationMs - 3_000L
                 if (!hasPostCredits && hasNextEpisode) {
                     R.string.skip_upcoming_outro_next_fmt
                 } else {

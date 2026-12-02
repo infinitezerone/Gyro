@@ -11,9 +11,6 @@ class SkipTimelineTest {
 
     private val durationMs = 1_440_000L // 24:00
 
-    private fun chaptersOf(vararg items: Pair<String, Long>): List<ChapterInfo> =
-        items.mapIndexed { index, (title, timeMs) -> ChapterInfo(index = index, title = title, timeMs = timeMs) }
-
     private fun profile(
         intro: SkipRange? = null,
         outro: SkipRange? = null,
@@ -24,23 +21,15 @@ class SkipTimelineTest {
     )
 
     @Test
-    fun `a chapter defined intro leaves the cold open alone`() {
-        val chapters = chaptersOf(
-            "Main A" to 0L,
-            "OP" to 72_000L,
-            "Main B" to 162_000L,
-            "ED" to 1_320_000L,
-        )
+    fun `a calibrated profile overrides global seconds`() {
         val plan = SkipTimeline.plan(
             durationMs = durationMs,
-            chapters = chapters,
+            profile = profile(intro = SkipRange(72_000L, 162_000L)),
             globalIntroSeconds = 90,
-            globalOutroSeconds = 0,
         )
 
         assertEquals(SkipRange(72_000L, 162_000L), plan.intro?.range)
-        assertEquals(SkipOrigin.CHAPTER, plan.intro?.origin)
-        // 冷开场不跳：这是单一来源语义相对「位置回退」的关键改进。
+        assertEquals(SkipOrigin.CALIBRATED, plan.intro?.origin)
         assertNull(SkipTimeline.activeAt(plan, 30_000L))
         assertEquals(
             SkipSegmentKind.INTRO,
@@ -57,24 +46,7 @@ class SkipTimelineTest {
 
         assertEquals(SkipOrigin.CALIBRATED, plan.outro?.origin)
         assertEquals(1_380_000L, SkipTimeline.activeAt(plan, 1_330_000L)?.range?.endMs)
-        // 1:23:00 之后是下集预告，不在片尾区间内，不该被吃进跳过。
         assertNull(SkipTimeline.activeAt(plan, 1_450_000L))
-    }
-
-    @Test
-    fun `a calibrated profile overrides the chapter suggestion`() {
-        val chapters = chaptersOf(
-            "OP" to 12_000L,
-            "Main" to 102_000L,
-        )
-        val plan = SkipTimeline.plan(
-            durationMs = durationMs,
-            profile = profile(intro = SkipRange(72_000L, 162_000L)),
-            chapters = chapters,
-        )
-
-        assertEquals(SkipRange(72_000L, 162_000L), plan.intro?.range)
-        assertEquals(SkipOrigin.CALIBRATED, plan.intro?.origin)
     }
 
     @Test
@@ -160,14 +132,6 @@ class SkipTimelineTest {
     }
 
     @Test
-    fun `a chapter longer than half the file is ignored`() {
-        val chapters = chaptersOf("OP" to 0L)
-        val plan = SkipTimeline.plan(durationMs = 120_000L, chapters = chapters)
-
-        assertNull(plan.intro)
-    }
-
-    @Test
     fun `short or unknown duration videos do not support calibration`() {
         assertFalse(SkipTimeline.supportsCalibration(0L))
         assertFalse(SkipTimeline.supportsCalibration(-1L))
@@ -175,63 +139,6 @@ class SkipTimelineTest {
         assertFalse(SkipTimeline.supportsCalibration(59_999L))
         assertTrue(SkipTimeline.supportsCalibration(60_000L))
         assertTrue(SkipTimeline.supportsCalibration(1_440_000L))
-    }
-
-    @Test
-    fun `calibration window uses full video when short and zooms head or tail when long`() {
-        assertEquals(
-            SkipCalibrationWindow(0L, 300_000L),
-            SkipTimeline.calibrationWindow(SkipSegmentKind.INTRO, durationMs = 300_000L),
-        )
-        assertEquals(
-            SkipCalibrationWindow(0L, 300_000L),
-            SkipTimeline.calibrationWindow(SkipSegmentKind.OUTRO, durationMs = 300_000L),
-        )
-
-        // 24min video focuses on first 6min / last 6min by default
-        assertEquals(
-            SkipCalibrationWindow(0L, 360_000L),
-            SkipTimeline.calibrationWindow(SkipSegmentKind.INTRO, durationMs = 1_440_000L),
-        )
-        assertEquals(
-            SkipCalibrationWindow(1_080_000L, 1_440_000L),
-            SkipTimeline.calibrationWindow(SkipSegmentKind.OUTRO, durationMs = 1_440_000L),
-        )
-
-        // Existing range beyond 6min expands window to enclose it
-        assertEquals(
-            SkipCalibrationWindow(0L, 450_000L),
-            SkipTimeline.calibrationWindow(
-                SkipSegmentKind.INTRO,
-                durationMs = 1_440_000L,
-                currentRange = SkipRange(330_000L, 420_000L),
-            ),
-        )
-    }
-
-    @Test
-    fun `clampRangeForCalibration enforces max segment length and preserves main content`() {
-        // Intro cannot exceed MAX_SEGMENT_MS or crowd main content / outro
-        val clampedIntro = SkipTimeline.clampRangeForCalibration(
-            kind = SkipSegmentKind.INTRO,
-            candidateStartMs = 0L,
-            candidateEndMs = 500_000L,
-            adjustStart = false,
-            durationMs = 600_000L,
-            siblingRange = SkipRange(250_000L, 300_000L),
-        )
-        assertEquals(SkipRange(0L, 220_000L), clampedIntro)
-
-        // Outro leaves >= MIN_MAIN_CONTENT_MS from intro end and from duration end
-        val clampedOutro = SkipTimeline.clampRangeForCalibration(
-            kind = SkipSegmentKind.OUTRO,
-            candidateStartMs = 100_000L,
-            candidateEndMs = 600_000L,
-            adjustStart = true,
-            durationMs = 600_000L,
-            siblingRange = SkipRange(0L, 90_000L),
-        )
-        assertEquals(SkipRange(300_000L, 600_000L), clampedOutro) // limited to MAX_SEGMENT_MS = 300s
     }
 
     @Test
