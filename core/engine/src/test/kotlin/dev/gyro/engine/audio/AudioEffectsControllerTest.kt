@@ -122,15 +122,6 @@ class AudioEffectsControllerTest {
     }
 
     @Test
-    fun testEqualizer_legacyFiveBandsMigrateToNearestNewBands() {
-        // 5 段输入被视为升级前的旧数据，按最近频点迁移（60→62 / 230→250 / ...）。
-        controller.setEqualizerGains(listOf(3.5, -1.0, 0.0, 0.0, 0.0))
-
-        val expected = "lavfi=[equalizer=f=62:width_type=o:width=1.0:g=3.5,equalizer=f=250:width_type=o:width=1.0:g=-1.0],${AudioEffectsController.FILTER_ALIMITER}"
-        assertEquals(expected, bridge.properties["af"])
-    }
-
-    @Test
     fun testEqualizer_localeIndependentDecimalSeparator() {
         val originalLocale = Locale.getDefault()
         try {

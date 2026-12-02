@@ -9,9 +9,6 @@ val EQUALIZER_BANDS: List<Double> = listOf(
     1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
 )
 
-/** Pre-ten-band legacy centres; old gain lists are migrated onto the nearest new band. */
-val LEGACY_EQUALIZER_BANDS: List<Double> = listOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
-
 /** Maximum symmetrical boost/cut in dB per equalizer band. */
 const val EQUALIZER_GAIN_LIMIT_DB: Double = 12.0
 
@@ -125,12 +122,9 @@ enum class HdrOutputMode(val persistedKey: String) {
  */
 enum class ToneMappingAlgorithm(val persistedKey: String) {
     AUTO(TONE_MAPPING_AUTO),
-    HABLE(TONE_MAPPING_HABLE),
-    BT_2446A(TONE_MAPPING_BT2446A),
-    BT_2390(TONE_MAPPING_BT2390),
-    MOBIUS(TONE_MAPPING_MOBIUS),
     SPLINE(TONE_MAPPING_SPLINE),
-    REINHARD(TONE_MAPPING_REINHARD);
+    BT_2390(TONE_MAPPING_BT2390),
+    BT_2446A(TONE_MAPPING_BT2446A);
 
     companion object {
         fun fromKey(raw: String): ToneMappingAlgorithm {

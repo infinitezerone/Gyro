@@ -385,10 +385,7 @@ private fun videoScaleShortLabel(scale: VideoScale): String = when (scale) {
 @Composable
 private fun toneMappingShortLabel(algorithm: ToneMappingAlgorithm): String = when (algorithm) {
     ToneMappingAlgorithm.AUTO -> stringResource(R.string.tone_map_auto)
-    ToneMappingAlgorithm.HABLE -> stringResource(R.string.tone_map_hable)
-    ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
-    ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390)
-    ToneMappingAlgorithm.MOBIUS -> stringResource(R.string.tone_map_mobius)
     ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline)
-    ToneMappingAlgorithm.REINHARD -> stringResource(R.string.tone_map_reinhard)
+    ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390)
+    ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
 }

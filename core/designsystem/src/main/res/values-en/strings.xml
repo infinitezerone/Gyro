@@ -344,7 +344,6 @@
     <string name="eq_preset_vocal">Vocal</string>
     <string name="eq_preset_bass">Bass</string>
     <string name="eq_preset_cinema">Cinema</string>
-    <string name="eq_preset_treble">Treble</string>
     <string name="hub_group_video">Video</string>
     <string name="hub_group_audio">Audio</string>
     <string name="hub_group_subtitles">Subtitles</string>
@@ -377,11 +376,6 @@
     <string name="aspect_mode_4_3_full">4:3</string>
 
     <!-- Colour calibration -->
-    <string name="color_preset_section">Colour presets</string>
-    <string name="color_preset_original">Original</string>
-    <string name="color_preset_vivid">Vivid</string>
-    <string name="color_preset_cinema">Cinema</string>
-    <string name="color_preset_soft">Soft</string>
     <string name="color_label_brightness">Brightness</string>
     <string name="color_label_contrast">Contrast</string>
     <string name="color_label_saturation">Saturation</string>
@@ -402,22 +396,16 @@
     <!-- HDR and tone mapping -->
     <string name="tone_map_auto">Auto</string>
     <string name="tone_map_auto_desc">Adaptive tone mapping</string>
-    <string name="tone_map_hable">Hable</string>
-    <string name="tone_map_hable_desc">High contrast, tames highlights</string>
     <string name="tone_map_bt2446a">BT.2446a</string>
     <string name="tone_map_bt2446a_desc">Broadcast standard, accurate</string>
     <string name="tone_map_bt2390">BT.2390</string>
     <string name="tone_map_bt2390_desc">ITU standard, well-balanced</string>
-    <string name="tone_map_mobius">Mobius</string>
-    <string name="tone_map_mobius_desc">Natural highlights, preserved shadows</string>
     <string name="deband_level_off">Off</string>
     <string name="deband_level_low">Light</string>
     <string name="deband_level_medium">Medium</string>
     <string name="deband_level_high">Strong</string>
     <string name="tone_map_spline">Spline</string>
     <string name="tone_map_spline_desc">Smooth, for bright scenes</string>
-    <string name="tone_map_reinhard">Reinhard</string>
-    <string name="tone_map_reinhard_desc">Gentle, suppresses dark noise</string>
 
     <!-- Audio -->
     <string name="settings_audio_track">Audio track</string>

@@ -10,7 +10,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.HDR_OUTPUT_AUTO
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SCALE_SPLINE36
-import dev.gyro.core.model.TONE_MAPPING_HABLE
+import dev.gyro.core.model.TONE_MAPPING_SPLINE
 import dev.gyro.core.model.UserSettings
 
 @Preview(
@@ -68,7 +68,7 @@ fun VideoRenderingSettingsPreview() {
             hdrOutputMode = HDR_OUTPUT_AUTO,
             highQualityRendering = true,
             videoScale = SCALE_SPLINE36,
-            toneMappingAlgorithm = TONE_MAPPING_HABLE,
+            toneMappingAlgorithm = TONE_MAPPING_SPLINE,
             interpolation = false,
         )
 

@@ -22,19 +22,14 @@ const val HDR_OUTPUT_SDR = "sdr"
 
 /** Tone-mapping algorithms for HDR to SDR / panel peak adaptation. */
 const val TONE_MAPPING_AUTO = "auto"
-const val TONE_MAPPING_HABLE = "hable"
 const val TONE_MAPPING_BT2446A = "bt.2446a"
 const val TONE_MAPPING_BT2390 = "bt.2390"
-const val TONE_MAPPING_MOBIUS = "mobius"
 const val TONE_MAPPING_SPLINE = "spline"
-const val TONE_MAPPING_REINHARD = "reinhard"
 
 /** Video scaling / sampling filter presets. */
 const val SCALE_SPLINE36 = "spline36"
 const val SCALE_LANCZOS = "lanczos"
 const val SCALE_BILINEAR = "bilinear"
-const val SCALE_AUTO = "bilinear"
-const val SCALE_OFF = "bilinear"
 
 /** Subtitle encoding & appearance defaults (mpv `#AARRGGBB` hex format). */
 const val SUBTITLE_CODEPAGE_AUTO = "auto"

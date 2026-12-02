@@ -42,8 +42,8 @@ class PlaybackConfigModelsTest {
 
         assertEquals(ToneMappingAlgorithm.BT_2446A, ToneMappingAlgorithm.fromKey(TONE_MAPPING_BT2446A))
         assertEquals(ToneMappingAlgorithm.SPLINE, ToneMappingAlgorithm.fromKey(TONE_MAPPING_SPLINE))
-        assertEquals(ToneMappingAlgorithm.REINHARD, ToneMappingAlgorithm.fromKey(TONE_MAPPING_REINHARD))
-        assertEquals(ToneMappingAlgorithm.HABLE, ToneMappingAlgorithm.fromKey(TONE_MAPPING_HABLE))
+        assertEquals(ToneMappingAlgorithm.BT_2390, ToneMappingAlgorithm.fromKey(TONE_MAPPING_BT2390))
+        assertEquals(ToneMappingAlgorithm.AUTO, ToneMappingAlgorithm.fromKey("unknown"))
         assertEquals(ToneMappingAlgorithm.AUTO, ToneMappingAlgorithm.fromKey(""))
 
         assertEquals(VideoScale.BILINEAR, VideoScale.fromKey(SCALE_BILINEAR))

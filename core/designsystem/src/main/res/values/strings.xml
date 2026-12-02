@@ -354,7 +354,6 @@
     <string name="eq_preset_vocal">人声</string>
     <string name="eq_preset_bass">低音</string>
     <string name="eq_preset_cinema">影院</string>
-    <string name="eq_preset_treble">高音</string>
     <string name="hub_group_video">画面</string>
     <string name="hub_group_audio">声音</string>
     <string name="hub_group_subtitles">字幕</string>
@@ -386,11 +385,6 @@
     <string name="aspect_mode_4_3_full">4:3</string>
 
     <!-- R8: Color calibration -->
-    <string name="color_preset_section">预设色彩风格</string>
-    <string name="color_preset_original">原画</string>
-    <string name="color_preset_vivid">鲜艳</string>
-    <string name="color_preset_cinema">影院</string>
-    <string name="color_preset_soft">柔和</string>
     <string name="color_label_brightness">亮度</string>
     <string name="color_label_contrast">对比度</string>
     <string name="color_label_saturation">饱和度</string>
@@ -411,22 +405,16 @@
     <!-- R8: HDR & tone mapping -->
     <string name="tone_map_auto">自动</string>
     <string name="tone_map_auto_desc">自适应色调映射</string>
-    <string name="tone_map_hable">Hable</string>
-    <string name="tone_map_hable_desc">高对比，抑制过曝</string>
     <string name="tone_map_bt2446a">BT.2446a</string>
     <string name="tone_map_bt2446a_desc">广播标准，色彩写实</string>
     <string name="tone_map_bt2390">BT.2390</string>
     <string name="tone_map_bt2390_desc">ITU 标准，整体均衡</string>
-    <string name="tone_map_mobius">Mobius</string>
-    <string name="tone_map_mobius_desc">高光延展自然，暗部保真</string>
     <string name="deband_level_off">关闭</string>
     <string name="deband_level_low">轻</string>
     <string name="deband_level_medium">中</string>
     <string name="deband_level_high">强</string>
     <string name="tone_map_spline">Spline</string>
     <string name="tone_map_spline_desc">过渡平滑，适合明亮场景</string>
-    <string name="tone_map_reinhard">Reinhard</string>
-    <string name="tone_map_reinhard_desc">压制暗部噪点，温和</string>
 
     <!-- R8: Audio settings rows -->
     <string name="settings_audio_track">音频轨道</string>
