@@ -198,9 +198,9 @@
     <string name="settings_hwdec_copy_desc">Works with picture enhancement</string>
     <string name="settings_hwdec_sw">Software</string>
     <string name="settings_hwdec_sw_desc">Most compatible, higher battery use</string>
-    <string name="settings_hwdec_active_mediacodec">HW</string>
-    <string name="settings_hwdec_active_copy">HW Copy</string>
-    <string name="settings_hwdec_active_sw">SW</string>
+    <string name="settings_hwdec_active_mediacodec">Hardware</string>
+    <string name="settings_hwdec_active_copy">Hardware (compatible)</string>
+    <string name="settings_hwdec_active_sw">Software</string>
     <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
     <string name="settings_hwdec_wedged_desc">Hardware decoding previously stopped responding on this system build and was disabled to prevent hangs.</string>
     <string name="settings_hwdec_wedged_reset">Re-enable hardware decoding</string>
@@ -386,7 +386,7 @@
     <string name="color_state_standard">Standard</string>
 
     <!-- Deband and motion interpolation -->
-    <string name="settings_deband">Deband</string>
+    <string name="settings_deband">Banding Reduction</string>
     <string name="video_deband_desc">Reduce color banding</string>
 
     <!-- Video scaling -->

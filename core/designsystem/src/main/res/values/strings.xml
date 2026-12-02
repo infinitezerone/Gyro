@@ -205,9 +205,9 @@
     <string name="settings_hwdec_copy_desc">画质增强可用，略耗电</string>
     <string name="settings_hwdec_sw">软件解码</string>
     <string name="settings_hwdec_sw_desc">兼容性最好，耗电较高</string>
-    <string name="settings_hwdec_active_mediacodec">硬解</string>
-    <string name="settings_hwdec_active_copy">硬解拷贝</string>
-    <string name="settings_hwdec_active_sw">软解</string>
+    <string name="settings_hwdec_active_mediacodec">硬件解码</string>
+    <string name="settings_hwdec_active_copy">兼容硬件解码</string>
+    <string name="settings_hwdec_active_sw">软件解码</string>
     <string name="settings_hwdec_wedged_title">已暂时切换为软件解码</string>
     <string name="settings_hwdec_wedged_desc">此前硬件解码在当前系统版本下无响应，已自动回退以防止卡死。</string>
     <string name="settings_hwdec_wedged_reset">恢复硬件解码</string>
@@ -395,7 +395,7 @@
     <string name="color_state_standard">标准原画</string>
 
     <!-- R8: Deband & motion interpolation -->
-    <string name="settings_deband">去色带</string>
+    <string name="settings_deband">色带消除</string>
     <string name="video_deband_desc">消除渐变色带</string>
 
     <!-- R8: Video scaling -->
