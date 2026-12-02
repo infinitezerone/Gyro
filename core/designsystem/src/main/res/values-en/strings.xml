@@ -349,23 +349,25 @@
     <string name="hub_group_subtitles">Subtitles</string>
 
     <!-- Decoder modes -->
+    <string name="hwdec_badge_hw">HW</string>
+    <string name="hwdec_badge_hw_plus">HW+</string>
+    <string name="hwdec_badge_sw">SW</string>
+    <string name="cd_decoder_mode">Switch decoder mode</string>
     <string name="hwdec_copy">Hardware (enhancement-compatible)</string>
     <string name="hwdec_copy_recommended">Compatible mode</string>
-    <string name="hwdec_copy_desc">Works with picture enhancement</string>
+    <string name="hwdec_copy_desc">Supports all custom shaders, slightly higher power</string>
     <string name="hwdec_direct">Direct output</string>
-    <string name="hwdec_direct_desc">Lowest power, no picture enhancement</string>
+    <string name="hwdec_direct_desc">Lowest power, supports standard shaders</string>
     <string name="hwdec_sw">Software decoding</string>
     <string name="hwdec_sw_desc">Most compatible, higher CPU use</string>
 
     <!-- Shaders and upscaling -->
     <string name="shader_none">None</string>
-    <string name="shader_none_desc">No post-processing</string>
-    <string name="shader_anime4k_upscale">Anime4K upscaling</string>
-    <string name="shader_anime4k_upscale_desc">Sharper anime lines</string>
-    <string name="shader_cas_sharpen">AMD CAS sharpening</string>
-    <string name="shader_cas_sharpen_desc">General sharpening</string>
-    <string name="shader_anime4k_short">Anime4K</string>
-    <string name="shader_cas_short">AMD CAS</string>
+    <string name="shader_none_desc">Disable all shaders</string>
+    <string name="shader_empty_hint">Import .glsl shaders; multiple files can be chained in order</string>
+    <string name="shader_active_count_fmt">%1$d shaders active</string>
+    <string name="shader_auto_switched_hw_plus">Shader requires compatible decoding; switched to HW+</string>
+    <string name="cd_delete_shader">Delete shader</string>
     <string name="shader_import_glsl">Import local .glsl filter</string>
 
     <!-- Aspect modes -->

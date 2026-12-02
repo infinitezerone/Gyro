@@ -8,7 +8,6 @@ import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.model.PlaylistStep
 import dev.gyro.core.domain.model.SessionEndReason
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.engine.api.controller.AudioController
@@ -83,10 +82,13 @@ interface PlaybackSession {
     suspend fun addExternalSubtitle(uri: Uri): Boolean
     suspend fun addExternalAudioTrack(uri: Uri): Boolean
 
-    fun setShader(shader: GlslShader, customPath: String? = null, customName: String? = null)
-    fun clearShader()
+    fun setShaders(paths: List<String>)
+    fun toggleShader(path: String)
+    fun clearShaders()
     suspend fun listCustomShaders(): List<File>
-    suspend fun importAndSetCustomShader(uri: Uri): Result<String>
+    suspend fun importCustomShaders(uris: List<Uri>): List<File>
+    suspend fun deleteCustomShader(file: File): Boolean
+    suspend fun shaderRequiresCopyBack(file: File): Boolean
 
     fun setResizeMode(mode: ResizeMode)
     fun setVideoRotation(degrees: Int)

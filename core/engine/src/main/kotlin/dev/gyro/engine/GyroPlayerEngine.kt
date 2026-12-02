@@ -339,9 +339,6 @@ class GyroPlayerEngine(
                 observePlaybackEvents()
                 bridge.init()
                 subsystems.forEach { it.onEngineInitialized(activeState.settings, activeState.userOptions) }
-                engineScope.launch(ioDispatcher) {
-                    shaders.extractBuiltInShaders()
-                }
             } catch (t: Throwable) {
                 dev.gyro.engine.trace.EngineLog.e("GyroPlayerEngine", "Failed to initialize GyroPlayerEngine", t)
                 engineJob.cancel()

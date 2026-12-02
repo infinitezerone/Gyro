@@ -3,7 +3,7 @@ package dev.gyro.feature.player.component
 import dev.gyro.feature.player.gesture.DoubleTapSide
 import dev.gyro.feature.player.gesture.GestureHudState
 import dev.gyro.core.model.DebandStrength
-import dev.gyro.core.model.GlslShader
+import dev.gyro.core.model.GlslShaderEntry
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -195,8 +195,13 @@ fun PlayerVideoSheetPreview() {
             state = PlayerSheetUiState(
                 currentResizeMode = ResizeMode.CROP,
                 shaderState = GlslShaderState(
-                    activeShader = GlslShader.ANIME4K,
-                    displayName = "Anime4K"
+                    activeShaders = listOf(
+                        GlslShaderEntry(
+                            path = "/shaders/Anime4K_Upscale.glsl",
+                            displayName = "Anime4K_Upscale",
+                            requiresCopyBack = true,
+                        )
+                    )
                 ),
                 debandStrength = DebandStrength.MEDIUM,
                 brightness = 15,

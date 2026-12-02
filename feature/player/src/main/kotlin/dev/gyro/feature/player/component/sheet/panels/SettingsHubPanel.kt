@@ -59,7 +59,6 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -430,11 +429,10 @@ private fun CoreDomainsCard(
 ) {
     // 画面摘要
     val aspectLabel = state.currentResizeMode.displayLabel()
-    val shaderLabel = when (state.shaderState.activeShader) {
-        GlslShader.ANIME4K -> stringResource(R.string.shader_anime4k_short)
-        GlslShader.CAS -> stringResource(R.string.shader_cas_short)
-        GlslShader.CUSTOM -> state.shaderState.displayName ?: stringResource(R.string.shader_custom)
-        else -> null
+    val shaderLabel = when (val count = state.shaderState.activeShaders.size) {
+        0 -> null
+        1 -> state.shaderState.activeShaders.first().displayName
+        else -> stringResource(R.string.shader_active_count_fmt, count)
     }
     val hasColorMod = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
     val colorTag = if (hasColorMod) stringResource(R.string.color_state_tuned) else null

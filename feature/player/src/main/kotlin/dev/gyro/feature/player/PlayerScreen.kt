@@ -592,12 +592,7 @@ fun PlayerScreen(
         )
 
         // 5. Real-time Diagnostics HUD (behind controls so TopBar remains clear, zero jump on toggle)
-        val shaderLabel = when (snapshot.shaderState.activeShader) {
-            dev.gyro.core.model.GlslShader.OFF -> ""
-            dev.gyro.core.model.GlslShader.ANIME4K -> "Anime4K"
-            dev.gyro.core.model.GlslShader.CAS -> "CAS"
-            dev.gyro.core.model.GlslShader.CUSTOM -> snapshot.shaderState.displayName.orEmpty().ifBlank { "GLSL" }
-        }
+        val shaderLabel = snapshot.shaderState.summaryLabel.orEmpty()
         PlayerStatsHost(
             playerState = playerState,
             viewModel = viewModel,

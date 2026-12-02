@@ -25,7 +25,7 @@ import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.DebandStrength
-import dev.gyro.core.model.GlslShader
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
@@ -532,12 +532,42 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun setCustomShaderFile(file: File) =
-        session.setShader(GlslShader.CUSTOM, file.absolutePath, file.nameWithoutExtension)
+    fun toggleCustomShaderFile(
+        file: File,
+        onAutoSwitchedToHwPlus: () -> Unit = {},
+    ) {
+        val wasActive = file.absolutePath in session.state.value.shaderState.activePaths
+        session.toggleShader(file.absolutePath)
+        if (!wasActive) {
+            viewModelScope.launch {
+                val requiresCopyBack = session.shaderRequiresCopyBack(file)
+                if (requiresCopyBack && session.state.value.hwdecMode == HwdecMode.HARDWARE_DIRECT) {
+                    session.setHwdec(HwdecMode.HARDWARE_COPY)
+                    onAutoSwitchedToHwPlus()
+                }
+            }
+        }
+    }
 
-    fun setCustomShader(uri: Uri) {
+    fun importCustomShaders(
+        uris: List<Uri>,
+        onAutoSwitchedToHwPlus: () -> Unit = {},
+    ) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
-            session.importAndSetCustomShader(uri)
+            val imported = session.importCustomShaders(uris)
+            refreshCustomShaders()
+            val requiresCopyBack = imported.any { session.shaderRequiresCopyBack(it) }
+            if (requiresCopyBack && session.state.value.hwdecMode == HwdecMode.HARDWARE_DIRECT) {
+                session.setHwdec(HwdecMode.HARDWARE_COPY)
+                onAutoSwitchedToHwPlus()
+            }
+        }
+    }
+
+    fun deleteCustomShaderFile(file: File) {
+        viewModelScope.launch {
+            session.deleteCustomShader(file)
             refreshCustomShaders()
         }
     }

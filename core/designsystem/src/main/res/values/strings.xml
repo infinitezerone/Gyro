@@ -359,23 +359,25 @@
     <string name="hub_group_subtitles">字幕</string>
 
     <!-- R8: Decoder modes -->
+    <string name="hwdec_badge_hw">HW</string>
+    <string name="hwdec_badge_hw_plus">HW+</string>
+    <string name="hwdec_badge_sw">SW</string>
+    <string name="cd_decoder_mode">切换解码模式</string>
     <string name="hwdec_copy">硬件解码（兼容画质增强）</string>
     <string name="hwdec_copy_recommended">兼容模式</string>
-    <string name="hwdec_copy_desc">画质增强可用，略耗电</string>
+    <string name="hwdec_copy_desc">支持所有自定义着色器，略耗电</string>
     <string name="hwdec_direct">直出模式</string>
-    <string name="hwdec_direct_desc">最省电，画质增强不可用</string>
+    <string name="hwdec_direct_desc">最省电，支持常规着色器</string>
     <string name="hwdec_sw">软件解码</string>
     <string name="hwdec_sw_desc">最兼容，耗电较高</string>
 
     <!-- R8: Shaders & Upscaling -->
     <string name="shader_none">原画</string>
-    <string name="shader_none_desc">原画直出</string>
-    <string name="shader_anime4k_upscale">Anime4K 动漫超分</string>
-    <string name="shader_anime4k_upscale_desc">动漫线条增强</string>
-    <string name="shader_cas_sharpen">AMD CAS 锐化</string>
-    <string name="shader_cas_sharpen_desc">通用画面锐化</string>
-    <string name="shader_anime4k_short">Anime4K 动漫</string>
-    <string name="shader_cas_short">AMD CAS 锐化</string>
+    <string name="shader_none_desc">关闭全部着色器</string>
+    <string name="shader_empty_hint">导入 .glsl 着色器，支持多选按顺序叠加</string>
+    <string name="shader_active_count_fmt">已启用 %1$d 个着色器</string>
+    <string name="shader_auto_switched_hw_plus">此着色器需要兼容解码，已自动切换至 HW+</string>
+    <string name="cd_delete_shader">删除着色器</string>
 
     <!-- R8: Aspect modes -->
     <string name="aspect_mode_fit_full">适应</string>

@@ -44,6 +44,7 @@ class TerminologyTest {
         "stats_",
         "page_stats_",
         "shader_import_glsl",
+        "hwdec_badge_",
     )
 
     private fun findStringsFile(resDirName: String): File {

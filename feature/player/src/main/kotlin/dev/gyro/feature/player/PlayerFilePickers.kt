@@ -99,9 +99,17 @@ internal fun rememberPlayerFilePickers(viewModel: PlayerViewModel): PlayerFilePi
     }
 
     val shaderPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.setCustomShader(it) }
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            viewModel.importCustomShaders(uris) {
+                Toast.makeText(
+                    context,
+                    resources.getString(dev.gyro.core.designsystem.R.string.shader_auto_switched_hw_plus),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
 
     return remember(

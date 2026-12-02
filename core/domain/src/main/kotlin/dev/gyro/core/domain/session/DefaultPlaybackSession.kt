@@ -19,7 +19,6 @@ import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.MIN_AB_LOOP_DURATION_SECONDS
@@ -549,13 +548,16 @@ class DefaultPlaybackSession internal constructor(
         }
     }
 
-    override fun setShader(shader: GlslShader, customPath: String?, customName: String?) =
-        engine.shaders.setShader(shader, customPath, customName)
-
-    override fun clearShader() = engine.shaders.clearShader()
+    override fun setShaders(paths: List<String>) = engine.shaders.setShaders(paths)
+    override fun toggleShader(path: String) = engine.shaders.toggleShader(path)
+    override fun clearShaders() = engine.shaders.clearShaders()
     override suspend fun listCustomShaders(): List<File> = engine.shaders.listCustomShaders()
-    override suspend fun importAndSetCustomShader(uri: Uri): Result<String> =
-        engine.shaders.importAndSetCustomShader(uri)
+    override suspend fun importCustomShaders(uris: List<Uri>): List<File> =
+        engine.shaders.importCustomShaders(uris)
+    override suspend fun deleteCustomShader(file: File): Boolean =
+        engine.shaders.deleteCustomShader(file)
+    override suspend fun shaderRequiresCopyBack(file: File): Boolean =
+        engine.shaders.shaderRequiresCopyBack(file)
 
     override fun setResizeMode(mode: ResizeMode) = engine.geometry.setResizeMode(mode)
     override fun setVideoRotation(degrees: Int) = engine.geometry.setVideoRotation(degrees)

@@ -27,7 +27,6 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.QueueController
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.DebandStrength
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleStylePreset
@@ -537,7 +536,7 @@ class PlayerScreenActionsTest {
         var softwareVolume = 0.0
         var subDelay = 0.0
         var resizeMode: ResizeMode? = null
-        var selectedShader: GlslShader? = null
+        var clearedShaders = false
         var selectedTrack: Pair<TrackType, Int>? = null
         var hFlipTarget = false
         var movedArgs: Pair<Int, Int>? = null
@@ -580,8 +579,8 @@ class PlayerScreenActionsTest {
                 resizeMode = mode
             }
 
-            override fun setShader(shader: GlslShader, customPath: String?, customName: String?) {
-                selectedShader = shader
+            override fun clearShaders() {
+                clearedShaders = true
             }
 
             override fun selectTrack(type: TrackType, id: Int) {
@@ -629,8 +628,8 @@ class PlayerScreenActionsTest {
         callbacks.onSelectResizeMode(ResizeMode.CROP)
         assertEquals(ResizeMode.CROP, resizeMode)
 
-        callbacks.onSelectShader(GlslShader.ANIME4K)
-        assertEquals(GlslShader.ANIME4K, selectedShader)
+        callbacks.onClearShaders()
+        assertTrue(clearedShaders)
 
         callbacks.onSelectTrack(TrackType.AUDIO, 2)
         assertEquals(TrackType.AUDIO to 2, selectedTrack)

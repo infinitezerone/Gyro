@@ -4,7 +4,6 @@ import androidx.compose.runtime.Stable
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.DebandStrength
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -143,9 +142,9 @@ class PlayerSheetCallbacks(
     val onMovePlaylistItem: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
     val onRemovePlaylistItem: (index: Int) -> Unit = {},
     val onSelectChapter: (Int) -> Unit = {},
-    val onSelectShader: (GlslShader) -> Unit = {},
-    val onClearShader: () -> Unit = {},
-    val onSelectCustomShaderFile: (File) -> Unit = {},
+    val onToggleCustomShaderFile: (File) -> Unit = {},
+    val onClearShaders: () -> Unit = {},
+    val onDeleteCustomShaderFile: (File) -> Unit = {},
     val onImportCustomShader: () -> Unit = {},
     val onSetDebandStrength: (DebandStrength) -> Unit = {},
     val onSetBrightness: (Int) -> Unit = {},

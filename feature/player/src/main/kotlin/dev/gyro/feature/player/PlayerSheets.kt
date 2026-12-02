@@ -1,6 +1,7 @@
 package dev.gyro.feature.player
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -9,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.MediaInfo
@@ -54,6 +57,8 @@ internal fun PlayerSheetsHost(
     onHidden: () -> Unit,
 ) {
     // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val sheetNav = rememberSheetNavState(tab)
     val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST || tab == PlayerSheetRoute.CHAPTERS
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
@@ -212,6 +217,8 @@ internal fun PlayerSheetsHost(
         viewModel,
         playerState,
         sheetNav,
+        context,
+        resources,
         onImportCustomShader,
         onAddExternalSubtitle,
         onImportSubtitleFonts,
@@ -228,6 +235,13 @@ internal fun PlayerSheetsHost(
                 sheetNav.push(PlayerSheetRoute.ONLINE_SUBTITLES)
             },
             onImportCustomShader = onImportCustomShader,
+            onAutoSwitchedToHwPlus = {
+                Toast.makeText(
+                    context,
+                    resources.getString(dev.gyro.core.designsystem.R.string.shader_auto_switched_hw_plus),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
             onAddExternalSubtitle = onAddExternalSubtitle,
             onImportSubtitleFonts = onImportSubtitleFonts,
             onGrantSubtitleFolder = onGrantSubtitleFolder,
@@ -277,6 +291,7 @@ internal fun createPlayerSheetCallbacks(
     playerState: PlayerState,
     onOpenOnlineSubtitleSearch: () -> Unit = {},
     onImportCustomShader: () -> Unit = {},
+    onAutoSwitchedToHwPlus: () -> Unit = {},
     onAddExternalSubtitle: () -> Unit = {},
     onImportSubtitleFonts: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
@@ -296,9 +311,9 @@ internal fun createPlayerSheetCallbacks(
             session.seekToChapter(idx)
             playerState.activeSheetTab = null
         },
-        onSelectShader = { shader -> session.setShader(shader) },
-        onClearShader = { session.clearShader() },
-        onSelectCustomShaderFile = { file -> viewModel.setCustomShaderFile(file) },
+        onToggleCustomShaderFile = { file -> viewModel.toggleCustomShaderFile(file, onAutoSwitchedToHwPlus) },
+        onClearShaders = { session.clearShaders() },
+        onDeleteCustomShaderFile = viewModel::deleteCustomShaderFile,
         onImportCustomShader = onImportCustomShader,
         onSetDebandStrength = viewModel::setDebandStrength,
         onSetBrightness = { value -> session.video.setBrightness(value) },

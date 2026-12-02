@@ -1,7 +1,6 @@
 package dev.gyro.engine.api.extension
 
 import android.net.Uri
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.GlslShaderState
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -11,9 +10,12 @@ import java.io.File
  */
 interface ShaderExtension {
     val shaderState: StateFlow<GlslShaderState>
-    fun setShader(shader: GlslShader, customPath: String? = null, customName: String? = null)
-    fun clearShader()
+    fun setShaders(paths: List<String>)
+    fun toggleShader(path: String)
+    fun clearShaders()
     fun getCustomShaders(): List<File> = emptyList()
     suspend fun listCustomShaders(): List<File> = getCustomShaders()
-    suspend fun importAndSetCustomShader(uri: Uri): Result<String> = Result.failure(UnsupportedOperationException())
+    suspend fun importCustomShaders(uris: List<Uri>): List<File> = emptyList()
+    suspend fun deleteCustomShader(file: File): Boolean = false
+    suspend fun shaderRequiresCopyBack(file: File): Boolean = false
 }

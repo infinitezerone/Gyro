@@ -1,26 +1,39 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import dev.gyro.core.designsystem.theme.GyroColors
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
@@ -31,14 +44,15 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.DebandStrength
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.SheetActionRow
 import dev.gyro.feature.player.component.sheet.common.displayLabel
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -157,11 +171,11 @@ private fun PictureEnhanceCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val shaderLabel = when (state.shaderState.activeShader) {
-        GlslShader.ANIME4K -> stringResource(R.string.shader_anime4k_short)
-        GlslShader.CAS -> stringResource(R.string.shader_cas_short)
-        GlslShader.CUSTOM -> state.shaderState.displayName ?: stringResource(R.string.shader_custom)
-        else -> stringResource(R.string.shader_none)
+    val activeShaders = state.shaderState.activeShaders
+    val shaderLabel = when (activeShaders.size) {
+        0 -> stringResource(R.string.shader_none)
+        1 -> activeShaders.first().displayName
+        else -> stringResource(R.string.shader_active_count_fmt, activeShaders.size)
     }
     val debandTag = if (state.debandStrength.enabled) {
         "${stringResource(R.string.settings_deband)}·${debandStrengthLabel(state.debandStrength)}"
@@ -169,8 +183,7 @@ private fun PictureEnhanceCard(
         null
     }
     val summary = listOfNotNull(shaderLabel, debandTag).joinToString(" · ")
-    val highlighted = state.shaderState.activeShader != GlslShader.OFF || state.debandStrength.enabled
-    val isHwDirect = state.hwdecMode == HwdecMode.HARDWARE_DIRECT
+    val highlighted = state.shaderState.isActive || state.debandStrength.enabled
 
     GyroSettingsGroup {
         GyroExpandableSection(
@@ -181,43 +194,31 @@ private fun PictureEnhanceCard(
             expanded = expanded,
             onToggle = onToggle,
         ) {
-            GyroRadioRow(
-                title = stringResource(R.string.shader_none),
-                selected = state.shaderState.activeShader == GlslShader.OFF,
-                onClick = callbacks.onClearShader,
-            )
-            GyroGroupDivider()
-            GyroRadioRow(
-                title = stringResource(R.string.shader_anime4k_upscale),
-                subtitle = stringResource(R.string.shader_anime4k_upscale_desc),
-                selected = state.shaderState.activeShader == GlslShader.ANIME4K,
-                onClick = {
-                    if (isHwDirect) callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY)
-                    callbacks.onSelectShader(GlslShader.ANIME4K)
-                },
-            )
-            GyroGroupDivider()
-            GyroRadioRow(
-                title = stringResource(R.string.shader_cas_sharpen),
-                subtitle = stringResource(R.string.shader_cas_sharpen_desc),
-                selected = state.shaderState.activeShader == GlslShader.CAS,
-                onClick = {
-                    if (isHwDirect) callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY)
-                    callbacks.onSelectShader(GlslShader.CAS)
-                },
-            )
-            state.customShaders.forEach { file ->
-                GyroGroupDivider()
-                GyroRadioRow(
-                    title = file.nameWithoutExtension,
-                    subtitle = file.name,
-                    selected = state.shaderState.activeShader == GlslShader.CUSTOM &&
-                        state.shaderState.currentPath == file.absolutePath,
-                    onClick = {
-                        if (isHwDirect) callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY)
-                        callbacks.onSelectCustomShaderFile(file)
-                    },
+            if (state.customShaders.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.shader_empty_hint),
+                    fontSize = 12.sp,
+                    color = GyroColors.TextMuted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
+            } else {
+                GyroRadioRow(
+                    title = stringResource(R.string.shader_none),
+                    subtitle = stringResource(R.string.shader_none_desc),
+                    selected = !state.shaderState.isActive,
+                    onClick = callbacks.onClearShaders,
+                )
+                val activePaths = state.shaderState.activePaths
+                state.customShaders.forEach { file ->
+                    GyroGroupDivider()
+                    val orderIndex = activePaths.indexOf(file.absolutePath)
+                    CustomShaderCheckRow(
+                        file = file,
+                        orderNumber = if (orderIndex >= 0) orderIndex + 1 else null,
+                        onToggle = { callbacks.onToggleCustomShaderFile(file) },
+                        onDelete = { callbacks.onDeleteCustomShaderFile(file) },
+                    )
+                }
             }
             GyroGroupDivider()
             SheetActionRow(
@@ -370,6 +371,74 @@ private fun DecoderModeCard(
                 subtitle = stringResource(R.string.hwdec_sw_desc),
                 selected = state.hwdecMode == HwdecMode.SOFTWARE,
                 onClick = { callbacks.onSetHwdec(HwdecMode.SOFTWARE) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomShaderCheckRow(
+    file: File,
+    orderNumber: Int?,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val selected = orderNumber != null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(if (selected) GyroColors.Primary.copy(alpha = 0.08f) else Color.Transparent)
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(
+                    if (selected) GyroColors.Primary.copy(alpha = 0.24f)
+                    else Color.White.copy(alpha = 0.08f)
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (orderNumber != null) {
+                Text(
+                    text = orderNumber.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GyroColors.PrimaryLight,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = file.nameWithoutExtension,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) GyroColors.PrimaryLight else GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = file.name,
+                fontSize = 11.sp,
+                color = GyroColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Delete,
+                contentDescription = stringResource(R.string.cd_delete_shader),
+                tint = GyroColors.TextMuted,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

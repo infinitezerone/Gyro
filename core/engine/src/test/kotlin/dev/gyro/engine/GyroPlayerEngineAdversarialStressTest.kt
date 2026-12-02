@@ -3,7 +3,6 @@ package dev.gyro.engine
 import android.content.Context
 import android.content.ContextWrapper
 import android.net.TestUri
-import dev.gyro.core.model.GlslShader
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
