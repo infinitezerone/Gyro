@@ -2,7 +2,6 @@ package dev.gyro.player
 
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -14,7 +13,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.permission.primaryMediaPermission
 import dev.gyro.core.data.repository.MediaRepository
@@ -36,6 +37,12 @@ import dev.gyro.player.external.ExternalPlaybackIntentParser
 import dev.gyro.player.external.ExternalPlaybackRequest
 import dev.gyro.player.navigation.GyroNavDisplay
 import dev.gyro.player.navigation.rememberGyroAppState
+import dev.gyro.player.util.isSystemInDarkTheme
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 
 /**
  * Single-Activity host adhering to Now in Android architecture guidelines.
@@ -47,10 +54,6 @@ class MainActivity : ComponentActivity() {
 
     /** A VIEW/SEND intent waiting to be loaded once the composition is ready. */
     private var externalRequest by mutableStateOf<ExternalPlaybackRequest?>(null)
-    private var systemDark by mutableStateOf(false)
-
-    private fun isNightModeConfig(config: Configuration): Boolean =
-        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun consumeIntent(intent: Intent?) {
         ExternalPlaybackIntentParser.parse(intent)?.let { externalRequest = it }
@@ -74,20 +77,68 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             consumeIntent(intent)
         }
-        val initialSystemDark = isNightModeConfig(resources.configuration)
-        systemDark = initialSystemDark
+        var themeSettings by mutableStateOf(
+            ThemeSettings(
+                darkTheme = resources.configuration.isSystemInDarkTheme,
+                dynamicColor = false,
+            ),
+        )
         enableEdgeToEdge(
-            statusBarStyle = if (initialSystemDark) {
+            statusBarStyle = if (themeSettings.darkTheme) {
                 SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
             } else {
                 SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
             },
-            navigationBarStyle = if (initialSystemDark) {
+            navigationBarStyle = if (themeSettings.darkTheme) {
                 SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
             } else {
                 SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
             },
         )
+
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(
+                    isSystemInDarkTheme(),
+                    viewModel.uiState,
+                ) { systemDark, uiState ->
+                    val settings = (uiState as? MainActivityUiState.Success)?.settings
+                    val darkTheme = when (settings?.themeMode ?: ThemeMode.SYSTEM) {
+                        ThemeMode.SYSTEM -> systemDark
+                        ThemeMode.LIGHT -> false
+                        ThemeMode.DARK -> true
+                    }
+                    ThemeSettings(
+                        darkTheme = darkTheme,
+                        dynamicColor = settings?.dynamicColor ?: false,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .onEach { themeSettings = it }
+                    .map { it.darkTheme }
+                    .distinctUntilChanged()
+                    .collect { darkTheme ->
+                        enableEdgeToEdge(
+                            statusBarStyle = if (darkTheme) {
+                                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                            } else {
+                                SystemBarStyle.light(
+                                    android.graphics.Color.TRANSPARENT,
+                                    android.graphics.Color.TRANSPARENT,
+                                )
+                            },
+                            navigationBarStyle = if (darkTheme) {
+                                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                            } else {
+                                SystemBarStyle.light(
+                                    android.graphics.Color.TRANSPARENT,
+                                    android.graphics.Color.TRANSPARENT,
+                                )
+                            },
+                        )
+                    }
+            }
+        }
 
         // Extend completely into display cutout (camera hole) in both portrait and landscape
         window.attributes.layoutInDisplayCutoutMode =
@@ -100,31 +151,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-            val themeMode = (uiState as? MainActivityUiState.Success)?.settings?.themeMode ?: ThemeMode.SYSTEM
-            val dynamicColor = (uiState as? MainActivityUiState.Success)?.settings?.dynamicColor ?: false
-            val isSystemDark = systemDark
-            val isDark = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-
-            DisposableEffect(isDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (isDark) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    },
-                    navigationBarStyle = if (isDark) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    },
-                )
-                onDispose {}
-            }
 
             val appState = rememberGyroAppState(
                 initialSessionActive = sessionInfo.isActive,
@@ -164,8 +190,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            GyroThemeRevealHost(themeKey = isDark to dynamicColor) {
-                GyroTheme(darkTheme = isDark, dynamicColor = dynamicColor) {
+            GyroThemeRevealHost(themeKey = themeSettings) {
+                GyroTheme(
+                    darkTheme = themeSettings.darkTheme,
+                    dynamicColor = themeSettings.dynamicColor,
+                ) {
                     GyroBottomSheetHost {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
@@ -194,14 +223,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        systemDark = isNightModeConfig(newConfig)
-    }
-
     override fun onResume() {
         super.onResume()
-        systemDark = isNightModeConfig(resources.configuration)
         // 生命周期宿主驱动权限重查：覆盖权限弹窗关闭与「系统设置返回」等所有恢复时机，
         // 同步 OS 权限快照与 rationale 状态，各页面经 MediaRepository.mediaPermission 跟随。
         mediaRepository.refreshMediaPermission(
@@ -222,3 +245,8 @@ class MainActivity : ComponentActivity() {
         viewModel.handleAppStop(isInPictureInPictureMode)
     }
 }
+
+private data class ThemeSettings(
+    val darkTheme: Boolean,
+    val dynamicColor: Boolean,
+)
