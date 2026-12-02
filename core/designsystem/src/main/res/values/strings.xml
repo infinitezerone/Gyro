@@ -290,7 +290,6 @@
     <string name="settings_group_gestures_detail">手势与操控设置</string>
     <string name="settings_group_gestures_detail_desc">滑动、双击与长按倍速</string>
     <string name="app_settings">应用设置</string>
-    <string name="app_settings_exit_hint">离开播放器</string>
     <string name="gesture_settings_title">手势与操控设置</string>
     <string name="settings_gesture_vertical_mode">垂直滑动功能</string>
     <string name="settings_gesture_vertical_mode_vol_bright">音量与亮度</string>
@@ -645,7 +644,6 @@
     <string name="sheet_section_sub_style">样式与位置</string>
     <string name="sheet_section_eq_custom">自定义频响</string>
     <string name="sheet_decoder_hint">排障用</string>
-    <string name="sheet_speed_fine_tune">微调</string>
     <string name="sheet_status_default">默认</string>
     <string name="sheet_status_custom">自定义</string>
 

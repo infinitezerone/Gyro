@@ -425,7 +425,7 @@ private fun SpeedQuickCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "${formatSpeedValue(currentSpeed)}x · ${stringResource(R.string.sheet_speed_fine_tune)}",
+                text = "${formatSpeedValue(currentSpeed)}x",
                 fontSize = 13.sp,
                 fontWeight = if (speedModified) FontWeight.Medium else FontWeight.Normal,
                 color = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
@@ -565,14 +565,13 @@ private fun FooterActionsCard(
         GyroNavigationRow(
             title = stringResource(R.string.page_stats_info),
             icon = GyroIcons.Info,
-            value = mediaSummary.ifBlank { stringResource(R.string.action_view_details) },
+            value = mediaSummary.ifBlank { null },
             onClick = { onNavigate(PlayerSheetRoute.STATS_INFO) },
         )
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         GyroNavigationRow(
             title = stringResource(R.string.app_settings),
             icon = GyroIcons.Settings,
-            value = stringResource(R.string.app_settings_exit_hint),
             onClick = callbacks.onOpenFullSettings,
         )
     }

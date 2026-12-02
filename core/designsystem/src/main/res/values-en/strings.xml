@@ -280,7 +280,6 @@
     <string name="settings_group_gestures_detail">Gestures &amp; controls</string>
     <string name="settings_group_gestures_detail_desc">Swipe, double-tap, long-press speed</string>
     <string name="app_settings">App settings</string>
-    <string name="app_settings_exit_hint">Leaves player</string>
     <string name="gesture_settings_title">Gesture settings</string>
     <string name="settings_gesture_vertical_mode">Vertical swipe action</string>
     <string name="settings_gesture_vertical_mode_vol_bright">Volume &amp; brightness</string>
@@ -636,7 +635,6 @@
     <string name="sheet_section_sub_style">Style &amp; position</string>
     <string name="sheet_section_eq_custom">Custom EQ</string>
     <string name="sheet_decoder_hint">Troubleshoot</string>
-    <string name="sheet_speed_fine_tune">Fine-tune</string>
     <string name="sheet_status_default">Default</string>
     <string name="sheet_status_custom">Custom</string>
 
