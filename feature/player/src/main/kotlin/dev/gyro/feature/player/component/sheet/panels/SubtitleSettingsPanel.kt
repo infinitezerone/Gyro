@@ -34,7 +34,7 @@ import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
+import dev.gyro.core.designsystem.component.SubtitleCodepageGrid
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -337,9 +337,6 @@ private fun SubtitleFontsAndEncodingCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val codepagePresets = GyroSubtitleCodepageOptions.map { (key, labelRes) ->
-        key to stringResource(labelRes)
-    }
     val codepageLabel = gyroSubtitleCodepageLabel(state.subCodepage)
     val summary = if (state.subtitleFontCount > 0) {
         "$codepageLabel · ${stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)}"
@@ -363,28 +360,16 @@ private fun SubtitleFontsAndEncodingCard(
                 horizontalPadding = 16.dp,
                 modifier = Modifier.padding(top = 6.dp),
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                codepagePresets.chunked(3).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        rowItems.forEach { (codepage, label) ->
-                            GyroChip(
-                                label = label,
-                                selected = state.subCodepage.equals(codepage, ignoreCase = true),
-                                onClick = { callbacks.onSetSubCodepage(codepage) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
+            SubtitleCodepageGrid(
+                selectedCodepage = state.subCodepage,
+                onSelectCodepage = callbacks.onSetSubCodepage,
+                modifier = Modifier.padding(
+                    start = GyroDimens.ContentInset,
+                    end = GyroDimens.ContentInset,
+                    top = 6.dp,
+                    bottom = 10.dp,
+                ),
+            )
 
             GyroGroupDivider()
             GyroActionRow(

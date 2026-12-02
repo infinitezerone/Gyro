@@ -17,81 +17,13 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 
-internal object LanguagePresets {
-    const val AUTO = ""
-    const val CHINESE = "zh,chi,zho,chs,cht,cmn"
-    const val ENGLISH = "en,eng"
-    const val JAPANESE = "ja,jpn"
-
-    val orderedValues = listOf(AUTO, CHINESE, ENGLISH, JAPANESE)
-}
-
 @Composable
-internal fun languageDisplayLabel(code: String): String = when (code.trim()) {
-    "" -> stringResource(R.string.settings_lang_auto_short)
-    LanguagePresets.CHINESE -> stringResource(R.string.settings_lang_zh)
-    LanguagePresets.ENGLISH -> stringResource(R.string.settings_lang_en)
-    LanguagePresets.JAPANESE -> stringResource(R.string.settings_lang_ja)
-    else -> code.trim()
-}
-
-@Composable
-internal fun LanguagePickerBottomSheet(
-    title: String,
-    currentValue: String,
-    onSelectPreset: (String) -> Unit,
-    onRequestCustom: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val trimmed = currentValue.trim()
-    val isCustom = trimmed.isNotBlank() && trimmed !in LanguagePresets.orderedValues
-
-    GyroOptionBottomSheet(
-        title = title,
-        options = listOf(
-            GyroOptionItem(
-                title = stringResource(R.string.settings_lang_auto),
-                selected = trimmed.isEmpty(),
-            ),
-            GyroOptionItem(
-                title = stringResource(R.string.settings_lang_zh),
-                subtitle = LanguagePresets.CHINESE,
-                selected = trimmed == LanguagePresets.CHINESE,
-            ),
-            GyroOptionItem(
-                title = stringResource(R.string.settings_lang_en),
-                subtitle = LanguagePresets.ENGLISH,
-                selected = trimmed == LanguagePresets.ENGLISH,
-            ),
-            GyroOptionItem(
-                title = stringResource(R.string.settings_lang_ja),
-                subtitle = LanguagePresets.JAPANESE,
-                selected = trimmed == LanguagePresets.JAPANESE,
-            ),
-            GyroOptionItem(
-                title = stringResource(R.string.settings_lang_custom),
-                subtitle = if (isCustom) trimmed else stringResource(R.string.settings_lang_custom_hint),
-                selected = isCustom,
-            ),
-        ),
-        onSelect = { idx ->
-            onDismiss()
-            if (idx < LanguagePresets.orderedValues.size) {
-                onSelectPreset(LanguagePresets.orderedValues[idx])
-            } else {
-                onRequestCustom()
-            }
-        },
-        onDismiss = onDismiss,
-        dismissOnSelect = false,
-    )
-}
+internal fun languageDisplayLabel(code: String): String =
+    code.trim().ifEmpty { stringResource(R.string.settings_lang_auto_short) }
 
 @Composable
 internal fun CustomLanguageDialog(

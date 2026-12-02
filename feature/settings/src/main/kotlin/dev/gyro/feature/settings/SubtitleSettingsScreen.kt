@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,18 +43,17 @@ import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
-import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.SubtitleCodepageGrid
 import dev.gyro.core.designsystem.component.SubtitlePreviewCard
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
@@ -172,9 +172,8 @@ fun SubtitleSettingsContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     modifier: Modifier = Modifier,
 ) {
-    var showLanguageSheet by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
-    var showCodepageSheet by remember { mutableStateOf(false) }
+    var codepageExpanded by rememberSaveable { mutableStateOf(false) }
     var showFontsSheet by remember { mutableStateOf(false) }
 
     GyroFloatingPageScaffold(
@@ -194,8 +193,12 @@ fun SubtitleSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 字幕加载、语言与字体
+            // 1. 字幕加载、语言与字符编码
             item {
+                val isCodepageCustomized = !settings.subtitleCodepage.equals(
+                    SUBTITLE_CODEPAGE_AUTO,
+                    ignoreCase = true,
+                )
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_subtitle_prefs))
                     GyroSettingsGroup {
@@ -211,52 +214,67 @@ fun SubtitleSettingsContent(
                             value = languageDisplayLabel(settings.preferredSubtitleLanguages),
                             valueHighlighted = settings.preferredSubtitleLanguages.isNotBlank(),
                             icon = GyroIcons.Globe,
-                            onClick = { showLanguageSheet = true },
+                            onClick = { showCustomDialog = true },
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroNavigationRow(
+                        GyroExpandableSection(
                             title = stringResource(R.string.sub_codepage_title),
-                            value = gyroSubtitleCodepageLabel(settings.subtitleCodepage),
-                            valueHighlighted = !settings.subtitleCodepage.equals(
-                                SUBTITLE_CODEPAGE_AUTO,
-                                ignoreCase = true,
-                            ),
                             icon = GyroIcons.SubtitlesOutline,
-                            onClick = { showCodepageSheet = true },
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroNavigationRow(
-                            title = stringResource(R.string.sub_fonts_title),
-                            value = if (subtitleFonts.isEmpty()) {
-                                stringResource(R.string.sub_fonts_empty)
-                            } else {
-                                stringResource(R.string.sub_fonts_count_fmt, subtitleFonts.size)
-                            },
-                            valueHighlighted = subtitleFonts.isNotEmpty(),
-                            icon = GyroIcons.Folder,
-                            onClick = { showFontsSheet = true },
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
-                            val cfg = settings.onlineSubtitleSources[sourceId.key]
-                            if (cfg?.enabled == true && cfg.apiKey.isNotBlank()) sourceId.displayName else null
+                            summary = gyroSubtitleCodepageLabel(settings.subtitleCodepage),
+                            summaryHighlighted = isCodepageCustomized,
+                            expanded = codepageExpanded,
+                            onToggle = { codepageExpanded = !codepageExpanded },
+                        ) {
+                            SubtitleCodepageGrid(
+                                selectedCodepage = settings.subtitleCodepage,
+                                onSelectCodepage = onUpdateSubtitleCodepage,
+                                modifier = Modifier.padding(
+                                    start = GyroDimens.ContentInset,
+                                    end = GyroDimens.ContentInset,
+                                    top = 8.dp,
+                                    bottom = 10.dp,
+                                ),
+                            )
                         }
-                        val enabledCustomNames = settings.customOnlineSubtitleSources
-                            .filter { it.enabled && it.name.isNotBlank() && it.searchUrlTemplate.isNotBlank() }
-                            .map { it.name }
-                        val enabledAllNames = enabledBuiltInNames + enabledCustomNames
-                        GyroNavigationRow(
-                            title = stringResource(R.string.sub_online_sources_title),
-                            value = if (enabledAllNames.isEmpty()) {
-                                stringResource(R.string.sub_online_source_not_configured)
-                            } else {
-                                enabledAllNames.joinToString(", ")
-                            },
-                            valueHighlighted = enabledAllNames.isNotEmpty(),
-                            icon = GyroIcons.Globe,
-                            onClick = onOpenOnlineSubtitleSources,
-                        )
                     }
+                }
+            }
+
+            // 2. 字体与在线字幕源
+            item {
+                val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
+                    val cfg = settings.onlineSubtitleSources[sourceId.key]
+                    if (cfg?.enabled == true && cfg.apiKey.isNotBlank()) sourceId.displayName else null
+                }
+                val enabledCustomNames = settings.customOnlineSubtitleSources
+                    .filter { it.enabled && it.name.isNotBlank() && it.searchUrlTemplate.isNotBlank() }
+                    .map { it.name }
+                val enabledAllNames = enabledBuiltInNames + enabledCustomNames
+
+                GyroSettingsGroup {
+                    GyroNavigationRow(
+                        title = stringResource(R.string.sub_fonts_title),
+                        value = if (subtitleFonts.isEmpty()) {
+                            stringResource(R.string.sub_fonts_empty)
+                        } else {
+                            stringResource(R.string.sub_fonts_count_fmt, subtitleFonts.size)
+                        },
+                        valueHighlighted = subtitleFonts.isNotEmpty(),
+                        icon = GyroIcons.Folder,
+                        onClick = { showFontsSheet = true },
+                    )
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    GyroNavigationRow(
+                        title = stringResource(R.string.sub_online_sources_title),
+                        value = if (enabledAllNames.isEmpty()) {
+                            stringResource(R.string.sub_online_source_not_configured)
+                        } else {
+                            enabledAllNames.joinToString(", ")
+                        },
+                        valueHighlighted = enabledAllNames.isNotEmpty(),
+                        icon = GyroIcons.Globe,
+                        onClick = onOpenOnlineSubtitleSources,
+                    )
                 }
             }
 
@@ -313,16 +331,6 @@ fun SubtitleSettingsContent(
         }
     }
 
-    if (showLanguageSheet) {
-        LanguagePickerBottomSheet(
-            title = stringResource(R.string.settings_preferred_sub_lang),
-            currentValue = settings.preferredSubtitleLanguages,
-            onSelectPreset = onUpdatePreferredSubtitleLanguages,
-            onRequestCustom = { showCustomDialog = true },
-            onDismiss = { showLanguageSheet = false },
-        )
-    }
-
     if (showCustomDialog) {
         CustomLanguageDialog(
             title = stringResource(R.string.settings_preferred_sub_lang),
@@ -332,28 +340,6 @@ fun SubtitleSettingsContent(
                 showCustomDialog = false
             },
             onDismiss = { showCustomDialog = false },
-        )
-    }
-
-    if (showCodepageSheet) {
-        val codepageItems = GyroSubtitleCodepageOptions.map { (value, labelRes) ->
-            value to stringResource(labelRes)
-        }
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.sub_codepage_title),
-            options = codepageItems.map { (value, label) ->
-                GyroOptionItem(
-                    title = label,
-                    selected = settings.subtitleCodepage.equals(value, ignoreCase = true),
-                )
-            },
-            onSelect = { idx ->
-                showCodepageSheet = false
-                codepageItems.getOrNull(idx)?.let { (value, _) ->
-                    onUpdateSubtitleCodepage(value)
-                }
-            },
-            onDismiss = { showCodepageSheet = false },
         )
     }
 

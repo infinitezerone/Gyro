@@ -57,7 +57,6 @@ fun AudioSettingsContent(
     onUpdateStereoDownmix: (Boolean) -> Unit = {},
     onUpdateEqualizerGains: (List<Double>) -> Unit = {},
 ) {
-    var showLanguageSheet by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var previewEqGains by remember(settings.equalizerGains) {
         mutableStateOf(settings.equalizerGains)
@@ -86,7 +85,7 @@ fun AudioSettingsContent(
                         value = languageDisplayLabel(settings.preferredAudioLanguages),
                         valueHighlighted = settings.preferredAudioLanguages.isNotBlank(),
                         icon = GyroIcons.AudioTrack,
-                        onClick = { showLanguageSheet = true },
+                        onClick = { showCustomDialog = true },
                     )
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                     LoudnessLevelingSwitchRow(
@@ -118,16 +117,6 @@ fun AudioSettingsContent(
                 }
             }
         }
-    }
-
-    if (showLanguageSheet) {
-        LanguagePickerBottomSheet(
-            title = stringResource(R.string.settings_preferred_audio_lang),
-            currentValue = settings.preferredAudioLanguages,
-            onSelectPreset = onUpdatePreferredAudioLanguages,
-            onRequestCustom = { showCustomDialog = true },
-            onDismiss = { showLanguageSheet = false },
-        )
     }
 
     if (showCustomDialog) {
