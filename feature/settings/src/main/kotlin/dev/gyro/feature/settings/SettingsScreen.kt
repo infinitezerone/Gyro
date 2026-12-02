@@ -1,11 +1,6 @@
 package dev.gyro.feature.settings
 
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,12 +8,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroDayNightIcon
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -28,6 +30,7 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.LocalThemeRevealController
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.HdrOutputMode
@@ -97,6 +100,15 @@ fun SettingsContent(
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val followSystem = settings.themeMode == ThemeMode.SYSTEM
+    val effectiveDark = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> isSystemDark
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
+    val revealController = LocalThemeRevealController.current
+    var followRowCenter by remember { mutableStateOf(Offset.Zero) }
+    var darkRowCenter by remember { mutableStateOf(Offset.Zero) }
+    var dynamicRowCenter by remember { mutableStateOf(Offset.Zero) }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -278,42 +290,76 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_theme_system),
                             icon = GyroIcons.ColorTone,
                             checked = followSystem,
-                            onCheckedChange = { follow ->
-                                onUpdateThemeMode(
-                                    if (follow) {
-                                        ThemeMode.SYSTEM
-                                    } else if (isSystemDark) {
-                                        ThemeMode.DARK
-                                    } else {
-                                        ThemeMode.LIGHT
-                                    },
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                val pos = coords.positionInWindow()
+                                followRowCenter = Offset(
+                                    x = pos.x + coords.size.width * 0.85f,
+                                    y = pos.y + coords.size.height / 2f,
                                 )
                             },
+                            onCheckedChange = { follow ->
+                                val target = if (follow) {
+                                    ThemeMode.SYSTEM
+                                } else if (isSystemDark) {
+                                    ThemeMode.DARK
+                                } else {
+                                    ThemeMode.LIGHT
+                                }
+                                val changesVisualTheme = follow && effectiveDark != isSystemDark
+                                if (changesVisualTheme && revealController != null) {
+                                    revealController.revealFrom(followRowCenter) {
+                                        onUpdateThemeMode(target)
+                                    }
+                                } else {
+                                    onUpdateThemeMode(target)
+                                }
+                            },
                         )
-                        AnimatedVisibility(
-                            visible = !followSystem,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            Column {
-                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                                GyroSwitchRow(
-                                    title = stringResource(R.string.settings_theme_dark),
-                                    icon = GyroIcons.ColorTone,
-                                    checked = settings.themeMode == ThemeMode.DARK,
-                                    onCheckedChange = { dark ->
-                                        onUpdateThemeMode(if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
-                                    },
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_theme_dark),
+                            checked = effectiveDark,
+                            leadingContent = { GyroDayNightIcon(isDark = effectiveDark) },
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                val pos = coords.positionInWindow()
+                                darkRowCenter = Offset(
+                                    x = pos.x + coords.size.width * 0.85f,
+                                    y = pos.y + coords.size.height / 2f,
                                 )
-                            }
-                        }
+                            },
+                            onCheckedChange = { dark ->
+                                val target = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+                                if (revealController != null) {
+                                    revealController.revealFrom(darkRowCenter) {
+                                        onUpdateThemeMode(target)
+                                    }
+                                } else {
+                                    onUpdateThemeMode(target)
+                                }
+                            },
+                        )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                             GyroSwitchRow(
                                 title = stringResource(R.string.settings_dynamic_color),
                                 icon = GyroIcons.ColorTone,
                                 checked = settings.dynamicColor,
-                                onCheckedChange = onUpdateDynamicColor,
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    val pos = coords.positionInWindow()
+                                    dynamicRowCenter = Offset(
+                                        x = pos.x + coords.size.width * 0.85f,
+                                        y = pos.y + coords.size.height / 2f,
+                                    )
+                                },
+                                onCheckedChange = { enabled ->
+                                    if (revealController != null) {
+                                        revealController.revealFrom(dynamicRowCenter) {
+                                            onUpdateDynamicColor(enabled)
+                                        }
+                                    } else {
+                                        onUpdateDynamicColor(enabled)
+                                    }
+                                },
                             )
                         }
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

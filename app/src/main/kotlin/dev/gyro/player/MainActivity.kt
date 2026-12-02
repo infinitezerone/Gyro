@@ -28,6 +28,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.permission.primaryMediaPermission
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.designsystem.component.GyroBottomSheetHost
+import dev.gyro.core.designsystem.component.GyroThemeRevealHost
 import javax.inject.Inject
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
@@ -160,27 +161,29 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            GyroTheme(darkTheme = isDark, dynamicColor = dynamicColor) {
-                GyroBottomSheetHost {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = GyroColors.Background
-                    ) {
-                        if (uiState is MainActivityUiState.Success) {
-                            GyroNavDisplay(
-                                appState = appState,
-                                viewModel = viewModel,
-                                onFinish = { finish() },
-                                onPlayerExited = {
-                                    viewModel.onPlayerDestinationRemoved()
-                                    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize())
+            GyroThemeRevealHost {
+                GyroTheme(darkTheme = isDark, dynamicColor = dynamicColor) {
+                    GyroBottomSheetHost {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = GyroColors.Background
+                        ) {
+                            if (uiState is MainActivityUiState.Success) {
+                                GyroNavDisplay(
+                                    appState = appState,
+                                    viewModel = viewModel,
+                                    onFinish = { finish() },
+                                    onPlayerExited = {
+                                        viewModel.onPlayerDestinationRemoved()
+                                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }

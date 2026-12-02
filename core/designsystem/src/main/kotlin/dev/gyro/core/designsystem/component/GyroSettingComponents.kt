@@ -224,6 +224,7 @@ fun GyroSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
 ) {
     Row(
@@ -235,10 +236,14 @@ fun GyroSwitchRow(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(modifier = Modifier.width(GyroDimens.IconGap))
+        }
         GyroRowIconAndLabel(
             title = title,
             subtitle = subtitle,
-            icon = icon,
+            icon = if (leadingContent == null) icon else null,
             titleColor = GyroColors.TextPrimary,
             iconTint = GyroColors.TextSecondary,
             modifier = Modifier.weight(1f),
