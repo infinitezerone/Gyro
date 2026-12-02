@@ -606,14 +606,14 @@ fun PlayerChaptersSheetPreview() {
     name = "Player Unified Floating Pills Preview",
     device = "spec:width=411dp,height=320dp",
     showBackground = true,
-    backgroundColor = 0xFF101010
+    backgroundColor = 0xFF1E222B
 )
 @Composable
 fun PlayerFloatingPillsPreview() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF101010))
+            .background(Color(0xFF1E222B))
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.Start,

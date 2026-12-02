@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,13 +40,11 @@ import dev.gyro.core.model.UpcomingSkip
 
 @Composable
 private fun SkipActionPillContainer(
-    borderColor: Color = Color.White.copy(alpha = 0.22f),
     content: @Composable () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = Color.Black.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, borderColor),
         content = content,
     )
 }
@@ -238,7 +235,7 @@ internal fun PlayerSkipUpcomingPill(
                 }
             }
         }
-        SkipActionPillContainer(borderColor = GyroColors.PrimaryLight.copy(alpha = 0.45f)) {
+        SkipActionPillContainer {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
