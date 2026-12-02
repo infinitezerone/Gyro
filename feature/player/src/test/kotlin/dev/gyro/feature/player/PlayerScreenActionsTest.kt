@@ -29,6 +29,8 @@ import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SubAssOverrideMode
+import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
@@ -47,8 +49,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -638,5 +643,58 @@ class PlayerScreenActionsTest {
 
         callbacks.onRemovePlaylistItem(4)
         assertEquals(4, removedIndex)
+    }
+
+    @Test
+    fun createPlayerSheetCallbacksPersistsPreferencesToSettingsRepository() = runTest(testDispatcher) {
+        val callbacks = createPlayerSheetCallbacks(
+            viewModel = viewModel,
+            playerState = playerState,
+        )
+
+        callbacks.onSetDebandStrength(DebandStrength.HIGH)
+        callbacks.onSetNightMode(true)
+        callbacks.onToggleAudioPassthrough(true)
+        callbacks.onSetSubScale(1.35)
+        callbacks.onSetSubPos(88L)
+        callbacks.onSetSubAssOverride(SubAssOverrideMode.SCALE_ONLY)
+        callbacks.onSetSubCodepage("gbk")
+        callbacks.onSetSubColor("#FFFFE066")
+        callbacks.onSetSubBorderSize(3.5)
+        callbacks.onSetSubBackColor("#80000000")
+        advanceUntilIdle()
+
+        val saved = settingsRepo.settings.first()
+        assertEquals(DebandStrength.HIGH, saved.debandStrengthLevel)
+        assertTrue(saved.deband)
+        assertTrue(saved.nightMode)
+        assertTrue(saved.audioPassthrough)
+        assertEquals(1.35, saved.subtitleScale, 0.001)
+        assertEquals(88L, saved.subtitlePositionPercent)
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, saved.subAssOverrideLevel)
+        assertEquals("gbk", saved.subtitleCodepage)
+        assertEquals("#FFFFE066", saved.subtitleColor)
+        assertEquals(3.5, saved.subtitleBorderSize, 0.001)
+        assertEquals("#80000000", saved.subtitleBackColor)
+
+        callbacks.onApplySubtitleStylePreset(
+            SubtitleStylePreset(
+                id = "preset_1",
+                name = "Cinema",
+                scale = 1.6,
+                positionPercent = 92L,
+                colorHex = "#FF8CE0FF",
+                borderSize = 2.0,
+                backColorHex = "#CC000000",
+            ),
+        )
+        advanceUntilIdle()
+
+        val afterPreset = settingsRepo.settings.first()
+        assertEquals(1.6, afterPreset.subtitleScale, 0.001)
+        assertEquals(92L, afterPreset.subtitlePositionPercent)
+        assertEquals("#FF8CE0FF", afterPreset.subtitleColor)
+        assertEquals(2.0, afterPreset.subtitleBorderSize, 0.001)
+        assertEquals("#CC000000", afterPreset.subtitleBackColor)
     }
 }

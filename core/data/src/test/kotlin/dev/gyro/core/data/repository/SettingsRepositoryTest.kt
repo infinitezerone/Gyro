@@ -403,6 +403,21 @@ class SettingsRepositoryTest {
             assertEquals("off", current.debandStrength)
             assertFalse(current.deband)
             assertFalse(current.debandStrengthLevel.enabled)
+
+            // 调用 setDeband(true/false) 也必须同步更新 debandStrength。
+            repo.setDebandStrength(DebandStrength.HIGH)
+            assertEquals(DebandStrength.HIGH, store.data.first().debandStrengthLevel)
+            repo.setDeband(false)
+            current = store.data.first()
+            assertFalse(current.deband)
+            assertEquals("off", current.debandStrength)
+            assertEquals(DebandStrength.OFF, current.debandStrengthLevel)
+
+            repo.setDeband(true)
+            current = store.data.first()
+            assertTrue(current.deband)
+            assertEquals("medium", current.debandStrength)
+            assertEquals(DebandStrength.MEDIUM, current.debandStrengthLevel)
         } finally {
             scope.cancel()
         }

@@ -300,13 +300,13 @@ internal fun createPlayerSheetCallbacks(
         onClearShader = { session.clearShader() },
         onSelectCustomShaderFile = { file -> viewModel.setCustomShaderFile(file) },
         onImportCustomShader = onImportCustomShader,
-        onSetDebandStrength = { strength -> session.video.setDebandStrength(strength) },
+        onSetDebandStrength = viewModel::setDebandStrength,
         onSetBrightness = { value -> session.video.setBrightness(value) },
         onSetContrast = { value -> session.video.setContrast(value) },
         onSetSaturation = { value -> session.video.setSaturation(value) },
         onResetColors = { session.video.resetColors() },
         onSetSoftwareVolume = { gain -> session.audio.setSoftwareVolume(gain) },
-        onSetNightMode = { enabled -> session.audio.setNightMode(enabled) },
+        onSetNightMode = viewModel::setNightMode,
         onSetEqualizerGains = { gains -> session.audio.setEqualizerGains(gains) },
         onSetStereoDownmix = { enabled -> session.audio.setStereoDownmix(enabled) },
         onSelectTrack = { type, id -> session.selectTrack(type, id) },
@@ -314,15 +314,15 @@ internal fun createPlayerSheetCallbacks(
         onSelectSpeed = { sp -> session.setSpeed(sp) },
         onSetSubDelay = { delay -> session.tuning.setSubtitleDelay(delay) },
         onSetAudioDelay = { delay -> session.tuning.setAudioDelay(delay) },
-        onSetSubScale = { scale -> session.tuning.setSubtitleScale(scale) },
-        onSetSubPos = { pos -> session.tuning.setSubtitlePosition(pos) },
+        onSetSubScale = viewModel::setSubtitleScale,
+        onSetSubPos = viewModel::setSubtitlePosition,
         onSetHwdec = { mode -> session.setHwdec(mode) },
         onToggleStatsOverlay = { playerState.statsOverlayEnabled = it },
         onToggleBackgroundAudio = { enabled -> viewModel.setBackgroundAudio(enabled) },
         onAddExternalSubtitle = onAddExternalSubtitle,
         onImportSubtitleFonts = onImportSubtitleFonts,
         onGrantSubtitleFolder = onGrantSubtitleFolder,
-        onToggleAudioPassthrough = { enabled -> session.audio.setAudioPassthrough(enabled) },
+        onToggleAudioPassthrough = viewModel::setAudioPassthrough,
         onOpenFullSettings = {
             // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
             session.pause()
@@ -336,18 +336,12 @@ internal fun createPlayerSheetCallbacks(
             onEnterPip()
         },
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
-        onSetSubAssOverride = { mode -> session.tuning.setSubAssOverride(mode) },
-        onSetSubCodepage = { codepage -> session.tuning.setSubtitleCodepage(codepage) },
-        onSetSubColor = { color -> session.tuning.setSubtitleColor(color) },
-        onSetSubBorderSize = { size -> session.tuning.setSubtitleBorderSize(size) },
-        onSetSubBackColor = { color -> session.tuning.setSubtitleBackColor(color) },
-        onApplySubtitleStylePreset = { preset ->
-            session.tuning.setSubtitleScale(preset.scale)
-            session.tuning.setSubtitlePosition(preset.positionPercent)
-            session.tuning.setSubtitleColor(preset.colorHex)
-            session.tuning.setSubtitleBorderSize(preset.borderSize)
-            session.tuning.setSubtitleBackColor(preset.backColorHex)
-        },
+        onSetSubAssOverride = viewModel::setSubAssOverride,
+        onSetSubCodepage = viewModel::setSubtitleCodepage,
+        onSetSubColor = viewModel::setSubtitleColor,
+        onSetSubBorderSize = viewModel::setSubtitleBorderSize,
+        onSetSubBackColor = viewModel::setSubtitleBackColor,
+        onApplySubtitleStylePreset = viewModel::applySubtitleStylePreset,
         onSaveSubtitleStylePreset = viewModel::saveSubtitleStylePreset,
         onDeleteSubtitleStylePreset = viewModel::deleteSubtitleStylePreset,
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },

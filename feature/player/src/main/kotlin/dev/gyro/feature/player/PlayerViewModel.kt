@@ -24,6 +24,7 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
@@ -31,6 +32,7 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
@@ -118,6 +120,87 @@ class PlayerViewModel @Inject constructor(
     fun setBackgroundAudio(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setBackgroundAudio(enabled)
+        }
+    }
+
+    fun setDebandStrength(strength: DebandStrength) {
+        session.video.setDebandStrength(strength)
+        viewModelScope.launch {
+            settingsRepository.setDebandStrength(strength)
+        }
+    }
+
+    fun setNightMode(enabled: Boolean) {
+        session.audio.setNightMode(enabled)
+        viewModelScope.launch {
+            settingsRepository.setNightMode(enabled)
+        }
+    }
+
+    fun setAudioPassthrough(enabled: Boolean) {
+        session.audio.setAudioPassthrough(enabled)
+        viewModelScope.launch {
+            settingsRepository.setAudioPassthrough(enabled)
+        }
+    }
+
+    fun setSubtitleScale(scale: Double) {
+        session.tuning.setSubtitleScale(scale)
+        viewModelScope.launch {
+            settingsRepository.setSubtitleScale(scale)
+        }
+    }
+
+    fun setSubtitlePosition(percent: Long) {
+        session.tuning.setSubtitlePosition(percent)
+        viewModelScope.launch {
+            settingsRepository.setSubtitlePositionPercent(percent)
+        }
+    }
+
+    fun setSubAssOverride(mode: SubAssOverrideMode) {
+        session.tuning.setSubAssOverride(mode)
+        viewModelScope.launch {
+            settingsRepository.setSubAssOverride(mode)
+        }
+    }
+
+    fun setSubtitleCodepage(codepage: String) {
+        session.tuning.setSubtitleCodepage(codepage)
+        viewModelScope.launch {
+            settingsRepository.setSubtitleCodepage(codepage)
+        }
+    }
+
+    fun setSubtitleColor(colorHex: String) {
+        session.tuning.setSubtitleColor(colorHex)
+        viewModelScope.launch {
+            settingsRepository.setSubtitleColor(colorHex)
+        }
+    }
+
+    fun setSubtitleBorderSize(size: Double) {
+        session.tuning.setSubtitleBorderSize(size)
+        viewModelScope.launch {
+            settingsRepository.setSubtitleBorderSize(size)
+        }
+    }
+
+    fun setSubtitleBackColor(colorHex: String) {
+        session.tuning.setSubtitleBackColor(colorHex)
+        viewModelScope.launch {
+            settingsRepository.setSubtitleBackColor(colorHex)
+        }
+    }
+
+    fun applySubtitleStylePreset(preset: SubtitleStylePreset) {
+        session.tuning.setSubtitleScale(preset.scale)
+        session.tuning.setSubtitlePosition(preset.positionPercent)
+        preset.colorHex.trim().takeIf { it.isNotEmpty() }?.let { session.tuning.setSubtitleColor(it) }
+        session.tuning.setSubtitleBorderSize(preset.borderSize)
+        preset.backColorHex.trim().takeIf { it.isNotEmpty() }?.let { session.tuning.setSubtitleBackColor(it) }
+        viewModelScope.launch {
+            settingsRepository.applySubtitleStylePreset(preset)
         }
     }
 
