@@ -13,6 +13,7 @@ Gyro 采用**自研克制高对比悬浮容器 + Expressive 物理弹簧动效**
   - **播放页（`monochrome = true`）**：`MonochromePlayerColorScheme` 纯黑白灰光学中性主题，去除所有品牌色相偏色，保证 HDR 与电影画面白平衡零干扰。
 - **圆角阶梯（`GyroShapes`）**：`Badge (6dp)` → `Chip / Segmented Track (10dp)` → `Group (12dp)` → `Card (16dp)` → `Dialog / Sheet (20dp)`。
 - **单一像素来源（`GyroDimens`）**：页面禁止手写间距字面量（如 `46dp` 缩进、`18dp` 箭头），一律消费 `GyroDimens` 语义 Token。
+- **图标规范（Google Material Symbols）**：所有图标**必须**直接从 Google Material Symbols Rounded（`style=rounded, fill=1, wght=500, grad=0, opsz=24`，下载模板 `https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded/<name>/wght500fill1/24px.svg`）获取并转为 `res/drawable/ic_*.xml` 注册到 `GyroIcons`，**严禁手写编造 `pathData`**。
 - **Expressive 物理动效（`expressivePress` & `GyroMotion`）**：交互按压优先使用 `expressivePress`（物理微缩放 + 弹簧回弹）与 `GyroMotion.defaultSpatialSpec()` 替代全屏黑斑涟漪。
 
 ---
