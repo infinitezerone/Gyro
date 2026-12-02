@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroDayNightIcon
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -80,7 +81,6 @@ fun SettingsScreen(
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
-        onUpdateAutoSkipIntroOutro = { viewModel.setAutoSkipIntroOutro(it) },
         onUpdateSeekStepSeconds = { viewModel.setSeekStepSeconds(it) },
         modifier = modifier,
     )
@@ -102,7 +102,6 @@ fun SettingsContent(
     onNavigateToMpvConfig: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
-    onUpdateAutoSkipIntroOutro: (Boolean) -> Unit = {},
     onUpdateSeekStepSeconds: (Int) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
     onUpdateDynamicColor: (Boolean) -> Unit = {},
@@ -154,18 +153,9 @@ fun SettingsContent(
                             onCheckedChange = onUpdateAutoPip,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_bg_audio),
-                            icon = GyroIcons.Headphones,
+                        BackgroundPlaybackSwitchRow(
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_auto_skip_intro_outro),
-                            icon = GyroIcons.FastForward,
-                            checked = settings.autoSkipIntroOutro,
-                            onCheckedChange = onUpdateAutoSkipIntroOutro,
                         )
                         GyroGroupDivider()
                         GyroSectionHeader(

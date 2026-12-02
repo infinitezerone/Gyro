@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
@@ -296,10 +297,8 @@ private fun PlaybackModesGroup(
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 2. 自动后台播放：标准 Switch 行
-        GyroSwitchRow(
-            title = stringResource(R.string.settings_bg_audio),
-            icon = GyroIcons.Headphones,
+        // 2. 后台播放：全局设置与抽屉共用开关行
+        BackgroundPlaybackSwitchRow(
             checked = state.backgroundAudio,
             onCheckedChange = callbacks.onToggleBackgroundAudio,
         )
