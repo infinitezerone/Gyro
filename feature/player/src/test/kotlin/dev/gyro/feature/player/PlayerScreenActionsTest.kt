@@ -652,6 +652,16 @@ class PlayerScreenActionsTest {
             playerState = playerState,
         )
 
+        // Preview callbacks update the live engine without triggering DataStore writes.
+        callbacks.onPreviewSubScale(2.25)
+        callbacks.onPreviewSubPos(65L)
+        callbacks.onPreviewSubBorderSize(4.5)
+        advanceUntilIdle()
+        val afterPreview = settingsRepo.settings.first()
+        assertEquals(1.0, afterPreview.subtitleScale, 0.001)
+        assertEquals(100L, afterPreview.subtitlePositionPercent)
+        assertEquals(2.5, afterPreview.subtitleBorderSize, 0.001)
+
         callbacks.onSetDebandStrength(DebandStrength.HIGH)
         callbacks.onSetNightMode(true)
         callbacks.onToggleAudioPassthrough(true)

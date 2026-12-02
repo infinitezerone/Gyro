@@ -72,6 +72,9 @@ fun SubtitleStyleForm(
     backColorHex: String,
     onSetBackColor: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onSetScaleFinished: ((Double) -> Unit)? = null,
+    onSetPosFinished: ((Long) -> Unit)? = null,
+    onSetBorderSizeFinished: ((Double) -> Unit)? = null,
 ) {
     var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
     var deletingPreset by remember { mutableStateOf<SubtitleStylePreset?>(null) }
@@ -189,6 +192,9 @@ fun SubtitleStyleForm(
                     onValueChange = { raw ->
                         onSetScale((round(raw * 20f) / 20f).toDouble())
                     },
+                    onValueChangeFinished = onSetScaleFinished?.let { commit ->
+                        { raw -> commit((round(raw * 20f) / 20f).toDouble()) }
+                    },
                 )
             }
             if (styleApplies) {
@@ -203,6 +209,9 @@ fun SubtitleStyleForm(
                     isModified = pos != 100L,
                     onValueChange = { raw ->
                         onSetPos(raw.roundToInt().toLong().coerceIn(0L, 100L))
+                    },
+                    onValueChangeFinished = onSetPosFinished?.let { commit ->
+                        { raw -> commit(raw.roundToInt().toLong().coerceIn(0L, 100L)) }
                     },
                 )
             }
@@ -238,6 +247,9 @@ fun SubtitleStyleForm(
                 isModified = abs(borderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05,
                 onValueChange = { raw ->
                     onSetBorderSize((round(raw * 10f) / 10f).toDouble())
+                },
+                onValueChangeFinished = onSetBorderSizeFinished?.let { commit ->
+                    { raw -> commit((round(raw * 10f) / 10f).toDouble()) }
                 },
             )
             GyroSectionHeader(

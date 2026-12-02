@@ -579,6 +579,7 @@ fun GyroFineTuneSliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onValueChangeFinished: ((Float) -> Unit)? = null,
     step: Float = 1f,
     snapValue: Float? = null,
     snapThreshold: Float = 0f,
@@ -590,9 +591,10 @@ fun GyroFineTuneSliderRow(
     var lastSliderReported by remember(value) { mutableFloatStateOf(value) }
     val clampedSliderValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
 
-    // 与竖向推子同一策略：拖动期间用本地值跟手，下发节流，抬手强制落地。
-    // 下游是 JNI 属性写入（亮度/对比度/延迟）与 DataStore 落盘（跳过片头秒数），逐事件下发代价很高。
+    // 与竖向推子同一策略：拖动期间用本地值跟手，下发节流，抬手强制落地；
+    // 若调用方传入 onValueChangeFinished，则把 DataStore 等持久化写入收敛到抬手 / 点按 / 步进。
     val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
     var dragValue by remember { mutableStateOf<Float?>(null) }
     var isDragging by remember { mutableStateOf(false) }
     var lastEmitAtMs by remember { mutableLongStateOf(0L) }
@@ -654,7 +656,9 @@ fun GyroFineTuneSliderRow(
                     if (onStepDown != null) {
                         onStepDown()
                     } else {
-                        onValueChange((value - step).coerceIn(valueRange.start, valueRange.endInclusive))
+                        val next = (value - step).coerceIn(valueRange.start, valueRange.endInclusive)
+                        onValueChange(next)
+                        latestOnValueChangeFinished?.invoke(next)
                     }
                 },
             )
@@ -674,11 +678,19 @@ fun GyroFineTuneSliderRow(
                     lastSliderReported = resolved
                     emit(resolved, immediate)
                 },
+                onTapCommit = { resolved ->
+                    dragValue = resolved
+                    latestOnValueChangeFinished?.invoke(resolved)
+                },
                 onDragStart = { isDragging = true },
                 onDragEnd = {
                     isDragging = false
                     // 节流窗口内抬手的最后一次移动必须补发，否则值会停在上一档。
-                    dragValue?.let(latestOnValueChange)
+                    val finalValue = dragValue
+                    if (finalValue != null) {
+                        latestOnValueChange(finalValue)
+                        latestOnValueChangeFinished?.invoke(finalValue)
+                    }
                     lastEmitAtMs = SystemClock.uptimeMillis()
                 },
                 modifier = Modifier
@@ -692,7 +704,9 @@ fun GyroFineTuneSliderRow(
                     if (onStepUp != null) {
                         onStepUp()
                     } else {
-                        onValueChange((value + step).coerceIn(valueRange.start, valueRange.endInclusive))
+                        val next = (value + step).coerceIn(valueRange.start, valueRange.endInclusive)
+                        onValueChange(next)
+                        latestOnValueChangeFinished?.invoke(next)
                     }
                 },
             )
@@ -708,6 +722,7 @@ private fun SleekFineTuneSlider(
     snapThreshold: Float,
     onValueChange: (value: Float, immediate: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onTapCommit: (Float) -> Unit = {},
     onDragStart: () -> Unit = {},
     onDragEnd: () -> Unit = {},
 ) {
@@ -729,7 +744,8 @@ private fun SleekFineTuneSlider(
     val tickColor = GyroColors.TextMuted.copy(alpha = 0.55f)
 
     val latestOnValueChange by rememberUpdatedState(onValueChange)
-    fun resolveAtX(xPx: Float, totalWidthPx: Float, thumbPadPx: Float, immediate: Boolean = false) {
+    val latestOnTapCommit by rememberUpdatedState(onTapCommit)
+    fun resolveAtX(xPx: Float, totalWidthPx: Float, thumbPadPx: Float, immediate: Boolean = false): Float {
         val usable = (totalWidthPx - thumbPadPx * 2f).coerceAtLeast(1f)
         val f = ((xPx - thumbPadPx) / usable).coerceIn(0f, 1f)
         val raw = valueRange.start + f * span
@@ -742,6 +758,7 @@ private fun SleekFineTuneSlider(
             raw
         }
         latestOnValueChange(resolved, immediate)
+        return resolved
     }
 
     Canvas(
@@ -750,8 +767,9 @@ private fun SleekFineTuneSlider(
             .pointerInput(valueRange, snapValue, snapThreshold) {
                 detectTapGestures { offset ->
                     val pad = 9.dp.toPx()
-                    // 点击不是拖动，没有抬手补发的机会，必须立即下发。
-                    resolveAtX(offset.x, size.width.toFloat(), pad, immediate = true)
+                    // 点击不是拖动，没有抬手补发的机会，必须立即下发并触发完成回调。
+                    val resolved = resolveAtX(offset.x, size.width.toFloat(), pad, immediate = true)
+                    latestOnTapCommit(resolved)
                 }
             }
             .pointerInput(valueRange, snapValue, snapThreshold) {

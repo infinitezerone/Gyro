@@ -144,11 +144,19 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun previewSubtitleScale(scale: Double) {
+        session.tuning.setSubtitleScale(scale)
+    }
+
     fun setSubtitleScale(scale: Double) {
         session.tuning.setSubtitleScale(scale)
         viewModelScope.launch {
             settingsRepository.setSubtitleScale(scale)
         }
+    }
+
+    fun previewSubtitlePosition(percent: Long) {
+        session.tuning.setSubtitlePosition(percent)
     }
 
     fun setSubtitlePosition(percent: Long) {
@@ -177,6 +185,10 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setSubtitleColor(colorHex)
         }
+    }
+
+    fun previewSubtitleBorderSize(size: Double) {
+        session.tuning.setSubtitleBorderSize(size)
     }
 
     fun setSubtitleBorderSize(size: Double) {

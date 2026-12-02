@@ -34,6 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -345,14 +347,18 @@ fun AudioSubtitleSettingsContent(
 
             // 3. 默认字幕样式
             item {
+                var previewScale by remember(settings.subtitleScale) { mutableDoubleStateOf(settings.subtitleScale) }
+                var previewPos by remember(settings.subtitlePositionPercent) { mutableLongStateOf(settings.subtitlePositionPercent) }
+                var previewBorderSize by remember(settings.subtitleBorderSize) { mutableDoubleStateOf(settings.subtitleBorderSize) }
+
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_sub_default_style))
                     GyroSettingsGroup {
                         SubtitlePreviewCard(
-                            fontScale = settings.subtitleScale,
-                            subPos = settings.subtitlePositionPercent,
+                            fontScale = previewScale,
+                            subPos = previewPos,
                             textColorHex = settings.subtitleColor,
-                            borderSize = settings.subtitleBorderSize,
+                            borderSize = previewBorderSize,
                             backColorHex = settings.subtitleBackColor,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                         )
@@ -375,14 +381,17 @@ fun AudioSubtitleSettingsContent(
                             onApplyPreset = onApplyStylePreset,
                             onSavePreset = onSaveStylePreset,
                             onDeletePreset = onDeleteStylePreset,
-                            scale = settings.subtitleScale,
-                            onSetScale = onUpdateSubtitleScale,
-                            pos = settings.subtitlePositionPercent,
-                            onSetPos = onUpdateSubtitlePositionPercent,
+                            scale = previewScale,
+                            onSetScale = { previewScale = it },
+                            onSetScaleFinished = onUpdateSubtitleScale,
+                            pos = previewPos,
+                            onSetPos = { previewPos = it },
+                            onSetPosFinished = onUpdateSubtitlePositionPercent,
                             colorHex = settings.subtitleColor,
                             onSetColor = onUpdateSubtitleColor,
-                            borderSize = settings.subtitleBorderSize,
-                            onSetBorderSize = onUpdateSubtitleBorderSize,
+                            borderSize = previewBorderSize,
+                            onSetBorderSize = { previewBorderSize = it },
+                            onSetBorderSizeFinished = onUpdateSubtitleBorderSize,
                             backColorHex = settings.subtitleBackColor,
                             onSetBackColor = onUpdateSubtitleBackColor,
                         )

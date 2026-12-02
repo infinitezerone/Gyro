@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -188,34 +189,46 @@ fun GestureSettingsContent(
                                     onCheckedChange = onSetInvertSwipeDirections,
                                 )
                                 GyroGroupDivider()
+                                var previewVolumeSens by remember(config.volumeSensitivity) {
+                                    mutableFloatStateOf(config.volumeSensitivity)
+                                }
                                 GyroFineTuneSliderRow(
                                     label = stringResource(R.string.settings_gesture_volume_sensitivity),
                                     valueText = stringResource(
                                         R.string.settings_gesture_sensitivity_val,
-                                        config.volumeSensitivity,
+                                        previewVolumeSens,
                                     ),
-                                    value = config.volumeSensitivity,
+                                    value = previewVolumeSens,
                                     valueRange = SENSITIVITY_RANGE,
                                     step = SENSITIVITY_STEP,
                                     snapValue = 1f,
                                     snapThreshold = 0.03f,
-                                    isModified = abs(config.volumeSensitivity - 1f) > 0.01f,
-                                    onValueChange = { raw -> onSetVolumeSensitivity(quantizeSensitivity(raw)) },
+                                    isModified = abs(previewVolumeSens - 1f) > 0.01f,
+                                    onValueChange = { raw -> previewVolumeSens = quantizeSensitivity(raw) },
+                                    onValueChangeFinished = { raw ->
+                                        onSetVolumeSensitivity(quantizeSensitivity(raw))
+                                    },
                                 )
                                 GyroGroupDivider()
+                                var previewBrightnessSens by remember(config.brightnessSensitivity) {
+                                    mutableFloatStateOf(config.brightnessSensitivity)
+                                }
                                 GyroFineTuneSliderRow(
                                     label = stringResource(R.string.settings_gesture_brightness_sensitivity),
                                     valueText = stringResource(
                                         R.string.settings_gesture_sensitivity_val,
-                                        config.brightnessSensitivity,
+                                        previewBrightnessSens,
                                     ),
-                                    value = config.brightnessSensitivity,
+                                    value = previewBrightnessSens,
                                     valueRange = SENSITIVITY_RANGE,
                                     step = SENSITIVITY_STEP,
                                     snapValue = 1f,
                                     snapThreshold = 0.03f,
-                                    isModified = abs(config.brightnessSensitivity - 1f) > 0.01f,
-                                    onValueChange = { raw -> onSetBrightnessSensitivity(quantizeSensitivity(raw)) },
+                                    isModified = abs(previewBrightnessSens - 1f) > 0.01f,
+                                    onValueChange = { raw -> previewBrightnessSens = quantizeSensitivity(raw) },
+                                    onValueChangeFinished = { raw ->
+                                        onSetBrightnessSensitivity(quantizeSensitivity(raw))
+                                    },
                                 )
                             }
                         }
@@ -241,19 +254,25 @@ fun GestureSettingsContent(
                         ) {
                             Column {
                                 GyroGroupDivider()
+                                var previewSeekSens by remember(config.seekSensitivity) {
+                                    mutableFloatStateOf(config.seekSensitivity)
+                                }
                                 GyroFineTuneSliderRow(
                                     label = stringResource(R.string.settings_gesture_seek_sensitivity),
                                     valueText = stringResource(
                                         R.string.settings_gesture_sensitivity_val,
-                                        config.seekSensitivity,
+                                        previewSeekSens,
                                     ),
-                                    value = config.seekSensitivity,
+                                    value = previewSeekSens,
                                     valueRange = SENSITIVITY_RANGE,
                                     step = SENSITIVITY_STEP,
                                     snapValue = 1f,
                                     snapThreshold = 0.03f,
-                                    isModified = abs(config.seekSensitivity - 1f) > 0.01f,
-                                    onValueChange = { raw -> onSetSeekSensitivity(quantizeSensitivity(raw)) },
+                                    isModified = abs(previewSeekSens - 1f) > 0.01f,
+                                    onValueChange = { raw -> previewSeekSens = quantizeSensitivity(raw) },
+                                    onValueChangeFinished = { raw ->
+                                        onSetSeekSensitivity(quantizeSensitivity(raw))
+                                    },
                                 )
                             }
                         }
