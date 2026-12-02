@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
             val themeMode = (uiState as? MainActivityUiState.Success)?.settings?.themeMode ?: ThemeMode.SYSTEM
+            val dynamicColor = (uiState as? MainActivityUiState.Success)?.settings?.dynamicColor ?: false
             val isSystemDark = isSystemInDarkTheme()
             val isDark = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemDark
@@ -159,7 +160,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            GyroTheme(darkTheme = isDark) {
+            GyroTheme(darkTheme = isDark, dynamicColor = dynamicColor) {
                 GyroBottomSheetHost {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

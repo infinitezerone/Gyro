@@ -63,6 +63,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDynamicColor(enabled)
+        }
+    }
+
     fun setAutoResume(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoResume(enabled)

@@ -28,6 +28,8 @@ interface SettingsRepository {
     suspend fun updateGestureConfig(transform: (PlayerGestureConfig) -> PlayerGestureConfig)
 
     suspend fun setThemeMode(themeMode: ThemeMode): UserSettings
+    suspend fun setDynamicColor(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(dynamicColor = enabled) }
     suspend fun setAutoResume(enabled: Boolean): UserSettings
     suspend fun setAutoPip(enabled: Boolean): UserSettings
     suspend fun setBackgroundAudio(enabled: Boolean): UserSettings

@@ -1,14 +1,18 @@
 package dev.gyro.feature.settings
 
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,8 +24,6 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
@@ -66,6 +68,7 @@ fun SettingsScreen(
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
+        onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
@@ -90,39 +93,10 @@ fun SettingsContent(
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
+    onUpdateDynamicColor: (Boolean) -> Unit = {},
 ) {
-    var showThemePicker by remember { mutableStateOf(false) }
-
-    if (showThemePicker) {
-        val themeOptions = listOf(
-            GyroOptionItem(
-                title = stringResource(R.string.settings_theme_system),
-                selected = settings.themeMode == ThemeMode.SYSTEM,
-            ),
-            GyroOptionItem(
-                title = stringResource(R.string.settings_theme_light),
-                selected = settings.themeMode == ThemeMode.LIGHT,
-            ),
-            GyroOptionItem(
-                title = stringResource(R.string.settings_theme_dark),
-                selected = settings.themeMode == ThemeMode.DARK,
-            ),
-        )
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.settings_theme_mode),
-            options = themeOptions,
-            onSelect = { idx ->
-                val mode = when (idx) {
-                    0 -> ThemeMode.SYSTEM
-                    1 -> ThemeMode.LIGHT
-                    else -> ThemeMode.DARK
-                }
-                onUpdateThemeMode(mode)
-                showThemePicker = false
-            },
-            onDismiss = { showThemePicker = false },
-        )
-    }
+    val isSystemDark = isSystemInDarkTheme()
+    val followSystem = settings.themeMode == ThemeMode.SYSTEM
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -275,11 +249,6 @@ fun SettingsContent(
 
             // 3. 通用（外观主题 + 本地来源管理）
             item {
-                val currentModeLabel = when (settings.themeMode) {
-                    ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
-                    ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
-                    ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-                }
                 val localSourcesSummary = when {
                     customFolderCount == null -> when {
                         permissionSnapshot.isPartial ->
@@ -305,12 +274,48 @@ fun SettingsContent(
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_general))
                     GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_theme_mode),
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_theme_system),
                             icon = GyroIcons.ColorTone,
-                            value = currentModeLabel,
-                            onClick = { showThemePicker = true },
+                            checked = followSystem,
+                            onCheckedChange = { follow ->
+                                onUpdateThemeMode(
+                                    if (follow) {
+                                        ThemeMode.SYSTEM
+                                    } else if (isSystemDark) {
+                                        ThemeMode.DARK
+                                    } else {
+                                        ThemeMode.LIGHT
+                                    },
+                                )
+                            },
                         )
+                        AnimatedVisibility(
+                            visible = !followSystem,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Column {
+                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                                GyroSwitchRow(
+                                    title = stringResource(R.string.settings_theme_dark),
+                                    icon = GyroIcons.ColorTone,
+                                    checked = settings.themeMode == ThemeMode.DARK,
+                                    onCheckedChange = { dark ->
+                                        onUpdateThemeMode(if (dark) ThemeMode.DARK else ThemeMode.LIGHT)
+                                    },
+                                )
+                            }
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                            GyroSwitchRow(
+                                title = stringResource(R.string.settings_dynamic_color),
+                                icon = GyroIcons.ColorTone,
+                                checked = settings.dynamicColor,
+                                onCheckedChange = onUpdateDynamicColor,
+                            )
+                        }
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_folders_manage),

@@ -659,6 +659,7 @@
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色模式</string>
     <string name="settings_theme_dark">深色模式</string>
+    <string name="settings_dynamic_color">动态取色</string>
     <string name="settings_group_expert">专家配置</string>
     <string name="settings_gesture_summary_fmt">双击 %1$d 秒 · 长按 %2$.1fX</string>
     <string name="settings_rendering_entry_title">视频</string>

@@ -1,9 +1,12 @@
 package dev.gyro.core.designsystem.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +15,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
 // —— Gyro 品牌色阶：中性白黑灰基底 + 暮光灰紫 Dusk Lavender（mpv / 杰洛）+ 赛博薄荷绿（铁球 / 技术引擎） ——
 val DuskLavender = Color(0xFF8F72CC) // 暗色主交互 / 进度条 / 开关轨道（低饱和雾感紫，耐看不刺眼）
@@ -213,15 +217,33 @@ fun createGyroColorScheme(
 fun GyroTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     monochrome: Boolean = false,
+    dynamicColor: Boolean = false,
     customColorScheme: GyroColorScheme? = null,
     typography: GyroTypographySpec = DefaultGyroTypographySpec,
     shapes: GyroShapeSpec = DefaultGyroShapeSpec,
     motionScheme: MotionScheme = GyroMotion.scheme,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
     val colorScheme = when {
         monochrome -> MonochromePlayerColorScheme
         customColorScheme != null -> customColorScheme
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val dynamicScheme = if (darkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context)
+            }
+            remember(darkTheme, dynamicScheme) {
+                createGyroColorScheme(
+                    darkTheme = darkTheme,
+                    primary = dynamicScheme.primary,
+                    primaryLight = dynamicScheme.primary,
+                    onPrimary = dynamicScheme.onPrimary,
+                    secondary = dynamicScheme.tertiary,
+                )
+            }
+        }
         darkTheme -> DarkGyroColorScheme
         else -> LightGyroColorScheme
     }

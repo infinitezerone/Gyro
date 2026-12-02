@@ -49,6 +49,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setThemeMode(themeMode: ThemeMode) =
         updateSettings { it.copy(themeMode = themeMode) }
 
+    override suspend fun setDynamicColor(enabled: Boolean) =
+        updateSettings { it.copy(dynamicColor = enabled) }
+
     override suspend fun setAutoResume(enabled: Boolean) =
         updateSettings { it.copy(autoResume = enabled) }
 

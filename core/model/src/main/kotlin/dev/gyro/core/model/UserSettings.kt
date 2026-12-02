@@ -57,6 +57,7 @@ enum class ThemeMode {
 @Serializable
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
     val autoResume: Boolean = true,
     val autoPip: Boolean = true,
     val backgroundAudio: Boolean = false,
