@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -19,8 +20,9 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
+import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.UserSettings
@@ -87,23 +89,17 @@ fun AudioSettingsContent(
                         onClick = { showLanguageSheet = true },
                     )
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroSwitchRow(
-                        title = stringResource(R.string.audio_loudness_leveling),
-                        icon = GyroIcons.GraphicEq,
+                    LoudnessLevelingSwitchRow(
                         checked = settings.nightMode,
                         onCheckedChange = onUpdateNightMode,
                     )
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroSwitchRow(
-                        title = stringResource(R.string.hub_stereo_downmix),
-                        icon = GyroIcons.VolumeHigh,
+                    StereoDownmixSwitchRow(
                         checked = settings.stereoDownmix,
                         onCheckedChange = onUpdateStereoDownmix,
                     )
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    GyroSwitchRow(
-                        title = stringResource(R.string.hub_audio_passthrough),
-                        icon = GyroIcons.Headphones,
+                    AudioPassthroughSwitchRow(
                         checked = settings.audioPassthrough,
                         onCheckedChange = onUpdateAudioPassthrough,
                     )

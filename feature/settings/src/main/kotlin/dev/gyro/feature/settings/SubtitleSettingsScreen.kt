@@ -51,10 +51,12 @@ import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.SubtitlePreviewCard
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
+import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -214,7 +216,7 @@ fun SubtitleSettingsContent(
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.sub_codepage_title),
-                            value = subtitleCodepageLabel(settings.subtitleCodepage),
+                            value = gyroSubtitleCodepageLabel(settings.subtitleCodepage),
                             valueHighlighted = !settings.subtitleCodepage.equals(
                                 SUBTITLE_CODEPAGE_AUTO,
                                 ignoreCase = true,
@@ -334,14 +336,9 @@ fun SubtitleSettingsContent(
     }
 
     if (showCodepageSheet) {
-        val codepageItems = listOf(
-            SUBTITLE_CODEPAGE_AUTO to stringResource(R.string.sub_codepage_auto),
-            "utf-8" to stringResource(R.string.sub_codepage_utf8),
-            "gb18030" to stringResource(R.string.sub_codepage_gb18030),
-            "big5" to stringResource(R.string.sub_codepage_big5),
-            "shift-jis" to stringResource(R.string.sub_codepage_shift_jis),
-            "euc-kr" to stringResource(R.string.sub_codepage_euc_kr),
-        )
+        val codepageItems = GyroSubtitleCodepageOptions.map { (value, labelRes) ->
+            value to stringResource(labelRes)
+        }
         GyroOptionBottomSheet(
             title = stringResource(R.string.sub_codepage_title),
             options = codepageItems.map { (value, label) ->
@@ -509,15 +506,4 @@ private fun formatFontFileSize(sizeBytes: Long): String {
     } else {
         String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
     }
-}
-
-@Composable
-private fun subtitleCodepageLabel(codepage: String): String = when (codepage.trim().lowercase()) {
-    "", SUBTITLE_CODEPAGE_AUTO -> stringResource(R.string.sub_codepage_auto)
-    "utf-8", "utf8" -> stringResource(R.string.sub_codepage_utf8)
-    "gb18030", "gbk", "gb2312" -> stringResource(R.string.sub_codepage_gb18030)
-    "big5" -> stringResource(R.string.sub_codepage_big5)
-    "shift-jis", "sjis" -> stringResource(R.string.sub_codepage_shift_jis)
-    "euc-kr" -> stringResource(R.string.sub_codepage_euc_kr)
-    else -> codepage.trim().uppercase()
 }

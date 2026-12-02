@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -151,4 +152,49 @@ private fun formatEqGainShort(gain: Double): String {
     } else {
         String.format(Locale.US, "%+.1f", gain)
     }
+}
+
+@Composable
+fun LoudnessLevelingSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.audio_loudness_leveling),
+        icon = GyroIcons.GraphicEq,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun StereoDownmixSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.hub_stereo_downmix),
+        icon = GyroIcons.VolumeHigh,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun AudioPassthroughSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.hub_audio_passthrough),
+        icon = GyroIcons.Headphones,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
 }

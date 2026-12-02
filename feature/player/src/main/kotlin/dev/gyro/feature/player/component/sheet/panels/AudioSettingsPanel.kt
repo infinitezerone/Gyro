@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroEqPresets
@@ -34,7 +35,8 @@ import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSwitchRow
+import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
+import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.component.findMatchedEqPresetIndex
 import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -212,8 +214,7 @@ private fun AudioEffectsCard(
             expanded = expanded,
             onToggle = onToggleExpanded,
         ) {
-            GyroSwitchRow(
-                title = stringResource(R.string.audio_loudness_leveling),
+            LoudnessLevelingSwitchRow(
                 checked = state.nightMode,
                 onCheckedChange = callbacks.onSetNightMode,
             )
@@ -264,14 +265,12 @@ private fun AudioSyncAndOutputCard(
                 onValueChange = callbacks.onSetAudioDelay,
             )
             GyroGroupDivider()
-            GyroSwitchRow(
-                title = stringResource(R.string.hub_stereo_downmix),
+            StereoDownmixSwitchRow(
                 checked = state.stereoDownmix,
                 onCheckedChange = callbacks.onSetStereoDownmix,
             )
             GyroGroupDivider()
-            GyroSwitchRow(
-                title = stringResource(R.string.hub_audio_passthrough),
+            AudioPassthroughSwitchRow(
                 checked = state.audioPassthrough,
                 onCheckedChange = callbacks.onToggleAudioPassthrough,
             )

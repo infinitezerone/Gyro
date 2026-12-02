@@ -43,6 +43,7 @@ import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
+import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.HwdecSelectorControl
@@ -139,21 +140,12 @@ private fun VideoGeometryCard(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                options.forEach { mode ->
-                    GyroChip(
-                        label = mode.displayLabel(),
-                        selected = currentMode == mode,
-                        onClick = { onSelectMode(mode) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            GyroSegmentedControl(
+                options = options.map { it.displayLabel() },
+                selectedIndex = options.indexOf(currentMode).coerceAtLeast(0),
+                onSelect = { idx -> onSelectMode(options[idx]) },
+                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
+            )
         }
 
         GyroGroupDivider()

@@ -58,6 +58,7 @@ import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroQuickTile
+import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -475,21 +476,16 @@ private fun SpeedQuickCard(
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            HubSpeedPresets.forEach { speed ->
-                GyroChip(
-                    label = "${formatSpeedValue(speed)}x",
-                    selected = abs(currentSpeed - speed) < 0.01f,
-                    onClick = { onSelectSpeed(speed) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        GyroSegmentedControl(
+            options = HubSpeedPresets.map { "${formatSpeedValue(it)}x" },
+            selectedIndex = HubSpeedPresets.indexOfFirst { abs(currentSpeed - it) < 0.01f },
+            onSelect = { idx -> onSelectSpeed(HubSpeedPresets[idx]) },
+            modifier = Modifier.padding(
+                start = GyroDimens.ContentInset,
+                end = GyroDimens.ContentInset,
+                bottom = 12.dp,
+            ),
+        )
     }
 }
 

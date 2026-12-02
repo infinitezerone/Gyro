@@ -34,7 +34,9 @@ import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
+import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.BuiltInSubtitleStylePresets
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -335,18 +337,10 @@ private fun SubtitleFontsAndEncodingCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val codepagePresets = listOf(
-        SUBTITLE_CODEPAGE_AUTO to stringResource(R.string.sub_codepage_auto),
-        "utf-8" to stringResource(R.string.sub_codepage_utf8),
-        "gb18030" to stringResource(R.string.sub_codepage_gb18030),
-        "big5" to stringResource(R.string.sub_codepage_big5),
-        "shift-jis" to stringResource(R.string.sub_codepage_shift_jis),
-        "euc-kr" to stringResource(R.string.sub_codepage_euc_kr),
-    )
-    val codepageLabel = codepagePresets
-        .firstOrNull { (key, _) -> state.subCodepage.equals(key, ignoreCase = true) }
-        ?.second
-        ?: state.subCodepage.uppercase()
+    val codepagePresets = GyroSubtitleCodepageOptions.map { (key, labelRes) ->
+        key to stringResource(labelRes)
+    }
+    val codepageLabel = gyroSubtitleCodepageLabel(state.subCodepage)
     val summary = if (state.subtitleFontCount > 0) {
         "$codepageLabel · ${stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)}"
     } else {

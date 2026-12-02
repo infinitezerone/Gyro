@@ -157,26 +157,6 @@ fun SettingsContent(
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
-                        GyroGroupDivider()
-                        GyroSectionHeader(
-                            title = stringResource(R.string.settings_seek_step),
-                            horizontalPadding = GyroDimens.ContentInset,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        val seekSteps = listOf(5, 10, 15, 30)
-                        GyroSegmentedControl(
-                            options = seekSteps.map {
-                                stringResource(R.string.settings_gesture_seek_seconds_val, it)
-                            },
-                            selectedIndex = seekSteps.indexOf(settings.seekStepSeconds).coerceAtLeast(0),
-                            onSelect = { idx -> onUpdateSeekStepSeconds(seekSteps[idx]) },
-                            modifier = Modifier.padding(
-                                start = GyroDimens.ContentInset,
-                                end = GyroDimens.ContentInset,
-                                top = 4.dp,
-                                bottom = 12.dp,
-                            ),
-                        )
                     }
                 }
             }
