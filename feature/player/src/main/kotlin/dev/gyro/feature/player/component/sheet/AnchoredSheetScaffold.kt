@@ -501,7 +501,12 @@ internal fun AnchoredSheetScaffold(
                         .fillMaxWidth()
                         .then(
                             if (!isLandscape) {
-                                Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+                                Modifier
+                                    .windowInsetsPadding(
+                                        WindowInsets.navigationBarsIgnoringVisibility
+                                            .only(WindowInsetsSides.Bottom),
+                                    )
+                                    .padding(bottom = 16.dp)
                             } else {
                                 Modifier
                                     .windowInsetsPadding(
@@ -510,8 +515,11 @@ internal fun AnchoredSheetScaffold(
                                             .only(WindowInsetsSides.End)
                                     )
                                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                                    .padding(top = 8.dp)
+                                    .windowInsetsPadding(
+                                        WindowInsets.navigationBarsIgnoringVisibility
+                                            .only(WindowInsetsSides.Bottom),
+                                    )
+                                    .padding(top = 8.dp, bottom = 16.dp)
                             }
                         )
                 ) {

@@ -941,6 +941,7 @@ fun GyroOptionBottomSheet(
     options: List<GyroOptionItem>,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
+    dismissOnSelect: Boolean = true,
 ) {
     GyroBottomSheet(
         title = title,
@@ -956,7 +957,7 @@ fun GyroOptionBottomSheet(
                     enabled = option.enabled,
                     onClick = {
                         onSelect(index)
-                        onDismiss()
+                        if (dismissOnSelect) onDismiss()
                     },
                 )
             }

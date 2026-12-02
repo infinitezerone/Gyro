@@ -116,6 +116,7 @@ fun FavoriteTargetPickerSheet(
                 }
             },
             onDismiss = onDismiss,
+            dismissOnSelect = false,
         )
     }
 }
