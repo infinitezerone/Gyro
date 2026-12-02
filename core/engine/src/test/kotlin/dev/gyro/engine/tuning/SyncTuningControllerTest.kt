@@ -201,4 +201,15 @@ class SyncTuningControllerTest {
         )
         assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
     }
+
+    @Test
+    fun onConfigChanged_guiAssOverrideChangeWinsOverUntouchedMpvConf() {
+        controller.onConfigChanged(
+            previousSettings = UserSettings(subAssOverrideMode = "no"),
+            newSettings = UserSettings(subAssOverrideMode = "scale"),
+            previousUserOptions = mapOf("sub-ass-override" to "no"),
+            newUserOptions = mapOf("sub-ass-override" to "no"),
+        )
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
+    }
 }

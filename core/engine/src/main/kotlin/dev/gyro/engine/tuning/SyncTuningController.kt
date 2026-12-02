@@ -93,42 +93,42 @@ class SyncTuningController(
         hasExplicitSubScaleWithWindow = newUserOptions.containsKey("sub-scale-with-window")
         hasExplicitSubUseMargins = newUserOptions.containsKey("sub-use-margins")
         applySubtitleViewportPolicy()
-        if (previousSettings.subtitleScale != newSettings.subtitleScale ||
-            previousUserOptions["sub-scale"] != newUserOptions["sub-scale"]
-        ) {
+        if (previousUserOptions["sub-scale"] != newUserOptions["sub-scale"]) {
             val rawScale = newUserOptions["sub-scale"]?.toDoubleOrNull() ?: newSettings.subtitleScale
             _subtitleScale.value = (Math.round(rawScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
+        } else if (previousSettings.subtitleScale != newSettings.subtitleScale) {
+            _subtitleScale.value = (Math.round(newSettings.subtitleScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
         }
-        if (previousSettings.subtitlePositionPercent != newSettings.subtitlePositionPercent ||
-            previousUserOptions["sub-pos"] != newUserOptions["sub-pos"]
-        ) {
+        if (previousUserOptions["sub-pos"] != newUserOptions["sub-pos"]) {
             val rawPos = newUserOptions["sub-pos"]?.toLongOrNull() ?: newSettings.subtitlePositionPercent
             _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
+        } else if (previousSettings.subtitlePositionPercent != newSettings.subtitlePositionPercent) {
+            _subtitlePositionPercent.value = newSettings.subtitlePositionPercent.coerceIn(SUB_POS_RANGE)
         }
-        if (previousSettings.subAssOverrideLevel != newSettings.subAssOverrideLevel ||
-            previousUserOptions["sub-ass-override"] != newUserOptions["sub-ass-override"]
-        ) {
+        if (previousUserOptions["sub-ass-override"] != newUserOptions["sub-ass-override"]) {
             _subAssOverrideMode.value = resolveAssOverride(newSettings, newUserOptions)
+        } else if (previousSettings.subAssOverrideLevel != newSettings.subAssOverrideLevel) {
+            _subAssOverrideMode.value = newSettings.subAssOverrideLevel
         }
-        if (previousSettings.subtitleCodepage != newSettings.subtitleCodepage ||
-            previousUserOptions["sub-codepage"] != newUserOptions["sub-codepage"]
-        ) {
+        if (previousUserOptions["sub-codepage"] != newUserOptions["sub-codepage"]) {
             _subtitleCodepage.value = resolveCodepage(newSettings, newUserOptions)
+        } else if (previousSettings.subtitleCodepage != newSettings.subtitleCodepage) {
+            _subtitleCodepage.value = newSettings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO }
         }
-        if (previousSettings.subtitleColor != newSettings.subtitleColor ||
-            previousUserOptions["sub-color"] != newUserOptions["sub-color"]
-        ) {
+        if (previousUserOptions["sub-color"] != newUserOptions["sub-color"]) {
             _subtitleColor.value = resolveColor(newSettings, newUserOptions)
+        } else if (previousSettings.subtitleColor != newSettings.subtitleColor) {
+            _subtitleColor.value = newSettings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE }
         }
-        if (previousSettings.subtitleBorderSize != newSettings.subtitleBorderSize ||
-            previousUserOptions["sub-border-size"] != newUserOptions["sub-border-size"]
-        ) {
+        if (previousUserOptions["sub-border-size"] != newUserOptions["sub-border-size"]) {
             _subtitleBorderSize.value = resolveBorderSize(newSettings, newUserOptions)
+        } else if (previousSettings.subtitleBorderSize != newSettings.subtitleBorderSize) {
+            _subtitleBorderSize.value = (Math.round(newSettings.subtitleBorderSize * 10.0) / 10.0).coerceIn(SUB_BORDER_SIZE_RANGE)
         }
-        if (previousSettings.subtitleBackColor != newSettings.subtitleBackColor ||
-            previousUserOptions["sub-back-color"] != newUserOptions["sub-back-color"]
-        ) {
+        if (previousUserOptions["sub-back-color"] != newUserOptions["sub-back-color"]) {
             _subtitleBackColor.value = resolveBackColor(newSettings, newUserOptions)
+        } else if (previousSettings.subtitleBackColor != newSettings.subtitleBackColor) {
+            _subtitleBackColor.value = newSettings.subtitleBackColor.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
         }
     }
 
