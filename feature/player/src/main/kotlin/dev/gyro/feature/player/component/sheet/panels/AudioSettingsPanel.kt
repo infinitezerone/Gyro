@@ -86,7 +86,6 @@ internal fun AudioSettingsPanelContent(
             preset.zip(state.eqGainsDb).all { (a, b) -> abs(a - b) < 0.05 }
     }
     var effectsExpanded by rememberSaveable { mutableStateOf(false) }
-    var customEqExpanded by rememberSaveable { mutableStateOf(eqModified && matchedPreset == null) }
     var syncOutputExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -107,8 +106,6 @@ internal fun AudioSettingsPanelContent(
             matchedPreset = matchedPreset,
             expanded = effectsExpanded,
             onToggleExpanded = { effectsExpanded = !effectsExpanded },
-            customEqExpanded = customEqExpanded,
-            onToggleCustomEq = { customEqExpanded = !customEqExpanded },
         )
 
         AudioSyncAndOutputCard(
@@ -218,8 +215,6 @@ private fun AudioEffectsCard(
     matchedPreset: Pair<Int, List<Double>>?,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    customEqExpanded: Boolean,
-    onToggleCustomEq: () -> Unit,
 ) {
     val eqLabel = when {
         matchedPreset != null -> stringResource(matchedPreset.first)
@@ -281,63 +276,53 @@ private fun AudioEffectsCard(
                 }
             }
 
-            GyroGroupDivider()
-
-            GyroExpandableSection(
-                title = stringResource(R.string.sheet_section_eq_custom),
-                summary = if (eqModified) eqLabel else null,
-                summaryHighlighted = eqModified && matchedPreset == null,
-                expanded = customEqExpanded,
-                onToggle = onToggleCustomEq,
+            // 10 段推子按可用宽度均分：固定 32dp + 横向滚动在 360dp 的横屏抽屉里放不下
+            // （10×32 + 9×2 = 338 > 328），末段会被裁掉且没有任何可滚动的提示。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = GyroDimens.ContentInset, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                // 10 段推子按可用宽度均分：固定 32dp + 横向滚动在 360dp 的横屏抽屉里放不下
-                // （10×32 + 9×2 = 338 > 328），末段会被裁掉且没有任何可滚动的提示。
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = GyroDimens.ContentInset, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    EQUALIZER_BANDS.forEachIndexed { index, band ->
-                        val gain = state.eqGainsDb.getOrElse(index) { 0.0 }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = formatEqGainShort(gain),
-                                style = GyroTypography.Caption,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (abs(gain) >= 0.05) GyroColors.PrimaryLight else GyroColors.TextMuted,
-                            )
-                            GyroVerticalSlider(
-                                value = gain.toFloat(),
-                                valueRange = -EQUALIZER_GAIN_LIMIT_DB.toFloat()..EQUALIZER_GAIN_LIMIT_DB.toFloat(),
-                                snapValue = 0f,
-                                snapThreshold = 0.5f,
-                                onValueChange = { raw ->
-                                    callbacks.onPreviewEqualizerGains(
-                                        updatedEqGains(state.eqGainsDb, index, raw)
-                                    )
-                                },
-                                onValueChangeFinished = { raw ->
-                                    callbacks.onSetEqualizerGains(
-                                        updatedEqGains(state.eqGainsDb, index, raw)
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Text(
-                                text = eqBandShortLabel(band),
-                                style = GyroTypography.Caption,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                color = GyroColors.TextMuted,
-                            )
-                        }
+                EQUALIZER_BANDS.forEachIndexed { index, band ->
+                    val gain = state.eqGainsDb.getOrElse(index) { 0.0 }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = formatEqGainShort(gain),
+                            style = GyroTypography.Caption,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (abs(gain) >= 0.05) GyroColors.PrimaryLight else GyroColors.TextMuted,
+                        )
+                        GyroVerticalSlider(
+                            value = gain.toFloat(),
+                            valueRange = -EQUALIZER_GAIN_LIMIT_DB.toFloat()..EQUALIZER_GAIN_LIMIT_DB.toFloat(),
+                            snapValue = 0f,
+                            snapThreshold = 0.5f,
+                            onValueChange = { raw ->
+                                callbacks.onPreviewEqualizerGains(
+                                    updatedEqGains(state.eqGainsDb, index, raw)
+                                )
+                            },
+                            onValueChangeFinished = { raw ->
+                                callbacks.onSetEqualizerGains(
+                                    updatedEqGains(state.eqGainsDb, index, raw)
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = eqBandShortLabel(band),
+                            style = GyroTypography.Caption,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            color = GyroColors.TextMuted,
+                        )
                     }
                 }
             }

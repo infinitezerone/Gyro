@@ -261,7 +261,7 @@
     <string name="common_off">关闭</string>
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
-    <string name="hud_speed_indicator">%1$.1fX 播放中</string>
+    <string name="hud_speed_indicator">%1$.1fx 播放中</string>
     <string name="hud_rewind_seconds">-%d秒</string>
     <string name="hud_forward_seconds">+%d秒</string>
 
@@ -318,7 +318,7 @@
     <string name="settings_gesture_seek_seconds">双击快进步长</string>
     <string name="settings_gesture_seek_seconds_val">%d 秒</string>
     <string name="settings_gesture_speed_multiplier">长按倍速档位</string>
-    <string name="settings_gesture_speed_multiplier_val">%.1fX</string>
+    <string name="settings_gesture_speed_multiplier_val">%.1fx</string>
     <string name="settings_gesture_reset_defaults">恢复默认手势设置</string>
 
     <!-- mpv.conf Additions -->
@@ -372,7 +372,7 @@
     <string name="shader_none_desc">原画直出</string>
     <string name="shader_anime4k_upscale">Anime4K 动漫超分</string>
     <string name="shader_anime4k_upscale_desc">动漫线条增强</string>
-    <string name="shader_cas_sharpen">AMD CAS 超清锐化</string>
+    <string name="shader_cas_sharpen">AMD CAS 锐化</string>
     <string name="shader_cas_sharpen_desc">通用画面锐化</string>
     <string name="shader_anime4k_short">Anime4K 动漫</string>
     <string name="shader_cas_short">AMD CAS 锐化</string>
@@ -404,17 +404,17 @@
 
     <!-- R8: HDR & tone mapping -->
     <string name="tone_map_auto">自动</string>
-    <string name="tone_map_auto_desc">自适应色调映射</string>
+    <string name="tone_map_auto_desc">自动选择最佳曲线</string>
     <string name="tone_map_bt2446a">BT.2446a</string>
-    <string name="tone_map_bt2446a_desc">广播标准，色彩写实</string>
+    <string name="tone_map_bt2446a_desc">保留高光细节，色彩自然</string>
     <string name="tone_map_bt2390">BT.2390</string>
-    <string name="tone_map_bt2390_desc">ITU 标准，整体均衡</string>
+    <string name="tone_map_bt2390_desc">ITU-R 标准，观感均衡</string>
     <string name="deband_level_off">关闭</string>
     <string name="deband_level_low">轻</string>
     <string name="deband_level_medium">中</string>
     <string name="deband_level_high">强</string>
     <string name="tone_map_spline">Spline</string>
-    <string name="tone_map_spline_desc">过渡平滑，适合明亮场景</string>
+    <string name="tone_map_spline_desc">平滑过渡，兼顾高光细节</string>
 
     <!-- R8: Audio settings rows -->
     <string name="settings_audio_track">音频轨道</string>

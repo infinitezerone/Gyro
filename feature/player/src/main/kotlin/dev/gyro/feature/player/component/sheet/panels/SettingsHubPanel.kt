@@ -6,11 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -56,7 +52,6 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroQuickTile
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -82,17 +77,16 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
 
-private val HubSpeedPresets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
+private val HubSpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 /**
  * 播放页抽屉首页 (SettingsHubPanel)。
  *
- * 按渐进式披露与“纯动作归磁贴、状态归列表行”原则组织，全页最多 2 层：
- * 1. 顶部纯动作磁贴：画中画（一次性触发动作，无状态驻留）；
- * 2. 播放方式分组：循环模式（Chips平铺直选）、后台播放（Switch）、定时关闭（折叠行带剩余时间摘要）；
- * 3. 倍速直控卡片：标题行右侧可进入连续微调，下方直接点选常用档位；
- * 4. 三大核心领域（画面 / 声音 / 字幕）：带状态摘要与非默认高亮；
- * 5. 媒体信息与诊断 + 应用设置。
+ * 按渐进式披露组织，全页最多 2 层：
+ * 1. 播放方式分组：循环模式（Chips 平铺直选）、后台播放（Switch）、定时关闭、跳过片头/片尾、画中画；
+ * 2. 倍速直控卡片：5 个高频倍速单行平铺，标题栏可进入完整微调面板；
+ * 3. 三大核心领域（画面 / 声音 / 字幕）：带状态摘要与非默认高亮；
+ * 4. 媒体信息与诊断 + 应用设置。
  */
 @Composable
 internal fun SettingsHubPanelContent(
@@ -109,8 +103,6 @@ internal fun SettingsHubPanelContent(
             .padding(top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
     ) {
-        HubQuickActionRow(callbacks = callbacks)
-
         PlaybackModesGroup(
             state = state,
             timerExpanded = timerExpanded,
@@ -135,28 +127,6 @@ internal fun SettingsHubPanelContent(
             callbacks = callbacks,
             onNavigate = onNavigate,
         )
-    }
-}
-
-@Composable
-private fun HubQuickActionRow(
-    callbacks: PlayerSheetCallbacks,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        GyroQuickTile(
-            label = stringResource(R.string.sheet_quick_pip),
-            icon = GyroIcons.Pip,
-            selected = false,
-            onClick = callbacks.onEnterPip,
-            modifier = Modifier.weight(1f),
-        )
-        // 磁贴只放“一次性动作”，保持标准栅格比例，空位自然留白
-        Spacer(modifier = Modifier.weight(3f))
     }
 }
 
@@ -363,6 +333,14 @@ private fun PlaybackModesGroup(
             valueHighlighted = skipProfile != null || state.autoSkipIntroOutro,
             onClick = { onNavigate(PlayerSheetRoute.SKIP) },
         )
+
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+
+        GyroNavigationRow(
+            title = stringResource(R.string.sheet_quick_pip),
+            icon = GyroIcons.Pip,
+            onClick = callbacks.onEnterPip,
+        )
     }
 
     if (showCustomDialog) {
@@ -389,7 +367,6 @@ private fun SpeedQuickCard(
     onOpenFineTune: () -> Unit,
 ) {
     val speedModified = abs(currentSpeed - 1.0f) >= 0.01f
-    val speedScrollState = rememberScrollState()
 
     GyroSettingsGroup {
         Row(
@@ -428,38 +405,18 @@ private fun SpeedQuickCard(
             )
         }
 
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(speedScrollState)
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                HubSpeedPresets.forEach { speed ->
-                    GyroChip(
-                        label = "${formatSpeedValue(speed)}x",
-                        selected = abs(currentSpeed - speed) < 0.01f,
-                        onClick = { onSelectSpeed(speed) },
-                        modifier = Modifier.widthIn(min = 52.dp),
-                    )
-                }
-            }
-            if (speedScrollState.canScrollForward) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(28.dp)
-                        .height(34.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color.Transparent, GyroColors.PanelCard.copy(alpha = 0.95f))
-                            )
-                        ),
+            HubSpeedPresets.forEach { speed ->
+                GyroChip(
+                    label = "${formatSpeedValue(speed)}x",
+                    selected = abs(currentSpeed - speed) < 0.01f,
+                    onClick = { onSelectSpeed(speed) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

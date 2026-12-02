@@ -286,7 +286,7 @@ private fun ColorCalibrationCard(
             onToggle = onToggle,
         ) {
             GyroSectionHeader(
-                title = stringResource(R.string.settings_video_color_calibration),
+                title = "",
                 actionLabel = stringResource(R.string.action_reset),
                 onActionClick = callbacks.onResetColors,
                 actionEnabled = hasModifications,

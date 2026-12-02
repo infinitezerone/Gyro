@@ -259,57 +259,57 @@
     <string name="shader_custom">Custom Shader</string>
 
     <!-- R2: Custom mpv.conf Configuration -->
-    <string name="settings_mpv_conf">mpv.conf Advanced Configuration</string>
+    <string name="settings_mpv_conf">Advanced mpv.conf</string>
     <string name="settings_mpv_conf_desc">Custom mpv native configuration and parameter injection</string>
     <string name="mpv_config_title">mpv.conf Editor</string>
-    <string name="mpv_config_save">Save &amp; Apply</string>
-    <string name="mpv_config_reset_default">Reset to Default</string>
+    <string name="mpv_config_save">Save &amp; apply</string>
+    <string name="mpv_config_reset_default">Reset to default</string>
     <string name="mpv_config_saved_toast">Configuration saved successfully</string>
-    <string name="mpv_config_reset_dialog_title">Reset mpv.conf to Default?</string>
+    <string name="mpv_config_reset_dialog_title">Reset mpv.conf to default?</string>
     <string name="mpv_config_reset_dialog_desc">This will discard all custom parameters and restore default settings.</string>
     <string name="mpv_config_hint">One option per line, e.g.:\nscale=spline36\ndeband=yes\n# vo / wid / idle / keep-open / gpu-context are owned by the engine and ignored here\n# GUI settings have highest priority and override matching options</string>
-    <string name="mpv_config_help_title">Configuration Guide</string>
+    <string name="mpv_config_help_title">Configuration guide</string>
     <string name="mpv_config_help_desc">Supports standard mpv syntax (key=value or key). GUI settings (such as hardware decoding, aspect ratio, and color filters) always maintain highest priority at runtime.</string>
 
     <!-- R3: Video Chapters & Scrub Marks -->
     <string name="sheet_tab_chapters">Chapters</string>
     <string name="chapter_empty">No chapter markers found</string>
-    <string name="chapter_current_badge">Current Chapter</string>
+    <string name="chapter_current_badge">Current chapter</string>
 
     <!-- R7: MX Player Style Custom Gestures -->
-    <string name="settings_group_gestures_detail">Gestures &amp; Controls</string>
+    <string name="settings_group_gestures_detail">Gestures &amp; controls</string>
     <string name="settings_group_gestures_detail_desc">Swipe, double-tap, long-press speed</string>
     <string name="app_settings">App settings</string>
     <string name="app_settings_exit_hint">Leaves player</string>
-    <string name="gesture_settings_title">Gesture Settings</string>
-    <string name="settings_gesture_vertical_mode">Vertical Swipe Action</string>
+    <string name="gesture_settings_title">Gesture settings</string>
+    <string name="settings_gesture_vertical_mode">Vertical swipe action</string>
     <string name="settings_gesture_vertical_mode_vol_bright">Volume &amp; brightness</string>
     <string name="settings_gesture_vertical_mode_switch_video">Switch video</string>
-    <string name="settings_gesture_volume">Vertical Swipe Volume</string>
+    <string name="settings_gesture_volume">Vertical swipe volume</string>
     <string name="settings_gesture_volume_desc">Swipe vertically on right side to adjust system volume</string>
-    <string name="settings_gesture_brightness">Vertical Swipe Brightness</string>
+    <string name="settings_gesture_brightness">Vertical swipe brightness</string>
     <string name="settings_gesture_brightness_desc">Swipe vertically on left side to adjust screen brightness</string>
-    <string name="settings_gesture_seek">Horizontal Swipe Seek</string>
+    <string name="settings_gesture_seek">Horizontal swipe seek</string>
     <string name="settings_gesture_seek_desc">Swipe horizontally across the screen to seek backward or forward</string>
-    <string name="settings_gesture_double_tap_seek">Double Tap Seek</string>
+    <string name="settings_gesture_double_tap_seek">Double-tap to seek</string>
     <string name="settings_gesture_double_tap_seek_desc">Double tap left edge to rewind, right edge to fast-forward</string>
-    <string name="settings_gesture_double_tap_play">Double Tap Center Play/Pause</string>
+    <string name="settings_gesture_double_tap_play">Double-tap center to play/pause</string>
     <string name="settings_gesture_double_tap_play_desc">Double tap center area to toggle play/pause</string>
-    <string name="settings_gesture_long_press_speed">Long Press Fast-Forward</string>
+    <string name="settings_gesture_long_press_speed">Long-press speed</string>
     <string name="settings_gesture_long_press_speed_desc">Press and hold screen to play at high speed, release to restore</string>
-    <string name="settings_gesture_zoom">Pinch to Zoom &amp; Pan</string>
+    <string name="settings_gesture_zoom">Pinch to zoom &amp; pan</string>
     <string name="settings_gesture_zoom_desc">Pinch to zoom video frame and pan freely when zoomed</string>
-    <string name="settings_gesture_swap_sides">Swap Volume &amp; Brightness Sides</string>
+    <string name="settings_gesture_swap_sides">Swap volume &amp; brightness sides</string>
     <string name="settings_gesture_swap_sides_desc">Swap left/right controls</string>
     <string name="settings_gesture_volume_sensitivity">Volume swipe sensitivity</string>
     <string name="settings_gesture_brightness_sensitivity">Brightness swipe sensitivity</string>
     <string name="settings_gesture_seek_sensitivity">Seek swipe sensitivity</string>
     <string name="settings_gesture_sensitivity_val">%.2f×</string>
-    <string name="settings_gesture_seek_seconds">Double Tap Seek Step</string>
+    <string name="settings_gesture_seek_seconds">Double-tap seek step</string>
     <string name="settings_gesture_seek_seconds_val">%ds</string>
-    <string name="settings_gesture_speed_multiplier">Long Press Speed Multiplier</string>
-    <string name="settings_gesture_speed_multiplier_val">%.1fX</string>
-    <string name="settings_gesture_reset_defaults">Reset Gesture Defaults</string>
+    <string name="settings_gesture_speed_multiplier">Long-press speed multiplier</string>
+    <string name="settings_gesture_speed_multiplier_val">%.1fx</string>
+    <string name="settings_gesture_reset_defaults">Reset gesture settings</string>
 
     <!-- mpv.conf Additions -->
     <string name="mpv_config_copy">Copy</string>
@@ -324,11 +324,11 @@
     <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d lines · %2$d chars</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
-    <string name="settings_gesture_group_vertical">Vertical Gestures</string>
-    <string name="settings_gesture_group_horizontal">Horizontal &amp; Seeking Gestures</string>
-    <string name="settings_gesture_group_playback">Playback Controls</string>
-    <string name="settings_gesture_group_advanced">Advanced Gestures</string>
-    <string name="settings_gesture_reset_dialog_title">Reset Gesture Settings?</string>
+    <string name="settings_gesture_group_vertical">Vertical gestures</string>
+    <string name="settings_gesture_group_horizontal">Horizontal &amp; seeking</string>
+    <string name="settings_gesture_group_playback">Playback controls</string>
+    <string name="settings_gesture_group_advanced">Advanced gestures</string>
+    <string name="settings_gesture_reset_dialog_title">Reset gesture settings?</string>
     <string name="settings_gesture_reset_dialog_desc">This will reset all gesture toggles, seek steps, and speed multipliers to default.</string>
 
     <string name="cd_screenshot">Screenshot</string>
@@ -337,9 +337,9 @@
     <string name="cd_enter_fullscreen">Fullscreen</string>
 
     <!-- Player settings hub -->
-    <string name="audio_loudness_leveling">Loudness levelling</string>
+    <string name="audio_loudness_leveling">Loudness leveling</string>
     <string name="audio_loudness_leveling_desc">Evens out volume</string>
-    <string name="audio_equalizer">Equaliser</string>
+    <string name="audio_equalizer">Equalizer</string>
     <string name="audio_equalizer_flat">Flat</string>
     <string name="eq_preset_vocal">Vocal</string>
     <string name="eq_preset_bass">Bass</string>
@@ -379,13 +379,13 @@
     <string name="color_label_brightness">Brightness</string>
     <string name="color_label_contrast">Contrast</string>
     <string name="color_label_saturation">Saturation</string>
-    <string name="settings_video_color_calibration">Colour calibration</string>
+    <string name="settings_video_color_calibration">Color calibration</string>
     <string name="color_state_tuned">Tuned</string>
     <string name="color_state_standard">Standard</string>
 
     <!-- Deband and motion interpolation -->
-    <string name="settings_deband">Banding reduction</string>
-    <string name="video_deband_desc">Remove colour banding</string>
+    <string name="settings_deband">Color banding reduction</string>
+    <string name="video_deband_desc">Reduce color banding</string>
 
     <!-- Video scaling -->
     <string name="settings_video_scale">Scaling algorithm</string>
@@ -395,17 +395,17 @@
 
     <!-- HDR and tone mapping -->
     <string name="tone_map_auto">Auto</string>
-    <string name="tone_map_auto_desc">Adaptive tone mapping</string>
+    <string name="tone_map_auto_desc">Automatic curve selection</string>
     <string name="tone_map_bt2446a">BT.2446a</string>
-    <string name="tone_map_bt2446a_desc">Broadcast standard, accurate</string>
+    <string name="tone_map_bt2446a_desc">Preserves highlights and natural color</string>
     <string name="tone_map_bt2390">BT.2390</string>
-    <string name="tone_map_bt2390_desc">ITU standard, well-balanced</string>
+    <string name="tone_map_bt2390_desc">ITU-R standard, balanced roll-off</string>
     <string name="deband_level_off">Off</string>
     <string name="deband_level_low">Light</string>
     <string name="deband_level_medium">Medium</string>
     <string name="deband_level_high">Strong</string>
     <string name="tone_map_spline">Spline</string>
-    <string name="tone_map_spline_desc">Smooth, for bright scenes</string>
+    <string name="tone_map_spline_desc">Smooth roll-off, natural highlights</string>
 
     <!-- Audio -->
     <string name="settings_audio_track">Audio track</string>
