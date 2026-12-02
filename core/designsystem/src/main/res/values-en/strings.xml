@@ -193,12 +193,12 @@
     <string name="settings_default_hwdec">Decoding</string>
     <string name="settings_hwdec_mediacodec">Hardware</string>
     <string name="settings_hwdec_mediacodec_desc">Dedicated hardware chip, minimal battery consumption</string>
-    <string name="settings_hwdec_copy">Hardware (Compatible)</string>
+    <string name="settings_hwdec_copy">Hardware (Copy)</string>
     <string name="settings_hwdec_copy_desc">Works with picture enhancement</string>
     <string name="settings_hwdec_sw">Software</string>
     <string name="settings_hwdec_sw_desc">Most compatible, higher battery use</string>
     <string name="settings_hwdec_active_mediacodec">HW</string>
-    <string name="settings_hwdec_active_copy">HW+</string>
+    <string name="settings_hwdec_active_copy">HW Copy</string>
     <string name="settings_hwdec_active_sw">SW</string>
     <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
     <string name="settings_hwdec_wedged_desc">Hardware decoding previously stopped responding on this system build and was disabled to prevent hangs.</string>
@@ -352,12 +352,12 @@
     <string name="hwdec_badge_hw_plus">HW+</string>
     <string name="hwdec_badge_sw">SW</string>
     <string name="cd_decoder_mode">Switch decoder mode</string>
-    <string name="hwdec_copy">Hardware (enhancement-compatible)</string>
-    <string name="hwdec_copy_recommended">Compatible mode</string>
+    <string name="hwdec_copy">Hardware (Copy)</string>
+    <string name="hwdec_copy_recommended">Hardware (Copy)</string>
     <string name="hwdec_copy_desc">Supports all custom shaders, slightly higher power</string>
-    <string name="hwdec_direct">Direct output</string>
+    <string name="hwdec_direct">Hardware</string>
     <string name="hwdec_direct_desc">Lowest power, supports standard shaders</string>
-    <string name="hwdec_sw">Software decoding</string>
+    <string name="hwdec_sw">Software</string>
     <string name="hwdec_sw_desc">Most compatible, higher CPU use</string>
 
     <!-- Shaders and upscaling -->

@@ -204,7 +204,6 @@ private fun PictureEnhanceCard(
             } else {
                 GyroRadioRow(
                     title = stringResource(R.string.shader_none),
-                    subtitle = stringResource(R.string.shader_none_desc),
                     selected = !state.shaderState.isActive,
                     onClick = callbacks.onClearShaders,
                 )
@@ -337,15 +336,15 @@ private fun DecoderModeCard(
     onToggle: () -> Unit,
 ) {
     val hwLabel = when (state.hwdecMode) {
-        HwdecMode.HARDWARE_COPY -> stringResource(R.string.hwdec_copy_recommended)
-        HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.hwdec_direct)
-        HwdecMode.SOFTWARE -> stringResource(R.string.hwdec_sw)
+        HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_mediacodec)
+        HwdecMode.HARDWARE_COPY -> stringResource(R.string.settings_hwdec_copy)
+        HwdecMode.SOFTWARE -> stringResource(R.string.settings_hwdec_sw)
     }
     val summary = hwLabel
 
     GyroSettingsGroup {
         GyroExpandableSection(
-            title = stringResource(R.string.stats_decoder),
+            title = stringResource(R.string.settings_default_hwdec),
             icon = GyroIcons.Memory,
             summary = summary,
             summaryHighlighted = state.hwdecMode == HwdecMode.SOFTWARE,
@@ -353,22 +352,19 @@ private fun DecoderModeCard(
             onToggle = onToggle,
         ) {
             GyroRadioRow(
-                title = stringResource(R.string.hwdec_copy_recommended),
-                subtitle = stringResource(R.string.hwdec_copy_desc),
-                selected = state.hwdecMode == HwdecMode.HARDWARE_COPY,
-                onClick = { callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY) },
-            )
-            GyroGroupDivider()
-            GyroRadioRow(
-                title = stringResource(R.string.hwdec_direct),
-                subtitle = stringResource(R.string.hwdec_direct_desc),
+                title = stringResource(R.string.settings_hwdec_mediacodec),
                 selected = state.hwdecMode == HwdecMode.HARDWARE_DIRECT,
                 onClick = { callbacks.onSetHwdec(HwdecMode.HARDWARE_DIRECT) },
             )
             GyroGroupDivider()
             GyroRadioRow(
-                title = stringResource(R.string.hwdec_sw),
-                subtitle = stringResource(R.string.hwdec_sw_desc),
+                title = stringResource(R.string.settings_hwdec_copy),
+                selected = state.hwdecMode == HwdecMode.HARDWARE_COPY,
+                onClick = { callbacks.onSetHwdec(HwdecMode.HARDWARE_COPY) },
+            )
+            GyroGroupDivider()
+            GyroRadioRow(
+                title = stringResource(R.string.settings_hwdec_sw),
                 selected = state.hwdecMode == HwdecMode.SOFTWARE,
                 onClick = { callbacks.onSetHwdec(HwdecMode.SOFTWARE) },
             )

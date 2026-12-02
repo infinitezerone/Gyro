@@ -174,7 +174,6 @@ private fun SubtitleAcquireSection(
             GyroGroupDivider(insetStart = 46.dp)
             GyroNavigationRow(
                 title = stringResource(R.string.sub_online_search_title),
-                subtitle = stringResource(R.string.sub_online_search_desc),
                 icon = GyroIcons.Globe,
                 onClick = callbacks.onOpenOnlineSubtitleSearch,
             )
@@ -183,7 +182,6 @@ private fun SubtitleAcquireSection(
                 GyroGroupDivider(insetStart = 46.dp)
                 SheetActionRow(
                     title = stringResource(R.string.subtitle_auto_match_grant_title),
-                    subtitle = stringResource(R.string.subtitle_auto_match_grant_desc),
                     icon = GyroIcons.SubtitlesOutline,
                     onClick = callbacks.onGrantSubtitleFolder,
                 )
@@ -399,7 +397,7 @@ private fun SubtitleFontsAndEncodingCard(
                 subtitle = if (state.subtitleFontCount > 0) {
                     stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)
                 } else {
-                    stringResource(R.string.sub_fonts_applying_hint)
+                    null
                 },
                 icon = GyroIcons.Folder,
                 onClick = callbacks.onImportSubtitleFonts,

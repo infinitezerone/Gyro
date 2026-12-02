@@ -290,23 +290,20 @@ private fun DecoderModePill(
             modifier = Modifier.widthIn(min = 216.dp, max = 272.dp),
         ) {
             val options = listOf(
-                Triple(
+                Pair(
                     HwdecMode.HARDWARE_DIRECT,
-                    "${stringResource(R.string.hwdec_badge_hw)} · ${stringResource(R.string.hwdec_direct)}",
-                    stringResource(R.string.hwdec_direct_desc),
+                    "${stringResource(R.string.hwdec_badge_hw)} · ${stringResource(R.string.settings_hwdec_mediacodec)}",
                 ),
-                Triple(
+                Pair(
                     HwdecMode.HARDWARE_COPY,
-                    "${stringResource(R.string.hwdec_badge_hw_plus)} · ${stringResource(R.string.hwdec_copy_recommended)}",
-                    stringResource(R.string.hwdec_copy_desc),
+                    "${stringResource(R.string.hwdec_badge_hw_plus)} · ${stringResource(R.string.settings_hwdec_copy)}",
                 ),
-                Triple(
+                Pair(
                     HwdecMode.SOFTWARE,
-                    "${stringResource(R.string.hwdec_badge_sw)} · ${stringResource(R.string.hwdec_sw)}",
-                    stringResource(R.string.hwdec_sw_desc),
+                    "${stringResource(R.string.hwdec_badge_sw)} · ${stringResource(R.string.settings_hwdec_sw)}",
                 ),
             )
-            options.forEach { (mode, title, subtitle) ->
+            options.forEach { (mode, title) ->
                 val selected = mode == hwdecMode
                 DropdownMenuItem(
                     onClick = {
@@ -318,19 +315,13 @@ private fun DecoderModePill(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) GyroColors.PrimaryLight else Color.White,
-                                )
-                                Text(
-                                    text = subtitle,
-                                    fontSize = 11.sp,
-                                    color = Color.White.copy(alpha = 0.65f),
-                                )
-                            }
+                            Text(
+                                text = title,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) GyroColors.PrimaryLight else Color.White,
+                                modifier = Modifier.weight(1f),
+                            )
                             if (selected) {
                                 Icon(
                                     imageVector = GyroIcons.Check,

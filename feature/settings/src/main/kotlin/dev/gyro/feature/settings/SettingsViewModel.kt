@@ -153,6 +153,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setStereoDownmix(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setStereoDownmix(enabled)
+        }
+    }
+
     fun setPreferredAudioLanguages(languages: String) {
         viewModelScope.launch {
             repository.setPreferredAudioLanguages(languages)

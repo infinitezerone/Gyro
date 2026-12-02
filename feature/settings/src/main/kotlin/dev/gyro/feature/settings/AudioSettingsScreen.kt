@@ -36,6 +36,7 @@ fun AudioSettingsScreen(
         onBack = onBack,
         onUpdatePreferredAudioLanguages = viewModel::setPreferredAudioLanguages,
         onUpdateNightMode = viewModel::setNightMode,
+        onUpdateStereoDownmix = viewModel::setStereoDownmix,
         onUpdateAudioPassthrough = viewModel::setAudioPassthrough,
         modifier = modifier,
     )
@@ -49,6 +50,7 @@ fun AudioSettingsContent(
     onUpdateNightMode: (Boolean) -> Unit,
     onUpdateAudioPassthrough: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onUpdateStereoDownmix: (Boolean) -> Unit = {},
 ) {
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
@@ -84,6 +86,13 @@ fun AudioSettingsContent(
                         icon = GyroIcons.GraphicEq,
                         checked = settings.nightMode,
                         onCheckedChange = onUpdateNightMode,
+                    )
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    GyroSwitchRow(
+                        title = stringResource(R.string.hub_stereo_downmix),
+                        icon = GyroIcons.VolumeHigh,
+                        checked = settings.stereoDownmix,
+                        onCheckedChange = onUpdateStereoDownmix,
                     )
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                     GyroSwitchRow(

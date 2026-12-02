@@ -190,6 +190,7 @@ fun SettingsContent(
 
                 val isAudioCustomized = settings.preferredAudioLanguages.isNotBlank() ||
                     settings.nightMode ||
+                    settings.stereoDownmix ||
                     settings.audioPassthrough
                 val audioSummary = if (!isAudioCustomized) {
                     stringResource(R.string.sheet_status_default)
@@ -198,6 +199,7 @@ fun SettingsContent(
                         if (settings.preferredAudioLanguages.isNotBlank()) {
                             add(languageDisplayLabel(settings.preferredAudioLanguages))
                         }
+                        if (settings.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
                         if (settings.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
                         if (settings.nightMode) add(stringResource(R.string.audio_loudness_leveling))
                     }.take(2).joinToString(" · ")
