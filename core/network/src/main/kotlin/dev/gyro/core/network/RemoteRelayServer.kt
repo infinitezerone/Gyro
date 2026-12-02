@@ -278,8 +278,8 @@ class RemoteRelayServer @Inject constructor(
             // 远端读取失败：使该路径大小缓存失效，连接随 use{} 关闭由 mpv 重试。
             session.fileSizeCache.remove(relPath)
         } finally {
-            activeStreams.decrementAndGet()
             lastUsedMs.set(System.currentTimeMillis())
+            activeStreams.decrementAndGet()
         }
     }
 

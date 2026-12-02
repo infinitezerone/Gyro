@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -105,7 +106,7 @@ class DefaultPlaybackSession internal constructor(
         playlistStateHolder = PlaylistStateHolder(),
     )
 
-    private var backgroundJob: Job? = null
+    private val backgroundJob = AtomicReference<Job?>(null)
 
     override val sessionInfo: StateFlow<PlaybackSessionInfo> = combine(
         sessionStateHolder.sessionActive,
@@ -540,7 +541,7 @@ class DefaultPlaybackSession internal constructor(
         }
         saveProgressUseCase()
         engine.render.detachSurface()
-        backgroundJob?.cancel()
+        backgroundJob.getAndSet(null)?.cancel()
         val capturedGen = sessionStateHolder.currentLoadGeneration()
         val job = scope.launch {
             val backgroundAudioEnabled = settingsRepository.settings.first().backgroundAudio
@@ -556,21 +557,19 @@ class DefaultPlaybackSession internal constructor(
                 engine.pause()
             }
         }
-        backgroundJob = job
+        backgroundJob.getAndSet(job)?.cancel()
         return job
     }
 
     override fun handleAppForeground() {
-        backgroundJob?.cancel()
-        backgroundJob = null
+        backgroundJob.getAndSet(null)?.cancel()
     }
 
     override fun handlePipDismissed() {
         if (!sessionStateHolder.sessionActive.value) {
             return
         }
-        backgroundJob?.cancel()
-        backgroundJob = null
+        backgroundJob.getAndSet(null)?.cancel()
         saveProgressUseCase()
         engine.render.detachSurface()
         engine.setBackgroundPlaybackAllowed(false)
@@ -582,8 +581,7 @@ class DefaultPlaybackSession internal constructor(
         if (!result.ended) {
             return
         }
-        backgroundJob?.cancel()
-        backgroundJob = null
+        backgroundJob.getAndSet(null)?.cancel()
         saveProgressUseCase()
         playlistStateHolder.clear()
         if (result.restoreHwdec != null) {

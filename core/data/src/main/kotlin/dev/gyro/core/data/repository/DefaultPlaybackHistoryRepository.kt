@@ -8,6 +8,7 @@ import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.network.RemoteCredentialsCipher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +50,13 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         appScope.launch {
             for (op in writeChannel) {
                 writeMutex.withLock {
-                    runCatching { op() }
+                    try {
+                        op()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        // Keep the writer loop alive if an individual Room write fails.
+                    }
                 }
             }
         }
