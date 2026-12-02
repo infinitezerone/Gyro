@@ -106,6 +106,7 @@ data class UserSettings(
     val skipIntroSeconds: Int = 0,
     val skipOutroSeconds: Int = 0,
     val autoSkipIntroOutro: Boolean = false,
+    val playlistRepeatMode: String = "",
     /**
      * 被隐藏的文件夹**身份**（`folderId`），不是目录名。
      *

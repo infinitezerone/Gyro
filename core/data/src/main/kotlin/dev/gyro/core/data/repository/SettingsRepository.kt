@@ -72,6 +72,7 @@ interface SettingsRepository {
     suspend fun setSkipIntroSeconds(seconds: Int): UserSettings
     suspend fun setSkipOutroSeconds(seconds: Int): UserSettings
     suspend fun setAutoSkipIntroOutro(enabled: Boolean): UserSettings
+    suspend fun setPlaylistRepeatMode(modeKey: String): UserSettings
 
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()

@@ -418,6 +418,9 @@ class SettingsRepositoryTest {
             assertTrue(current.deband)
             assertEquals("medium", current.debandStrength)
             assertEquals(DebandStrength.MEDIUM, current.debandStrengthLevel)
+
+            repo.setPlaylistRepeatMode("LOOP_ONE")
+            assertEquals("LOOP_ONE", store.data.first().playlistRepeatMode)
         } finally {
             scope.cancel()
         }

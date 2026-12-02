@@ -152,6 +152,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setAutoSkipIntroOutro(enabled: Boolean) =
         updateSettings { it.copy(autoSkipIntroOutro = enabled) }
 
+    override suspend fun setPlaylistRepeatMode(modeKey: String) =
+        updateSettings { it.copy(playlistRepeatMode = modeKey.trim()) }
+
     override suspend fun setGestureConfig(config: PlayerGestureConfig) = updateGestureConfig { config }
 
     override suspend fun resetGestureConfigToDefault() {

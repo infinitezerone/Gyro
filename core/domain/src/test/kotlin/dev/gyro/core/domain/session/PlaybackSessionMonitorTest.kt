@@ -28,6 +28,7 @@ import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -369,5 +370,45 @@ class PlaybackSessionMonitorTest {
         assertEquals(10_000L, engine.timePosMs.value)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun testPlaylistRepeatMode_persistsAndRestoresIntoFreshSession() = runMonitorTest {
+        session.setPlaylistRepeatMode(PlaylistRepeatMode.LOOP_ALL)
+        runCurrent()
+
+        assertEquals(PlaylistRepeatMode.LOOP_ALL, session.playlist.repeatMode.value)
+        assertEquals("LOOP_ALL", settingsRepo.settings.first().playlistRepeatMode)
+
+        val restoredPlaylistState = PlaylistStateHolder()
+        val restoredSession = DefaultPlaybackSession(
+            engine = engine,
+            mediaRepository = mediaRepo,
+            historyRepository = historyRepo,
+            settingsRepository = settingsRepo,
+            mpvConfigRepository = object : MpvConfigRepository {
+                override val parsedOptions: Flow<Map<String, String>> = kotlinx.coroutines.flow.flowOf(emptyMap())
+                override suspend fun loadConfig(): String = ""
+                override suspend fun saveConfig(content: String) {}
+                override suspend fun resetToDefault(): String = ""
+                override suspend fun getParsedOptions(): Map<String, String> = emptyMap()
+            },
+            subtitleRepository = object : SubtitleRepository {
+                override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?) = emptyList<Uri>()
+            },
+            thumbnailRepository = object : ThumbnailRepository {
+                override suspend fun getThumbnail(uri: Uri?, timeMs: Long) = null
+                override suspend fun getArtwork(uri: Uri?, width: Int, height: Int) = null
+                override fun release() {}
+            },
+            serviceLauncher = PlaybackServiceLauncher.NoOp,
+            saveProgressUseCase = saveProgressUseCase,
+            scope = testScope,
+            sessionStateHolder = PlaybackSessionStateHolder(),
+            playlistStateHolder = restoredPlaylistState,
+        )
+        runCurrent()
+
+        assertEquals(PlaylistRepeatMode.LOOP_ALL, restoredSession.playlist.repeatMode.value)
     }
 }

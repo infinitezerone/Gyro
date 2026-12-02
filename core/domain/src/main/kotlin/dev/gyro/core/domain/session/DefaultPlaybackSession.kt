@@ -133,6 +133,8 @@ class DefaultPlaybackSession internal constructor(
 
     private val backgroundJob = AtomicReference<Job?>(null)
     private val trackPreferenceHolder = SessionTrackPreferenceHolder()
+    @Volatile
+    private var localRepeatModeOverridden = false
 
     private val loadOrchestrator = MediaLoadOrchestrator(
         engine = engine,
@@ -175,12 +177,23 @@ class DefaultPlaybackSession internal constructor(
     init {
         scope.launch {
             var previousDefaultHwdec: String? = null
+            var previousRepeatMode: String? = null
             combine(
                 settingsRepository.settings,
                 mpvConfigRepository.parsedOptions,
             ) { settings, options ->
                 settings to options
             }.collect { (settings, options) ->
+                if (settings.playlistRepeatMode.isNotBlank() &&
+                    ((previousRepeatMode == null && !localRepeatModeOverridden) ||
+                        (previousRepeatMode != null && previousRepeatMode != settings.playlistRepeatMode))
+                ) {
+                    PlaylistRepeatMode.entries
+                        .firstOrNull { it.name == settings.playlistRepeatMode }
+                        ?.let(playlistStateHolder::setRepeatMode)
+                }
+                previousRepeatMode = settings.playlistRepeatMode
+
                 val defaultHwdecChanged =
                     previousDefaultHwdec != null && previousDefaultHwdec != settings.defaultHwdec
                 previousDefaultHwdec = settings.defaultHwdec
@@ -434,7 +447,11 @@ class DefaultPlaybackSession internal constructor(
     }
 
     override fun setPlaylistRepeatMode(mode: PlaylistRepeatMode) {
+        localRepeatModeOverridden = true
         playlistStateHolder.setRepeatMode(mode)
+        scope.launch {
+            settingsRepository.setPlaylistRepeatMode(mode.name)
+        }
     }
 
     override fun play() = engine.play()
