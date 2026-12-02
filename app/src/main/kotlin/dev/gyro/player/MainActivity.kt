@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            GyroThemeRevealHost {
+            GyroThemeRevealHost(themeKey = isDark to dynamicColor) {
                 GyroTheme(darkTheme = isDark, dynamicColor = dynamicColor) {
                     GyroBottomSheetHost {
                         Surface(

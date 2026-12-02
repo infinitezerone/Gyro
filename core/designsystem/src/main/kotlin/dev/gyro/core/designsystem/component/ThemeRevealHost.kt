@@ -18,7 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -41,7 +43,9 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlin.math.hypot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Stable
 class ThemeRevealController internal constructor(
@@ -61,10 +65,12 @@ val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?
 @Composable
 fun GyroThemeRevealHost(
     modifier: Modifier = Modifier,
+    themeKey: Any = Unit,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val latestThemeKey = rememberUpdatedState(themeKey)
 
     var snapshotBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var revealOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -97,6 +103,7 @@ fun GyroThemeRevealHost(
                 hypot(width - localOrigin.x, height - localOrigin.y),
             )
 
+            val previousKey = latestThemeKey.value
             snapshotBitmap = captured.asImageBitmap()
             revealOrigin = localOrigin
             isAnimating = true
@@ -105,6 +112,9 @@ fun GyroThemeRevealHost(
             scope.launch {
                 try {
                     revealRadius.snapTo(0f)
+                    withTimeoutOrNull(250L) {
+                        snapshotFlow { latestThemeKey.value }.first { it != previousKey }
+                    }
                     withFrameNanos { }
                     revealRadius.animateTo(
                         targetValue = maxRadius,

@@ -1,6 +1,11 @@
 package dev.gyro.feature.settings
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -320,29 +325,37 @@ fun SettingsContent(
                                 }
                             },
                         )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_theme_dark),
-                            checked = effectiveDark,
-                            leadingContent = { GyroDayNightIcon(isDark = effectiveDark) },
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                val pos = coords.positionInWindow()
-                                darkRowCenter = Offset(
-                                    x = pos.x + coords.size.width * 0.85f,
-                                    y = pos.y + coords.size.height / 2f,
+                        AnimatedVisibility(
+                            visible = !followSystem,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            Column {
+                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                                GyroSwitchRow(
+                                    title = stringResource(R.string.settings_theme_dark),
+                                    checked = effectiveDark,
+                                    leadingContent = { GyroDayNightIcon(isDark = effectiveDark) },
+                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                        val pos = coords.positionInWindow()
+                                        darkRowCenter = Offset(
+                                            x = pos.x + coords.size.width * 0.85f,
+                                            y = pos.y + coords.size.height / 2f,
+                                        )
+                                    },
+                                    onCheckedChange = { dark ->
+                                        val target = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+                                        if (revealController != null) {
+                                            revealController.revealFrom(darkRowCenter) {
+                                                onUpdateThemeMode(target)
+                                            }
+                                        } else {
+                                            onUpdateThemeMode(target)
+                                        }
+                                    },
                                 )
-                            },
-                            onCheckedChange = { dark ->
-                                val target = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
-                                if (revealController != null) {
-                                    revealController.revealFrom(darkRowCenter) {
-                                        onUpdateThemeMode(target)
-                                    }
-                                } else {
-                                    onUpdateThemeMode(target)
-                                }
-                            },
-                        )
+                            }
+                        }
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                             GyroSwitchRow(
