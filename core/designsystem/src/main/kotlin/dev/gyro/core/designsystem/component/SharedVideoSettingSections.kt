@@ -1,9 +1,16 @@
 package dev.gyro.core.designsystem.component
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HwdecMode
 
@@ -20,27 +27,46 @@ private val DebandOptions = listOf(
     DebandStrength.HIGH,
 )
 
+@Composable
+fun hwdecShortLabel(mode: HwdecMode): String = when (mode) {
+    HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.hwdec_badge_hw)
+    HwdecMode.HARDWARE_COPY -> stringResource(R.string.hwdec_badge_hw_plus)
+    HwdecMode.SOFTWARE -> stringResource(R.string.hwdec_badge_sw)
+}
+
 /**
- * 全局设置与播放页共用的解码模式分段选择器。
+ * 全局设置与播放页共用的解码模式分段选择器（统一使用 HW / HW+ / SW），可选展示当前选中模式的一行说明。
  */
 @Composable
 fun HwdecSelectorControl(
     selectedMode: HwdecMode,
     onSelectMode: (HwdecMode) -> Unit,
     modifier: Modifier = Modifier,
+    showDescription: Boolean = true,
 ) {
-    val labels = listOf(
-        stringResource(R.string.settings_hwdec_mediacodec),
-        stringResource(R.string.settings_hwdec_copy),
-        stringResource(R.string.settings_hwdec_sw),
-    )
+    val labels = HwdecOptions.map { hwdecShortLabel(it) }
     val selectedIndex = HwdecOptions.indexOf(selectedMode).coerceAtLeast(0)
-    GyroSegmentedControl(
-        options = labels,
-        selectedIndex = selectedIndex,
-        onSelect = { index -> onSelectMode(HwdecOptions[index]) },
-        modifier = modifier,
-    )
+    val description = when (selectedMode) {
+        HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_mediacodec_desc)
+        HwdecMode.HARDWARE_COPY -> stringResource(R.string.settings_hwdec_copy_desc)
+        HwdecMode.SOFTWARE -> stringResource(R.string.settings_hwdec_sw_desc)
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        GyroSegmentedControl(
+            options = labels,
+            selectedIndex = selectedIndex,
+            onSelect = { index -> onSelectMode(HwdecOptions[index]) },
+        )
+        if (showDescription) {
+            Text(
+                text = description,
+                style = GyroTypography.Subtitle,
+                color = GyroColors.TextSecondary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
 }
 
 /**

@@ -46,6 +46,7 @@ import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.HwdecSelectorControl
+import dev.gyro.core.designsystem.component.hwdecShortLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -329,12 +330,7 @@ private fun DecoderModeCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val hwLabel = when (state.hwdecMode) {
-        HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_mediacodec)
-        HwdecMode.HARDWARE_COPY -> stringResource(R.string.settings_hwdec_copy)
-        HwdecMode.SOFTWARE -> stringResource(R.string.settings_hwdec_sw)
-    }
-    val summary = hwLabel
+    val summary = hwdecShortLabel(state.hwdecMode)
 
     GyroSettingsGroup {
         GyroExpandableSection(

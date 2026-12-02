@@ -34,6 +34,7 @@ import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
+import dev.gyro.core.designsystem.component.hwdecShortLabel
 import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -192,11 +193,7 @@ fun SettingsContent(
 
             // 2. 音画与操控（四大核心子页统一收纳）
             item {
-                val hwShort = when (settings.defaultHwdecMode) {
-                    HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_active_mediacodec)
-                    HwdecMode.HARDWARE_COPY -> stringResource(R.string.settings_hwdec_active_copy)
-                    HwdecMode.SOFTWARE -> stringResource(R.string.settings_hwdec_active_sw)
-                }
+                val hwShort = hwdecShortLabel(settings.defaultHwdecMode)
                 val hdrShort = when (settings.hdrOutput) {
                     HdrOutputMode.SDR -> stringResource(R.string.settings_hdr_active_sdr)
                     else -> stringResource(R.string.settings_hdr_active_auto)
