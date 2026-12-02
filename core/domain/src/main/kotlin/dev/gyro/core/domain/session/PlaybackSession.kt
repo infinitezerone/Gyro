@@ -58,6 +58,7 @@ interface PlaybackSession {
     fun navigate(step: PlaylistStep, triggerSource: PlaybackTriggerSource? = null): Boolean
     fun handleAppBackground(isPip: Boolean): Job?
     fun handleAppForeground() {}
+    fun requestOneShotBackgroundPlayback() {}
     fun handlePipDismissed()
     fun endSession(reason: SessionEndReason = SessionEndReason.USER_EXIT)
     fun setSleepTimer(minutes: Int)

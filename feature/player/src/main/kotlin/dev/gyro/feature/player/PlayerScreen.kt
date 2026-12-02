@@ -712,6 +712,11 @@ fun PlayerScreen(
             filePickers = filePickers,
             onOpenSettings = onOpenSettings,
             onEnterPip = { pipState.enterPip() },
+            onEnterBackgroundPlayback = {
+                viewModel.requestBackgroundPlayback()
+                disableAutoEnterPip(componentActivity)
+                componentActivity?.moveTaskToBack(true)
+            },
         )
 
         // 7b. Skip Intro / Outro floating capsule & auto-skip undo pill
@@ -959,6 +964,7 @@ private fun PlayerSheetMountHost(
     filePickers: PlayerFilePickers,
     onOpenSettings: () -> Unit,
     onEnterPip: () -> Unit,
+    onEnterBackgroundPlayback: () -> Unit,
 ) {
     // Keep the sheet mounted until AnchoredSheetScaffold finishes sliding to Hidden so exit
     // springs and drag-dismiss settle cleanly without a second wrapper animation fighting them.
@@ -978,6 +984,13 @@ private fun PlayerSheetMountHost(
             playerState.activeSheetTab = null
             mountedSheetTab = null
             onEnterPip()
+        }
+    }
+    val handleEnterBackgroundPlayback = remember(playerState, onEnterBackgroundPlayback) {
+        {
+            playerState.activeSheetTab = null
+            mountedSheetTab = null
+            onEnterBackgroundPlayback()
         }
     }
     val handleAddToCollection = remember(playerState, activeUri) {
@@ -1017,6 +1030,7 @@ private fun PlayerSheetMountHost(
             onAddExternalAudio = filePickers.onAddExternalAudio,
             onOpenFullSettings = onOpenSettings,
             onEnterPip = handleEnterPip,
+            onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
             onAddToCollection = handleAddToCollection,
             onHidden = handleHidden,
         )

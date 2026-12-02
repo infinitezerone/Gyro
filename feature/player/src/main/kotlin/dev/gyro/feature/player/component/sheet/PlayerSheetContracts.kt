@@ -175,6 +175,7 @@ class PlayerSheetCallbacks(
     val onToggleAudioPassthrough: (Boolean) -> Unit = {},
     val onOpenFullSettings: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
+    val onEnterBackgroundPlayback: () -> Unit = {},
     val onAddToCollection: () -> Unit = {},
     val onSelectSecondarySubtitle: (Int) -> Unit = {},
     val onSetSubAssOverride: (SubAssOverrideMode) -> Unit = {},

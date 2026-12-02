@@ -156,6 +156,13 @@ private fun HubQuickActionRow(
             modifier = Modifier.weight(1f),
         )
         GyroQuickTile(
+            label = stringResource(R.string.sheet_quick_bg_audio),
+            icon = GyroIcons.Headphones,
+            selected = false,
+            onClick = callbacks.onEnterBackgroundPlayback,
+            modifier = Modifier.weight(1f),
+        )
+        GyroQuickTile(
             label = stringResource(R.string.action_add_favorite),
             icon = GyroIcons.Star,
             selected = false,

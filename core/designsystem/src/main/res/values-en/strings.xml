@@ -185,7 +185,7 @@
     <string name="settings_auto_resume_desc">Automatically resume from last playback position</string>
     <string name="settings_auto_pip">Auto Picture-in-Picture</string>
     <string name="settings_auto_pip_desc">Automatically play in a floating window when leaving app</string>
-    <string name="settings_bg_audio">Auto Background Playback</string>
+    <string name="settings_bg_audio">Background Playback</string>
     <string name="settings_bg_audio_desc">Continue playing audio when leaving app or screen is off</string>
     <!-- Settings: Decoder & Video -->
     <string name="settings_group_decoder">Video</string>
@@ -627,7 +627,7 @@
 
     <!-- Player Sheet Progressive Disclosure -->
     <string name="sheet_quick_timer">Timer</string>
-    <string name="sheet_quick_bg_audio">Background</string>
+    <string name="sheet_quick_bg_audio">Listen in Background</string>
     <string name="sheet_quick_pip">PiP</string>
     <string name="sheet_section_picture_enhance">Picture enhance</string>
     <string name="sheet_section_audio_effects">Effects &amp; EQ</string>

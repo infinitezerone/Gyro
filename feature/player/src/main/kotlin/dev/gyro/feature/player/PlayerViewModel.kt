@@ -161,6 +161,10 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun requestBackgroundPlayback() {
+        session.requestOneShotBackgroundPlayback()
+    }
+
     fun setDebandStrength(strength: DebandStrength) {
         session.video.setDebandStrength(strength)
         viewModelScope.launch {

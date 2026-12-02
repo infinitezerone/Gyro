@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -131,6 +132,7 @@ class DefaultPlaybackSession internal constructor(
     )
 
     private val backgroundJob = AtomicReference<Job?>(null)
+    private val oneShotBackgroundRequested = AtomicBoolean(false)
     private val trackPreferenceHolder = SessionTrackPreferenceHolder()
     @Volatile
     private var localRepeatModeOverridden = false
@@ -375,16 +377,21 @@ class DefaultPlaybackSession internal constructor(
         return true
     }
 
+    override fun requestOneShotBackgroundPlayback() {
+        oneShotBackgroundRequested.set(true)
+    }
+
     override fun handleAppBackground(isPip: Boolean): Job? {
         if (isPip || !sessionStateHolder.sessionActive.value) {
             return null
         }
+        val oneShot = oneShotBackgroundRequested.getAndSet(false)
         saveProgressUseCase()
         engine.render.detachSurface()
         backgroundJob.getAndSet(null)?.cancel()
         val capturedGen = sessionStateHolder.currentLoadGeneration()
         val job = scope.launch {
-            val backgroundAudioEnabled = settingsRepository.settings.first().backgroundAudio
+            val backgroundAudioEnabled = oneShot || settingsRepository.settings.first().backgroundAudio
             if (!sessionStateHolder.sessionActive.value ||
                 sessionStateHolder.currentLoadGeneration() != capturedGen
             ) {
@@ -402,6 +409,7 @@ class DefaultPlaybackSession internal constructor(
     }
 
     override fun handleAppForeground() {
+        oneShotBackgroundRequested.set(false)
         backgroundJob.getAndSet(null)?.cancel()
     }
 
