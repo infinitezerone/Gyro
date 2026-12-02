@@ -8,14 +8,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,14 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -39,6 +31,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
+import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -150,7 +143,11 @@ fun GestureSettingsContent(
             }
 
             if (gesturesEnabled) {
-                // 1. 垂直滑动手势（芯片选择模式 + 条件显示音量/亮度细项）
+                item {
+                    GestureZonePreviewCard(config = config)
+                }
+
+                // 1. 垂直滑动手势（分段选择模式 + 条件显示音量/亮度细项）
                 item {
                 val isVolBright = config.verticalSwipeMode == VerticalSwipeMode.BRIGHTNESS_AND_VOLUME
                 Column {
@@ -158,28 +155,31 @@ fun GestureSettingsContent(
                     GyroSettingsGroup {
                         GyroSectionHeader(
                             title = stringResource(R.string.settings_gesture_vertical_mode),
-                            horizontalPadding = 16.dp,
+                            horizontalPadding = GyroDimens.ContentInset,
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            GyroChip(
-                                label = stringResource(R.string.settings_gesture_vertical_mode_vol_bright),
-                                selected = isVolBright,
-                                onClick = { onSetVerticalSwipeMode(VerticalSwipeMode.BRIGHTNESS_AND_VOLUME) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            GyroChip(
-                                label = stringResource(R.string.settings_gesture_vertical_mode_switch_video),
-                                selected = !isVolBright,
-                                onClick = { onSetVerticalSwipeMode(VerticalSwipeMode.SWITCH_VIDEO) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        GyroSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.settings_gesture_vertical_mode_vol_bright),
+                                stringResource(R.string.settings_gesture_vertical_mode_switch_video),
+                            ),
+                            selectedIndex = if (isVolBright) 0 else 1,
+                            onSelect = { idx ->
+                                onSetVerticalSwipeMode(
+                                    if (idx == 0) {
+                                        VerticalSwipeMode.BRIGHTNESS_AND_VOLUME
+                                    } else {
+                                        VerticalSwipeMode.SWITCH_VIDEO
+                                    },
+                                )
+                            },
+                            modifier = Modifier.padding(
+                                start = GyroDimens.ContentInset,
+                                end = GyroDimens.ContentInset,
+                                top = 4.dp,
+                                bottom = 12.dp,
+                            ),
+                        )
 
                         AnimatedVisibility(
                             visible = isVolBright,
@@ -307,24 +307,25 @@ fun GestureSettingsContent(
                                 GyroGroupDivider()
                                 GyroSectionHeader(
                                     title = stringResource(R.string.settings_gesture_seek_seconds),
-                                    horizontalPadding = 16.dp,
+                                    horizontalPadding = GyroDimens.ContentInset,
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    availableSeekSteps.forEach { seconds ->
-                                        GyroChip(
-                                            label = stringResource(R.string.settings_gesture_seek_seconds_val, seconds),
-                                            selected = config.doubleTapSeekSeconds == seconds,
-                                            onClick = { onSetDoubleTapSeekSeconds(seconds) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
+                                GyroSegmentedControl(
+                                    options = availableSeekSteps.map {
+                                        stringResource(R.string.settings_gesture_seek_seconds_val, it)
+                                    },
+                                    selectedIndex = availableSeekSteps.indexOf(config.doubleTapSeekSeconds)
+                                        .coerceAtLeast(0),
+                                    onSelect = { idx ->
+                                        onSetDoubleTapSeekSeconds(availableSeekSteps[idx])
+                                    },
+                                    modifier = Modifier.padding(
+                                        start = GyroDimens.ContentInset,
+                                        end = GyroDimens.ContentInset,
+                                        top = 4.dp,
+                                        bottom = 12.dp,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -356,27 +357,26 @@ fun GestureSettingsContent(
                                 GyroGroupDivider()
                                 GyroSectionHeader(
                                     title = stringResource(R.string.settings_gesture_speed_multiplier),
-                                    horizontalPadding = 16.dp,
+                                    horizontalPadding = GyroDimens.ContentInset,
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    availableSpeedMultipliers.forEach { multiplier ->
-                                        GyroChip(
-                                            label = stringResource(
-                                                R.string.settings_gesture_speed_multiplier_val,
-                                                multiplier,
-                                            ),
-                                            selected = abs(config.longPressSpeed - multiplier) < 0.05f,
-                                            onClick = { onSetLongPressSpeedMultiplier(multiplier) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
+                                GyroSegmentedControl(
+                                    options = availableSpeedMultipliers.map {
+                                        stringResource(R.string.settings_gesture_speed_multiplier_val, it)
+                                    },
+                                    selectedIndex = availableSpeedMultipliers.indexOfFirst {
+                                        abs(config.longPressSpeed - it) < 0.05f
+                                    }.coerceAtLeast(0),
+                                    onSelect = { idx ->
+                                        onSetLongPressSpeedMultiplier(availableSpeedMultipliers[idx])
+                                    },
+                                    modifier = Modifier.padding(
+                                        start = GyroDimens.ContentInset,
+                                        end = GyroDimens.ContentInset,
+                                        top = 4.dp,
+                                        bottom = 12.dp,
+                                    ),
+                                )
                             }
                         }
                     }
