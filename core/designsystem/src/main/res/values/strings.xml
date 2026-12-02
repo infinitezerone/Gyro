@@ -648,6 +648,11 @@
     <string name="sheet_status_custom">自定义</string>
 
     <!-- Settings Screen Progressive Disclosure -->
+    <string name="settings_group_playback">播放</string>
+    <string name="settings_group_av_subtitles">音画与字幕</string>
+    <string name="settings_group_general">通用</string>
+    <string name="settings_audio_title">音频</string>
+    <string name="settings_subtitle_title">字幕</string>
     <string name="settings_group_playback_library">播放与媒体库</string>
     <string name="settings_group_appearance">外观与主题</string>
     <string name="settings_theme_mode">界面主题</string>

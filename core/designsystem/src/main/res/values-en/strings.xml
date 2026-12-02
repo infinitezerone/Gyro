@@ -639,6 +639,11 @@
     <string name="sheet_status_custom">Custom</string>
 
     <!-- Settings Screen Progressive Disclosure -->
+    <string name="settings_group_playback">Playback</string>
+    <string name="settings_group_av_subtitles">Video, Audio &amp; Subtitles</string>
+    <string name="settings_group_general">General</string>
+    <string name="settings_audio_title">Audio</string>
+    <string name="settings_subtitle_title">Subtitles</string>
     <string name="settings_group_playback_library">Playback &amp; library</string>
     <string name="settings_group_appearance">Appearance &amp; Theme</string>
     <string name="settings_theme_mode">Theme Mode</string>

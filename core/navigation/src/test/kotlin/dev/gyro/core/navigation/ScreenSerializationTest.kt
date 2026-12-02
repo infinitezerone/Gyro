@@ -63,6 +63,8 @@ class ScreenSerializationTest {
             Screen.MpvConfigEditor,
             Screen.GestureSettings,
             Screen.VideoRenderingSettings,
+            Screen.AudioSettings,
+            Screen.SubtitleSettings,
             Screen.FolderDetail("Movies"),
             Screen.FolderDetail(null)
         )

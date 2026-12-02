@@ -59,7 +59,10 @@ sealed interface Screen : NavKey {
     data object VideoRenderingSettings : Screen
 
     @Serializable
-    data object AudioSubtitleSettings : Screen
+    data object AudioSettings : Screen
+
+    @Serializable
+    data object SubtitleSettings : Screen
 
     @Serializable
     data object OnlineSubtitleSources : Screen

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -161,9 +162,11 @@ fun VideoRenderingSettingsContent(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = GyroColors.TextSecondary,
                                 )
-                                OutlinedButton(onClick = onClearHardwareDecodeWedged) {
-                                    Text(stringResource(R.string.settings_hwdec_wedged_reset))
-                                }
+                                GyroButton(
+                                    text = stringResource(R.string.settings_hwdec_wedged_reset),
+                                    onClick = onClearHardwareDecodeWedged,
+                                    style = GyroButtonStyle.Outlined,
+                                )
                             }
                         }
                     }

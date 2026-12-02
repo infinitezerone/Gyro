@@ -43,8 +43,9 @@ import dev.gyro.feature.remote.RemoteBrowserScreen
 import dev.gyro.feature.remote.RemoteBrowserViewModel
 import dev.gyro.feature.remote.RemoteSourceEditorScreen
 import dev.gyro.feature.remote.RemoteSourceEditorViewModel
-import dev.gyro.feature.settings.AudioSubtitleSettingsScreen
+import dev.gyro.feature.settings.AudioSettingsScreen
 import dev.gyro.feature.settings.SettingsScreen
+import dev.gyro.feature.settings.SubtitleSettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
@@ -395,16 +396,30 @@ fun GyroNavDisplay(
                     onNavigateToVideoRendering = {
                         appState.openSettingsDetail(Screen.VideoRenderingSettings, isTwoPane)
                     },
-                    onNavigateToAudioSubtitle = {
-                        appState.openSettingsDetail(Screen.AudioSubtitleSettings, isTwoPane)
+                    onNavigateToAudio = {
+                        appState.openSettingsDetail(Screen.AudioSettings, isTwoPane)
+                    },
+                    onNavigateToSubtitle = {
+                        appState.openSettingsDetail(Screen.SubtitleSettings, isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            entry<Screen.AudioSubtitleSettings>(
+            entry<Screen.AudioSettings>(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
             ) {
-                AudioSubtitleSettingsScreen(
+                AudioSettingsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.SubtitleSettings>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                SubtitleSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()

@@ -1,14 +1,9 @@
 package dev.gyro.feature.settings
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,19 +14,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -42,27 +33,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroBottomSheet
-import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
-import dev.gyro.core.designsystem.component.GyroChip
-import dev.gyro.core.designsystem.component.GyroColorChipRow
-import dev.gyro.core.designsystem.component.GyroColorPickerDialog
-import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -70,55 +51,28 @@ import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
-import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.SubtitlePreviewCard
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSwitchRow
-import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.SubtitlePreviewCard
+import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
-import dev.gyro.core.model.BuiltInSubtitleStylePresets
 import dev.gyro.core.model.OnlineSubtitleSourceId
-import dev.gyro.core.model.SubtitleStylePreset
-import java.util.UUID
-import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SEMI
-import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SOLID
-import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
-import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
-import dev.gyro.core.model.SUBTITLE_COLOR_CYAN
-import dev.gyro.core.model.SUBTITLE_COLOR_GREEN
-import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
-import dev.gyro.core.model.SUBTITLE_COLOR_YELLOW
+import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
-import dev.gyro.core.model.SubAssOverrideMode
+import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
-import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.round
-import kotlin.math.roundToInt
-
-internal object LanguagePresets {
-    const val AUTO = ""
-    const val CHINESE = "zh,chi,zho,chs,cht,cmn"
-    const val ENGLISH = "en,eng"
-    const val JAPANESE = "ja,jpn"
-
-    val orderedValues = listOf(AUTO, CHINESE, ENGLISH, JAPANESE)
-}
-
-private enum class LanguageTarget {
-    AUDIO,
-    SUBTITLE,
-}
+import kotlinx.coroutines.launch
 
 @Composable
-fun AudioSubtitleSettingsScreen(
+fun SubtitleSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onNavigateToOnlineSubtitleSources: () -> Unit = {},
@@ -126,11 +80,11 @@ fun AudioSubtitleSettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFonts by viewModel.subtitleFonts.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    val showImportToast: (SubtitleFontImportResult) -> Unit = { result ->
+    val showImportNotice: (SubtitleFontImportResult) -> Unit = { result ->
         val skippedOrFailed = result.skippedCount + result.failedCount
         val message = when {
             result.importedCount > 0 && skippedOrFailed > 0 -> resources.getString(
@@ -144,7 +98,7 @@ fun AudioSubtitleSettingsScreen(
             )
             else -> resources.getString(R.string.sub_fonts_import_none)
         }
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        scope.launch { snackbarHostState.showSnackbar(message) }
     }
 
     val fontFilesLauncher = rememberLauncherForActivityResult(
@@ -152,8 +106,7 @@ fun AudioSubtitleSettingsScreen(
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             scope.launch {
-                val result = viewModel.importSubtitleFonts(uris)
-                showImportToast(result)
+                showImportNotice(viewModel.importSubtitleFonts(uris))
             }
         }
     }
@@ -163,18 +116,14 @@ fun AudioSubtitleSettingsScreen(
     ) { treeUri: Uri? ->
         if (treeUri != null) {
             scope.launch {
-                val result = viewModel.importSubtitleFontsFromFolder(treeUri)
-                showImportToast(result)
+                showImportNotice(viewModel.importSubtitleFontsFromFolder(treeUri))
             }
         }
     }
 
-    AudioSubtitleSettingsContent(
+    SubtitleSettingsContent(
         settings = settings,
         onBack = onBack,
-        onUpdateNightMode = viewModel::setNightMode,
-        onUpdateAudioPassthrough = viewModel::setAudioPassthrough,
-        onUpdatePreferredAudioLanguages = viewModel::setPreferredAudioLanguages,
         onUpdateSubAutoLoad = viewModel::setSubAutoLoad,
         onUpdatePreferredSubtitleLanguages = viewModel::setPreferredSubtitleLanguages,
         onUpdateSubtitleScale = viewModel::setSubtitleScale,
@@ -193,17 +142,15 @@ fun AudioSubtitleSettingsScreen(
         onApplyStylePreset = viewModel::applySubtitleStylePreset,
         onSaveStylePreset = viewModel::saveSubtitleStylePreset,
         onDeleteStylePreset = viewModel::deleteSubtitleStylePreset,
+        snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
 }
 
 @Composable
-fun AudioSubtitleSettingsContent(
+fun SubtitleSettingsContent(
     settings: UserSettings,
     onBack: () -> Unit,
-    onUpdateNightMode: (Boolean) -> Unit,
-    onUpdateAudioPassthrough: (Boolean) -> Unit,
-    onUpdatePreferredAudioLanguages: (String) -> Unit,
     onUpdateSubAutoLoad: (Boolean) -> Unit,
     onUpdatePreferredSubtitleLanguages: (String) -> Unit,
     onUpdateSubtitleScale: (Double) -> Unit,
@@ -222,19 +169,22 @@ fun AudioSubtitleSettingsContent(
     onApplyStylePreset: (SubtitleStylePreset) -> Unit = {},
     onSaveStylePreset: (SubtitleStylePreset) -> Unit = {},
     onDeleteStylePreset: (String) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     modifier: Modifier = Modifier,
 ) {
-    var activeLanguageSheet by remember { mutableStateOf<LanguageTarget?>(null) }
-    var customDialogTarget by remember { mutableStateOf<LanguageTarget?>(null) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
+    var showCustomDialog by remember { mutableStateOf(false) }
     var showCodepageSheet by remember { mutableStateOf(false) }
     var showFontsSheet by remember { mutableStateOf(false) }
+
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
-                title = stringResource(R.string.settings_group_audio_subtitle),
+                title = stringResource(R.string.settings_subtitle_title),
                 onBack = onBack,
             )
         },
@@ -242,61 +192,28 @@ fun AudioSubtitleSettingsContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 音频偏好
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_audio_prefs))
-                    GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_preferred_audio_lang),
-                            value = languageDisplayLabel(settings.preferredAudioLanguages),
-                            valueHighlighted = settings.preferredAudioLanguages.isNotBlank(),
-                            icon = GyroIcons.AudioTrack,
-                            onClick = { activeLanguageSheet = LanguageTarget.AUDIO },
-                        )
-                        GyroGroupDivider(insetStart = 46.dp)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.audio_loudness_leveling),
-                            subtitle = stringResource(R.string.audio_loudness_leveling_desc),
-                            icon = GyroIcons.GraphicEq,
-                            checked = settings.nightMode,
-                            onCheckedChange = onUpdateNightMode,
-                        )
-                        GyroGroupDivider(insetStart = 46.dp)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.hub_audio_passthrough),
-                            subtitle = stringResource(R.string.settings_audio_passthrough_desc),
-                            icon = GyroIcons.Headphones,
-                            checked = settings.audioPassthrough,
-                            onCheckedChange = onUpdateAudioPassthrough,
-                        )
-                    }
-                }
-            }
-
-            // 2. 字幕加载与语言
+            // 1. 字幕加载、语言与字体
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_subtitle_prefs))
                     GyroSettingsGroup {
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_sub_autoload),
-                            subtitle = stringResource(R.string.settings_sub_autoload_desc),
                             icon = GyroIcons.Subtitles,
                             checked = settings.subAutoLoad,
                             onCheckedChange = onUpdateSubAutoLoad,
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_preferred_sub_lang),
                             value = languageDisplayLabel(settings.preferredSubtitleLanguages),
                             valueHighlighted = settings.preferredSubtitleLanguages.isNotBlank(),
                             icon = GyroIcons.Globe,
-                            onClick = { activeLanguageSheet = LanguageTarget.SUBTITLE },
+                            onClick = { showLanguageSheet = true },
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.sub_codepage_title),
                             value = subtitleCodepageLabel(settings.subtitleCodepage),
@@ -307,10 +224,9 @@ fun AudioSubtitleSettingsContent(
                             icon = GyroIcons.SubtitlesOutline,
                             onClick = { showCodepageSheet = true },
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.sub_fonts_title),
-                            subtitle = stringResource(R.string.sub_fonts_desc),
                             value = if (subtitleFonts.isEmpty()) {
                                 stringResource(R.string.sub_fonts_empty)
                             } else {
@@ -320,7 +236,7 @@ fun AudioSubtitleSettingsContent(
                             icon = GyroIcons.Folder,
                             onClick = { showFontsSheet = true },
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
                             val cfg = settings.onlineSubtitleSources[sourceId.key]
                             if (cfg?.enabled == true && cfg.apiKey.isNotBlank()) sourceId.displayName else null
@@ -331,7 +247,6 @@ fun AudioSubtitleSettingsContent(
                         val enabledAllNames = enabledBuiltInNames + enabledCustomNames
                         GyroNavigationRow(
                             title = stringResource(R.string.sub_online_sources_title),
-                            subtitle = stringResource(R.string.sub_online_sources_desc),
                             value = if (enabledAllNames.isEmpty()) {
                                 stringResource(R.string.sub_online_source_not_configured)
                             } else {
@@ -345,7 +260,7 @@ fun AudioSubtitleSettingsContent(
                 }
             }
 
-            // 3. 默认字幕样式
+            // 2. 默认字幕样式
             item {
                 var previewScale by remember(settings.subtitleScale) { mutableDoubleStateOf(settings.subtitleScale) }
                 var previewPos by remember(settings.subtitlePositionPercent) { mutableLongStateOf(settings.subtitlePositionPercent) }
@@ -360,14 +275,19 @@ fun AudioSubtitleSettingsContent(
                             textColorHex = settings.subtitleColor,
                             borderSize = previewBorderSize,
                             backColorHex = settings.subtitleBackColor,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(
+                                start = GyroDimens.ContentInset,
+                                end = GyroDimens.ContentInset,
+                                top = 12.dp,
+                                bottom = 4.dp,
+                            ),
                         )
 
                         Text(
                             text = stringResource(R.string.sub_style_scope_hint),
-                            fontSize = 11.5.sp,
+                            style = GyroTypography.Subtitle,
                             color = GyroColors.TextMuted,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -401,120 +321,25 @@ fun AudioSubtitleSettingsContent(
         }
     }
 
-    activeLanguageSheet?.let { target ->
-        val currentValue = when (target) {
-            LanguageTarget.AUDIO -> settings.preferredAudioLanguages
-            LanguageTarget.SUBTITLE -> settings.preferredSubtitleLanguages
-        }.trim()
-        val sheetTitle = when (target) {
-            LanguageTarget.AUDIO -> stringResource(R.string.settings_preferred_audio_lang)
-            LanguageTarget.SUBTITLE -> stringResource(R.string.settings_preferred_sub_lang)
-        }
-        val isCustom = currentValue.isNotBlank() && currentValue !in LanguagePresets.orderedValues
-
-        GyroOptionBottomSheet(
-            title = sheetTitle,
-            options = listOf(
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_lang_auto),
-                    selected = currentValue.isEmpty(),
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_lang_zh),
-                    subtitle = LanguagePresets.CHINESE,
-                    selected = currentValue == LanguagePresets.CHINESE,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_lang_en),
-                    subtitle = LanguagePresets.ENGLISH,
-                    selected = currentValue == LanguagePresets.ENGLISH,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_lang_ja),
-                    subtitle = LanguagePresets.JAPANESE,
-                    selected = currentValue == LanguagePresets.JAPANESE,
-                ),
-                GyroOptionItem(
-                    title = stringResource(R.string.settings_lang_custom),
-                    subtitle = if (isCustom) currentValue else stringResource(R.string.settings_lang_custom_hint),
-                    selected = isCustom,
-                ),
-            ),
-            onSelect = { idx ->
-                activeLanguageSheet = null
-                if (idx < LanguagePresets.orderedValues.size) {
-                    val chosen = LanguagePresets.orderedValues[idx]
-                    when (target) {
-                        LanguageTarget.AUDIO -> onUpdatePreferredAudioLanguages(chosen)
-                        LanguageTarget.SUBTITLE -> onUpdatePreferredSubtitleLanguages(chosen)
-                    }
-                } else {
-                    customDialogTarget = target
-                }
-            },
-            onDismiss = { activeLanguageSheet = null },
+    if (showLanguageSheet) {
+        LanguagePickerBottomSheet(
+            title = stringResource(R.string.settings_preferred_sub_lang),
+            currentValue = settings.preferredSubtitleLanguages,
+            onSelectPreset = onUpdatePreferredSubtitleLanguages,
+            onRequestCustom = { showCustomDialog = true },
+            onDismiss = { showLanguageSheet = false },
         )
     }
 
-    customDialogTarget?.let { target ->
-        val initialText = when (target) {
-            LanguageTarget.AUDIO -> settings.preferredAudioLanguages
-            LanguageTarget.SUBTITLE -> settings.preferredSubtitleLanguages
-        }
-        val dialogTitle = when (target) {
-            LanguageTarget.AUDIO -> stringResource(R.string.settings_preferred_audio_lang)
-            LanguageTarget.SUBTITLE -> stringResource(R.string.settings_preferred_sub_lang)
-        }
-        var text by remember(target) { mutableStateOf(initialText) }
-
-        GyroAlertDialog(
-            onDismissRequest = { customDialogTarget = null },
-            title = {
-                Text(
-                    text = dialogTitle,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                )
+    if (showCustomDialog) {
+        CustomLanguageDialog(
+            title = stringResource(R.string.settings_preferred_sub_lang),
+            initialValue = settings.preferredSubtitleLanguages,
+            onConfirm = { cleaned ->
+                onUpdatePreferredSubtitleLanguages(cleaned)
+                showCustomDialog = false
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_lang_custom_hint),
-                        fontSize = 12.sp,
-                        color = GyroColors.TextSecondary,
-                    )
-                    GyroTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        placeholder = "zh,chi,en,eng",
-                        showClearButton = true,
-                        autoFocus = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val cleaned = text.split(',')
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
-                            .joinToString(",")
-                        when (target) {
-                            LanguageTarget.AUDIO -> onUpdatePreferredAudioLanguages(cleaned)
-                            LanguageTarget.SUBTITLE -> onUpdatePreferredSubtitleLanguages(cleaned)
-                        }
-                        customDialogTarget = null
-                    },
-                ) {
-                    Text(stringResource(R.string.action_confirm), color = GyroColors.PrimaryLight)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { customDialogTarget = null }) {
-                    Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
-                }
-            },
+            onDismiss = { showCustomDialog = false },
         )
     }
 
@@ -555,7 +380,6 @@ fun AudioSubtitleSettingsContent(
             onDismiss = { showFontsSheet = false },
         )
     }
-
 }
 
 @Composable
@@ -622,7 +446,7 @@ private fun SubtitleFontsBottomSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.sub_fonts_empty_sheet_hint),
-                        fontSize = 13.sp,
+                        style = GyroTypography.Body,
                         color = GyroColors.TextSecondary,
                         modifier = Modifier.padding(14.dp),
                     )
@@ -646,14 +470,14 @@ private fun SubtitleFontsBottomSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = font.fileName,
-                                        fontSize = 14.sp,
+                                        style = GyroTypography.RowTitle,
                                         color = GyroColors.TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = formatFontFileSize(font.sizeBytes),
-                                        fontSize = 12.sp,
+                                        style = GyroTypography.Subtitle,
                                         color = GyroColors.TextMuted,
                                     )
                                 }
@@ -662,7 +486,7 @@ private fun SubtitleFontsBottomSheet(
                                         imageVector = GyroIcons.Delete,
                                         contentDescription = stringResource(R.string.sub_fonts_delete_cd),
                                         tint = GyroColors.TextSecondary,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(GyroDimens.IconLeading),
                                     )
                                 }
                             }
@@ -708,13 +532,3 @@ private fun subtitleCodepageLabel(codepage: String): String = when (codepage.tri
     "euc-kr" -> stringResource(R.string.sub_codepage_euc_kr)
     else -> codepage.trim().uppercase()
 }
-
-@Composable
-internal fun languageDisplayLabel(code: String): String = when (code.trim()) {
-    "" -> stringResource(R.string.settings_lang_auto_short)
-    LanguagePresets.CHINESE -> stringResource(R.string.settings_lang_zh)
-    LanguagePresets.ENGLISH -> stringResource(R.string.settings_lang_en)
-    LanguagePresets.JAPANESE -> stringResource(R.string.settings_lang_ja)
-    else -> code.trim()
-}
-

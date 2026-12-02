@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
@@ -35,13 +33,16 @@ import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
+import java.util.Locale
 import kotlin.math.abs
 
 @Composable
@@ -52,7 +53,8 @@ fun SettingsScreen(
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
-    onNavigateToAudioSubtitle: () -> Unit = {},
+    onNavigateToAudio: () -> Unit = {},
+    onNavigateToSubtitle: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
@@ -65,7 +67,8 @@ fun SettingsScreen(
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
         onNavigateToVideoRendering = onNavigateToVideoRendering,
-        onNavigateToAudioSubtitle = onNavigateToAudioSubtitle,
+        onNavigateToAudio = onNavigateToAudio,
+        onNavigateToSubtitle = onNavigateToSubtitle,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
@@ -87,7 +90,8 @@ fun SettingsContent(
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
-    onNavigateToAudioSubtitle: () -> Unit = {},
+    onNavigateToAudio: () -> Unit = {},
+    onNavigateToSubtitle: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
@@ -124,6 +128,7 @@ fun SettingsContent(
             onDismiss = { showThemePicker = false },
         )
     }
+
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
@@ -138,145 +143,36 @@ fun SettingsContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 0. 外观与主题
+            // 1. 播放行为与触控手势
             item {
                 Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_appearance))
-                    GyroSettingsGroup {
-                        val currentModeLabel = when (settings.themeMode) {
-                            ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
-                            ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
-                            ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-                        }
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_theme_mode),
-                            subtitle = currentModeLabel,
-                            icon = GyroIcons.ColorTone,
-                            onClick = { showThemePicker = true },
-                        )
-                    }
-                }
-            }
-
-            // 1. 播放与媒体库
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_playback_library))
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_playback))
                     GyroSettingsGroup {
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_auto_resume),
-                            subtitle = stringResource(R.string.settings_auto_resume_desc),
                             icon = GyroIcons.Play,
                             checked = settings.autoResume,
                             onCheckedChange = onUpdateAutoResume,
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_auto_pip),
-                            subtitle = stringResource(R.string.settings_auto_pip_desc),
                             icon = GyroIcons.Pip,
                             checked = settings.autoPip,
                             onCheckedChange = onUpdateAutoPip,
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_bg_audio),
-                            subtitle = stringResource(R.string.settings_bg_audio_desc),
                             icon = GyroIcons.Headphones,
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
-                        val localSourcesSummary = when {
-                            customFolderCount == null -> when {
-                                permissionSnapshot.isPartial ->
-                                    stringResource(R.string.settings_sources_partial_only)
-                                permissionSnapshot.granted ->
-                                    stringResource(R.string.settings_sources_mediastore_only)
-                                else -> ""
-                            }
-                            permissionSnapshot.isPartial && customFolderCount > 0 ->
-                                stringResource(R.string.settings_sources_partial_and_saf_fmt, customFolderCount)
-                            permissionSnapshot.isPartial ->
-                                stringResource(R.string.settings_sources_partial_only)
-                            permissionSnapshot.granted && customFolderCount > 0 ->
-                                stringResource(R.string.settings_sources_mediastore_and_saf_fmt, customFolderCount)
-                            permissionSnapshot.granted ->
-                                stringResource(R.string.settings_sources_mediastore_only)
-                            customFolderCount > 0 ->
-                                stringResource(R.string.settings_sources_saf_only_fmt, customFolderCount)
-                            else ->
-                                stringResource(R.string.settings_sources_none)
-                        }
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_folders_manage),
-                            subtitle = stringResource(R.string.settings_folders_manage_desc),
-                            icon = GyroIcons.Folder,
-                            value = localSourcesSummary,
-                            valueHighlighted = permissionSnapshot.isPartial ||
-                                (!permissionSnapshot.granted && customFolderCount == 0),
-                            onClick = onOpenFolderManagement,
-                        )
-                    }
-                }
-            }
-
-            // 2. 音频与字幕（渐进式披露：1 行带摘要入口，细节收进二级页）
-            item {
-                val isAudioSubCustomized = settings.nightMode ||
-                    settings.audioPassthrough ||
-                    !settings.subAutoLoad ||
-                    settings.preferredAudioLanguages.isNotBlank() ||
-                    settings.preferredSubtitleLanguages.isNotBlank() ||
-                    abs(settings.subtitleScale - 1.0) >= 0.05 ||
-                    settings.subtitlePositionPercent != 100L ||
-                    settings.subAssOverrideLevel != SubAssOverrideMode.RESPECT
-                val audioSubSummary = if (!isAudioSubCustomized) {
-                    stringResource(R.string.settings_audio_subtitle_summary_default)
-                } else {
-                    buildList {
-                        if (settings.preferredAudioLanguages.isNotBlank()) {
-                            add(languageDisplayLabel(settings.preferredAudioLanguages))
-                        }
-                        if (settings.preferredSubtitleLanguages.isNotBlank()) {
-                            add(languageDisplayLabel(settings.preferredSubtitleLanguages))
-                        }
-                        if (settings.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
-                        if (settings.nightMode) add(stringResource(R.string.audio_loudness_leveling))
-                        if (abs(settings.subtitleScale - 1.0) >= 0.05) {
-                            add(String.format(java.util.Locale.US, "%.1fx", settings.subtitleScale))
-                        }
-                        if (!settings.subAutoLoad) add(stringResource(R.string.sheet_status_custom))
-                    }.ifEmpty {
-                        listOf(stringResource(R.string.sheet_status_custom))
-                    }.take(2).joinToString(" · ")
-                }
-
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_audio_subtitle))
-                    GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_audio_subtitle_entry_title),
-                            subtitle = stringResource(R.string.settings_audio_subtitle_entry_desc),
-                            icon = GyroIcons.Subtitles,
-                            value = audioSubSummary,
-                            valueHighlighted = isAudioSubCustomized,
-                            onClick = onNavigateToAudioSubtitle,
-                        )
-                    }
-                }
-            }
-
-            // 3. 手势控制（开关联动：关闭总开关时平滑收起明细入口）
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_gestures))
-                    GyroSettingsGroup {
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_gestures_enabled),
-                            subtitle = stringResource(R.string.settings_gestures_enabled_desc),
                             icon = GyroIcons.Tune,
                             checked = settings.gesturesEnabled,
                             onCheckedChange = onUpdateGestures,
@@ -287,10 +183,9 @@ fun SettingsContent(
                             exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
                         ) {
                             Column {
-                                GyroGroupDivider(insetStart = 46.dp)
+                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                                 GyroNavigationRow(
                                     title = stringResource(R.string.settings_group_gestures_detail),
-                                    subtitle = stringResource(R.string.settings_group_gestures_detail_desc),
                                     icon = GyroIcons.Settings,
                                     value = stringResource(
                                         R.string.settings_gesture_summary_fmt,
@@ -305,7 +200,7 @@ fun SettingsContent(
                 }
             }
 
-            // 3. 解码与视频渲染（渐进式披露：首页只留 1 行带摘要入口，细节迁入二级页）
+            // 2. 音画与字幕（与播放页三大核心域对齐：解码与画质 / 音频 / 字幕）
             item {
                 val hwShort = when (settings.defaultHwdecMode) {
                     HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_active_mediacodec)
@@ -324,16 +219,119 @@ fun SettingsContent(
                     settings.interpolation ||
                     settings.deband
 
+                val isAudioCustomized = settings.preferredAudioLanguages.isNotBlank() ||
+                    settings.nightMode ||
+                    settings.audioPassthrough
+                val audioSummary = if (!isAudioCustomized) {
+                    stringResource(R.string.sheet_status_default)
+                } else {
+                    buildList {
+                        if (settings.preferredAudioLanguages.isNotBlank()) {
+                            add(languageDisplayLabel(settings.preferredAudioLanguages))
+                        }
+                        if (settings.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
+                        if (settings.nightMode) add(stringResource(R.string.audio_loudness_leveling))
+                    }.take(2).joinToString(" · ")
+                }
+
+                val isSubtitleCustomized = !settings.subAutoLoad ||
+                    settings.preferredSubtitleLanguages.isNotBlank() ||
+                    !settings.subtitleCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true) ||
+                    abs(settings.subtitleScale - 1.0) >= 0.05 ||
+                    settings.subtitlePositionPercent != 100L ||
+                    settings.subAssOverrideLevel != SubAssOverrideMode.RESPECT
+                val subtitleSummary = if (!isSubtitleCustomized) {
+                    stringResource(R.string.sheet_status_default)
+                } else {
+                    buildList {
+                        if (settings.preferredSubtitleLanguages.isNotBlank()) {
+                            add(languageDisplayLabel(settings.preferredSubtitleLanguages))
+                        }
+                        if (abs(settings.subtitleScale - 1.0) >= 0.05) {
+                            add(String.format(Locale.US, "%.1fx", settings.subtitleScale))
+                        }
+                        if (!settings.subAutoLoad) add(stringResource(R.string.common_off))
+                    }.ifEmpty {
+                        listOf(stringResource(R.string.sheet_status_custom))
+                    }.take(2).joinToString(" · ")
+                }
+
                 Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_decoder))
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_av_subtitles))
                     GyroSettingsGroup {
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_rendering_entry_title),
-                            subtitle = stringResource(R.string.settings_rendering_entry_desc),
-                            icon = GyroIcons.Memory,
+                            icon = GyroIcons.FitScreen,
                             value = "$hwShort · $hdrShort",
                             valueHighlighted = isRenderingCustomized,
                             onClick = onNavigateToVideoRendering,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_audio_title),
+                            icon = GyroIcons.AudioTrack,
+                            value = audioSummary,
+                            valueHighlighted = isAudioCustomized,
+                            onClick = onNavigateToAudio,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_subtitle_title),
+                            icon = GyroIcons.Subtitles,
+                            value = subtitleSummary,
+                            valueHighlighted = isSubtitleCustomized,
+                            onClick = onNavigateToSubtitle,
+                        )
+                    }
+                }
+            }
+
+            // 3. 通用（外观主题 + 本地来源管理）
+            item {
+                val currentModeLabel = when (settings.themeMode) {
+                    ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+                    ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+                    ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+                }
+                val localSourcesSummary = when {
+                    customFolderCount == null -> when {
+                        permissionSnapshot.isPartial ->
+                            stringResource(R.string.settings_sources_partial_only)
+                        permissionSnapshot.granted ->
+                            stringResource(R.string.settings_sources_mediastore_only)
+                        else -> ""
+                    }
+                    permissionSnapshot.isPartial && customFolderCount > 0 ->
+                        stringResource(R.string.settings_sources_partial_and_saf_fmt, customFolderCount)
+                    permissionSnapshot.isPartial ->
+                        stringResource(R.string.settings_sources_partial_only)
+                    permissionSnapshot.granted && customFolderCount > 0 ->
+                        stringResource(R.string.settings_sources_mediastore_and_saf_fmt, customFolderCount)
+                    permissionSnapshot.granted ->
+                        stringResource(R.string.settings_sources_mediastore_only)
+                    customFolderCount > 0 ->
+                        stringResource(R.string.settings_sources_saf_only_fmt, customFolderCount)
+                    else ->
+                        stringResource(R.string.settings_sources_none)
+                }
+
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_general))
+                    GyroSettingsGroup {
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_theme_mode),
+                            icon = GyroIcons.ColorTone,
+                            value = currentModeLabel,
+                            onClick = { showThemePicker = true },
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_folders_manage),
+                            icon = GyroIcons.Folder,
+                            value = localSourcesSummary,
+                            valueHighlighted = permissionSnapshot.isPartial ||
+                                (!permissionSnapshot.granted && customFolderCount == 0),
+                            onClick = onOpenFolderManagement,
                         )
                     }
                 }
@@ -349,7 +347,7 @@ fun SettingsContent(
                             value = "1.0.0",
                             icon = GyroIcons.Info,
                         )
-                        GyroGroupDivider(insetStart = 46.dp)
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroInfoRow(
                             title = stringResource(R.string.settings_engine_core),
                             value = stringResource(R.string.settings_engine_core_val),
