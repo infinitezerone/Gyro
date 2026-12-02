@@ -547,7 +547,7 @@ fun PlayerScrubBarStatesPreview() {
 
 @Preview(
     name = "Player Skip Intro/Outro Sheet Preview",
-    device = "spec:width=411dp,height=520dp",
+    device = "spec:width=411dp,height=560dp",
     showBackground = true,
     backgroundColor = 0xFF14161D
 )
@@ -567,8 +567,8 @@ fun PlayerSkipCalibrationSheetPreview() {
                 skipCalibrationAvailable = true,
                 skipProfile = SkipProfile(
                     scopeKey = "series:sample",
-                    intro = SkipRange(0L, 95_000L),
-                    outro = SkipRange(1_320_000L, 1_440_000L),
+                    intro = SkipRange(60_000L, 150_000L),
+                    outro = SkipRange(1_320_000L, 1_410_000L),
                 ),
             ),
             callbacks = PlayerSheetCallbacks()

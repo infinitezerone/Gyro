@@ -21,7 +21,7 @@ class SkipTimelineTest {
     )
 
     @Test
-    fun `a calibrated profile overrides global seconds`() {
+    fun `a calibrated profile overrides global seconds and supports cold opens`() {
         val plan = SkipTimeline.plan(
             durationMs = durationMs,
             profile = profile(intro = SkipRange(72_000L, 162_000L)),
@@ -142,57 +142,71 @@ class SkipTimelineTest {
     }
 
     @Test
-    fun `single bar handle clamps cap each end at MAX_SEGMENT_MS and keep main content`() {
-        // 10 分钟视频：片头最长 5 分钟，且不能挤压片尾前 MIN_MAIN_CONTENT_MS
+    fun `segmentWindow uses full video up to 8m and 6m head or tail when longer`() {
         assertEquals(
-            SkipTimeline.MAX_SEGMENT_MS,
-            SkipTimeline.clampIntroEndForSingleBar(
-                candidateEndMs = 450_000L,
-                currentOutroStartMs = 540_000L,
-                durationMs = 600_000L,
-            ),
+            SkipBarWindow(0L, 300_000L),
+            SkipTimeline.segmentWindow(SkipSegmentKind.INTRO, durationMs = 300_000L),
         )
         assertEquals(
-            270_000L,
-            SkipTimeline.clampIntroEndForSingleBar(
-                candidateEndMs = 350_000L,
-                currentOutroStartMs = 300_000L,
-                durationMs = 600_000L,
-            ),
+            SkipBarWindow(0L, 360_000L),
+            SkipTimeline.segmentWindow(SkipSegmentKind.INTRO, durationMs = 1_440_000L),
         )
-        // 小于 1s 归零（取消片头）
         assertEquals(
-            0L,
-            SkipTimeline.clampIntroEndForSingleBar(
-                candidateEndMs = 600L,
-                currentOutroStartMs = 600_000L,
-                durationMs = 600_000L,
+            SkipBarWindow(1_080_000L, 1_440_000L),
+            SkipTimeline.segmentWindow(SkipSegmentKind.OUTRO, durationMs = 1_440_000L),
+        )
+        assertEquals(
+            SkipBarWindow(0L, 450_000L),
+            SkipTimeline.segmentWindow(
+                SkipSegmentKind.INTRO,
+                durationMs = 1_440_000L,
+                currentRange = SkipRange(330_000L, 420_000L),
             ),
         )
+    }
 
-        // 片尾起点：最少留出 durationMs - MAX_SEGMENT_MS，且不侵占 intro + MIN_MAIN_CONTENT_MS
+    @Test
+    fun `clampRangeForBar enforces length cap, main content gap, and collapse-to-off`() {
+        // 允许自由调整冷开场起点，但不超过 MAX_SEGMENT_MS，且与片尾保持至少 MIN_MAIN_CONTENT_MS
         assertEquals(
-            300_000L,
-            SkipTimeline.clampOutroStartForSingleBar(
-                candidateStartMs = 150_000L,
-                currentIntroEndMs = 90_000L,
+            SkipRange(60_000L, 220_000L),
+            SkipTimeline.clampRangeForBar(
+                kind = SkipSegmentKind.INTRO,
+                candidateStartMs = 60_000L,
+                candidateEndMs = 280_000L,
+                adjustStart = false,
+                durationMs = 600_000L,
+                siblingRange = SkipRange(250_000L, 300_000L),
+            ),
+        )
+        // 片尾支持终点早于全片结束（留出下集预告/彩蛋）
+        assertEquals(
+            SkipRange(1_260_000L, 1_350_000L),
+            SkipTimeline.clampRangeForBar(
+                kind = SkipSegmentKind.OUTRO,
+                candidateStartMs = 1_260_000L,
+                candidateEndMs = 1_350_000L,
+                adjustStart = true,
+                durationMs = 1_440_000L,
+                siblingRange = SkipRange(0L, 90_000L),
+            ),
+        )
+        // 两个滑块合拢到 < MIN_BAR_RANGE_MS 时自动关闭该段（null）
+        assertNull(
+            SkipTimeline.clampRangeForBar(
+                kind = SkipSegmentKind.INTRO,
+                candidateStartMs = 60_000L,
+                candidateEndMs = 62_000L,
+                adjustStart = false,
                 durationMs = 600_000L,
             ),
         )
-        assertEquals(
-            230_000L,
-            SkipTimeline.clampOutroStartForSingleBar(
-                candidateStartMs = 100_000L,
-                currentIntroEndMs = 200_000L,
-                durationMs = 450_000L,
-            ),
-        )
-        // 距离片尾 < 1s 时吸附到总时长（取消片尾）
-        assertEquals(
-            600_000L,
-            SkipTimeline.clampOutroStartForSingleBar(
-                candidateStartMs = 599_400L,
-                currentIntroEndMs = 60_000L,
+        assertNull(
+            SkipTimeline.clampRangeForBar(
+                kind = SkipSegmentKind.OUTRO,
+                candidateStartMs = 598_000L,
+                candidateEndMs = 600_000L,
+                adjustStart = true,
                 durationMs = 600_000L,
             ),
         )

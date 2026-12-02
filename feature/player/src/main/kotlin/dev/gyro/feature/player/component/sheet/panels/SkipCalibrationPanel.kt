@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,12 +42,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.SkipBarWindow
 import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -56,12 +60,12 @@ import kotlin.math.roundToLong
 
 private const val DRAG_PREVIEW_SEEK_THROTTLE_MS = 140L
 
-private enum class DualBarHandle { INTRO_END, OUTRO_START }
+private enum class RangeBarHandle { START, END }
 
 /**
- * 抽屉内「跳过片头/片尾」精简设定页：
+ * 抽屉内「跳过片头/片尾」设定页：
  * - 上：自动跳过开关；
- * - 中：单条全片进度条 + 左端片头滑块（0 → 结束）与右端片尾滑块（开始 → 结尾）；
+ * - 中：片头与片尾各自一条局部放大双端范围条（支持冷开场起点与片尾后预告终点自由调节，手柄合拢即关闭）；
  * - 下：取消 / 保存按钮。
  */
 @Composable
@@ -72,24 +76,40 @@ internal fun SkipCalibrationPanelContent(
 ) {
     val durationMs = state.durationMs.coerceAtLeast(0L)
     val existing = state.skipProfile
-    val initialIntroEnd = existing?.intro?.endMs?.coerceIn(0L, durationMs) ?: 0L
-    val initialOutroStart = existing?.outro?.startMs?.coerceIn(0L, durationMs) ?: durationMs
+    val initialIntroStart = existing?.intro?.startMs?.coerceIn(0L, durationMs) ?: -1L
+    val initialIntroEnd = existing?.intro?.endMs?.coerceIn(0L, durationMs) ?: -1L
+    val initialOutroStart = existing?.outro?.startMs?.coerceIn(0L, durationMs) ?: -1L
+    val initialOutroEnd = existing?.outro?.endMs?.coerceIn(0L, durationMs) ?: -1L
 
+    var introStartMs by rememberSaveable(durationMs, existing?.scopeKey) {
+        mutableLongStateOf(initialIntroStart)
+    }
     var introEndMs by rememberSaveable(durationMs, existing?.scopeKey) {
         mutableLongStateOf(initialIntroEnd)
     }
     var outroStartMs by rememberSaveable(durationMs, existing?.scopeKey) {
         mutableLongStateOf(initialOutroStart)
     }
-    var activeHandle by rememberSaveable { mutableStateOf(DualBarHandle.INTRO_END) }
+    var outroEndMs by rememberSaveable(durationMs, existing?.scopeKey) {
+        mutableLongStateOf(initialOutroEnd)
+    }
+
+    var focusedKind by rememberSaveable { mutableStateOf(SkipSegmentKind.INTRO) }
+    var focusedHandle by rememberSaveable { mutableStateOf(RangeBarHandle.END) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
-    val draftIntro = if (introEndMs >= 1_000L) SkipRange.of(0L, introEndMs) else null
-    val draftOutro = if (durationMs - outroStartMs >= 1_000L) SkipRange.of(outroStartMs, durationMs) else null
+    val draftIntro = toRangeOrNull(introStartMs, introEndMs)
+    val draftOutro = toRangeOrNull(outroStartMs, outroEndMs)
     val dirty = draftIntro != existing?.intro || draftOutro != existing?.outro
     val canSave = state.skipCalibrationAvailable && durationMs > 0L && dirty &&
         (draftIntro != null || draftOutro != null || existing != null)
 
+    val introWindow = remember(durationMs, existing?.intro) {
+        SkipTimeline.segmentWindow(SkipSegmentKind.INTRO, durationMs, existing?.intro)
+    }
+    val outroWindow = remember(durationMs, existing?.outro) {
+        SkipTimeline.segmentWindow(SkipSegmentKind.OUTRO, durationMs, existing?.outro)
+    }
     val padHours = durationMs >= 3_600_000L
 
     Column(
@@ -108,66 +128,48 @@ internal fun SkipCalibrationPanelContent(
         }
 
         GyroSettingsGroup {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = GyroDimens.ContentInset, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (draftIntro != null) {
-                            "${stringResource(R.string.skip_intro_title)} 00:00 → ${formatDuration(draftIntro.endMs, padHours = padHours)}"
-                        } else {
-                            "${stringResource(R.string.skip_intro_title)} ${stringResource(R.string.skip_intro_outro_off)}"
-                        },
-                        fontSize = 12.sp,
-                        fontWeight = if (draftIntro != null) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (draftIntro != null) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                    )
-                    Text(
-                        text = if (draftOutro != null) {
-                            "${stringResource(R.string.skip_outro_title)} ${formatDuration(draftOutro.startMs, padHours = padHours)} → ${formatDuration(durationMs, padHours = padHours)}"
-                        } else {
-                            "${stringResource(R.string.skip_outro_title)} ${stringResource(R.string.skip_intro_outro_off)}"
-                        },
-                        fontSize = 12.sp,
-                        fontWeight = if (draftOutro != null) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (draftOutro != null) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                    )
-                }
-
-                DualEndIntroOutroBar(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SegmentRangeSection(
+                    title = stringResource(R.string.skip_intro_title),
+                    kind = SkipSegmentKind.INTRO,
+                    range = draftIntro,
+                    siblingRange = draftOutro,
+                    window = introWindow,
                     durationMs = durationMs,
-                    introEndMs = introEndMs,
-                    outroStartMs = outroStartMs,
-                    activeHandle = activeHandle,
-                    onActiveHandleChange = { activeHandle = it },
-                    onIntroEndChange = { introEndMs = it },
-                    onOutroStartChange = { outroStartMs = it },
+                    padHours = padHours,
+                    focusedHandle = if (focusedKind == SkipSegmentKind.INTRO) focusedHandle else null,
+                    onFocusHandle = { handle ->
+                        focusedKind = SkipSegmentKind.INTRO
+                        focusedHandle = handle
+                    },
+                    onRangeChange = { next ->
+                        introStartMs = next?.startMs ?: -1L
+                        introEndMs = next?.endMs ?: -1L
+                    },
                     onPreviewSeekMs = callbacks.onSeekToMs,
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = formatDuration(0L, padHours = padHours),
-                        style = GyroTypography.Caption,
-                        color = GyroColors.TextMuted,
-                    )
-                    Text(
-                        text = formatDuration(durationMs, padHours = padHours),
-                        style = GyroTypography.Caption,
-                        color = GyroColors.TextMuted,
-                    )
-                }
+                GyroGroupDivider(insetStart = GyroDimens.ContentInset)
+
+                SegmentRangeSection(
+                    title = stringResource(R.string.skip_outro_title),
+                    kind = SkipSegmentKind.OUTRO,
+                    range = draftOutro,
+                    siblingRange = draftIntro,
+                    window = outroWindow,
+                    durationMs = durationMs,
+                    padHours = padHours,
+                    focusedHandle = if (focusedKind == SkipSegmentKind.OUTRO) focusedHandle else null,
+                    onFocusHandle = { handle ->
+                        focusedKind = SkipSegmentKind.OUTRO
+                        focusedHandle = handle
+                    },
+                    onRangeChange = { next ->
+                        outroStartMs = next?.startMs ?: -1L
+                        outroEndMs = next?.endMs ?: -1L
+                    },
+                    onPreviewSeekMs = callbacks.onSeekToMs,
+                )
             }
         }
 
@@ -247,87 +249,186 @@ internal fun SkipCalibrationPanelContent(
     }
 }
 
+private fun toRangeOrNull(startMs: Long, endMs: Long): SkipRange? =
+    if (startMs >= 0L && endMs - startMs >= SkipTimeline.MIN_BAR_RANGE_MS) {
+        SkipRange.of(startMs, endMs)
+    } else {
+        null
+    }
+
 @Composable
-private fun DualEndIntroOutroBar(
+private fun SegmentRangeSection(
+    title: String,
+    kind: SkipSegmentKind,
+    range: SkipRange?,
+    siblingRange: SkipRange?,
+    window: SkipBarWindow,
     durationMs: Long,
-    introEndMs: Long,
-    outroStartMs: Long,
-    activeHandle: DualBarHandle,
-    onActiveHandleChange: (DualBarHandle) -> Unit,
-    onIntroEndChange: (Long) -> Unit,
-    onOutroStartChange: (Long) -> Unit,
+    padHours: Boolean,
+    focusedHandle: RangeBarHandle?,
+    onFocusHandle: (RangeBarHandle) -> Unit,
+    onRangeChange: (SkipRange?) -> Unit,
+    onPreviewSeekMs: (Long) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = GyroDimens.ContentInset, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.TextPrimary,
+            )
+            Text(
+                text = if (range != null) {
+                    "${formatDuration(range.startMs, padHours = padHours)} → ${formatDuration(range.endMs, padHours = padHours)}"
+                } else {
+                    stringResource(R.string.skip_intro_outro_off)
+                },
+                fontSize = 13.sp,
+                fontWeight = if (range != null) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (range != null) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+            )
+        }
+
+        SegmentRangeBar(
+            kind = kind,
+            range = range,
+            siblingRange = siblingRange,
+            window = window,
+            durationMs = durationMs,
+            focusedHandle = focusedHandle,
+            onFocusHandle = onFocusHandle,
+            onRangeChange = onRangeChange,
+            onPreviewSeekMs = onPreviewSeekMs,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatDuration(window.startMs, padHours = padHours),
+                style = GyroTypography.Caption,
+                color = GyroColors.TextMuted,
+            )
+            Text(
+                text = formatDuration(window.endMs, padHours = padHours),
+                style = GyroTypography.Caption,
+                color = GyroColors.TextMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentRangeBar(
+    kind: SkipSegmentKind,
+    range: SkipRange?,
+    siblingRange: SkipRange?,
+    window: SkipBarWindow,
+    durationMs: Long,
+    focusedHandle: RangeBarHandle?,
+    onFocusHandle: (RangeBarHandle) -> Unit,
+    onRangeChange: (SkipRange?) -> Unit,
     onPreviewSeekMs: (Long) -> Unit,
 ) {
     val density = LocalDensity.current
     val handleWidthPx = with(density) { 14.dp.toPx() }
     val horizontalInsetPx = handleWidthPx / 2f
 
+    val latestRange by rememberUpdatedState(range)
+    val latestSibling by rememberUpdatedState(siblingRange)
+    val latestWindow by rememberUpdatedState(window)
     val latestDuration by rememberUpdatedState(durationMs)
-    val latestIntroEnd by rememberUpdatedState(introEndMs)
-    val latestOutroStart by rememberUpdatedState(outroStartMs)
-    val latestOnHandleChange by rememberUpdatedState(onActiveHandleChange)
-    val latestOnIntroEnd by rememberUpdatedState(onIntroEndChange)
-    val latestOnOutroStart by rememberUpdatedState(onOutroStartChange)
+    val latestOnFocus by rememberUpdatedState(onFocusHandle)
+    val latestOnRangeChange by rememberUpdatedState(onRangeChange)
     val latestOnPreviewSeek by rememberUpdatedState(onPreviewSeekMs)
+
+    val restMs = when (kind) {
+        SkipSegmentKind.INTRO -> window.startMs
+        SkipSegmentKind.OUTRO -> window.endMs
+    }
+    val displayStartMs = range?.startMs ?: restMs
+    val displayEndMs = range?.endMs ?: restMs
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(38.dp)
-            .pointerInput(durationMs) {
-                if (durationMs <= 0L) return@pointerInput
+            .height(34.dp)
+            .pointerInput(kind, window, durationMs) {
+                if (durationMs <= 0L || window.spanMs <= 0L) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val usableWidth = (size.width - horizontalInsetPx * 2f).coerceAtLeast(1f)
 
                     fun msToX(ms: Long): Float {
-                        val frac = (ms.toFloat() / latestDuration.toFloat()).coerceIn(0f, 1f)
+                        val frac = ((ms - latestWindow.startMs).toFloat() / latestWindow.spanMs.toFloat())
+                            .coerceIn(0f, 1f)
                         return horizontalInsetPx + frac * usableWidth
                     }
 
                     fun xToMs(px: Float): Long {
                         val frac = ((px - horizontalInsetPx) / usableWidth).coerceIn(0f, 1f)
-                        return (frac * latestDuration.toFloat()).roundToLong()
+                        return latestWindow.startMs + (frac * latestWindow.spanMs.toFloat()).roundToLong()
                     }
 
-                    val introX = msToX(latestIntroEnd)
-                    val outroX = msToX(latestOutroStart)
-                    val handle = if (abs(down.position.x - introX) <= abs(down.position.x - outroX)) {
-                        DualBarHandle.INTRO_END
+                    val initial = latestRange
+                    val activeHandle: RangeBarHandle
+                    val anchorMs: Long
+                    if (initial == null) {
+                        when (kind) {
+                            SkipSegmentKind.INTRO -> {
+                                activeHandle = RangeBarHandle.END
+                                anchorMs = latestWindow.startMs
+                            }
+                            SkipSegmentKind.OUTRO -> {
+                                activeHandle = RangeBarHandle.START
+                                anchorMs = latestWindow.endMs
+                            }
+                        }
                     } else {
-                        DualBarHandle.OUTRO_START
+                        val startX = msToX(initial.startMs)
+                        val endX = msToX(initial.endMs)
+                        if (abs(down.position.x - startX) <= abs(down.position.x - endX)) {
+                            activeHandle = RangeBarHandle.START
+                            anchorMs = initial.endMs
+                        } else {
+                            activeHandle = RangeBarHandle.END
+                            anchorMs = initial.startMs
+                        }
                     }
-                    latestOnHandleChange(handle)
+                    latestOnFocus(activeHandle)
 
-                    var workingIntroEnd = latestIntroEnd
-                    var workingOutroStart = latestOutroStart
                     var lastSeekMs = Long.MIN_VALUE
                     var lastSeekUptime = 0L
 
                     fun applyAt(px: Float, forceSeek: Boolean) {
                         val rawMs = xToMs(px)
-                        val previewMs = when (handle) {
-                            DualBarHandle.INTRO_END -> {
-                                val next = SkipTimeline.clampIntroEndForSingleBar(
-                                    candidateEndMs = rawMs,
-                                    currentOutroStartMs = workingOutroStart,
-                                    durationMs = latestDuration,
-                                )
-                                workingIntroEnd = next
-                                latestOnIntroEnd(next)
-                                next
-                            }
-                            DualBarHandle.OUTRO_START -> {
-                                val next = SkipTimeline.clampOutroStartForSingleBar(
-                                    candidateStartMs = rawMs,
-                                    currentIntroEndMs = workingIntroEnd,
-                                    durationMs = latestDuration,
-                                )
-                                workingOutroStart = next
-                                latestOnOutroStart(next)
-                                next
-                            }
+                        val candidateStart = if (activeHandle == RangeBarHandle.START) rawMs else anchorMs
+                        val candidateEnd = if (activeHandle == RangeBarHandle.END) rawMs else anchorMs
+                        val next = SkipTimeline.clampRangeForBar(
+                            kind = kind,
+                            candidateStartMs = candidateStart,
+                            candidateEndMs = candidateEnd,
+                            adjustStart = activeHandle == RangeBarHandle.START,
+                            durationMs = latestDuration,
+                            siblingRange = latestSibling,
+                        )
+                        latestOnRangeChange(next)
+                        val previewMs = when {
+                            next == null -> rawMs.coerceIn(0L, latestDuration)
+                            activeHandle == RangeBarHandle.START -> next.startMs
+                            else -> next.endMs
                         }
                         val now = SystemClock.uptimeMillis()
                         if (forceSeek || (previewMs != lastSeekMs && now - lastSeekUptime >= DRAG_PREVIEW_SEEK_THROTTLE_MS)) {
@@ -365,8 +466,7 @@ private fun DualEndIntroOutroBar(
             val trackTop = centerY - trackH / 2f
 
             fun msToX(ms: Long): Float {
-                if (durationMs <= 0L) return horizontalInsetPx
-                val frac = (ms.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                val frac = ((ms - window.startMs).toFloat() / window.spanMs.toFloat()).coerceIn(0f, 1f)
                 return horizontalInsetPx + frac * usableW
             }
 
@@ -378,48 +478,46 @@ private fun DualEndIntroOutroBar(
                 cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
             )
 
-            // 片头高亮区间（0 .. introEnd）
-            val introX = msToX(introEndMs)
-            if (introX > horizontalInsetPx) {
+            val startX = msToX(displayStartMs)
+            val endX = msToX(displayEndMs)
+            if (range != null && endX > startX) {
                 drawRoundRect(
-                    color = primary.copy(alpha = 0.72f),
-                    topLeft = Offset(horizontalInsetPx, trackTop),
-                    size = Size(introX - horizontalInsetPx, trackH),
+                    color = primary.copy(alpha = 0.78f),
+                    topLeft = Offset(startX, trackTop),
+                    size = Size(endX - startX, trackH),
                     cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
                 )
             }
 
-            // 片尾高亮区间（outroStart .. duration）
-            val outroX = msToX(outroStartMs)
-            val endEdgeX = horizontalInsetPx + usableW
-            if (endEdgeX > outroX) {
-                drawRoundRect(
-                    color = primary.copy(alpha = 0.72f),
-                    topLeft = Offset(outroX, trackTop),
-                    size = Size(endEdgeX - outroX, trackH),
-                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
-                )
-            }
-
-            // 左右两端可拖动手柄
-            val handleH = 26.dp.toPx()
+            val handleH = 24.dp.toPx()
             val handleTop = centerY - handleH / 2f
             val handleRadius = CornerRadius(handleWidthPx / 2f, handleWidthPx / 2f)
 
-            listOf(
-                DualBarHandle.INTRO_END to introX,
-                DualBarHandle.OUTRO_START to outroX,
-            ).forEach { (handle, hx) ->
-                val isFocused = handle == activeHandle
+            val handles = listOf(
+                RangeBarHandle.START to startX,
+                RangeBarHandle.END to endX,
+            )
+            handles.forEach { (handle, hx) ->
+                val isFocused = handle == focusedHandle
+                val fillColor = when {
+                    range == null -> Color.White.copy(alpha = 0.55f)
+                    isFocused -> primaryLight
+                    else -> Color.White
+                }
+                val strokeColor = when {
+                    range == null -> Color.Black.copy(alpha = 0.35f)
+                    isFocused -> Color.White
+                    else -> Color.Black.copy(alpha = 0.35f)
+                }
                 val left = hx - handleWidthPx / 2f
                 drawRoundRect(
-                    color = if (isFocused) primaryLight else Color.White,
+                    color = fillColor,
                     topLeft = Offset(left, handleTop),
                     size = Size(handleWidthPx, handleH),
                     cornerRadius = handleRadius,
                 )
                 drawRoundRect(
-                    color = if (isFocused) Color.White else Color.Black.copy(alpha = 0.35f),
+                    color = strokeColor,
                     topLeft = Offset(left, handleTop),
                     size = Size(handleWidthPx, handleH),
                     cornerRadius = handleRadius,
@@ -427,8 +525,8 @@ private fun DualEndIntroOutroBar(
                 )
                 drawLine(
                     color = Color(0xFF14171E),
-                    start = Offset(hx, centerY - 5.dp.toPx()),
-                    end = Offset(hx, centerY + 5.dp.toPx()),
+                    start = Offset(hx, centerY - 4.5.dp.toPx()),
+                    end = Offset(hx, centerY + 4.5.dp.toPx()),
                     strokeWidth = 1.4.dp.toPx(),
                 )
             }

@@ -9,6 +9,14 @@ data class PlannedSkip(
     val origin: SkipOrigin,
 )
 
+/** 抽屉单段双端滑块的可视时间窗口 `[startMs, endMs]`。 */
+data class SkipBarWindow(
+    val startMs: Long,
+    val endMs: Long,
+) {
+    val spanMs: Long get() = (endMs - startMs).coerceAtLeast(1L)
+}
+
 /**
  * 一次解析出的完整计划：片头与片尾各自最多一个区间。
  *
@@ -54,7 +62,11 @@ object SkipTimeline {
     /** 低于 1 分钟的短视频或直播/未知时长流不显示跳过片头/片尾入口。 */
     const val MIN_CALIBRATABLE_DURATION_MS: Long = 60_000L
 
-    private const val MIN_RANGE_GAP_MS: Long = 1_000L
+    /** 8 分钟以内全片显示；更长视频在设置条中分别放大到前/后 6 分钟窗口，兼顾冷开场与片尾预告定位。 */
+    const val CALIBRATION_WINDOW_THRESHOLD_MS: Long = 480_000L
+    const val CALIBRATION_WINDOW_MAX_MS: Long = 360_000L
+    const val MIN_BAR_RANGE_MS: Long = 3_000L
+    private const val WINDOW_EXPAND_PADDING_MS: Long = 30_000L
 
     /** 距离区间末端这么近时不再提示跳过，避免刚跳完又立刻弹一次。 */
     private const val END_GUARD_MS: Long = 1_000L
@@ -65,37 +77,89 @@ object SkipTimeline {
     fun supportsCalibration(durationMs: Long): Boolean = durationMs >= MIN_CALIBRATABLE_DURATION_MS
 
     /**
-     * 单进度条双端滑块（左端设片头长度 `0..introEndMs`，右端设片尾起点 `outroStartMs..durationMs`）
-     * 的端点约束：分别上限 [MAX_SEGMENT_MS]，且两端之间至少保留 [MIN_MAIN_CONTENT_MS] 正片。
+     * 计算抽屉内片头或片尾双端滑块的时间窗口：
+     * - 8 分钟以内的视频覆盖 `[0, durationMs]`；
+     * - 更长视频聚焦片头前 6 分钟 / 片尾后 6 分钟；若已有设定越过默认窗口则自动包住。
      */
-    fun clampIntroEndForSingleBar(
-        candidateEndMs: Long,
-        currentOutroStartMs: Long,
+    fun segmentWindow(
+        kind: SkipSegmentKind,
         durationMs: Long,
-    ): Long {
-        if (durationMs <= MIN_MAIN_CONTENT_MS) return 0L
-        val maxEnd = minOf(
-            MAX_SEGMENT_MS,
-            currentOutroStartMs - MIN_MAIN_CONTENT_MS,
-            durationMs - MIN_MAIN_CONTENT_MS,
-        ).coerceAtLeast(0L)
-        val clamped = candidateEndMs.coerceIn(0L, maxEnd)
-        return if (clamped < MIN_RANGE_GAP_MS) 0L else clamped
+        currentRange: SkipRange? = null,
+    ): SkipBarWindow {
+        if (durationMs <= 0L) return SkipBarWindow(0L, 0L)
+        if (durationMs <= CALIBRATION_WINDOW_THRESHOLD_MS) {
+            return SkipBarWindow(0L, durationMs)
+        }
+        return when (kind) {
+            SkipSegmentKind.INTRO -> {
+                val rangeEdge = currentRange?.endMs?.let { it + WINDOW_EXPAND_PADDING_MS } ?: 0L
+                val endMs = maxOf(CALIBRATION_WINDOW_MAX_MS, rangeEdge).coerceIn(0L, durationMs)
+                SkipBarWindow(0L, endMs)
+            }
+            SkipSegmentKind.OUTRO -> {
+                val baseStart = (durationMs - CALIBRATION_WINDOW_MAX_MS).coerceAtLeast(0L)
+                val rangeEdge = currentRange?.startMs?.let { (it - WINDOW_EXPAND_PADDING_MS).coerceAtLeast(0L) }
+                    ?: durationMs
+                val startMs = minOf(baseStart, rangeEdge).coerceIn(0L, durationMs)
+                SkipBarWindow(startMs, durationMs)
+            }
+        }
     }
 
-    fun clampOutroStartForSingleBar(
+    /**
+     * 钳制抽屉内双端滑块拖拽后的区间：
+     * - 单段最长 [MAX_SEGMENT_MS]；
+     * - 片头与片尾之间、以及到正片边缘至少保留 [MIN_MAIN_CONTENT_MS]；
+     * - 两端合拢到小于 [MIN_BAR_RANGE_MS] 时返回 `null`（即关闭该段跳过）。
+     */
+    fun clampRangeForBar(
+        kind: SkipSegmentKind,
         candidateStartMs: Long,
-        currentIntroEndMs: Long,
+        candidateEndMs: Long,
+        adjustStart: Boolean,
         durationMs: Long,
-    ): Long {
-        if (durationMs <= MIN_MAIN_CONTENT_MS) return durationMs.coerceAtLeast(0L)
-        val minStart = maxOf(
-            durationMs - MAX_SEGMENT_MS,
-            currentIntroEndMs + MIN_MAIN_CONTENT_MS,
-            MIN_MAIN_CONTENT_MS,
-        ).coerceAtMost(durationMs)
-        val clamped = candidateStartMs.coerceIn(minStart, durationMs)
-        return if (durationMs - clamped < MIN_RANGE_GAP_MS) durationMs else clamped
+        siblingRange: SkipRange? = null,
+    ): SkipRange? {
+        if (durationMs <= MIN_MAIN_CONTENT_MS) return null
+        return when (kind) {
+            SkipSegmentKind.INTRO -> {
+                val maxEndLimit = minOf(
+                    durationMs - MIN_MAIN_CONTENT_MS,
+                    (siblingRange?.startMs ?: durationMs) - MIN_MAIN_CONTENT_MS,
+                ).coerceAtLeast(0L)
+                if (maxEndLimit < MIN_BAR_RANGE_MS) return null
+                val (start, end) = if (adjustStart) {
+                    val clampedEnd = candidateEndMs.coerceIn(0L, maxEndLimit)
+                    val minAllowedStart = maxOf(0L, clampedEnd - MAX_SEGMENT_MS)
+                    val clampedStart = candidateStartMs.coerceIn(minAllowedStart, clampedEnd)
+                    clampedStart to clampedEnd
+                } else {
+                    val clampedStart = candidateStartMs.coerceIn(0L, maxEndLimit)
+                    val maxAllowedEnd = minOf(maxEndLimit, clampedStart + MAX_SEGMENT_MS)
+                    val clampedEnd = candidateEndMs.coerceIn(clampedStart, maxAllowedEnd)
+                    clampedStart to clampedEnd
+                }
+                if (end - start < MIN_BAR_RANGE_MS) null else SkipRange(start, end)
+            }
+            SkipSegmentKind.OUTRO -> {
+                val minStartLimit = ((siblingRange?.endMs ?: 0L) + MIN_MAIN_CONTENT_MS)
+                    .coerceAtLeast(MIN_MAIN_CONTENT_MS)
+                    .coerceAtMost(durationMs)
+                if (durationMs - minStartLimit < MIN_BAR_RANGE_MS) return null
+                val (start, end) = if (adjustStart) {
+                    val clampedEnd = candidateEndMs.coerceIn(minStartLimit, durationMs)
+                    val minAllowedStart = maxOf(minStartLimit, clampedEnd - MAX_SEGMENT_MS)
+                    val clampedStart = candidateStartMs.coerceIn(minAllowedStart, clampedEnd)
+                    clampedStart to clampedEnd
+                } else {
+                    val clampedStart = candidateStartMs.coerceIn(minStartLimit, durationMs)
+                    val maxAllowedEnd = minOf(durationMs, clampedStart + MAX_SEGMENT_MS)
+                    val clampedEnd = candidateEndMs.coerceIn(clampedStart, maxAllowedEnd)
+                    clampedStart to clampedEnd
+                }
+                if (end - start < MIN_BAR_RANGE_MS) null else SkipRange(start, end)
+            }
+        }
     }
 
     fun plan(
