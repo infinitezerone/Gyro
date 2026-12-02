@@ -183,51 +183,6 @@ internal fun MediaInfoRow(
 }
 
 /**
- * 抽屉内主强调动作行（如“添加外挂字幕”、“导入本地 .glsl 滤镜”）。
- */
-@Composable
-internal fun SheetActionRow(
-    title: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = GyroColors.PrimaryLight,
-            modifier = Modifier.size(GyroDimens.IconLeading),
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = GyroColors.PrimaryLight,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 11.5.sp,
-                    color = GyroColors.TextSecondary,
-                )
-            }
-        }
-    }
-}
-
-/**
  * 格式化码率字符串 (bps -> Mbps / kbps)
  */
 internal fun formatBitrate(bps: Long): String {

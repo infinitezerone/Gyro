@@ -61,7 +61,8 @@ fun GyroSegmentedControl(
     if (options.isEmpty()) return
 
     val haptics = LocalHapticFeedback.current
-    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    val hasSelection = selectedIndex in options.indices
+    val safeIndex = if (hasSelection) selectedIndex else 0
     val trackBackground = if (GyroColors.IsDark) GyroColors.Surface else GyroColors.PanelTrack
     val thumbShape = RoundedCornerShape(8.dp)
     val thumbColor = when {
@@ -92,20 +93,22 @@ fun GyroSegmentedControl(
             label = "segmentedThumbOffset",
         )
 
-        Surface(
-            shape = thumbShape,
-            color = thumbColor,
-            border = thumbBorder,
-            modifier = Modifier
-                .offset(x = thumbOffsetX)
-                .width(segmentWidth)
-                .fillMaxHeight(),
-            content = {},
-        )
+        if (hasSelection) {
+            Surface(
+                shape = thumbShape,
+                color = thumbColor,
+                border = thumbBorder,
+                modifier = Modifier
+                    .offset(x = thumbOffsetX)
+                    .width(segmentWidth)
+                    .fillMaxHeight(),
+                content = {},
+            )
+        }
 
         Row(modifier = Modifier.fillMaxSize()) {
             options.forEachIndexed { index, label ->
-                val selected = index == safeIndex
+                val selected = hasSelection && index == safeIndex
                 val interactionSource = remember { MutableInteractionSource() }
                 val textColor = when {
                     selected && GyroColors.IsMonochrome -> GyroColors.OnPrimary
@@ -129,7 +132,7 @@ fun GyroSegmentedControl(
                             enabled = enabled,
                             role = Role.Tab,
                             onClick = {
-                                if (index != safeIndex) {
+                                if (!hasSelection || index != safeIndex) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(index)
                                 }

@@ -1,0 +1,154 @@
+package dev.gyro.core.designsystem.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.EQUALIZER_BANDS
+import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.round
+
+/**
+ * 全局音频设置与播放页抽屉共用的 10 段均衡器预设曲线。
+ */
+val GyroEqPresets: List<Pair<Int, List<Double>>> = listOf(
+    // 频点顺序对应 EQUALIZER_BANDS：31 / 62 / 125 / 250 / 500 / 1k / 2k / 4k / 8k / 16k
+    R.string.audio_equalizer_flat to listOf(
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ),
+    R.string.eq_preset_vocal to listOf(
+        -3.0, -2.5, -1.5, 0.0, 1.0, 2.5, 3.0, 2.0, 0.5, 0.0,
+    ),
+    R.string.eq_preset_bass to listOf(
+        1.5, 3.5, 3.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ),
+    R.string.eq_preset_cinema to listOf(
+        1.0, 2.5, 2.0, 0.0, -0.5, 1.0, 2.0, 1.5, 1.0, 0.5,
+    ),
+)
+
+fun isEqualizerModified(gainsDb: List<Double>): Boolean =
+    gainsDb.any { abs(it) >= 0.05 }
+
+fun findMatchedEqPresetIndex(gainsDb: List<Double>): Int {
+    if (gainsDb.isEmpty()) return 0
+    return GyroEqPresets.indexOfFirst { (_, preset) ->
+        preset.size == gainsDb.size &&
+            preset.zip(gainsDb).all { (a, b) -> abs(a - b) < 0.05 }
+    }
+}
+
+/**
+ * 全局设置与播放页共用的 10 段均衡器预设 + 竖向推子区块。
+ */
+@Composable
+fun EqualizerControlSection(
+    gainsDb: List<Double>,
+    onPreviewGains: (List<Double>) -> Unit,
+    onCommitGains: (List<Double>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val eqModified = isEqualizerModified(gainsDb)
+    val matchedPresetIndex = findMatchedEqPresetIndex(gainsDb)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        GyroSectionHeader(
+            title = stringResource(R.string.audio_equalizer),
+            actionLabel = stringResource(R.string.action_reset),
+            onActionClick = { onCommitGains(List(EQUALIZER_BANDS.size) { 0.0 }) },
+            actionEnabled = eqModified,
+            horizontalPadding = GyroDimens.ContentInset,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+
+        GyroSegmentedControl(
+            options = GyroEqPresets.map { (labelRes, _) -> stringResource(labelRes) },
+            selectedIndex = matchedPresetIndex,
+            onSelect = { idx -> onCommitGains(GyroEqPresets[idx].second) },
+            modifier = Modifier.padding(horizontal = GyroDimens.ContentInset, vertical = 6.dp),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = GyroDimens.ContentInset, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            EQUALIZER_BANDS.forEachIndexed { index, band ->
+                val gain = gainsDb.getOrElse(index) { 0.0 }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = formatEqGainShort(gain),
+                        style = GyroTypography.Caption,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (abs(gain) >= 0.05) GyroColors.PrimaryLight else GyroColors.TextMuted,
+                    )
+                    GyroVerticalSlider(
+                        value = gain.toFloat(),
+                        valueRange = -EQUALIZER_GAIN_LIMIT_DB.toFloat()..EQUALIZER_GAIN_LIMIT_DB.toFloat(),
+                        snapValue = 0f,
+                        snapThreshold = 0.5f,
+                        onValueChange = { raw ->
+                            onPreviewGains(updatedEqGains(gainsDb, index, raw))
+                        },
+                        onValueChangeFinished = { raw ->
+                            onCommitGains(updatedEqGains(gainsDb, index, raw))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = eqBandShortLabel(band),
+                        style = GyroTypography.Caption,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        color = GyroColors.TextMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun eqBandShortLabel(freq: Double): String =
+    if (freq >= 1000.0) "${(freq / 1000).toInt()}k" else freq.toInt().toString()
+
+private fun updatedEqGains(
+    current: List<Double>,
+    index: Int,
+    rawGain: Float,
+): List<Double> {
+    val updated = current.toMutableList()
+    while (updated.size <= index) updated.add(0.0)
+    updated[index] = round(rawGain * 2.0) / 2.0
+    return updated
+}
+
+private fun formatEqGainShort(gain: Double): String {
+    if (abs(gain) < 0.05) return "0"
+    val rounded = round(gain)
+    return if (abs(gain - rounded) < 0.05) {
+        "%+d".format(rounded.toInt())
+    } else {
+        String.format(Locale.US, "%+.1f", gain)
+    }
+}

@@ -95,25 +95,21 @@ fun SubtitleStyleForm(
             title = stringResource(R.string.sub_ass_override_mode_title),
             horizontalPadding = 16.dp,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            listOf(
-                SubAssOverrideMode.RESPECT to stringResource(R.string.sub_ass_mode_respect),
-                SubAssOverrideMode.SCALE_ONLY to stringResource(R.string.sub_ass_mode_scale),
-                SubAssOverrideMode.FORCE to stringResource(R.string.sub_ass_mode_force),
-            ).forEach { (mode, label) ->
-                GyroChip(
-                    label = label,
-                    selected = overrideMode == mode,
-                    onClick = { onSetOverrideMode(mode) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        val overrideModes = listOf(
+            SubAssOverrideMode.RESPECT,
+            SubAssOverrideMode.SCALE_ONLY,
+            SubAssOverrideMode.FORCE,
+        )
+        GyroSegmentedControl(
+            options = listOf(
+                stringResource(R.string.sub_ass_mode_respect),
+                stringResource(R.string.sub_ass_mode_scale),
+                stringResource(R.string.sub_ass_mode_force),
+            ),
+            selectedIndex = overrideModes.indexOf(overrideMode).coerceAtLeast(0),
+            onSelect = { idx -> onSetOverrideMode(overrideModes[idx]) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
         if (styleApplies) {
             GyroSectionHeader(
                 title = stringResource(R.string.sub_style_presets_title),

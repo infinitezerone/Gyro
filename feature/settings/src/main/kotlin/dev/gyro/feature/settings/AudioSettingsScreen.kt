@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -38,6 +39,7 @@ fun AudioSettingsScreen(
         onUpdateNightMode = viewModel::setNightMode,
         onUpdateStereoDownmix = viewModel::setStereoDownmix,
         onUpdateAudioPassthrough = viewModel::setAudioPassthrough,
+        onUpdateEqualizerGains = viewModel::setEqualizerGains,
         modifier = modifier,
     )
 }
@@ -51,9 +53,13 @@ fun AudioSettingsContent(
     onUpdateAudioPassthrough: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onUpdateStereoDownmix: (Boolean) -> Unit = {},
+    onUpdateEqualizerGains: (List<Double>) -> Unit = {},
 ) {
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showCustomDialog by remember { mutableStateOf(false) }
+    var previewEqGains by remember(settings.equalizerGains) {
+        mutableStateOf(settings.equalizerGains)
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -100,6 +106,18 @@ fun AudioSettingsContent(
                         icon = GyroIcons.Headphones,
                         checked = settings.audioPassthrough,
                         onCheckedChange = onUpdateAudioPassthrough,
+                    )
+                }
+            }
+            item {
+                GyroSettingsGroup {
+                    EqualizerControlSection(
+                        gainsDb = previewEqGains,
+                        onPreviewGains = { previewEqGains = it },
+                        onCommitGains = { gains ->
+                            previewEqGains = gains
+                            onUpdateEqualizerGains(gains)
+                        },
                     )
                 }
             }

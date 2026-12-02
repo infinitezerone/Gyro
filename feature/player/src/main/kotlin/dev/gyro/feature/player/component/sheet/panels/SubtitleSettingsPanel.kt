@@ -38,6 +38,7 @@ import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.BuiltInSubtitleStylePresets
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SEMI
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SOLID
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
@@ -54,8 +55,8 @@ import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
-import dev.gyro.feature.player.component.sheet.common.SheetActionRow
 import dev.gyro.feature.player.component.sheet.common.formatDelayValue
+import dev.gyro.core.designsystem.component.GyroActionRow
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -165,13 +166,13 @@ private fun SubtitleAcquireSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         GyroSectionHeader(title = stringResource(R.string.sheet_section_sub_acquire))
         GyroSettingsGroup {
-            SheetActionRow(
+            GyroActionRow(
                 title = stringResource(R.string.track_add_external_sub),
                 icon = GyroIcons.Add,
                 onClick = callbacks.onAddExternalSubtitle,
             )
 
-            GyroGroupDivider(insetStart = 46.dp)
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroNavigationRow(
                 title = stringResource(R.string.sub_online_search_title),
                 icon = GyroIcons.Globe,
@@ -179,8 +180,8 @@ private fun SubtitleAcquireSection(
             )
 
             if (!state.isSubtitleFolderCovered) {
-                GyroGroupDivider(insetStart = 46.dp)
-                SheetActionRow(
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                GyroActionRow(
                     title = stringResource(R.string.subtitle_auto_match_grant_title),
                     icon = GyroIcons.SubtitlesOutline,
                     onClick = callbacks.onGrantSubtitleFolder,
@@ -392,7 +393,7 @@ private fun SubtitleFontsAndEncodingCard(
             }
 
             GyroGroupDivider()
-            SheetActionRow(
+            GyroActionRow(
                 title = stringResource(R.string.sub_fonts_title),
                 subtitle = if (state.subtitleFontCount > 0) {
                     stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)

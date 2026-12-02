@@ -165,6 +165,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setEqualizerGains(gainsDb: List<Double>) {
+        viewModelScope.launch {
+            repository.setEqualizerGains(gainsDb)
+        }
+    }
+
+    fun setAutoSkipIntroOutro(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoSkipIntroOutro(enabled)
+        }
+    }
+
     fun setPreferredAudioLanguages(languages: String) {
         viewModelScope.launch {
             repository.setPreferredAudioLanguages(languages)
