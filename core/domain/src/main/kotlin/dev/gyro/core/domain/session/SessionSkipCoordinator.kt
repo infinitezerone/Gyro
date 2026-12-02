@@ -1,0 +1,201 @@
+package dev.gyro.core.domain.session
+
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SkipProfileRepository
+import dev.gyro.core.model.SkipPlan
+import dev.gyro.core.model.SkipProfile
+import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipScopeKeys
+import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.SkipSource
+import dev.gyro.core.model.SkipTimeline
+import dev.gyro.engine.api.PlayerEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * Owns intro/outro calibration resolution, persistence, and background/foreground auto-skip
+ * execution across the active [PlaybackSession].
+ */
+internal class SessionSkipCoordinator(
+    private val engine: PlayerEngine,
+    private val settingsRepository: SettingsRepository,
+    private val skipProfileRepository: SkipProfileRepository,
+    private val sessionStateHolder: PlaybackSessionStateHolder,
+    private val playlistStateHolder: PlaylistStateHolder,
+    private val scope: CoroutineScope,
+    private val onSkipToNext: () -> Boolean,
+) : SessionSkipController {
+
+    private val _currentProfile = MutableStateFlow<SkipProfile?>(null)
+    override val currentProfile: StateFlow<SkipProfile?> = _currentProfile.asStateFlow()
+
+    private val calibrationOpen = MutableStateFlow(false)
+
+    private val autoSkipLock = Any()
+    private var autoSkipTrackedUri: String? = null
+    private val autoSkippedKinds = mutableSetOf<SkipSegmentKind>()
+
+    init {
+        scope.launch {
+            engine.currentUri
+                .map { it?.toString().orEmpty() }
+                .distinctUntilChanged()
+                .collectLatest { uriString ->
+                    synchronized(autoSkipLock) {
+                        if (autoSkipTrackedUri != uriString) {
+                            autoSkipTrackedUri = uriString
+                            autoSkippedKinds.clear()
+                        }
+                    }
+                    _currentProfile.value = loadSkipProfile(uriString)
+                }
+        }
+
+        val skipConfigFlow = combine(
+            engine.state.map { Triple(it.currentUri?.toString().orEmpty(), it.durationMs, it.chapters) }.distinctUntilChanged(),
+            _currentProfile,
+            settingsRepository.settings.map { Triple(it.autoSkipIntroOutro, it.skipIntroSeconds, it.skipOutroSeconds) }.distinctUntilChanged(),
+            calibrationOpen,
+            sessionStateHolder.sessionActive,
+        ) { mediaMeta, profile, skipSettings, isCalibrating, active ->
+            val (uriString, durationMs, chapters) = mediaMeta
+            val (autoSkip, introSec, outroSec) = skipSettings
+            val plan = if (active && autoSkip && !isCalibrating && uriString.isNotBlank() && durationMs > 0L) {
+                SkipTimeline.plan(
+                    durationMs = durationMs,
+                    profile = profile,
+                    chapters = chapters,
+                    globalIntroSeconds = introSec,
+                    globalOutroSeconds = outroSec,
+                )
+            } else {
+                SkipPlan()
+            }
+            Triple(uriString, plan, active && autoSkip && !isCalibrating)
+        }
+
+        scope.launch {
+            combine(
+                skipConfigFlow,
+                engine.isPlaying,
+                engine.timePosMs,
+            ) { config, isPlaying, timePosMs ->
+                val (uriString, plan, enabled) = config
+                if (!enabled || !isPlaying || !plan.hasAny) {
+                    null
+                } else {
+                    SkipTimeline.activeAt(plan, timePosMs)?.let { uriString to it }
+                }
+            }.collect { match ->
+                val (uriString, activeSkip) = match ?: return@collect
+                val shouldSkip = synchronized(autoSkipLock) {
+                    if (autoSkipTrackedUri != uriString) {
+                        autoSkipTrackedUri = uriString
+                        autoSkippedKinds.clear()
+                    }
+                    autoSkippedKinds.add(activeSkip.kind)
+                }
+                if (shouldSkip) {
+                    performSkip(activeSkip.kind, activeSkip.range.endMs)
+                }
+            }
+        }
+    }
+
+    override fun saveCalibration(intro: SkipRange?, outro: SkipRange?) {
+        val uriString = engine.currentUri.value?.toString().orEmpty()
+        val scopeKey = skipScopeKey(uriString) ?: return
+        scope.launch {
+            val profile = SkipProfile(
+                scopeKey = scopeKey,
+                intro = intro?.takeIf { it.isValid },
+                outro = outro?.takeIf { it.isValid },
+                source = SkipSource.MANUAL,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            )
+            if (profile.hasAnyRange) {
+                skipProfileRepository.save(profile)
+                if (skipScopeKey(engine.currentUri.value?.toString().orEmpty()) == scopeKey) {
+                    _currentProfile.value = profile
+                }
+            } else {
+                skipProfileRepository.delete(scopeKey)
+                if (skipScopeKey(engine.currentUri.value?.toString().orEmpty()) == scopeKey) {
+                    _currentProfile.value = null
+                }
+            }
+        }
+    }
+
+    override fun clearCalibration() {
+        val scopeKey = skipScopeKey(engine.currentUri.value?.toString().orEmpty()) ?: return
+        scope.launch {
+            skipProfileRepository.delete(scopeKey)
+            if (skipScopeKey(engine.currentUri.value?.toString().orEmpty()) == scopeKey) {
+                _currentProfile.value = null
+            }
+        }
+    }
+
+    override fun performSkip(kind: SkipSegmentKind, endMs: Long) {
+        val durationMs = engine.state.value.durationMs
+        when (kind) {
+            SkipSegmentKind.INTRO -> engine.seekTo(endMs)
+            SkipSegmentKind.OUTRO -> {
+                val hasPostCredits = durationMs > 0L && endMs < durationMs - POST_CREDITS_THRESHOLD_MS
+                when {
+                    hasPostCredits -> engine.seekTo(endMs)
+                    playlistStateHolder.hasNext -> onSkipToNext()
+                    durationMs > 0L -> engine.seekTo((durationMs - OUTRO_END_MARGIN_MS).coerceAtLeast(0L))
+                }
+            }
+        }
+    }
+
+    override fun setCalibrationOpen(open: Boolean) {
+        calibrationOpen.value = open
+    }
+
+    fun reset() {
+        calibrationOpen.value = false
+        synchronized(autoSkipLock) {
+            autoSkipTrackedUri = null
+            autoSkippedKinds.clear()
+        }
+    }
+
+    private suspend fun loadSkipProfile(uriString: String): SkipProfile? {
+        if (uriString.isBlank()) return null
+        return skipProfileRepository.resolve(skipScopeKey(uriString))
+    }
+
+    private fun skipScopeKey(uriString: String): String? {
+        if (uriString.isBlank()) return null
+        val item = playlistStateHolder.items.value.firstOrNull { it.uriString == uriString }
+        return SkipScopeKeys.series(
+            uriString = uriString,
+            folderName = item?.folderName.orEmpty(),
+            folderKey = item?.folderKey,
+        )
+    }
+
+    private companion object {
+        const val POST_CREDITS_THRESHOLD_MS = 3_000L
+        const val OUTRO_END_MARGIN_MS = 500L
+    }
+}
+
+internal object NoOpSkipProfileRepository : SkipProfileRepository {
+    override suspend fun resolve(scopeKey: String?): SkipProfile? = null
+    override suspend fun get(scopeKey: String): SkipProfile? = null
+    override suspend fun save(profile: SkipProfile) = Unit
+    override suspend fun delete(scopeKey: String) = Unit
+}

@@ -1,0 +1,18 @@
+package dev.gyro.core.domain.session
+
+import dev.gyro.core.model.SkipProfile
+import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipSegmentKind
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Session-scoped intro/outro skip calibration and unified foreground/background auto-skip
+ * controller exposed on [PlaybackSession].
+ */
+interface SessionSkipController {
+    val currentProfile: StateFlow<SkipProfile?>
+    fun saveCalibration(intro: SkipRange?, outro: SkipRange?)
+    fun clearCalibration()
+    fun performSkip(kind: SkipSegmentKind, endMs: Long)
+    fun setCalibrationOpen(open: Boolean)
+}

@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -70,7 +70,6 @@ import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipOrigin
 import dev.gyro.core.model.SkipSegment
-import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VerticalSwipeMode
@@ -995,35 +994,13 @@ private fun BoxScope.PlayerSkipSegmentHost(
             fromChapter = active.origin == SkipOrigin.CHAPTER,
         )
     }
-    val autoSkippedKinds = remember(activeUri) { mutableStateListOf<SkipSegmentKind>() }
     val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
-    val performSkip: (SkipSegment) -> Unit = remember(viewModel, durationMs, hasNextEpisode) {
-        { segment: SkipSegment ->
-            when (segment.kind) {
-                SkipSegmentKind.INTRO -> viewModel.session.seekTo(segment.endMs)
-                SkipSegmentKind.OUTRO -> {
-                    // 片尾之后还有内容就停在片尾末尾；不再要求「来自章节」，用户标定的短片尾同理。
-                    val hasPostCredits = segment.endMs < durationMs - 3_000L
-                    when {
-                        hasPostCredits -> viewModel.session.seekTo(segment.endMs)
-                        hasNextEpisode -> viewModel.playNext()
-                        else -> viewModel.session.seekTo((durationMs - 500L).coerceAtLeast(0L))
-                    }
-                    Unit
-                }
-            }
-        }
-    }
-    val activeSkipKind = activeSkipSegment?.kind
     // 标定页打开时挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
     val isSkipCalibrationOpen = playerState.activeSheetTab == PlayerSheetRoute.SKIP
-    LaunchedEffect(activeUri, activeSkipKind, liveSettings.autoSkipIntroOutro, isPlaying, isSkipCalibrationOpen) {
-        val segment = activeSkipSegment
-        if (liveSettings.autoSkipIntroOutro && isPlaying && !isSkipCalibrationOpen &&
-            segment != null && segment.kind !in autoSkippedKinds
-        ) {
-            autoSkippedKinds.add(segment.kind)
-            performSkip(segment)
+    DisposableEffect(viewModel, isSkipCalibrationOpen) {
+        viewModel.session.skip.setCalibrationOpen(isSkipCalibrationOpen)
+        onDispose {
+            viewModel.session.skip.setCalibrationOpen(false)
         }
     }
     PlayerSkipSegmentPill(
@@ -1031,7 +1008,7 @@ private fun BoxScope.PlayerSkipSegmentHost(
         segment = activeSkipSegment,
         hasNextEpisode = hasNextEpisode,
         durationMs = durationMs,
-        onSkip = performSkip,
+        onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()

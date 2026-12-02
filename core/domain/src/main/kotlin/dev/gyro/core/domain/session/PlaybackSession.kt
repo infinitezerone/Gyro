@@ -42,6 +42,7 @@ interface PlaybackSession {
     val timePosMs: StateFlow<Long>
     val bufferedPosMs: StateFlow<Long>
     val playlist: Playlist
+    val skip: SessionSkipController
     val render: RenderController
     val video: VideoController
     val audio: AudioController

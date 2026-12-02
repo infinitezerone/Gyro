@@ -162,7 +162,6 @@ class PlayerViewModelTest {
                 override suspend fun deleteFont(fileName: String) = false
                 override suspend fun clearAllFonts() = 0
             },
-            skipProfileRepository = FakeSkipProfileRepository(),
         )
     }
 

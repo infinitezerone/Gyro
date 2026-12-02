@@ -9,7 +9,6 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
@@ -32,8 +31,6 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
-import dev.gyro.core.model.SkipScopeKeys
-import dev.gyro.core.model.SkipSource
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
@@ -53,8 +50,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -79,7 +74,6 @@ class PlayerViewModel @Inject constructor(
     private val onlineSubtitleRepository: OnlineSubtitleRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleFontRepository: SubtitleFontRepository,
-    private val skipProfileRepository: SkipProfileRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
@@ -99,74 +93,13 @@ class PlayerViewModel @Inject constructor(
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
 
-    /**
-     * 当前媒体的标定，随媒体切换解析一次。
-     *
-     * 只在换片时查库：时间轴判定每帧都要跑，不能让它带上一次 suspend 查询。
-     * 查库失败或没有标定时为 null，由时间轴回落到章节与全局默认。
-     */
-    private val _skipProfile = MutableStateFlow<SkipProfile?>(null)
-    val skipProfile: StateFlow<SkipProfile?> = _skipProfile.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            session.currentUri
-                .map { it?.toString().orEmpty() }
-                .distinctUntilChanged()
-                .collectLatest { uriString -> _skipProfile.value = loadSkipProfile(uriString) }
-        }
-    }
-
-    private suspend fun loadSkipProfile(uriString: String): SkipProfile? {
-        if (uriString.isBlank()) return null
-        return skipProfileRepository.resolve(skipScopeKey(uriString))
-    }
+    val skipProfile: StateFlow<SkipProfile?> get() = session.skip.currentProfile
 
     /** 保存一次标定，作用域固定为媒体所在文件夹。 */
-    fun saveSkipCalibration(intro: SkipRange?, outro: SkipRange?) {
-        val uriString = session.currentUri.value?.toString().orEmpty()
-        val scopeKey = skipScopeKey(uriString) ?: return
-        viewModelScope.launch {
-            val profile = SkipProfile(
-                scopeKey = scopeKey,
-                intro = intro?.takeIf { it.isValid },
-                outro = outro?.takeIf { it.isValid },
-                source = SkipSource.MANUAL,
-                updatedAtEpochMs = System.currentTimeMillis(),
-            )
-            if (profile.hasAnyRange) {
-                skipProfileRepository.save(profile)
-                if (skipScopeKey(session.currentUri.value?.toString().orEmpty()) == scopeKey) {
-                    _skipProfile.value = profile
-                }
-            } else {
-                skipProfileRepository.delete(scopeKey)
-                if (skipScopeKey(session.currentUri.value?.toString().orEmpty()) == scopeKey) {
-                    _skipProfile.value = null
-                }
-            }
-        }
-    }
+    fun saveSkipCalibration(intro: SkipRange?, outro: SkipRange?) =
+        session.skip.saveCalibration(intro, outro)
 
-    fun clearSkipCalibration() {
-        val scopeKey = skipScopeKey(session.currentUri.value?.toString().orEmpty()) ?: return
-        viewModelScope.launch {
-            skipProfileRepository.delete(scopeKey)
-            if (skipScopeKey(session.currentUri.value?.toString().orEmpty()) == scopeKey) {
-                _skipProfile.value = null
-            }
-        }
-    }
-
-    private fun skipScopeKey(uriString: String): String? {
-        if (uriString.isBlank()) return null
-        val item = session.playlist.items.value.firstOrNull { it.uriString == uriString }
-        return SkipScopeKeys.series(
-            uriString = uriString,
-            folderName = item?.folderName.orEmpty(),
-            folderKey = item?.folderKey,
-        )
-    }
+    fun clearSkipCalibration() = session.skip.clearCalibration()
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

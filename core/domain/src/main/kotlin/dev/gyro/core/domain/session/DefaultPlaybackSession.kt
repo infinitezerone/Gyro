@@ -6,6 +6,7 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.domain.model.PlaybackFailureReason
@@ -73,6 +74,7 @@ class DefaultPlaybackSession internal constructor(
     @ApplicationScope private val scope: CoroutineScope,
     private val sessionStateHolder: PlaybackSessionStateHolder = PlaybackSessionStateHolder(),
     private val playlistStateHolder: PlaylistStateHolder = PlaylistStateHolder(),
+    private val skipProfileRepository: SkipProfileRepository = NoOpSkipProfileRepository,
 ) : PlaybackSession {
 
     @Inject
@@ -86,6 +88,7 @@ class DefaultPlaybackSession internal constructor(
         thumbnailRepository: ThumbnailRepository,
         serviceLauncher: PlaybackServiceLauncher,
         saveProgressUseCase: SavePlaybackProgressUseCase,
+        skipProfileRepository: SkipProfileRepository,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         engine = engine,
@@ -100,6 +103,32 @@ class DefaultPlaybackSession internal constructor(
         scope = scope,
         sessionStateHolder = PlaybackSessionStateHolder(),
         playlistStateHolder = PlaylistStateHolder(),
+        skipProfileRepository = skipProfileRepository,
+    )
+
+    constructor(
+        engine: PlayerEngine,
+        mediaRepository: MediaRepository,
+        historyRepository: PlaybackHistoryRepository,
+        settingsRepository: SettingsRepository,
+        mpvConfigRepository: MpvConfigRepository,
+        subtitleRepository: SubtitleRepository,
+        thumbnailRepository: ThumbnailRepository,
+        serviceLauncher: PlaybackServiceLauncher,
+        saveProgressUseCase: SavePlaybackProgressUseCase,
+        scope: CoroutineScope,
+    ) : this(
+        engine = engine,
+        mediaRepository = mediaRepository,
+        historyRepository = historyRepository,
+        settingsRepository = settingsRepository,
+        mpvConfigRepository = mpvConfigRepository,
+        subtitleRepository = subtitleRepository,
+        thumbnailRepository = thumbnailRepository,
+        serviceLauncher = serviceLauncher,
+        saveProgressUseCase = saveProgressUseCase,
+        skipProfileRepository = NoOpSkipProfileRepository,
+        scope = scope,
     )
 
     private val backgroundJob = AtomicReference<Job?>(null)
@@ -117,6 +146,16 @@ class DefaultPlaybackSession internal constructor(
         playlistStateHolder = playlistStateHolder,
         trackPreferenceHolder = trackPreferenceHolder,
         scope = scope,
+    )
+
+    private val skipCoordinator = SessionSkipCoordinator(
+        engine = engine,
+        settingsRepository = settingsRepository,
+        skipProfileRepository = skipProfileRepository,
+        sessionStateHolder = sessionStateHolder,
+        playlistStateHolder = playlistStateHolder,
+        scope = scope,
+        onSkipToNext = { navigate(PlaylistStep.Next) },
     )
 
     override val sessionInfo: StateFlow<PlaybackSessionInfo> = combine(
@@ -269,6 +308,7 @@ class DefaultPlaybackSession internal constructor(
     override val timePosMs: StateFlow<Long> get() = engine.timePosMs
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
     override val playlist: Playlist get() = playlistStateHolder
+    override val skip: SessionSkipController get() = skipCoordinator
     override val render: RenderController get() = engine.render
     override val video: VideoController get() = engine.video
     override val audio: AudioController get() = engine.audio
@@ -354,6 +394,7 @@ class DefaultPlaybackSession internal constructor(
         }
         backgroundJob.getAndSet(null)?.cancel()
         trackPreferenceHolder.clear()
+        skipCoordinator.reset()
         saveProgressUseCase()
         engine.render.detachSurface()
         engine.setBackgroundPlaybackAllowed(false)
@@ -367,6 +408,7 @@ class DefaultPlaybackSession internal constructor(
         }
         backgroundJob.getAndSet(null)?.cancel()
         trackPreferenceHolder.clear()
+        skipCoordinator.reset()
         saveProgressUseCase()
         playlistStateHolder.clear()
         if (result.restoreHwdec != null) {
