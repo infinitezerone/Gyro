@@ -37,25 +37,10 @@ sealed interface PlaybackFact {
         val permissionDenied: Boolean = false,
     ) : PlaybackFact
 
-    /** A sub-pipeline reported itself broken while the session is otherwise alive. */
-    data class PipelineBroken(
-        val fault: PipelineFault,
-        override val decoderInUse: String = "",
-    ) : PlaybackFact
-
     /** The engine could not attribute the failure. */
     data object Unattributed : PlaybackFact {
         override val decoderInUse: String get() = ""
     }
-}
-
-/** Which sub-pipeline reported itself broken. */
-enum class PipelineFault {
-    /** The zero-copy hardware handoff failed repeatedly. */
-    HWDEC_INTEROP,
-
-    /** The file has a video track but the output stayed empty after a re-arm. */
-    VIDEO_OUTPUT_DROPPED,
 }
 
 /**

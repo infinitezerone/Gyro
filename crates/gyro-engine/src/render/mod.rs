@@ -50,12 +50,6 @@ pub struct SessionState {
     pub frames_starved: AtomicU64,
     pub last_draw_ms: AtomicU64,
     pub rearm_video: AtomicBool,
-    /// When the last video-track re-arm was issued (0 = none pending). Used to decide, without
-    /// touching mpv, whether the re-arm actually produced a frame.
-    pub vo_rearm_issued_ms: AtomicU64,
-    /// Set once per load when a re-arm failed to produce any frame: the video output is gone even
-    /// though the track exists. Reported to the app as a degradation signal.
-    pub vo_dropped: AtomicBool,
     pub pending_wid_rebind: AtomicBool,
     pub awaiting_first_frame: AtomicBool,
     pub file_loaded_reached: AtomicBool,
@@ -110,8 +104,6 @@ impl SessionState {
             egl_presentation_resolved: AtomicBool::new(false),
             active_fences: Mutex::new(VecDeque::new()),
             render_slot_ready: AtomicBool::new(false),
-            vo_rearm_issued_ms: AtomicU64::new(0),
-            vo_dropped: AtomicBool::new(false),
             pending_vo_check: AtomicBool::new(false),
             playback_paused: AtomicBool::new(false),
             paused_for_cache: AtomicBool::new(false),
@@ -289,8 +281,6 @@ mod tests {
             egl_presentation_resolved: AtomicBool::new(true),
             active_fences: Mutex::new(VecDeque::from([SyncHandle(0xABCD as *mut c_void)])),
             render_slot_ready: AtomicBool::new(true),
-            vo_rearm_issued_ms: AtomicU64::new(0),
-            vo_dropped: AtomicBool::new(true),
             pending_vo_check: AtomicBool::new(true),
             playback_paused: AtomicBool::new(true),
             paused_for_cache: AtomicBool::new(true),

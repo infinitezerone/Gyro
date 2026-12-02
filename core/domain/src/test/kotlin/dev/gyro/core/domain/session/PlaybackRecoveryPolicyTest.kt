@@ -3,7 +3,6 @@ package dev.gyro.core.domain.session
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.NoProgressCause
-import dev.gyro.engine.model.PipelineFault
 import dev.gyro.engine.model.PlaybackFact
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,30 +44,6 @@ class PlaybackRecoveryPolicyTest {
         assertEquals(
             PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
             decide(noPicture("mediacodec")),
-        )
-    }
-
-    @Test
-    fun `a broken pipeline uses the same ladder as no picture`() {
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            decide(PlaybackFact.PipelineBroken(PipelineFault.HWDEC_INTEROP, "mediacodec")),
-        )
-    }
-
-    @Test
-    fun `a dropped video output walks the ladder and ends in software`() {
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            decide(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, "mediacodec")),
-        )
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE),
-            decide(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, "mediacodec-copy")),
-        )
-        assertTrue(
-            decide(PlaybackFact.PipelineBroken(PipelineFault.VIDEO_OUTPUT_DROPPED, "no")) is
-                PlaybackRecoveryPolicy.Action.Fail
         )
     }
 

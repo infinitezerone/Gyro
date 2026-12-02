@@ -190,9 +190,11 @@ fun PlayerScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is PlaybackSessionEvent.HwdecAutoFallback -> {
-                    playerState.showNotice(
-                        resources.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
-                    )
+                    if (event.to == HwdecMode.SOFTWARE) {
+                        playerState.showNotice(
+                            resources.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
+                        )
+                    }
                 }
                 is PlaybackSessionEvent.AbLoopIntervalTooShort -> {
                     playerState.showNotice(

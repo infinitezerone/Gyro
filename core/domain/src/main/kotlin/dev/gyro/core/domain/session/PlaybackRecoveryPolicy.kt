@@ -54,17 +54,6 @@ class PlaybackRecoveryPolicy {
             isNetworkSource = isNetworkSource,
         )
 
-        is PlaybackFact.PipelineBroken -> decideNoProgress(
-            // A broken picture pipeline is the same situation for policy purposes: the session is
-            // alive, the picture is not, and only the decoder can be changed.
-            cause = NoProgressCause.NO_PICTURE,
-            decoderInUse = fact.decoderInUse,
-            budget = budget,
-            configuredHwdec = configuredHwdec,
-            failedSourceLabel = failedSourceLabel,
-            isNetworkSource = false,
-        )
-
         is PlaybackFact.DecoderFailed -> decideOnDecoderError(
             hwdecInUse = fact.decoderInUse,
             budget = budget,

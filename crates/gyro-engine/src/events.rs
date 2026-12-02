@@ -7,7 +7,7 @@ use jni::signature::{Primitive, ReturnType};
 use jni::sys::jvalue;
 use jni::{JNIEnv, JavaVM};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread::JoinHandle;
 
@@ -274,36 +274,6 @@ pub fn emit_event(env: &mut JNIEnv, event_id: i32, epoch: i64) {
     }
 }
 
-/// Kotlin 侧自定义事件 id：硬件解码的 AImageReader 零拷贝通道被判定不可用，
-/// 请求上层降级为 `mediacodec-copy` 并重载当前文件。与 FIRST_FRAME(1002) 同段位。
-pub const EVENT_HWDEC_FALLBACK: i32 = 1003;
-
-/// The video output stayed empty after a re-arm even though the container has a video track.
-/// Reported once per load: the app decides whether that is worth reloading with a cheaper decoder.
-pub const EVENT_VIDEO_OUTPUT_DROPPED: i32 = 1004;
-
-/// How long a re-arm is given to produce a frame before it counts as failed.
-const VO_DROP_GRACE_MS: u64 = 1_500;
-
-static HWDEC_FALLBACK_COUNT: AtomicU32 = AtomicU32::new(0);
-static HWDEC_FALLBACK_EPOCH: AtomicU64 = AtomicU64::new(0);
-
-/// mpv 渲染器反复无法读取硬解码 buffer（`aimagereader` 的 ENOENT）时，说明本机
-/// 零拷贝互操作不可用。连续两次失败即上报一次降级请求；epoch 变化时重新计数。
-fn note_hwdec_render_failure(env: &mut JNIEnv) {
-    let epoch = current_epoch();
-    let prev = HWDEC_FALLBACK_EPOCH.load(Ordering::Acquire);
-    if prev != epoch {
-        HWDEC_FALLBACK_EPOCH.store(epoch, Ordering::Release);
-        HWDEC_FALLBACK_COUNT.store(0, Ordering::Release);
-    }
-    let hits = HWDEC_FALLBACK_COUNT.fetch_add(1, Ordering::AcqRel) + 1;
-    if hits == 2 {
-        nlog("RECOVERY: aimagereader 反复读取硬解 buffer 失败，请求降级 hwdec=mediacodec-copy");
-        emit_event(env, EVENT_HWDEC_FALLBACK, epoch as i64);
-    }
-}
-
 #[inline]
 pub fn emit_end_file(env: &mut JNIEnv, reason: i32, epoch: i64) {
     if let Some(cb) = G_CALLBACKS.get() {
@@ -549,40 +519,10 @@ pub(crate) fn maybe_rearm_video_output() {
     ) {
         nlog("RECOVERY: mpv 在渲染上下文就绪前放弃了视频输出（Video: no video），重挂视频轨");
         rearm_video_output();
-        G_SESSION
-            .vo_rearm_issued_ms
-            .store(crate::events::monotonic_ms() as u64, Ordering::Release);
     } else {
         nlog(&format!(
             "RECOVERY: VO 检查无需重挂 (render_ready={render_ready}, video_disabled={video_disabled}, has_video_track={has_video_track})"
         ));
-    }
-}
-
-/// Decides, from atomics only, whether a re-arm produced nothing.
-///
-/// Reading mpv state here would block the event thread on exactly the wedged core this is meant to
-/// report, so the verdict is inferred from two flags: a re-arm was issued, and after the grace
-/// period the pipeline still waits for its first frame.
-fn check_video_output_drop(env: &mut JNIEnv) {
-    let issued_at = G_SESSION.vo_rearm_issued_ms.load(Ordering::Acquire);
-    if issued_at == 0 {
-        return;
-    }
-    if !G_SESSION.awaiting_first_frame.load(Ordering::Acquire) {
-        // A frame arrived: the re-arm worked, nothing to report.
-        G_SESSION.vo_rearm_issued_ms.store(0, Ordering::Release);
-        return;
-    }
-    let now = crate::events::monotonic_ms() as u64;
-    if now.saturating_sub(issued_at) < VO_DROP_GRACE_MS {
-        return;
-    }
-    G_SESSION.vo_rearm_issued_ms.store(0, Ordering::Release);
-    if !G_SESSION.vo_dropped.swap(true, Ordering::AcqRel) {
-        nlog("RECOVERY: 重挂后仍无画面，上报视频输出丢失");
-        let epoch = current_epoch() as i64;
-        emit_event(env, EVENT_VIDEO_OUTPUT_DROPPED, epoch);
     }
 }
 
@@ -611,7 +551,6 @@ pub fn event_thread() {
 
         let event = unsafe { wait_event(handle, 0.5) };
         if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) { break; }
-        check_video_output_drop(env);
         if G_SESSION.rearm_video.swap(false, Ordering::AcqRel) {
             nlog("event_thread: 渲染线程请求重新启用视频输出");
             crate::work::request(crate::work::WorkItem::RearmVideo);
@@ -641,10 +580,6 @@ pub fn event_thread() {
                     if !log.is_null() && !(*log).text.is_null() {
                         let prefix = if (*log).prefix.is_null() { "" } else { CStr::from_ptr((*log).prefix).to_str().unwrap_or("") };
                         let text = CStr::from_ptr((*log).text).to_string_lossy();
-                        // AImageReader 零拷贝互操作失效的固定特征：渲染器连续读不出硬解 buffer。
-                        if prefix.contains("aimagereader") && text.contains("Failed to render buffer") {
-                            note_hwdec_render_failure(env);
-                        }
                         nlog(&format!("[mpv/{prefix}] {}", text.trim_end()));
                     }
                 }
@@ -664,8 +599,6 @@ pub fn event_thread() {
                     G_SESSION.cached_rotate.store(0, Ordering::Release);
                     G_SESSION.file_loaded_reached.store(false, Ordering::Release);
                     G_SESSION.awaiting_first_frame.store(true, Ordering::Release);
-                    G_SESSION.vo_rearm_issued_ms.store(0, Ordering::Release);
-                    G_SESSION.vo_dropped.store(false, Ordering::Release);
                     crate::render::set_output_colorspace(crate::render::OUTPUT_COLORSPACE_SDR);
                     crate::render::G_RENDER_EPOCH.store(epoch, Ordering::Release);
                 }
