@@ -13,11 +13,15 @@ data class PerFilePlaybackState(
     /** Seconds; -1.0 means unset, matching the engine's NO_LOOP sentinel. */
     val abLoopASeconds: Double = -1.0,
     val abLoopBSeconds: Double = -1.0,
+    /** Selected track IDs per file (`0` = explicitly disabled, `> 0` = selected track, `null` = unset). */
+    val audioTrackId: Int? = null,
+    val subtitleTrackId: Int? = null,
 ) {
     /** True when restoring this state would be a no-op; such rows need no reapply pass at all. */
     val isDefault: Boolean
         get() = subtitleDelaySec == 0.0 && audioDelaySec == 0.0 &&
-            speed == 1.0f && abLoopASeconds < 0.0 && abLoopBSeconds < 0.0
+            speed == 1.0f && abLoopASeconds < 0.0 && abLoopBSeconds < 0.0 &&
+            audioTrackId == null && subtitleTrackId == null
 }
 
 /**

@@ -43,6 +43,7 @@ import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.TrackType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1458,6 +1459,66 @@ class DomainUseCasesTest {
 
         assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
         assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
+    }
+
+    @Test
+    fun testSaveAndRestorePerFileAudioAndSubtitleTrackSelection() = runCaseTest {
+        val videoUri = TestUri("file:///movies/dual_track.mkv")
+        fun seedContainerDefaultTracks() {
+            fakeBridge.properties["track-list/count"] = 4L
+            fakeBridge.properties["track-list/0/id"] = 1L
+            fakeBridge.properties["track-list/0/type"] = "audio"
+            fakeBridge.properties["track-list/0/lang"] = "eng"
+            fakeBridge.properties["track-list/0/selected"] = true
+            fakeBridge.properties["track-list/1/id"] = 2L
+            fakeBridge.properties["track-list/1/type"] = "audio"
+            fakeBridge.properties["track-list/1/lang"] = "jpn"
+            fakeBridge.properties["track-list/1/selected"] = false
+            fakeBridge.properties["track-list/2/id"] = 1L
+            fakeBridge.properties["track-list/2/type"] = "sub"
+            fakeBridge.properties["track-list/2/lang"] = "eng"
+            fakeBridge.properties["track-list/2/selected"] = true
+            fakeBridge.properties["track-list/3/id"] = 2L
+            fakeBridge.properties["track-list/3/type"] = "sub"
+            fakeBridge.properties["track-list/3/lang"] = "chi"
+            fakeBridge.properties["track-list/3/selected"] = false
+        }
+
+        val session = buildSession()
+        engine.attachSurface()
+        session.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+
+        seedContainerDefaultTracks()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyDouble("time-pos", 20.0)
+        fakeBridge.emitTracksChanged()
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        // User switches audio to track 2 and disables subtitles (track 0), then ends session (which persists progress).
+        session.selectTrack(TrackType.AUDIO, 2)
+        session.selectTrack(TrackType.SUBTITLE, 0)
+        session.endSession(SessionEndReason.USER_EXIT)
+        runCurrent()
+
+        val savedState = historyRepo.getProgress(videoUri)?.perFileState
+        assertEquals(2, savedState?.audioTrackId)
+        assertEquals(0, savedState?.subtitleTrackId)
+
+        // Fresh session reopens the same file with container default tracks (audio=1, sub=1):
+        // persisted per-file selection (audio=2, sub=0) must be restored automatically.
+        val freshSession = buildSession()
+        freshSession.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+
+        seedContainerDefaultTracks()
+        fakeBridge.emitTracksChanged()
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        assertEquals("2", fakeBridge.properties["aid"])
+        assertEquals("no", fakeBridge.properties["sid"])
     }
 }
 

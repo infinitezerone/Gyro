@@ -31,7 +31,7 @@ import dev.gyro.core.model.RemoteSourceParamsCodec
         MediaSyncStateEntity::class,
         SkipProfileEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -198,6 +198,12 @@ abstract class GyroDatabase : RoomDatabase() {
             connection.execSQL("ALTER TABLE media_item ADD COLUMN folderKey TEXT")
         }
 
+        /** 历史记录新增单文件音轨与字幕轨选择。尚未发布，历史行按未设置（NULL）处理。 */
+        private val MIGRATION_14_15: Migration = Migration(14, 15) { connection ->
+            connection.execSQL("ALTER TABLE playback_history ADD COLUMN audioTrackId INTEGER")
+            connection.execSQL("ALTER TABLE playback_history ADD COLUMN subtitleTrackId INTEGER")
+        }
+
         /**
          * Preserves v6/v7 user data across video metadata additions while falling back
          * cleanly for older un-shipped dev schemas.
@@ -211,6 +217,7 @@ abstract class GyroDatabase : RoomDatabase() {
                 .addMigrations(
                     MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
+                    MIGRATION_14_15,
                 )
                 .setDriver(BundledSQLiteDriver())
                 .fallbackToDestructiveMigration(dropAllTables = true)

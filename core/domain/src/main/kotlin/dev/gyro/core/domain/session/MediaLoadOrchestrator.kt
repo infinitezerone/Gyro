@@ -230,15 +230,34 @@ internal class MediaLoadOrchestrator(
                 }
             }
 
-            if (trackPreferenceHolder.hasPreferences() && isCurrentLoad()) {
+            val savedAudioTrackId = progress?.perFileState?.audioTrackId
+            val savedSubTrackId = progress?.perFileState?.subtitleTrackId
+            if ((trackPreferenceHolder.hasPreferences() || savedAudioTrackId != null || savedSubTrackId != null) &&
+                isCurrentLoad()
+            ) {
                 if (awaitLoadSettled(targetUri, isCurrentLoad)) {
                     val tracks = engine.state.value.tracks
                     val uriKey = targetUri.toString()
-                    trackPreferenceHolder.resolveTrackId(TrackType.AUDIO, tracks, uriKey)?.let { matchedId ->
-                        engine.trackManager.selectTrack(TrackType.AUDIO, matchedId)
+                    val targetAudio = trackPreferenceHolder.resolveTrackId(TrackType.AUDIO, tracks, uriKey)
+                        ?: savedAudioTrackId
+                    if (targetAudio != null &&
+                        targetAudio > 0 &&
+                        tracks.any { it.type == TrackType.AUDIO && it.id == targetAudio && !it.isSelected }
+                    ) {
+                        engine.trackManager.selectTrack(TrackType.AUDIO, targetAudio)
                     }
-                    trackPreferenceHolder.resolveTrackId(TrackType.SUBTITLE, tracks, uriKey)?.let { matchedId ->
-                        engine.trackManager.selectTrack(TrackType.SUBTITLE, matchedId)
+                    if (externalSubtitles.none { it.select }) {
+                        val targetSub = trackPreferenceHolder.resolveTrackId(TrackType.SUBTITLE, tracks, uriKey)
+                            ?: savedSubTrackId
+                        if (targetSub != null) {
+                            if (targetSub <= 0) {
+                                if (tracks.any { it.type == TrackType.SUBTITLE && it.isSelected }) {
+                                    engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
+                                }
+                            } else if (tracks.any { it.type == TrackType.SUBTITLE && it.id == targetSub && !it.isSelected }) {
+                                engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
+                            }
+                        }
                     }
                 }
             }

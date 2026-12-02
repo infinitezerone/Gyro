@@ -64,4 +64,15 @@ class SessionTrackPreferenceHolderTest {
         assertFalse(holder.hasPreferences())
         assertNull(holder.resolveTrackId(TrackType.SUBTITLE, ep2Tracks, "file:///ep2.mkv"))
     }
+
+    @Test
+    fun resolveTrackId_carriesOverSubtitleDisabledZeroFromUi() {
+        val holder = SessionTrackPreferenceHolder()
+        holder.recordSelection(TrackType.SUBTITLE, 0, emptyList(), "file:///ep1.mkv")
+
+        val ep2Tracks = listOf(
+            TrackInfo(1, TrackType.SUBTITLE, "Chinese", "chi", isSelected = true),
+        )
+        assertEquals(-1, holder.resolveTrackId(TrackType.SUBTITLE, ep2Tracks, "file:///ep2.mkv"))
+    }
 }

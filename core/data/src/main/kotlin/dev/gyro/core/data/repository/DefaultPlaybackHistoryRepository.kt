@@ -178,6 +178,8 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                     speed = perFileState?.speed,
                     abLoopASeconds = perFileState?.abLoopASeconds,
                     abLoopBSeconds = perFileState?.abLoopBSeconds,
+                    audioTrackId = perFileState?.audioTrackId,
+                    subtitleTrackId = perFileState?.subtitleTrackId,
                     httpHeadersRaw = effectiveHeadersRaw,
                 )
             )

@@ -6,6 +6,7 @@ import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.TrackType
 import javax.inject.Inject
 
 /**
@@ -36,6 +37,15 @@ class SavePlaybackProgressUseCase @Inject constructor(
         }
         val isNetwork = PlaybackProgress.isNetworkStreamUri(activeUri.toString())
         if (curDur > 0L || isNetwork) {
+            val savedAudioTrackId = snapshot.tracks
+                .firstOrNull { it.type == TrackType.AUDIO && it.isSelected }
+                ?.id
+            val subTracks = snapshot.tracks.filter { it.type == TrackType.SUBTITLE }
+            val savedSubTrackId = if (subTracks.isNotEmpty()) {
+                subTracks.firstOrNull { it.isSelected }?.id ?: 0
+            } else {
+                null
+            }
             // Always persist the state, even all-default: an explicit zero must survive as
             // "this file was zeroed on purpose", not collapse into "never adjusted" - the
             // engine resets these properties per file, so a lost zero would let the previous
@@ -51,6 +61,8 @@ class SavePlaybackProgressUseCase @Inject constructor(
                     speed = snapshot.speed,
                     abLoopASeconds = snapshot.abLoopASeconds,
                     abLoopBSeconds = snapshot.abLoopBSeconds,
+                    audioTrackId = savedAudioTrackId,
+                    subtitleTrackId = savedSubTrackId,
                 ),
                 videoWidth = snapshot.videoDimensions.width,
                 videoHeight = snapshot.videoDimensions.height,

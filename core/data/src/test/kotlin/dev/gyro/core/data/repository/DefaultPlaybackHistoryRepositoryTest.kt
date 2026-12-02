@@ -259,4 +259,32 @@ class DefaultPlaybackHistoryRepositoryTest {
             repoScope.cancel()
         }
     }
+
+    @Test
+    fun saveProgress_persistsPerFileAudioAndSubtitleTrackIds() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope)
+            val uri = TestUri("file:///movies/dual_audio.mkv")
+
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 45_000L,
+                durationMs = 300_000L,
+                title = "Movie",
+                perFileState = dev.gyro.core.model.PerFilePlaybackState(
+                    audioTrackId = 2,
+                    subtitleTrackId = 0,
+                ),
+            )
+            advanceUntilIdle()
+
+            val loaded = repo.getProgress(uri)
+            assertEquals(2, loaded?.perFileState?.audioTrackId)
+            assertEquals(0, loaded?.perFileState?.subtitleTrackId)
+        } finally {
+            repoScope.cancel()
+        }
+    }
 }

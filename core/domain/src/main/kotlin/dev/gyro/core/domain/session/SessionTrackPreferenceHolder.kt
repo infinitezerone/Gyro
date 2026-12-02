@@ -31,7 +31,7 @@ internal class SessionTrackPreferenceHolder {
         uriKey: String?,
     ) {
         if (type != TrackType.AUDIO && type != TrackType.SUBTITLE) return
-        val pref: TrackPreference = if (id < 0) {
+        val pref: TrackPreference = if (id <= 0) {
             if (type == TrackType.SUBTITLE) TrackPreference.Disabled else return
         } else {
             val chosen = tracks.firstOrNull { it.type == type && it.id == id } ?: return
