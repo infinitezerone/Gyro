@@ -12,6 +12,7 @@ import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.SessionPhase
+import dev.gyro.engine.model.TrackType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,6 +33,7 @@ internal class MediaLoadOrchestrator(
     private val saveProgressUseCase: SavePlaybackProgressUseCase,
     private val sessionStateHolder: PlaybackSessionStateHolder,
     private val playlistStateHolder: PlaylistStateHolder,
+    private val trackPreferenceHolder: SessionTrackPreferenceHolder,
     private val scope: CoroutineScope,
 ) {
 
@@ -224,6 +226,19 @@ internal class MediaLoadOrchestrator(
                     for (sub in orderedSubs) {
                         if (!isCurrentLoad()) break
                         mountSubtitle(sub.uri, select = sub.select, title = sub.title)
+                    }
+                }
+            }
+
+            if (trackPreferenceHolder.hasPreferences() && isCurrentLoad()) {
+                if (awaitLoadSettled(targetUri, isCurrentLoad)) {
+                    val tracks = engine.state.value.tracks
+                    val uriKey = targetUri.toString()
+                    trackPreferenceHolder.resolveTrackId(TrackType.AUDIO, tracks, uriKey)?.let { matchedId ->
+                        engine.trackManager.selectTrack(TrackType.AUDIO, matchedId)
+                    }
+                    trackPreferenceHolder.resolveTrackId(TrackType.SUBTITLE, tracks, uriKey)?.let { matchedId ->
+                        engine.trackManager.selectTrack(TrackType.SUBTITLE, matchedId)
                     }
                 }
             }

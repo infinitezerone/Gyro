@@ -103,6 +103,7 @@ class DefaultPlaybackSession internal constructor(
     )
 
     private val backgroundJob = AtomicReference<Job?>(null)
+    private val trackPreferenceHolder = SessionTrackPreferenceHolder()
 
     private val loadOrchestrator = MediaLoadOrchestrator(
         engine = engine,
@@ -114,6 +115,7 @@ class DefaultPlaybackSession internal constructor(
         saveProgressUseCase = saveProgressUseCase,
         sessionStateHolder = sessionStateHolder,
         playlistStateHolder = playlistStateHolder,
+        trackPreferenceHolder = trackPreferenceHolder,
         scope = scope,
     )
 
@@ -351,6 +353,7 @@ class DefaultPlaybackSession internal constructor(
             return
         }
         backgroundJob.getAndSet(null)?.cancel()
+        trackPreferenceHolder.clear()
         saveProgressUseCase()
         engine.render.detachSurface()
         engine.setBackgroundPlaybackAllowed(false)
@@ -363,6 +366,7 @@ class DefaultPlaybackSession internal constructor(
             return
         }
         backgroundJob.getAndSet(null)?.cancel()
+        trackPreferenceHolder.clear()
         saveProgressUseCase()
         playlistStateHolder.clear()
         if (result.restoreHwdec != null) {
@@ -449,7 +453,15 @@ class DefaultPlaybackSession internal constructor(
         engine.setHwdec(mode)
     }
 
-    override fun selectTrack(type: TrackType, id: Int) = engine.trackManager.selectTrack(type, id)
+    override fun selectTrack(type: TrackType, id: Int) {
+        trackPreferenceHolder.recordSelection(
+            type = type,
+            id = id,
+            tracks = engine.state.value.tracks,
+            uriKey = engine.currentUri.value?.toString(),
+        )
+        engine.trackManager.selectTrack(type, id)
+    }
     override fun selectSecondarySubtitle(id: Int) = engine.trackManager.selectSecondarySubtitle(id)
 
     override suspend fun addExternalSubtitle(uri: Uri): Boolean {
