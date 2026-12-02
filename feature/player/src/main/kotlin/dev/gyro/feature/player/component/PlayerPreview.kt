@@ -6,6 +6,12 @@ import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShaderEntry
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SkipOrigin
+import dev.gyro.core.model.SkipProfile
+import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipSegment
+import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.UpcomingSkip
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
@@ -235,6 +241,7 @@ fun PlayerSettingsHubPreview() {
             initialTab = PlayerSheetRoute.SETTINGS_HUB,
             state = PlayerSheetUiState(
                 durationMs = 1_440_000L,
+                chapters = sampleChapters,
                 tracks = sampleTracks,
                 softwareVolume = 125.0,
                 hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
@@ -535,6 +542,116 @@ fun PlayerScrubBarStatesPreview() {
                 chapters = sampleChapters
             )
         }
+    }
+}
+
+@Preview(
+    name = "Player Skip Intro/Outro Sheet Preview",
+    device = "spec:width=411dp,height=520dp",
+    showBackground = true,
+    backgroundColor = 0xFF14161D
+)
+@Composable
+fun PlayerSkipCalibrationSheetPreview() {
+    androidx.compose.material3.Surface(
+        color = GyroColors.PanelBackground,
+        contentColor = Color.White,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        PlayerSettingsSheetContent(
+            initialTab = PlayerSheetRoute.SKIP,
+            state = PlayerSheetUiState(
+                durationMs = 1_440_000L,
+                currentTimePosMs = 95_000L,
+                autoSkipIntroOutro = true,
+                skipCalibrationAvailable = true,
+                skipProfile = SkipProfile(
+                    scopeKey = "series:sample",
+                    intro = SkipRange(0L, 95_000L),
+                    outro = SkipRange(1_320_000L, 1_440_000L),
+                ),
+            ),
+            callbacks = PlayerSheetCallbacks()
+        )
+    }
+}
+
+@Preview(
+    name = "Player Chapters Sheet Preview",
+    device = "spec:width=411dp,height=560dp",
+    showBackground = true,
+    backgroundColor = 0xFF14161D
+)
+@Composable
+fun PlayerChaptersSheetPreview() {
+    androidx.compose.material3.Surface(
+        color = GyroColors.PanelBackground,
+        contentColor = Color.White,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        PlayerSettingsSheetContent(
+            initialTab = PlayerSheetRoute.CHAPTERS,
+            state = PlayerSheetUiState(
+                chapters = sampleChapters,
+                currentChapterIndex = 2,
+                currentTimePosMs = 325_000L,
+                durationMs = 600_000L,
+            ),
+            callbacks = PlayerSheetCallbacks()
+        )
+    }
+}
+
+@Preview(
+    name = "Player Unified Floating Pills Preview",
+    device = "spec:width=411dp,height=320dp",
+    showBackground = true,
+    backgroundColor = 0xFF101010
+)
+@Composable
+fun PlayerFloatingPillsPreview() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF101010))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.Start,
+    ) {
+        PlayerSkipUpcomingPill(
+            visible = true,
+            upcoming = UpcomingSkip(
+                kind = SkipSegmentKind.INTRO,
+                range = SkipRange(15_000L, 105_000L),
+                origin = SkipOrigin.CALIBRATED,
+                remainingMs = 2_400L,
+            ),
+            hasNextEpisode = true,
+            durationMs = 1_440_000L,
+            onSkipNow = {},
+            onCancel = {},
+        )
+        PlayerSkipSegmentPill(
+            visible = true,
+            segment = SkipSegment(
+                kind = SkipSegmentKind.OUTRO,
+                startMs = 1_320_000L,
+                endMs = 1_440_000L,
+                fromChapter = false,
+            ),
+            hasNextEpisode = true,
+            durationMs = 1_440_000L,
+            onSkip = {},
+        )
+        PlayerSkipUndoPill(
+            visible = true,
+            kind = SkipSegmentKind.INTRO,
+            onUndo = {},
+        )
+        PlayerNoticePill(
+            visible = true,
+            message = "已切换至兼容模式（Shader 已启用）",
+        )
     }
 }
 

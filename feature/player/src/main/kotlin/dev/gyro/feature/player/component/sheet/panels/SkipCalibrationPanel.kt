@@ -231,6 +231,8 @@ internal fun SkipCalibrationPanelContent(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GyroColors.Primary,
                     contentColor = Color.White,
+                    disabledContainerColor = Color.White.copy(alpha = 0.10f),
+                    disabledContentColor = Color.White.copy(alpha = 0.38f),
                 ),
             ) {
                 Text(text = stringResource(R.string.action_save), fontWeight = FontWeight.SemiBold)
