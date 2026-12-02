@@ -282,9 +282,9 @@ private fun PlaybackModesGroup(
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 2. 后台播放：标准 Switch 行
+        // 2. 自动后台播放：标准 Switch 行
         GyroSwitchRow(
-            title = stringResource(R.string.sheet_quick_bg_audio),
+            title = stringResource(R.string.settings_bg_audio),
             icon = GyroIcons.Headphones,
             checked = state.backgroundAudio,
             onCheckedChange = callbacks.onToggleBackgroundAudio,
