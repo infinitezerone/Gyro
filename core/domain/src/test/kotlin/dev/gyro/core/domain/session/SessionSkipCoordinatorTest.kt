@@ -13,6 +13,7 @@ import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
+import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
@@ -33,6 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -249,5 +251,51 @@ class SessionSkipCoordinatorTest {
         assertEquals(0, session.playlist.currentIndex.value)
         val seekCmd = fakeBridge.findCommands("seek").single()
         assertEquals("280.0", seekCmd[1])
+    }
+
+    @Test
+    fun autoSkipEmitsUndoEventAndUndoSeeksBackWithoutReTriggering() = runSkipTest {
+        settingsRepo.setAutoSkipIntroOutro(true)
+        settingsRepo.setSkipIntroSeconds(60)
+        runCurrent()
+
+        val events = mutableListOf<PlaybackSessionEvent>()
+        val collectorJob = launch { session.events.collect { events.add(it) } }
+        runCurrent()
+
+        val item = VideoMediaItem(1L, "https://example.com/anime/ep1.mkv", "Ep1", 300_000L, 100L, 0, 0, 0L, "Anime")
+        engine.attachSurface()
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item))
+        runCurrent()
+
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        fakeBridge.emitPropertyDouble("time-pos", 5.0)
+        runCurrent()
+
+        val undoEvent = events.filterIsInstance<PlaybackSessionEvent.AutoSkipped>().single()
+        assertEquals(SkipSegmentKind.INTRO, undoEvent.kind)
+        assertEquals(5_000L, undoEvent.fromPositionMs)
+        assertEquals(60_000L, undoEvent.toPositionMs)
+
+        // Settle the auto-skip seek, then undo back to 5s.
+        fakeBridge.emitPropertyDouble("time-pos", 60.0)
+        runCurrent()
+
+        session.skip.undoAutoSkip(undoEvent.kind, undoEvent.fromPositionMs)
+        runCurrent()
+
+        val seeks = fakeBridge.findCommands("seek")
+        assertEquals(2, seeks.size)
+        assertEquals("5.0", seeks.last()[1])
+
+        // Further playback inside intro must not trigger auto-skip again on the same episode.
+        fakeBridge.emitPropertyDouble("time-pos", 5.0)
+        fakeBridge.emitPropertyDouble("time-pos", 12.0)
+        runCurrent()
+        assertEquals(2, fakeBridge.findCommands("seek").size)
+
+        collectorJob.cancel()
     }
 }

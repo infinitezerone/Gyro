@@ -619,6 +619,14 @@
     <string name="skip_unsaved">Unsaved changes</string>
     <string name="skip_confirm_discard_title">Discard these changes?</string>
     <string name="skip_confirm_discard_desc">Your marks will not be applied. Saved calibrations are unaffected.</string>
+    <string name="skip_preset_from_start">Start to here</string>
+    <string name="skip_preset_plus_90s">Here +90s</string>
+    <string name="skip_preset_to_end">Here to end</string>
+    <string name="skip_auto_skipped_intro">Skipped intro</string>
+    <string name="skip_auto_skipped_outro">Skipped outro</string>
+    <string name="action_undo">Undo</string>
+    <string name="cd_dismiss_skip">Dismiss skip prompt</string>
+    <string name="skip_range_unset">Not set</string>
     <string name="action_save">Save</string>
     <string name="action_discard">Discard</string>
     <string name="track_secondary_subtitle">Secondary subtitle</string>

@@ -14,5 +14,6 @@ interface SessionSkipController {
     fun saveCalibration(intro: SkipRange?, outro: SkipRange?)
     fun clearCalibration()
     fun performSkip(kind: SkipSegmentKind, endMs: Long)
+    fun undoAutoSkip(kind: SkipSegmentKind, fromPositionMs: Long)
     fun setCalibrationOpen(open: Boolean)
 }

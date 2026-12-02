@@ -157,6 +157,9 @@ class DefaultPlaybackSession internal constructor(
         playlistStateHolder = playlistStateHolder,
         scope = scope,
         onSkipToNext = { navigate(PlaylistStep.Next) },
+        onAutoSkipped = { kind, fromMs, toMs ->
+            sessionStateHolder.emitEvent(PlaybackSessionEvent.AutoSkipped(kind, fromMs, toMs))
+        },
     )
 
     override val sessionInfo: StateFlow<PlaybackSessionInfo> = combine(

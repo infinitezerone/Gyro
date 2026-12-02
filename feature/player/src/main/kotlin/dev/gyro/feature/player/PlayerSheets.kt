@@ -65,9 +65,8 @@ internal fun PlayerSheetsHost(
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
-    val isSkipRoute = sheetNav.current == PlayerSheetRoute.SKIP
 
-    val timePosMs by if (isPlaylistScene || isSkipRoute) {
+    val timePosMs by if (isPlaylistScene) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
@@ -376,5 +375,10 @@ internal fun createPlayerSheetCallbacks(
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
         onSaveSkipCalibration = viewModel::saveSkipCalibration,
         onClearSkipCalibration = viewModel::clearSkipCalibration,
+        onEnterSkipCalibration = {
+            playerState.activeSheetTab = null
+            playerState.hideControls()
+            playerState.isSkipCalibrating = true
+        },
     )
 }

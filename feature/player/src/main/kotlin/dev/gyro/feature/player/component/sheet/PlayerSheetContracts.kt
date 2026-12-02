@@ -197,4 +197,5 @@ class PlayerSheetCallbacks(
     val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
     val onSaveSkipCalibration: (SkipRange?, SkipRange?) -> Unit = { _, _ -> },
     val onClearSkipCalibration: () -> Unit = {},
+    val onEnterSkipCalibration: () -> Unit = {},
 )

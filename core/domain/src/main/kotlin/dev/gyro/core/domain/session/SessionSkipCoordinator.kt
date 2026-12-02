@@ -32,6 +32,7 @@ internal class SessionSkipCoordinator(
     private val playlistStateHolder: PlaylistStateHolder,
     private val scope: CoroutineScope,
     private val onSkipToNext: () -> Boolean,
+    private val onAutoSkipped: (SkipSegmentKind, Long, Long) -> Unit = { _, _, _ -> },
 ) : SessionSkipController {
 
     private val _currentProfile = MutableStateFlow<SkipProfile?>(null)
@@ -92,10 +93,10 @@ internal class SessionSkipCoordinator(
                 if (!enabled || !isPlaying || !plan.hasAny) {
                     null
                 } else {
-                    SkipTimeline.activeAt(plan, timePosMs)?.let { uriString to it }
+                    SkipTimeline.activeAt(plan, timePosMs)?.let { Triple(uriString, it, timePosMs) }
                 }
             }.collect { match ->
-                val (uriString, activeSkip) = match ?: return@collect
+                val (uriString, activeSkip, fromPositionMs) = match ?: return@collect
                 val shouldSkip = synchronized(autoSkipLock) {
                     if (autoSkipTrackedUri != uriString) {
                         autoSkipTrackedUri = uriString
@@ -104,7 +105,10 @@ internal class SessionSkipCoordinator(
                     autoSkippedKinds.add(activeSkip.kind)
                 }
                 if (shouldSkip) {
-                    performSkip(activeSkip.kind, activeSkip.range.endMs)
+                    val targetMs = performSkipInternal(activeSkip.kind, activeSkip.range.endMs)
+                    if (targetMs != null) {
+                        onAutoSkipped(activeSkip.kind, fromPositionMs, targetMs)
+                    }
                 }
             }
         }
@@ -146,18 +150,52 @@ internal class SessionSkipCoordinator(
     }
 
     override fun performSkip(kind: SkipSegmentKind, endMs: Long) {
+        performSkipInternal(kind, endMs)
+    }
+
+    private fun performSkipInternal(kind: SkipSegmentKind, endMs: Long): Long? {
         val durationMs = engine.state.value.durationMs
-        when (kind) {
-            SkipSegmentKind.INTRO -> engine.seekTo(endMs)
+        return when (kind) {
+            SkipSegmentKind.INTRO -> {
+                val targetMs = endMs.coerceAtLeast(0L)
+                engine.seekTo(targetMs)
+                targetMs
+            }
             SkipSegmentKind.OUTRO -> {
                 val hasPostCredits = durationMs > 0L && endMs < durationMs - POST_CREDITS_THRESHOLD_MS
                 when {
-                    hasPostCredits -> engine.seekTo(endMs)
-                    playlistStateHolder.hasNext -> onSkipToNext()
-                    durationMs > 0L -> engine.seekTo((durationMs - OUTRO_END_MARGIN_MS).coerceAtLeast(0L))
+                    hasPostCredits -> {
+                        val targetMs = endMs.coerceAtLeast(0L)
+                        engine.seekTo(targetMs)
+                        targetMs
+                    }
+                    playlistStateHolder.hasNext -> {
+                        onSkipToNext()
+                        null
+                    }
+                    durationMs > 0L -> {
+                        val targetMs = (durationMs - OUTRO_END_MARGIN_MS).coerceAtLeast(0L)
+                        engine.seekTo(targetMs)
+                        targetMs
+                    }
+                    else -> null
                 }
             }
         }
+    }
+
+    override fun undoAutoSkip(kind: SkipSegmentKind, fromPositionMs: Long) {
+        val uriString = engine.currentUri.value?.toString().orEmpty()
+        synchronized(autoSkipLock) {
+            if (uriString.isNotBlank()) {
+                if (autoSkipTrackedUri != uriString) {
+                    autoSkipTrackedUri = uriString
+                    autoSkippedKinds.clear()
+                }
+                autoSkippedKinds.add(kind)
+            }
+        }
+        engine.seekTo(fromPositionMs.coerceAtLeast(0L))
     }
 
     override fun setCalibrationOpen(open: Boolean) {

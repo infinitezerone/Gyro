@@ -69,7 +69,11 @@ import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipOrigin
+import dev.gyro.core.model.SkipPlan
+import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipScopeKeys
 import dev.gyro.core.model.SkipSegment
+import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VerticalSwipeMode
@@ -86,7 +90,9 @@ import dev.gyro.feature.player.component.PlayerEmptyStateCard
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
+import dev.gyro.feature.player.component.PlayerSkipCalibrationOverlay
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
+import dev.gyro.feature.player.component.PlayerSkipUndoPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
@@ -169,6 +175,13 @@ fun PlayerScreen(
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
+    var pendingAutoSkipUndo by remember { mutableStateOf<PlaybackSessionEvent.AutoSkipped?>(null) }
+    LaunchedEffect(pendingAutoSkipUndo) {
+        if (pendingAutoSkipUndo != null) {
+            delay(4_000L)
+            pendingAutoSkipUndo = null
+        }
+    }
     LaunchedEffect(viewModel, context, resources) {
         viewModel.events.collect { event ->
             when (event) {
@@ -185,6 +198,9 @@ fun PlayerScreen(
                         resources.getString(dev.gyro.core.designsystem.R.string.ab_loop_interval_too_short),
                         Toast.LENGTH_SHORT
                     ).show()
+                }
+                is PlaybackSessionEvent.AutoSkipped -> {
+                    pendingAutoSkipUndo = event
                 }
                 else -> Unit
             }
@@ -217,6 +233,38 @@ fun PlayerScreen(
     val playlistMgr = viewModel.playlistManager
     val playlist by playlistMgr.items.collectAsStateWithLifecycle()
     val currentPlaylistIndex by playlistMgr.currentIndex.collectAsStateWithLifecycle()
+    LaunchedEffect(activeUri) {
+        pendingAutoSkipUndo = null
+    }
+    val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
+    val skipPlan = remember(
+        durationMs,
+        chapters,
+        skipProfile,
+        liveSettings.skipIntroSeconds,
+        liveSettings.skipOutroSeconds,
+    ) {
+        SkipTimeline.plan(
+            durationMs = durationMs,
+            profile = skipProfile,
+            chapters = chapters,
+            globalIntroSeconds = liveSettings.skipIntroSeconds,
+            globalOutroSeconds = liveSettings.skipOutroSeconds,
+        )
+    }
+    val skipCalibrationAvailable = remember(activeUri, playlist) {
+        val uriString = activeUri?.toString().orEmpty()
+        if (uriString.isBlank()) {
+            false
+        } else {
+            val item = playlist.firstOrNull { it.uriString == uriString }
+            SkipScopeKeys.series(
+                uriString = uriString,
+                folderName = item?.folderName.orEmpty(),
+                folderKey = item?.folderKey,
+            ) != null
+        }
+    }
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
     // 列表循环时最后一集也有“下一个”（回到第一集），否则按钮会在循环开启后莫名消失。
     val hasNext = playlistMgr.hasNext ||
@@ -305,6 +353,7 @@ fun PlayerScreen(
     LaunchedEffect(isPipLayout) {
         if (isPipLayout) {
             playerState.activeSheetTab = null
+            playerState.isSkipCalibrating = false
         }
     }
 
@@ -620,8 +669,8 @@ fun PlayerScreen(
             bufferedPosMs = { bufferedPosState.value },
         )
 
-        // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP)
-        if (!isPipLayout && !hideChrome) {
+        // 6. Top & Bottom Streamline Controls Overlay (hidden in PiP or live skip calibration)
+        if (!isPipLayout && !hideChrome && !playerState.isSkipCalibrating) {
             PlayerControlsHost(
                 playerState = playerState,
                 viewModel = viewModel,
@@ -649,6 +698,8 @@ fun PlayerScreen(
                 framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
                 hwdecMode = hwdecMode,
+                skipIntroRange = skipPlan.intro?.range,
+                skipOutroRange = skipPlan.outro?.range,
             )
         }
 
@@ -670,24 +721,46 @@ fun PlayerScreen(
             onEnterPip = { pipState.enterPip() },
         )
 
-        // 7b. Skip Intro / Outro floating capsule & optional auto-skip
+        // 7b. Skip Intro / Outro floating capsule, auto-skip undo pill, & live calibration overlay
         PlayerSkipSegmentHost(
             playerState = playerState,
             scrubState = scrubState,
             viewModel = viewModel,
+            skipPlan = skipPlan,
+            pendingAutoSkipUndo = pendingAutoSkipUndo,
+            onClearAutoSkipUndo = { pendingAutoSkipUndo = null },
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             isLandscape = isLandscape,
             landscapeHorizontalInset = landscapeHorizontalInset,
             durationMs = durationMs,
-            chapters = chapters,
-            liveSettings = liveSettings,
-            isPlaying = isPlaying,
             activeUri = activeUri,
             playlist = playlist,
             currentPlaylistIndex = currentPlaylistIndex,
             timePosMsProvider = { timePosState.value },
         )
+
+        if (playerState.isSkipCalibrating && !isPipLayout && !hideChrome) {
+            PlayerSkipCalibrationOverlay(
+                existingProfile = skipProfile,
+                autoSkipEnabled = liveSettings.autoSkipIntroOutro,
+                skipCalibrationAvailable = skipCalibrationAvailable,
+                isPlaying = isPlaying,
+                timePosMsProvider = { timePosState.value },
+                durationMs = durationMs,
+                bufferedPosMsProvider = { bufferedPosState.value },
+                chapters = chapters,
+                isLandscape = isLandscape,
+                landscapeHorizontalInset = landscapeHorizontalInset,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onSeekToMs = viewModel::seekTo,
+                onToggleAutoSkip = viewModel::setAutoSkipIntroOutro,
+                onSave = viewModel::saveSkipCalibration,
+                onClearSaved = viewModel::clearSkipCalibration,
+                onClose = { playerState.isSkipCalibrating = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
 
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
@@ -823,6 +896,8 @@ private fun BoxScope.PlayerControlsHost(
     framePreviewAvailable: Boolean,
     videoAspectRatio: Float,
     hwdecMode: dev.gyro.core.model.HwdecMode,
+    skipIntroRange: SkipRange?,
+    skipOutroRange: SkipRange?,
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -865,6 +940,8 @@ private fun BoxScope.PlayerControlsHost(
         framePreviewAvailable = framePreviewAvailable,
         videoAspectRatio = videoAspectRatio,
         hwdecMode = hwdecMode,
+        skipIntroRange = skipIntroRange,
+        skipOutroRange = skipOutroRange,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
     )
@@ -943,14 +1020,14 @@ private fun BoxScope.PlayerSkipSegmentHost(
     playerState: PlayerState,
     scrubState: PlayerScrubState,
     viewModel: PlayerViewModel,
+    skipPlan: SkipPlan,
+    pendingAutoSkipUndo: PlaybackSessionEvent.AutoSkipped?,
+    onClearAutoSkipUndo: () -> Unit,
     isPipLayout: Boolean,
     hideChrome: Boolean,
     isLandscape: Boolean,
     landscapeHorizontalInset: Dp,
     durationMs: Long,
-    chapters: List<ChapterInfo>,
-    liveSettings: UserSettings,
-    isPlaying: Boolean,
     activeUri: Uri?,
     playlist: List<VideoMediaItem>,
     currentPlaylistIndex: Int,
@@ -958,23 +1035,7 @@ private fun BoxScope.PlayerSkipSegmentHost(
 ) {
     val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
     val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
-    val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
-    // 计划只在媒体/章节/设置变化时重算，位置判定每帧跑。
-    val skipPlan = remember(
-        durationMs,
-        chapters,
-        skipProfile,
-        liveSettings.skipIntroSeconds,
-        liveSettings.skipOutroSeconds,
-    ) {
-        SkipTimeline.plan(
-            durationMs = durationMs,
-            profile = skipProfile,
-            chapters = chapters,
-            globalIntroSeconds = liveSettings.skipIntroSeconds,
-            globalOutroSeconds = liveSettings.skipOutroSeconds,
-        )
-    }
+    var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
     val activeSkip by remember(isPipLayout, hideChrome, isScrubbingOrSeeking, skipPlan) {
         derivedStateOf {
             if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
@@ -993,26 +1054,50 @@ private fun BoxScope.PlayerSkipSegmentHost(
         )
     }
     val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
-    // 标定页打开时挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
-    val isSkipCalibrationOpen = playerState.activeSheetTab == PlayerSheetRoute.SKIP
+    // 标定条打开时挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
+    val isSkipCalibrationOpen = playerState.isSkipCalibrating
     DisposableEffect(viewModel, isSkipCalibrationOpen) {
         viewModel.session.skip.setCalibrationOpen(isSkipCalibrationOpen)
         onDispose {
             viewModel.session.skip.setCalibrationOpen(false)
         }
     }
+    val showSkipPill = activeSkipSegment != null &&
+        activeSkipSegment.kind !in dismissedSkipKinds &&
+        !isPipLayout && !hideChrome && !playerState.isLocked &&
+        !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
+    val showUndoPill = !showSkipPill &&
+        pendingAutoSkipUndo != null &&
+        !isPipLayout && !hideChrome && !playerState.isLocked &&
+        !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
+    val pillPaddingEnd = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
+    val pillPaddingBottom = if (playerState.showControls) 112.dp else 28.dp
+
     PlayerSkipSegmentPill(
-        visible = activeSkipSegment != null && !isPipLayout && !hideChrome && !playerState.isLocked && !isSheetVisible && !isScrubbingOrSeeking,
+        visible = showSkipPill,
         segment = activeSkipSegment,
         hasNextEpisode = hasNextEpisode,
         durationMs = durationMs,
         onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
+        onDismiss = { kind -> dismissedSkipKinds = dismissedSkipKinds + kind },
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()
-            .padding(
-                end = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp,
-                bottom = if (playerState.showControls) 112.dp else 28.dp,
-            ),
+            .padding(end = pillPaddingEnd, bottom = pillPaddingBottom),
+    )
+
+    PlayerSkipUndoPill(
+        visible = showUndoPill,
+        kind = pendingAutoSkipUndo?.kind,
+        onUndo = {
+            pendingAutoSkipUndo?.let { undo ->
+                viewModel.session.skip.undoAutoSkip(undo.kind, undo.fromPositionMs)
+            }
+            onClearAutoSkipUndo()
+        },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(end = pillPaddingEnd, bottom = pillPaddingBottom),
     )
 }

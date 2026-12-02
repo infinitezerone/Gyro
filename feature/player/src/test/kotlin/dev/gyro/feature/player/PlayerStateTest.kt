@@ -47,6 +47,10 @@ class PlayerStateTest {
 
         subject.activeSheetTab = PlayerSheetRoute.STATS_INFO
         assertFalse("sheet open", subject.canAutoHide(isScrubbing = false, isPipLayout = false))
+        subject.activeSheetTab = null
+
+        subject.isSkipCalibrating = true
+        assertFalse("skip calibration overlay open", subject.canAutoHide(isScrubbing = false, isPipLayout = false))
     }
 
     @Test

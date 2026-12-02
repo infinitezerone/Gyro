@@ -627,6 +627,14 @@
     <string name="skip_unsaved">有未保存的修改</string>
     <string name="skip_confirm_discard_title">放弃这些修改？</string>
     <string name="skip_confirm_discard_desc">离开后本次标记不会生效，已保存的标定不受影响。</string>
+    <string name="skip_preset_from_start">从开头至此</string>
+    <string name="skip_preset_plus_90s">此处 +90秒</string>
+    <string name="skip_preset_to_end">此处至片尾</string>
+    <string name="skip_auto_skipped_intro">已跳过片头</string>
+    <string name="skip_auto_skipped_outro">已跳过片尾</string>
+    <string name="action_undo">撤销</string>
+    <string name="cd_dismiss_skip">忽略本次跳过提示</string>
+    <string name="skip_range_unset">未设置</string>
     <string name="action_save">保存</string>
     <string name="action_discard">放弃</string>
     <string name="track_secondary_subtitle">次字幕 (双语)</string>

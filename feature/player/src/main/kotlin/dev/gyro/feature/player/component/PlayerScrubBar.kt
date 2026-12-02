@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.SkipRange
 import kotlin.math.abs
 
 private val ScrubBarPullUpThreshold = 24.dp
@@ -65,6 +66,9 @@ fun PlayerScrubBar(
     chapters: List<ChapterInfo> = emptyList(),
     abLoopASeconds: Double = -1.0,
     abLoopBSeconds: Double = -1.0,
+    skipIntroRange: SkipRange? = null,
+    skipOutroRange: SkipRange? = null,
+    enablePreciseSeekPullUp: Boolean = true,
     onEnterPreciseSeeking: (Long) -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
@@ -170,7 +174,7 @@ fun PlayerScrubBar(
                             // 1. 向上轻推：激活精准选帧胶卷，以当前播放进度为基准展开，绝不瞬移跳转到碰触的 X 坐标
                             // 2. 水平拖动超过 TouchSlop：用户意图拖拽快进/快退
                             if (!isDragging) {
-                                if (!startedInsidePreciseSeeking && deltaY <= -pullUpThresholdPx) {
+                                if (enablePreciseSeekPullUp && !startedInsidePreciseSeeking && deltaY <= -pullUpThresholdPx) {
                                     isDragging = true
                                     hasTriggeredPreciseSeek = true
                                     change.consume()
@@ -190,7 +194,8 @@ fun PlayerScrubBar(
 
                                 // 无论上滑前是否不小心横向滑动了进度条，只要判定为上滑激活微调，一律恢复至原始播放进度。
                                 // 但面板已经打开时不成立：那时用户是在面板内拖动，上移不应把刚拖到的位置打回起点。
-                                if (!hasTriggeredPreciseSeek &&
+                                if (enablePreciseSeekPullUp &&
+                                    !hasTriggeredPreciseSeek &&
                                     !startedInsidePreciseSeeking &&
                                     deltaY <= -dragPullUpThresholdPx
                                 ) {
@@ -244,6 +249,19 @@ fun PlayerScrubBar(
         }
         val abMinFrac = if (abFractions.size == 2) minOf(abFractions[0], abFractions[1]) else null
         val abMaxFrac = if (abFractions.size == 2) maxOf(abFractions[0], abFractions[1]) else null
+        val skipHighlightFractions = remember(durationMs, skipIntroRange, skipOutroRange) {
+            if (durationMs <= 0L) {
+                emptyList()
+            } else {
+                listOfNotNull(skipIntroRange, skipOutroRange)
+                    .filter { it.isValid }
+                    .mapNotNull { range ->
+                        val startFrac = (range.startMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        val endFrac = (range.endMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        if (endFrac > startFrac) startFrac to endFrac else null
+                    }
+            }
+        }
 
         // 1. 分节胶囊纯白轨道：常态 3.5dp，拖拽时克制微扩至 5.5dp，章节处保留 2dp 断口
         Canvas(
@@ -319,6 +337,19 @@ fun PlayerScrubBar(
                                 color = Color(0xFFFFB74D).copy(alpha = 0.35f),
                                 topLeft = Offset(abLeft, 0f),
                                 size = Size(abRight - abLeft, h)
+                            )
+                        }
+                    }
+
+                    // 片头/片尾跳过区间高亮（克制天蓝色，提示可跳过区段）
+                    for ((skipStartFrac, skipEndFrac) in skipHighlightFractions) {
+                        val skipLeft = (w * skipStartFrac).coerceIn(leftPx, rightPx)
+                        val skipRight = (w * skipEndFrac).coerceIn(leftPx, rightPx)
+                        if (skipRight > skipLeft) {
+                            drawRect(
+                                color = Color(0xFF64B5F6).copy(alpha = 0.55f),
+                                topLeft = Offset(skipLeft, 0f),
+                                size = Size(skipRight - skipLeft, h)
                             )
                         }
                     }

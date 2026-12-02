@@ -33,6 +33,7 @@ import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SkipRange
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -109,6 +110,8 @@ fun BoxScope.PlayerControlsOverlay(
     framePreviewAvailable: Boolean = true,
     videoAspectRatio: Float = 16f / 9f,
     hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
+    skipIntroRange: SkipRange? = null,
+    skipOutroRange: SkipRange? = null,
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {}
 ) {
@@ -303,6 +306,8 @@ fun BoxScope.PlayerControlsOverlay(
                     onOpenSheetTab = onOpenSheetTab,
                     onToggleOrientation = onToggleOrientation,
                     chapters = chapters,
+                    skipIntroRange = skipIntroRange,
+                    skipOutroRange = skipOutroRange,
                     isScreenTransformed = isScreenTransformed,
                     onResetScreenTransform = onResetScreenTransform,
                     onEnterPreciseSeeking = { originMs ->

@@ -2,6 +2,7 @@ package dev.gyro.core.domain.model
 
 import android.net.Uri
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SkipSegmentKind
 
 /** Source of a user-initiated or feed-driven item switch within a playback session. */
 enum class PlaybackTriggerSource {
@@ -52,6 +53,12 @@ sealed interface PlaybackSessionEvent {
 
     data class AbLoopIntervalTooShort(
         val minDurationSeconds: Double = 0.5,
+    ) : PlaybackSessionEvent
+
+    data class AutoSkipped(
+        val kind: SkipSegmentKind,
+        val fromPositionMs: Long,
+        val toPositionMs: Long,
     ) : PlaybackSessionEvent
 
     /** The native core stopped answering; no playback is possible in this process any more. */

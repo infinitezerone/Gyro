@@ -41,6 +41,8 @@ class PlayerState(
 
     var isLocked by mutableStateOf(false)
 
+    var isSkipCalibrating by mutableStateOf(false)
+
     var activeSheetTab by mutableStateOf<PlayerSheetRoute?>(null)
 
     /**
@@ -114,7 +116,7 @@ class PlayerState(
         isPipLayout: Boolean,
         isPreciseSeeking: Boolean = false
     ): Boolean =
-        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null
+        showControls && !isScrubbing && !isPreciseSeeking && !isPipLayout && activeSheetTab == null && !isSkipCalibrating
 
     /** Sleeps out the idle window, then hides the controls. Call only when [canAutoHide] holds. */
     suspend fun autoHideAfter(delayMs: Long = AUTO_HIDE_DELAY_MS) {

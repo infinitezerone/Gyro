@@ -330,7 +330,7 @@ private fun PlaybackModesGroup(
             icon = GyroIcons.FastForward,
             value = skipSummary,
             valueHighlighted = skipProfile != null || state.autoSkipIntroOutro,
-            onClick = { onNavigate(PlayerSheetRoute.SKIP) },
+            onClick = callbacks.onEnterSkipCalibration,
         )
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

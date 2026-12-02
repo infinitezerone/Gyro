@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.PlayerScrubState
@@ -96,6 +97,8 @@ fun PlayerBottomBar(
     onToggleLock: () -> Unit = {},
     onScreenshot: () -> Unit = {},
     chapters: List<ChapterInfo> = emptyList(),
+    skipIntroRange: SkipRange? = null,
+    skipOutroRange: SkipRange? = null,
     onEnterPreciseSeeking: (Long) -> Unit = {},
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {}
@@ -234,6 +237,8 @@ fun PlayerBottomBar(
                 chapters = chapters,
                 abLoopASeconds = abLoopASeconds,
                 abLoopBSeconds = abLoopBSeconds,
+                skipIntroRange = skipIntroRange,
+                skipOutroRange = skipOutroRange,
                 onEnterPreciseSeeking = onEnterPreciseSeeking,
                 modifier = Modifier
                     .weight(1f)
