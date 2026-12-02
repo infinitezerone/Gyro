@@ -40,6 +40,7 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
@@ -51,7 +52,6 @@ import dev.gyro.core.model.VideoScale
 fun VideoRenderingSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateToMpvConfig: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -60,7 +60,6 @@ fun VideoRenderingSettingsScreen(
     VideoRenderingSettingsContent(
         settings = settings,
         onBack = onBack,
-        onNavigateToMpvConfig = onNavigateToMpvConfig,
         onUpdateHwdec = { viewModel.setDefaultHwdec(it) },
         onUpdateHdrOutput = { viewModel.setHdrOutputMode(it) },
         onUpdateHighQuality = { viewModel.setHighQualityRendering(it) },
@@ -88,7 +87,6 @@ fun VideoRenderingSettingsContent(
     isHardwareDecodeWedged: Boolean = false,
     onClearHardwareDecodeWedged: () -> Unit = {},
     modifier: Modifier = Modifier,
-    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var showScaleSheet by remember { mutableStateOf(false) }
@@ -116,7 +114,7 @@ fun VideoRenderingSettingsContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
             // 1. 默认解码器（带说明直接列表勾选，淘汰弹窗）
             item {
@@ -169,7 +167,7 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 2. HDR 与画质基础
+            // 2. HDR 显示
             item {
                 val isSdr = settings.hdrOutput == HdrOutputMode.SDR
                 Column {
@@ -194,19 +192,11 @@ fun VideoRenderingSettingsContent(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-
-                        GyroGroupDivider()
-
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_high_quality_rendering),
-                            checked = settings.highQualityRendering,
-                            onCheckedChange = onUpdateHighQuality,
-                        )
                     }
                 }
             }
 
-            // 3. 高级渲染（渐进式披露：默认收起，带状态摘要与非默认高亮）
+            // 3. 画质渲染（高质量渲染开关 + 高级渲染折叠组）
             item {
                 val scaleShort = videoScaleShortLabel(settings.videoScalePreset)
                 val toneShort = toneMappingShortLabel(settings.toneMapping)
@@ -226,6 +216,12 @@ fun VideoRenderingSettingsContent(
                 }
 
                 GyroSettingsGroup {
+                    GyroSwitchRow(
+                        title = stringResource(R.string.settings_high_quality_rendering),
+                        checked = settings.highQualityRendering,
+                        onCheckedChange = onUpdateHighQuality,
+                    )
+                    GyroGroupDivider()
                     GyroExpandableSection(
                         title = stringResource(R.string.settings_advanced_rendering),
                         icon = GyroIcons.AutoAwesome,
@@ -278,20 +274,6 @@ fun VideoRenderingSettingsContent(
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            // 4. 专家配置
-            item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_expert))
-                    GyroSettingsGroup {
-                        GyroNavigationRow(
-                            title = stringResource(R.string.settings_mpv_conf),
-                            icon = GyroIcons.Tune,
-                            onClick = onNavigateToMpvConfig,
-                        )
                     }
                 }
             }

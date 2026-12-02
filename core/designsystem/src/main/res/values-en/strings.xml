@@ -188,34 +188,34 @@
     <string name="settings_bg_audio">Background Audio</string>
     <string name="settings_bg_audio_desc">Continue playing audio when leaving app or screen is off</string>
     <!-- Settings: Decoder & Video -->
-    <string name="settings_group_decoder">Decoding &amp; Video Rendering</string>
+    <string name="settings_group_decoder">Video</string>
     <string name="stats_tone_mapping">Tone Mapping</string>
-    <string name="settings_default_hwdec">Hardware Decoding</string>
-    <string name="settings_hwdec_mediacodec">Hardware decoding</string>
+    <string name="settings_default_hwdec">Decoding</string>
+    <string name="settings_hwdec_mediacodec">Hardware</string>
     <string name="settings_hwdec_mediacodec_desc">Dedicated hardware chip, minimal battery consumption</string>
-    <string name="settings_hwdec_copy">Hardware (enhancement-compatible)</string>
+    <string name="settings_hwdec_copy">Hardware (Compatible)</string>
     <string name="settings_hwdec_copy_desc">Works with picture enhancement</string>
-    <string name="settings_hwdec_sw">Software decoding</string>
+    <string name="settings_hwdec_sw">Software</string>
     <string name="settings_hwdec_sw_desc">Most compatible, higher battery use</string>
-    <string name="settings_hwdec_active_mediacodec">Chip decoding</string>
-    <string name="settings_hwdec_active_copy">Compatible mode</string>
-    <string name="settings_hwdec_active_sw">Software decoding</string>
+    <string name="settings_hwdec_active_mediacodec">HW</string>
+    <string name="settings_hwdec_active_copy">HW+</string>
+    <string name="settings_hwdec_active_sw">SW</string>
     <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
     <string name="settings_hwdec_wedged_desc">Hardware decoding previously stopped responding on this system build and was disabled to prevent hangs.</string>
     <string name="settings_hwdec_wedged_reset">Re-enable hardware decoding</string>
-    <string name="settings_hdr_output">HDR Display Mode</string>
-    <string name="settings_hdr_output_auto">Auto</string>
+    <string name="settings_hdr_output">HDR Output</string>
+    <string name="settings_hdr_output_auto">Auto HDR</string>
     <string name="settings_hdr_output_auto_desc">Enable HDR when supported</string>
-    <string name="settings_hdr_output_sdr">Tone map</string>
+    <string name="settings_hdr_output_sdr">SDR Only</string>
     <string name="settings_hdr_output_sdr_desc">Map to standard SDR</string>
-    <string name="settings_hdr_active_auto">HDR on</string>
-    <string name="settings_hdr_active_sdr">Tone map</string>
+    <string name="settings_hdr_active_auto">Auto HDR</string>
+    <string name="settings_hdr_active_sdr">SDR Only</string>
     <string name="settings_high_quality_rendering">High Quality Rendering</string>
     <string name="settings_high_quality_rendering_desc">Enables Spline36 chroma, Sigmoid upscaling, linear downscaling, and dithering. Off uses balanced standard bilinear.</string>
-    <string name="settings_advanced_rendering">Advanced Quality &amp; Color</string>
-    <string name="settings_video_scale_bilinear_item">Bilinear (Standard / Low power)</string>
-    <string name="settings_video_scale_lanczos_item">Lanczos (Sharp resampling)</string>
-    <string name="settings_video_scale_spline36_item">Spline36 (High fidelity spline)</string>
+    <string name="settings_advanced_rendering">Advanced Rendering</string>
+    <string name="settings_video_scale_bilinear_item">Bilinear</string>
+    <string name="settings_video_scale_lanczos_item">Lanczos</string>
+    <string name="settings_video_scale_spline36_item">Spline36</string>
     <string name="settings_interpolation">Motion Interpolation</string>
     <string name="settings_interpolation_desc">Smoother motion on high refresh rate displays</string>
     <!-- Settings: Audio & Subtitles -->
@@ -259,7 +259,7 @@
     <string name="shader_custom">Custom Shader</string>
 
     <!-- R2: Custom mpv.conf Configuration -->
-    <string name="settings_mpv_conf">Advanced mpv.conf</string>
+    <string name="settings_mpv_conf">mpv.conf</string>
     <string name="settings_mpv_conf_desc">Custom mpv native configuration and parameter injection</string>
     <string name="mpv_config_title">mpv.conf Editor</string>
     <string name="mpv_config_save">Save &amp; apply</string>
@@ -385,7 +385,7 @@
     <string name="color_state_standard">Standard</string>
 
     <!-- Deband and motion interpolation -->
-    <string name="settings_deband">Color banding reduction</string>
+    <string name="settings_deband">Deband</string>
     <string name="video_deband_desc">Reduce color banding</string>
 
     <!-- Video scaling -->
@@ -652,7 +652,7 @@
     <string name="settings_theme_dark">Dark Mode</string>
     <string name="settings_group_expert">Expert</string>
     <string name="settings_gesture_summary_fmt">Double-tap %1$ds · Hold %2$.1fx</string>
-    <string name="settings_rendering_entry_title">Decoder &amp; Rendering</string>
+    <string name="settings_rendering_entry_title">Video</string>
     <string name="settings_rendering_entry_desc">Decoder, HDR, and rendering</string>
     <string name="settings_group_audio_subtitle">Audio &amp; Subtitles</string>
     <string name="settings_audio_subtitle_entry_title">Audio &amp; Subtitles</string>

@@ -75,7 +75,6 @@ fun VideoRenderingSettingsPreview() {
         VideoRenderingSettingsContent(
             settings = sampleSettings,
             onBack = {},
-            onNavigateToMpvConfig = {},
             onUpdateHwdec = {},
             onUpdateHdrOutput = {},
             onUpdateHighQuality = {},

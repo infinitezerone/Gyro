@@ -402,6 +402,9 @@ fun GyroNavDisplay(
                     onNavigateToSubtitle = {
                         appState.openSettingsDetail(Screen.SubtitleSettings, isTwoPane)
                     },
+                    onNavigateToMpvConfig = {
+                        appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -448,9 +451,6 @@ fun GyroNavDisplay(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()
-                    },
-                    onNavigateToMpvConfig = {
-                        appState.navigateToMpvConfig()
                     },
                     modifier = Modifier.fillMaxSize()
                 )

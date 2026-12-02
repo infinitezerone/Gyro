@@ -49,6 +49,7 @@ fun SettingsScreen(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
@@ -63,6 +64,7 @@ fun SettingsScreen(
         onNavigateToVideoRendering = onNavigateToVideoRendering,
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
+        onNavigateToMpvConfig = onNavigateToMpvConfig,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
@@ -84,6 +86,7 @@ fun SettingsContent(
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
+    onNavigateToMpvConfig: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
@@ -314,6 +317,12 @@ fun SettingsContent(
                             valueHighlighted = permissionSnapshot.isPartial ||
                                 (!permissionSnapshot.granted && customFolderCount == 0),
                             onClick = onOpenFolderManagement,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_mpv_conf),
+                            icon = GyroIcons.Tune,
+                            onClick = onNavigateToMpvConfig,
                         )
                     }
                 }
