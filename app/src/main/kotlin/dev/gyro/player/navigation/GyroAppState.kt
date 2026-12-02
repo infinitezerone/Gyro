@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -35,7 +36,9 @@ fun rememberGyroAppState(
     // - Cold-starting from an external VIEW/SEND intent: [Player(uri)] - the library is skipped
     //   entirely, so Back leaves the app and no repository ever opens on this path.
     // - Otherwise: [Home].
-    val isExternalStart = !(initialSessionActive && initialActiveUri != null) && initialExternalUri != null
+    val isExternalStart = rememberSaveable {
+        !(initialSessionActive && initialActiveUri != null) && initialExternalUri != null
+    }
     val initialKeys = remember {
         when {
             initialSessionActive && initialActiveUri != null ->
@@ -49,7 +52,7 @@ fun rememberGyroAppState(
 
     val backStack = rememberNavBackStack(*initialKeys)
 
-    return remember(backStack, coroutineScope) {
+    return remember(backStack, coroutineScope, isExternalStart) {
         GyroAppState(
             backStack = backStack,
             coroutineScope = coroutineScope,
