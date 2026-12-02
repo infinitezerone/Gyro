@@ -651,6 +651,8 @@
     <string name="settings_theme_light">Light Mode</string>
     <string name="settings_theme_dark">Dark Mode</string>
     <string name="settings_dynamic_color">Dynamic Color</string>
+    <string name="settings_seek_step">Seek Step</string>
+    <string name="settings_auto_skip_intro_outro">Auto-Skip Intro/Outro</string>
     <string name="settings_group_expert">Expert</string>
     <string name="settings_gesture_summary_fmt">Double-tap %1$ds · Hold %2$.1fx</string>
     <string name="settings_rendering_entry_title">Video</string>

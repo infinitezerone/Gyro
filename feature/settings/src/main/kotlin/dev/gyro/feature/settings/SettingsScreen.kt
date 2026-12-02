@@ -5,6 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
@@ -27,10 +29,12 @@ import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
+import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
+import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.HdrOutputMode
@@ -75,6 +79,8 @@ fun SettingsScreen(
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
+        onUpdateAutoSkipIntroOutro = { viewModel.setAutoSkipIntroOutro(it) },
+        onUpdateSeekStepSeconds = { viewModel.setSeekStepSeconds(it) },
         modifier = modifier,
     )
 }
@@ -95,6 +101,8 @@ fun SettingsContent(
     onNavigateToMpvConfig: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
+    onUpdateAutoSkipIntroOutro: (Boolean) -> Unit = {},
+    onUpdateSeekStepSeconds: (Int) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
     onUpdateDynamicColor: (Boolean) -> Unit = {},
 ) {
@@ -151,6 +159,33 @@ fun SettingsContent(
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_auto_skip_intro_outro),
+                            icon = GyroIcons.FastForward,
+                            checked = settings.autoSkipIntroOutro,
+                            onCheckedChange = onUpdateAutoSkipIntroOutro,
+                        )
+                        GyroGroupDivider()
+                        GyroSectionHeader(
+                            title = stringResource(R.string.settings_seek_step),
+                            horizontalPadding = GyroDimens.ContentInset,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        val seekSteps = listOf(5, 10, 15, 30)
+                        GyroSegmentedControl(
+                            options = seekSteps.map {
+                                stringResource(R.string.settings_gesture_seek_seconds_val, it)
+                            },
+                            selectedIndex = seekSteps.indexOf(settings.seekStepSeconds).coerceAtLeast(0),
+                            onSelect = { idx -> onUpdateSeekStepSeconds(seekSteps[idx]) },
+                            modifier = Modifier.padding(
+                                start = GyroDimens.ContentInset,
+                                end = GyroDimens.ContentInset,
+                                top = 4.dp,
+                                bottom = 12.dp,
+                            ),
+                        )
                     }
                 }
             }
@@ -174,10 +209,12 @@ fun SettingsContent(
                     settings.interpolation ||
                     settings.deband
 
+                val eqModified = isEqualizerModified(settings.equalizerGains)
                 val isAudioCustomized = settings.preferredAudioLanguages.isNotBlank() ||
                     settings.nightMode ||
                     settings.stereoDownmix ||
-                    settings.audioPassthrough
+                    settings.audioPassthrough ||
+                    eqModified
                 val audioSummary = if (!isAudioCustomized) {
                     stringResource(R.string.sheet_status_default)
                 } else {
@@ -188,6 +225,7 @@ fun SettingsContent(
                         if (settings.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
                         if (settings.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
                         if (settings.nightMode) add(stringResource(R.string.audio_loudness_leveling))
+                        if (eqModified) add(stringResource(R.string.audio_equalizer))
                     }.take(2).joinToString(" · ")
                 }
 
