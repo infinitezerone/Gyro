@@ -11,7 +11,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -48,6 +47,10 @@ class MainActivity : ComponentActivity() {
 
     /** A VIEW/SEND intent waiting to be loaded once the composition is ready. */
     private var externalRequest by mutableStateOf<ExternalPlaybackRequest?>(null)
+    private var systemDark by mutableStateOf(false)
+
+    private fun isNightModeConfig(config: Configuration): Boolean =
+        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun consumeIntent(intent: Intent?) {
         ExternalPlaybackIntentParser.parse(intent)?.let { externalRequest = it }
@@ -71,8 +74,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             consumeIntent(intent)
         }
-        val initialSystemDark =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val initialSystemDark = isNightModeConfig(resources.configuration)
+        systemDark = initialSystemDark
         enableEdgeToEdge(
             statusBarStyle = if (initialSystemDark) {
                 SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
             val themeMode = (uiState as? MainActivityUiState.Success)?.settings?.themeMode ?: ThemeMode.SYSTEM
             val dynamicColor = (uiState as? MainActivityUiState.Success)?.settings?.dynamicColor ?: false
-            val isSystemDark = isSystemInDarkTheme()
+            val isSystemDark = systemDark
             val isDark = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemDark
                 ThemeMode.LIGHT -> false
@@ -191,8 +194,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        systemDark = isNightModeConfig(newConfig)
+    }
+
     override fun onResume() {
         super.onResume()
+        systemDark = isNightModeConfig(resources.configuration)
         // 生命周期宿主驱动权限重查：覆盖权限弹窗关闭与「系统设置返回」等所有恢复时机，
         // 同步 OS 权限快照与 rationale 状态，各页面经 MediaRepository.mediaPermission 跟随。
         mediaRepository.refreshMediaPermission(

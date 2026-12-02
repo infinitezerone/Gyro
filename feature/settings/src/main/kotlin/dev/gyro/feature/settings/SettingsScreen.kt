@@ -1,11 +1,6 @@
 package dev.gyro.feature.settings
 
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +38,7 @@ import dev.gyro.core.designsystem.component.LocalThemeRevealController
 import dev.gyro.core.designsystem.component.hwdecShortLabel
 import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
@@ -113,14 +109,9 @@ fun SettingsContent(
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val followSystem = settings.themeMode == ThemeMode.SYSTEM
-    val effectiveDark = when (settings.themeMode) {
-        ThemeMode.SYSTEM -> isSystemDark
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-    }
+    val effectiveDark = GyroColors.IsDark
     val revealController = LocalThemeRevealController.current
-    var followRowCenter by remember { mutableStateOf(Offset.Zero) }
-    var darkRowCenter by remember { mutableStateOf(Offset.Zero) }
+    var dayNightIconCenter by remember { mutableStateOf(Offset.Zero) }
     var dynamicRowCenter by remember { mutableStateOf(Offset.Zero) }
 
     GyroFloatingPageScaffold(
@@ -300,24 +291,17 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_theme_system),
                             icon = GyroIcons.ColorTone,
                             checked = followSystem,
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                val pos = coords.positionInWindow()
-                                followRowCenter = Offset(
-                                    x = pos.x + coords.size.width * 0.85f,
-                                    y = pos.y + coords.size.height / 2f,
-                                )
-                            },
                             onCheckedChange = { follow ->
                                 val target = if (follow) {
                                     ThemeMode.SYSTEM
-                                } else if (isSystemDark) {
+                                } else if (effectiveDark) {
                                     ThemeMode.DARK
                                 } else {
                                     ThemeMode.LIGHT
                                 }
                                 val changesVisualTheme = follow && effectiveDark != isSystemDark
                                 if (changesVisualTheme && revealController != null) {
-                                    revealController.revealFrom(followRowCenter) {
+                                    revealController.revealFrom(dayNightIconCenter) {
                                         onUpdateThemeMode(target)
                                     }
                                 } else {
@@ -325,37 +309,33 @@ fun SettingsContent(
                                 }
                             },
                         )
-                        AnimatedVisibility(
-                            visible = !followSystem,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            Column {
-                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                                GyroSwitchRow(
-                                    title = stringResource(R.string.settings_theme_dark),
-                                    checked = effectiveDark,
-                                    leadingContent = { GyroDayNightIcon(isDark = effectiveDark) },
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_theme_dark),
+                            checked = effectiveDark,
+                            leadingContent = {
+                                GyroDayNightIcon(
+                                    isDark = effectiveDark,
                                     modifier = Modifier.onGloballyPositioned { coords ->
                                         val pos = coords.positionInWindow()
-                                        darkRowCenter = Offset(
-                                            x = pos.x + coords.size.width * 0.85f,
+                                        dayNightIconCenter = Offset(
+                                            x = pos.x + coords.size.width / 2f,
                                             y = pos.y + coords.size.height / 2f,
                                         )
                                     },
-                                    onCheckedChange = { dark ->
-                                        val target = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
-                                        if (revealController != null) {
-                                            revealController.revealFrom(darkRowCenter) {
-                                                onUpdateThemeMode(target)
-                                            }
-                                        } else {
-                                            onUpdateThemeMode(target)
-                                        }
-                                    },
                                 )
-                            }
-                        }
+                            },
+                            onCheckedChange = { dark ->
+                                val target = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+                                if (revealController != null) {
+                                    revealController.revealFrom(dayNightIconCenter) {
+                                        onUpdateThemeMode(target)
+                                    }
+                                } else {
+                                    onUpdateThemeMode(target)
+                                }
+                            },
+                        )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                             GyroSwitchRow(
