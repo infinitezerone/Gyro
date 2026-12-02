@@ -63,6 +63,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
@@ -167,20 +168,22 @@ private fun PlaybackModesGroup(
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
-    val timerBadge = if (state.sleepTimerSecondsRemaining > 0L) {
-        val rem = state.sleepTimerSecondsRemaining
-        val hours = rem / 3600L
-        val minutes = (rem % 3600L) / 60L
-        val seconds = rem % 60L
-        if (hours > 0L) {
-            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    val timerBadge = when (state.sleepTimerMode) {
+        is SleepTimerMode.EndOfCurrentEpisode -> stringResource(R.string.sleep_timer_end_of_episode_badge)
+        is SleepTimerMode.AfterDuration -> {
+            val rem = state.sleepTimerSecondsRemaining
+            val hours = rem / 3600L
+            val minutes = (rem % 3600L) / 60L
+            val seconds = rem % 60L
+            if (hours > 0L) {
+                String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+            } else {
+                String.format(Locale.US, "%02d:%02d", minutes, seconds)
+            }
         }
-    } else {
-        stringResource(R.string.sleep_timer_off)
+        SleepTimerMode.Off -> stringResource(R.string.sleep_timer_off)
     }
-    val timerActive = state.sleepTimerSecondsRemaining > 0L
+    val timerActive = state.sleepTimerMode !is SleepTimerMode.Off
 
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -258,9 +261,11 @@ private fun PlaybackModesGroup(
 
         // 3. 定时关闭：导航行 + 剩余时间摘要，点击就地展开/折叠预设 Chips
         val matchesPreset = listOf(15, 30, 60).any {
-            state.sleepTimerSecondsRemaining in (it * 60 - 5L)..(it * 60L)
+            state.sleepTimerMode is SleepTimerMode.AfterDuration &&
+                state.sleepTimerSecondsRemaining in (it * 60 - 5L)..(it * 60L)
         }
-        val isCustomTimer = state.sleepTimerSecondsRemaining > 0L && !matchesPreset
+        val isCustomTimer = state.sleepTimerMode is SleepTimerMode.AfterDuration &&
+            state.sleepTimerSecondsRemaining > 0L && !matchesPreset
         val customMinutes = if (state.sleepTimerSecondsRemaining > 0L) {
             ((state.sleepTimerSecondsRemaining + 59L) / 60L).toInt()
         } else {
@@ -280,40 +285,62 @@ private fun PlaybackModesGroup(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf(
-                    0 to stringResource(R.string.sleep_timer_off),
-                    15 to stringResource(R.string.sleep_timer_15m),
-                    30 to stringResource(R.string.sleep_timer_30m),
-                    60 to stringResource(R.string.sleep_timer_60m),
-                ).forEach { (minutes, label) ->
-                    val isSelected = (minutes == 0 && state.sleepTimerSecondsRemaining == 0L) ||
-                        (minutes > 0 && state.sleepTimerSecondsRemaining in (minutes * 60 - 5L)..(minutes * 60L))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        0 to stringResource(R.string.sleep_timer_off),
+                        15 to stringResource(R.string.sleep_timer_15m),
+                        30 to stringResource(R.string.sleep_timer_30m),
+                    ).forEach { (minutes, label) ->
+                        val isSelected = (minutes == 0 && state.sleepTimerMode is SleepTimerMode.Off) ||
+                            (minutes > 0 && state.sleepTimerMode is SleepTimerMode.AfterDuration &&
+                                state.sleepTimerSecondsRemaining in (minutes * 60 - 5L)..(minutes * 60L))
+                        GyroChip(
+                            label = label,
+                            selected = isSelected,
+                            onClick = { callbacks.onSetSleepTimer(minutes) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     GyroChip(
-                        label = label,
-                        selected = isSelected,
-                        onClick = { callbacks.onSetSleepTimer(minutes) },
+                        label = stringResource(R.string.sleep_timer_60m),
+                        selected = state.sleepTimerMode is SleepTimerMode.AfterDuration &&
+                            state.sleepTimerSecondsRemaining in (60 * 60 - 5L)..(60 * 60L),
+                        onClick = { callbacks.onSetSleepTimer(60) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GyroChip(
+                        label = stringResource(R.string.sleep_timer_end_of_episode),
+                        selected = state.sleepTimerMode is SleepTimerMode.EndOfCurrentEpisode,
+                        onClick = { callbacks.onSetSleepTimerEndOfEpisode() },
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 完全自定义入口 Chip：非预设时反显具体分钟（如 48m），点击唤起自定义数字设置弹窗
+                    val customChipLabel = if (isCustomTimer) {
+                        "${customMinutes}m"
+                    } else {
+                        stringResource(R.string.sleep_timer_custom)
+                    }
+                    GyroChip(
+                        label = customChipLabel,
+                        selected = isCustomTimer,
+                        onClick = { showCustomDialog = true },
                         modifier = Modifier.weight(1f),
                     )
                 }
-
-                // 完全自定义入口 Chip：非预设时反显具体分钟（如 48m），点击唤起自定义数字设置弹窗
-                val customChipLabel = if (isCustomTimer) {
-                    "${customMinutes}m"
-                } else {
-                    stringResource(R.string.sleep_timer_custom)
-                }
-                GyroChip(
-                    label = customChipLabel,
-                    selected = isCustomTimer,
-                    onClick = { showCustomDialog = true },
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
 

@@ -499,6 +499,8 @@
     <string name="sleep_timer_15m">15 分钟</string>
     <string name="sleep_timer_30m">30 分钟</string>
     <string name="sleep_timer_60m">60 分钟</string>
+    <string name="sleep_timer_end_of_episode">播完本集</string>
+    <string name="sleep_timer_end_of_episode_badge">播完本集停</string>
     <string name="sleep_timer_custom">自定义</string>
     <string name="sleep_timer_custom_title">自定义时长</string>
     <string name="sleep_timer_minutes_format">%d 分钟</string>

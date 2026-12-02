@@ -43,6 +43,9 @@ internal class PlaybackSessionStateHolder {
     private val _sleepTimerSecondsRemaining = MutableStateFlow(0L)
     val sleepTimerSecondsRemaining: StateFlow<Long> = _sleepTimerSecondsRemaining.asStateFlow()
 
+    private val _sleepTimerMode = MutableStateFlow<SleepTimerMode>(SleepTimerMode.Off)
+    val sleepTimerMode: StateFlow<SleepTimerMode> = _sleepTimerMode.asStateFlow()
+
     private val lock = Any()
     private var activeLoadJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -142,6 +145,7 @@ internal class PlaybackSessionStateHolder {
                 sleepToCancel = sleepTimerJob
                 sleepTimerJob = null
                 _sleepTimerSecondsRemaining.value = 0L
+                _sleepTimerMode.value = SleepTimerMode.Off
                 clearFailureStateLocked()
             } else {
                 jobToCancel = null
@@ -158,6 +162,7 @@ internal class PlaybackSessionStateHolder {
             previousJob = sleepTimerJob
             sleepTimerJob = null
             _sleepTimerSecondsRemaining.value = 0L
+            _sleepTimerMode.value = SleepTimerMode.Off
         }
         previousJob?.cancel()
     }
@@ -174,18 +179,45 @@ internal class PlaybackSessionStateHolder {
         val previousJob: Job?
         synchronized(lock) {
             previousJob = sleepTimerJob
-            _sleepTimerSecondsRemaining.value = minutes * 60L
+            val initialSeconds = minutes * 60L
+            _sleepTimerSecondsRemaining.value = initialSeconds
+            _sleepTimerMode.value = SleepTimerMode.AfterDuration(initialSeconds)
             val newJob = scope.launch {
                 while (_sleepTimerSecondsRemaining.value > 0L) {
                     delay(1_000L)
                     val remaining = (_sleepTimerSecondsRemaining.value - 1L).coerceAtLeast(0L)
                     _sleepTimerSecondsRemaining.value = remaining
+                    _sleepTimerMode.value = if (remaining > 0L) {
+                        SleepTimerMode.AfterDuration(remaining)
+                    } else {
+                        SleepTimerMode.Off
+                    }
                 }
                 onExpire()
             }
             sleepTimerJob = newJob
         }
         previousJob?.cancel()
+    }
+
+    internal fun setSleepTimerEndOfEpisode() {
+        val previousJob: Job?
+        synchronized(lock) {
+            previousJob = sleepTimerJob
+            sleepTimerJob = null
+            _sleepTimerSecondsRemaining.value = 0L
+            _sleepTimerMode.value = SleepTimerMode.EndOfCurrentEpisode
+        }
+        previousJob?.cancel()
+    }
+
+    internal fun consumeEndOfEpisodeSleepTimer(): Boolean = synchronized(lock) {
+        if (_sleepTimerMode.value is SleepTimerMode.EndOfCurrentEpisode) {
+            _sleepTimerMode.value = SleepTimerMode.Off
+            true
+        } else {
+            false
+        }
     }
 
     /**
@@ -429,6 +461,7 @@ internal class PlaybackSessionStateHolder {
             sleepToCancel = sleepTimerJob
             sleepTimerJob = null
             _sleepTimerSecondsRemaining.value = 0L
+            _sleepTimerMode.value = SleepTimerMode.Off
             clearFailureStateLocked()
         }
         jobToCancel?.cancel()

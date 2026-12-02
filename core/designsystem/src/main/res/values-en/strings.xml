@@ -492,6 +492,8 @@
     <string name="sleep_timer_15m">15 min</string>
     <string name="sleep_timer_30m">30 min</string>
     <string name="sleep_timer_60m">60 min</string>
+    <string name="sleep_timer_end_of_episode">End of ep.</string>
+    <string name="sleep_timer_end_of_episode_badge">End of ep.</string>
     <string name="sleep_timer_custom">Custom</string>
     <string name="sleep_timer_custom_title">Custom duration</string>
     <string name="sleep_timer_minutes_format">%d min</string>

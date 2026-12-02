@@ -284,6 +284,35 @@ class PlaybackSessionMonitorTest {
         runCurrent()
 
         assertEquals("Sleep timer must be canceled when playback finishes without next target", 0L, sessionStateHolder.sleepTimerSecondsRemaining.value)
+        assertEquals(SleepTimerMode.Off, session.sleepTimerMode.value)
+    }
+
+    @Test
+    fun testEndOfEpisodeSleepTimer_blocksAutoAdvanceAndResetsToOff() = runMonitorTest {
+        val item1 = VideoMediaItem(1L, "file:///tmp/ep1.mp4", "Ep1", 5000L, 100L, 0, 0, 0L, "F")
+        val item2 = VideoMediaItem(2L, "file:///tmp/ep2.mp4", "Ep2", 5000L, 100L, 0, 0, 0L, "F")
+        engine.attachSurface()
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        runCurrent()
+        assertEquals(1, fakeBridge.findCommands("loadfile").size)
+
+        // Switching from timed sleep timer to end-of-episode clears countdown and arms EndOfCurrentEpisode.
+        session.setSleepTimer(15)
+        assertEquals(SleepTimerMode.AfterDuration(900L), session.sleepTimerMode.value)
+
+        session.setSleepTimerEndOfEpisode()
+        assertEquals(0L, session.sleepTimerSecondsRemaining.value)
+        assertEquals(SleepTimerMode.EndOfCurrentEpisode, session.sleepTimerMode.value)
+
+        // Episode 1 ends: must NOT auto-advance to Episode 2 and timer resets to Off.
+        fakeBridge.emitEndFile()
+        runCurrent()
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(1, fakeBridge.findCommands("loadfile").size)
+        assertEquals(0, playlistStateHolder.currentIndex.value)
+        assertEquals(SleepTimerMode.Off, session.sleepTimerMode.value)
     }
 
     @Test

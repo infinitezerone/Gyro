@@ -19,6 +19,7 @@ import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.SubtitleTrackKind
@@ -92,6 +93,7 @@ data class PlayerSheetUiState(
     val hdrFormat: String = "",
     val audioPassthrough: Boolean = false,
     val sleepTimerSecondsRemaining: Long = 0L,
+    val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
     val subAssOverrideMode: SubAssOverrideMode = SubAssOverrideMode.RESPECT,
     val subCodepage: String = SUBTITLE_CODEPAGE_AUTO,
     val subColor: String = SUBTITLE_COLOR_WHITE,
@@ -178,6 +180,7 @@ class PlayerSheetCallbacks(
     val onSaveSubtitleStylePreset: (SubtitleStylePreset) -> Unit = {},
     val onDeleteSubtitleStylePreset: (String) -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
+    val onSetSleepTimerEndOfEpisode: () -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
     val onAddExternalAudio: () -> Unit = {},

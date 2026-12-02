@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.SkipScopeKeys
 import dev.gyro.core.model.SubtitleFont
@@ -85,6 +86,11 @@ internal fun PlayerSheetsHost(
         viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
+    }
+    val sleepTimerMode by if (isSettingsHubRoute) {
+        viewModel.sleepTimerMode.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf<SleepTimerMode>(SleepTimerMode.Off) }
     }
     val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
     val mediaInfo by viewModel.mediaInfo.collectAsStateWithLifecycle()
@@ -184,6 +190,7 @@ internal fun PlayerSheetsHost(
         hdrFormat = snapshot.hdrFormat,
         audioPassthrough = snapshot.audioPassthrough,
         sleepTimerSecondsRemaining = sleepTimerSec,
+        sleepTimerMode = sleepTimerMode,
         subAssOverrideMode = snapshot.subAssOverrideMode,
         subCodepage = snapshot.subtitleCodepage,
         subColor = snapshot.subtitleColor,
@@ -342,6 +349,7 @@ internal fun createPlayerSheetCallbacks(
         onSaveSubtitleStylePreset = viewModel::saveSubtitleStylePreset,
         onDeleteSubtitleStylePreset = viewModel::deleteSubtitleStylePreset,
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
+        onSetSleepTimerEndOfEpisode = { session.setSleepTimerEndOfEpisode() },
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
         onAddExternalAudio = onAddExternalAudio,

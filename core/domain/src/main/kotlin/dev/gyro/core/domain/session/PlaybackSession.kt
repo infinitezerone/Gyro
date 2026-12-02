@@ -50,6 +50,7 @@ interface PlaybackSession {
     val failureReason: StateFlow<PlaybackFailureReason?>
     val events: SharedFlow<PlaybackSessionEvent>
     val sleepTimerSecondsRemaining: StateFlow<Long>
+    val sleepTimerMode: StateFlow<SleepTimerMode>
 
     fun load(source: PlaybackSource): Job?
     fun warmUp() {}
@@ -59,6 +60,7 @@ interface PlaybackSession {
     fun handlePipDismissed()
     fun endSession(reason: SessionEndReason = SessionEndReason.USER_EXIT)
     fun setSleepTimer(minutes: Int)
+    fun setSleepTimerEndOfEpisode()
     fun setPlaylistRepeatMode(mode: PlaylistRepeatMode)
 
     fun play()

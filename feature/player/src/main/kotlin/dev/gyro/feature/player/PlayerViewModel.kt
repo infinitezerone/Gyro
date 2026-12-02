@@ -24,6 +24,7 @@ import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.GlslShader
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
@@ -93,6 +94,7 @@ class PlayerViewModel @Inject constructor(
     val renderController: RenderController get() = session.render
     val failureReason: StateFlow<PlaybackFailureReason?> get() = session.failureReason
     val sleepTimerSecondsRemaining: StateFlow<Long> get() = session.sleepTimerSecondsRemaining
+    val sleepTimerMode: StateFlow<SleepTimerMode> get() = session.sleepTimerMode
 
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())

@@ -185,6 +185,10 @@ class DefaultPlaybackSession internal constructor(
             engine.playbackState.collect { state ->
                 if (!sessionStateHolder.sessionActive.value) return@collect
                 if (state == PlaybackState.ENDED) {
+                    if (sessionStateHolder.consumeEndOfEpisodeSleepTimer()) {
+                        advanceJob?.cancel()
+                        return@collect
+                    }
                     if (playlistStateHolder.hasAutoAdvanceTarget) {
                         val endedIndex = playlistStateHolder.currentIndex.value
                         advanceJob?.cancel()
@@ -270,6 +274,7 @@ class DefaultPlaybackSession internal constructor(
     override val failureReason: StateFlow<PlaybackFailureReason?> get() = sessionStateHolder.failureReason
     override val events: SharedFlow<PlaybackSessionEvent> get() = sessionStateHolder.events
     override val sleepTimerSecondsRemaining: StateFlow<Long> get() = sessionStateHolder.sleepTimerSecondsRemaining
+    override val sleepTimerMode: StateFlow<SleepTimerMode> get() = sessionStateHolder.sleepTimerMode
 
     override fun load(source: PlaybackSource): Job? = loadOrchestrator.load(source)
 
@@ -374,6 +379,10 @@ class DefaultPlaybackSession internal constructor(
         sessionStateHolder.setSleepTimer(minutes = minutes, scope = scope) {
             engine.pause()
         }
+    }
+
+    override fun setSleepTimerEndOfEpisode() {
+        sessionStateHolder.setSleepTimerEndOfEpisode()
     }
 
     override fun setPlaylistRepeatMode(mode: PlaylistRepeatMode) {
