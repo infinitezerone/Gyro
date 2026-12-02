@@ -290,6 +290,8 @@ internal fun createPlayerSheetCallbacks(
             viewModel.playAtIndex(idx)
             playerState.activeSheetTab = null
         },
+        onMovePlaylistItem = { from, to -> viewModel.movePlaylistItem(from, to) },
+        onRemovePlaylistItem = { idx -> viewModel.removePlaylistItem(idx) },
         onSelectChapter = { idx ->
             session.seekToChapter(idx)
             playerState.activeSheetTab = null

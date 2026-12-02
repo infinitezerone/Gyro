@@ -13,6 +13,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -77,6 +81,13 @@ private fun PlaylistSheetContent(
     onSelectTab: (PlayerSheetRoute) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var isEditingQueue by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedTab, state.playlist.size) {
+        if (selectedTab != PlayerSheetRoute.PLAYLIST || state.playlist.size <= 1) {
+            isEditingQueue = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -85,6 +96,9 @@ private fun PlaylistSheetContent(
         PlaylistSheetHeader(
             state = state,
             selectedTab = selectedTab,
+            canEditQueue = selectedTab == PlayerSheetRoute.PLAYLIST && state.playlist.size > 1,
+            isEditingQueue = isEditingQueue,
+            onToggleEditQueue = { isEditingQueue = !isEditingQueue },
             onSelectTab = onSelectTab,
             onDismiss = onDismiss
         )
@@ -96,7 +110,7 @@ private fun PlaylistSheetContent(
             if (selectedTab == PlayerSheetRoute.CHAPTERS) {
                 ChaptersPanelContent(state, callbacks)
             } else {
-                PlaylistPanelContent(state, callbacks)
+                PlaylistPanelContent(state, callbacks, isEditing = isEditingQueue)
             }
         }
     }
@@ -106,6 +120,9 @@ private fun PlaylistSheetContent(
 private fun PlaylistSheetHeader(
     state: PlayerSheetUiState,
     selectedTab: PlayerSheetRoute,
+    canEditQueue: Boolean,
+    isEditingQueue: Boolean,
+    onToggleEditQueue: () -> Unit,
     onSelectTab: (PlayerSheetRoute) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -159,16 +176,40 @@ private fun PlaylistSheetHeader(
             }
         }
 
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier.size(36.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = GyroIcons.Close,
-                contentDescription = stringResource(R.string.action_cancel),
-                tint = GyroColors.TextSecondary,
-                modifier = Modifier.size(22.dp)
-            )
+            if (canEditQueue) {
+                GyroPillButton(
+                    text = stringResource(
+                        if (isEditingQueue) R.string.playlist_edit_done else R.string.playlist_edit
+                    ),
+                    onClick = onToggleEditQueue,
+                    containerColor = if (isEditingQueue) {
+                        GyroColors.Primary.copy(alpha = 0.22f)
+                    } else {
+                        GyroColors.PanelCardElevated
+                    },
+                    contentColor = if (isEditingQueue) {
+                        GyroColors.Primary
+                    } else {
+                        GyroColors.TextPrimary
+                    }
+                )
+            }
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Close,
+                    contentDescription = stringResource(R.string.action_cancel),
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }

@@ -140,6 +140,8 @@ data class PlayerSheetUiState(
 @Stable
 class PlayerSheetCallbacks(
     val onSelectPlaylistItem: (Int) -> Unit = {},
+    val onMovePlaylistItem: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
+    val onRemovePlaylistItem: (index: Int) -> Unit = {},
     val onSelectChapter: (Int) -> Unit = {},
     val onSelectShader: (GlslShader) -> Unit = {},
     val onClearShader: () -> Unit = {},

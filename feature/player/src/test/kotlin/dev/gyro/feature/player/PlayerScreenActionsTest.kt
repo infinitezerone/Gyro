@@ -24,6 +24,7 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.domain.session.QueueController
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShader
@@ -534,8 +535,21 @@ class PlayerScreenActionsTest {
         var selectedShader: GlslShader? = null
         var selectedTrack: Pair<TrackType, Int>? = null
         var hFlipTarget = false
+        var movedArgs: Pair<Int, Int>? = null
+        var removedIndex = -1
 
         val fakeSession = object : PlaybackSession by baseSession {
+            override val queue: QueueController = object : QueueController by baseSession.queue {
+                override fun moveItem(fromIndex: Int, toIndex: Int): Boolean {
+                    movedArgs = fromIndex to toIndex
+                    return true
+                }
+
+                override fun removeAt(index: Int): Boolean {
+                    removedIndex = index
+                    return true
+                }
+            }
             override fun setVideoHFlip(enabled: Boolean) {
                 hFlipTarget = enabled
             }
@@ -618,5 +632,11 @@ class PlayerScreenActionsTest {
 
         callbacks.onToggleVideoHFlip()
         assertTrue(hFlipTarget)
+
+        callbacks.onMovePlaylistItem(2, 1)
+        assertEquals(2 to 1, movedArgs)
+
+        callbacks.onRemovePlaylistItem(4)
+        assertEquals(4, removedIndex)
     }
 }

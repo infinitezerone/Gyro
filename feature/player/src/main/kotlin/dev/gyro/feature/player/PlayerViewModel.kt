@@ -358,6 +358,12 @@ class PlayerViewModel @Inject constructor(
         source: PlaybackTriggerSource = PlaybackTriggerSource.USER_PLAYLIST_CLICK,
     ): Boolean = session.navigate(PlaylistStep.AtIndex(index), triggerSource = source)
 
+    fun movePlaylistItem(fromIndex: Int, toIndex: Int): Boolean =
+        session.queue.moveItem(fromIndex, toIndex)
+
+    fun removePlaylistItem(index: Int): Boolean =
+        session.queue.removeAt(index)
+
     fun togglePlayPause() = session.togglePlayPause()
 
     fun play() = session.play()

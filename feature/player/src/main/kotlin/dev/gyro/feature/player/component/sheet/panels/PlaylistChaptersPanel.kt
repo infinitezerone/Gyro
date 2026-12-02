@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 internal fun PlaylistPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
+    isEditing: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (state.playlist.isEmpty()) {
@@ -85,12 +87,15 @@ internal fun PlaylistPanelContent(
         ) {
             itemsIndexed(state.playlist) { index, item ->
                 val isCurrent = index == state.currentPlaylistIndex
+                val rowBaseModifier = Modifier
+                    .fillMaxWidth()
+                    .let { base ->
+                        if (isEditing) base else base.clickable { callbacks.onSelectPlaylistItem(index) }
+                    }
+                    .background(if (isCurrent) GyroColors.Primary.copy(alpha = 0.12f) else Color.Transparent)
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { callbacks.onSelectPlaylistItem(index) }
-                        .background(if (isCurrent) GyroColors.Primary.copy(alpha = 0.12f) else Color.Transparent)
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    modifier = rowBaseModifier,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isCurrent) {
@@ -125,6 +130,61 @@ internal fun PlaylistPanelContent(
                                 fontSize = 11.sp,
                                 color = GyroColors.TextSecondary
                             )
+                        }
+                    }
+                    if (isEditing) {
+                        val canMoveUp = index > 0
+                        val canMoveDown = index < state.playlist.lastIndex
+                        val canRemove = !isCurrent
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { callbacks.onMovePlaylistItem(index, index - 1) },
+                                enabled = canMoveUp,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = GyroIcons.ArrowUpward,
+                                    contentDescription = stringResource(R.string.playlist_move_up),
+                                    tint = if (canMoveUp) {
+                                        GyroColors.TextSecondary
+                                    } else {
+                                        GyroColors.TextSecondary.copy(alpha = 0.35f)
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { callbacks.onMovePlaylistItem(index, index + 1) },
+                                enabled = canMoveDown,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = GyroIcons.ArrowDownward,
+                                    contentDescription = stringResource(R.string.playlist_move_down),
+                                    tint = if (canMoveDown) {
+                                        GyroColors.TextSecondary
+                                    } else {
+                                        GyroColors.TextSecondary.copy(alpha = 0.35f)
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { callbacks.onRemovePlaylistItem(index) },
+                                enabled = canRemove,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = GyroIcons.Delete,
+                                    contentDescription = stringResource(R.string.playlist_remove_item),
+                                    tint = if (canRemove) {
+                                        GyroColors.Error
+                                    } else {
+                                        GyroColors.TextSecondary.copy(alpha = 0.35f)
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

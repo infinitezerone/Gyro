@@ -144,6 +144,11 @@
     <!-- Sheet Content -->
     <string name="playlist_empty">播放列表为空</string>
     <string name="playlist_current_playing">播放中</string>
+    <string name="playlist_edit">编辑</string>
+    <string name="playlist_edit_done">完成</string>
+    <string name="playlist_move_up">上移</string>
+    <string name="playlist_move_down">下移</string>
+    <string name="playlist_remove_item">从列表移除</string>
     <string name="track_none_subtitle">关闭字幕</string>
     <string name="track_none_audio">无多音轨</string>
     <string name="track_add_external_sub">添加本地字幕</string>

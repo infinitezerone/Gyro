@@ -141,6 +141,11 @@
     <!-- Sheet Content -->
     <string name="playlist_empty">Playlist is empty</string>
     <string name="playlist_current_playing">Playing</string>
+    <string name="playlist_edit">Edit</string>
+    <string name="playlist_edit_done">Done</string>
+    <string name="playlist_move_up">Move up</string>
+    <string name="playlist_move_down">Move down</string>
+    <string name="playlist_remove_item">Remove from playlist</string>
     <string name="track_none_subtitle">Disable Subtitles</string>
     <string name="track_none_audio">No Additional Audio Tracks</string>
     <string name="track_add_external_sub">Add local subtitle</string>
