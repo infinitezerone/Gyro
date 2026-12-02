@@ -314,22 +314,6 @@ private fun PlaybackModesGroup(
             }
         }
 
-        if (state.chapters.isNotEmpty()) {
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-
-            val activeChapterTitle = state.chapters
-                .getOrNull(state.currentChapterIndex)
-                ?.title
-                ?.takeIf { it.isNotBlank() }
-                ?: "${state.chapters.size}"
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_tab_chapters),
-                icon = GyroIcons.ViewList,
-                value = activeChapterTitle,
-                onClick = { onNavigate(PlayerSheetRoute.CHAPTERS) },
-            )
-        }
-
         // 4. 跳过片头/片尾：仅时长 >= 60s 时展示入口；过短的短视频或直播流直接隐藏。
         if (SkipTimeline.supportsCalibration(state.durationMs)) {
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
