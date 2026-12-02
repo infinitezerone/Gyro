@@ -43,6 +43,7 @@ fun GyroVerticalSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onValueChangeFinished: ((Float) -> Unit)? = null,
     snapValue: Float? = null,
     snapThreshold: Float = 0f,
 ) {
@@ -64,6 +65,7 @@ fun GyroVerticalSlider(
     val padPx = with(LocalDensity.current) { 6.dp.toPx() }
 
     val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
 
     // 拖动期间的本地值：引擎确认回环有延迟，拇指若直接跟随 value 就会落后于手指。
     var dragValue by remember { mutableStateOf<Float?>(null) }
@@ -85,7 +87,7 @@ fun GyroVerticalSlider(
         if (!isDragging && dragValue != null) dragValue = null
     }
 
-    fun resolveAtY(yPx: Float, totalHeightPx: Float, immediate: Boolean = false) {
+    fun resolveAtY(yPx: Float, totalHeightPx: Float, immediate: Boolean = false): Float {
         val usable = (totalHeightPx - padPx * 2f).coerceAtLeast(1f)
         val fraction = 1f - ((yPx - padPx) / usable).coerceIn(0f, 1f)
         val raw = valueRange.start + fraction * span
@@ -95,6 +97,18 @@ fun GyroVerticalSlider(
             raw
         }
         emit(resolved, immediate)
+        return resolved
+    }
+
+    fun flushPendingDrag() {
+        isDragging = false
+        // 节流窗口内抬手或被滚动截断时，最后一次拖动值必须补发并触发完成回调。
+        val finalValue = dragValue
+        if (finalValue != null) {
+            latestOnValueChange(finalValue)
+            latestOnValueChangeFinished?.invoke(finalValue)
+        }
+        lastEmitAtMs = SystemClock.uptimeMillis()
     }
 
     Canvas(
@@ -107,14 +121,10 @@ fun GyroVerticalSlider(
                         resolveAtY(offset.y, size.height.toFloat(), immediate = true)
                     },
                     onDragEnd = {
-                        isDragging = false
-                        // 节流窗口内抬手的最后一次移动必须补发，否则值会停在上一档。
-                        dragValue?.let(latestOnValueChange)
-                        lastEmitAtMs = SystemClock.uptimeMillis()
+                        flushPendingDrag()
                     },
                     onDragCancel = {
-                        isDragging = false
-                        dragValue = null
+                        flushPendingDrag()
                     },
                     onVerticalDrag = { change, _ ->
                         change.consume()
@@ -124,8 +134,16 @@ fun GyroVerticalSlider(
             }
             .pointerInput(valueRange, snapValue, snapThreshold) {
                 detectTapGestures(
-                    onDoubleTap = { snapValue?.let { emit(it, immediate = true) } },
-                    onTap = { offset -> resolveAtY(offset.y, size.height.toFloat(), immediate = true) },
+                    onDoubleTap = {
+                        snapValue?.let {
+                            emit(it, immediate = true)
+                            latestOnValueChangeFinished?.invoke(it)
+                        }
+                    },
+                    onTap = { offset ->
+                        val resolved = resolveAtY(offset.y, size.height.toFloat(), immediate = true)
+                        latestOnValueChangeFinished?.invoke(resolved)
+                    },
                 )
             },
     ) {

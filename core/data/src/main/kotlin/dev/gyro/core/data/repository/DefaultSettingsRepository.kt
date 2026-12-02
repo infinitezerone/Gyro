@@ -1,6 +1,8 @@
 package dev.gyro.core.data.repository
 
 import androidx.datastore.core.DataStore
+import dev.gyro.core.model.EQUALIZER_BANDS
+import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB
 import dev.gyro.core.model.MAX_SKIP_SECONDS
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.PlayerGestureConfig
@@ -16,6 +18,7 @@ import java.io.IOException
 import android.os.Build
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /**
  * Default implementation of [SettingsRepository] backed by Jetpack DataStore.
@@ -88,6 +91,19 @@ class DefaultSettingsRepository @Inject constructor(
 
     override suspend fun setAudioPassthrough(enabled: Boolean) =
         updateSettings { it.copy(audioPassthrough = enabled) }
+
+    override suspend fun setStereoDownmix(enabled: Boolean) =
+        updateSettings { it.copy(stereoDownmix = enabled) }
+
+    override suspend fun setEqualizerGains(gainsDb: List<Double>) = updateSettings { current ->
+        val limit = EQUALIZER_GAIN_LIMIT_DB
+        val normalized = EQUALIZER_BANDS.indices.map { index ->
+            val clamped = gainsDb.getOrNull(index)?.coerceIn(-limit, limit) ?: 0.0
+            Math.round(clamped * 10.0) / 10.0
+        }
+        val persisted = if (normalized.all { abs(it) < 0.05 }) emptyList() else normalized
+        current.copy(equalizerGains = persisted)
+    }
 
     override suspend fun setPreferredAudioLanguages(languages: String) =
         updateSettings { it.copy(preferredAudioLanguages = languages.trim()) }

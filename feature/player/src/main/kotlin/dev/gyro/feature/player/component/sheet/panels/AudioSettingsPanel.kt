@@ -318,10 +318,14 @@ private fun AudioEffectsCard(
                                 snapValue = 0f,
                                 snapThreshold = 0.5f,
                                 onValueChange = { raw ->
-                                    val updated = state.eqGainsDb.toMutableList()
-                                    while (updated.size <= index) updated.add(0.0)
-                                    updated[index] = round(raw * 2.0) / 2.0
-                                    callbacks.onSetEqualizerGains(updated)
+                                    callbacks.onPreviewEqualizerGains(
+                                        updatedEqGains(state.eqGainsDb, index, raw)
+                                    )
+                                },
+                                onValueChangeFinished = { raw ->
+                                    callbacks.onSetEqualizerGains(
+                                        updatedEqGains(state.eqGainsDb, index, raw)
+                                    )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -389,6 +393,18 @@ private fun AudioSyncAndOutputCard(
             )
         }
     }
+}
+
+/** 复制当前 EQ 曲线并更新第 [index] 频段的增益（量化到 0.5 dB 步进）。 */
+private fun updatedEqGains(
+    current: List<Double>,
+    index: Int,
+    rawGain: Float,
+): List<Double> {
+    val updated = current.toMutableList()
+    while (updated.size <= index) updated.add(0.0)
+    updated[index] = round(rawGain * 2.0) / 2.0
+    return updated
 }
 
 /** 推子顶端的紧凑数值：整数不带小数（+3 / -2），非整保留一位（+3.5），单位 dB 由整体语境表达。 */

@@ -54,7 +54,10 @@ class AudioEffectsController(
         if (settings.audioPassthrough) {
             setAudioPassthrough(true)
         }
-        if (settings.nightMode) {
+        if (_nightMode.value ||
+            _stereoDownmix.value ||
+            _equalizerGains.value.any { kotlin.math.abs(it) > 0.1 }
+        ) {
             syncAudioFilters()
         }
     }
@@ -72,6 +75,12 @@ class AudioEffectsController(
         }
         if (previousSettings.audioPassthrough != newSettings.audioPassthrough) {
             setAudioPassthrough(newSettings.audioPassthrough)
+        }
+        if (previousSettings.stereoDownmix != newSettings.stereoDownmix) {
+            setStereoDownmix(newSettings.stereoDownmix)
+        }
+        if (previousSettings.equalizerGains != newSettings.equalizerGains) {
+            setEqualizerGains(newSettings.equalizerGains)
         }
         if (previousSettings.nightMode != newSettings.nightMode) {
             setNightMode(newSettings.nightMode)
@@ -144,17 +153,12 @@ class AudioEffectsController(
         updateAudioFilters()
     }
 
-    /**
-     * Applies the five band gains. Bands within 0.1 dB of flat are dropped from the chain so an
-     * untouched equaliser costs nothing and does not risk a filter stage the platform rejects.
-     */
-    @Synchronized
-    override fun setEqualizerGains(gainsDb: List<Double>) {
+    internal fun normalizeEqualizerGains(gainsDb: List<Double>): List<Double> {
         val bands = dev.gyro.engine.api.controller.AudioController.EQUALIZER_BANDS
         val limit = dev.gyro.engine.api.controller.AudioController.EQUALIZER_GAIN_LIMIT_DB
         // 升级前的 5 段数据按「最近新频点」迁移（60→62 / 230→250 / 910→1k / 3.6k→4k / 14k→16k），
         // 保留用户曲线意图；新写入的列表长度恒等于 bands.size，走按位规整。
-        val normalised: List<Double> = if (gainsDb.size == dev.gyro.core.model.LEGACY_EQUALIZER_BANDS.size &&
+        return if (gainsDb.size == dev.gyro.core.model.LEGACY_EQUALIZER_BANDS.size &&
             gainsDb.size != bands.size
         ) {
             val migrated = MutableList(bands.size) { 0.0 }
@@ -162,7 +166,7 @@ class AudioEffectsController(
                 val nearest = bands.indices.minByOrNull {
                     kotlin.math.abs(bands[it] - oldFreq)
                 } ?: return@forEachIndexed
-                migrated[nearest] = gainsDb.getOrElse(oldIndex) { 0.0 }
+                migrated[nearest] = gainsDb.getOrElse(oldIndex) { 0.0 }.coerceIn(-limit, limit)
             }
             migrated
         } else {
@@ -170,6 +174,15 @@ class AudioEffectsController(
                 gainsDb.getOrNull(index)?.coerceIn(-limit, limit) ?: 0.0
             }
         }
+    }
+
+    /**
+     * Applies the ten band gains. Bands within 0.1 dB of flat are dropped from the chain so an
+     * untouched equaliser costs nothing and does not risk a filter stage the platform rejects.
+     */
+    @Synchronized
+    override fun setEqualizerGains(gainsDb: List<Double>) {
+        val normalised = normalizeEqualizerGains(gainsDb)
         if (_equalizerGains.value == normalised) return
         _equalizerGains.value = normalised
         updateAudioFilters()

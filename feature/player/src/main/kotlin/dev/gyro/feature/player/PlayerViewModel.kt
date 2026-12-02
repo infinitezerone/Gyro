@@ -144,6 +144,24 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun setStereoDownmix(enabled: Boolean) {
+        session.audio.setStereoDownmix(enabled)
+        viewModelScope.launch {
+            settingsRepository.setStereoDownmix(enabled)
+        }
+    }
+
+    fun previewEqualizerGains(gainsDb: List<Double>) {
+        session.audio.setEqualizerGains(gainsDb)
+    }
+
+    fun setEqualizerGains(gainsDb: List<Double>) {
+        session.audio.setEqualizerGains(gainsDb)
+        viewModelScope.launch {
+            settingsRepository.setEqualizerGains(gainsDb)
+        }
+    }
+
     fun previewSubtitleScale(scale: Double) {
         session.tuning.setSubtitleScale(scale)
     }

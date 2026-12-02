@@ -421,6 +421,21 @@ class SettingsRepositoryTest {
 
             repo.setPlaylistRepeatMode("LOOP_ONE")
             assertEquals("LOOP_ONE", store.data.first().playlistRepeatMode)
+
+            repo.setStereoDownmix(true)
+            assertTrue(store.data.first().stereoDownmix)
+
+            repo.setEqualizerGains(listOf(3.04, 15.0, -20.0))
+            val eqSaved = store.data.first().equalizerGains
+            assertEquals(10, eqSaved.size)
+            assertEquals(3.0, eqSaved[0], 0.001)
+            assertEquals(12.0, eqSaved[1], 0.001)
+            assertEquals(-12.0, eqSaved[2], 0.001)
+            assertEquals(0.0, eqSaved[9], 0.001)
+
+            // 全零曲线归一为空列表保存，避免无意义长数组占空间。
+            repo.setEqualizerGains(List(10) { 0.01 })
+            assertTrue(store.data.first().equalizerGains.isEmpty())
         } finally {
             scope.cancel()
         }

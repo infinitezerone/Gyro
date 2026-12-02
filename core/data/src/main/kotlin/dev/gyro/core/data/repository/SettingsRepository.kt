@@ -50,6 +50,8 @@ interface SettingsRepository {
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
+    suspend fun setStereoDownmix(enabled: Boolean): UserSettings
+    suspend fun setEqualizerGains(gainsDb: List<Double>): UserSettings
     suspend fun setPreferredAudioLanguages(languages: String): UserSettings
     suspend fun setSubAutoLoad(enabled: Boolean): UserSettings
     suspend fun setPreferredSubtitleLanguages(languages: String): UserSettings

@@ -81,6 +81,8 @@ data class UserSettings(
     val highQualityRendering: Boolean = false,
     val interpolation: Boolean = false,
     val audioPassthrough: Boolean = false,
+    val stereoDownmix: Boolean = false,
+    val equalizerGains: List<Double> = emptyList(),
     val preferredAudioLanguages: String = "",
     val subAutoLoad: Boolean = true,
     val preferredSubtitleLanguages: String = "",

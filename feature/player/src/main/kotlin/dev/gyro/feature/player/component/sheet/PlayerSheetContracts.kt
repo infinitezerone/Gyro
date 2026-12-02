@@ -155,6 +155,7 @@ class PlayerSheetCallbacks(
     val onSetSoftwareVolume: (Double) -> Unit = {},
     val onSetNightMode: (Boolean) -> Unit = {},
     val onSetEqualizerGains: (List<Double>) -> Unit = {},
+    val onPreviewEqualizerGains: (List<Double>) -> Unit = onSetEqualizerGains,
     val onSetStereoDownmix: (Boolean) -> Unit = {},
     val onSelectTrack: (type: TrackType, id: Int) -> Unit = { _, _ -> },
     val onSelectResizeMode: (ResizeMode) -> Unit = {},
