@@ -25,13 +25,24 @@ class GestureSettingsViewModel @Inject constructor(
             initialValue = PlayerGestureConfig(),
         )
 
-    val uiState: StateFlow<GestureSettingsUiState> = gestureConfig
-        .map { GestureSettingsUiState(config = it) }
+    val uiState: StateFlow<GestureSettingsUiState> = repository.settings
+        .map { settings ->
+            GestureSettingsUiState(
+                gesturesEnabled = settings.gesturesEnabled,
+                config = settings.gestureConfig,
+            )
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = GestureSettingsUiState(config = gestureConfig.value),
         )
+
+    fun setGesturesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setGesturesEnabled(enabled)
+        }
+    }
 
     // --- Vertical Gestures ---
 

@@ -1,11 +1,5 @@
 package dev.gyro.feature.settings
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,7 +67,6 @@ fun SettingsScreen(
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
-        onUpdateGestures = { viewModel.setGesturesEnabled(it) },
         modifier = modifier,
     )
 }
@@ -83,7 +76,6 @@ fun SettingsContent(
     settings: UserSettings,
     onBack: () -> Unit,
     onUpdateAutoResume: (Boolean) -> Unit,
-    onUpdateGestures: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     customFolderCount: Int? = 0,
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
@@ -145,7 +137,7 @@ fun SettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 播放行为与触控手势
+            // 1. 播放（纯开关分组）
             item {
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_playback))
@@ -170,37 +162,11 @@ fun SettingsContent(
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
                         )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_gestures_enabled),
-                            icon = GyroIcons.Tune,
-                            checked = settings.gesturesEnabled,
-                            onCheckedChange = onUpdateGestures,
-                        )
-                        AnimatedVisibility(
-                            visible = settings.gesturesEnabled,
-                            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
-                            exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
-                        ) {
-                            Column {
-                                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                                GyroNavigationRow(
-                                    title = stringResource(R.string.settings_group_gestures_detail),
-                                    icon = GyroIcons.Settings,
-                                    value = stringResource(
-                                        R.string.settings_gesture_summary_fmt,
-                                        settings.gestureConfig.doubleTapSeekSeconds,
-                                        settings.gestureConfig.longPressSpeed,
-                                    ),
-                                    onClick = onNavigateToGestures,
-                                )
-                            }
-                        }
                     }
                 }
             }
 
-            // 2. 音画与字幕（与播放页三大核心域对齐：解码与画质 / 音频 / 字幕）
+            // 2. 音画与操控（四大核心子页统一收纳）
             item {
                 val hwShort = when (settings.defaultHwdecMode) {
                     HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_active_mediacodec)
@@ -281,6 +247,22 @@ fun SettingsContent(
                             value = subtitleSummary,
                             valueHighlighted = isSubtitleCustomized,
                             onClick = onNavigateToSubtitle,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_group_gestures_detail),
+                            icon = GyroIcons.Tune,
+                            value = if (!settings.gesturesEnabled) {
+                                stringResource(R.string.common_off)
+                            } else {
+                                stringResource(
+                                    R.string.settings_gesture_summary_fmt,
+                                    settings.gestureConfig.doubleTapSeekSeconds,
+                                    settings.gestureConfig.longPressSpeed,
+                                )
+                            },
+                            valueHighlighted = !settings.gesturesEnabled,
+                            onClick = onNavigateToGestures,
                         )
                     }
                 }

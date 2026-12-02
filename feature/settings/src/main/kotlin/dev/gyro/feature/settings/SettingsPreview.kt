@@ -46,7 +46,6 @@ fun SettingsScreenPreview() {
             onUpdateAutoResume = {},
             onUpdateAutoPip = {},
             onUpdateBackgroundAudio = {},
-            onUpdateGestures = {},
         )
     }
 }

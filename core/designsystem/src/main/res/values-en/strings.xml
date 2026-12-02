@@ -277,7 +277,7 @@
     <string name="chapter_current_badge">Current chapter</string>
 
     <!-- R7: MX Player Style Custom Gestures -->
-    <string name="settings_group_gestures_detail">Gestures &amp; controls</string>
+    <string name="settings_group_gestures_detail">Gestures &amp; Controls</string>
     <string name="settings_group_gestures_detail_desc">Swipe, double-tap, long-press speed</string>
     <string name="app_settings">App settings</string>
     <string name="gesture_settings_title">Gesture settings</string>
@@ -640,7 +640,7 @@
 
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback">Playback</string>
-    <string name="settings_group_av_subtitles">Video, Audio &amp; Subtitles</string>
+    <string name="settings_group_av_subtitles">Media &amp; Controls</string>
     <string name="settings_group_general">General</string>
     <string name="settings_audio_title">Audio</string>
     <string name="settings_subtitle_title">Subtitles</string>

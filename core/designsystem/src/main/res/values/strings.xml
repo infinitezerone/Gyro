@@ -287,7 +287,7 @@
     <string name="chapter_current_badge">当前章节</string>
 
     <!-- R7: MX Player Style Custom Gestures -->
-    <string name="settings_group_gestures_detail">手势与操控设置</string>
+    <string name="settings_group_gestures_detail">手势与操控</string>
     <string name="settings_group_gestures_detail_desc">滑动、双击与长按倍速</string>
     <string name="app_settings">应用设置</string>
     <string name="gesture_settings_title">手势与操控设置</string>
@@ -649,7 +649,7 @@
 
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback">播放</string>
-    <string name="settings_group_av_subtitles">音画与字幕</string>
+    <string name="settings_group_av_subtitles">音画与操控</string>
     <string name="settings_group_general">通用</string>
     <string name="settings_audio_title">音频</string>
     <string name="settings_subtitle_title">字幕</string>

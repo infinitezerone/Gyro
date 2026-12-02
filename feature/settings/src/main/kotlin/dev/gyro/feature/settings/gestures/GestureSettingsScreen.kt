@@ -44,6 +44,7 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.VerticalSwipeMode
 import kotlin.math.abs
@@ -58,6 +59,8 @@ fun GestureSettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     GestureSettingsContent(
+        gesturesEnabled = uiState.gesturesEnabled,
+        onSetGesturesEnabled = viewModel::setGesturesEnabled,
         config = uiState.config,
         availableSeekSteps = uiState.availableSeekSteps,
         availableSpeedMultipliers = uiState.availableSpeedMultipliers,
@@ -102,6 +105,8 @@ fun GestureSettingsContent(
     onSetPinchZoomEnabled: (Boolean) -> Unit,
     onResetToDefault: () -> Unit,
     modifier: Modifier = Modifier,
+    gesturesEnabled: Boolean = true,
+    onSetGesturesEnabled: (Boolean) -> Unit = {},
     onSetVerticalSwipeMode: (VerticalSwipeMode) -> Unit = {},
 ) {
     var showResetConfirmDialog by remember { mutableStateOf(false) }
@@ -128,10 +133,23 @@ fun GestureSettingsContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
-            // 1. 垂直滑动手势（芯片选择模式 + 条件显示音量/亮度细项）
             item {
+                GyroSettingsGroup {
+                    GyroSwitchRow(
+                        title = stringResource(R.string.settings_gestures_enabled),
+                        subtitle = stringResource(R.string.settings_gestures_enabled_desc),
+                        icon = GyroIcons.Tune,
+                        checked = gesturesEnabled,
+                        onCheckedChange = onSetGesturesEnabled,
+                    )
+                }
+            }
+
+            if (gesturesEnabled) {
+                // 1. 垂直滑动手势（芯片选择模式 + 条件显示音量/亮度细项）
+                item {
                 val isVolBright = config.verticalSwipeMode == VerticalSwipeMode.BRIGHTNESS_AND_VOLUME
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_gesture_group_vertical))
@@ -383,6 +401,7 @@ fun GestureSettingsContent(
                         )
                     }
                 }
+            }
             }
         }
     }
