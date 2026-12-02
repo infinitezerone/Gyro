@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -44,6 +47,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +60,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCapsuleContainer
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -66,7 +74,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
  *
  * - 沉浸式通透顶栏：置于顶部渐变遮罩中，摒弃生硬的悬浮胶囊框；
  * - 竖屏：返回 + 标题（自适应、中间省略）+ 竖三点更多菜单（极简收口，无 PiP）；
- * - 横屏：返回 + 标题 + 系统状态 + 画中画 + 横三点更多菜单。
+ * - 横屏：返回 + 标题 + 解码模式胶囊 + 系统状态 + 画中画 + 横三点更多菜单。
  */
 @Composable
 fun PlayerTopBar(
@@ -76,7 +84,9 @@ fun PlayerTopBar(
     onEnterPiP: () -> Unit,
     onOpenSheetTab: (PlayerSheetRoute) -> Unit,
     modifier: Modifier = Modifier,
-    hdrFormat: String = ""
+    hdrFormat: String = "",
+    hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
+    onSelectHwdec: (HwdecMode) -> Unit = {},
 ) {
     val rowHeight = if (isLandscape) 44.dp else 48.dp
     val buttonSize = if (isLandscape) LandscapeActionButtonSize else 44.dp
@@ -155,7 +165,12 @@ fun PlayerTopBar(
             Spacer(modifier = Modifier.width(8.dp))
 
             if (isLandscape) {
-                // 横屏：系统状态 + 画中画 + 横三点更多菜单。
+                // 横屏：解码模式胶囊 + 系统状态 + 画中画 + 横三点更多菜单。
+                DecoderModePill(
+                    hwdecMode = hwdecMode,
+                    onSelectHwdec = onSelectHwdec,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 SystemStatusIndicator()
                 Spacer(modifier = Modifier.width(8.dp))
 
@@ -223,6 +238,112 @@ fun HdrBadge(format: String, modifier: Modifier = Modifier) {
             ),
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp)
         )
+    }
+}
+
+@Composable
+private fun DecoderModePill(
+    hwdecMode: HwdecMode,
+    onSelectHwdec: (HwdecMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val switchCd = stringResource(R.string.cd_decoder_mode)
+    val badgeLabel = when (hwdecMode) {
+        HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.hwdec_badge_hw)
+        HwdecMode.HARDWARE_COPY -> stringResource(R.string.hwdec_badge_hw_plus)
+        HwdecMode.SOFTWARE -> stringResource(R.string.hwdec_badge_sw)
+    }
+    val isSoftware = hwdecMode == HwdecMode.SOFTWARE
+    val bgColor = if (isSoftware) Color(0x38FFB300) else Color(0x28FFFFFF)
+    val textColor = if (isSoftware) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.92f)
+    val borderColor = if (isSoftware) Color(0x70FFC107) else Color(0x45FFFFFF)
+
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { menuExpanded = true },
+            shape = RoundedCornerShape(6.dp),
+            color = bgColor,
+            border = BorderStroke(0.6.dp, borderColor),
+            modifier = Modifier.semantics {
+                contentDescription = switchCd
+                role = Role.Button
+            },
+        ) {
+            Text(
+                text = badgeLabel,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    letterSpacing = 0.3.sp,
+                ),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            containerColor = Color(0xF2181B22),
+            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+            modifier = Modifier.widthIn(min = 216.dp, max = 272.dp),
+        ) {
+            val options = listOf(
+                Triple(
+                    HwdecMode.HARDWARE_DIRECT,
+                    "${stringResource(R.string.hwdec_badge_hw)} · ${stringResource(R.string.hwdec_direct)}",
+                    stringResource(R.string.hwdec_direct_desc),
+                ),
+                Triple(
+                    HwdecMode.HARDWARE_COPY,
+                    "${stringResource(R.string.hwdec_badge_hw_plus)} · ${stringResource(R.string.hwdec_copy_recommended)}",
+                    stringResource(R.string.hwdec_copy_desc),
+                ),
+                Triple(
+                    HwdecMode.SOFTWARE,
+                    "${stringResource(R.string.hwdec_badge_sw)} · ${stringResource(R.string.hwdec_sw)}",
+                    stringResource(R.string.hwdec_sw_desc),
+                ),
+            )
+            options.forEach { (mode, title, subtitle) ->
+                val selected = mode == hwdecMode
+                DropdownMenuItem(
+                    onClick = {
+                        menuExpanded = false
+                        onSelectHwdec(mode)
+                    },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) GyroColors.PrimaryLight else Color.White,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.65f),
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = GyroIcons.Check,
+                                    contentDescription = null,
+                                    tint = GyroColors.PrimaryLight,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
     }
 }
 

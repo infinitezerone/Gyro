@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -168,6 +169,10 @@ fun createPlayerOverlayActions(
         onPreciseSeek = { targetMs, isScrubbing ->
             onResetControlsTimeout()
             viewModel.onPreciseSeek(targetMs, isScrubbing)
+        },
+        onSelectHwdec = { mode ->
+            onResetControlsTimeout()
+            viewModel.session.setHwdec(mode)
         },
     )
 }

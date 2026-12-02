@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component
 
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 
 /**
@@ -23,5 +24,6 @@ data class PlayerOverlayActions(
     val onScreenshot: () -> Unit = {},
     val onPausePlayback: () -> Unit = {},
     val onResumePlayback: () -> Unit = {},
-    val onPreciseSeek: (Long, Boolean) -> Unit = { _, _ -> }
+    val onPreciseSeek: (Long, Boolean) -> Unit = { _, _ -> },
+    val onSelectHwdec: (HwdecMode) -> Unit = {},
 )

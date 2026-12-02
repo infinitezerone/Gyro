@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -107,6 +108,7 @@ fun BoxScope.PlayerControlsOverlay(
     loadFilmstripThumbnail: (suspend (Long) -> android.graphics.Bitmap?)? = null,
     framePreviewAvailable: Boolean = true,
     videoAspectRatio: Float = 16f / 9f,
+    hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {}
 ) {
@@ -265,7 +267,9 @@ fun BoxScope.PlayerControlsOverlay(
                     onBack = onBack,
                     onEnterPiP = onEnterPiP,
                     onOpenSheetTab = onOpenSheetTab,
-                    hdrFormat = hdrFormat
+                    hdrFormat = hdrFormat,
+                    hwdecMode = hwdecMode,
+                    onSelectHwdec = actions.onSelectHwdec,
                 )
             }
         }

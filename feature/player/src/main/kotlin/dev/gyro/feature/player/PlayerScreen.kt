@@ -648,6 +648,7 @@ fun PlayerScreen(
                 posterBitmap = currentPosterBitmap,
                 framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
+                hwdecMode = hwdecMode,
             )
         }
 
@@ -821,6 +822,7 @@ private fun BoxScope.PlayerControlsHost(
     posterBitmap: Bitmap?,
     framePreviewAvailable: Boolean,
     videoAspectRatio: Float,
+    hwdecMode: dev.gyro.core.model.HwdecMode,
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -862,6 +864,7 @@ private fun BoxScope.PlayerControlsHost(
         loadFilmstripThumbnail = loadFilmstripThumbnail,
         framePreviewAvailable = framePreviewAvailable,
         videoAspectRatio = videoAspectRatio,
+        hwdecMode = hwdecMode,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
     )
