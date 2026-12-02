@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -40,12 +42,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.model.ChapterInfo
@@ -215,79 +223,90 @@ fun PlayerBottomBar(
             else chapters.lastOrNull { it.timeMs <= displayPos } ?: chapters.first()
         }
         val rowHorizontalPadding = if (isLandscape) LandscapeBarHorizontalExtra + 6.dp else 14.dp
-        Row(
+        val textShadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f)
+        val rowLineHeight = (timeFontSize.value + 2f).sp
+        val baseTextStyle = TextStyle(
+            fontSize = timeFontSize,
+            lineHeight = rowLineHeight,
+            shadow = textShadow,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both,
+            ),
+        )
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(BottomTimeChapterRowHeight)
                 .padding(horizontal = rowHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.CenterStart,
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(enabled = isVisible) { showRemainingTime = !showRemainingTime }
-                    .padding(vertical = 2.dp),
+                    .fillMaxWidth()
+                    .wrapContentHeight(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val timeText = remember(currentText, totalOrRemainingText) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                            append(currentText)
+                        }
+                        withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.70f))) {
+                            append(" / $totalOrRemainingText")
+                        }
+                    }
+                }
                 Text(
-                    text = currentText,
-                    style = TextStyle(
-                        fontSize = timeFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
-                    ),
+                    text = timeText,
+                    style = baseTextStyle.copy(fontFeatureSettings = "tnum"),
                     maxLines = 1,
-                )
-                Text(
-                    text = " / $totalOrRemainingText",
-                    style = TextStyle(
-                        fontSize = timeFontSize,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.70f),
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
-                    ),
-                    maxLines = 1,
-                )
-            }
-
-            if (activeChapter != null && isVisible) {
-                Text(
-                    text = " · ",
-                    style = TextStyle(
-                        fontSize = timeFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.55f),
-                        shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
-                    ),
-                )
-                Row(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .alignByBaseline()
                         .clip(RoundedCornerShape(4.dp))
-                        .clickable { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) }
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                        .clickable(enabled = isVisible) { showRemainingTime = !showRemainingTime },
+                )
+
+                if (activeChapter != null && isVisible) {
+                    val chapterInteraction = remember { MutableInteractionSource() }
+                    Text(
+                        text = " · ",
+                        style = baseTextStyle.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.55f),
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline(),
+                    )
                     Text(
                         text = activeChapter.title.ifBlank { stringResource(R.string.sheet_tab_chapters) },
-                        style = TextStyle(
-                            fontSize = timeFontSize,
+                        style = baseTextStyle.copy(
                             fontWeight = FontWeight.Medium,
                             color = Color.White.copy(alpha = 0.88f),
-                            shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .alignByBaseline()
+                            .clickable(
+                                interactionSource = chapterInteraction,
+                                indication = null,
+                            ) { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) },
                     )
                     Icon(
                         imageVector = GyroIcons.ChevronRight,
                         contentDescription = stringResource(R.string.sheet_tab_chapters),
                         tint = Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier
+                            .padding(start = 1.dp)
+                            .size(15.dp)
+                            .alignBy { (it.measuredHeight * 0.86f).roundToInt() }
+                            .clickable(
+                                interactionSource = chapterInteraction,
+                                indication = null,
+                            ) { onOpenSheetTab(PlayerSheetRoute.CHAPTERS) },
                     )
                 }
             }
