@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroExpandableSection
+import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
@@ -47,6 +48,7 @@ import dev.gyro.feature.player.component.sheet.common.formatDelayValue
 import dev.gyro.core.designsystem.component.GyroActionRow
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * 「字幕」领域二级页，按「选轨 → 获取 → 样式 → 延迟与兼容」四组组织：
@@ -97,8 +99,13 @@ internal fun SubtitleSettingsPanelContent(
         if (secondaryCandidates.isNotEmpty()) {
             SecondarySubtitleCard(
                 secondarySubId = state.effectiveSecondarySubId,
+                secondarySubPos = state.secondarySubPos,
+                secondarySubDelaySec = state.secondarySubDelaySec,
                 candidates = secondaryCandidates,
                 onSelectSecondary = callbacks.onSelectSecondarySubtitle,
+                onPreviewSecondaryPos = callbacks.onPreviewSecondarySubPos,
+                onSetSecondaryPos = callbacks.onSetSecondarySubPos,
+                onSetSecondaryDelay = callbacks.onSetSecondarySubDelay,
                 expanded = secondaryExpanded,
                 onToggle = { secondaryExpanded = !secondaryExpanded },
             )
@@ -198,8 +205,13 @@ private fun SubtitleAcquireSection(
 @Composable
 private fun SecondarySubtitleCard(
     secondarySubId: Int,
+    secondarySubPos: Long,
+    secondarySubDelaySec: Double,
     candidates: List<dev.gyro.engine.model.TrackInfo>,
     onSelectSecondary: (Int) -> Unit,
+    onPreviewSecondaryPos: (Long) -> Unit,
+    onSetSecondaryPos: (Long) -> Unit,
+    onSetSecondaryDelay: (Double) -> Unit,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -239,6 +251,29 @@ private fun SecondarySubtitleCard(
                     selected = secondarySubId == track.id,
                     enabled = !isBitmap,
                     onClick = { onSelectSecondary(track.id) },
+                )
+            }
+            if (secondarySubId > 0) {
+                GyroGroupDivider()
+                val posLabel = if (secondarySubPos == 0L) {
+                    stringResource(R.string.sub_secondary_pos_top)
+                } else {
+                    stringResource(R.string.sub_secondary_pos_pct_fmt, secondarySubPos.toInt())
+                }
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.sub_secondary_pos_label),
+                    valueText = posLabel,
+                    value = secondarySubPos.toFloat(),
+                    valueRange = 0f..100f,
+                    isModified = secondarySubPos != 0L,
+                    onValueChange = { onPreviewSecondaryPos(it.roundToLong().coerceIn(0L, 100L)) },
+                    onValueChangeFinished = { onSetSecondaryPos(secondarySubPos) },
+                )
+                GyroGroupDivider()
+                DelayCalibrationBlock(
+                    label = stringResource(R.string.sub_secondary_delay_label),
+                    currentSec = secondarySubDelaySec,
+                    onValueChange = onSetSecondaryDelay,
                 )
             }
         }

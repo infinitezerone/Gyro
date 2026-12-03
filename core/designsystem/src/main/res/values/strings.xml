@@ -663,6 +663,10 @@
     <string name="action_discard">放弃</string>
     <string name="track_secondary_subtitle">次字幕 (双语)</string>
     <string name="track_secondary_none">无次字幕</string>
+    <string name="sub_secondary_pos_label">次字幕纵向位置</string>
+    <string name="sub_secondary_delay_label">次字幕时间偏移</string>
+    <string name="sub_secondary_pos_top">顶部</string>
+    <string name="sub_secondary_pos_pct_fmt">%1$d%%</string>
 
     <!-- Group Headers -->
     <string name="custom_speed_slider">无级调速</string>

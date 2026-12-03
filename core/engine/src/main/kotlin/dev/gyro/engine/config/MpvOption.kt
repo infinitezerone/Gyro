@@ -63,6 +63,7 @@ enum class MpvOption(
     SLANG("slang", isHotApply = true),
     SUB_SCALE("sub-scale", isHotApply = true),
     SUB_POS("sub-pos", isHotApply = true),
+    SECONDARY_SUB_POS("secondary-sub-pos", isHotApply = true),
     SUB_FONT_PROVIDER("sub-font-provider"),
     SUB_FONTS_DIR("sub-fonts-dir"),
     SUB_FONT("sub-font", isHotApply = true),

@@ -373,10 +373,12 @@ class SettingsRepositoryTest {
 
             repo.setGamutMappingMode(dev.gyro.core.model.GamutMappingMode.PERCEPTUAL)
             repo.setInverseToneMapping(true)
+            repo.setSecondarySubtitlePositionPercent(18L)
             val colorUpdated = store.data.first()
             assertEquals("perceptual", colorUpdated.gamutMappingMode)
             assertEquals(dev.gyro.core.model.GamutMappingMode.PERCEPTUAL, colorUpdated.gamutMapping)
             assertTrue(colorUpdated.inverseToneMapping)
+            assertEquals(18L, colorUpdated.secondarySubtitlePositionPercent)
         } finally {
             scope.cancel()
         }

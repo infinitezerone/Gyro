@@ -100,6 +100,10 @@ class MpvOptionConfigurator(
         put(MpvOption.SLANG, settings.preferredSubtitleLanguages.trim())
         put(MpvOption.SUB_SCALE, (Math.round(settings.subtitleScale * 100.0) / 100.0).coerceIn(0.5, 3.0).toString())
         put(MpvOption.SUB_POS, settings.subtitlePositionPercent.coerceIn(0L, 100L).toString())
+        put(
+            MpvOption.SECONDARY_SUB_POS,
+            settings.secondarySubtitlePositionPercent.coerceIn(0L, 100L).toString(),
+        )
         put(MpvOption.SUB_ASS_OVERRIDE, settings.subAssOverrideLevel.persistedKey)
         put(MpvOption.SUB_CODEPAGE, settings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO })
         put(MpvOption.SUB_COLOR, settings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE })

@@ -86,6 +86,7 @@ data class MpvConfig(
             "sub-ass-override",
             "sub-scale",
             "sub-pos",
+            "secondary-sub-pos",
             "sub-color",
             "sub-border-size",
             "sub-back-color",

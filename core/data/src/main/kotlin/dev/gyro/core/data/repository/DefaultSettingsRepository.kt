@@ -135,6 +135,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setSubtitlePositionPercent(percent: Long) =
         updateSettings { it.copy(subtitlePositionPercent = percent.coerceIn(0L, 100L)) }
 
+    override suspend fun setSecondarySubtitlePositionPercent(percent: Long) =
+        updateSettings { it.copy(secondarySubtitlePositionPercent = percent.coerceIn(0L, 100L)) }
+
     override suspend fun setSubAssOverride(mode: SubAssOverrideMode) =
         updateSettings { it.copy(subAssOverrideMode = mode.persistedKey) }
 

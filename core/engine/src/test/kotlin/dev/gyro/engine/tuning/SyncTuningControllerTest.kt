@@ -3,6 +3,7 @@ package dev.gyro.engine.tuning
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
+import dev.gyro.engine.MpvNativeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -365,5 +366,24 @@ class SyncTuningControllerTest {
             setOf("blend-subtitles", "scale", "audio-spdif"),
             controller.mpvConfOverriddenKeys.value,
         )
+    }
+
+    @Test
+    fun secondarySubtitlePositionAndDelay_clampApplyAndReset() {
+        controller.registerObservers()
+        assertTrue(bridge.isPropertyObserved("secondary-sub-pos", MpvNativeBridge.Format.INT64))
+        assertTrue(bridge.isPropertyObserved("secondary-sub-delay", MpvNativeBridge.Format.DOUBLE))
+
+        controller.setSecondarySubPosition(150L)
+        assertEquals(100L, controller.secondarySubPositionPercent.value)
+        assertEquals(100L, bridge.properties["secondary-sub-pos"])
+
+        controller.setSecondarySubDelay(-12.34)
+        assertEquals(-10.0, controller.secondarySubDelaySec.value, 0.001)
+        assertEquals(-10.0, bridge.properties["secondary-sub-delay"] as Double, 0.001)
+
+        controller.resetDelays()
+        assertEquals(0.0, controller.secondarySubDelaySec.value, 0.001)
+        assertEquals(0.0, bridge.properties["secondary-sub-delay"] as Double, 0.001)
     }
 }

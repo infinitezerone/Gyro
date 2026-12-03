@@ -94,6 +94,7 @@ data class UserSettings(
     val preferredSubtitleLanguages: String = "",
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
+    val secondarySubtitlePositionPercent: Long = 0L,
     val subAssOverrideMode: String = SUB_ASS_OVERRIDE_RESPECT,
     val subtitleCodepage: String = SUBTITLE_CODEPAGE_AUTO,
     val subtitleColor: String = SUBTITLE_COLOR_WHITE,

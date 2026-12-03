@@ -310,6 +310,7 @@ class GyroPlayerEngine(
                     equalizerGains = audio.normalizeEqualizerGains(settings.equalizerGains),
                     subtitleScale = settings.subtitleScale.coerceIn(0.5, 3.0),
                     subtitlePositionPercent = settings.subtitlePositionPercent.coerceIn(0L, 100L),
+                    secondarySubPositionPercent = settings.secondarySubtitlePositionPercent.coerceIn(0L, 100L),
                     subAssOverrideMode = settings.subAssOverrideLevel,
                     subtitleCodepage = settings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO },
                     subtitleColor = settings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE },

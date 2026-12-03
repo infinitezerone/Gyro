@@ -239,6 +239,17 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun previewSecondarySubPosition(percent: Long) {
+        session.tuning.setSecondarySubPosition(percent)
+    }
+
+    fun setSecondarySubPosition(percent: Long) {
+        session.tuning.setSecondarySubPosition(percent)
+        viewModelScope.launch {
+            settingsRepository.setSecondarySubtitlePositionPercent(percent)
+        }
+    }
+
     fun setSubAssOverride(mode: SubAssOverrideMode) {
         session.tuning.setSubAssOverride(mode)
         viewModelScope.launch {

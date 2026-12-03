@@ -654,6 +654,10 @@
     <string name="action_discard">Discard</string>
     <string name="track_secondary_subtitle">Secondary subtitle</string>
     <string name="track_secondary_none">None</string>
+    <string name="sub_secondary_pos_label">Secondary subtitle position</string>
+    <string name="sub_secondary_delay_label">Secondary subtitle delay</string>
+    <string name="sub_secondary_pos_top">Top</string>
+    <string name="sub_secondary_pos_pct_fmt">%1$d%%</string>
 
     <!-- Group Headers -->
     <string name="custom_speed_slider">Continuous speed</string>

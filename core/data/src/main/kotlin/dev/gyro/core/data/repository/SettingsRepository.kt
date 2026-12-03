@@ -66,6 +66,7 @@ interface SettingsRepository {
     suspend fun setPreferredSubtitleLanguages(languages: String): UserSettings
     suspend fun setSubtitleScale(scale: Double): UserSettings
     suspend fun setSubtitlePositionPercent(percent: Long): UserSettings
+    suspend fun setSecondarySubtitlePositionPercent(percent: Long): UserSettings
     suspend fun setSubAssOverride(mode: SubAssOverrideMode): UserSettings
     suspend fun setSubtitleCodepage(codepage: String): UserSettings
     suspend fun setSubtitleColor(colorHex: String): UserSettings

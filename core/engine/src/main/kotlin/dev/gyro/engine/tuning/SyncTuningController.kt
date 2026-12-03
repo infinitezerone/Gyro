@@ -48,6 +48,9 @@ class SyncTuningController(
     private val _subtitleDelaySec = store.property({ it.subtitleDelaySec }) { s, v -> s.copy(subtitleDelaySec = v) }
     override val subtitleDelaySec: StateFlow<Double> = _subtitleDelaySec.asStateFlow()
 
+    private val _secondarySubDelaySec = store.property({ it.secondarySubDelaySec }) { s, v -> s.copy(secondarySubDelaySec = v) }
+    override val secondarySubDelaySec: StateFlow<Double> = _secondarySubDelaySec.asStateFlow()
+
     private val _audioDelaySec = store.property({ it.audioDelaySec }) { s, v -> s.copy(audioDelaySec = v) }
     override val audioDelaySec: StateFlow<Double> = _audioDelaySec.asStateFlow()
 
@@ -56,6 +59,9 @@ class SyncTuningController(
 
     private val _subtitlePositionPercent = store.property({ it.subtitlePositionPercent }) { s, v -> s.copy(subtitlePositionPercent = v) }
     override val subtitlePositionPercent: StateFlow<Long> = _subtitlePositionPercent.asStateFlow()
+
+    private val _secondarySubPositionPercent = store.property({ it.secondarySubPositionPercent }) { s, v -> s.copy(secondarySubPositionPercent = v) }
+    override val secondarySubPositionPercent: StateFlow<Long> = _secondarySubPositionPercent.asStateFlow()
 
     private val _subAssOverrideMode = store.property({ it.subAssOverrideMode }) { s, v -> s.copy(subAssOverrideMode = v) }
     override val subAssOverrideMode: StateFlow<SubAssOverrideMode> = _subAssOverrideMode.asStateFlow()
@@ -99,6 +105,13 @@ class SyncTuningController(
             parseMpvConf = { raw -> raw.toLongOrNull()?.coerceIn(SUB_POS_RANGE) },
         ),
         LayeredOptionBinding(
+            mpvKey = "secondary-sub-pos",
+            target = _secondarySubPositionPercent,
+            guiSelector = { it.secondarySubtitlePositionPercent },
+            normalizeGui = { it.coerceIn(SUB_POS_RANGE) },
+            parseMpvConf = { raw -> raw.toLongOrNull()?.coerceIn(SUB_POS_RANGE) },
+        ),
+        LayeredOptionBinding(
             mpvKey = "sub-ass-override",
             target = _subAssOverrideMode,
             guiSelector = { it.subAssOverrideLevel },
@@ -138,9 +151,11 @@ class SyncTuningController(
 
     override fun registerObservers() {
         bridge.observeProperty("sub-delay", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("secondary-sub-delay", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("audio-delay", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("sub-scale", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("sub-pos", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("secondary-sub-pos", MpvNativeBridge.Format.INT64)
     }
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
@@ -269,11 +284,13 @@ class SyncTuningController(
         when (event) {
             is MpvEvent.DoubleProperty -> when (event.name) {
                 "sub-delay" -> _subtitleDelaySec.value = event.value
+                "secondary-sub-delay" -> _secondarySubDelaySec.value = event.value
                 "audio-delay" -> _audioDelaySec.value = event.value
                 "sub-scale" -> _subtitleScale.value = event.value
             }
             is MpvEvent.LongProperty -> when (event.name) {
                 "sub-pos" -> _subtitlePositionPercent.value = event.value
+                "secondary-sub-pos" -> _secondarySubPositionPercent.value = event.value
             }
             else -> Unit
         }
@@ -294,6 +311,12 @@ class SyncTuningController(
         bridge.setPropertyDouble("sub-delay", clamped)
     }
 
+    override fun setSecondarySubDelay(delaySec: Double) {
+        val clamped = roundAndClamp(delaySec, 10.0, SUB_DELAY_RANGE)
+        _secondarySubDelaySec.value = clamped
+        bridge.setPropertyDouble("secondary-sub-delay", clamped)
+    }
+
     override fun setAudioDelay(delaySec: Double) {
         val clamped = roundAndClamp(delaySec, 10.0, AUDIO_DELAY_RANGE)
         _audioDelaySec.value = clamped
@@ -312,6 +335,13 @@ class SyncTuningController(
         _subtitlePositionPercent.value = clamped
         clearMpvConfOverride("sub-pos")
         bridge.setPropertyLong("sub-pos", clamped)
+    }
+
+    override fun setSecondarySubPosition(percent: Long) {
+        val clamped = percent.coerceIn(SUB_POS_RANGE)
+        _secondarySubPositionPercent.value = clamped
+        clearMpvConfOverride("secondary-sub-pos")
+        bridge.setPropertyLong("secondary-sub-pos", clamped)
     }
 
     override fun setSubAssOverride(mode: SubAssOverrideMode) {
@@ -359,8 +389,10 @@ class SyncTuningController(
 
     override fun resetDelays() {
         _subtitleDelaySec.value = 0.0
+        _secondarySubDelaySec.value = 0.0
         _audioDelaySec.value = 0.0
         bridge.setPropertyDouble("sub-delay", 0.0)
+        bridge.setPropertyDouble("secondary-sub-delay", 0.0)
         bridge.setPropertyDouble("audio-delay", 0.0)
     }
 

@@ -78,9 +78,11 @@ data class PlaybackSnapshot(
 
     // A/V sync calibration
     val subtitleDelaySec: Double = 0.0,
+    val secondarySubDelaySec: Double = 0.0,
     val audioDelaySec: Double = 0.0,
     val subtitleScale: Double = 1.0,
     val subtitlePositionPercent: Long = 100L,
+    val secondarySubPositionPercent: Long = 0L,
     val subAssOverrideMode: SubAssOverrideMode = SubAssOverrideMode.RESPECT,
     val subtitleCodepage: String = SUBTITLE_CODEPAGE_AUTO,
     val subtitleColor: String = SUBTITLE_COLOR_WHITE,

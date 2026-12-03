@@ -12,9 +12,13 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface TuningController {
     val subtitleDelaySec: StateFlow<Double>
+    val secondarySubDelaySec: StateFlow<Double>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(0.0)
     val audioDelaySec: StateFlow<Double>
     val subtitleScale: StateFlow<Double>
     val subtitlePositionPercent: StateFlow<Long>
+    val secondarySubPositionPercent: StateFlow<Long>
+        get() = kotlinx.coroutines.flow.MutableStateFlow(0L)
     val subAssOverrideMode: StateFlow<SubAssOverrideMode>
         get() = kotlinx.coroutines.flow.MutableStateFlow(SubAssOverrideMode.RESPECT)
     val subtitleCodepage: StateFlow<String> get() = kotlinx.coroutines.flow.MutableStateFlow(SUBTITLE_CODEPAGE_AUTO)
@@ -24,10 +28,12 @@ interface TuningController {
     val mpvConfOverriddenKeys: StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 
     fun setSubtitleDelay(delaySec: Double)
+    fun setSecondarySubDelay(delaySec: Double) {}
     fun setAudioDelay(delaySec: Double)
     fun setSubtitleScale(scale: Double)
     fun setSubtitlePosition(percent: Long)
     fun setSubtitlePosition(percent: Int) = setSubtitlePosition(percent.toLong())
+    fun setSecondarySubPosition(percent: Long) {}
     fun setSubAssOverride(mode: SubAssOverrideMode) {}
     fun setSubtitleCodepage(codepage: String) {}
     fun setSubtitleFont(family: String) {}
