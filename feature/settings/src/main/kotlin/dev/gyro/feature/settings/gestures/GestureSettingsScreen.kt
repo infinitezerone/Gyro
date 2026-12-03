@@ -142,10 +142,14 @@ fun GestureSettingsContent(
                 }
             }
 
+            item {
+                GestureZonePreviewCard(
+                    config = config,
+                    gesturesEnabled = gesturesEnabled,
+                )
+            }
+
             if (gesturesEnabled) {
-                item {
-                    GestureZonePreviewCard(config = config)
-                }
 
                 // 1. 垂直滑动手势（分段选择模式 + 条件显示音量/亮度细项）
                 item {

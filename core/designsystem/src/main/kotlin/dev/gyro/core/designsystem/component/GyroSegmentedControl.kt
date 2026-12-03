@@ -33,16 +33,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.core.designsystem.theme.GyroTypography
 
 /**
  * Gyro 风格分段选择器（凹槽轨道 + 弹簧滑动高亮块 + [expressivePress] 物理微缩放）。
@@ -64,7 +66,7 @@ fun GyroSegmentedControl(
     val hasSelection = selectedIndex in options.indices
     val safeIndex = if (hasSelection) selectedIndex else 0
     val trackBackground = if (GyroColors.IsDark) GyroColors.Surface else GyroColors.PanelTrack
-    val thumbShape = RoundedCornerShape(8.dp)
+    val thumbShape = RoundedCornerShape(GyroDimens.SegmentedThumbRadius)
     val thumbColor = when {
         GyroColors.IsMonochrome -> Color.White
         GyroColors.IsDark -> GyroColors.PanelCardElevated
@@ -72,19 +74,19 @@ fun GyroSegmentedControl(
     }
     val thumbBorder = when {
         GyroColors.IsMonochrome -> null
-        GyroColors.IsDark -> BorderStroke(0.75.dp, GyroColors.Primary.copy(alpha = 0.38f))
-        else -> BorderStroke(0.75.dp, GyroColors.Primary.copy(alpha = 0.25f))
+        GyroColors.IsDark -> BorderStroke(GyroDimens.SelectedBorder, GyroColors.Primary.copy(alpha = 0.38f))
+        else -> BorderStroke(GyroDimens.SelectedBorder, GyroColors.Primary.copy(alpha = 0.25f))
     }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(GyroDimens.ChipHeight + 4.dp)
+            .height(GyroDimens.SegmentedHeight)
             .alpha(if (enabled) 1f else 0.45f)
             .clip(GyroShapes.Chip)
             .background(trackBackground)
-            .border(0.5.dp, GyroColors.PanelBorder, GyroShapes.Chip)
-            .padding(3.dp),
+            .border(GyroDimens.HairlineBorder, GyroColors.PanelBorder, GyroShapes.Chip)
+            .padding(GyroDimens.SegmentedTrackPadding),
     ) {
         val segmentWidth = maxWidth / options.size
         val thumbOffsetX by animateDpAsState(
@@ -121,6 +123,7 @@ fun GyroSegmentedControl(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(thumbShape)
+                        .semantics { this.selected = selected }
                         .expressivePress(
                             interactionSource = interactionSource,
                             pressedScale = 0.96f,
@@ -142,13 +145,14 @@ fun GyroSegmentedControl(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        style = GyroTypography.Subtitle.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                         color = textColor,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp),
+                        modifier = Modifier.padding(horizontal = GyroDimens.SegmentedLabelPaddingHorizontal),
                     )
                 }
             }

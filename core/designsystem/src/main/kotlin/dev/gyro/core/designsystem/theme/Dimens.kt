@@ -61,4 +61,26 @@ object GyroDimens {
 
     /** 均衡器单段推子的最小列宽，多段排布时用 weight 均分并以此兜底。 */
     val FaderMinWidth: Dp = 28.dp
+
+    /** 细线边框厚度。 */
+    val HairlineBorder: Dp = 0.5.dp
+
+    /** 选中态强调边框厚度。 */
+    val SelectedBorder: Dp = 0.75.dp
+
+    /** 紧凑元素间距与徽标内边距。 */
+    val CompactGap: Dp = 4.dp
+    val InlineGap: Dp = 6.dp
+    val BadgePaddingHorizontal: Dp = 8.dp
+    val BadgePaddingVertical: Dp = 3.dp
+
+    /** 实时预览示意卡内边距。 */
+    val PreviewPaddingHorizontal: Dp = 6.dp
+    val PreviewPaddingVertical: Dp = 10.dp
+
+    /** 分段选择器轨道与滑块尺寸。 */
+    val SegmentedHeight: Dp = ChipHeight + 4.dp
+    val SegmentedTrackPadding: Dp = 3.dp
+    val SegmentedThumbRadius: Dp = 8.dp
+    val SegmentedLabelPaddingHorizontal: Dp = 6.dp
 }
