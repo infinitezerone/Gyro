@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -213,22 +215,34 @@ class MpvEventPipelineTest {
 
     @Test(timeout = 10_000)
     fun subscribe_doesNotReplayEventsPublishedBeforeSubscription() {
-        val pipeline = newPipeline()
-        val scope = newScope()
-        pipeline.publish(MpvEvent.Lifecycle(MpvNativeBridge.Event.FILE_LOADED))
-        awaitTrue { pipeline.subscriptionCount.value == 0 }
-
-        val received = CopyOnWriteArrayList<MpvEvent>()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            pipeline.events.collect { received.add(it) }
+        val pumpExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "pipeline-pre-sub-pump").apply { isDaemon = true }
         }
-        awaitTrue { pipeline.subscriptionCount.value == 1 }
-        assertEquals(0, received.size)
+        val pumpScope = CoroutineScope(SupervisorJob() + pumpExecutor.asCoroutineDispatcher())
+        val pipeline = MpvEventPipeline(parentScope = pumpScope)
+        try {
+            val scope = newScope()
+            pipeline.publish(MpvEvent.Lifecycle(MpvNativeBridge.Event.FILE_LOADED))
+            // Drain the pre-subscription event on the dedicated pump thread before collecting so
+            // slow CI dispatchers cannot deliver it after subscriptionCount reaches 1.
+            pumpExecutor.submit {}.get(5, TimeUnit.SECONDS)
 
-        val next = MpvEvent.Lifecycle(MpvNativeBridge.Event.END_FILE)
-        pipeline.publish(next)
-        awaitTrue { received.size == 1 }
-        assertEquals(listOf(next), received)
+            val received = CopyOnWriteArrayList<MpvEvent>()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                pipeline.events.collect { received.add(it) }
+            }
+            awaitTrue { pipeline.subscriptionCount.value == 1 }
+            assertEquals(0, received.size)
+
+            val next = MpvEvent.Lifecycle(MpvNativeBridge.Event.END_FILE)
+            pipeline.publish(next)
+            awaitTrue { received.isNotEmpty() }
+            assertEquals(listOf(next), received)
+        } finally {
+            pipeline.close()
+            pumpScope.cancel()
+            pumpExecutor.shutdownNow()
+        }
     }
 
     @Test(timeout = 10_000)
