@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""
+Gyro Project - Cross-Platform Jujutsu (jj) Guard & CI Helper
+
+Works on Windows, macOS, and Linux without bash/Git hooks. Reuses
+scripts/check_encoding.py and scripts/validate_commits.py so local checks
+match the repository's CI rules.
+
+Examples:
+    python scripts/jj_guard.py commit -m "feat(player): add chapter marker"
+    python scripts/jj_guard.py check
+    python scripts/jj_guard.py check --full
+    python scripts/jj_guard.py push
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+# Avoid creating scripts/__pycache__ when importing sibling helpers.
+sys.dont_write_bytecode = True
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPTS_DIR.parent
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_encoding  # noqa: E402
+import validate_commits  # noqa: E402
+
+FORBIDDEN_PATTERN = re.compile(
+    r"\.(apk|dex|hprof|so|py[cod])$|(^|/)target/|(^|/)build/|(^|/)__pycache__/"
+)
+RECORD_SEP = "\x1e"
+FIELD_SEP = "\x1f"
+
+
+def run_jj(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    """Runs jj with --no-pager from the repository root."""
+    return subprocess.run(
+        ["jj", "--no-pager", *args],
+        cwd=REPO_ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=check,
+    )
+
+
+def run_streaming(cmd: list[str], label: str) -> None:
+    """Runs a build/test command with inherited stdio, exiting on failure."""
+    print(f"==> {label}: {' '.join(cmd)}")
+    proc = subprocess.run(cmd, cwd=REPO_ROOT)
+    if proc.returncode != 0:
+        raise SystemExit(proc.returncode)
+
+
+def list_changed_files(revset: str) -> list[str]:
+    """Returns unique non-deleted relative file paths touched in revset."""
+    template = 'diff.files().map(|f| f.status() ++ "\\t" ++ f.path().display() ++ "\\n").join("")'
+    res = run_jj("log", "-r", revset, "--no-graph", "-T", template)
+    seen: set[str] = set()
+    files: list[str] = []
+    for line in res.stdout.splitlines():
+        if "\t" not in line:
+            continue
+        status, raw_path = line.split("\t", 1)
+        if status.strip() == "removed":
+            continue
+        norm = raw_path.strip().replace("\\", "/")
+        if norm and norm not in seen:
+            seen.add(norm)
+            files.append(norm)
+    return files
+
+
+def list_all_tracked_files() -> list[str]:
+    """Returns all files tracked by jj at the working copy."""
+    res = run_jj("file", "list")
+    return [line.strip().replace("\\", "/") for line in res.stdout.splitlines() if line.strip()]
+
+
+def check_files_hygiene(paths: list[str]) -> bool:
+    """Verifies no forbidden artifacts are tracked and text sources are valid UTF-8."""
+    ok = True
+    forbidden = [p for p in paths if FORBIDDEN_PATTERN.search(p)]
+    if forbidden:
+        ok = False
+        print("FAIL: Forbidden build artifacts or binaries detected:")
+        for p in forbidden:
+            print(f"  - {p}")
+
+    text_files = [
+        p for p in paths
+        if p.endswith(check_encoding.TEXT_SUFFIXES) and (REPO_ROOT / p).is_file()
+    ]
+    encoding_failed = [p for p in text_files if not check_encoding.check(str(REPO_ROOT / p))]
+    if encoding_failed:
+        ok = False
+
+    if ok:
+        print(f"OK: File hygiene passed ({len(text_files)} text file(s) checked).")
+    return ok
+
+
+def check_commit_range(revset: str, require_wc_description: bool = False) -> bool:
+    """Validates commit messages in revset via validate_commits.check_commit_message."""
+    template = (
+        'commit_id.short(8) ++ "\\x1f" ++ '
+        'if(current_working_copy, "1", "0") ++ "\\x1f" ++ '
+        'description ++ "\\x1e"'
+    )
+    res = run_jj("log", "-r", revset, "--no-graph", "-T", template)
+    records = [r for r in res.stdout.split(RECORD_SEP) if r]
+    if not records:
+        print(f"OK: No commits in '{revset}' to validate.")
+        return True
+
+    checked = 0
+    failed = 0
+    for rec in records:
+        parts = rec.split(FIELD_SEP, 2)
+        if len(parts) != 3:
+            continue
+        commit_id, is_wc, msg = parts
+        msg_stripped = msg.strip()
+        if is_wc == "1" and not msg_stripped and not require_wc_description:
+            continue
+        checked += 1
+        errs = validate_commits.check_commit_message(msg_stripped)
+        if errs:
+            failed += 1
+            print(f"FAIL: Commit {commit_id} failed validation:")
+            for err in errs:
+                print(f"  - {err}")
+
+    if failed:
+        return False
+    print(f"OK: {checked} commit message(s) in '{revset}' passed validation.")
+    return True
+
+
+def run_rust_checks() -> None:
+    """Runs formatting, strict host + Android Clippy, and Rust unit tests."""
+    run_streaming(["cargo", "fmt", "--check"], "Rust fmt")
+    run_streaming(
+        ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        "Rust clippy (host)",
+    )
+    run_streaming(
+        ["cargo", "clippy", "--workspace", "--target", "aarch64-linux-android", "--", "-D", "warnings"],
+        "Rust clippy (Android)",
+    )
+    run_streaming(["cargo", "check", "--workspace", "--all-targets"], "Rust check")
+    run_streaming(["cargo", "test", "--workspace"], "Rust test")
+
+
+def run_android_checks() -> None:
+    """Runs Gradle unit tests, debug APK assembly (with boundary checks), and Lint."""
+    gradlew = str(REPO_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
+    run_streaming([gradlew, "testDebugUnitTest", "--continue"], "Android unit tests")
+    run_streaming([gradlew, "assembleDebug"], "Android assembleDebug")
+    run_streaming([gradlew, ":app:lintDebug"], "Android Lint")
+
+
+def working_copy_is_dirty() -> bool:
+    """Returns True if @ has uncommitted file changes."""
+    res = run_jj("diff", "--from", "@-", "--to", "@", "--summary")
+    return bool(res.stdout.strip())
+
+
+def cmd_commit(args: argparse.Namespace) -> int:
+    errs = validate_commits.check_commit_message(args.message.strip())
+    if errs:
+        print("FAIL: Invalid commit message:")
+        for err in errs:
+            print(f"  - {err}")
+        return 1
+    print("OK: Commit message passed validation.")
+
+    if not args.allow_empty and not working_copy_is_dirty():
+        print("FAIL: Working copy (@) has no changes. Pass --allow-empty to commit anyway.")
+        return 1
+
+    changed = list_changed_files("@")
+    if not check_files_hygiene(changed):
+        return 1
+
+    if args.rust or args.full:
+        run_rust_checks()
+    if args.full:
+        run_android_checks()
+
+    if args.dry_run:
+        print(f"Dry run: would run `jj --no-pager commit -m {args.message!r}`.")
+        return 0
+
+    proc = subprocess.run(["jj", "--no-pager", "commit", "-m", args.message], cwd=REPO_ROOT)
+    return proc.returncode
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    paths = list_all_tracked_files() if args.all else list_changed_files(args.rev)
+    ok = check_files_hygiene(paths)
+    if not check_commit_range(args.rev):
+        ok = False
+    if not ok:
+        return 1
+
+    if args.rust or args.full:
+        run_rust_checks()
+    if args.android or args.full:
+        run_android_checks()
+    return 0
+
+
+def cmd_push(args: argparse.Namespace) -> int:
+    if working_copy_is_dirty():
+        print(
+            "FAIL: Working copy (@) has uncommitted changes. "
+            "Commit or squash them before pushing."
+        )
+        return 1
+
+    revset = f"{args.bookmark}..@-"
+    unpushed = run_jj("log", "-r", revset, "--no-graph", "-T", 'commit_id.short(8) ++ "\\n"')
+    if not unpushed.stdout.strip():
+        print(f"Nothing to push: '{revset}' is empty.")
+        return 0
+
+    changed = list_changed_files(revset)
+    if not check_files_hygiene(changed):
+        return 1
+    if not check_commit_range(revset):
+        return 1
+
+    if args.rust or args.full:
+        run_rust_checks()
+    if args.full:
+        run_android_checks()
+
+    if args.dry_run:
+        print(
+            f"Dry run: would move bookmark '{args.bookmark}' to @- "
+            f"and push via `jj --no-pager git push --bookmark {args.bookmark}`."
+        )
+        return 0
+
+    run_streaming(["jj", "--no-pager", "bookmark", "set", args.bookmark, "-r", "@-"], "Set bookmark")
+    run_streaming(["jj", "--no-pager", "git", "push", "--bookmark", args.bookmark], "Push bookmark")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Cross-platform jj commit, check, and push guard for Gyro.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_commit = sub.add_parser("commit", help="Validate @ and commit with jj.")
+    p_commit.add_argument("-m", "--message", required=True, help="Conventional commit message.")
+    p_commit.add_argument("--allow-empty", action="store_true", help="Allow committing empty @.")
+    p_commit.add_argument("--rust", action="store_true", help="Run Rust fmt/clippy/test checks.")
+    p_commit.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks.")
+    p_commit.add_argument("--dry-run", action="store_true", help="Validate without committing.")
+    p_commit.set_defaults(func=cmd_commit)
+
+    p_check = sub.add_parser("check", help="Run hygiene, commit, and optional build/test checks.")
+    p_check.add_argument("--rev", default="master..@", help="jj revset to check (default: master..@).")
+    p_check.add_argument("--all", action="store_true", help="Check all tracked files for encoding/artifacts.")
+    p_check.add_argument("--rust", action="store_true", help="Run Rust fmt/clippy/test checks.")
+    p_check.add_argument("--android", action="store_true", help="Run Android unit tests, build, and lint.")
+    p_check.add_argument("--full", action="store_true", help="Run both --rust and --android checks.")
+    p_check.set_defaults(func=cmd_check)
+
+    p_push = sub.add_parser("push", help="Validate unpushed history, move bookmark, and push.")
+    p_push.add_argument("--bookmark", default="master", help="Target bookmark to update and push.")
+    p_push.add_argument("--rust", action="store_true", help="Run Rust checks before pushing.")
+    p_push.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks before pushing.")
+    p_push.add_argument("--dry-run", action="store_true", help="Validate without moving bookmark or pushing.")
+    p_push.set_defaults(func=cmd_push)
+
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

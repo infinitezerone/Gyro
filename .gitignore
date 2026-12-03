@@ -31,3 +31,7 @@ mpv_android_comments.*
 .mimosa/
 
 *.perfetto-trace
+
+# Python bytecode
+__pycache__/
+*.py[cod]
