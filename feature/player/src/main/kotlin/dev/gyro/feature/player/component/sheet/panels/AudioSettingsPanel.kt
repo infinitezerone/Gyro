@@ -37,6 +37,8 @@ import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
+import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
 import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.component.findMatchedEqPresetIndex
@@ -261,6 +263,7 @@ private fun AudioSyncAndOutputCard(
     val summaryParts = buildList {
         if (delayModified) add(formatDelayValue(state.audioDelaySec))
         if (state.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
+        if (state.audioNormalizeDownmix) add(stringResource(R.string.audio_normalize_downmix))
         if (state.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
     }
     val summary = if (summaryParts.isEmpty()) {
@@ -288,6 +291,11 @@ private fun AudioSyncAndOutputCard(
             StereoDownmixSwitchRow(
                 checked = state.stereoDownmix,
                 onCheckedChange = callbacks.onSetStereoDownmix,
+            )
+            GyroGroupDivider()
+            AudioNormalizeDownmixSwitchRow(
+                checked = state.audioNormalizeDownmix,
+                onCheckedChange = callbacks.onSetAudioNormalizeDownmix,
             )
             GyroGroupDivider()
             AudioPassthroughSwitchRow(

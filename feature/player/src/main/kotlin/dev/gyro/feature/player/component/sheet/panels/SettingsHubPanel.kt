@@ -528,6 +528,7 @@ private fun CoreDomainsCard(
         eqMod ||
         audioDelayTag != null ||
         state.stereoDownmix ||
+        state.audioNormalizeDownmix ||
         state.audioPassthrough
     val audioSummary = listOfNotNull(audioTrackName, volTag, audioDelayTag).joinToString(" · ")
 

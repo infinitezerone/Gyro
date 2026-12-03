@@ -35,6 +35,9 @@ data class MediaInfo(
     val demuxerName: String = "",
     val libplaceboVersion: String = "",
     val renderBackend: String = "",
+    val videoDemuxFps: Double = 0.0,
+    val videoDemuxBitrate: Long = 0L,
+    val audioDemuxBitrate: Long = 0L,
 ) {
     val formattedFileSize: String
         get() {
@@ -49,11 +52,17 @@ data class MediaInfo(
             }
         }
 
+    val effectiveVideoBitrate: Long
+        get() = if (videoBitrate > 0L) videoBitrate else videoDemuxBitrate
+
+    val effectiveAudioBitrate: Long
+        get() = if (audioBitrate > 0L) audioBitrate else audioDemuxBitrate
+
     val formattedVideoBitrate: String
-        get() = if (videoBitrate > 0) "${videoBitrate / 1000} kbps" else "--"
+        get() = if (effectiveVideoBitrate > 0) "${effectiveVideoBitrate / 1000} kbps" else "--"
 
     val formattedAudioBitrate: String
-        get() = if (audioBitrate > 0) "${audioBitrate / 1000} kbps" else "--"
+        get() = if (effectiveAudioBitrate > 0) "${effectiveAudioBitrate / 1000} kbps" else "--"
 
     val formattedSampleRate: String
         get() = if (audioSampleRate > 0) "${audioSampleRate} Hz" else "--"

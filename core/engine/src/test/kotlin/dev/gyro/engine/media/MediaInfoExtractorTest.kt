@@ -58,4 +58,34 @@ class MediaInfoExtractorTest {
         assertEquals("mediacodec-copy", info.hwdecCurrent)
         assertEquals(5L, info.droppedFrames)
     }
+
+    @Test
+    fun extract_readsSelectedTrackDemuxFpsAndDemuxBitrate() {
+        val bridge = FakeMpvNativeBridge().apply {
+            properties["track-list/count"] = 3L
+            properties["track-list/0/type"] = "video"
+            properties["track-list/0/selected"] = true
+            properties["track-list/0/demux-fps"] = 23.976
+            properties["track-list/0/demux-bitrate"] = 15_000_000L
+            properties["track-list/1/type"] = "audio"
+            properties["track-list/1/selected"] = false
+            properties["track-list/1/demux-bitrate"] = 128_000L
+            properties["track-list/2/type"] = "audio"
+            properties["track-list/2/selected"] = true
+            properties["track-list/2/demux-bitrate"] = 640_000L
+        }
+
+        val info = MediaInfoExtractor.extract(
+            bridge = bridge,
+            store = PlaybackStore(),
+            videoDimensions = VideoDimensions(1920, 1080),
+            durationMs = 60_000L,
+        )
+
+        assertEquals(23.976, info.videoDemuxFps, 0.001)
+        assertEquals(15_000_000L, info.videoDemuxBitrate)
+        assertEquals(640_000L, info.audioDemuxBitrate)
+        assertEquals(15_000_000L, info.effectiveVideoBitrate)
+        assertEquals(640_000L, info.effectiveAudioBitrate)
+    }
 }

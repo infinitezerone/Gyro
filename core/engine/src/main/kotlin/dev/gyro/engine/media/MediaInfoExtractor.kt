@@ -53,6 +53,25 @@ object MediaInfoExtractor {
         } else {
             ""
         }
+        var videoDemuxFps = 0.0
+        var videoDemuxBitrate = 0L
+        var audioDemuxBitrate = 0L
+        val trackCount = bridge.getLong("track-list/count") ?: 0L
+        for (i in 0 until trackCount) {
+            if (bridge.getBoolean("track-list/$i/selected") != true) continue
+            when (bridge.getPropertyString("track-list/$i/type")?.trim()?.lowercase()) {
+                "video" -> {
+                    videoDemuxFps = bridge.getDouble("track-list/$i/demux-fps")
+                        ?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+                    videoDemuxBitrate = bridge.getLong("track-list/$i/demux-bitrate")
+                        ?.takeIf { it > 0L } ?: 0L
+                }
+                "audio" -> {
+                    audioDemuxBitrate = bridge.getLong("track-list/$i/demux-bitrate")
+                        ?.takeIf { it > 0L } ?: 0L
+                }
+            }
+        }
 
         return MediaInfo(
             title = title,
@@ -84,6 +103,9 @@ object MediaInfoExtractor {
             demuxerName = demuxer,
             libplaceboVersion = placeboVer,
             renderBackend = backendKey,
+            videoDemuxFps = videoDemuxFps,
+            videoDemuxBitrate = videoDemuxBitrate,
+            audioDemuxBitrate = audioDemuxBitrate,
         )
     }
 }

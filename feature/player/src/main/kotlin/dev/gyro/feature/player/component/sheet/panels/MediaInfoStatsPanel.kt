@@ -80,10 +80,17 @@ private fun MediaInfoSection(
                 MediaInfoRow(label = stringResource(R.string.info_video_codec), value = shortCodecName(codec))
                 MediaInfoRow(label = stringResource(R.string.info_native_resolution), value = resolution)
                 MediaInfoRow(label = stringResource(R.string.info_dynamic_range), value = hdr)
-                if (resolvedInfo.videoFps > 0) {
+                val displayFps = resolvedInfo.videoDemuxFps.takeIf { it > 0 } ?: resolvedInfo.videoFps
+                if (displayFps > 0) {
                     MediaInfoRow(
                         label = stringResource(R.string.info_native_framerate),
-                        value = "${String.format(Locale.US, "%.3f", resolvedInfo.videoFps)} FPS",
+                        value = "${String.format(Locale.US, "%.3f", displayFps)} FPS",
+                    )
+                }
+                if (resolvedInfo.effectiveVideoBitrate > 0) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.info_video_bitrate),
+                        value = resolvedInfo.formattedVideoBitrate,
                     )
                 }
                 MediaInfoRow(
@@ -94,6 +101,12 @@ private fun MediaInfoSection(
                     MediaInfoRow(
                         label = stringResource(R.string.info_audio_sample_rate),
                         value = resolvedInfo.formattedSampleRate,
+                    )
+                }
+                if (resolvedInfo.effectiveAudioBitrate > 0) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.info_audio_bitrate),
+                        value = resolvedInfo.formattedAudioBitrate,
                     )
                 }
                 if (resolvedInfo.audioOutputDriver.isNotBlank()) {

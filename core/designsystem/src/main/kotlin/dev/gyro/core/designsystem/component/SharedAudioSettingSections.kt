@@ -185,6 +185,22 @@ fun StereoDownmixSwitchRow(
 }
 
 @Composable
+fun AudioNormalizeDownmixSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GyroSwitchRow(
+        title = stringResource(R.string.audio_normalize_downmix),
+        subtitle = stringResource(R.string.audio_normalize_downmix_desc),
+        icon = GyroIcons.Tune,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+    )
+}
+
+@Composable
 fun AudioPassthroughSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,

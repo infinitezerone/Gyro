@@ -11,6 +11,7 @@ interface AudioController {
     val softwareVolume: StateFlow<Double>
     val nightMode: StateFlow<Boolean>
     val stereoDownmix: StateFlow<Boolean>
+    val audioNormalizeDownmix: StateFlow<Boolean>
 
     /**
      * Graphical equaliser, in dB, always [EQUALIZER_BANDS] entries.
@@ -25,6 +26,7 @@ interface AudioController {
     fun resetSoftwareGain()
     fun setNightMode(enabled: Boolean)
     fun setStereoDownmix(enabled: Boolean)
+    fun setAudioNormalizeDownmix(enabled: Boolean) {}
     fun setAudioPassthrough(enabled: Boolean)
     fun setEqualizerGains(gainsDb: List<Double>)
 

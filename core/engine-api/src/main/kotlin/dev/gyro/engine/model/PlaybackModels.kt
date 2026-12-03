@@ -33,6 +33,8 @@ data class TrackInfo(
     val codec: String = "",
     val subtitleKind: SubtitleTrackKind = SubtitleTrackKind.fromCodec(codec),
     val demuxDurationSec: Double? = null,
+    val demuxFps: Double? = null,
+    val demuxBitrate: Long? = null,
 )
 
 /**

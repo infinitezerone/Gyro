@@ -432,4 +432,28 @@ class MpvOptionConfiguratorTest {
         assertEquals("relative", bridge.properties["gamut-mapping-mode"])
         assertEquals("no", bridge.properties["inverse-tone-mapping"])
     }
+
+    @Test
+    fun audioNormalizeDownmix_appliesHotUpdatesAndRespectsMpvConfOverride() {
+        configurator.applyInitial(
+            bridge,
+            emptyMap(),
+            UserSettings(audioNormalizeDownmix = true),
+        )
+        assertEquals("yes", bridge.options["audio-normalize-downmix"])
+
+        bridge.properties.clear()
+        configurator.applyRuntimeUpdate(
+            bridge,
+            UserSettings(audioNormalizeDownmix = false),
+            emptyMap(),
+        )
+        assertEquals("no", bridge.properties["audio-normalize-downmix"])
+
+        val overridden = configurator.resolveEffectiveOptions(
+            userOptions = mapOf("audio-normalize-downmix" to "yes"),
+            settings = UserSettings(audioNormalizeDownmix = false),
+        )
+        assertEquals("yes", overridden["audio-normalize-downmix"])
+    }
 }

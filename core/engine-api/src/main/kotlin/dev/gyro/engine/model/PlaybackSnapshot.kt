@@ -75,6 +75,7 @@ data class PlaybackSnapshot(
     val saturation: Int = 0,
     val nightMode: Boolean = false,
     val stereoDownmix: Boolean = false,
+    val audioNormalizeDownmix: Boolean = false,
 
     // A/V sync calibration
     val subtitleDelaySec: Double = 0.0,

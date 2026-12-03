@@ -110,6 +110,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setStereoDownmix(enabled: Boolean) =
         updateSettings { it.copy(stereoDownmix = enabled) }
 
+    override suspend fun setAudioNormalizeDownmix(enabled: Boolean) =
+        updateSettings { it.copy(audioNormalizeDownmix = enabled) }
+
     override suspend fun setEqualizerGains(gainsDb: List<Double>) = updateSettings { current ->
         val limit = EQUALIZER_GAIN_LIMIT_DB
         val normalized = EQUALIZER_BANDS.indices.map { index ->

@@ -72,6 +72,7 @@ data class MpvConfig(
             "alang",
             "af",
             "audio-spdif",
+            "audio-normalize-downmix",
             "audio-pitch-correction",
             "audio-buffer",
         )

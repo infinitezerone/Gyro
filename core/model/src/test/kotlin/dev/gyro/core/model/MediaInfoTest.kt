@@ -36,5 +36,14 @@ class MediaInfoTest {
         assertEquals("--", zeroInfo.formattedVideoBitrate)
         assertEquals("--", zeroInfo.formattedAudioBitrate)
         assertEquals("--", zeroInfo.formattedSampleRate)
+
+        val demuxFallback = MediaInfo(
+            videoDemuxBitrate = 8_500_000L,
+            audioDemuxBitrate = 256_000L,
+        )
+        assertEquals(8_500_000L, demuxFallback.effectiveVideoBitrate)
+        assertEquals(256_000L, demuxFallback.effectiveAudioBitrate)
+        assertEquals("8500 kbps", demuxFallback.formattedVideoBitrate)
+        assertEquals("256 kbps", demuxFallback.formattedAudioBitrate)
     }
 }

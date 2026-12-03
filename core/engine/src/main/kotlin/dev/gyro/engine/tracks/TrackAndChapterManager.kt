@@ -124,6 +124,10 @@ class TrackAndChapterManager(
                 val codec = bridge.getPropertyString("track-list/$i/codec") ?: ""
                 val demuxDurationSec = bridge.getDouble("track-list/$i/demux-duration")
                     ?.takeIf { it.isFinite() && it > 0.0 }
+                val demuxFps = bridge.getDouble("track-list/$i/demux-fps")
+                    ?.takeIf { it.isFinite() && it > 0.0 }
+                val demuxBitrate = bridge.getLong("track-list/$i/demux-bitrate")
+                    ?.takeIf { it > 0L }
                 trackList.add(
                     TrackInfo(
                         id = id,
@@ -133,6 +137,8 @@ class TrackAndChapterManager(
                         isSelected = selected,
                         codec = codec,
                         demuxDurationSec = demuxDurationSec,
+                        demuxFps = demuxFps,
+                        demuxBitrate = demuxBitrate,
                     )
                 )
             }

@@ -307,6 +307,7 @@ class GyroPlayerEngine(
                 it.copy(
                     nightMode = settings.nightMode,
                     stereoDownmix = settings.stereoDownmix,
+                    audioNormalizeDownmix = settings.audioNormalizeDownmix,
                     equalizerGains = audio.normalizeEqualizerGains(settings.equalizerGains),
                     subtitleScale = settings.subtitleScale.coerceIn(0.5, 3.0),
                     subtitlePositionPercent = settings.subtitlePositionPercent.coerceIn(0L, 100L),

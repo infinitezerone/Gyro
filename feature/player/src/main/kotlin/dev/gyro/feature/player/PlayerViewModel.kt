@@ -206,6 +206,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun setAudioNormalizeDownmix(enabled: Boolean) {
+        session.audio.setAudioNormalizeDownmix(enabled)
+        viewModelScope.launch {
+            settingsRepository.setAudioNormalizeDownmix(enabled)
+        }
+    }
+
     fun previewEqualizerGains(gainsDb: List<Double>) {
         session.audio.setEqualizerGains(gainsDb)
     }

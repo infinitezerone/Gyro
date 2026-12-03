@@ -450,6 +450,8 @@
     <string name="audio_boost_levels">增强幅度</string>
     <string name="delay_synced_label">已同步</string>
     <string name="hub_stereo_downmix">立体声下混</string>
+    <string name="audio_normalize_downmix">下混响度均衡</string>
+    <string name="audio_normalize_downmix_desc">多声道下混时保持响度稳定</string>
     <string name="hub_audio_passthrough">音频直通</string>
 
     <!-- R8: Subtitle settings rows -->
@@ -489,8 +491,10 @@
     <string name="info_dynamic_range">动态范围</string>
     <string name="dynamic_range_sdr">SDR 标准动态范围</string>
     <string name="info_native_framerate">原生帧率</string>
+    <string name="info_video_bitrate">视频码率</string>
     <string name="info_audio_codec_channels">音频编码与通道</string>
     <string name="info_audio_sample_rate">音频采样率</string>
+    <string name="info_audio_bitrate">音频码率</string>
     <string name="info_container_type">封装容器</string>
     <string name="info_source_duration">片源总长</string>
     <string name="audio_channels_default">立体声 2.0</string>

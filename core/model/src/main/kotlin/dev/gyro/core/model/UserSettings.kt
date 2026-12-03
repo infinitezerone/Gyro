@@ -88,6 +88,7 @@ data class UserSettings(
     val renderBackend: String = RENDER_BACKEND_GPU,
     val audioPassthrough: Boolean = false,
     val stereoDownmix: Boolean = false,
+    val audioNormalizeDownmix: Boolean = false,
     val equalizerGains: List<Double> = emptyList(),
     val preferredAudioLanguages: String = "",
     val subAutoLoad: Boolean = true,

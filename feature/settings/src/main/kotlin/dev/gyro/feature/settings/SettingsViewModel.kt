@@ -211,6 +211,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAudioNormalizeDownmix(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAudioNormalizeDownmix(enabled)
+        }
+    }
+
     fun setEqualizerGains(gainsDb: List<Double>) {
         viewModelScope.launch {
             repository.setEqualizerGains(gainsDb)

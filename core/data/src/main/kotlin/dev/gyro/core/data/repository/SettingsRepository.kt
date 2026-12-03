@@ -60,6 +60,7 @@ interface SettingsRepository {
     suspend fun setRenderBackend(mode: RenderBackendMode): UserSettings
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setStereoDownmix(enabled: Boolean): UserSettings
+    suspend fun setAudioNormalizeDownmix(enabled: Boolean): UserSettings
     suspend fun setEqualizerGains(gainsDb: List<Double>): UserSettings
     suspend fun setPreferredAudioLanguages(languages: String): UserSettings
     suspend fun setSubAutoLoad(enabled: Boolean): UserSettings

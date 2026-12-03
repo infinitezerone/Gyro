@@ -441,6 +441,8 @@
     <string name="audio_boost_levels">Boost amount</string>
     <string name="delay_synced_label">Synced</string>
     <string name="hub_stereo_downmix">Stereo downmix</string>
+    <string name="audio_normalize_downmix">Normalize downmix</string>
+    <string name="audio_normalize_downmix_desc">Keep loudness balanced when downmixing</string>
     <string name="hub_audio_passthrough">Audio passthrough</string>
     <string name="downmix_desc">Downmix to stereo</string>
 
@@ -485,8 +487,10 @@
     <string name="info_dynamic_range">Dynamic range</string>
     <string name="dynamic_range_sdr">SDR</string>
     <string name="info_native_framerate">Frame rate</string>
+    <string name="info_video_bitrate">Video bitrate</string>
     <string name="info_audio_codec_channels">Audio codec and channels</string>
     <string name="info_audio_sample_rate">Audio sample rate</string>
+    <string name="info_audio_bitrate">Audio bitrate</string>
     <string name="info_container_type">Container</string>
     <string name="info_source_duration">Duration</string>
     <string name="audio_channels_default">Stereo 2.0</string>

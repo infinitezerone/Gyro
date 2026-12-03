@@ -1,5 +1,6 @@
 package dev.gyro.engine.audio
 
+import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -137,5 +138,27 @@ class AudioEffectsControllerTest {
         } finally {
             Locale.setDefault(originalLocale)
         }
+    }
+
+    @Test
+    fun testAudioNormalizeDownmix_updatesPropertyAndRespectsMpvConf() {
+        controller.setAudioNormalizeDownmix(true)
+        assertTrue(controller.audioNormalizeDownmix.value)
+        assertEquals("yes", bridge.properties["audio-normalize-downmix"])
+
+        controller.onEngineInitialized(
+            settings = UserSettings(audioNormalizeDownmix = true),
+            userOptions = mapOf("audio-normalize-downmix" to "no"),
+        )
+        assertFalse(controller.audioNormalizeDownmix.value)
+
+        controller.onConfigChanged(
+            previousSettings = UserSettings(audioNormalizeDownmix = true),
+            newSettings = UserSettings(audioNormalizeDownmix = true),
+            previousUserOptions = mapOf("audio-normalize-downmix" to "no"),
+            newUserOptions = emptyMap(),
+        )
+        assertTrue(controller.audioNormalizeDownmix.value)
+        assertEquals("yes", bridge.properties["audio-normalize-downmix"])
     }
 }

@@ -27,6 +27,7 @@ enum class MpvOption(
     // Audio Output & Clock Synchronization
     AUDIO_PITCH_CORRECTION("audio-pitch-correction"),
     AUDIO_BUFFER("audio-buffer"),
+    AUDIO_NORMALIZE_DOWNMIX("audio-normalize-downmix", isHotApply = true),
     AF("af"),
     ALANG("alang", isHotApply = true),
 

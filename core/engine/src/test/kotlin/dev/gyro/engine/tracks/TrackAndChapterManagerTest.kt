@@ -325,6 +325,26 @@ class TrackAndChapterManagerTest {
     }
 
     @Test
+    fun refreshTracks_parsesDemuxFpsAndDemuxBitrate() {
+        bridge.properties["track-list/count"] = 2L
+        bridge.properties["track-list/0/id"] = 1L
+        bridge.properties["track-list/0/type"] = "video"
+        bridge.properties["track-list/0/demux-fps"] = 23.976
+        bridge.properties["track-list/0/demux-bitrate"] = 12_400_000L
+        bridge.properties["track-list/1/id"] = 2L
+        bridge.properties["track-list/1/type"] = "audio"
+        bridge.properties["track-list/1/demux-fps"] = 0.0
+        bridge.properties["track-list/1/demux-bitrate"] = -500L
+
+        manager.refreshTracks()
+
+        assertEquals(23.976, manager.tracks.value[0].demuxFps!!, 0.001)
+        assertEquals(12_400_000L, manager.tracks.value[0].demuxBitrate)
+        assertEquals(null, manager.tracks.value[1].demuxFps)
+        assertEquals(null, manager.tracks.value[1].demuxBitrate)
+    }
+
+    @Test
     fun refreshEditionsAndSelectEdition_tracksHlsOrTsProgramsAndClearsOnEnd() {
         bridge.properties["edition-list/count"] = 2L
         bridge.properties["edition-list/0/id"] = 0L

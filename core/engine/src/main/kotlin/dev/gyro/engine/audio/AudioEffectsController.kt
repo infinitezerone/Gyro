@@ -41,6 +41,10 @@ class AudioEffectsController(
     private val _stereoDownmix = store.property({ it.stereoDownmix }) { s, v -> s.copy(stereoDownmix = v) }
     override val stereoDownmix: StateFlow<Boolean> = _stereoDownmix.asStateFlow()
 
+    private val _audioNormalizeDownmix =
+        store.property({ it.audioNormalizeDownmix }) { s, v -> s.copy(audioNormalizeDownmix = v) }
+    override val audioNormalizeDownmix: StateFlow<Boolean> = _audioNormalizeDownmix.asStateFlow()
+
     private val _equalizerGains = store.property({ it.equalizerGains }) { s, v -> s.copy(equalizerGains = v) }
     override val equalizerGains: StateFlow<List<Double>> = _equalizerGains.asStateFlow()
 
@@ -56,6 +60,12 @@ class AudioEffectsController(
             store.update { it.copy(audioPassthrough = confSpdif.isAudioPassthroughActive()) }
         } else if (settings.audioPassthrough) {
             setAudioPassthrough(true)
+        }
+        val confNormalizeDownmix = userOptions.normalizedLookup("audio-normalize-downmix")
+        if (confNormalizeDownmix != null) {
+            _audioNormalizeDownmix.value = confNormalizeDownmix.isMpvTruthy()
+        } else if (settings.audioNormalizeDownmix) {
+            setAudioNormalizeDownmix(true)
         }
         if (_nightMode.value ||
             _stereoDownmix.value ||
@@ -85,6 +95,18 @@ class AudioEffectsController(
         } else if (prevSpdif != null || previousSettings.audioPassthrough != newSettings.audioPassthrough) {
             setAudioPassthrough(newSettings.audioPassthrough)
         }
+        val prevNormalizeDownmix = previousUserOptions.normalizedLookup("audio-normalize-downmix")
+        val newNormalizeDownmix = newUserOptions.normalizedLookup("audio-normalize-downmix")
+        if (newNormalizeDownmix != null) {
+            if (prevNormalizeDownmix != newNormalizeDownmix) {
+                _audioNormalizeDownmix.value = newNormalizeDownmix.isMpvTruthy()
+            }
+        } else if (
+            prevNormalizeDownmix != null ||
+            previousSettings.audioNormalizeDownmix != newSettings.audioNormalizeDownmix
+        ) {
+            setAudioNormalizeDownmix(newSettings.audioNormalizeDownmix)
+        }
         if (previousSettings.stereoDownmix != newSettings.stereoDownmix) {
             setStereoDownmix(newSettings.stereoDownmix)
         }
@@ -104,6 +126,13 @@ class AudioEffectsController(
     private fun String.isAudioPassthroughActive(): Boolean {
         val trimmed = trim()
         return trimmed.isNotEmpty() && !trimmed.equals("no", ignoreCase = true)
+    }
+
+    private fun String.isMpvTruthy(): Boolean {
+        return when (trim().lowercase(Locale.ROOT)) {
+            "yes", "true", "1" -> true
+            else -> false
+        }
     }
 
     override fun onEvent(event: MpvEvent) {
@@ -168,6 +197,12 @@ class AudioEffectsController(
         if (_stereoDownmix.value == enabled) return
         _stereoDownmix.value = enabled
         updateAudioFilters()
+    }
+
+    @Synchronized
+    override fun setAudioNormalizeDownmix(enabled: Boolean) {
+        _audioNormalizeDownmix.value = enabled
+        bridge.setPropertyString("audio-normalize-downmix", if (enabled) "yes" else "no")
     }
 
     internal fun normalizeEqualizerGains(gainsDb: List<Double>): List<Double> {

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
@@ -44,6 +45,7 @@ fun AudioSettingsScreen(
         onUpdatePreferredAudioLanguages = viewModel::setPreferredAudioLanguages,
         onUpdateNightMode = viewModel::setNightMode,
         onUpdateStereoDownmix = viewModel::setStereoDownmix,
+        onUpdateAudioNormalizeDownmix = viewModel::setAudioNormalizeDownmix,
         onUpdateAudioPassthrough = viewModel::setAudioPassthrough,
         onUpdateEqualizerGains = viewModel::setEqualizerGains,
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
@@ -61,6 +63,7 @@ fun AudioSettingsContent(
     onUpdateAudioPassthrough: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onUpdateStereoDownmix: (Boolean) -> Unit = {},
+    onUpdateAudioNormalizeDownmix: (Boolean) -> Unit = {},
     onUpdateEqualizerGains: (List<Double>) -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
@@ -116,6 +119,11 @@ fun AudioSettingsContent(
                     StereoDownmixSwitchRow(
                         checked = settings.stereoDownmix,
                         onCheckedChange = onUpdateStereoDownmix,
+                    )
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    AudioNormalizeDownmixSwitchRow(
+                        checked = settings.audioNormalizeDownmix,
+                        onCheckedChange = onUpdateAudioNormalizeDownmix,
                     )
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                     AudioPassthroughSwitchRow(
