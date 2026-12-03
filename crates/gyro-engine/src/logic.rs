@@ -97,7 +97,9 @@ pub struct FrameCoalescer {
 
 impl FrameCoalescer {
     pub const fn new() -> Self {
-        Self { pending: AtomicBool::new(false) }
+        Self {
+            pending: AtomicBool::new(false),
+        }
     }
 
     /// Claims the single queue slot. Exactly one caller succeeds until the slot is released.
@@ -168,7 +170,10 @@ impl FrameCounter {
     }
 
     pub fn from_property(name: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|counter| counter.property() == name)
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|counter| counter.property() == name)
     }
 }
 
@@ -509,7 +514,10 @@ pub struct SampleThrottle {
 
 impl SampleThrottle {
     pub const fn new(interval_ms: u128) -> Self {
-        Self { interval_ms, last_emit_ms: None }
+        Self {
+            interval_ms,
+            last_emit_ms: None,
+        }
     }
 
     /// 100ms is ten updates a second: faster than the eye needs for a progress bar, slower than the
@@ -628,7 +636,11 @@ const fn rgba8888(require_es3: bool, require_window: bool, name: &'static str) -
     }
 }
 
-const fn rgba1010102(require_es3: bool, require_window: bool, name: &'static str) -> EglConfigRequest {
+const fn rgba1010102(
+    require_es3: bool,
+    require_window: bool,
+    name: &'static str,
+) -> EglConfigRequest {
     EglConfigRequest {
         require_es3,
         require_window,
@@ -696,7 +708,9 @@ pub fn compute_monotonic_presentation_ns(
     if target_mpv_us <= 0 || now_mono_ns <= 0 {
         return None;
     }
-    let delta_ns = target_mpv_us.saturating_sub(now_mpv_us).saturating_mul(1_000);
+    let delta_ns = target_mpv_us
+        .saturating_sub(now_mpv_us)
+        .saturating_mul(1_000);
     let target_mono_ns = now_mono_ns.saturating_add(delta_ns);
     if target_mono_ns > 0 {
         Some(target_mono_ns)
@@ -781,7 +795,11 @@ mod tests {
     #[test]
     fn frame_health_reports_sustained_loss() {
         let mut monitor = FrameHealthMonitor::new(1_000, 5);
-        assert_eq!(None, monitor.on_counter(FrameCounter::Late, 0, 0), "the first sample only opens the window");
+        assert_eq!(
+            None,
+            monitor.on_counter(FrameCounter::Late, 0, 0),
+            "the first sample only opens the window"
+        );
         assert_eq!(None, monitor.on_counter(FrameCounter::Late, 3, 500));
         let report = monitor
             .on_counter(FrameCounter::Late, 6, 1_000)
@@ -794,8 +812,16 @@ mod tests {
     fn frame_health_stays_quiet_below_the_threshold() {
         let mut monitor = FrameHealthMonitor::new(1_000, 5);
         monitor.on_counter(FrameCounter::Late, 0, 0);
-        assert_eq!(None, monitor.on_counter(FrameCounter::Late, 4, 1_000), "four is under the threshold");
-        assert_eq!(4, monitor.late_frames(), "the counter is still tracked even when nothing is reported");
+        assert_eq!(
+            None,
+            monitor.on_counter(FrameCounter::Late, 4, 1_000),
+            "four is under the threshold"
+        );
+        assert_eq!(
+            4,
+            monitor.late_frames(),
+            "the counter is still tracked even when nothing is reported"
+        );
     }
 
     #[test]
@@ -840,9 +866,17 @@ mod tests {
         let mut monitor = FrameHealthMonitor::new(1_000, 5);
         monitor.on_counter(FrameCounter::Late, 0, 0);
         monitor.on_counter(FrameCounter::Late, 40, 2_000);
-        assert_eq!(None, monitor.on_counter(FrameCounter::Late, 0, 2_100), "a new file resets the count");
+        assert_eq!(
+            None,
+            monitor.on_counter(FrameCounter::Late, 0, 2_100),
+            "a new file resets the count"
+        );
         assert_eq!(0, monitor.late_frames());
-        assert_eq!(None, monitor.on_counter(FrameCounter::Late, 0, 2_200), "the window restarts at the reset");
+        assert_eq!(
+            None,
+            monitor.on_counter(FrameCounter::Late, 0, 2_200),
+            "the window restarts at the reset"
+        );
         let report = monitor
             .on_counter(FrameCounter::Late, 6, 3_200)
             .expect("loss after the restart is reported normally");
@@ -994,14 +1028,20 @@ mod tests {
         use std::sync::{Arc, Mutex};
         use std::time::{Duration, Instant};
 
-        type Slot = Arc<Mutex<Option<std::sync::mpsc::Sender<(u8, std::sync::mpsc::SyncSender<()>)>>>>;
+        type Slot =
+            Arc<Mutex<Option<std::sync::mpsc::Sender<(u8, std::sync::mpsc::SyncSender<()>)>>>>;
 
         let (tx, thread) = spawn_render_thread(Duration::from_millis(200));
         let slot: Slot = Arc::new(Mutex::new(Some(tx)));
 
         let caller_slot = Arc::clone(&slot);
         let caller = std::thread::spawn(move || {
-            let sender = caller_slot.lock().expect("slot").as_ref().cloned().expect("sender");
+            let sender = caller_slot
+                .lock()
+                .expect("slot")
+                .as_ref()
+                .cloned()
+                .expect("sender");
             request_ack(&sender, |ack| (0u8, ack), Duration::from_millis(2000))
         });
 
@@ -1054,14 +1094,20 @@ mod tests {
         let mut throttle = SampleThrottle::new(100);
         assert!(throttle.should_emit(1_000));
         assert!(!throttle.should_emit(1_050));
-        assert!(throttle.should_emit(10), "a rewound clock must not silence the value forever");
+        assert!(
+            throttle.should_emit(10),
+            "a rewound clock must not silence the value forever"
+        );
     }
 
     #[test]
     fn throttle_default_matches_the_progress_bar_budget() {
         let mut throttle = SampleThrottle::with_defaults();
         assert!(throttle.should_emit(0));
-        assert!(!throttle.should_emit(60), "sixty times a second is what this exists to stop");
+        assert!(
+            !throttle.should_emit(60),
+            "sixty times a second is what this exists to stop"
+        );
         assert!(throttle.should_emit(100));
     }
 
@@ -1072,14 +1118,23 @@ mod tests {
         // The exact request media3 sends, and the one that keeps `eglChooseConfig` from returning
         // nothing on drivers that do not list ES 3 or the window+pbuffer combination.
         let first = egl_config_attempts(false)[0];
-        assert!(!first.require_es3, "first tier must not demand ES 3 renderability");
-        assert!(!first.require_window, "first tier must not constrain the surface type");
+        assert!(
+            !first.require_es3,
+            "first tier must not demand ES 3 renderability"
+        );
+        assert!(
+            !first.require_window,
+            "first tier must not constrain the surface type"
+        );
     }
 
     #[test]
     fn config_attempts_fall_back_to_the_stricter_requests() {
         let attempts = egl_config_attempts(false);
-        assert!(attempts.len() >= 3, "a single tier leaves no room to recover");
+        assert!(
+            attempts.len() >= 3,
+            "a single tier leaves no room to recover"
+        );
         assert!(
             attempts.iter().any(|request| request.require_es3),
             "the ES 3 request is the fallback for drivers that only advertise it"
@@ -1098,16 +1153,29 @@ mod tests {
             .position(|request| request.require_es3)
             .expect("the ES 3 request has to exist as a fallback");
         assert!(
-            attempts[..first_es3].iter().all(|request| !request.require_es3),
+            attempts[..first_es3]
+                .iter()
+                .all(|request| !request.require_es3),
             "an ES 3 request ahead of the ES 2 ones defeats the compatibility it exists for"
         );
     }
 
     #[test]
     fn config_attempts_never_request_depth_or_stencil() {
-        for request in egl_config_attempts(false).iter().chain(egl_config_attempts(true)) {
-            assert_eq!(0, request.depth_bits, "{} wants a depth buffer", request.name);
-            assert_eq!(0, request.stencil_bits, "{} wants a stencil buffer", request.name);
+        for request in egl_config_attempts(false)
+            .iter()
+            .chain(egl_config_attempts(true))
+        {
+            assert_eq!(
+                0, request.depth_bits,
+                "{} wants a depth buffer",
+                request.name
+            );
+            assert_eq!(
+                0, request.stencil_bits,
+                "{} wants a stencil buffer",
+                request.name
+            );
         }
     }
 
@@ -1115,7 +1183,10 @@ mod tests {
     fn ten_bit_attempts_lead_and_still_end_with_the_eight_bit_fallbacks() {
         let attempts = egl_config_attempts(true);
         assert_eq!(10, attempts[0].red_bits);
-        assert_eq!(2, attempts[0].alpha_bits, "RGBA1010102 spends 2 bits on alpha");
+        assert_eq!(
+            2, attempts[0].alpha_bits,
+            "RGBA1010102 spends 2 bits on alpha"
+        );
         assert!(
             attempts.iter().any(|request| request.red_bits == 8),
             "a device without a 10-bit window must still reach a usable config"
@@ -1135,7 +1206,11 @@ mod tests {
             let total = names.len();
             names.sort_unstable();
             names.dedup();
-            assert_eq!(total, names.len(), "tier names must be unique to identify a device");
+            assert_eq!(
+                total,
+                names.len(),
+                "tier names must be unique to identify a device"
+            );
         }
     }
 
@@ -1163,8 +1238,14 @@ mod tests {
 
     #[test]
     fn presentation_ns_rejects_non_positive_target_or_monotonic_clock() {
-        assert_eq!(None, compute_monotonic_presentation_ns(0, 1_000, 5_000_000_000));
-        assert_eq!(None, compute_monotonic_presentation_ns(-10, 1_000, 5_000_000_000));
+        assert_eq!(
+            None,
+            compute_monotonic_presentation_ns(0, 1_000, 5_000_000_000)
+        );
+        assert_eq!(
+            None,
+            compute_monotonic_presentation_ns(-10, 1_000, 5_000_000_000)
+        );
         assert_eq!(None, compute_monotonic_presentation_ns(1_500, 1_000, 0));
         assert_eq!(None, compute_monotonic_presentation_ns(1_500, 1_000, -1));
     }
@@ -1215,29 +1296,41 @@ mod tests {
 
     #[test]
     fn first_frame_gate_signals_authentic_swaps_on_loaded_files() {
-        assert!(FirstFrameGate::should_signal(true, false, false, false, 100));
+        assert!(FirstFrameGate::should_signal(
+            true, false, false, false, 100
+        ));
     }
 
     #[test]
     fn first_frame_gate_never_signals_redraws_or_forced_repaints() {
         // Redraw (force=true) and mpv internal repaint (is_redraw=true) must not count as first
         // frames even with everything else satisfied - this was the corner-jump root cause.
-        assert!(!FirstFrameGate::should_signal(true, true, false, false, 100));
-        assert!(!FirstFrameGate::should_signal(true, false, true, false, 100));
+        assert!(!FirstFrameGate::should_signal(
+            true, true, false, false, 100
+        ));
+        assert!(!FirstFrameGate::should_signal(
+            true, false, true, false, 100
+        ));
         assert!(!FirstFrameGate::should_signal(true, true, true, false, 100));
     }
 
     #[test]
     fn first_frame_gate_requires_the_demuxer_to_have_loaded_the_file() {
-        assert!(!FirstFrameGate::should_signal(false, false, false, false, 100));
+        assert!(!FirstFrameGate::should_signal(
+            false, false, false, false, 100
+        ));
     }
 
     #[test]
     fn first_frame_gate_suppresses_mismatched_buffer_before_timeout() {
         // Buffer aspect differs from video aspect (e.g. 16:9 file in stale portrait buffer)
         // Suppress while under the 600ms timeout
-        assert!(!FirstFrameGate::should_signal(true, false, false, true, 100));
-        assert!(!FirstFrameGate::should_signal(true, false, false, true, 599));
+        assert!(!FirstFrameGate::should_signal(
+            true, false, false, true, 100
+        ));
+        assert!(!FirstFrameGate::should_signal(
+            true, false, false, true, 599
+        ));
         // Force-reveals after 600ms deadline to avoid permanent black screen
         assert!(FirstFrameGate::should_signal(true, false, false, true, 601));
     }
@@ -1246,23 +1339,33 @@ mod tests {
 
     #[test]
     fn recovery_gate_rearms_when_mpv_gave_up_video_on_a_loaded_file_with_render_context() {
-        assert!(VideoOutputRecoveryGate::should_rearm(true, true, true, true));
+        assert!(VideoOutputRecoveryGate::should_rearm(
+            true, true, true, true
+        ));
     }
 
     #[test]
     fn recovery_gate_never_rearms_a_genuine_audio_only_file() {
-        assert!(!VideoOutputRecoveryGate::should_rearm(true, true, true, false));
+        assert!(!VideoOutputRecoveryGate::should_rearm(
+            true, true, true, false
+        ));
     }
 
     #[test]
     fn recovery_gate_never_rearms_while_video_output_is_alive_or_pending() {
         // Healthy load: VO not yet configured but the video track is still selected.
-        assert!(!VideoOutputRecoveryGate::should_rearm(true, true, false, true));
+        assert!(!VideoOutputRecoveryGate::should_rearm(
+            true, true, false, true
+        ));
     }
 
     #[test]
     fn recovery_gate_requires_render_context_and_loaded_file() {
-        assert!(!VideoOutputRecoveryGate::should_rearm(false, true, true, true));
-        assert!(!VideoOutputRecoveryGate::should_rearm(true, false, true, true));
+        assert!(!VideoOutputRecoveryGate::should_rearm(
+            false, true, true, true
+        ));
+        assert!(!VideoOutputRecoveryGate::should_rearm(
+            true, false, true, true
+        ));
     }
 }

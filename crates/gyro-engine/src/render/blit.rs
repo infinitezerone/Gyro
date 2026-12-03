@@ -5,11 +5,11 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_variables))]
 
 #[cfg(target_os = "android")]
-use std::ffi::CString;
-#[cfg(target_os = "android")]
 use super::types::*;
 #[cfg(target_os = "android")]
 use crate::nlog;
+#[cfg(target_os = "android")]
+use std::ffi::CString;
 
 pub const MAX_OFFSCREEN_FBO_DIM: i32 = 3840;
 
@@ -71,13 +71,16 @@ pub struct BlitPipeline {
     u_texture_loc: i32,
 }
 
+impl Default for BlitPipeline {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BlitPipeline {
     #[cfg(target_os = "android")]
     const QUAD_VERTICES: [f32; 16] = [
-        -1.0, -1.0, 0.0, 0.0,
-         1.0, -1.0, 1.0, 0.0,
-        -1.0,  1.0, 0.0, 1.0,
-         1.0,  1.0, 1.0, 1.0,
+        -1.0, -1.0, 0.0, 0.0, 1.0, -1.0, 1.0, 0.0, -1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0,
     ];
 
     pub const fn new() -> Self {
@@ -127,7 +130,11 @@ impl BlitPipeline {
 
     #[cfg(target_os = "android")]
     pub fn fbo_internal_format(&self) -> i32 {
-        if self.is_hdr { GL_RGB10_A2 } else { GL_RGBA8 }
+        if self.is_hdr {
+            GL_RGB10_A2
+        } else {
+            GL_RGBA8
+        }
     }
 
     #[cfg(not(target_os = "android"))]
@@ -191,7 +198,12 @@ impl BlitPipeline {
             let mut log_len: i32 = 0;
             glGetShaderiv(shader, 0x8B84 /* GL_INFO_LOG_LENGTH */, &mut log_len);
             let mut log_buf = vec![0u8; (log_len.max(1)) as usize];
-            glGetShaderInfoLog(shader, log_len, std::ptr::null_mut(), log_buf.as_mut_ptr() as *mut _);
+            glGetShaderInfoLog(
+                shader,
+                log_len,
+                std::ptr::null_mut(),
+                log_buf.as_mut_ptr() as *mut _,
+            );
             nlog(&format!(
                 "BlitPipeline: 着色器编译失败: {}",
                 String::from_utf8_lossy(&log_buf)
@@ -271,7 +283,12 @@ void main() {\n\
                 let mut log_len: i32 = 0;
                 glGetProgramiv(prog, 0x8B84, &mut log_len);
                 let mut log_buf = vec![0u8; (log_len.max(1)) as usize];
-                glGetProgramInfoLog(prog, log_len, std::ptr::null_mut(), log_buf.as_mut_ptr() as *mut _);
+                glGetProgramInfoLog(
+                    prog,
+                    log_len,
+                    std::ptr::null_mut(),
+                    log_buf.as_mut_ptr() as *mut _,
+                );
                 nlog(&format!(
                     "BlitPipeline: 程序链接失败: {}",
                     String::from_utf8_lossy(&log_buf)
@@ -293,7 +310,11 @@ void main() {\n\
 
             nlog(&format!(
                 "BlitPipeline: 着色器程序链接成功 (prog={}, pos={}, tex={}, mat={}, smp={})",
-                self.program, self.a_position_loc, self.a_texcoord_loc, self.u_matrix_loc, self.u_texture_loc
+                self.program,
+                self.a_position_loc,
+                self.a_texcoord_loc,
+                self.u_matrix_loc,
+                self.u_texture_loc
             ));
         }
 
@@ -316,8 +337,18 @@ void main() {\n\
         true
     }
 
+    /// Allocates or resizes the offscreen FBO and texture used by the blit pipeline.
+    ///
+    /// # Safety
+    /// Must be called on the render thread with a current OpenGL ES context.
     #[cfg(target_os = "android")]
-    pub unsafe fn ensure_resources(&mut self, w: i32, h: i32, prefer_hdr: bool, context_major: i32) -> bool {
+    pub unsafe fn ensure_resources(
+        &mut self,
+        w: i32,
+        h: i32,
+        prefer_hdr: bool,
+        context_major: i32,
+    ) -> bool {
         if !self.ensure_program() {
             return false;
         }
@@ -388,7 +419,9 @@ void main() {\n\
 
         let status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
         if status != GL_FRAMEBUFFER_COMPLETE {
-            nlog(&format!("BlitPipeline: FBO 不完整 status=0x{status:X}，回退到 SDR RGBA8"));
+            nlog(&format!(
+                "BlitPipeline: FBO 不完整 status=0x{status:X}，回退到 SDR RGBA8"
+            ));
             glDeleteFramebuffers(1, &fbo_id);
             glDeleteTextures(1, &tex);
             actual_hdr = false;
@@ -418,7 +451,9 @@ void main() {\n\
 
             let retry_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
             if retry_status != GL_FRAMEBUFFER_COMPLETE {
-                nlog(&format!("BlitPipeline: FBO 回退仍失败 retry_status=0x{retry_status:X}"));
+                nlog(&format!(
+                    "BlitPipeline: FBO 回退仍失败 retry_status=0x{retry_status:X}"
+                ));
                 glDeleteFramebuffers(1, &fbo_id);
                 glDeleteTextures(1, &tex);
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -444,6 +479,10 @@ void main() {\n\
         true
     }
 
+    /// Draws the offscreen texture to the default framebuffer using `matrix`.
+    ///
+    /// # Safety
+    /// Must be called on the render thread with a current OpenGL ES context.
     #[cfg(target_os = "android")]
     pub unsafe fn render_quad(&self, matrix: &[f32; 16], target_w: i32, target_h: i32) {
         if self.program == 0 || self.texture == 0 {
@@ -493,11 +532,25 @@ void main() {\n\
 
         if self.a_position_loc >= 0 {
             glEnableVertexAttribArray(self.a_position_loc as u32);
-            glVertexAttribPointer(self.a_position_loc as u32, 2, GL_FLOAT, GL_FALSE, stride, pos_ptr);
+            glVertexAttribPointer(
+                self.a_position_loc as u32,
+                2,
+                GL_FLOAT,
+                GL_FALSE,
+                stride,
+                pos_ptr,
+            );
         }
         if self.a_texcoord_loc >= 0 {
             glEnableVertexAttribArray(self.a_texcoord_loc as u32);
-            glVertexAttribPointer(self.a_texcoord_loc as u32, 2, GL_FLOAT, GL_FALSE, stride, tex_ptr);
+            glVertexAttribPointer(
+                self.a_texcoord_loc as u32,
+                2,
+                GL_FLOAT,
+                GL_FALSE,
+                stride,
+                tex_ptr,
+            );
         }
 
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -531,6 +584,10 @@ void main() {\n\
         self.has_valid_frame = false;
     }
 
+    /// Releases the offscreen FBO, texture, VBO, and shader program.
+    ///
+    /// # Safety
+    /// Must be called on the render thread with a current OpenGL ES context.
     #[cfg(target_os = "android")]
     pub unsafe fn destroy(&mut self) {
         self.destroy_fbo();
@@ -550,7 +607,13 @@ void main() {\n\
     }
 
     #[cfg(not(target_os = "android"))]
-    pub fn ensure_resources(&mut self, _w: i32, _h: i32, _prefer_hdr: bool, _context_major: i32) -> bool {
+    pub fn ensure_resources(
+        &mut self,
+        _w: i32,
+        _h: i32,
+        _prefer_hdr: bool,
+        _context_major: i32,
+    ) -> bool {
         true
     }
 
@@ -593,9 +656,6 @@ mod tests {
             (1920, 1080)
         );
         // Unknown dimensions fall back to surface size
-        assert_eq!(
-            compute_offscreen_fbo_size(1080, 607, 0, 0, 0),
-            (1080, 607)
-        );
+        assert_eq!(compute_offscreen_fbo_size(1080, 607, 0, 0, 0), (1080, 607));
     }
 }

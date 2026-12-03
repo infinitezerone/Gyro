@@ -168,7 +168,10 @@ extern "C" {
 #[cfg(target_os = "android")]
 #[link(name = "android")]
 extern "C" {
-    pub fn ANativeWindow_fromSurface(env: *mut jni::sys::JNIEnv, surface: jni::sys::jobject) -> *mut ANativeWindow;
+    pub fn ANativeWindow_fromSurface(
+        env: *mut jni::sys::JNIEnv,
+        surface: jni::sys::jobject,
+    ) -> *mut ANativeWindow;
     pub fn ANativeWindow_acquire(window: *mut ANativeWindow);
     pub fn ANativeWindow_release(window: *mut ANativeWindow);
     /// 当前 window 的 buffer 格式（`WINDOW_FORMAT_*`），用于判断是否已切到 10-bit。
@@ -218,12 +221,7 @@ extern "C" {
     );
     pub fn glCompileShader(shader: u32);
     pub fn glGetShaderiv(shader: u32, pname: u32, params: *mut i32);
-    pub fn glGetShaderInfoLog(
-        shader: u32,
-        buf_size: i32,
-        length: *mut i32,
-        info_log: *mut c_char,
-    );
+    pub fn glGetShaderInfoLog(shader: u32, buf_size: i32, length: *mut i32, info_log: *mut c_char);
     pub fn glDeleteShader(shader: u32);
     pub fn glCreateProgram() -> u32;
     pub fn glAttachShader(program: u32, shader: u32);
@@ -239,12 +237,7 @@ extern "C" {
     pub fn glDeleteProgram(program: u32);
     pub fn glGetUniformLocation(program: u32, name: *const c_char) -> i32;
     pub fn glGetAttribLocation(program: u32, name: *const c_char) -> i32;
-    pub fn glUniformMatrix4fv(
-        location: i32,
-        count: i32,
-        transpose: u8,
-        value: *const f32,
-    );
+    pub fn glUniformMatrix4fv(location: i32, count: i32, transpose: u8, value: *const f32);
     pub fn glUniform1i(location: i32, v0: i32);
     pub fn glEnableVertexAttribArray(index: u32);
     pub fn glVertexAttribPointer(

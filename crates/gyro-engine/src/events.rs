@@ -13,13 +13,13 @@ use std::thread::JoinHandle;
 
 use crate::logic::{FrameCounter, FrameHealthMonitor, SampleThrottle};
 use crate::mpv::{
-    mpv_handle, mpv_handle_guarded, with_api, HANDLE_VALID, JAVA_EVENT_FIRST_FRAME,
+    mpv_handle, mpv_handle_guarded, with_api, MpvApi, HANDLE_VALID, JAVA_EVENT_FIRST_FRAME,
     MPV_END_FILE_REASON_EOF, MPV_ERROR_SUCCESS, MPV_EVENT_END_FILE, MPV_EVENT_FILE_LOADED,
     MPV_EVENT_LOG_MESSAGE, MPV_EVENT_PLAYBACK_RESTART, MPV_EVENT_PROPERTY_CHANGE,
-    MPV_EVENT_SHUTDOWN, MPV_EVENT_START_FILE, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG,
-    MPV_FORMAT_INT64, MPV_FORMAT_STRING, MpvApi,
+    MPV_EVENT_SHUTDOWN, MPV_EVENT_START_FILE, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64,
+    MPV_FORMAT_STRING,
 };
-use crate::render::{G_SESSION, G_RENDER_EPOCH};
+use crate::render::{G_RENDER_EPOCH, G_SESSION};
 use crate::{monotonic_ms, nlog};
 
 pub const GYRO_NATIVE_CLASS: &str = "dev/gyro/engine/GyroNative";
@@ -104,14 +104,26 @@ pub fn cache_class(env: &mut JNIEnv) {
     }
     if let Ok(class) = env.find_class(GYRO_NATIVE_CLASS) {
         if G_CALLBACKS.get().is_none() {
-            if let (Ok(on_event), Ok(on_end_file), Ok(on_none), Ok(on_flag), Ok(on_long), Ok(on_double), Ok(on_str)) = (
+            if let (
+                Ok(on_event),
+                Ok(on_end_file),
+                Ok(on_none),
+                Ok(on_flag),
+                Ok(on_long),
+                Ok(on_double),
+                Ok(on_str),
+            ) = (
                 env.get_static_method_id(&class, "onEvent", "(IJ)V"),
                 env.get_static_method_id(&class, "onEndFile", "(IJ)V"),
                 env.get_static_method_id(&class, "onPropertyNone", "(Ljava/lang/String;J)V"),
                 env.get_static_method_id(&class, "onPropertyFlag", "(Ljava/lang/String;ZJ)V"),
                 env.get_static_method_id(&class, "onPropertyLong", "(Ljava/lang/String;JJ)V"),
                 env.get_static_method_id(&class, "onPropertyDouble", "(Ljava/lang/String;DJ)V"),
-                env.get_static_method_id(&class, "onPropertyString", "(Ljava/lang/String;Ljava/lang/String;J)V"),
+                env.get_static_method_id(
+                    &class,
+                    "onPropertyString",
+                    "(Ljava/lang/String;Ljava/lang/String;J)V",
+                ),
             ) {
                 let _ = G_CALLBACKS.set(CachedCallbacks {
                     on_event,
@@ -221,8 +233,12 @@ fn throttle_allows(name: &str) -> bool {
 
 fn record_frame_counter(counter: FrameCounter, total: i64) {
     let now_ms = monotonic_ms();
-    let Ok(mut monitor) = G_EVENT_PUMP.frame_health.lock() else { return };
-    let Some(report) = monitor.on_counter(counter, total, now_ms) else { return };
+    let Ok(mut monitor) = G_EVENT_PUMP.frame_health.lock() else {
+        return;
+    };
+    let Some(report) = monitor.on_counter(counter, total, now_ms) else {
+        return;
+    };
     nlog(&format!(
         "HEALTH: 过去 {}s 迟到 {} 帧、错拍 {} 帧、解码器丢弃 {} 帧；显示跳过 {} 帧。累计 迟到={} 错拍={} 解码丢帧={} 显示跳过={}",
         report.window_ms / 1000,
@@ -317,7 +333,9 @@ fn dispatch_property_to_jni(
     epoch: i64,
 ) {
     let Some(cb) = G_CALLBACKS.get() else { return };
-    let Ok(jname) = env.new_string(name) else { return };
+    let Ok(jname) = env.new_string(name) else {
+        return;
+    };
     if data.is_null() {
         let args = [jvalue { l: jname.as_raw() }, jvalue { j: epoch }];
         call_cached(env, cb.on_property_none, &args);
@@ -329,17 +347,29 @@ fn dispatch_property_to_jni(
         match format {
             MPV_FORMAT_FLAG => {
                 let v = *(data as *const c_int) != 0;
-                let args = [jvalue { l: jname.as_raw() }, jvalue { z: v as u8 }, jvalue { j: epoch }];
+                let args = [
+                    jvalue { l: jname.as_raw() },
+                    jvalue { z: v as u8 },
+                    jvalue { j: epoch },
+                ];
                 call_cached(env, cb.on_property_flag, &args);
             }
             MPV_FORMAT_INT64 => {
                 let v = *(data as *const i64);
-                let args = [jvalue { l: jname.as_raw() }, jvalue { j: v }, jvalue { j: epoch }];
+                let args = [
+                    jvalue { l: jname.as_raw() },
+                    jvalue { j: v },
+                    jvalue { j: epoch },
+                ];
                 call_cached(env, cb.on_property_long, &args);
             }
             MPV_FORMAT_DOUBLE => {
                 let v = *(data as *const f64);
-                let args = [jvalue { l: jname.as_raw() }, jvalue { d: v }, jvalue { j: epoch }];
+                let args = [
+                    jvalue { l: jname.as_raw() },
+                    jvalue { d: v },
+                    jvalue { j: epoch },
+                ];
                 call_cached(env, cb.on_property_double, &args);
             }
             MPV_FORMAT_STRING => {
@@ -347,7 +377,11 @@ fn dispatch_property_to_jni(
                 if !str_ptr.is_null() {
                     let s = CStr::from_ptr(str_ptr).to_string_lossy();
                     if let Ok(jv) = env.new_string(s.as_ref()) {
-                        let args = [jvalue { l: jname.as_raw() }, jvalue { l: jv.as_raw() }, jvalue { j: epoch }];
+                        let args = [
+                            jvalue { l: jname.as_raw() },
+                            jvalue { l: jv.as_raw() },
+                            jvalue { j: epoch },
+                        ];
                         call_cached(env, cb.on_property_string, &args);
                         let _ = env.delete_local_ref(jv);
                     }
@@ -377,7 +411,9 @@ pub fn signal_first_frame() {
     let current = current_epoch();
     let frame_epoch = G_RENDER_EPOCH.load(Ordering::Acquire);
     if frame_epoch < current {
-        nlog(&format!("RENDER: 丢弃过期首帧信号 (frame_epoch={frame_epoch} < current={current})"));
+        nlog(&format!(
+            "RENDER: 丢弃过期首帧信号 (frame_epoch={frame_epoch} < current={current})"
+        ));
         return;
     }
     if !G_SESSION.file_loaded_reached.load(Ordering::Acquire) {
@@ -392,18 +428,29 @@ pub fn signal_first_frame() {
         "NATIVE_FIRST_FRAME_SIGNAL",
         &format!("waited_from_start={waited_ms}ms, epoch={current}"),
     );
-    nlog(&format!("RENDER: 首帧已上屏（start-file 之后 {waited_ms}ms, epoch={current}）"));
+    nlog(&format!(
+        "RENDER: 首帧已上屏（start-file 之后 {waited_ms}ms, epoch={current}）"
+    ));
 
-    let Some(VmPtr(vm_ptr)) = G_VM.get() else { return };
-    let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr.cast()) }) else { return };
-    let Ok(mut guard) = vm.attach_current_thread_as_daemon() else { return };
+    let Some(VmPtr(vm_ptr)) = G_VM.get() else {
+        return;
+    };
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr.cast()) }) else {
+        return;
+    };
+    let Ok(mut guard) = vm.attach_current_thread_as_daemon() else {
+        return;
+    };
     emit_event(&mut guard, JAVA_EVENT_FIRST_FRAME, current as i64);
 }
 
 pub fn run_mpv_command(args: &[&str]) -> Option<c_int> {
     with_api(|api| {
         let (_guard, handle) = unsafe { mpv_handle_guarded() }.ok()?;
-        let owned: Vec<CString> = args.iter().map(|a| CString::new(*a).unwrap_or_default()).collect();
+        let owned: Vec<CString> = args
+            .iter()
+            .map(|a| CString::new(*a).unwrap_or_default())
+            .collect();
         let total = owned.len() + 1;
         if total <= 8 {
             let mut stack_ptrs: [*mut c_char; 8] = [std::ptr::null_mut(); 8];
@@ -412,7 +459,8 @@ pub fn run_mpv_command(args: &[&str]) -> Option<c_int> {
             }
             Some(unsafe { (api.mpv_command)(handle, stack_ptrs.as_mut_ptr()) })
         } else {
-            let mut arg_ptrs: Vec<*mut c_char> = owned.iter().map(|c| c.as_ptr() as *mut c_char).collect();
+            let mut arg_ptrs: Vec<*mut c_char> =
+                owned.iter().map(|c| c.as_ptr() as *mut c_char).collect();
             arg_ptrs.push(std::ptr::null_mut());
             Some(unsafe { (api.mpv_command)(handle, arg_ptrs.as_mut_ptr()) })
         }
@@ -450,7 +498,12 @@ fn get_mpv_string(name: &str) -> Option<String> {
         let name = CString::new(name).ok()?;
         let mut out: *mut c_char = std::ptr::null_mut();
         unsafe {
-            let rc = (api.mpv_get_property)(handle, name.as_ptr(), MPV_FORMAT_STRING, std::ptr::from_mut(&mut out).cast::<c_void>());
+            let rc = (api.mpv_get_property)(
+                handle,
+                name.as_ptr(),
+                MPV_FORMAT_STRING,
+                std::ptr::from_mut(&mut out).cast::<c_void>(),
+            );
             if rc != MPV_ERROR_SUCCESS || out.is_null() {
                 return None;
             }
@@ -470,7 +523,12 @@ fn get_mpv_flag(name: &str) -> Option<bool> {
         let name = CString::new(name).ok()?;
         let mut out: c_int = 0;
         unsafe {
-            let rc = (api.mpv_get_property)(handle, name.as_ptr(), MPV_FORMAT_FLAG, std::ptr::from_mut(&mut out).cast::<c_void>());
+            let rc = (api.mpv_get_property)(
+                handle,
+                name.as_ptr(),
+                MPV_FORMAT_FLAG,
+                std::ptr::from_mut(&mut out).cast::<c_void>(),
+            );
             if rc != MPV_ERROR_SUCCESS {
                 return None;
             }
@@ -489,7 +547,12 @@ fn mpv_has_video_track() -> bool {
         let name = CString::new("track-list/count").ok()?;
         let mut out: i64 = 0;
         unsafe {
-            let rc = (api.mpv_get_property)(handle, name.as_ptr(), MPV_FORMAT_INT64, std::ptr::from_mut(&mut out).cast::<c_void>());
+            let rc = (api.mpv_get_property)(
+                handle,
+                name.as_ptr(),
+                MPV_FORMAT_INT64,
+                std::ptr::from_mut(&mut out).cast::<c_void>(),
+            );
             if rc != MPV_ERROR_SUCCESS {
                 return None;
             }
@@ -532,8 +595,12 @@ pub fn event_thread() {
         Some(p) => p,
         None => return,
     };
-    let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr.cast()) }) else { return };
-    let Ok(mut guard) = vm.attach_current_thread_as_daemon() else { return };
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr.cast()) }) else {
+        return;
+    };
+    let Ok(mut guard) = vm.attach_current_thread_as_daemon() else {
+        return;
+    };
     let env: &mut JNIEnv = &mut guard;
 
     let wait_event = match with_api(|api| api.mpv_wait_event) {
@@ -542,15 +609,21 @@ pub fn event_thread() {
     };
 
     loop {
-        if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) { break; }
+        if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) {
+            break;
+        }
         let handle = match unsafe { mpv_handle() } {
             Ok(h) => h,
             Err(_) => break,
         };
-        if !HANDLE_VALID.load(Ordering::Acquire) { break; }
+        if !HANDLE_VALID.load(Ordering::Acquire) {
+            break;
+        }
 
         let event = unsafe { wait_event(handle, 0.5) };
-        if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) { break; }
+        if G_EVENT_THREAD_EXIT.load(Ordering::Acquire) {
+            break;
+        }
         if G_SESSION.rearm_video.swap(false, Ordering::AcqRel) {
             nlog("event_thread: 渲染线程请求重新启用视频输出");
             crate::work::request(crate::work::WorkItem::RearmVideo);
@@ -558,7 +631,9 @@ pub fn event_thread() {
         if G_SESSION.pending_vo_check.swap(false, Ordering::AcqRel) {
             crate::work::request(crate::work::WorkItem::VoCheck);
         }
-        if event.is_null() { continue; }
+        if event.is_null() {
+            continue;
+        }
 
         unsafe {
             let ev = event as *const MpvEvent;
@@ -566,11 +641,15 @@ pub fn event_thread() {
             match event_id {
                 MPV_EVENT_PROPERTY_CHANGE => {
                     let prop = (*ev).data as *const MpvEventProperty;
-                    if prop.is_null() { continue; }
+                    if prop.is_null() {
+                        continue;
+                    }
                     let name_ptr = (*prop).name;
                     let format = (*prop).format;
                     let data = (*prop).data;
-                    if name_ptr.is_null() { continue; }
+                    if name_ptr.is_null() {
+                        continue;
+                    }
                     if let Ok(name) = CStr::from_ptr(name_ptr).to_str() {
                         dispatch_property(env, name, format, data);
                     }
@@ -578,7 +657,11 @@ pub fn event_thread() {
                 MPV_EVENT_LOG_MESSAGE => {
                     let log = (*ev).data as *const MpvEventLogMessage;
                     if !log.is_null() && !(*log).text.is_null() {
-                        let prefix = if (*log).prefix.is_null() { "" } else { CStr::from_ptr((*log).prefix).to_str().unwrap_or("") };
+                        let prefix = if (*log).prefix.is_null() {
+                            ""
+                        } else {
+                            CStr::from_ptr((*log).prefix).to_str().unwrap_or("")
+                        };
                         let text = CStr::from_ptr((*log).text).to_string_lossy();
                         nlog(&format!("[mpv/{prefix}] {}", text.trim_end()));
                     }
@@ -593,12 +676,18 @@ pub fn event_thread() {
                 MPV_EVENT_START_FILE => {
                     crate::tracelog("NATIVE_MPV_START_FILE", "");
                     let epoch = current_epoch();
-                    G_SESSION.load_started_ms.store(monotonic_ms() as u64, Ordering::Relaxed);
+                    G_SESSION
+                        .load_started_ms
+                        .store(monotonic_ms() as u64, Ordering::Relaxed);
                     G_SESSION.cached_dwidth.store(0, Ordering::Release);
                     G_SESSION.cached_dheight.store(0, Ordering::Release);
                     G_SESSION.cached_rotate.store(0, Ordering::Release);
-                    G_SESSION.file_loaded_reached.store(false, Ordering::Release);
-                    G_SESSION.awaiting_first_frame.store(true, Ordering::Release);
+                    G_SESSION
+                        .file_loaded_reached
+                        .store(false, Ordering::Release);
+                    G_SESSION
+                        .awaiting_first_frame
+                        .store(true, Ordering::Release);
                     crate::render::set_output_colorspace(crate::render::OUTPUT_COLORSPACE_SDR);
                     crate::render::G_RENDER_EPOCH.store(epoch, Ordering::Release);
                 }
@@ -622,7 +711,9 @@ pub fn event_thread() {
                     } else {
                         MPV_END_FILE_REASON_EOF
                     };
-                    nlog(&format!("event_thread: 收到 MPV_EVENT_END_FILE, reason={reason}"));
+                    nlog(&format!(
+                        "event_thread: 收到 MPV_EVENT_END_FILE, reason={reason}"
+                    ));
                     let epoch = current_epoch() as i64;
                     // Reason-bearing delivery for every END_FILE (EOF, STOP, ERROR, QUIT).
                     emit_end_file(env, reason, epoch);
@@ -639,7 +730,11 @@ pub fn event_thread() {
     nlog("event_thread: 已安全退出");
 }
 
-pub fn stop_event_thread(api: &MpvApi, handle: *mut c_void) {
+/// Signals the event loop thread to exit and joins it when it is not blocked in libmpv.
+///
+/// # Safety
+/// `handle` must be either null or a valid, live `mpv_handle` pointer matching `api`.
+pub unsafe fn stop_event_thread(api: &MpvApi, handle: *mut c_void) {
     G_EVENT_THREAD_EXIT.store(true, Ordering::Release);
     unsafe { (api.mpv_wakeup)(handle) };
 

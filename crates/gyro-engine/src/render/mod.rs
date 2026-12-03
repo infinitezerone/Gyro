@@ -23,17 +23,14 @@ use std::sync::Mutex;
 // ---------- 重导出对外公共接口，保持向后完全兼容 ----------
 
 pub use self::blit::BlitPipeline;
-pub use self::transform::{get_content_transform, set_content_transform, ContentTransform};
-pub use self::types::*;
 pub use self::egl::{
     choose_egl_config, egl_error_name, window_ref, EglRenderStrategy, SurfaceSlot,
     WINDOW_REF_BALANCE,
 };
 pub use self::frame::{
     compute_monotonic_presentation_ns, drain_active_fences, draw_frame_native,
-    ensure_render_context, free_render_context, get_egl_presentation_time_fn,
-    mpv_update_callback, skip_frame_native, EglPresentationTimeAndroidFn, SyncHandle,
-    G_RECOVERY, MAX_TRACKED_FENCES,
+    ensure_render_context, free_render_context, get_egl_presentation_time_fn, mpv_update_callback,
+    skip_frame_native, EglPresentationTimeAndroidFn, SyncHandle, G_RECOVERY, MAX_TRACKED_FENCES,
 };
 pub use self::probe::{G_GPU_RENDERER, G_GPU_VENDOR, G_ZERO_COPY_SAFE};
 pub use self::thread::{
@@ -41,6 +38,8 @@ pub use self::thread::{
     ensure_render_thread, native_render_loop, render_sender, request_redraw, RenderCommand,
     G_FRAME_GATE, G_REDRAW_GATE,
 };
+pub use self::transform::{get_content_transform, set_content_transform, ContentTransform};
+pub use self::types::*;
 pub use crate::strategy::{DrawOutcome, RenderBackend, RenderStrategy};
 
 // ---------- 渲染线程会话状态 ----------
@@ -128,10 +127,14 @@ impl SessionState {
         self.cached_dheight.store(0, Ordering::Release);
         self.cached_rotate.store(0, Ordering::Release);
         self.render_dead.store(false, Ordering::Release);
-        self.real_gl_fence_sync.store(std::ptr::null_mut(), Ordering::Release);
-        self.real_gl_delete_sync.store(std::ptr::null_mut(), Ordering::Release);
-        self.real_egl_presentation_time.store(std::ptr::null_mut(), Ordering::Release);
-        self.egl_presentation_resolved.store(false, Ordering::Release);
+        self.real_gl_fence_sync
+            .store(std::ptr::null_mut(), Ordering::Release);
+        self.real_gl_delete_sync
+            .store(std::ptr::null_mut(), Ordering::Release);
+        self.real_egl_presentation_time
+            .store(std::ptr::null_mut(), Ordering::Release);
+        self.egl_presentation_resolved
+            .store(false, Ordering::Release);
         if let Ok(mut fences) = self.active_fences.lock() {
             fences.clear();
         }
@@ -141,7 +144,8 @@ impl SessionState {
         self.paused_for_cache.store(false, Ordering::Release);
         self.pending_shader_restore.store(false, Ordering::Release);
         self.shader_restore_due.store(false, Ordering::Release);
-        self.output_colorspace.store(OUTPUT_COLORSPACE_SDR, Ordering::Release);
+        self.output_colorspace
+            .store(OUTPUT_COLORSPACE_SDR, Ordering::Release);
         self.hdr_capable.store(false, Ordering::Release);
         self.hdr_colorspace_support.store(0, Ordering::Release);
     }
@@ -168,7 +172,9 @@ pub static G_RENDER_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 /// 设置输出色彩空间。HLG 与 PQ 走的是不同 surface 属性，因此不再是布尔量。
 pub fn set_output_colorspace(colorspace: u8) {
-    G_SESSION.output_colorspace.store(colorspace, Ordering::Release);
+    G_SESSION
+        .output_colorspace
+        .store(colorspace, Ordering::Release);
 }
 
 pub fn output_colorspace() -> u8 {
@@ -197,7 +203,9 @@ pub fn set_hdr_colorspace_support(pq: bool, hlg: bool) {
     if hlg {
         mask |= COLORSPACE_HLG_BIT;
     }
-    G_SESSION.hdr_colorspace_support.store(mask, Ordering::Release);
+    G_SESSION
+        .hdr_colorspace_support
+        .store(mask, Ordering::Release);
 }
 
 /// `None` 表示渲染线程尚未完成 EGL 探测，调用方应保持既有行为而不是关掉 HDR。
@@ -206,7 +214,10 @@ pub fn hdr_colorspace_support() -> Option<(bool, bool)> {
     if mask & COLORSPACE_PROBED_BIT == 0 {
         return None;
     }
-    Some((mask & COLORSPACE_PQ_BIT != 0, mask & COLORSPACE_HLG_BIT != 0))
+    Some((
+        mask & COLORSPACE_PQ_BIT != 0,
+        mask & COLORSPACE_HLG_BIT != 0,
+    ))
 }
 
 /// JNI 用的紧凑形式：`-1` 未探测，否则 bit0 = PQ、bit1 = HLG。
@@ -299,7 +310,10 @@ mod tests {
         assert!(!s.rearm_video.load(Ordering::Acquire));
         assert!(!s.pending_wid_rebind.load(Ordering::Acquire));
         assert!(!s.hdr_capable.load(Ordering::Acquire));
-        assert_eq!(OUTPUT_COLORSPACE_SDR, s.output_colorspace.load(Ordering::Acquire));
+        assert_eq!(
+            OUTPUT_COLORSPACE_SDR,
+            s.output_colorspace.load(Ordering::Acquire)
+        );
         assert_eq!(0, s.hdr_colorspace_support.load(Ordering::Acquire));
         assert!(!s.awaiting_first_frame.load(Ordering::Acquire));
         assert!(!s.file_loaded_reached.load(Ordering::Acquire));
@@ -310,7 +324,10 @@ mod tests {
         assert!(!s.render_dead.load(Ordering::Acquire));
         assert!(s.real_gl_fence_sync.load(Ordering::Acquire).is_null());
         assert!(s.real_gl_delete_sync.load(Ordering::Acquire).is_null());
-        assert!(s.real_egl_presentation_time.load(Ordering::Acquire).is_null());
+        assert!(s
+            .real_egl_presentation_time
+            .load(Ordering::Acquire)
+            .is_null());
         assert!(!s.egl_presentation_resolved.load(Ordering::Acquire));
         assert!(s.active_fences.lock().unwrap().is_empty());
         assert!(!s.render_slot_ready.load(Ordering::Acquire));
@@ -356,7 +373,11 @@ mod tests {
         assert!(should_redraw_for_transform_update(1_002, &s, false));
         s.frames_drawn.store(120, Ordering::Release);
 
-        assert!(should_redraw_for_transform_update(1_000 + VSYNC_REDRAW_COALESCE_MS, &s, false));
+        assert!(should_redraw_for_transform_update(
+            1_000 + VSYNC_REDRAW_COALESCE_MS,
+            &s,
+            false
+        ));
     }
 
     #[test]

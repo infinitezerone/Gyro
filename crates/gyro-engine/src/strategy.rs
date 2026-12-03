@@ -17,7 +17,15 @@ pub enum RenderBackend {
 pub trait RenderStrategy: Send {
     fn name(&self) -> &'static str;
     fn backend_type(&self) -> RenderBackend;
-    fn attach_surface(&mut self, window: *mut c_void, mpv_render_ctx: &mut *mut c_void) -> Result<(), i32>;
+    /// Attaches an `ANativeWindow` surface to the render strategy.
+    ///
+    /// # Safety
+    /// `window` must be a valid `ANativeWindow` pointer (with a handoff reference for Android) or null.
+    unsafe fn attach_surface(
+        &mut self,
+        window: *mut c_void,
+        mpv_render_ctx: &mut *mut c_void,
+    ) -> Result<(), i32>;
     fn detach_surface(&mut self);
     /// Recreates the window surface in place, keeping the same native window.
     ///
@@ -39,7 +47,11 @@ pub trait RenderStrategy: Send {
     ) -> Option<(i32, i32, Vec<u8>)> {
         None
     }
-    fn skip_frame(&mut self, mpv_render_ctx: *mut c_void);
+    /// Marks a pending frame as skipped when no surface is ready.
+    ///
+    /// # Safety
+    /// `mpv_render_ctx` must be null or a valid `mpv_render_context` pointer.
+    unsafe fn skip_frame(&mut self, mpv_render_ctx: *mut c_void);
     fn destroy(&mut self);
 }
 
@@ -63,7 +75,11 @@ mod tests {
             RenderBackend::OpenGlEs
         }
 
-        fn attach_surface(&mut self, window: *mut c_void, _mpv_render_ctx: &mut *mut c_void) -> Result<(), i32> {
+        unsafe fn attach_surface(
+            &mut self,
+            window: *mut c_void,
+            _mpv_render_ctx: &mut *mut c_void,
+        ) -> Result<(), i32> {
             if window.is_null() {
                 Err(-1)
             } else {
@@ -98,7 +114,7 @@ mod tests {
             DrawOutcome::Presented
         }
 
-        fn skip_frame(&mut self, _mpv_render_ctx: *mut c_void) {}
+        unsafe fn skip_frame(&mut self, _mpv_render_ctx: *mut c_void) {}
 
         fn destroy(&mut self) {
             self.detach_surface();
@@ -119,7 +135,7 @@ mod tests {
 
         let fake_window = 0xABCD as *mut c_void;
         let mut dummy_ctx: *mut c_void = std::ptr::null_mut();
-        assert!(strategy.attach_surface(fake_window, &mut dummy_ctx).is_ok());
+        assert!(unsafe { strategy.attach_surface(fake_window, &mut dummy_ctx) }.is_ok());
         assert!(strategy.is_ready());
 
         assert!(strategy.ensure_render_context(&mut dummy_ctx));

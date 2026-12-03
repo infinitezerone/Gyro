@@ -1,21 +1,24 @@
 //! EGL / OpenGL ES 原生上下文、Surface 槽位与渲染策略实现
 
-#![cfg_attr(not(target_os = "android"), allow(dead_code, unused_variables, unused_imports))]
+#![cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, unused_variables, unused_imports)
+)]
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use super::types::*;
 use super::frame::{
     draw_frame_native, ensure_render_context, free_render_context, recover_gl_context,
     revive_dead_pipeline, skip_frame_native,
 };
 use super::probe::probe_graphics_environment;
 use super::thread::assert_render_thread;
+use super::types::*;
 use super::G_SESSION;
 use crate::logic::{egl_config_attempts, EglConfigRequest};
-use crate::strategy::{DrawOutcome, RenderBackend, RenderStrategy};
 use crate::nlog;
+use crate::strategy::{DrawOutcome, RenderBackend, RenderStrategy};
 
 pub const EGL_BAD_SURFACE: EGLint = 0x300D;
 pub const EGL_CONTEXT_MAJOR_VERSION_KHR: EGLint = 0x3098;
@@ -60,6 +63,9 @@ const EGL_GL_COLORSPACE_EXTENSION: &str = "EGL_KHR_gl_colorspace";
 ///
 /// 缺失时 `eglCreateWindowSurface` 会直接失败并退回默认 colorspace —— PQ/HLG 码值进 SDR buffer
 /// 就是整屏惨白的成因，因此必须在申请前就问清楚，而不是靠创建失败来发现。
+///
+/// # Safety
+/// `display` must be an initialized `EGLDisplay`.
 #[cfg(target_os = "android")]
 pub unsafe fn probe_hdr_colorspace(display: EGLDisplay) -> (bool, bool) {
     let raw = eglQueryString(display, EGL_EXTENSIONS);
@@ -166,6 +172,10 @@ pub struct ChosenConfig {
     pub visual_id: EGLint,
 }
 
+/// Selects an EGLConfig matching the requested color depth preference.
+///
+/// # Safety
+/// `display` must be an initialized `EGLDisplay`.
 pub unsafe fn choose_egl_config(display: EGLDisplay, prefer_10bit: bool) -> Option<ChosenConfig> {
     #[cfg(target_os = "android")]
     {
@@ -194,7 +204,10 @@ pub unsafe fn choose_egl_config(display: EGLDisplay, prefer_10bit: bool) -> Opti
                     "EGL: 选中配置 ({}) RGBA={r}/{g}/{b}/{a} caveat=0x{caveat:X} visual_id=0x{visual_id:X} (matched={matched})",
                     request.name,
                 ));
-                return Some(ChosenConfig { config: chosen, visual_id });
+                return Some(ChosenConfig {
+                    config: chosen,
+                    visual_id,
+                });
             }
         }
         egl_failure("eglChooseConfig(exhausted)");
@@ -225,6 +238,10 @@ pub struct EglCore {
 }
 
 impl EglCore {
+    /// Creates an EGL context for the specified OpenGL ES `(major, minor)` version.
+    ///
+    /// # Safety
+    /// `display` and `config` must be valid EGL handles for the current process.
     #[cfg(target_os = "android")]
     pub unsafe fn create_context_with_version(
         display: EGLDisplay,
@@ -233,8 +250,10 @@ impl EglCore {
         minor: EGLint,
     ) -> EGLContext {
         let attribs = [
-            EGL_CONTEXT_MAJOR_VERSION_KHR, major,
-            EGL_CONTEXT_MINOR_VERSION_KHR, minor,
+            EGL_CONTEXT_MAJOR_VERSION_KHR,
+            major,
+            EGL_CONTEXT_MINOR_VERSION_KHR,
+            minor,
             EGL_NONE,
         ];
         let ctx = eglCreateContext(display, config, EGL_NO_CONTEXT, attribs.as_ptr());
@@ -249,6 +268,10 @@ impl EglCore {
         }
     }
 
+    /// Stub on non-Android hosts; always returns null.
+    ///
+    /// # Safety
+    /// Provided only to match the Android signature; no EGL handles are dereferenced.
     #[cfg(not(target_os = "android"))]
     pub unsafe fn create_context_with_version(
         _display: EGLDisplay,
@@ -259,6 +282,10 @@ impl EglCore {
         std::ptr::null_mut()
     }
 
+    /// Creates an EGL context for the specified OpenGL ES major version.
+    ///
+    /// # Safety
+    /// `display` and `config` must be valid EGL handles.
     pub unsafe fn create_context_with_major(
         display: EGLDisplay,
         config: EGLConfig,
@@ -267,6 +294,10 @@ impl EglCore {
         Self::create_context_with_version(display, config, major, 0)
     }
 
+    /// Recreates the EGL context on the render thread after context loss.
+    ///
+    /// # Safety
+    /// Must be called on the render thread while `self.display` and `self.config` are valid.
     #[cfg(target_os = "android")]
     pub unsafe fn recreate_context(&mut self) -> bool {
         assert_render_thread("recreate_context");
@@ -277,9 +308,17 @@ impl EglCore {
         }
 
         for attempt in CONTEXT_VERSION_ATTEMPTS {
-            let ctx = Self::create_context_with_version(self.display, self.config, attempt.major, attempt.minor);
+            let ctx = Self::create_context_with_version(
+                self.display,
+                self.config,
+                attempt.major,
+                attempt.minor,
+            );
             if ctx != EGL_NO_CONTEXT {
-                nlog(&format!("EGL: 上下文重建成功 (GLES v{}.{})", attempt.major, attempt.minor));
+                nlog(&format!(
+                    "EGL: 上下文重建成功 (GLES v{}.{})",
+                    attempt.major, attempt.minor
+                ));
                 self.context = ctx;
                 self.context_major = attempt.major;
                 return true;
@@ -289,11 +328,19 @@ impl EglCore {
         false
     }
 
+    /// Host stub for `recreate_context`.
+    ///
+    /// # Safety
+    /// No-op on non-Android hosts.
     #[cfg(not(target_os = "android"))]
     pub unsafe fn recreate_context(&mut self) -> bool {
         false
     }
 
+    /// Destroys the EGL context and terminates the EGL display.
+    ///
+    /// # Safety
+    /// Must be called on the render thread after all surfaces and GL resources are released.
     pub unsafe fn destroy(&mut self) {
         #[cfg(target_os = "android")]
         {
@@ -323,17 +370,16 @@ unsafe fn clear_window_surface(display: EGLDisplay, surface: EGLSurface, context
     let mut prev_clear_color: [f32; 4] = [0.0; 4];
     let mut prev_viewport: [EGLint; 4] = [0; 4];
     let mut prev_scissor_box: [EGLint; 4] = [0; 4];
-    let prev_scissor_enabled: EGLint;
 
-    let get_integerv = eglGetProcAddress(b"glGetIntegerv\0".as_ptr().cast());
-    let get_floatv = eglGetProcAddress(b"glGetFloatv\0".as_ptr().cast());
-    let is_enabled = eglGetProcAddress(b"glIsEnabled\0".as_ptr().cast());
-    let clear_color = eglGetProcAddress(b"glClearColor\0".as_ptr().cast());
-    let clear = eglGetProcAddress(b"glClear\0".as_ptr().cast());
-    let viewport = eglGetProcAddress(b"glViewport\0".as_ptr().cast());
-    let disable = eglGetProcAddress(b"glDisable\0".as_ptr().cast());
-    let enable = eglGetProcAddress(b"glEnable\0".as_ptr().cast());
-    let scissor = eglGetProcAddress(b"glScissor\0".as_ptr().cast());
+    let get_integerv = eglGetProcAddress(c"glGetIntegerv".as_ptr().cast());
+    let get_floatv = eglGetProcAddress(c"glGetFloatv".as_ptr().cast());
+    let is_enabled = eglGetProcAddress(c"glIsEnabled".as_ptr().cast());
+    let clear_color = eglGetProcAddress(c"glClearColor".as_ptr().cast());
+    let clear = eglGetProcAddress(c"glClear".as_ptr().cast());
+    let viewport = eglGetProcAddress(c"glViewport".as_ptr().cast());
+    let disable = eglGetProcAddress(c"glDisable".as_ptr().cast());
+    let enable = eglGetProcAddress(c"glEnable".as_ptr().cast());
+    let scissor = eglGetProcAddress(c"glScissor".as_ptr().cast());
 
     if get_integerv.is_null()
         || get_floatv.is_null()
@@ -353,10 +399,12 @@ unsafe fn clear_window_surface(display: EGLDisplay, surface: EGLSurface, context
     let gl_is_enabled: unsafe extern "C" fn(u32) -> u8 = std::mem::transmute(is_enabled);
     let gl_clear_color: unsafe extern "C" fn(f32, f32, f32, f32) = std::mem::transmute(clear_color);
     let gl_clear: unsafe extern "C" fn(u32) = std::mem::transmute(clear);
-    let gl_viewport: unsafe extern "C" fn(EGLint, EGLint, EGLint, EGLint) = std::mem::transmute(viewport);
+    let gl_viewport: unsafe extern "C" fn(EGLint, EGLint, EGLint, EGLint) =
+        std::mem::transmute(viewport);
     let gl_disable: unsafe extern "C" fn(u32) = std::mem::transmute(disable);
     let gl_enable: unsafe extern "C" fn(u32) = std::mem::transmute(enable);
-    let gl_scissor: unsafe extern "C" fn(EGLint, EGLint, EGLint, EGLint) = std::mem::transmute(scissor);
+    let gl_scissor: unsafe extern "C" fn(EGLint, EGLint, EGLint, EGLint) =
+        std::mem::transmute(scissor);
 
     const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
     const GL_DRAW_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
@@ -367,21 +415,23 @@ unsafe fn clear_window_surface(display: EGLDisplay, surface: EGLSurface, context
     const GL_SCISSOR_TEST: u32 = 0x0C11;
     const GL_COLOR_BUFFER_BIT: u32 = 0x00004000;
 
-    let bind_framebuffer = eglGetProcAddress(b"glBindFramebuffer\0".as_ptr().cast());
+    let bind_framebuffer = eglGetProcAddress(c"glBindFramebuffer".as_ptr().cast());
     if context_major >= 3 && !bind_framebuffer.is_null() {
         gl_get_integerv(GL_DRAW_FRAMEBUFFER_BINDING, &mut prev_draw_fbo);
         gl_get_integerv(GL_READ_FRAMEBUFFER_BINDING, &mut prev_read_fbo);
-        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) = std::mem::transmute(bind_framebuffer);
+        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) =
+            std::mem::transmute(bind_framebuffer);
         const GL_FRAMEBUFFER: u32 = 0x8D40;
         gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
 
-        let draw_buffers = eglGetProcAddress(b"glDrawBuffers\0".as_ptr().cast());
+        let draw_buffers = eglGetProcAddress(c"glDrawBuffers".as_ptr().cast());
         if !draw_buffers.is_null() {
-            let gl_draw_buffers: unsafe extern "C" fn(EGLint, *const u32) = std::mem::transmute(draw_buffers);
+            let gl_draw_buffers: unsafe extern "C" fn(EGLint, *const u32) =
+                std::mem::transmute(draw_buffers);
             const GL_BACK: u32 = 0x0405;
             gl_draw_buffers(1, [GL_BACK].as_ptr());
         }
-        let read_buffer = eglGetProcAddress(b"glReadBuffer\0".as_ptr().cast());
+        let read_buffer = eglGetProcAddress(c"glReadBuffer".as_ptr().cast());
         if !read_buffer.is_null() {
             let gl_read_buffer: unsafe extern "C" fn(u32) = std::mem::transmute(read_buffer);
             const GL_BACK: u32 = 0x0405;
@@ -389,7 +439,8 @@ unsafe fn clear_window_surface(display: EGLDisplay, surface: EGLSurface, context
         }
     } else if !bind_framebuffer.is_null() {
         gl_get_integerv(GL_FRAMEBUFFER_BINDING, &mut prev_fbo);
-        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) = std::mem::transmute(bind_framebuffer);
+        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) =
+            std::mem::transmute(bind_framebuffer);
         const GL_FRAMEBUFFER: u32 = 0x8D40;
         gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
     }
@@ -397,7 +448,7 @@ unsafe fn clear_window_surface(display: EGLDisplay, surface: EGLSurface, context
     gl_get_floatv(GL_COLOR_CLEAR_VALUE, prev_clear_color.as_mut_ptr());
     gl_get_integerv(GL_VIEWPORT, prev_viewport.as_mut_ptr());
     gl_get_integerv(GL_SCISSOR_BOX, prev_scissor_box.as_mut_ptr());
-    prev_scissor_enabled = gl_is_enabled(GL_SCISSOR_TEST) as EGLint;
+    let prev_scissor_enabled: EGLint = gl_is_enabled(GL_SCISSOR_TEST) as EGLint;
 
     let mut w: EGLint = 0;
     let mut h: EGLint = 0;
@@ -436,13 +487,15 @@ unsafe fn clear_window_surface(display: EGLDisplay, surface: EGLSurface, context
     }
 
     if context_major >= 3 && !bind_framebuffer.is_null() {
-        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) = std::mem::transmute(bind_framebuffer);
+        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) =
+            std::mem::transmute(bind_framebuffer);
         const GL_DRAW_FRAMEBUFFER: u32 = 0x8CA9;
         const GL_READ_FRAMEBUFFER: u32 = 0x8CA8;
         gl_bind_framebuffer(GL_DRAW_FRAMEBUFFER, prev_draw_fbo as u32);
         gl_bind_framebuffer(GL_READ_FRAMEBUFFER, prev_read_fbo as u32);
     } else if !bind_framebuffer.is_null() {
-        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) = std::mem::transmute(bind_framebuffer);
+        let gl_bind_framebuffer: unsafe extern "C" fn(u32, u32) =
+            std::mem::transmute(bind_framebuffer);
         const GL_FRAMEBUFFER: u32 = 0x8D40;
         gl_bind_framebuffer(GL_FRAMEBUFFER, prev_fbo as u32);
     }
@@ -521,8 +574,11 @@ impl SurfaceSlot {
 
         if let Some((attribute, name)) = colorspace {
             let attribs = [EGL_GL_COLORSPACE_KHR, attribute, EGL_NONE];
-            nlog(&format!("ATTACH[4b]: eglCreateWindowSurface(HDR {name}) 调用"));
-            let surface = eglCreateWindowSurface(self.display, self.config, window, attribs.as_ptr());
+            nlog(&format!(
+                "ATTACH[4b]: eglCreateWindowSurface(HDR {name}) 调用"
+            ));
+            let surface =
+                eglCreateWindowSurface(self.display, self.config, window, attribs.as_ptr());
             nlog("ATTACH[4c]: eglCreateWindowSurface(HDR) 返回");
             if surface != EGL_NO_SURFACE {
                 nlog(&format!("EGL: 成功创建 {name} HDR Window Surface ✨"));
@@ -537,6 +593,10 @@ impl SurfaceSlot {
         (surface, super::OUTPUT_COLORSPACE_SDR)
     }
 
+    /// Attaches a new `ANativeWindow` and binds its EGL window surface as current.
+    ///
+    /// # Safety
+    /// Must be called on the render thread; `new_window` must carry the handoff reference count.
     pub unsafe fn attach(
         &mut self,
         new_window: *mut ANativeWindow,
@@ -551,7 +611,8 @@ impl SurfaceSlot {
                 return Err(EGL_BAD_SURFACE);
             }
 
-            if !self.window.is_null() && self.window == new_window && self.surface != EGL_NO_SURFACE {
+            if !self.window.is_null() && self.window == new_window && self.surface != EGL_NO_SURFACE
+            {
                 nlog("ATTACH[3]: 同窗口重挂路径");
                 window_ref(-2, "attach(same-window) release handoff");
                 ANativeWindow_release(new_window);
@@ -606,17 +667,31 @@ impl SurfaceSlot {
         }
     }
 
+    /// Detaches and destroys the current window surface while keeping `context` bound to a pbuffer if available.
+    ///
+    /// # Safety
+    /// Must be called on the render thread with a valid `context` or `EGL_NO_CONTEXT`.
     pub unsafe fn detach_with_context(&mut self, context: EGLContext) {
         #[cfg(target_os = "android")]
         {
             assert_render_thread("SurfaceSlot::detach");
-            if self.dummy_pbuffer == EGL_NO_SURFACE && self.display != EGL_NO_DISPLAY && !self.config.is_null() {
+            if self.dummy_pbuffer == EGL_NO_SURFACE
+                && self.display != EGL_NO_DISPLAY
+                && !self.config.is_null()
+            {
                 let attribs = [EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE];
-                self.dummy_pbuffer = eglCreatePbufferSurface(self.display, self.config, attribs.as_ptr());
+                self.dummy_pbuffer =
+                    eglCreatePbufferSurface(self.display, self.config, attribs.as_ptr());
             }
 
             if self.dummy_pbuffer != EGL_NO_SURFACE && context != EGL_NO_CONTEXT {
-                if eglMakeCurrent(self.display, self.dummy_pbuffer, self.dummy_pbuffer, context) != EGL_TRUE {
+                if eglMakeCurrent(
+                    self.display,
+                    self.dummy_pbuffer,
+                    self.dummy_pbuffer,
+                    context,
+                ) != EGL_TRUE
+                {
                     let _ = egl_failure("eglMakeCurrent(pbuffer)");
                 }
             } else if context != EGL_NO_CONTEXT {
@@ -641,10 +716,18 @@ impl SurfaceSlot {
         }
     }
 
+    /// Detaches the window surface without preserving a bound EGL context.
+    ///
+    /// # Safety
+    /// Must be called on the render thread.
     pub unsafe fn detach(&mut self) {
         self.detach_with_context(EGL_NO_CONTEXT);
     }
 
+    /// Destroys the current `EGLSurface` while retaining the `ANativeWindow` reference.
+    ///
+    /// # Safety
+    /// Must be called on the render thread.
     pub unsafe fn drop_surface(&mut self) {
         #[cfg(target_os = "android")]
         {
@@ -659,6 +742,10 @@ impl SurfaceSlot {
         }
     }
 
+    /// Recreates the `EGLSurface` in place for the currently held `ANativeWindow`.
+    ///
+    /// # Safety
+    /// Must be called on the render thread with a valid `context`.
     pub unsafe fn rebuild_surface(
         &mut self,
         context: EGLContext,
@@ -729,11 +816,22 @@ impl RenderStrategy for EglRenderStrategy {
         RenderBackend::OpenGlEs
     }
 
-    fn attach_surface(&mut self, window: *mut c_void, mpv_render_ctx: &mut *mut c_void) -> Result<(), i32> {
+    unsafe fn attach_surface(
+        &mut self,
+        window: *mut c_void,
+        mpv_render_ctx: &mut *mut c_void,
+    ) -> Result<(), i32> {
         nlog("ATTACH[1]: revive_dead_pipeline 开始");
         let _ = unsafe { revive_dead_pipeline(&mut self.core, mpv_render_ctx) };
         nlog("ATTACH[2]: revive_dead_pipeline 完成，进入 slot.attach");
-        unsafe { self.slot.attach(window, self.core.context, self.core.context_major, self.core.visual_id) }
+        unsafe {
+            self.slot.attach(
+                window,
+                self.core.context,
+                self.core.context_major,
+                self.core.visual_id,
+            )
+        }
     }
 
     fn detach_surface(&mut self) {
@@ -751,7 +849,8 @@ impl RenderStrategy for EglRenderStrategy {
             // space and the window format already match what this surface was built with, the call
             // is a pure no-op — rebuilding anyway just burns a buffer allocation per request.
             let same_colorspace = self.slot.colorspace() == super::output_colorspace();
-            let same_format = unsafe { ANativeWindow_getFormat(self.slot.window) } == self.slot.window_format();
+            let same_format =
+                unsafe { ANativeWindow_getFormat(self.slot.window) } == self.slot.window_format();
             if same_colorspace && same_format {
                 nlog("EGL: colorspace 与 buffer 格式均未变化，跳过重复重建");
                 return Ok(());
@@ -759,7 +858,8 @@ impl RenderStrategy for EglRenderStrategy {
         }
         unsafe {
             self.slot.drop_surface();
-            self.slot.rebuild_surface(self.core.context, self.core.context_major)
+            self.slot
+                .rebuild_surface(self.core.context, self.core.context_major)
         }
     }
 
@@ -807,7 +907,9 @@ impl RenderStrategy for EglRenderStrategy {
                     requested
                 ));
                 unsafe {
-                    let _ = self.slot.rebuild_surface(self.core.context, self.core.context_major);
+                    let _ = self
+                        .slot
+                        .rebuild_surface(self.core.context, self.core.context_major);
                 }
                 if !self.slot.is_ready() {
                     return DrawOutcome::Skipped;
@@ -857,8 +959,18 @@ impl RenderStrategy for EglRenderStrategy {
             if outcome == DrawOutcome::Presented && force {
                 let mut post_w: EGLint = 0;
                 let mut post_h: EGLint = 0;
-                eglQuerySurface(self.core.display, self.slot.surface(), EGL_WIDTH, &mut post_w);
-                eglQuerySurface(self.core.display, self.slot.surface(), EGL_HEIGHT, &mut post_h);
+                eglQuerySurface(
+                    self.core.display,
+                    self.slot.surface(),
+                    EGL_WIDTH,
+                    &mut post_w,
+                );
+                eglQuerySurface(
+                    self.core.display,
+                    self.slot.surface(),
+                    EGL_HEIGHT,
+                    &mut post_h,
+                );
                 let (win_w, win_h) = if !self.slot.window.is_null() {
                     (
                         ANativeWindow_getWidth(self.slot.window),
@@ -885,7 +997,7 @@ impl RenderStrategy for EglRenderStrategy {
         }
     }
 
-    fn skip_frame(&mut self, mpv_render_ctx: *mut c_void) {
+    unsafe fn skip_frame(&mut self, mpv_render_ctx: *mut c_void) {
         if !mpv_render_ctx.is_null() {
             unsafe { skip_frame_native(mpv_render_ctx) };
         }
@@ -903,7 +1015,14 @@ impl RenderStrategy for EglRenderStrategy {
             if !self.is_ready() || (*mpv_render_ctx).is_null() {
                 return None;
             }
-            unsafe { super::frame::capture_frame_native(*mpv_render_ctx, width, height, include_subtitles) }
+            unsafe {
+                super::frame::capture_frame_native(
+                    *mpv_render_ctx,
+                    width,
+                    height,
+                    include_subtitles,
+                )
+            }
         }
         #[cfg(not(target_os = "android"))]
         {
@@ -961,7 +1080,12 @@ pub(crate) unsafe fn init_egl_strategy() -> Result<EglRenderStrategy, String> {
         let mut context: EGLContext = EGL_NO_CONTEXT;
         let mut context_major: EGLint = 0;
         for attempt in CONTEXT_VERSION_ATTEMPTS {
-            context = EglCore::create_context_with_version(display, chosen.config, attempt.major, attempt.minor);
+            context = EglCore::create_context_with_version(
+                display,
+                chosen.config,
+                attempt.major,
+                attempt.minor,
+            );
             if context != EGL_NO_CONTEXT {
                 nlog(&format!(
                     "EGL: 成功创建 OpenGL ES 上下文 (v{}.{})",

@@ -1,18 +1,21 @@
 //! 原生渲染命令、常驻渲染线程与策略调度循环
 
-#![cfg_attr(not(target_os = "android"), allow(dead_code, unused_variables, unused_imports))]
+#![cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, unused_variables, unused_imports)
+)]
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::thread::JoinHandle;
 
-use super::types::*;
 use super::egl::init_egl_strategy;
+use super::types::*;
 use super::G_SESSION;
 use crate::logic::{AffinityVerdict, FrameCoalescer, ThreadAffinity};
-use crate::strategy::RenderStrategy;
 use crate::nlog;
+use crate::strategy::RenderStrategy;
 
 pub enum RenderCommand {
     AttachSurface(NativeWindowPtr),
@@ -109,7 +112,10 @@ pub fn ensure_render_thread() {
             .name("gyro-render".into())
             .spawn(move || native_render_loop(receiver))
             .expect("spawn gyro-render thread");
-        *guard = Some(RenderThreadHandle { sender, _thread: thread });
+        *guard = Some(RenderThreadHandle {
+            sender,
+            _thread: thread,
+        });
         nlog("ensure_render_thread: gyro-render 原生线程已启动");
     }
 }
@@ -137,7 +143,10 @@ pub fn destroy_render_context_sync() {
 pub fn detach_surface_sync() {
     if let Some(sender) = render_sender() {
         let (ack_tx, ack_rx) = std::sync::mpsc::sync_channel(0);
-        if sender.send(RenderCommand::DetachSurface(Some(ack_tx))).is_ok() {
+        if sender
+            .send(RenderCommand::DetachSurface(Some(ack_tx)))
+            .is_ok()
+        {
             let timeout = std::time::Duration::from_millis(DETACH_ACK_TIMEOUT_MS);
             if ack_rx.recv_timeout(timeout).is_err() {
                 nlog("detach_surface_sync: 等待渲染线程解绑 Surface 超时");
@@ -180,7 +189,11 @@ unsafe fn create_render_strategy() -> Result<Box<dyn RenderStrategy>, String> {
 #[cfg(target_os = "android")]
 fn boost_render_thread_priority() {
     extern "C" {
-        fn setpriority(which: std::ffi::c_int, who: std::ffi::c_int, prio: std::ffi::c_int) -> std::ffi::c_int;
+        fn setpriority(
+            which: std::ffi::c_int,
+            who: std::ffi::c_int,
+            prio: std::ffi::c_int,
+        ) -> std::ffi::c_int;
     }
     // PRIO_PROCESS = 0, who = 0 (当前调用线程), -4 对应 Android 的 THREAD_PRIORITY_DISPLAY
     unsafe {
@@ -188,7 +201,9 @@ fn boost_render_thread_priority() {
         if rc == 0 {
             nlog("native_render_loop: 成功提升渲染线程优先级至 THREAD_PRIORITY_DISPLAY (-4)");
         } else {
-            nlog(&format!("native_render_loop: 提升渲染线程优先级未能完成 (rc={rc})"));
+            nlog(&format!(
+                "native_render_loop: 提升渲染线程优先级未能完成 (rc={rc})"
+            ));
         }
     }
 }
@@ -204,7 +219,7 @@ fn render_pipeline_frame(
         strategy.ensure_render_context(mpv_render_ctx);
         strategy.draw_frame(mpv_render_ctx, force);
     } else if !mpv_render_ctx.is_null() && !force {
-        strategy.skip_frame(*mpv_render_ctx);
+        unsafe { strategy.skip_frame(*mpv_render_ctx) };
     }
 }
 
@@ -228,7 +243,10 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
             }
         };
 
-        nlog(&format!("渲染线程: 当前活跃渲染策略为 [{}]", strategy.name()));
+        nlog(&format!(
+            "渲染线程: 当前活跃渲染策略为 [{}]",
+            strategy.name()
+        ));
 
         let mut mpv_render_ctx: *mut std::ffi::c_void = std::ptr::null_mut();
 
@@ -237,7 +255,10 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                 match receiver.recv_timeout(std::time::Duration::from_millis(80)) {
                     Ok(cmd) => cmd,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        if G_SESSION.pending_shader_restore.swap(false, Ordering::AcqRel) {
+                        if G_SESSION
+                            .pending_shader_restore
+                            .swap(false, Ordering::AcqRel)
+                        {
                             G_SESSION.shader_restore_due.store(true, Ordering::Release);
                             if !G_SESSION.awaiting_first_frame.load(Ordering::Acquire) {
                                 render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
@@ -283,12 +304,17 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                 }
                 RenderCommand::RebuildSurface => {
                     if !strategy.is_ready() {
-                        nlog(&format!("{}: 忽略 Surface 重建（当前无 surface）", strategy.name()));
+                        nlog(&format!(
+                            "{}: 忽略 Surface 重建（当前无 surface）",
+                            strategy.name()
+                        ));
                         continue;
                     }
                     match strategy.rebuild_surface() {
                         Ok(()) => {
-                            G_SESSION.render_slot_ready.store(strategy.is_ready(), Ordering::Release);
+                            G_SESSION
+                                .render_slot_ready
+                                .store(strategy.is_ready(), Ordering::Release);
                             nlog(&format!(
                                 "{}: Surface 已按当前 HDR 状态重建 (hdr={}, ready={})",
                                 strategy.name(),
@@ -313,12 +339,25 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     G_FRAME_GATE.release();
                     render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, false);
                 }
-                RenderCommand::CaptureFrame { width, height, include_subtitles, reply } => {
-                    let frame = strategy.capture_frame(&mut mpv_render_ctx, width, height, include_subtitles);
+                RenderCommand::CaptureFrame {
+                    width,
+                    height,
+                    include_subtitles,
+                    reply,
+                } => {
+                    let frame = strategy.capture_frame(
+                        &mut mpv_render_ctx,
+                        width,
+                        height,
+                        include_subtitles,
+                    );
                     let _ = reply.send(frame);
                 }
                 RenderCommand::DestroyContext(ack) => {
-                    nlog(&format!("{}: 收到 DestroyContext 请求，开始销毁 mpv_render_context", strategy.name()));
+                    nlog(&format!(
+                        "{}: 收到 DestroyContext 请求，开始销毁 mpv_render_context",
+                        strategy.name()
+                    ));
                     strategy.free_render_context(&mut mpv_render_ctx);
                     let _ = ack.send(());
                 }

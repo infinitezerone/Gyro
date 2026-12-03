@@ -99,10 +99,13 @@ pub struct MpvApi {
     pub mpv_create: unsafe extern "C" fn() -> *mut c_void,
     pub mpv_initialize: unsafe extern "C" fn(*mut c_void) -> c_int,
     pub mpv_terminate_destroy: unsafe extern "C" fn(*mut c_void),
-    pub mpv_set_option_string: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int,
+    pub mpv_set_option_string:
+        unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int,
     pub mpv_command: unsafe extern "C" fn(*mut c_void, *mut *mut c_char) -> c_int,
-    pub mpv_get_property: unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int,
-    pub mpv_set_property: unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int,
+    pub mpv_get_property:
+        unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int,
+    pub mpv_set_property:
+        unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int,
     pub mpv_observe_property: unsafe extern "C" fn(*mut c_void, u64, *const c_char, c_int) -> c_int,
     pub mpv_request_log_messages: unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int,
     pub mpv_wait_event: unsafe extern "C" fn(*mut c_void, c_double) -> *mut c_void,
@@ -170,24 +173,96 @@ pub fn cached_api() -> Result<&'static MpvApi, String> {
     };
     let api = MpvApi {
         mpv_create: sym!(lib, mpv_create, unsafe extern "C" fn() -> *mut c_void),
-        mpv_initialize: sym!(lib, mpv_initialize, unsafe extern "C" fn(*mut c_void) -> c_int),
-        mpv_terminate_destroy: sym!(lib, mpv_terminate_destroy, unsafe extern "C" fn(*mut c_void)),
-        mpv_set_option_string: sym!(lib, mpv_set_option_string, unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int),
-        mpv_command: sym!(lib, mpv_command, unsafe extern "C" fn(*mut c_void, *mut *mut c_char) -> c_int),
-        mpv_get_property: sym!(lib, mpv_get_property, unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int),
-        mpv_set_property: sym!(lib, mpv_set_property, unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int),
-        mpv_observe_property: sym!(lib, mpv_observe_property, unsafe extern "C" fn(*mut c_void, u64, *const c_char, c_int) -> c_int),
-        mpv_request_log_messages: sym!(lib, mpv_request_log_messages, unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int),
-        mpv_wait_event: sym!(lib, mpv_wait_event, unsafe extern "C" fn(*mut c_void, c_double) -> *mut c_void),
+        mpv_initialize: sym!(
+            lib,
+            mpv_initialize,
+            unsafe extern "C" fn(*mut c_void) -> c_int
+        ),
+        mpv_terminate_destroy: sym!(
+            lib,
+            mpv_terminate_destroy,
+            unsafe extern "C" fn(*mut c_void)
+        ),
+        mpv_set_option_string: sym!(
+            lib,
+            mpv_set_option_string,
+            unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int
+        ),
+        mpv_command: sym!(
+            lib,
+            mpv_command,
+            unsafe extern "C" fn(*mut c_void, *mut *mut c_char) -> c_int
+        ),
+        mpv_get_property: sym!(
+            lib,
+            mpv_get_property,
+            unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int
+        ),
+        mpv_set_property: sym!(
+            lib,
+            mpv_set_property,
+            unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int
+        ),
+        mpv_observe_property: sym!(
+            lib,
+            mpv_observe_property,
+            unsafe extern "C" fn(*mut c_void, u64, *const c_char, c_int) -> c_int
+        ),
+        mpv_request_log_messages: sym!(
+            lib,
+            mpv_request_log_messages,
+            unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int
+        ),
+        mpv_wait_event: sym!(
+            lib,
+            mpv_wait_event,
+            unsafe extern "C" fn(*mut c_void, c_double) -> *mut c_void
+        ),
         mpv_wakeup: sym!(lib, mpv_wakeup, unsafe extern "C" fn(*mut c_void)),
-        mpv_get_time_us: sym!(lib, mpv_get_time_us, unsafe extern "C" fn(*mut c_void) -> i64),
-        mpv_render_context_create: sym!(lib, mpv_render_context_create, unsafe extern "C" fn(*mut *mut c_void, *mut c_void, *mut MpvRenderParam) -> c_int),
-        mpv_render_context_render: sym!(lib, mpv_render_context_render, unsafe extern "C" fn(*mut c_void, *mut MpvRenderParam) -> c_int),
-        mpv_render_context_report_swap: sym!(lib, mpv_render_context_report_swap, unsafe extern "C" fn(*mut c_void)),
-        mpv_render_context_update: sym!(lib, mpv_render_context_update, unsafe extern "C" fn(*mut c_void) -> u64),
-        mpv_render_context_get_info: sym!(lib, mpv_render_context_get_info, unsafe extern "C" fn(*mut c_void, MpvRenderParam) -> c_int),
-        mpv_render_context_set_update_callback: sym!(lib, mpv_render_context_set_update_callback, unsafe extern "C" fn(*mut c_void, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void)),
-        mpv_render_context_free: sym!(lib, mpv_render_context_free, unsafe extern "C" fn(*mut c_void)),
+        mpv_get_time_us: sym!(
+            lib,
+            mpv_get_time_us,
+            unsafe extern "C" fn(*mut c_void) -> i64
+        ),
+        mpv_render_context_create: sym!(
+            lib,
+            mpv_render_context_create,
+            unsafe extern "C" fn(*mut *mut c_void, *mut c_void, *mut MpvRenderParam) -> c_int
+        ),
+        mpv_render_context_render: sym!(
+            lib,
+            mpv_render_context_render,
+            unsafe extern "C" fn(*mut c_void, *mut MpvRenderParam) -> c_int
+        ),
+        mpv_render_context_report_swap: sym!(
+            lib,
+            mpv_render_context_report_swap,
+            unsafe extern "C" fn(*mut c_void)
+        ),
+        mpv_render_context_update: sym!(
+            lib,
+            mpv_render_context_update,
+            unsafe extern "C" fn(*mut c_void) -> u64
+        ),
+        mpv_render_context_get_info: sym!(
+            lib,
+            mpv_render_context_get_info,
+            unsafe extern "C" fn(*mut c_void, MpvRenderParam) -> c_int
+        ),
+        mpv_render_context_set_update_callback: sym!(
+            lib,
+            mpv_render_context_set_update_callback,
+            unsafe extern "C" fn(
+                *mut c_void,
+                Option<unsafe extern "C" fn(*mut c_void)>,
+                *mut c_void,
+            )
+        ),
+        mpv_render_context_free: sym!(
+            lib,
+            mpv_render_context_free,
+            unsafe extern "C" fn(*mut c_void)
+        ),
         mpv_free: sym!(lib, mpv_free, unsafe extern "C" fn(*mut c_void)),
     };
     let _ = API.set(api);
@@ -208,6 +283,10 @@ pub fn with_api_logged(what: &str, f: impl FnOnce(&MpvApi)) {
     }
 }
 
+/// Returns the active raw mpv handle if non-null.
+///
+/// # Safety
+/// The caller must ensure the returned handle outlives its FFI use or hold the lifecycle guard.
 pub unsafe fn mpv_handle() -> Result<*mut c_void, String> {
     let p = G_MPVP.load(Ordering::Acquire);
     if p.is_null() {
@@ -221,7 +300,11 @@ pub unsafe fn mpv_handle() -> Result<*mut c_void, String> {
 ///
 /// Holding the returned [`RwLockReadGuard`] guarantees that `destroy()` / `create()` cannot reach
 /// `safe_terminate_mpv` (`mpv_terminate_destroy`) until the caller finishes its `mpv_*` FFI call.
-pub unsafe fn mpv_handle_guarded() -> Result<(RwLockReadGuard<'static, usize>, *mut c_void), String> {
+///
+/// # Safety
+/// The caller must keep the returned guard alive for the duration of any FFI call using the handle.
+pub unsafe fn mpv_handle_guarded() -> Result<(RwLockReadGuard<'static, usize>, *mut c_void), String>
+{
     let guard = G_MPV_LIFECYCLE
         .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -244,7 +327,8 @@ pub const LIFECYCLE_LOCK_TIMEOUT_MS: u64 = 500;
 /// `mpv_terminate_destroy` would hang. Callers must therefore treat `None` as "abandon", not
 /// retry indefinitely.
 pub fn try_lock_lifecycle_for_swap() -> Option<std::sync::RwLockWriteGuard<'static, usize>> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(LIFECYCLE_LOCK_TIMEOUT_MS);
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_millis(LIFECYCLE_LOCK_TIMEOUT_MS);
     loop {
         match G_MPV_LIFECYCLE.try_write() {
             Ok(guard) => return Some(guard),
@@ -275,9 +359,7 @@ pub fn take_mpv_handle_for_teardown() -> *mut c_void {
         None => {
             HANDLE_VALID.store(false, Ordering::Release);
             let _ = G_MPVP.swap(std::ptr::null_mut(), Ordering::AcqRel);
-            nlog(
-                "teardown: 生命周期锁被卡在 mpv 内的调用占用，放弃等待并泄漏该实例（进程可继续）",
-            );
+            nlog("teardown: 生命周期锁被卡在 mpv 内的调用占用，放弃等待并泄漏该实例（进程可继续）");
             std::ptr::null_mut()
         }
     }

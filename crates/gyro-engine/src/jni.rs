@@ -13,9 +13,8 @@ use crate::events::{
 };
 use crate::logic::FrameCounter;
 use crate::mpv::{
-    mpv_handle_guarded, take_mpv_handle_for_teardown, with_api,
-    G_MPVP, HANDLE_VALID, MPV_ERROR_SUCCESS, MPV_FORMAT_DOUBLE,
-    MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_STRING,
+    mpv_handle_guarded, take_mpv_handle_for_teardown, with_api, G_MPVP, HANDLE_VALID,
+    MPV_ERROR_SUCCESS, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_STRING,
 };
 use crate::render::{
     clear_render_thread, ensure_render_thread, render_sender, window_ref, NativeWindowPtr,
@@ -23,9 +22,9 @@ use crate::render::{
 };
 #[cfg(target_os = "android")]
 use crate::render::{
-    ANativeWindow_acquire, ANativeWindow_fromSurface, ANativeWindow_release,
-    AndroidBitmapInfo, AndroidBitmap_getInfo, AndroidBitmap_lockPixels,
-    AndroidBitmap_unlockPixels, ANDROID_BITMAP_FORMAT_RGBA_8888, ANDROID_BITMAP_RESULT_SUCCESS,
+    ANativeWindow_acquire, ANativeWindow_fromSurface, ANativeWindow_release, AndroidBitmapInfo,
+    AndroidBitmap_getInfo, AndroidBitmap_lockPixels, AndroidBitmap_unlockPixels,
+    ANDROID_BITMAP_FORMAT_RGBA_8888, ANDROID_BITMAP_RESULT_SUCCESS,
 };
 use crate::{log_error, nlog, reset_engine_lifecycle_state, safe_terminate_engine};
 
@@ -40,16 +39,22 @@ const RTLD_LAZY: c_int = 0x0001;
 #[cfg(unix)]
 fn resolve_avcodec_symbol(name: &str) -> *mut c_void {
     const CANDIDATES: [&str; 2] = ["libavcodec.so", "libavutil.so"];
-    let Ok(cname) = CString::new(name) else { return std::ptr::null_mut() };
+    let Ok(cname) = CString::new(name) else {
+        return std::ptr::null_mut();
+    };
     unsafe {
         let mut p = dlsym(std::ptr::null_mut(), cname.as_ptr());
         if p.is_null() {
             for lib in CANDIDATES {
-                let Ok(soname) = CString::new(lib) else { continue };
+                let Ok(soname) = CString::new(lib) else {
+                    continue;
+                };
                 let handle = dlopen(soname.as_ptr(), RTLD_LAZY);
                 if !handle.is_null() {
                     p = dlsym(handle, cname.as_ptr());
-                    if !p.is_null() { break; }
+                    if !p.is_null() {
+                        break;
+                    }
                 }
             }
         }
@@ -149,7 +154,9 @@ where
             } else {
                 "unknown panic"
             };
-            nlog(&format!("FATAL: JNI 边界拦截到未捕获的 Panic [{func_name}]: {msg}"));
+            nlog(&format!(
+                "FATAL: JNI 边界拦截到未捕获的 Panic [{func_name}]: {msg}"
+            ));
             default
         }
     }
@@ -311,24 +318,28 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
 #[no_mangle]
 pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> jint {
     crate::install_panic_hook();
-    catch_jni_panic("JNI_OnLoad", jni::sys::JNI_ERR, std::panic::AssertUnwindSafe(|| {
-        if !vm.is_null() {
-            let _ = G_VM.set(crate::events::VmPtr(vm));
-            if let Ok(vm_ref) = unsafe { JavaVM::from_raw(vm as *mut jni::sys::JavaVM) } {
-                if let Ok(mut env) = vm_ref.get_env() {
-                    cache_class(&mut env);
-                    if let Ok(class) = env.find_class(crate::events::GYRO_NATIVE_CLASS) {
-                        if let Err(e) = register_gyro_natives(&mut env, &class) {
-                            nlog(&format!("FATAL: JNI 动态注册失败: {e}"));
-                            return jni::sys::JNI_ERR;
+    catch_jni_panic(
+        "JNI_OnLoad",
+        jni::sys::JNI_ERR,
+        std::panic::AssertUnwindSafe(|| {
+            if !vm.is_null() {
+                let _ = G_VM.set(crate::events::VmPtr(vm));
+                if let Ok(vm_ref) = unsafe { JavaVM::from_raw(vm as *mut jni::sys::JavaVM) } {
+                    if let Ok(mut env) = vm_ref.get_env() {
+                        cache_class(&mut env);
+                        if let Ok(class) = env.find_class(crate::events::GYRO_NATIVE_CLASS) {
+                            if let Err(e) = register_gyro_natives(&mut env, &class) {
+                                nlog(&format!("FATAL: JNI 动态注册失败: {e}"));
+                                return jni::sys::JNI_ERR;
+                            }
+                            nlog("JNI_OnLoad: 成功动态注册 GyroNative 全部原生方法 (RegisterNatives)");
                         }
-                        nlog("JNI_OnLoad: 成功动态注册 GyroNative 全部原生方法 (RegisterNatives)");
                     }
                 }
             }
-        }
-        JNI_VERSION_1_6
-    }))
+            JNI_VERSION_1_6
+        }),
+    )
 }
 
 jni_fn! {

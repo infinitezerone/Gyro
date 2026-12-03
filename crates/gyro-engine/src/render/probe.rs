@@ -1,14 +1,17 @@
 //! 防御层 1：冷启动离屏环境探针 (Static Env Probe)
 
-#![cfg_attr(not(target_os = "android"), allow(dead_code, unused_variables, unused_imports))]
+#![cfg_attr(
+    not(target_os = "android"),
+    allow(dead_code, unused_variables, unused_imports)
+)]
 
 use std::ffi::{c_char, CStr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
-use super::types::*;
 #[cfg(target_os = "android")]
 use super::frame::bind_probe_target;
+use super::types::*;
 use crate::nlog;
 
 pub static G_ZERO_COPY_SAFE: AtomicBool = AtomicBool::new(true);
@@ -33,8 +36,15 @@ pub(crate) unsafe fn probe_graphics_environment(display: EGLDisplay, ctx: EGLCon
 
     if let Some(target) = bind_probe_target(display, ctx) {
         let gl_get_string: Option<unsafe extern "C" fn(u32) -> *const c_char> = {
-            let proc = eglGetProcAddress(b"glGetString\0".as_ptr().cast());
-            if proc.is_null() { None } else { Some(std::mem::transmute(proc)) }
+            let proc = eglGetProcAddress(c"glGetString".as_ptr().cast());
+            if proc.is_null() {
+                None
+            } else {
+                Some(std::mem::transmute::<
+                    *mut std::ffi::c_void,
+                    unsafe extern "C" fn(u32) -> *const c_char,
+                >(proc))
+            }
         };
 
         if let Some(get_str) = gl_get_string {

@@ -140,28 +140,35 @@ pub mod atrace {
     static ATRACE_FNS: OnceLock<Option<ATraceFns>> = OnceLock::new();
 
     fn get_atrace() -> Option<&'static ATraceFns> {
-        ATRACE_FNS.get_or_init(|| unsafe {
-            let lib = dlopen(c"libandroid.so".as_ptr(), RTLD_LAZY);
-            if lib.is_null() {
-                return None;
-            }
-            let begin_ptr = dlsym(lib, c"ATrace_beginSection".as_ptr());
-            let end_ptr = dlsym(lib, c"ATrace_endSection".as_ptr());
-            if begin_ptr.is_null() || end_ptr.is_null() {
-                return None;
-            }
-            let is_enabled_ptr = dlsym(lib, c"ATrace_isEnabled".as_ptr());
-            let is_enabled: Option<ATraceIsEnabledFn> = if is_enabled_ptr.is_null() {
-                None
-            } else {
-                Some(std::mem::transmute(is_enabled_ptr))
-            };
-            Some(ATraceFns {
-                begin: std::mem::transmute(begin_ptr),
-                end: std::mem::transmute(end_ptr),
-                is_enabled,
+        ATRACE_FNS
+            .get_or_init(|| unsafe {
+                let lib = dlopen(c"libandroid.so".as_ptr(), RTLD_LAZY);
+                if lib.is_null() {
+                    return None;
+                }
+                let begin_ptr = dlsym(lib, c"ATrace_beginSection".as_ptr());
+                let end_ptr = dlsym(lib, c"ATrace_endSection".as_ptr());
+                if begin_ptr.is_null() || end_ptr.is_null() {
+                    return None;
+                }
+                let is_enabled_ptr = dlsym(lib, c"ATrace_isEnabled".as_ptr());
+                let is_enabled: Option<ATraceIsEnabledFn> = if is_enabled_ptr.is_null() {
+                    None
+                } else {
+                    Some(std::mem::transmute::<
+                        *mut std::ffi::c_void,
+                        ATraceIsEnabledFn,
+                    >(is_enabled_ptr))
+                };
+                Some(ATraceFns {
+                    begin: std::mem::transmute::<*mut std::ffi::c_void, ATraceBeginSectionFn>(
+                        begin_ptr,
+                    ),
+                    end: std::mem::transmute::<*mut std::ffi::c_void, ATraceEndSectionFn>(end_ptr),
+                    is_enabled,
+                })
             })
-        }).as_ref()
+            .as_ref()
     }
 
     pub struct TraceScope {
@@ -238,8 +245,12 @@ static G_MONOTONIC_BASE: OnceLock<Instant> = OnceLock::new();
 pub fn monotonic_ns() -> i64 {
     #[cfg(unix)]
     unsafe {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
         if libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) == 0 {
+            #[allow(clippy::unnecessary_cast)]
             return (ts.tv_sec as i64)
                 .saturating_mul(1_000_000_000)
                 .saturating_add(ts.tv_nsec as i64);
@@ -248,12 +259,18 @@ pub fn monotonic_ns() -> i64 {
     }
     #[cfg(not(unix))]
     {
-        G_MONOTONIC_BASE.get_or_init(Instant::now).elapsed().as_nanos() as i64
+        G_MONOTONIC_BASE
+            .get_or_init(Instant::now)
+            .elapsed()
+            .as_nanos() as i64
     }
 }
 
 pub fn monotonic_ms() -> u128 {
-    G_MONOTONIC_BASE.get_or_init(Instant::now).elapsed().as_millis()
+    G_MONOTONIC_BASE
+        .get_or_init(Instant::now)
+        .elapsed()
+        .as_millis()
 }
 
 /// Centralizes per-session lifecycle state reset so `create()`, `destroy()`, and
@@ -279,13 +296,18 @@ pub fn reset_engine_lifecycle_state() {
 ///
 /// A handle obtained from a wedged instance is never passed here (teardown returns null for it),
 /// because `mpv_terminate_destroy` would wait on the same core that is stuck.
+///
+/// # Safety
+/// `handle` must be null or a valid `mpv_handle` pointer owned by `api` with no remaining concurrent FFI users.
 pub unsafe fn safe_terminate_engine(api: &mpv::MpvApi, handle: *mut std::ffi::c_void) {
-    if handle.is_null() { return; }
+    if handle.is_null() {
+        return;
+    }
     nlog("safe_terminate_engine: 开始按序安全释放播放器引擎实例");
 
     // 1. 停止并等待事件泵退出
     mpv::HANDLE_VALID.store(false, Ordering::Release);
-    events::stop_event_thread(api, handle);
+    unsafe { events::stop_event_thread(api, handle) };
     work::stop();
 
     // 2. 必须在 mpv_destroy 前释放 render context
@@ -311,31 +333,63 @@ mod tests {
 
     #[test]
     fn reset_engine_lifecycle_state_clears_all_session_flags_and_pointers() {
-        let _state_guard = LIFECYCLE_STATE_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+        let _state_guard = LIFECYCLE_STATE_TESTS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         let _ = render::G_FRAME_GATE.try_acquire();
         render::G_SESSION.render_dead.store(true, Ordering::Release);
-        render::G_SESSION.awaiting_first_frame.store(true, Ordering::Release);
-        render::G_SESSION.file_loaded_reached.store(true, Ordering::Release);
+        render::G_SESSION
+            .awaiting_first_frame
+            .store(true, Ordering::Release);
+        render::G_SESSION
+            .file_loaded_reached
+            .store(true, Ordering::Release);
         render::G_SESSION.rearm_video.store(true, Ordering::Release);
-        render::G_SESSION.pending_wid_rebind.store(true, Ordering::Release);
-        render::G_SESSION.load_started_ms.store(12345, Ordering::Release);
-        render::G_SESSION.cached_dwidth.store(1920, Ordering::Release);
-        render::G_SESSION.cached_dheight.store(1080, Ordering::Release);
+        render::G_SESSION
+            .pending_wid_rebind
+            .store(true, Ordering::Release);
+        render::G_SESSION
+            .load_started_ms
+            .store(12345, Ordering::Release);
+        render::G_SESSION
+            .cached_dwidth
+            .store(1920, Ordering::Release);
+        render::G_SESSION
+            .cached_dheight
+            .store(1080, Ordering::Release);
         render::G_SESSION.cached_rotate.store(90, Ordering::Release);
         render::G_SESSION.frames_drawn.store(100, Ordering::Release);
-        render::G_SESSION.frames_starved.store(50, Ordering::Release);
+        render::G_SESSION
+            .frames_starved
+            .store(50, Ordering::Release);
         render::G_SESSION.last_draw_ms.store(999, Ordering::Release);
-        render::G_SESSION.real_gl_fence_sync.store(0x1234 as *mut c_void, Ordering::Release);
-        render::G_SESSION.real_gl_delete_sync.store(0x5678 as *mut c_void, Ordering::Release);
-        render::G_SESSION.real_egl_presentation_time.store(0x9999 as *mut c_void, Ordering::Release);
-        render::G_SESSION.egl_presentation_resolved.store(true, Ordering::Release);
+        render::G_SESSION
+            .real_gl_fence_sync
+            .store(0x1234 as *mut c_void, Ordering::Release);
+        render::G_SESSION
+            .real_gl_delete_sync
+            .store(0x5678 as *mut c_void, Ordering::Release);
+        render::G_SESSION
+            .real_egl_presentation_time
+            .store(0x9999 as *mut c_void, Ordering::Release);
+        render::G_SESSION
+            .egl_presentation_resolved
+            .store(true, Ordering::Release);
         if let Ok(mut fences) = render::G_SESSION.active_fences.lock() {
             fences.push_back(render::SyncHandle(0xABCD as *mut c_void));
         }
-        render::G_SESSION.render_slot_ready.store(true, Ordering::Release);
-        render::G_SESSION.pending_vo_check.store(true, Ordering::Release);
-        render::G_SESSION.playback_paused.store(true, Ordering::Release);
-        render::G_SESSION.paused_for_cache.store(true, Ordering::Release);
+        render::G_SESSION
+            .render_slot_ready
+            .store(true, Ordering::Release);
+        render::G_SESSION
+            .pending_vo_check
+            .store(true, Ordering::Release);
+        render::G_SESSION
+            .playback_paused
+            .store(true, Ordering::Release);
+        render::G_SESSION
+            .paused_for_cache
+            .store(true, Ordering::Release);
         render::set_output_colorspace(render::OUTPUT_COLORSPACE_PQ);
         render::set_hdr_capable(true);
         if let Ok(mut health) = events::G_EVENT_PUMP.frame_health.lock() {
@@ -346,8 +400,12 @@ mod tests {
 
         assert!(!render::G_FRAME_GATE.is_pending());
         assert!(!render::G_SESSION.render_dead.load(Ordering::Acquire));
-        assert!(!render::G_SESSION.awaiting_first_frame.load(Ordering::Acquire));
-        assert!(!render::G_SESSION.file_loaded_reached.load(Ordering::Acquire));
+        assert!(!render::G_SESSION
+            .awaiting_first_frame
+            .load(Ordering::Acquire));
+        assert!(!render::G_SESSION
+            .file_loaded_reached
+            .load(Ordering::Acquire));
         assert!(!render::is_hdr_output());
         assert!(!render::is_hdr_capable());
         assert!(!render::G_SESSION.rearm_video.load(Ordering::Acquire));
@@ -359,32 +417,64 @@ mod tests {
         assert_eq!(0, render::G_SESSION.frames_drawn.load(Ordering::Acquire));
         assert_eq!(0, render::G_SESSION.frames_starved.load(Ordering::Acquire));
         assert_eq!(0, render::G_SESSION.last_draw_ms.load(Ordering::Acquire));
-        assert!(render::G_SESSION.real_gl_fence_sync.load(Ordering::Acquire).is_null());
-        assert!(render::G_SESSION.real_gl_delete_sync.load(Ordering::Acquire).is_null());
-        assert!(render::G_SESSION.real_egl_presentation_time.load(Ordering::Acquire).is_null());
-        assert!(!render::G_SESSION.egl_presentation_resolved.load(Ordering::Acquire));
+        assert!(render::G_SESSION
+            .real_gl_fence_sync
+            .load(Ordering::Acquire)
+            .is_null());
+        assert!(render::G_SESSION
+            .real_gl_delete_sync
+            .load(Ordering::Acquire)
+            .is_null());
+        assert!(render::G_SESSION
+            .real_egl_presentation_time
+            .load(Ordering::Acquire)
+            .is_null());
+        assert!(!render::G_SESSION
+            .egl_presentation_resolved
+            .load(Ordering::Acquire));
         assert!(render::G_SESSION.active_fences.lock().unwrap().is_empty());
         assert!(!render::G_SESSION.render_slot_ready.load(Ordering::Acquire));
         assert!(!render::G_SESSION.pending_vo_check.load(Ordering::Acquire));
         assert!(!render::G_SESSION.playback_paused.load(Ordering::Acquire));
         assert!(!render::G_SESSION.paused_for_cache.load(Ordering::Acquire));
-        assert_eq!(0, events::G_EVENT_PUMP.frame_health.lock().unwrap().late_frames());
+        assert_eq!(
+            0,
+            events::G_EVENT_PUMP
+                .frame_health
+                .lock()
+                .unwrap()
+                .late_frames()
+        );
     }
 
     #[test]
     fn update_cached_video_geometry_prioritizes_display_dimensions_over_coded() {
-        let _state_guard = LIFECYCLE_STATE_TESTS.lock().unwrap_or_else(|p| p.into_inner());
+        let _state_guard = LIFECYCLE_STATE_TESTS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
         reset_engine_lifecycle_state();
         events::update_cached_video_geometry("width", 1440);
         events::update_cached_video_geometry("height", 1080);
-        assert_eq!(1440, render::G_SESSION.cached_dwidth.load(Ordering::Acquire));
-        assert_eq!(1080, render::G_SESSION.cached_dheight.load(Ordering::Acquire));
+        assert_eq!(
+            1440,
+            render::G_SESSION.cached_dwidth.load(Ordering::Acquire)
+        );
+        assert_eq!(
+            1080,
+            render::G_SESSION.cached_dheight.load(Ordering::Acquire)
+        );
 
         events::update_cached_video_geometry("dwidth", 1920);
         events::update_cached_video_geometry("dheight", 1080);
         events::update_cached_video_geometry("video-params/rotate", 90);
-        assert_eq!(1920, render::G_SESSION.cached_dwidth.load(Ordering::Acquire));
-        assert_eq!(1080, render::G_SESSION.cached_dheight.load(Ordering::Acquire));
+        assert_eq!(
+            1920,
+            render::G_SESSION.cached_dwidth.load(Ordering::Acquire)
+        );
+        assert_eq!(
+            1080,
+            render::G_SESSION.cached_dheight.load(Ordering::Acquire)
+        );
         assert_eq!(90, render::G_SESSION.cached_rotate.load(Ordering::Acquire));
     }
 
@@ -464,11 +554,19 @@ mod tests {
         use crate::logic::FirstFrameGate;
 
         // 阶段 1：模拟旧文件播放稳定态（1920x1080 横屏，HLG HDR 播放）
-        render::G_SESSION.cached_dwidth.store(1920, Ordering::Release);
-        render::G_SESSION.cached_dheight.store(1080, Ordering::Release);
+        render::G_SESSION
+            .cached_dwidth
+            .store(1920, Ordering::Release);
+        render::G_SESSION
+            .cached_dheight
+            .store(1080, Ordering::Release);
         render::G_SESSION.cached_rotate.store(0, Ordering::Release);
-        render::G_SESSION.file_loaded_reached.store(true, Ordering::Release);
-        render::G_SESSION.awaiting_first_frame.store(false, Ordering::Release);
+        render::G_SESSION
+            .file_loaded_reached
+            .store(true, Ordering::Release);
+        render::G_SESSION
+            .awaiting_first_frame
+            .store(false, Ordering::Release);
         render::set_output_colorspace(render::OUTPUT_COLORSPACE_PQ);
         let old_epoch = events::current_epoch();
 
@@ -480,20 +578,29 @@ mod tests {
         render::G_SESSION.cached_dwidth.store(0, Ordering::Release);
         render::G_SESSION.cached_dheight.store(0, Ordering::Release);
         render::G_SESSION.cached_rotate.store(0, Ordering::Release);
-        render::G_SESSION.file_loaded_reached.store(false, Ordering::Release);
-        render::G_SESSION.awaiting_first_frame.store(true, Ordering::Release);
+        render::G_SESSION
+            .file_loaded_reached
+            .store(false, Ordering::Release);
+        render::G_SESSION
+            .awaiting_first_frame
+            .store(true, Ordering::Release);
         render::set_output_colorspace(render::OUTPUT_COLORSPACE_SDR);
         render::G_RENDER_EPOCH.store(new_epoch, Ordering::Release);
 
         // 不变量断言 1：旧几何必须完全清零，HDR 输出必须恢复 false，杜绝陈旧尺寸与色域泄露
         assert_eq!(render::G_SESSION.cached_dwidth.load(Ordering::Acquire), 0);
         assert_eq!(render::G_SESSION.cached_dheight.load(Ordering::Acquire), 0);
-        assert!(!render::is_hdr_output(), "换片初期 HDR 输出状态必须严格归零");
+        assert!(
+            !render::is_hdr_output(),
+            "换片初期 HDR 输出状态必须严格归零"
+        );
 
         // 阶段 3：通路 C 先到（首帧脉冲到达渲染线程，但新尺寸与 FILE_LOADED 尚未就绪）
         // 模拟渲染线程读取：此时 file_loaded=false，aspect_mismatch=true（由于无有效几何）
         let gate_c_first = FirstFrameGate::should_signal(
-            render::G_SESSION.file_loaded_reached.load(Ordering::Acquire), // false
+            render::G_SESSION
+                .file_loaded_reached
+                .load(Ordering::Acquire), // false
             false, // force
             false, // is_redraw
             true,  // aspect_mismatch
@@ -507,8 +614,7 @@ mod tests {
             true,  // 假装已经 loaded
             false, // force
             true,  // is_redraw = true
-            false,
-            50,
+            false, 50,
         );
         // 不变量断言 3：重绘帧绝不能作为首帧
         assert!(!gate_redraw, "重绘帧绝不允许判定为首帧");
@@ -520,13 +626,20 @@ mod tests {
 
         // 不变量断言 4：几何缓存已安全更新为新视频尺寸
         assert_eq!(render::G_SESSION.cached_dwidth.load(Ordering::Acquire), 720);
-        assert_eq!(render::G_SESSION.cached_dheight.load(Ordering::Acquire), 1280);
+        assert_eq!(
+            render::G_SESSION.cached_dheight.load(Ordering::Acquire),
+            1280
+        );
 
         // 阶段 6：FILE_LOADED 到达
-        render::G_SESSION.file_loaded_reached.store(true, Ordering::Release);
+        render::G_SESSION
+            .file_loaded_reached
+            .store(true, Ordering::Release);
 
         // 阶段 7：渲染线程在正确尺寸下完成真实帧绘制（Surface 比例与视频一致）
-        let file_loaded = render::G_SESSION.file_loaded_reached.load(Ordering::Acquire);
+        let file_loaded = render::G_SESSION
+            .file_loaded_reached
+            .load(Ordering::Acquire);
         let final_w = render::G_SESSION.cached_dwidth.load(Ordering::Acquire);
         let final_h = render::G_SESSION.cached_dheight.load(Ordering::Acquire);
         assert_eq!((final_w, final_h), (720, 1280));
@@ -547,10 +660,14 @@ mod tests {
         assert!(gate_valid_frame, "合法首帧必须被正确放行");
 
         // 阶段 8：原子消费保证与幂等性验证
-        let claimed_first = render::G_SESSION.awaiting_first_frame.swap(false, Ordering::AcqRel);
+        let claimed_first = render::G_SESSION
+            .awaiting_first_frame
+            .swap(false, Ordering::AcqRel);
         assert!(claimed_first, "首次消费等待首帧标记必须成功");
 
-        let claimed_again = render::G_SESSION.awaiting_first_frame.swap(false, Ordering::AcqRel);
+        let claimed_again = render::G_SESSION
+            .awaiting_first_frame
+            .swap(false, Ordering::AcqRel);
         assert!(!claimed_again, "重复消费等待首帧标记必须被拒绝，保证幂等性");
 
         // 阶段 9：跨纪元过期信号防守
