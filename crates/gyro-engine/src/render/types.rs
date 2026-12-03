@@ -86,6 +86,20 @@ pub const GL_UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
 pub const GL_ARRAY_BUFFER: u32 = 0x8892;
 pub const GL_STATIC_DRAW: u32 = 0x88E4;
 pub const GL_PACK_ALIGNMENT: u32 = 0x0D05;
+pub const GL_NO_ERROR: u32 = 0;
+
+pub const ANDROID_BITMAP_RESULT_SUCCESS: i32 = 0;
+pub const ANDROID_BITMAP_FORMAT_RGBA_8888: i32 = 1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct AndroidBitmapInfo {
+    pub width: u32,
+    pub height: u32,
+    pub stride: u32,
+    pub format: i32,
+    pub flags: u32,
+}
 
 /// Upper bound on how long the DestroyContext *caller* waits for the render thread's ack.
 pub const DESTROY_ACK_TIMEOUT_MS: u64 = 2000;
@@ -250,6 +264,8 @@ extern "C" {
     pub fn glViewport(x: i32, y: i32, width: i32, height: i32);
     pub fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
     pub fn glClear(mask: u32);
+    pub fn glGetError() -> u32;
+    pub fn glGetIntegerv(pname: u32, data: *mut i32);
     pub fn glPixelStorei(pname: u32, param: i32);
     pub fn glReadPixels(
         x: i32,
@@ -260,4 +276,23 @@ extern "C" {
         type_: u32,
         pixels: *mut c_void,
     );
+}
+
+#[cfg(target_os = "android")]
+#[link(name = "jnigraphics")]
+extern "C" {
+    pub fn AndroidBitmap_getInfo(
+        env: *mut jni::sys::JNIEnv,
+        jbitmap: jni::sys::jobject,
+        info: *mut AndroidBitmapInfo,
+    ) -> i32;
+    pub fn AndroidBitmap_lockPixels(
+        env: *mut jni::sys::JNIEnv,
+        jbitmap: jni::sys::jobject,
+        addr_ptr: *mut *mut c_void,
+    ) -> i32;
+    pub fn AndroidBitmap_unlockPixels(
+        env: *mut jni::sys::JNIEnv,
+        jbitmap: jni::sys::jobject,
+    ) -> i32;
 }

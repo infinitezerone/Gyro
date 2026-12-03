@@ -1,7 +1,6 @@
 package dev.gyro.core.data.repository
 
 import android.graphics.Bitmap
-import java.io.File
 
 /**
  * Repository interface for persisting captured video frame screenshots.
@@ -14,11 +13,11 @@ interface ScreenshotRepository {
         positionMs: Long,
     ): Boolean
 
-    suspend fun saveScreenshotFile(
-        sourceFile: File,
+    suspend fun saveScreenshot(
+        bitmap: Bitmap,
         mediaTitle: String,
         positionMs: Long,
-        extension: String = "png",
-        mimeType: String = "image/png",
-    ): Boolean = false
+        format: Bitmap.CompressFormat,
+        quality: Int = 100,
+    ): Boolean = saveScreenshot(bitmap, mediaTitle, positionMs)
 }

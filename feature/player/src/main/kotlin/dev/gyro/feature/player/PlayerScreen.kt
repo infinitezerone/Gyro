@@ -227,7 +227,7 @@ fun PlayerScreen(
     val screenshotController = rememberPlayerScreenshotController(
         onSaveScreenshot = viewModel::saveScreenshot,
         onCaptureNativeScreenshot = { title, pos ->
-            viewModel.captureNativeScreenshot(context.cacheDir, title, pos)
+            viewModel.captureNativeScreenshot(title, pos)
         },
         onShowNotice = playerState::showNotice,
     )

@@ -34,47 +34,36 @@ class DefaultScreenshotRepository @Inject constructor(
         bitmap: Bitmap,
         mediaTitle: String,
         positionMs: Long,
+    ): Boolean = saveScreenshot(
+        bitmap = bitmap,
+        mediaTitle = mediaTitle,
+        positionMs = positionMs,
+        format = Bitmap.CompressFormat.JPEG,
+        quality = 95,
+    )
+
+    override suspend fun saveScreenshot(
+        bitmap: Bitmap,
+        mediaTitle: String,
+        positionMs: Long,
+        format: Bitmap.CompressFormat,
+        quality: Int,
     ): Boolean = withContext(ioDispatcher) {
         val nowMs = System.currentTimeMillis()
-        val filename = buildFilename(mediaTitle, positionMs, nowMs, extension = "jpg")
+        val (extension, mimeType) = when (format) {
+            Bitmap.CompressFormat.PNG -> "png" to "image/png"
+            Bitmap.CompressFormat.JPEG -> "jpg" to "image/jpeg"
+            else -> "webp" to "image/webp"
+        }
+        val filename = buildFilename(mediaTitle, positionMs, nowMs, extension = extension)
         saveEncodedContent(
             filename = filename,
-            mimeType = "image/jpeg",
+            mimeType = mimeType,
             nowMs = nowMs,
             width = bitmap.width,
             height = bitmap.height,
         ) { os ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, os)
-        }
-    }
-
-    override suspend fun saveScreenshotFile(
-        sourceFile: File,
-        mediaTitle: String,
-        positionMs: Long,
-        extension: String,
-        mimeType: String,
-    ): Boolean = withContext(ioDispatcher) {
-        try {
-            if (!sourceFile.isFile || sourceFile.length() <= 0L) {
-                return@withContext false
-            }
-            val nowMs = System.currentTimeMillis()
-            val filename = buildFilename(mediaTitle, positionMs, nowMs, extension = extension)
-            saveEncodedContent(
-                filename = filename,
-                mimeType = mimeType,
-                nowMs = nowMs,
-                width = null,
-                height = null,
-            ) { os ->
-                sourceFile.inputStream().use { input ->
-                    input.copyTo(os)
-                }
-                true
-            }
-        } finally {
-            runCatching { sourceFile.delete() }
+            bitmap.compress(format, quality.coerceIn(0, 100), os)
         }
     }
 

@@ -1,6 +1,7 @@
 package dev.gyro.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.Surface
 import dev.gyro.engine.trace.EngineLog
 
@@ -68,7 +69,7 @@ internal object GyroNative {
     external fun detachSurface()
     external fun redraw()
     external fun rebuildSurface()
-    external fun captureFrame(width: Int, height: Int): ByteArray?
+    external fun captureFrameIntoBitmap(bitmap: Bitmap, includeSubtitles: Boolean): Boolean
     external fun setContentTransform(matrix: FloatArray, isIdentity: Boolean)
 
     external fun command(cmd: Array<out String>)

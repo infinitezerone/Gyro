@@ -1,6 +1,7 @@
 package dev.gyro.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.Surface
 import dev.gyro.engine.trace.MpvCallTrace
 import dev.gyro.engine.video.HdrColorSpaceSupport
@@ -84,9 +85,10 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         MpvCallTrace.write("rebuildSurface", null, null) { GyroNative.rebuildSurface() }
     }
 
-    override fun captureFrame(width: Int, height: Int): ByteArray? {
-        if (!mpvInitialized) return null
-        return runCatching { GyroNative.captureFrame(width, height) }.getOrNull()
+    override fun captureFrameIntoBitmap(bitmap: Bitmap, includeSubtitles: Boolean): Boolean {
+        if (!mpvInitialized) return false
+        return runCatching { GyroNative.captureFrameIntoBitmap(bitmap, includeSubtitles) }
+            .getOrDefault(false)
     }
 
     override fun hdrColorSpaceSupport(): HdrColorSpaceSupport {

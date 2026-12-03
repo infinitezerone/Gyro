@@ -103,10 +103,10 @@ interface MpvNativeBridge {
     }
 
     /**
-     * Captures the current rendered video frame into an offscreen FBO at `[width] x [height]`
-     * (or cached display dimensions if `<= 0`), returning `[w(4B BE) | h(4B BE) | RGBA]`.
+     * Captures the current rendered video frame into [bitmap] (`ARGB_8888`) via an offscreen FBO,
+     * optionally excluding subtitles and OSD when [includeSubtitles] is `false`.
      */
-    fun captureFrame(width: Int, height: Int): ByteArray? = null
+    fun captureFrameIntoBitmap(bitmap: android.graphics.Bitmap, includeSubtitles: Boolean): Boolean = false
 
     /**
      * Executes [cmd] only if the native epoch still matches [expectedEpoch] when dispatched.

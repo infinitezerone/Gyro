@@ -896,17 +896,18 @@ impl RenderStrategy for EglRenderStrategy {
         mpv_render_ctx: &mut *mut c_void,
         width: i32,
         height: i32,
+        include_subtitles: bool,
     ) -> Option<(i32, i32, Vec<u8>)> {
         #[cfg(target_os = "android")]
         {
             if !self.is_ready() || (*mpv_render_ctx).is_null() {
                 return None;
             }
-            unsafe { super::frame::capture_frame_native(*mpv_render_ctx, width, height) }
+            unsafe { super::frame::capture_frame_native(*mpv_render_ctx, width, height, include_subtitles) }
         }
         #[cfg(not(target_os = "android"))]
         {
-            let _ = (mpv_render_ctx, width, height);
+            let _ = (mpv_render_ctx, width, height, include_subtitles);
             None
         }
     }

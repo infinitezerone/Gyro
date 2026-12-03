@@ -3,7 +3,7 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code, unused_imports))]
 
 use jni::objects::{JClass, JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION_1_6};
+use jni::sys::{jboolean, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION_1_6};
 use jni::{JNIEnv, JavaVM};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::Ordering;
@@ -22,11 +22,11 @@ use crate::render::{
     RenderCommand, G_GPU_RENDERER, G_ZERO_COPY_SAFE,
 };
 #[cfg(target_os = "android")]
-use crate::render::ANativeWindow_fromSurface;
-#[cfg(target_os = "android")]
-use crate::render::ANativeWindow_acquire;
-#[cfg(target_os = "android")]
-use crate::render::ANativeWindow_release;
+use crate::render::{
+    ANativeWindow_acquire, ANativeWindow_fromSurface, ANativeWindow_release,
+    AndroidBitmapInfo, AndroidBitmap_getInfo, AndroidBitmap_lockPixels,
+    AndroidBitmap_unlockPixels, ANDROID_BITMAP_FORMAT_RGBA_8888, ANDROID_BITMAP_RESULT_SUCCESS,
+};
 use crate::{log_error, nlog, reset_engine_lifecycle_state, safe_terminate_engine};
 
 #[cfg(unix)]
@@ -215,9 +215,9 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_rebuild_surface as *mut c_void,
         },
         jni::NativeMethod {
-            name: "captureFrame".into(),
-            sig: "(II)[B".into(),
-            fn_ptr: native_capture_frame as *mut c_void,
+            name: "captureFrameIntoBitmap".into(),
+            sig: "(Landroid/graphics/Bitmap;Z)Z".into(),
+            fn_ptr: native_capture_frame_into_bitmap as *mut c_void,
         },
         jni::NativeMethod {
             name: "setContentTransform".into(),
@@ -928,22 +928,75 @@ jni_fn! {
 }
 
 jni_fn! {
-    fn native_capture_frame(
+    fn native_capture_frame_into_bitmap(
         env: JNIEnv,
         _class: JClass,
-        width: jint,
-        height: jint
-    ) -> jbyteArray, default = std::ptr::null_mut(); {
-        let Some((w, h, rgba)) = crate::render::capture_frame_sync(width, height) else {
-            return std::ptr::null_mut();
-        };
-        let mut packed = Vec::with_capacity(8 + rgba.len());
-        packed.extend_from_slice(&w.to_be_bytes());
-        packed.extend_from_slice(&h.to_be_bytes());
-        packed.extend_from_slice(&rgba);
-        match env.byte_array_from_slice(&packed) {
-            Ok(arr) => arr.into_raw(),
-            Err(_) => std::ptr::null_mut(),
+        bitmap: JObject,
+        include_subtitles: jboolean
+    ) -> jboolean, default = 0; {
+        #[cfg(target_os = "android")]
+        {
+            if bitmap.is_null() {
+                return 0;
+            }
+            let raw_env = env.get_raw();
+            let raw_bitmap = bitmap.as_raw();
+            let mut info = AndroidBitmapInfo::default();
+            let info_rc = unsafe { AndroidBitmap_getInfo(raw_env, raw_bitmap, &mut info) };
+            if info_rc != ANDROID_BITMAP_RESULT_SUCCESS
+                || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
+                || info.width == 0
+                || info.height == 0
+                || info.width > i32::MAX as u32
+                || info.height > i32::MAX as u32
+            {
+                return 0;
+            }
+            let row_bytes = (info.width as usize).saturating_mul(4);
+            let dst_stride = info.stride as usize;
+            if dst_stride < row_bytes {
+                return 0;
+            }
+            let Some((w, h, rgba)) = crate::render::capture_frame_sync(
+                info.width as i32,
+                info.height as i32,
+                include_subtitles != 0,
+            ) else {
+                return 0;
+            };
+            let expected_bytes = match row_bytes.checked_mul(info.height as usize) {
+                Some(n) => n,
+                None => return 0,
+            };
+            if w != info.width as i32 || h != info.height as i32 || rgba.len() != expected_bytes {
+                return 0;
+            }
+            let mut pixels_ptr: *mut c_void = std::ptr::null_mut();
+            let lock_rc = unsafe { AndroidBitmap_lockPixels(raw_env, raw_bitmap, &mut pixels_ptr) };
+            if lock_rc != ANDROID_BITMAP_RESULT_SUCCESS || pixels_ptr.is_null() {
+                return 0;
+            }
+            unsafe {
+                let dst_base = pixels_ptr as *mut u8;
+                if dst_stride == row_bytes {
+                    std::ptr::copy_nonoverlapping(rgba.as_ptr(), dst_base, rgba.len());
+                } else {
+                    for y in 0..(info.height as usize) {
+                        std::ptr::copy_nonoverlapping(
+                            rgba.as_ptr().add(y * row_bytes),
+                            dst_base.add(y * dst_stride),
+                            row_bytes,
+                        );
+                    }
+                }
+                let _ = AndroidBitmap_unlockPixels(raw_env, raw_bitmap);
+            }
+            1
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (env, bitmap, include_subtitles);
+            0
         }
     }
 }

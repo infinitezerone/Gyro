@@ -35,6 +35,7 @@ pub trait RenderStrategy: Send {
         _mpv_render_ctx: &mut *mut c_void,
         _width: i32,
         _height: i32,
+        _include_subtitles: bool,
     ) -> Option<(i32, i32, Vec<u8>)> {
         None
     }

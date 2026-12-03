@@ -1,5 +1,6 @@
 package dev.gyro.engine.api
 
+import android.graphics.Bitmap
 import android.net.Uri
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -19,7 +20,6 @@ import dev.gyro.engine.model.PlaybackState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.io.File
 
 /**
  * Common playback engine facade interface following Now in Android (NiA) architecture guidelines.
@@ -133,9 +133,8 @@ interface PlayerEngine {
     ): MediaInfo
 
     suspend fun captureScreenshot(
-        outputFile: File,
         includeSubtitles: Boolean = true,
-    ): Boolean = false
+    ): Bitmap? = null
 
     fun abandonAudioFocus()
     fun release()

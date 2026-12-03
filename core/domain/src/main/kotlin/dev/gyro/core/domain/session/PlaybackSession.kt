@@ -102,7 +102,6 @@ interface PlaybackSession {
     ): MediaInfo
 
     suspend fun captureScreenshot(
-        outputFile: File,
         includeSubtitles: Boolean = true,
-    ): Boolean = false
+    ): android.graphics.Bitmap? = null
 }

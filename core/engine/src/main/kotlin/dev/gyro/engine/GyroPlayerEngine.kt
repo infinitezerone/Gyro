@@ -53,7 +53,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.gyro.engine.config.TlsCaBundle
 import java.io.File
-import java.nio.ByteBuffer
 
 typealias MpvLoadException = dev.gyro.engine.session.MpvLoadException
 
@@ -517,48 +516,37 @@ class GyroPlayerEngine(
     }
 
     override suspend fun captureScreenshot(
-        outputFile: File,
         includeSubtitles: Boolean,
-    ): Boolean = withContext(ioDispatcher) {
-        if (!isInitialized.get()) return@withContext false
-        val width = (bridge.getPropertyLong("video-out-params/dw") ?: bridge.getPropertyLong("dwidth") ?: 0L).toInt()
-        val height = (bridge.getPropertyLong("video-out-params/dh") ?: bridge.getPropertyLong("dheight") ?: 0L).toInt()
-        val wasSubVisible = if (!includeSubtitles) {
-            bridge.getPropertyBoolean("sub-visibility") ?: true
-        } else {
-            true
+    ): Bitmap? = withContext(ioDispatcher) {
+        if (!isInitialized.get()) return@withContext null
+        val rawWidth = (bridge.getPropertyLong("video-out-params/dw")
+            ?: bridge.getPropertyLong("dwidth")
+            ?: geometry.videoDimensions.value.width.toLong()).toInt()
+        val rawHeight = (bridge.getPropertyLong("video-out-params/dh")
+            ?: bridge.getPropertyLong("dheight")
+            ?: geometry.videoDimensions.value.height.toLong()).toInt()
+        val (targetWidth, targetHeight) = clampScreenshotDimensions(rawWidth, rawHeight)
+            ?: return@withContext null
+        val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+        if (!bridge.captureFrameIntoBitmap(bitmap, includeSubtitles)) {
+            bitmap.recycle()
+            return@withContext null
         }
-        if (!includeSubtitles && wasSubVisible) {
-            bridge.commandSync(arrayOf("set", "sub-visibility", "no"))
-        }
-        try {
-            val packed = bridge.captureFrame(width, height) ?: return@withContext false
-            if (packed.size < 8) return@withContext false
-            val header = ByteBuffer.wrap(packed, 0, 8)
-            val frameWidth = header.int
-            val frameHeight = header.int
-            val pixelBytes = frameWidth.toLong() * frameHeight.toLong() * 4L
-            if (frameWidth <= 0 || frameHeight <= 0 || packed.size.toLong() < 8L + pixelBytes) {
-                return@withContext false
-            }
-            val bitmap = Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888)
-            try {
-                bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(packed, 8, pixelBytes.toInt()))
-                outputFile.parentFile?.mkdirs()
-                if (outputFile.exists()) outputFile.delete()
-                val written = outputFile.outputStream().use { os ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, os)
-                }
-                written && outputFile.isFile && outputFile.length() > 0L
-            } finally {
-                bitmap.recycle()
-            }
-        } finally {
-            if (!includeSubtitles && wasSubVisible) {
-                bridge.commandSync(arrayOf("set", "sub-visibility", "yes"))
-                bridge.redraw()
-            }
-        }
+        bitmap
+    }
+
+    private fun clampScreenshotDimensions(
+        width: Int,
+        height: Int,
+        maxDim: Int = 4096,
+    ): Pair<Int, Int>? {
+        if (width <= 0 || height <= 0 || maxDim <= 0) return null
+        val longest = maxOf(width, height)
+        if (longest <= maxDim) return width to height
+        val scale = maxDim.toDouble() / longest.toDouble()
+        val w = Math.round(width * scale).toInt().coerceAtLeast(1)
+        val h = Math.round(height * scale).toInt().coerceAtLeast(1)
+        return w to h
     }
 
     override fun release() {

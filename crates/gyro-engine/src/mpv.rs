@@ -48,6 +48,7 @@ pub const MPV_RENDER_PARAM_SKIP_RENDERING: c_int = 13;
 pub const MPV_RENDER_PARAM_RENDERER: c_int = 23;
 pub const MPV_RENDER_PARAM_OUTPUT_TRANSFORM: c_int = 100;
 pub const MPV_RENDER_PARAM_SKIP_USER_SHADERS: c_int = 101;
+pub const MPV_RENDER_PARAM_SKIP_SUBTITLES: c_int = 102;
 
 /// `mpv_render_frame_info.flags` bit: the queued "frame" is a redraw, not a new picture.
 ///

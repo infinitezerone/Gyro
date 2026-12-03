@@ -726,26 +726,22 @@ class PlayerViewModel @Inject constructor(
         screenshotRepository.saveScreenshot(bitmap, mediaTitle, positionMs)
 
     suspend fun captureNativeScreenshot(
-        cacheDir: java.io.File,
         mediaTitle: String,
         positionMs: Long,
     ): Boolean {
-        val dir = java.io.File(cacheDir, "screenshots").apply { mkdirs() }
-        val tempFile = java.io.File(dir, "mpv_shot_${System.currentTimeMillis()}.png")
-        val captured = session.captureScreenshot(
-            outputFile = tempFile,
+        val bitmap = session.captureScreenshot(
             includeSubtitles = settings.value.screenshotIncludeSubtitles,
-        )
-        if (!captured) {
-            runCatching { tempFile.delete() }
-            return false
+        ) ?: return false
+        return try {
+            screenshotRepository.saveScreenshot(
+                bitmap = bitmap,
+                mediaTitle = mediaTitle,
+                positionMs = positionMs,
+                format = Bitmap.CompressFormat.PNG,
+                quality = 100,
+            )
+        } finally {
+            bitmap.recycle()
         }
-        return screenshotRepository.saveScreenshotFile(
-            sourceFile = tempFile,
-            mediaTitle = mediaTitle,
-            positionMs = positionMs,
-            extension = "png",
-            mimeType = "image/png",
-        )
     }
 }

@@ -585,7 +585,6 @@ class DefaultPlaybackSession internal constructor(
     )
 
     override suspend fun captureScreenshot(
-        outputFile: File,
         includeSubtitles: Boolean,
-    ): Boolean = engine.captureScreenshot(outputFile, includeSubtitles)
+    ): android.graphics.Bitmap? = engine.captureScreenshot(includeSubtitles)
 }

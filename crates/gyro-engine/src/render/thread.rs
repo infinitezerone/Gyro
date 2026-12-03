@@ -24,6 +24,7 @@ pub enum RenderCommand {
     CaptureFrame {
         width: i32,
         height: i32,
+        include_subtitles: bool,
         reply: std::sync::mpsc::SyncSender<Option<(i32, i32, Vec<u8>)>>,
     },
     DestroyContext(std::sync::mpsc::SyncSender<()>),
@@ -147,13 +148,18 @@ pub fn detach_surface_sync() {
     }
 }
 
-pub fn capture_frame_sync(width: i32, height: i32) -> Option<(i32, i32, Vec<u8>)> {
+pub fn capture_frame_sync(
+    width: i32,
+    height: i32,
+    include_subtitles: bool,
+) -> Option<(i32, i32, Vec<u8>)> {
     let sender = render_sender()?;
     let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel(0);
     if sender
         .send(RenderCommand::CaptureFrame {
             width,
             height,
+            include_subtitles,
             reply: reply_tx,
         })
         .is_err()
@@ -307,8 +313,8 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     G_FRAME_GATE.release();
                     render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, false);
                 }
-                RenderCommand::CaptureFrame { width, height, reply } => {
-                    let frame = strategy.capture_frame(&mut mpv_render_ctx, width, height);
+                RenderCommand::CaptureFrame { width, height, include_subtitles, reply } => {
+                    let frame = strategy.capture_frame(&mut mpv_render_ctx, width, height, include_subtitles);
                     let _ = reply.send(frame);
                 }
                 RenderCommand::DestroyContext(ack) => {

@@ -20,7 +20,7 @@ use crate::mpv::{
     MPV_RENDER_PARAM_NEXT_FRAME_INFO, MPV_RENDER_PARAM_OPENGL_FBO,
     MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, MPV_RENDER_PARAM_OUTPUT_TRANSFORM,
     MPV_RENDER_PARAM_RENDERER, MPV_RENDER_PARAM_SKIP_RENDERING,
-    MPV_RENDER_PARAM_SKIP_USER_SHADERS, MPV_RENDER_UPDATE_FRAME,
+    MPV_RENDER_PARAM_SKIP_SUBTITLES, MPV_RENDER_PARAM_SKIP_USER_SHADERS, MPV_RENDER_UPDATE_FRAME,
 };
 use crate::strategy::DrawOutcome;
 use crate::{monotonic_ms, monotonic_ns, nlog};
@@ -691,6 +691,7 @@ pub unsafe fn capture_frame_native(
     ctx: *mut c_void,
     req_width: i32,
     req_height: i32,
+    include_subtitles: bool,
 ) -> Option<(i32, i32, Vec<u8>)> {
     if ctx.is_null() {
         return None;
@@ -760,6 +761,7 @@ pub unsafe fn capture_frame_native(
             // FLIP_Y = 0 使 glReadPixels 的第 0 行直接对应画面顶部，免去 CPU 垂直翻转。
             let flip: c_int = 0;
             let block_for_target: c_int = 0;
+            let skip_subtitles: c_int = if include_subtitles { 0 } else { 1 };
             let mut params = [
                 MpvRenderParam {
                     param_type: MPV_RENDER_PARAM_OPENGL_FBO,
@@ -774,6 +776,10 @@ pub unsafe fn capture_frame_native(
                     data: &block_for_target as *const _ as *mut c_void,
                 },
                 MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_SKIP_SUBTITLES,
+                    data: &skip_subtitles as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
                     param_type: 0,
                     data: std::ptr::null_mut(),
                 },
@@ -785,6 +791,9 @@ pub unsafe fn capture_frame_native(
             } else {
                 let byte_len = (w as usize) * (h as usize) * 4;
                 let mut pixels = vec![0u8; byte_len];
+                while glGetError() != GL_NO_ERROR {}
+                let mut prev_pack_alignment: i32 = 4;
+                glGetIntegerv(GL_PACK_ALIGNMENT, &mut prev_pack_alignment);
                 glBindFramebuffer(GL_FRAMEBUFFER, fbo_id);
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);
                 glReadPixels(
@@ -796,8 +805,14 @@ pub unsafe fn capture_frame_native(
                     GL_UNSIGNED_BYTE,
                     pixels.as_mut_ptr() as *mut c_void,
                 );
-                glPixelStorei(GL_PACK_ALIGNMENT, 4);
-                Some((w, h, pixels))
+                glPixelStorei(GL_PACK_ALIGNMENT, prev_pack_alignment);
+                let gl_err = glGetError();
+                if gl_err != GL_NO_ERROR {
+                    nlog(&format!("CAPTURE: glReadPixels 失败 glError=0x{gl_err:X}"));
+                    None
+                } else {
+                    Some((w, h, pixels))
+                }
             }
         };
 

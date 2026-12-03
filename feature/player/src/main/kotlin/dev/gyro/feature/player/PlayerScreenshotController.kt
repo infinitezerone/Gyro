@@ -40,6 +40,7 @@ class PlayerScreenshotController(
     private val onSaveScreenshot: suspend (Bitmap, String, Long) -> Boolean,
     private val onCaptureNativeScreenshot: (suspend (String, Long) -> Boolean)? = null,
     private val onShowNotice: (String) -> Unit = {},
+    private val isNativeCaptureAvailable: () -> Boolean = { onCaptureNativeScreenshot != null },
 ) {
     private val isCapturing = AtomicBoolean(false)
     var isFlashActive by mutableStateOf(false)
@@ -50,7 +51,7 @@ class PlayerScreenshotController(
         mediaTitle: String,
         positionMs: Long,
     ) {
-        if (surfaceView == null && onCaptureNativeScreenshot == null) return
+        if (surfaceView == null && !isNativeCaptureAvailable()) return
         if (!isCapturing.compareAndSet(false, true)) return
 
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -101,10 +102,11 @@ fun rememberPlayerScreenshotController(
             scope = scope,
             view = view,
             onSaveScreenshot = { bitmap, title, pos -> saveState.value(bitmap, title, pos) },
-            onCaptureNativeScreenshot = nativeCaptureState.value?.let {
-                { title, pos -> nativeCaptureState.value?.invoke(title, pos) == true }
+            onCaptureNativeScreenshot = { title, pos ->
+                nativeCaptureState.value?.invoke(title, pos) == true
             },
             onShowNotice = { message -> noticeState.value(message) },
+            isNativeCaptureAvailable = { nativeCaptureState.value != null },
         )
     }
 }
