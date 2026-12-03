@@ -580,9 +580,13 @@
     <string name="sub_online_custom_edit">编辑字幕源</string>
     <string name="sub_online_custom_name_label">源名称</string>
     <string name="sub_online_custom_name_hint">选填，留空自动取域名</string>
-    <string name="sub_online_custom_url_label">搜索接口 URL 模板</string>
+    <string name="sub_online_custom_url_label">搜索地址</string>
     <string name="sub_online_custom_url_hint">https://example.com/sub/search?q={query}</string>
-    <string name="sub_online_custom_url_helper">JSON 字段：title/name、url/download_url、lang/language、ext/format</string>
+    <string name="sub_online_custom_url_helper">用 {query} 代表片名，搜索时自动替换</string>
+    <string name="sub_online_custom_audience">适合有自建字幕搜索服务的用户；其他人用内置源即可。</string>
+    <string name="sub_online_custom_preview_fmt">搜索「Frieren E05」将请求：%1$s</string>
+    <string name="sub_online_custom_format_title">返回格式要求</string>
+    <string name="sub_online_custom_format_detail">服务需返回 JSON 列表，每项可含：title/name、url/download_url、lang/language、ext/format</string>
     <string name="sub_online_custom_url_missing_query">URL 需包含 {query} 占位符</string>
     <string name="sub_online_builtin_key_source_fmt">在 %1$s 申请并填入</string>
     <string name="sub_online_recommended">推荐</string>

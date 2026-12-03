@@ -52,6 +52,7 @@ import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.settings.SettingsViewModel
 import java.net.URI
+import java.net.URLEncoder
 import java.util.UUID
 
 @Composable
@@ -272,6 +273,13 @@ private fun CustomSubtitleSourceDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (initial == null) {
+                    Text(
+                        text = stringResource(R.string.sub_online_custom_audience),
+                        fontSize = 11.5.sp,
+                        color = GyroColors.TextMuted,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.sub_online_custom_url_label),
                     fontSize = 12.sp,
@@ -308,6 +316,34 @@ private fun CustomSubtitleSourceDialog(
                     fontSize = 11.sp,
                     color = GyroColors.TextMuted,
                 )
+                if (canSave) {
+                    Text(
+                        text = stringResource(
+                            R.string.sub_online_custom_preview_fmt,
+                            buildSearchPreview(trimmedUrl),
+                        ),
+                        fontSize = 11.sp,
+                        color = GyroColors.PrimaryLight,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                var showFormat by remember { mutableStateOf(false) }
+                Text(
+                    text = stringResource(R.string.sub_online_custom_format_title) +
+                        if (showFormat) " ▴" else " ▾",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextSecondary,
+                    modifier = Modifier.clickable { showFormat = !showFormat },
+                )
+                if (showFormat) {
+                    Text(
+                        text = stringResource(R.string.sub_online_custom_format_detail),
+                        fontSize = 11.sp,
+                        color = GyroColors.TextMuted,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.sub_online_custom_name_label),
                     fontSize = 12.sp,
@@ -425,6 +461,11 @@ private fun OnlineSubtitleSourceRow(
             onCheckedChange = onCheckedChange,
         )
     }
+}
+
+private fun buildSearchPreview(template: String): String {
+    val encoded = URLEncoder.encode("Frieren E05", "UTF-8").replace("+", "%20")
+    return template.replace("{query}", encoded)
 }
 
 private fun deriveSourceNameFromUrl(url: String): String {

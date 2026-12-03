@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCapsuleContainer
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.rememberMenuDismissGuard
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -261,6 +262,7 @@ private fun DecoderModePill(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val dismissMenu = rememberMenuDismissGuard(menuExpanded) { menuExpanded = false }
     val switchCd = stringResource(R.string.cd_decoder_mode)
     val badgeLabel = when (hwdecMode) {
         HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.hwdec_badge_hw)
@@ -297,7 +299,7 @@ private fun DecoderModePill(
 
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
+            onDismissRequest = dismissMenu,
             containerColor = Color(0xF2181B22),
             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
             modifier = Modifier.widthIn(min = 216.dp, max = 272.dp),

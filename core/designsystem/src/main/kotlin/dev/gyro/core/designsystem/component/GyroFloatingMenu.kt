@@ -1,5 +1,6 @@
 package dev.gyro.core.designsystem.component
 
+import android.os.SystemClock
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -35,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,6 +122,33 @@ private class GyroFloatingMenuPositionProvider(
     }
 }
 
+/** 菜单打开后忽略「外部点击」的窗口时长，覆盖进场动画。 */
+const val MenuDismissGuardMillis = 250L
+
+/**
+ * 给 focusable Popup 的 onDismissRequest 加一层「刚打开」守卫。
+ *
+ * focusable 的 Popup 会接管窗口外触摸：快速二连击时第二击落在锚点按钮上，但会被菜单窗口
+ * 当成外部点击直接 dismiss —— 进场动画刚开始就被收回，视觉上就是菜单闪一下。刚打开的
+ * [MenuDismissGuardMillis] 内忽略 dismiss，菜单项自身的点击不受影响。
+ */
+@Composable
+fun rememberMenuDismissGuard(
+    expanded: Boolean,
+    guardMillis: Long = MenuDismissGuardMillis,
+    onDismissRequest: () -> Unit,
+): () -> Unit {
+    val openedAt = remember(expanded) { SystemClock.uptimeMillis() }
+    val currentDismiss = rememberUpdatedState(onDismissRequest)
+    return remember(expanded, openedAt, guardMillis) {
+        {
+            if (SystemClock.uptimeMillis() - openedAt >= guardMillis) {
+                currentDismiss.value()
+            }
+        }
+    }
+}
+
 /**
  * 水生无尖角气泡浮岛菜单：18dp 大圆角 + [aquamorphicShadow] 双层弥散阴影 + 锚点弹簧缩放淡入。
  */
@@ -137,6 +166,7 @@ fun GyroFloatingMenu(
 
     if (expandedState.currentState || expandedState.targetState) {
         val density = LocalDensity.current
+        val guardedDismiss = rememberMenuDismissGuard(expanded, onDismissRequest = onDismissRequest)
         val transformOriginState = remember { mutableStateOf(TransformOrigin(0.85f, 0f)) }
         val positionProvider = remember(density) {
             GyroFloatingMenuPositionProvider(
@@ -177,7 +207,7 @@ fun GyroFloatingMenu(
 
         Popup(
             popupPositionProvider = positionProvider,
-            onDismissRequest = onDismissRequest,
+            onDismissRequest = guardedDismiss,
             properties = PopupProperties(focusable = true),
         ) {
             Box(

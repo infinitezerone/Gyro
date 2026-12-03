@@ -571,9 +571,13 @@
     <string name="sub_online_custom_edit">Edit source</string>
     <string name="sub_online_custom_name_label">Source name</string>
     <string name="sub_online_custom_name_hint">Optional — defaults to domain</string>
-    <string name="sub_online_custom_url_label">Search URL template</string>
+    <string name="sub_online_custom_url_label">Search URL</string>
     <string name="sub_online_custom_url_hint">https://example.com/sub/search?q={query}</string>
-    <string name="sub_online_custom_url_helper">JSON keys: title/name, url/download_url, lang/language, ext/format</string>
+    <string name="sub_online_custom_url_helper">Use {query} for the title; it is replaced when searching</string>
+    <string name="sub_online_custom_audience">For users with their own subtitle search service; everyone else can use the built-in sources.</string>
+    <string name="sub_online_custom_preview_fmt">Searching \"Frieren E05\" requests: %1$s</string>
+    <string name="sub_online_custom_format_title">Response format</string>
+    <string name="sub_online_custom_format_detail">The service must return a JSON list; each item may include: title/name, url/download_url, lang/language, ext/format</string>
     <string name="sub_online_custom_url_missing_query">URL must include {query}</string>
     <string name="sub_online_builtin_key_source_fmt">Get a key at %1$s</string>
     <string name="sub_online_recommended">Best</string>
