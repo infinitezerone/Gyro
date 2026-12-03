@@ -232,14 +232,17 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     dev.gyro.feature.player.PortraitSheetMetrics.Empty
                 }
                 val sheetActive = sheetMetrics.visibleHeightPx > 0f
-                val useBlit = !isPipLayout && (
-                    zoomState.isTransformed ||
-                        sheetActive ||
-                        effectiveResizeMode != ResizeMode.FIT
-                    )
+                // 镜像必须走矩阵，否则 surface 层不跟着翻转 —— 见 shouldUseContentTransformPath。
+                val useContentTransform = shouldUseContentTransformPath(
+                    isPipLayout = isPipLayout,
+                    isTransformed = zoomState.isTransformed,
+                    sheetActive = sheetActive,
+                    resizeMode = effectiveResizeMode,
+                    hFlip = curHFlip,
+                )
                 transformOrigin = zoomState.transformOrigin
 
-                if (!useBlit) {
+                if (!useContentTransform) {
                     scaleX = if (curHFlip) -1f else 1f
                     scaleY = 1f
                     translationX = 0f
@@ -463,3 +466,24 @@ private class GlContentTransformSync {
     var isActive: Boolean = false
     var lastMatrix: FloatArray? = null
 }
+
+/**
+ * 是否必须把内容矩阵交给渲染器（非单位变换）。
+ *
+ * 视频画面由 SurfaceView 独立成层合成，父级 graphicsLayer 的 scaleX 作用不到 surface
+ * 内容上；只有 [RenderController.setContentTransform] 下发的矩阵（libmpv 经
+ * MPV_RENDER_PARAM_OUTPUT_TRANSFORM 应用）才能真正翻转采样。因此除缩放/旋转、抽屉遮挡、
+ * 非 FIT 之外，开启镜像也必须走矩阵，否则镜像会静默失效。
+ */
+internal fun shouldUseContentTransformPath(
+    isPipLayout: Boolean,
+    isTransformed: Boolean,
+    sheetActive: Boolean,
+    resizeMode: ResizeMode,
+    hFlip: Boolean,
+): Boolean = !isPipLayout && (
+    isTransformed ||
+        sheetActive ||
+        resizeMode != ResizeMode.FIT ||
+        hFlip
+    )

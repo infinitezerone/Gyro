@@ -320,6 +320,7 @@ fun GyroNavigationRow(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     showChevron: Boolean = true,
+    badge: (@Composable () -> Unit)? = null,
 ) {
     val accentTint = if (valueHighlighted) GyroColors.PrimaryLight else GyroColors.TextSecondary
     Row(
@@ -361,6 +362,7 @@ fun GyroNavigationRow(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
+                badge?.invoke()
                 if (showChevron) {
                     Icon(
                         imageVector = GyroIcons.ChevronRight,

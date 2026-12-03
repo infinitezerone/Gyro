@@ -542,7 +542,6 @@ pub unsafe fn draw_frame_native(
     surface: EGLSurface,
     ctx: *mut c_void,
     force: bool,
-    _blit: &mut super::blit::BlitPipeline,
     _context_major: i32,
 ) -> DrawOutcome {
     if ctx.is_null() || surface == EGL_NO_SURFACE {
@@ -808,7 +807,6 @@ pub unsafe fn draw_frame_native(
     _surface: EGLSurface,
     _ctx: *mut c_void,
     _force: bool,
-    _blit: &mut super::blit::BlitPipeline,
     _context_major: i32,
 ) -> DrawOutcome {
     DrawOutcome::Skipped

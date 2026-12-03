@@ -1,12 +1,9 @@
 package dev.gyro.core.designsystem.component
 
-import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -33,10 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +64,8 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTypography
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 private val FloatingMenuShape = RoundedCornerShape(18.dp)
 private val FloatingMenuItemShape = RoundedCornerShape(12.dp)
@@ -122,33 +122,6 @@ private class GyroFloatingMenuPositionProvider(
     }
 }
 
-/** 菜单打开后忽略「外部点击」的窗口时长，覆盖进场动画。 */
-const val MenuDismissGuardMillis = 250L
-
-/**
- * 给 focusable Popup 的 onDismissRequest 加一层「刚打开」守卫。
- *
- * focusable 的 Popup 会接管窗口外触摸：快速二连击时第二击落在锚点按钮上，但会被菜单窗口
- * 当成外部点击直接 dismiss —— 进场动画刚开始就被收回，视觉上就是菜单闪一下。刚打开的
- * [MenuDismissGuardMillis] 内忽略 dismiss，菜单项自身的点击不受影响。
- */
-@Composable
-fun rememberMenuDismissGuard(
-    expanded: Boolean,
-    guardMillis: Long = MenuDismissGuardMillis,
-    onDismissRequest: () -> Unit,
-): () -> Unit {
-    val openedAt = remember(expanded) { SystemClock.uptimeMillis() }
-    val currentDismiss = rememberUpdatedState(onDismissRequest)
-    return remember(expanded, openedAt, guardMillis) {
-        {
-            if (SystemClock.uptimeMillis() - openedAt >= guardMillis) {
-                currentDismiss.value()
-            }
-        }
-    }
-}
-
 /**
  * 水生无尖角气泡浮岛菜单：18dp 大圆角 + [aquamorphicShadow] 双层弥散阴影 + 锚点弹簧缩放淡入。
  */
@@ -161,12 +134,48 @@ fun GyroFloatingMenu(
     maxWidth: Dp = 200.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val expandedState = remember { MutableTransitionState(false) }
-    expandedState.targetState = expanded
+    // 不用 MutableTransitionState 做可见性判断：它只记录布尔进度，进场没跑完就被关闭会被
+    // 判定为「已在目标态」，Popup 当场卸载 —— 视觉上就是菜单直接消失，没有退场动画。
+    // Animatable 被打断时停在中途值，下一次 animateTo 从那里继续，因此中途关闭能真实收回，
+    // 关闭途中重新打开也能从中途展开。
+    var mounted by remember { mutableStateOf(expanded) }
+    val scale = remember { Animatable(0.84f) }
+    val alpha = remember { Animatable(0f) }
 
-    if (expandedState.currentState || expandedState.targetState) {
+    LaunchedEffect(expanded) {
+        if (expanded) mounted = true
+        coroutineScope {
+            launch {
+                scale.animateTo(
+                    targetValue = if (expanded) 1f else 0.84f,
+                    animationSpec = if (expanded) {
+                        spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 900f,
+                            visibilityThreshold = 0.001f,
+                        )
+                    } else {
+                        tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                    },
+                )
+            }
+            launch {
+                alpha.animateTo(
+                    targetValue = if (expanded) 1f else 0f,
+                    animationSpec = if (expanded) {
+                        tween(durationMillis = 110, easing = LinearOutSlowInEasing)
+                    } else {
+                        tween(durationMillis = 90, easing = FastOutSlowInEasing)
+                    },
+                )
+            }
+        }
+        // 退场动画跑完才卸载窗口；被新的 expanded 变化取消时不会走到这里。
+        if (!expanded) mounted = false
+    }
+
+    if (mounted) {
         val density = LocalDensity.current
-        val guardedDismiss = rememberMenuDismissGuard(expanded, onDismissRequest = onDismissRequest)
         val transformOriginState = remember { mutableStateOf(TransformOrigin(0.85f, 0f)) }
         val positionProvider = remember(density) {
             GyroFloatingMenuPositionProvider(
@@ -175,47 +184,18 @@ fun GyroFloatingMenu(
             )
         }
         val containerColor = if (GyroColors.IsDark) GyroColors.PanelCardElevated else GyroColors.Surface
-        val transition = rememberTransition(expandedState, label = "GyroFloatingMenuTransition")
-        val scale by transition.animateFloat(
-            transitionSpec = {
-                if (false isTransitioningTo true) {
-                    spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = 900f,
-                        visibilityThreshold = 0.001f,
-                    )
-                } else {
-                    tween(durationMillis = 120, easing = FastOutSlowInEasing)
-                }
-            },
-            label = "GyroFloatingMenuScale",
-        ) { isExpanded ->
-            if (isExpanded) 1f else 0.84f
-        }
-        val alpha by transition.animateFloat(
-            transitionSpec = {
-                if (false isTransitioningTo true) {
-                    tween(durationMillis = 110, easing = LinearOutSlowInEasing)
-                } else {
-                    tween(durationMillis = 90, easing = FastOutSlowInEasing)
-                }
-            },
-            label = "GyroFloatingMenuAlpha",
-        ) { isExpanded ->
-            if (isExpanded) 1f else 0f
-        }
 
         Popup(
             popupPositionProvider = positionProvider,
-            onDismissRequest = guardedDismiss,
+            onDismissRequest = onDismissRequest,
             properties = PopupProperties(focusable = true),
         ) {
             Box(
                 modifier = Modifier
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        this.alpha = alpha
+                        scaleX = scale.value
+                        scaleY = scale.value
+                        this.alpha = alpha.value
                         this.transformOrigin = transformOriginState.value
                     }
                     .padding(FloatingMenuShadowPadding),

@@ -33,6 +33,7 @@ fun rememberPlayerScreenActions(
     mediaTitleProvider: () -> String,
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
+    hasSubtitleTracks: Boolean = true,
     onEnterPiP: () -> Unit = {},
     onCast: () -> Unit = {},
 ): PlayerOverlayActions {
@@ -52,6 +53,7 @@ fun rememberPlayerScreenActions(
         configuration,
         subtitleEnabled,
         lastSubTrackId,
+        hasSubtitleTracks,
     ) {
         createPlayerOverlayActions(
             viewModel = viewModel,
@@ -66,6 +68,7 @@ fun rememberPlayerScreenActions(
             mediaTitleProvider = { mediaTitleProviderState.value() },
             subtitleEnabled = subtitleEnabled,
             lastSubTrackId = lastSubTrackId,
+            hasSubtitleTracks = hasSubtitleTracks,
             onEnterPiP = { onEnterPiPState.value() },
             onCast = { onCastState.value() },
         )
@@ -89,6 +92,7 @@ fun createPlayerOverlayActions(
     mediaTitleProvider: () -> String,
     subtitleEnabled: Boolean,
     lastSubTrackId: Int,
+    hasSubtitleTracks: Boolean = true,
     onEnterPiP: () -> Unit = {},
     onCast: () -> Unit = {},
     onResetControlsTimeout: () -> Unit = { playerState.resetControlsTimeout() },
@@ -142,6 +146,9 @@ fun createPlayerOverlayActions(
             onResetControlsTimeout()
             if (subtitleEnabled) {
                 viewModel.session.selectTrack(TrackType.SUBTITLE, 0)
+            } else if (!hasSubtitleTracks) {
+                playerState.hideControls()
+                playerState.activeSheetTab = PlayerSheetRoute.SUBTITLES
             } else {
                 viewModel.session.selectTrack(TrackType.SUBTITLE, lastSubTrackId.coerceAtLeast(1))
             }

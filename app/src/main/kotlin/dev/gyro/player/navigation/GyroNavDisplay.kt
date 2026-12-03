@@ -45,6 +45,7 @@ import dev.gyro.feature.remote.RemoteSourceEditorScreen
 import dev.gyro.feature.remote.RemoteSourceEditorViewModel
 import dev.gyro.feature.settings.AudioSettingsScreen
 import dev.gyro.feature.settings.SettingsScreen
+import dev.gyro.feature.settings.SubtitleFontsScreen
 import dev.gyro.feature.settings.SubtitleSettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
@@ -436,6 +437,20 @@ fun GyroNavDisplay(
                     },
                     onNavigateToOnlineSubtitleSources = {
                         appState.navigateToOnlineSubtitleSources()
+                    },
+                    onNavigateToSubtitleFonts = {
+                        appState.navigateToSubtitleFonts()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.SubtitleFonts>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                SubtitleFontsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )

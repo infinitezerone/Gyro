@@ -3,6 +3,7 @@ package dev.gyro.feature.settings.gestures
 import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.util.MainDispatcherRule
@@ -83,7 +84,7 @@ class GestureSettingsViewModelTest {
         assertEquals(10, config.doubleTapSeekSeconds)
         assertEquals(2.0f, config.longPressSpeed, 0.001f)
         assertEquals(listOf(5, 10, 15, 30), vm.uiState.value.availableSeekSteps)
-        assertEquals(listOf(1.5f, 2.0f, 3.0f), vm.uiState.value.availableSpeedMultipliers)
+        assertEquals(PlaybackSpeed.longPress, vm.uiState.value.availableSpeedMultipliers)
     }
 
     @Test

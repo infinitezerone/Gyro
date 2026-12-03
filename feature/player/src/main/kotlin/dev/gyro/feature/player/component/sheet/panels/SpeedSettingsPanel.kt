@@ -15,15 +15,10 @@ import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import kotlin.math.abs
-import kotlin.math.round
-
-private val SpeedChipRows = listOf(
-    listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f),
-    listOf(1.75f, 2.0f, 2.5f, 3.0f, 4.0f),
-)
 
 /**
  * 播放倍速微调子面板（供底栏 `1.0x` 直达或从抽屉首页进入）。
@@ -56,14 +51,14 @@ internal fun SpeedSettingsPanelContent(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SpeedChipRows.forEach { rowValues ->
+                PlaybackSpeed.rows.forEach { rowValues ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         rowValues.forEach { sp ->
                             GyroChip(
-                                label = "${formatSpeedValue(sp)}x",
+                                label = "${PlaybackSpeed.format(sp)}x",
                                 selected = abs(state.currentSpeed - sp) < 0.02f,
                                 onClick = { callbacks.onSelectSpeed(sp) },
                                 modifier = Modifier.weight(1f),
@@ -77,16 +72,15 @@ internal fun SpeedSettingsPanelContent(
 
             GyroFineTuneSliderRow(
                 label = stringResource(R.string.custom_speed_slider),
-                valueText = "${formatSpeedValue(state.currentSpeed)}x",
+                valueText = "${PlaybackSpeed.format(state.currentSpeed)}x",
                 value = state.currentSpeed,
-                valueRange = 0.25f..4.0f,
-                step = 0.05f,
+                valueRange = PlaybackSpeed.MIN..PlaybackSpeed.MAX,
+                step = PlaybackSpeed.STEP,
                 snapValue = 1.0f,
                 snapThreshold = 0.06f,
                 isModified = isModified,
                 onValueChange = { raw ->
-                    val stepped = (round(raw * 20f) / 20f).coerceIn(0.25f, 4.0f)
-                    callbacks.onSelectSpeed(stepped)
+                    callbacks.onSelectSpeed(PlaybackSpeed.snap(raw))
                 },
                 modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
             )

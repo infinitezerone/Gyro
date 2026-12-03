@@ -108,6 +108,9 @@ class MpvOptionConfigurator(
             MpvOption.SUB_BACK_COLOR,
             settings.subtitleBackColor.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
         )
+        settings.subtitleFontFamily.trim().takeIf { it.isNotEmpty() }?.let {
+            put(MpvOption.SUB_FONT, it)
+        }
         shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
         subFontsDir?.let { put(MpvOption.SUB_FONTS_DIR, it) }
 

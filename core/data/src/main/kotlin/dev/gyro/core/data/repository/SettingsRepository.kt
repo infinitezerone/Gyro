@@ -66,6 +66,7 @@ interface SettingsRepository {
     suspend fun setSubtitleColor(colorHex: String): UserSettings
     suspend fun setSubtitleBorderSize(size: Double): UserSettings
     suspend fun setSubtitleBackColor(colorHex: String): UserSettings
+    suspend fun setSubtitleFontFamily(family: String)
     suspend fun setDeband(enabled: Boolean): UserSettings
 
     /**

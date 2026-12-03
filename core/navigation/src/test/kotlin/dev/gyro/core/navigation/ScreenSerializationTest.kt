@@ -65,6 +65,7 @@ class ScreenSerializationTest {
             Screen.VideoRenderingSettings,
             Screen.AudioSettings,
             Screen.SubtitleSettings,
+            Screen.SubtitleFonts,
             Screen.FolderDetail("Movies"),
             Screen.FolderDetail(null)
         )

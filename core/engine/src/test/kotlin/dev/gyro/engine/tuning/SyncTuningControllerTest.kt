@@ -114,6 +114,16 @@ class SyncTuningControllerTest {
     }
 
     @Test
+    fun setSubtitleFont_trimsFamilyBlankFallsBackToDefaultAndReloads() {
+        controller.setSubtitleFont("  Georgia  ")
+        assertEquals("Georgia", bridge.properties["sub-font"])
+        assertEquals(listOf("sub-reload"), bridge.commands.last().toList())
+
+        controller.setSubtitleFont("   ")
+        assertEquals("sans-serif", bridge.properties["sub-font"])
+    }
+
+    @Test
     fun subtitleAppearanceSetters_clampBorderAndRespectMpvConfPrecedence() {
         controller.setSubtitleColor("#FFFFE066")
         controller.setSubtitleBorderSize(9.5)

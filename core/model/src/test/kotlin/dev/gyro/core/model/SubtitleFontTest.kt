@@ -59,4 +59,20 @@ class SubtitleFontTest {
         assertFalse(hasValidFontHeader(byteArrayOf(0x50, 0x4B, 0x03, 0x04), 4)) // ZIP
         assertFalse(hasValidFontHeader("[Script Info]".encodeToByteArray(), 13))
     }
+
+    @Test
+    fun subtitleFontDisplayName_dropsExtensionOnly() {
+        assertEquals("Arial", subtitleFontDisplayName("Arial.ttf"))
+        assertEquals("方正准圆", subtitleFontDisplayName("方正准圆.ttf"))
+        assertEquals("a.b", subtitleFontDisplayName("a.b.otf"))
+        assertEquals("noext", subtitleFontDisplayName("noext"))
+    }
+
+    @Test
+    fun subtitleFontFormat_upperCasesSupportedExtensions() {
+        assertEquals("TTF", subtitleFontFormat("Arial.ttf"))
+        assertEquals("OTF", subtitleFontFormat("STIXGeneral.otf"))
+        assertEquals("TTC", subtitleFontFormat("NotoSansCJK.ttc"))
+        assertEquals("", subtitleFontFormat("noext"))
+    }
 }

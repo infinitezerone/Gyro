@@ -215,7 +215,9 @@ fun PlayerScreen(
     }
 
     // Subtitle quick-toggle state
-    val subtitleEnabled = tracks.any { it.type == TrackType.SUBTITLE && it.isSelected }
+    val subtitleTracks = tracks.filter { it.type == TrackType.SUBTITLE }
+    val subtitleEnabled = subtitleTracks.any { it.isSelected }
+    val hasSubtitleTracks = subtitleTracks.isNotEmpty()
     var lastSubTrackId by remember { mutableIntStateOf(-1) }
     LaunchedEffect(tracks) {
         tracks.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }?.let { lastSubTrackId = it.id }
@@ -378,6 +380,7 @@ fun PlayerScreen(
         mediaTitleProvider = { snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
         lastSubTrackId = lastSubTrackId,
+        hasSubtitleTracks = hasSubtitleTracks,
         onEnterPiP = { pipState.enterPip() },
         onCast = handleCast,
     )

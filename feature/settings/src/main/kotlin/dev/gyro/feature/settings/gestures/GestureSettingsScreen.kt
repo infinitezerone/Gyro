@@ -38,6 +38,7 @@ import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.VerticalSwipeMode
 import kotlin.math.abs
@@ -368,9 +369,11 @@ fun GestureSettingsContent(
                                     options = availableSpeedMultipliers.map {
                                         stringResource(R.string.settings_gesture_speed_multiplier_val, it)
                                     },
-                                    selectedIndex = availableSpeedMultipliers.indexOfFirst {
-                                        abs(config.longPressSpeed - it) < 0.05f
-                                    }.coerceAtLeast(0),
+                                    // 存储值不在档位里时收敛到最近档，避免退化成高亮第一档
+                                    // （UI 显示 1.5x、实际仍按原值播放）。
+                                    selectedIndex = availableSpeedMultipliers.indexOf(
+                                        PlaybackSpeed.nearest(config.longPressSpeed, availableSpeedMultipliers),
+                                    ),
                                     onSelect = { idx ->
                                         onSetLongPressSpeedMultiplier(availableSpeedMultipliers[idx])
                                     },

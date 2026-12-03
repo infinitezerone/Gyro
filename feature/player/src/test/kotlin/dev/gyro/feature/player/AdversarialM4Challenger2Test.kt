@@ -2,6 +2,7 @@ package dev.gyro.feature.player
 
 import android.content.Context
 import android.content.ContextWrapper
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.player.gesture.DoubleTapSide
@@ -45,8 +46,8 @@ class AdversarialM4Challenger2Test {
 
     @Test
     fun testSpeedBoostMatrix_restoresExactPriorSpeed() {
-        val priorSpeeds = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f)
-        val boostMultipliers = listOf(1.5f, 2.0f, 3.0f)
+        val priorSpeeds = listOf(PlaybackSpeed.MIN) + PlaybackSpeed.all
+        val boostMultipliers = PlaybackSpeed.longPress
 
         for (prior in priorSpeeds) {
             for (boost in boostMultipliers) {

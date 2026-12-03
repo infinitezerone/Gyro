@@ -1,5 +1,6 @@
 package dev.gyro.core.data.repository
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -7,11 +8,14 @@ import android.provider.OpenableColumns
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.model.MAX_SUBTITLE_FONT_IMPORT_FILES
 import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.SubtitleFont
+import dev.gyro.core.model.SubtitleFontFolderScan
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.hasValidFontHeader
 import dev.gyro.core.model.isSupportedSubtitleFontFileName
+import dev.gyro.core.model.readSubtitleFontFamilyName
 import dev.gyro.core.model.sanitizeSubtitleFontFileName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -62,6 +66,7 @@ class DefaultSubtitleFontRepository private constructor(
     )
 
     private val fontsVersion = MutableStateFlow(0L)
+    private val familyNameCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val writeMutex = Mutex()
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -82,62 +87,102 @@ class DefaultSubtitleFontRepository private constructor(
         return importStreams(entries)
     }
 
+    override suspend fun scanFontFolder(treeUri: Uri): SubtitleFontFolderScan {
+        val resolver = context?.contentResolver ?: return SubtitleFontFolderScan()
+        val collection = collectFontFolder(treeUri, resolver) ?: return SubtitleFontFolderScan()
+        return SubtitleFontFolderScan(
+            fontCount = collection.fonts.size,
+            otherCount = collection.otherCount,
+            truncated = collection.truncated,
+        )
+    }
+
     override suspend fun importFontsFromFolder(treeUri: Uri): SubtitleFontImportResult {
         val resolver = context?.contentResolver ?: return SubtitleFontImportResult(failedCount = 1)
-        val entries = withContext(ioDispatcher) {
-            try {
-                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-                val queue = ArrayDeque<Pair<String, Int>>()
-                queue.add(rootDocId to 0)
-                val collected = mutableListOf<Pair<String?, () -> InputStream?>>()
+        val collection = collectFontFolder(treeUri, resolver) ?: return SubtitleFontImportResult(failedCount = 1)
+        if (collection.fonts.isEmpty()) return SubtitleFontImportResult()
 
-                while (queue.isNotEmpty() && collected.size < MAX_FOLDER_FILES) {
-                    currentCoroutineContext().ensureActive()
-                    val (parentDocId, depth) = queue.removeFirst()
-                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
-                    resolver.query(
-                        childrenUri,
-                        arrayOf(
-                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                            DocumentsContract.Document.COLUMN_MIME_TYPE,
-                        ),
-                        null,
-                        null,
-                        null,
-                    )?.use { cursor ->
-                        val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                        val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                        val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val entries = collection.fonts.map { (name, uri) ->
+            name to { runCatching { resolver.openInputStream(uri) }.getOrNull() }
+        }
+        return importStreams(entries)
+    }
 
-                        while (cursor.moveToNext() && collected.size < MAX_FOLDER_FILES) {
-                            currentCoroutineContext().ensureActive()
-                            val docId = if (idCol >= 0) cursor.getString(idCol) else null
-                            val name = if (nameCol >= 0) cursor.getString(nameCol) else null
-                            val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
-                            if (docId.isNullOrBlank()) continue
+    private class FolderCollection(
+        val fonts: List<Pair<String?, Uri>>,
+        val otherCount: Int,
+        val truncated: Boolean,
+    )
 
-                            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                                if (depth < MAX_FOLDER_DEPTH) {
-                                    queue.add(docId to (depth + 1))
-                                }
-                            } else {
-                                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                                collected.add(name to { runCatching { resolver.openInputStream(docUri) }.getOrNull() })
+    /**
+     * 广度优先扫描目录树，只收集受支持的字体文件。
+     *
+     * 深度上限 [MAX_FOLDER_DEPTH]，字体数量上限 [MAX_SUBTITLE_FONT_IMPORT_FILES]；超限后用
+     * [FolderCollection.truncated] 告知调用方，避免像以前那样静默截断。非字体文件只计数，
+     * 不进导入队列。
+     */
+    private suspend fun collectFontFolder(
+        treeUri: Uri,
+        resolver: ContentResolver,
+    ): FolderCollection? = withContext(ioDispatcher) {
+        try {
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val queue = ArrayDeque<Pair<String, Int>>()
+            queue.add(rootDocId to 0)
+            val fonts = mutableListOf<Pair<String?, Uri>>()
+            var otherCount = 0
+            var truncated = false
+
+            while (queue.isNotEmpty() && !truncated) {
+                currentCoroutineContext().ensureActive()
+                val (parentDocId, depth) = queue.removeFirst()
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+                resolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+
+                    while (cursor.moveToNext() && !truncated) {
+                        currentCoroutineContext().ensureActive()
+                        val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                        val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                        if (docId.isNullOrBlank()) continue
+
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (depth < MAX_FOLDER_DEPTH) {
+                                queue.add(docId to (depth + 1))
                             }
+                        } else if (isSupportedSubtitleFontFileName(name)) {
+                            if (fonts.size >= MAX_SUBTITLE_FONT_IMPORT_FILES) {
+                                truncated = true
+                            } else {
+                                fonts.add(
+                                    name to DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                                )
+                            }
+                        } else {
+                            otherCount++
                         }
                     }
                 }
-                collected
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
             }
-        } ?: return SubtitleFontImportResult(failedCount = 1)
-
-        if (entries.isEmpty()) return SubtitleFontImportResult()
-        return importStreams(entries)
+            FolderCollection(fonts = fonts, otherCount = otherCount, truncated = truncated)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     internal suspend fun importStreams(
@@ -278,10 +323,30 @@ class DefaultSubtitleFontRepository private constructor(
         return fontsDir.listFiles()
             ?.asSequence()
             ?.filter { it.isFile && isSupportedSubtitleFontFileName(it.name) && it.length() > 0L }
-            ?.map { SubtitleFont(fileName = it.name, sizeBytes = it.length()) }
+            ?.map { file ->
+                SubtitleFont(
+                    fileName = file.name,
+                    sizeBytes = file.length(),
+                    absolutePath = file.absolutePath,
+                    familyName = familyNameOf(file),
+                )
+            }
             ?.sortedBy { it.fileName.lowercase() }
             ?.toList()
             .orEmpty()
+    }
+
+    /**
+     * 家族名解析要打开文件读 name 表，按「文件名+大小+修改时间」缓存，避免每次刷新都重读。
+     * 解析失败缓存空串，避免对同一坏文件反复尝试。
+     */
+    private fun familyNameOf(file: File): String? {
+        val key = "${file.name}:${file.length()}:${file.lastModified()}"
+        val cached = familyNameCache[key]
+        if (cached != null) return cached.ifEmpty { null }
+        val parsed = readSubtitleFontFamilyName(file).orEmpty()
+        familyNameCache[key] = parsed
+        return parsed.ifEmpty { null }
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
@@ -330,6 +395,5 @@ class DefaultSubtitleFontRepository private constructor(
     companion object {
         private const val MAX_FONT_SIZE_BYTES = 128L * 1024L * 1024L
         private const val MAX_FOLDER_DEPTH = 2
-        private const val MAX_FOLDER_FILES = 200
     }
 }

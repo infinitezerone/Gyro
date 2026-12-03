@@ -605,11 +605,13 @@ internal fun AnchoredSheetScaffold(
                                             .only(WindowInsetsSides.End)
                                     )
                                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                                    // 横屏是整高侧边抽屉，底部只避让「实际可见」的导航条。
+                                    // IgnoringVisibility 在沉浸播放（导航条已隐藏）时仍按条高留白，
+                                    // 再叠加内容自身的底部留白，就成了明显的空档。
                                     .windowInsetsPadding(
-                                        WindowInsets.navigationBarsIgnoringVisibility
-                                            .only(WindowInsetsSides.Bottom),
+                                        WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),
                                     )
-                                    .padding(top = 8.dp, bottom = 16.dp)
+                                    .padding(top = 8.dp, bottom = 8.dp)
                             }
                         )
                 ) {

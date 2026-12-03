@@ -1,18 +1,11 @@
 package dev.gyro.feature.player.component.sheet.panels
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,37 +14,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
-import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.SubtitleCodepageGrid
+import dev.gyro.core.designsystem.component.GyroMpvConfBadge
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
+import dev.gyro.core.designsystem.component.SubtitleFontPickerSheet
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.model.BuiltInSubtitleStylePresets
-import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
-import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SEMI
-import dev.gyro.core.model.SUBTITLE_BACK_COLOR_SOLID
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
-import dev.gyro.core.model.SUBTITLE_COLOR_CYAN
-import dev.gyro.core.model.SUBTITLE_COLOR_GREEN
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
-import dev.gyro.core.model.SUBTITLE_COLOR_YELLOW
 import dev.gyro.core.model.SubAssOverrideMode
-import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -60,10 +44,7 @@ import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.formatDelayValue
 import dev.gyro.core.designsystem.component.GyroActionRow
 import java.util.Locale
-import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.round
-import kotlin.math.roundToInt
 
 /**
  * 「字幕」领域二级页，按「选轨 → 获取 → 样式 → 延迟与兼容」四组组织：
@@ -93,7 +74,11 @@ internal fun SubtitleSettingsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PrimarySubtitlesSection(state = state, callbacks = callbacks)
+        if (state.subtitleTracks.isEmpty()) {
+            SubtitleAcquireSection(state = state, callbacks = callbacks)
+        } else {
+            PrimarySubtitlesSection(state = state, callbacks = callbacks)
+        }
 
         if (secondaryCandidates.isNotEmpty()) {
             SecondarySubtitleCard(
@@ -105,7 +90,9 @@ internal fun SubtitleSettingsPanelContent(
             )
         }
 
-        SubtitleAcquireSection(state = state, callbacks = callbacks)
+        if (state.subtitleTracks.isNotEmpty()) {
+            SubtitleAcquireSection(state = state, callbacks = callbacks)
+        }
 
         SubtitleStyleCard(
             state = state,
@@ -177,7 +164,7 @@ private fun SubtitleAcquireSection(
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroNavigationRow(
                 title = stringResource(R.string.sub_online_search_title),
-                icon = GyroIcons.Globe,
+                icon = GyroIcons.Search,
                 onClick = callbacks.onOpenOnlineSubtitleSearch,
             )
 
@@ -338,47 +325,58 @@ private fun SubtitleFontsAndEncodingCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    var showFontPicker by remember { mutableStateOf(false) }
+    var showCodepageSheet by remember { mutableStateOf(false) }
+
     val codepageLabel = gyroSubtitleCodepageLabel(state.subCodepage)
-    val summary = if (state.subtitleFontCount > 0) {
-        "$codepageLabel · ${stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)}"
-    } else {
-        codepageLabel
+    val fontLabel = state.subtitleFontFamily.ifBlank {
+        stringResource(R.string.sub_font_family_default)
     }
-    val highlighted = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true) ||
-        state.subtitleFontCount > 0
+    val fontCount = state.subtitleFonts.size
+    val isCodepageCustomized = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
+    val highlighted = state.subtitleFontFamily.isNotBlank() || isCodepageCustomized
 
     GyroSettingsGroup {
         GyroExpandableSection(
             title = stringResource(R.string.sheet_section_sub_fonts_encoding),
             icon = GyroIcons.SubtitlesOutline,
-            summary = summary,
+            summary = "$fontLabel · $codepageLabel",
             summaryHighlighted = highlighted,
             showMpvConfBadge = "sub-codepage" in state.mpvConfOverriddenKeys,
             expanded = expanded,
             onToggle = onToggle,
         ) {
-            GyroSectionHeader(
+            // 与全局设置页保持同一套交互：选择类配置一律「行 → 弹层」。
+            GyroNavigationRow(
+                title = stringResource(R.string.sub_font_family_title),
+                subtitle = if (state.subAssOverrideMode != SubAssOverrideMode.FORCE) {
+                    stringResource(R.string.sub_font_family_needs_override)
+                } else {
+                    null
+                },
+                value = fontLabel,
+                valueHighlighted = state.subtitleFontFamily.isNotBlank(),
+                icon = GyroIcons.SubtitlesOutline,
+                onClick = { showFontPicker = true },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
                 title = stringResource(R.string.sub_codepage_title),
-                showMpvConfBadge = "sub-codepage" in state.mpvConfOverriddenKeys,
-                horizontalPadding = 16.dp,
-                modifier = Modifier.padding(top = 6.dp),
+                value = codepageLabel,
+                valueHighlighted = isCodepageCustomized,
+                icon = GyroIcons.Tune,
+                badge = if ("sub-codepage" in state.mpvConfOverriddenKeys) {
+                    { GyroMpvConfBadge() }
+                } else {
+                    null
+                },
+                onClick = { showCodepageSheet = true },
             )
-            SubtitleCodepageGrid(
-                selectedCodepage = state.subCodepage,
-                onSelectCodepage = callbacks.onSetSubCodepage,
-                modifier = Modifier.padding(
-                    start = GyroDimens.ContentInset,
-                    end = GyroDimens.ContentInset,
-                    top = 6.dp,
-                    bottom = 10.dp,
-                ),
-            )
-
-            GyroGroupDivider()
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroActionRow(
-                title = stringResource(R.string.sub_fonts_title),
-                subtitle = if (state.subtitleFontCount > 0) {
-                    stringResource(R.string.sub_fonts_count_fmt, state.subtitleFontCount)
+                title = stringResource(R.string.sub_fonts_import_action),
+                subtitle = if (fontCount > 0) {
+                    stringResource(R.string.sub_fonts_count_fmt, fontCount)
                 } else {
                     null
                 },
@@ -386,6 +384,37 @@ private fun SubtitleFontsAndEncodingCard(
                 onClick = callbacks.onImportSubtitleFonts,
             )
         }
+    }
+
+    if (showFontPicker) {
+        SubtitleFontPickerSheet(
+            fonts = state.subtitleFonts,
+            selectedFamily = state.subtitleFontFamily,
+            onSelect = { family ->
+                callbacks.onSetSubtitleFontFamily(family)
+                showFontPicker = false
+            },
+            onDismiss = { showFontPicker = false },
+        )
+    }
+
+    if (showCodepageSheet) {
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.sub_codepage_title),
+            options = GyroSubtitleCodepageOptions.map { (codepage, labelRes) ->
+                GyroOptionItem(
+                    title = stringResource(labelRes),
+                    selected = state.subCodepage.equals(codepage, ignoreCase = true),
+                )
+            },
+            onSelect = { index ->
+                GyroSubtitleCodepageOptions.getOrNull(index)?.let { (codepage, _) ->
+                    callbacks.onSetSubCodepage(codepage)
+                }
+                showCodepageSheet = false
+            },
+            onDismiss = { showCodepageSheet = false },
+        )
     }
 }
 

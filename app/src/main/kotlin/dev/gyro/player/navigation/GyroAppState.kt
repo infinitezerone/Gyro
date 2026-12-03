@@ -122,6 +122,10 @@ class GyroAppState(
         backStack.add(Screen.SubtitleSettings)
     }
 
+    fun navigateToSubtitleFonts() {
+        backStack.add(Screen.SubtitleFonts)
+    }
+
     fun navigateToOnlineSubtitleSources() {
         backStack.add(Screen.OnlineSubtitleSources)
     }

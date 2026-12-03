@@ -67,6 +67,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -84,8 +85,6 @@ import dev.gyro.core.model.time.formatDuration
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
-
-private val HubSpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 /**
  * 播放页抽屉首页 (SettingsHubPanel)。
@@ -470,7 +469,7 @@ private fun SpeedQuickCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "${formatSpeedValue(currentSpeed)}x",
+                text = "${PlaybackSpeed.format(currentSpeed)}x",
                 fontSize = 13.sp,
                 fontWeight = if (speedModified) FontWeight.Medium else FontWeight.Normal,
                 color = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
@@ -485,9 +484,9 @@ private fun SpeedQuickCard(
         }
 
         GyroSegmentedControl(
-            options = HubSpeedPresets.map { "${formatSpeedValue(it)}x" },
-            selectedIndex = HubSpeedPresets.indexOfFirst { abs(currentSpeed - it) < 0.01f },
-            onSelect = { idx -> onSelectSpeed(HubSpeedPresets[idx]) },
+            options = PlaybackSpeed.shortcuts.map { "${PlaybackSpeed.format(it)}x" },
+            selectedIndex = PlaybackSpeed.shortcuts.indexOfFirst { abs(currentSpeed - it) < 0.01f },
+            onSelect = { idx -> onSelectSpeed(PlaybackSpeed.shortcuts[idx]) },
             modifier = Modifier.padding(
                 start = GyroDimens.ContentInset,
                 end = GyroDimens.ContentInset,
@@ -619,15 +618,6 @@ private fun FooterActionsCard(
 
 private fun formatSkipRange(range: SkipRange): String =
     "${formatDuration(range.startMs)}–${formatDuration(range.endMs)}"
-
-internal fun formatSpeedValue(speed: Float): String {
-    val rounded = round(speed * 100f) / 100f
-    return when {
-        abs(rounded - rounded.toInt()) < 0.01f -> "${rounded.toInt()}.0"
-        abs(rounded * 10f - round(rounded * 10f)) < 0.01f -> String.format(Locale.US, "%.1f", rounded)
-        else -> String.format(Locale.US, "%.2f", rounded)
-    }
-}
 
 private fun formatDelayTag(seconds: Double): String =
     String.format(Locale.US, "%+.1fs", seconds)

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import dev.gyro.feature.player.PortraitSheetMetrics
 
 private const val PORTRAIT_SHEET_HEIGHT_FRACTION = 0.62f
+private const val ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION = 0.78f
 
 /**
  * 播放器设置抽屉宿主 (PlayerSettingsSheet)。
@@ -23,10 +24,15 @@ fun PlayerSettingsSheet(
     onDismiss: () -> Unit,
     onHidden: () -> Unit = {},
 ) {
+    val sheetHeightFraction = if (nav.current == PlayerSheetRoute.ONLINE_SUBTITLES) {
+        ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION
+    } else {
+        PORTRAIT_SHEET_HEIGHT_FRACTION
+    }
     AnchoredSheetScaffold(
         visible = visible,
         isLandscape = isLandscape,
-        heightFraction = PORTRAIT_SHEET_HEIGHT_FRACTION,
+        heightFraction = sheetHeightFraction,
         onBindSheetMetricsProvider = onBindSheetMetricsProvider,
         onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
         onSheetMotionActiveChanged = onSheetMotionActiveChanged,

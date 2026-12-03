@@ -240,6 +240,14 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun setSubtitleFontFamily(family: String) {
+        // 热应用到当前文件（sub-reload），同时写入全局默认。
+        session.tuning.setSubtitleFont(family)
+        viewModelScope.launch {
+            settingsRepository.setSubtitleFontFamily(family)
+        }
+    }
+
     fun setSubtitleCodepage(codepage: String) {
         session.tuning.setSubtitleCodepage(codepage)
         viewModelScope.launch {

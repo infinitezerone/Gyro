@@ -93,6 +93,42 @@ class SubtitleSettingsPanelTest {
     }
 
     @Test
+    fun fontsAndEncodingCard_offersFontSelectionInsteadOfGrid() {
+        var pickedFamily: String? = null
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSheetUiState(
+                        subtitleFonts = listOf(
+                            dev.gyro.core.model.SubtitleFont("Arial.ttf", 1024L, null, "Arial"),
+                        ),
+                        subtitleFontFamily = "Arial",
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onSetSubtitleFontFamily = { pickedFamily = it },
+                    ),
+                )
+            }
+        }
+
+        val sectionTitle = composeRule.activity.getString(R.string.sheet_section_sub_fonts_encoding)
+        composeRule.onNodeWithText(sectionTitle).performScrollTo().performClick()
+
+        val fontRowTitle = composeRule.activity.getString(R.string.sub_font_family_title)
+        composeRule.onNodeWithText(fontRowTitle).performScrollTo().assertIsDisplayed()
+
+        val importTitle = composeRule.activity.getString(R.string.sub_fonts_import_action)
+        composeRule.onNodeWithText(importTitle).performScrollTo().assertIsDisplayed()
+
+        // 展开字体弹层并切换到「跟随字幕」，确认选择会回传。
+        composeRule.onNodeWithText(fontRowTitle).performScrollTo().performClick()
+        val followSubtitle = composeRule.activity.getString(R.string.sub_font_family_default)
+        composeRule.onNodeWithText(followSubtitle).performClick()
+
+        assertEquals("", pickedFamily)
+    }
+
+    @Test
     fun folderGrantAction_visibilityFollowsCoverageState() {
         var isCovered by mutableStateOf(false)
         var grantClicked = false

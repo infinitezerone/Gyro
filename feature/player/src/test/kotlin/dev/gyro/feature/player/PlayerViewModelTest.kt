@@ -158,6 +158,7 @@ class PlayerViewModelTest {
             subtitleFontRepository = object : dev.gyro.core.data.repository.SubtitleFontRepository {
                 override val fonts = kotlinx.coroutines.flow.flowOf(emptyList<dev.gyro.core.model.SubtitleFont>())
                 override suspend fun importFonts(uris: List<Uri>) = dev.gyro.core.model.SubtitleFontImportResult()
+                override suspend fun scanFontFolder(treeUri: Uri) = dev.gyro.core.model.SubtitleFontFolderScan()
                 override suspend fun importFontsFromFolder(treeUri: Uri) = dev.gyro.core.model.SubtitleFontImportResult()
                 override suspend fun deleteFont(fileName: String) = false
                 override suspend fun clearAllFonts() = 0

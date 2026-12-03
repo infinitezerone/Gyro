@@ -17,6 +17,7 @@ import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
+import dev.gyro.core.model.SubtitleFontFolderScan
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.ThemeMode
@@ -238,6 +239,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setSubtitleFontFamily(family: String) {
+        viewModelScope.launch {
+            repository.setSubtitleFontFamily(family)
+        }
+    }
+
     fun setSubtitleBackColor(colorHex: String) {
         viewModelScope.launch {
             repository.setSubtitleBackColor(colorHex)
@@ -264,6 +271,9 @@ class SettingsViewModel @Inject constructor(
 
     suspend fun importSubtitleFonts(uris: List<Uri>): SubtitleFontImportResult =
         subtitleFontRepository.importFonts(uris)
+
+    suspend fun scanSubtitleFontFolder(treeUri: Uri): SubtitleFontFolderScan =
+        subtitleFontRepository.scanFontFolder(treeUri)
 
     suspend fun importSubtitleFontsFromFolder(treeUri: Uri): SubtitleFontImportResult =
         subtitleFontRepository.importFontsFromFolder(treeUri)

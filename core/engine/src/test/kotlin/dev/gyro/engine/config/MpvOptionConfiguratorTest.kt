@@ -356,6 +356,25 @@ class MpvOptionConfiguratorTest {
     }
 
     @Test
+    fun subFont_isAppliedOnlyWhenFamilyConfigured() {
+        configurator.apply(bridge, emptyMap(), UserSettings())
+        assertFalse(bridge.options.containsKey("sub-font"))
+
+        val withFont = FakeMpvNativeBridge()
+        configurator.apply(withFont, emptyMap(), UserSettings(subtitleFontFamily = "Source Han Sans"))
+        assertEquals("Source Han Sans", withFont.options["sub-font"])
+
+        // 用户 mpv.conf 仍然可以覆盖 GUI 选择（Layer 3 在 Layer 2 之后）。
+        val overrideBridge = FakeMpvNativeBridge()
+        configurator.apply(
+            overrideBridge,
+            mapOf("sub-font" to "Roboto"),
+            UserSettings(subtitleFontFamily = "Source Han Sans"),
+        )
+        assertEquals("Roboto", overrideBridge.options["sub-font"])
+    }
+
+    @Test
     fun subFontsDir_isAppliedWhenProvidedAndCanBeOverriddenByMpvConf() {
         configurator.apply(bridge, emptyMap(), UserSettings())
         assertFalse(bridge.options.containsKey("sub-fonts-dir"))

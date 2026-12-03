@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.PlayerGestureConfig
 
 @Preview(
@@ -26,7 +27,7 @@ fun GestureSettingsPreviewDefault() {
         GestureSettingsContent(
             config = defaultConfig,
             availableSeekSteps = listOf(5, 10, 15, 30),
-            availableSpeedMultipliers = listOf(1.5f, 2.0f, 3.0f),
+            availableSpeedMultipliers = PlaybackSpeed.longPress,
             onBack = {},
             onSetVolumeEnabled = {},
             onSetBrightnessEnabled = {},

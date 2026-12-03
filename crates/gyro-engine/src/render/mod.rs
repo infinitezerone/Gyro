@@ -7,7 +7,6 @@
 //! - `probe`: 显卡驱动环境离屏探针 (GPU 厂商、型号、零拷贝能力探测)
 //! - `thread`: 常驻渲染线程 `gyro-render`、命令队列与策略调度循环
 
-pub mod blit;
 pub mod egl;
 pub mod frame;
 pub mod probe;
@@ -22,7 +21,6 @@ use std::sync::Mutex;
 
 // ---------- 重导出对外公共接口，保持向后完全兼容 ----------
 
-pub use self::blit::BlitPipeline;
 pub use self::egl::{
     choose_egl_config, egl_error_name, window_ref, EglRenderStrategy, SurfaceSlot,
     WINDOW_REF_BALANCE,

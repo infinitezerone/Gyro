@@ -97,6 +97,8 @@ data class UserSettings(
     val subtitleColor: String = SUBTITLE_COLOR_WHITE,
     val subtitleBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val subtitleBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
+    /** 字幕字体家族名；空串表示跟随字幕/系统默认（mpv 的 sub-font）。 */
+    val subtitleFontFamily: String = "",
     val deband: Boolean = false,
     val debandStrength: String = "",
     val nightMode: Boolean = false,

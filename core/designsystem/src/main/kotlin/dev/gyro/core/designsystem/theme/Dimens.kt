@@ -32,6 +32,9 @@ object GyroDimens {
     /** 所有可点击列表行的最小高度。 */
     val RowMinHeight: Dp = 48.dp
 
+    /** 字体列表行首的预览格边长（用该字体渲染样张）。 */
+    val FontPreviewTile: Dp = 40.dp
+
     /**
      * 带图标的行分组内部，分割线应当从标题文字左缘开始。
      * 该值由 [ContentInset] + [IconLeading] + [IconGap] 推导，手写 46dp/48dp 都属于漂移。

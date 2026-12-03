@@ -64,6 +64,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data object SubtitleSettings : Screen
 
+    /** 自定义字幕字体的独立管理页。 */
+    @Serializable
+    data object SubtitleFonts : Screen
+
     @Serializable
     data object OnlineSubtitleSources : Screen
 

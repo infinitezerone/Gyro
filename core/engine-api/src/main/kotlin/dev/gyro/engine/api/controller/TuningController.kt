@@ -30,6 +30,7 @@ interface TuningController {
     fun setSubtitlePosition(percent: Int) = setSubtitlePosition(percent.toLong())
     fun setSubAssOverride(mode: SubAssOverrideMode) {}
     fun setSubtitleCodepage(codepage: String) {}
+    fun setSubtitleFont(family: String) {}
     fun setSubtitleColor(colorHex: String) {}
     fun setSubtitleBorderSize(size: Double) {}
     fun setSubtitleBackColor(colorHex: String) {}

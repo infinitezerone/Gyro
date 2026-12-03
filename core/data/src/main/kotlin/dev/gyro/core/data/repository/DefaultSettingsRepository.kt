@@ -149,6 +149,10 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setSubtitleBackColor(colorHex: String) =
         updateSettings { it.copy(subtitleBackColor = colorHex.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }) }
 
+    override suspend fun setSubtitleFontFamily(family: String) {
+        updateSettings { it.copy(subtitleFontFamily = family.trim()) }
+    }
+
     override suspend fun setDeband(enabled: Boolean) = updateSettings {
         it.copy(
             deband = enabled,

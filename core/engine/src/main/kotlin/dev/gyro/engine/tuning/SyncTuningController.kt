@@ -308,6 +308,14 @@ class SyncTuningController(
         bridge.command(arrayOf("sub-reload"))
     }
 
+    override fun setSubtitleFont(family: String) {
+        // 空串回落到 mpv 默认无衬线族，避免把空属性写进 libass。
+        val normalized = family.trim().ifBlank { "sans-serif" }
+        clearMpvConfOverride("sub-font")
+        bridge.setPropertyString("sub-font", normalized)
+        bridge.command(arrayOf("sub-reload"))
+    }
+
     override fun setSubtitleColor(colorHex: String) {
         val normalized = normalizeNonBlank(colorHex, SUBTITLE_COLOR_WHITE)
         _subtitleColor.value = normalized
