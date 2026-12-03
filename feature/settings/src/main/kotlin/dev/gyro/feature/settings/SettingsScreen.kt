@@ -42,6 +42,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.EngineCoreInfo
+import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.RenderBackendMode
@@ -188,6 +189,8 @@ fun SettingsContent(
                     settings.highQualityRendering ||
                     settings.videoScalePreset != VideoScale.BILINEAR ||
                     settings.toneMapping != ToneMappingAlgorithm.AUTO ||
+                    settings.gamutMapping != GamutMappingMode.AUTO ||
+                    settings.inverseToneMapping ||
                     settings.interpolation ||
                     settings.deband
                 val renderingSummary = if (backendMode == RenderBackendMode.GPU_NEXT) {

@@ -412,4 +412,24 @@ class MpvOptionConfiguratorTest {
         withFontsDir.apply(overrideBridge, mapOf("sub-fonts-dir" to "/sdcard/Fonts"), UserSettings())
         assertEquals("/sdcard/Fonts", overrideBridge.options["sub-fonts-dir"])
     }
+
+    @Test
+    fun gamutMappingAndInverseToneMapping_applyAndHotUpdateCorrectly() {
+        configurator.applyInitial(
+            bridge,
+            emptyMap(),
+            UserSettings(gamutMappingMode = "perceptual", inverseToneMapping = true),
+        )
+        assertEquals("perceptual", bridge.options["gamut-mapping-mode"])
+        assertEquals("yes", bridge.options["inverse-tone-mapping"])
+
+        bridge.properties.clear()
+        configurator.applyRuntimeUpdate(
+            bridge,
+            UserSettings(gamutMappingMode = "relative", inverseToneMapping = false),
+            emptyMap(),
+        )
+        assertEquals("relative", bridge.properties["gamut-mapping-mode"])
+        assertEquals("no", bridge.properties["inverse-tone-mapping"])
+    }
 }

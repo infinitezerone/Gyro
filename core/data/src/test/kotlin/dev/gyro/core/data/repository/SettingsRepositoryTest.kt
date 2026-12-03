@@ -370,6 +370,13 @@ class SettingsRepositoryTest {
             repo.setRenderBackend(dev.gyro.core.model.RenderBackendMode.GPU_NEXT)
             assertEquals("gpu-next", store.data.first().renderBackend)
             assertEquals(dev.gyro.core.model.RenderBackendMode.GPU_NEXT, store.data.first().renderBackendMode)
+
+            repo.setGamutMappingMode(dev.gyro.core.model.GamutMappingMode.PERCEPTUAL)
+            repo.setInverseToneMapping(true)
+            val colorUpdated = store.data.first()
+            assertEquals("perceptual", colorUpdated.gamutMappingMode)
+            assertEquals(dev.gyro.core.model.GamutMappingMode.PERCEPTUAL, colorUpdated.gamutMapping)
+            assertTrue(colorUpdated.inverseToneMapping)
         } finally {
             scope.cancel()
         }

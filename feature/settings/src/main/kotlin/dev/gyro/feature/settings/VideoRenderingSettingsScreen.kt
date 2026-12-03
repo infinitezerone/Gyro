@@ -39,6 +39,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
+import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
@@ -66,6 +67,8 @@ fun VideoRenderingSettingsScreen(
         onUpdateHighQuality = { viewModel.setHighQualityRendering(it) },
         onUpdateVideoScale = { viewModel.setVideoScale(it) },
         onUpdateToneMapping = { viewModel.setToneMappingAlgorithm(it) },
+        onUpdateGamutMapping = { viewModel.setGamutMappingMode(it) },
+        onUpdateInverseToneMapping = { viewModel.setInverseToneMapping(it) },
         onUpdateInterpolation = { viewModel.setInterpolation(it) },
         onUpdateDeband = { viewModel.setDebandStrength(it) },
         onUpdateRenderBackend = { viewModel.setRenderBackend(it) },
@@ -86,6 +89,8 @@ fun VideoRenderingSettingsContent(
     onUpdateHighQuality: (Boolean) -> Unit,
     onUpdateVideoScale: (VideoScale) -> Unit,
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
+    onUpdateGamutMapping: (GamutMappingMode) -> Unit = {},
+    onUpdateInverseToneMapping: (Boolean) -> Unit = {},
     onUpdateInterpolation: (Boolean) -> Unit,
     onUpdateDeband: (DebandStrength) -> Unit = {},
     onUpdateRenderBackend: (RenderBackendMode) -> Unit = {},
@@ -106,6 +111,12 @@ fun VideoRenderingSettingsContent(
         ToneMappingAlgorithm.SPLINE,
         ToneMappingAlgorithm.BT_2390,
         ToneMappingAlgorithm.BT_2446A,
+    )
+    val gamutModes = listOf(
+        GamutMappingMode.AUTO,
+        GamutMappingMode.PERCEPTUAL,
+        GamutMappingMode.RELATIVE,
+        GamutMappingMode.CLIP,
     )
 
     GyroFloatingPageScaffold(
@@ -247,8 +258,11 @@ fun VideoRenderingSettingsContent(
             item {
                 val scaleShort = videoScaleShortLabel(settings.videoScalePreset)
                 val toneShort = toneMappingShortLabel(settings.toneMapping)
+                val gamutShort = gamutMappingShortLabel(settings.gamutMapping)
                 val advancedModified = settings.videoScalePreset != VideoScale.BILINEAR ||
                     settings.toneMapping != ToneMappingAlgorithm.AUTO ||
+                    settings.gamutMapping != GamutMappingMode.AUTO ||
+                    settings.inverseToneMapping ||
                     settings.interpolation ||
                     settings.deband
                 val advancedSummary = if (!advancedModified) {
@@ -257,6 +271,8 @@ fun VideoRenderingSettingsContent(
                     buildList {
                         if (settings.videoScalePreset != VideoScale.BILINEAR) add(scaleShort)
                         if (settings.toneMapping != ToneMappingAlgorithm.AUTO) add(toneShort)
+                        if (settings.gamutMapping != GamutMappingMode.AUTO) add(gamutShort)
+                        if (settings.inverseToneMapping) add("ITM")
                         if (settings.interpolation) add(stringResource(R.string.settings_interpolation))
                         if (settings.debandStrengthLevel.enabled) add(stringResource(R.string.settings_deband))
                     }.joinToString(" · ")
@@ -312,6 +328,33 @@ fun VideoRenderingSettingsContent(
                             ),
                         )
                         GyroGroupDivider()
+                        GyroSectionHeader(
+                            title = stringResource(R.string.settings_gamut_mapping),
+                            horizontalPadding = GyroDimens.ContentInset,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        GyroSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.gamut_map_auto),
+                                stringResource(R.string.gamut_map_perceptual),
+                                stringResource(R.string.gamut_map_relative),
+                                stringResource(R.string.gamut_map_clip),
+                            ),
+                            selectedIndex = gamutModes.indexOf(settings.gamutMapping).coerceAtLeast(0),
+                            onSelect = { idx -> onUpdateGamutMapping(gamutModes[idx]) },
+                            modifier = Modifier.padding(
+                                horizontal = GyroDimens.ContentInset,
+                                vertical = 6.dp,
+                            ),
+                        )
+                        GyroGroupDivider()
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_inverse_tone_mapping),
+                            subtitle = stringResource(R.string.settings_inverse_tone_mapping_desc),
+                            checked = settings.inverseToneMapping,
+                            onCheckedChange = onUpdateInverseToneMapping,
+                        )
+                        GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_interpolation),
                             checked = settings.interpolation,
@@ -352,4 +395,12 @@ private fun toneMappingShortLabel(algorithm: ToneMappingAlgorithm): String = whe
     ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline)
     ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390)
     ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
+}
+
+@Composable
+private fun gamutMappingShortLabel(mode: GamutMappingMode): String = when (mode) {
+    GamutMappingMode.AUTO -> stringResource(R.string.gamut_map_auto)
+    GamutMappingMode.PERCEPTUAL -> stringResource(R.string.gamut_map_perceptual)
+    GamutMappingMode.RELATIVE -> stringResource(R.string.gamut_map_relative)
+    GamutMappingMode.CLIP -> stringResource(R.string.gamut_map_clip)
 }

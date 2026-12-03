@@ -57,6 +57,8 @@ data class MpvConfig(
             "linear-downscaling",
             "sigmoid-upscaling",
             "tone-mapping",
+            "gamut-mapping-mode",
+            "inverse-tone-mapping",
             "deband",
             "deband-radius",
             "deband-iterations",

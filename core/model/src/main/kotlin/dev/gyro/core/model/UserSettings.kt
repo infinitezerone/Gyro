@@ -26,6 +26,12 @@ const val TONE_MAPPING_BT2446A = "bt.2446a"
 const val TONE_MAPPING_BT2390 = "bt.2390"
 const val TONE_MAPPING_SPLINE = "spline"
 
+/** Gamut-mapping modes applied after tone mapping (`gpu-next` / `libplacebo`). */
+const val GAMUT_MAPPING_AUTO = "auto"
+const val GAMUT_MAPPING_PERCEPTUAL = "perceptual"
+const val GAMUT_MAPPING_RELATIVE = "relative"
+const val GAMUT_MAPPING_CLIP = "clip"
+
 /** Video scaling / sampling filter presets. */
 const val SCALE_SPLINE36 = "spline36"
 const val SCALE_LANCZOS = "lanczos"
@@ -74,6 +80,8 @@ data class UserSettings(
     val hardwareDecodeWedgedOn: String = "",
     val hdrOutputMode: String = HDR_OUTPUT_AUTO, // HDR_OUTPUT_AUTO, HDR_OUTPUT_PQ, HDR_OUTPUT_HLG, HDR_OUTPUT_SDR
     val toneMappingAlgorithm: String = TONE_MAPPING_AUTO,
+    val gamutMappingMode: String = GAMUT_MAPPING_AUTO,
+    val inverseToneMapping: Boolean = false,
     val videoScale: String = SCALE_BILINEAR,
     val highQualityRendering: Boolean = false,
     val interpolation: Boolean = false,
@@ -120,6 +128,9 @@ data class UserSettings(
 
     val toneMapping: ToneMappingAlgorithm
         get() = ToneMappingAlgorithm.fromKey(toneMappingAlgorithm)
+
+    val gamutMapping: GamutMappingMode
+        get() = GamutMappingMode.fromKey(gamutMappingMode)
 
     val videoScalePreset: VideoScale
         get() = VideoScale.fromKey(videoScale)

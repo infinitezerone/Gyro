@@ -135,6 +135,23 @@ enum class ToneMappingAlgorithm(val persistedKey: String) {
 }
 
 /**
+ * Strongly typed color gamut mapping algorithm (`gamut-mapping-mode`).
+ */
+enum class GamutMappingMode(val persistedKey: String) {
+    AUTO(GAMUT_MAPPING_AUTO),
+    PERCEPTUAL(GAMUT_MAPPING_PERCEPTUAL),
+    RELATIVE(GAMUT_MAPPING_RELATIVE),
+    CLIP(GAMUT_MAPPING_CLIP);
+
+    companion object {
+        fun fromKey(raw: String): GamutMappingMode {
+            val normalized = raw.trim().lowercase()
+            return entries.firstOrNull { it.persistedKey == normalized } ?: AUTO
+        }
+    }
+}
+
+/**
  * Strongly typed video resampling / scaling filter preset.
  */
 enum class VideoScale(val persistedKey: String) {

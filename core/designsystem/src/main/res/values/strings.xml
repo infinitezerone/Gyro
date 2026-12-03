@@ -436,6 +436,13 @@
     <string name="deband_level_high">强</string>
     <string name="tone_map_spline">Spline</string>
     <string name="tone_map_spline_desc">平滑过渡，兼顾高光细节</string>
+    <string name="settings_gamut_mapping">色域映射</string>
+    <string name="gamut_map_auto">自动</string>
+    <string name="gamut_map_perceptual">感知</string>
+    <string name="gamut_map_relative">相对</string>
+    <string name="gamut_map_clip">裁剪</string>
+    <string name="settings_inverse_tone_mapping">SDR 逆向 HDR 提亮</string>
+    <string name="settings_inverse_tone_mapping_desc">仅在 gpu-next 模式下扩展 SDR 动态范围</string>
 
     <!-- R8: Audio settings rows -->
     <string name="settings_audio_track">音频轨道</string>

@@ -45,6 +45,8 @@ enum class MpvOption(
     DEBAND_THRESHOLDS("deband-thresholds", isHotApply = true),
     DEBAND_GRAIN("deband-grain", isHotApply = true),
     TONE_MAPPING("tone-mapping", isHotApply = true),
+    GAMUT_MAPPING_MODE("gamut-mapping-mode", isHotApply = true),
+    INVERSE_TONE_MAPPING("inverse-tone-mapping", isHotApply = true),
     HDR_OUTPUT("hdr-output"),
     HDR_CAPABLE("hdr-capable"),
     HDR_COMPUTE_PEAK("hdr-compute-peak"),

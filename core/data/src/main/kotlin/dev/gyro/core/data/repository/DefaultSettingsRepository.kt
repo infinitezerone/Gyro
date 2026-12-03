@@ -86,6 +86,12 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setToneMappingAlgorithm(algorithm: String) =
         updateSettings { it.copy(toneMappingAlgorithm = algorithm) }
 
+    override suspend fun setGamutMappingMode(mode: dev.gyro.core.model.GamutMappingMode) =
+        updateSettings { it.copy(gamutMappingMode = mode.persistedKey) }
+
+    override suspend fun setInverseToneMapping(enabled: Boolean) =
+        updateSettings { it.copy(inverseToneMapping = enabled) }
+
     override suspend fun setVideoScale(scale: String) =
         updateSettings { it.copy(videoScale = scale) }
 

@@ -427,6 +427,13 @@
     <string name="deband_level_high">Strong</string>
     <string name="tone_map_spline">Spline</string>
     <string name="tone_map_spline_desc">Smooth roll-off, natural highlights</string>
+    <string name="settings_gamut_mapping">Gamut Mapping</string>
+    <string name="gamut_map_auto">Auto</string>
+    <string name="gamut_map_perceptual">Perceptual</string>
+    <string name="gamut_map_relative">Relative</string>
+    <string name="gamut_map_clip">Clip</string>
+    <string name="settings_inverse_tone_mapping">Inverse Tone Mapping</string>
+    <string name="settings_inverse_tone_mapping_desc">Expand SDR dynamic range under gpu-next</string>
 
     <!-- Audio -->
     <string name="settings_audio_track">Audio track</string>

@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import dev.gyro.core.model.CustomOnlineSubtitleSource
+import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
@@ -50,6 +51,8 @@ interface SettingsRepository {
     suspend fun setToneMappingAlgorithm(algorithm: String): UserSettings
     suspend fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm): UserSettings =
         setToneMappingAlgorithm(algorithm.persistedKey)
+    suspend fun setGamutMappingMode(mode: GamutMappingMode): UserSettings
+    suspend fun setInverseToneMapping(enabled: Boolean): UserSettings
     suspend fun setVideoScale(scale: String): UserSettings
     suspend fun setVideoScale(scale: VideoScale): UserSettings = setVideoScale(scale.persistedKey)
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings

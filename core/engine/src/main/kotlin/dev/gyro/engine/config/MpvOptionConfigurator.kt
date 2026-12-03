@@ -89,6 +89,8 @@ class MpvOptionConfigurator(
         put(MpvOption.SIGMOID_UPSCALING, hq.asMpv())
         put(MpvOption.DITHER_DEPTH, "auto")
         put(MpvOption.TONE_MAPPING, settings.effectiveToneMapping)
+        put(MpvOption.GAMUT_MAPPING_MODE, settings.gamutMapping.persistedKey)
+        put(MpvOption.INVERSE_TONE_MAPPING, settings.inverseToneMapping.asMpv())
         put(MpvOption.DEBAND, settings.deband.asMpv())
         put(MpvOption.DEBAND_RADIUS, settings.debandStrengthLevel.radius.toString())
         put(MpvOption.DEBAND_ITERATIONS, settings.debandStrengthLevel.iterations.toString())

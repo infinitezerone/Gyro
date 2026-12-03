@@ -12,6 +12,7 @@ import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.EngineCoreInfo
+import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.HwdecMode
@@ -165,6 +166,18 @@ class SettingsViewModel @Inject constructor(
     fun setToneMappingAlgorithm(algorithm: ToneMappingAlgorithm) {
         viewModelScope.launch {
             repository.setToneMappingAlgorithm(algorithm)
+        }
+    }
+
+    fun setGamutMappingMode(mode: GamutMappingMode) {
+        viewModelScope.launch {
+            repository.setGamutMappingMode(mode)
+        }
+    }
+
+    fun setInverseToneMapping(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setInverseToneMapping(enabled)
         }
     }
 
