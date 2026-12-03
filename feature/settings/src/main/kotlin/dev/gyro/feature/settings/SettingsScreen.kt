@@ -111,7 +111,6 @@ fun SettingsContent(
     val effectiveDark = GyroColors.IsDark
     val revealController = LocalThemeRevealController.current
     var dayNightIconCenter by remember { mutableStateOf(Offset.Zero) }
-    var dynamicRowCenter by remember { mutableStateOf(Offset.Zero) }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -346,22 +345,7 @@ fun SettingsContent(
                                 title = stringResource(R.string.settings_dynamic_color),
                                 icon = GyroIcons.ColorTone,
                                 checked = settings.dynamicColor,
-                                modifier = Modifier.onGloballyPositioned { coords ->
-                                    val pos = coords.positionInWindow()
-                                    dynamicRowCenter = Offset(
-                                        x = pos.x + coords.size.width * 0.85f,
-                                        y = pos.y + coords.size.height / 2f,
-                                    )
-                                },
-                                onCheckedChange = { enabled ->
-                                    if (revealController != null) {
-                                        revealController.revealFrom(dynamicRowCenter) {
-                                            onUpdateDynamicColor(enabled)
-                                        }
-                                    } else {
-                                        onUpdateDynamicColor(enabled)
-                                    }
-                                },
+                                onCheckedChange = onUpdateDynamicColor,
                             )
                         }
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
