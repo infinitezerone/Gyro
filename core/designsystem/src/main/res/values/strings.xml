@@ -574,14 +574,10 @@
     <string name="sub_online_sources_desc">管理在线搜索源与 API Key</string>
     <string name="sub_online_source_enabled">已启用</string>
     <string name="sub_online_source_not_configured">未配置 Key</string>
-    <string name="sub_online_source_key_label">API Key / Token</string>
     <string name="sub_online_source_opensubtitles_desc">官方 REST API，需在 opensubtitles.com 申请 API Key</string>
     <string name="sub_online_source_assrt_desc">射手伪网官方 API，需在 assrt.net 申请 Token</string>
-    <string name="sub_online_builtin_sources_section">官方字幕源</string>
-    <string name="sub_online_custom_sources_section">自定义字幕源</string>
-    <string name="sub_online_custom_add">添加自定义源</string>
-    <string name="sub_online_custom_edit">编辑自定义源</string>
-    <string name="sub_online_custom_empty">暂无自定义源，支持返回 JSON 的 HTTP 搜索接口（{query}）。</string>
+    <string name="sub_online_custom_add">添加字幕源</string>
+    <string name="sub_online_custom_edit">编辑字幕源</string>
     <string name="sub_online_custom_name_label">源名称</string>
     <string name="sub_online_custom_name_hint">例如：我的字幕站</string>
     <string name="sub_online_custom_url_label">搜索接口 URL 模板</string>

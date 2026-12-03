@@ -565,14 +565,10 @@
     <string name="sub_online_sources_desc">Manage subtitle providers and API keys</string>
     <string name="sub_online_source_enabled">Enabled</string>
     <string name="sub_online_source_not_configured">Key required</string>
-    <string name="sub_online_source_key_label">API Key / Token</string>
     <string name="sub_online_source_opensubtitles_desc">Official REST API; requires an API Key from opensubtitles.com</string>
     <string name="sub_online_source_assrt_desc">Official ASSRT API; requires a Token from assrt.net</string>
-    <string name="sub_online_builtin_sources_section">Official sources</string>
-    <string name="sub_online_custom_sources_section">Custom sources</string>
-    <string name="sub_online_custom_add">Add custom source</string>
-    <string name="sub_online_custom_edit">Edit custom source</string>
-    <string name="sub_online_custom_empty">No custom sources. Add an HTTP JSON endpoint using {query}.</string>
+    <string name="sub_online_custom_add">Add source</string>
+    <string name="sub_online_custom_edit">Edit source</string>
     <string name="sub_online_custom_name_label">Source name</string>
     <string name="sub_online_custom_name_hint">e.g. My Subtitle API</string>
     <string name="sub_online_custom_url_label">Search URL template</string>

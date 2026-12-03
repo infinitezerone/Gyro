@@ -1,5 +1,6 @@
 package dev.gyro.feature.settings.subtitle
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -19,29 +22,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroAlertDialog
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSwitchRow
+import dev.gyro.core.designsystem.component.GyroSwitch
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
@@ -105,89 +107,47 @@ fun OnlineSubtitleSourcesContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Column {
-                    GyroSectionHeader(title = stringResource(R.string.sub_online_builtin_sources_section))
-                    GyroSettingsGroup {
-                        OnlineSubtitleSourceId.entries.forEachIndexed { index, sourceId ->
-                            if (index > 0) GyroGroupDivider()
-                            val config = settings.onlineSubtitleSources[sourceId.key]
-                                ?: OnlineSubtitleSourceConfig()
-                            val hasKey = config.apiKey.isNotBlank()
-                            GyroSwitchRow(
-                                title = sourceId.displayName,
-                                checked = config.enabled && hasKey,
-                                onCheckedChange = { checked ->
-                                    if (checked && !hasKey) {
-                                        editingBuiltIn = sourceId
-                                    } else {
-                                        onUpdateBuiltInSource(sourceId, config.copy(enabled = checked))
-                                    }
-                                },
-                            )
-                            GyroGroupDivider(insetStart = 16.dp)
-                            GyroNavigationRow(
-                                title = stringResource(R.string.sub_online_source_key_label),
-                                value = if (hasKey) {
-                                    "••••${config.apiKey.takeLast(4)}"
+                GyroSettingsGroup {
+                    OnlineSubtitleSourceId.entries.forEachIndexed { index, sourceId ->
+                        if (index > 0) GyroGroupDivider(insetStart = 16.dp)
+                        val config = settings.onlineSubtitleSources[sourceId.key]
+                            ?: OnlineSubtitleSourceConfig()
+                        val hasKey = config.apiKey.isNotBlank()
+                        OnlineSubtitleSourceRow(
+                            title = sourceId.displayName,
+                            subtitle = if (hasKey) {
+                                "API Key ••••${config.apiKey.takeLast(4)}"
+                            } else {
+                                stringResource(R.string.sub_online_source_not_configured)
+                            },
+                            subtitleHighlighted = hasKey,
+                            checked = config.enabled && hasKey,
+                            onClick = { editingBuiltIn = sourceId },
+                            onCheckedChange = { checked ->
+                                if (checked && !hasKey) {
+                                    editingBuiltIn = sourceId
                                 } else {
-                                    stringResource(R.string.sub_online_source_not_configured)
-                                },
-                                valueHighlighted = hasKey,
-                                onClick = { editingBuiltIn = sourceId },
-                            )
-                        }
+                                    onUpdateBuiltInSource(sourceId, config.copy(enabled = checked))
+                                }
+                            },
+                        )
                     }
-                }
-            }
-
-            item {
-                Column {
-                    GyroSectionHeader(
-                        title = stringResource(R.string.sub_online_custom_sources_section),
-                        actionLabel = stringResource(R.string.sub_online_custom_add),
-                        onActionClick = { creatingCustom = true },
-                    )
-                    if (settings.customOnlineSubtitleSources.isEmpty()) {
-                        GyroSettingsGroup {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sub_online_custom_empty),
-                                    fontSize = 13.sp,
-                                    color = GyroColors.TextSecondary,
-                                    lineHeight = 19.sp,
-                                )
-                                GyroButton(
-                                    text = stringResource(R.string.sub_online_custom_add),
-                                    onClick = { creatingCustom = true },
-                                    style = GyroButtonStyle.Tonal,
-                                )
-                            }
-                        }
-                    } else {
-                        GyroSettingsGroup {
-                            settings.customOnlineSubtitleSources.forEachIndexed { index, custom ->
-                                if (index > 0) GyroGroupDivider()
-                                GyroSwitchRow(
-                                    title = custom.name,
-                                    subtitle = custom.searchUrlTemplate,
-                                    checked = custom.enabled,
-                                    onCheckedChange = { checked ->
-                                        onUpsertCustomSource(custom.copy(enabled = checked))
-                                    },
-                                )
-                                GyroGroupDivider(insetStart = 16.dp)
-                                GyroNavigationRow(
-                                    title = stringResource(R.string.sub_online_custom_edit),
-                                    value = if (custom.apiKey.isNotBlank()) "Key ••••${custom.apiKey.takeLast(4)}" else null,
-                                    onClick = { editingCustom = custom },
-                                )
-                            }
-                        }
+                    settings.customOnlineSubtitleSources.forEach { custom ->
+                        GyroGroupDivider(insetStart = 16.dp)
+                        OnlineSubtitleSourceRow(
+                            title = custom.name,
+                            subtitle = if (custom.apiKey.isNotBlank()) {
+                                "${custom.searchUrlTemplate} · Key ••••${custom.apiKey.takeLast(4)}"
+                            } else {
+                                custom.searchUrlTemplate
+                            },
+                            subtitleHighlighted = false,
+                            checked = custom.enabled,
+                            onClick = { editingCustom = custom },
+                            onCheckedChange = { checked ->
+                                onUpsertCustomSource(custom.copy(enabled = checked))
+                            },
+                        )
                     }
                 }
             }
@@ -380,4 +340,46 @@ private fun CustomSubtitleSourceDialog(
             }
         },
     )
+}
+
+@Composable
+private fun OnlineSubtitleSourceRow(
+    title: String,
+    subtitle: String,
+    subtitleHighlighted: Boolean,
+    checked: Boolean,
+    onClick: () -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = GyroTypography.Subtitle,
+                color = if (subtitleHighlighted) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        GyroSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
 }
