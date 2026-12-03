@@ -1,28 +1,40 @@
 package dev.gyro.buildlogic
 
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
 internal fun Project.configureAndroidCompose(extension: ApplicationExtension) {
-    extension.apply {
-        buildFeatures {
-            compose = true
-        }
-    }
-    dependencies {
-        add("implementation", platform(libs.findLibrary("androidx-compose-bom").get()))
-    }
+    configureCommonCompose(extension)
 }
 
 internal fun Project.configureAndroidCompose(extension: LibraryExtension) {
-    extension.apply {
-        buildFeatures {
-            compose = true
+    configureCommonCompose(extension)
+}
+
+private fun Project.configureCommonCompose(extension: CommonExtension) {
+    extension.buildFeatures.compose = true
+    extension.testOptions.unitTests.isIncludeAndroidResources = true
+    extension.testOptions.unitTests.all { test ->
+        if (System.getenv("CI") != "true") {
+            test.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven.aliyun.com/repository/public",
+            )
         }
     }
+
     dependencies {
-        add("implementation", platform(libs.findLibrary("androidx-compose-bom").get()))
+        val composeBom = platform(libs.findLibrary("androidx-compose-bom").get())
+        add("implementation", composeBom)
+        add("androidTestImplementation", composeBom)
+        add("androidTestImplementation", libs.findLibrary("androidx-compose-ui-test-junit4").get())
+
+        add("testImplementation", libs.findLibrary("androidx-compose-ui-test-junit4").get())
+        add("testImplementation", libs.findLibrary("androidx-test-ext-junit").get())
+        add("testImplementation", libs.findLibrary("robolectric").get())
+        add("debugImplementation", libs.findLibrary("androidx-compose-ui-test-manifest").get())
     }
 }

@@ -1,0 +1,118 @@
+package dev.gyro.feature.player.component.sheet.panels
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.engine.model.SubtitleTrackKind
+import dev.gyro.engine.model.TrackInfo
+import dev.gyro.engine.model.TrackType
+import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
+import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class SubtitleSettingsPanelTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun primaryAndSecondarySubtitleSelection_dispatchesExpectedIds() {
+        var selectedTrack: Pair<TrackType, Int>? = null
+        var selectedSecondaryId: Int? = null
+        val tracks = listOf(
+            TrackInfo(
+                id = 1,
+                type = TrackType.SUBTITLE,
+                title = "Chinese (ASS)",
+                lang = "chi",
+                isSelected = true,
+                subtitleKind = SubtitleTrackKind.TEXT_STYLED,
+            ),
+            TrackInfo(
+                id = 2,
+                type = TrackType.SUBTITLE,
+                title = "English (SRT)",
+                lang = "eng",
+                isSelected = false,
+                subtitleKind = SubtitleTrackKind.TEXT_PLAIN,
+            ),
+        )
+
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSheetUiState(tracks = tracks),
+                    callbacks = PlayerSheetCallbacks(
+                        onSelectTrack = { type, id -> selectedTrack = type to id },
+                        onSelectSecondarySubtitle = { selectedSecondaryId = it },
+                    ),
+                )
+            }
+        }
+
+        val disableLabel = composeRule.activity.getString(R.string.track_none_subtitle)
+        composeRule.onNodeWithText(disableLabel).performClick()
+        assertEquals(TrackType.SUBTITLE to 0, selectedTrack)
+
+        composeRule.onNodeWithText("English (SRT)").performClick()
+        assertEquals(TrackType.SUBTITLE to 2, selectedTrack)
+
+        val secondaryHeader = composeRule.activity.getString(R.string.track_secondary_subtitle)
+        composeRule.onNodeWithText(secondaryHeader).performScrollTo().performClick()
+        composeRule.onAllNodesWithText("English (SRT)").onLast().performScrollTo().performClick()
+        assertEquals(2, selectedSecondaryId)
+
+        val secondaryNone = composeRule.activity.getString(R.string.track_secondary_none)
+        composeRule.onNode(
+            hasText(secondaryNone) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
+        ).performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(0, selectedSecondaryId)
+    }
+
+    @Test
+    fun folderGrantAction_visibilityFollowsCoverageState() {
+        var isCovered by mutableStateOf(false)
+        var grantClicked = false
+
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                SubtitleSettingsPanelContent(
+                    state = PlayerSheetUiState(isSubtitleFolderCovered = isCovered),
+                    callbacks = PlayerSheetCallbacks(
+                        onGrantSubtitleFolder = { grantClicked = true },
+                    ),
+                )
+            }
+        }
+
+        val grantLabel = composeRule.activity.getString(R.string.subtitle_auto_match_grant_title)
+        composeRule.onNodeWithText(grantLabel).performScrollTo().assertIsDisplayed().performClick()
+        assertTrue(grantClicked)
+
+        composeRule.runOnIdle { isCovered = true }
+        composeRule.onNodeWithText(grantLabel).assertDoesNotExist()
+    }
+}
