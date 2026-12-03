@@ -1,13 +1,22 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,11 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
+import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -29,12 +38,14 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 
@@ -51,6 +62,8 @@ fun CollectionDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var addMenuExpanded by remember { mutableStateOf(false) }
+    var showAddLinkDialog by remember { mutableStateOf(false) }
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
@@ -64,10 +77,25 @@ fun CollectionDetailScreen(
         sortFavoriteNodes(state.children, state.childCounts, sortOrder)
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            if (event is CollectionDetailEvent.ShowMessage) {
+                snackbarHostState.showSnackbar(event.message)
+            }
+        }
+    }
+
+    val addFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) viewModel.addFiles(uris) }
+
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = state.title,
@@ -75,11 +103,59 @@ fun CollectionDetailScreen(
                 actions = {
                     GyroFloatingTopBarActionButton(
                         onClick = { showCreateDialog = true },
-                        icon = GyroIcons.Add,
+                        icon = GyroIcons.CreateNewFolder,
                         contentDescription = stringResource(R.string.playlist_new),
                     )
                 },
             )
+        },
+        floatingActionButton = {
+            Box {
+                GyroCircleActionButton(
+                    onClick = { addMenuExpanded = true },
+                    icon = GyroIcons.Add,
+                    contentDescription = stringResource(R.string.collection_add_content),
+                    size = 56.dp,
+                    iconSize = 26.dp,
+                    containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface,
+                    contentColor = GyroColors.Primary,
+                    border = null,
+                )
+                DropdownMenu(
+                    expanded = addMenuExpanded,
+                    onDismissRequest = { addMenuExpanded = false },
+                    containerColor = GyroColors.PanelCardElevated,
+                    border = BorderStroke(0.5.dp, GyroColors.PanelBorder),
+                    shape = GyroShapes.Card,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.collection_add_files),
+                                fontSize = 14.sp,
+                                color = GyroColors.TextPrimary,
+                            )
+                        },
+                        onClick = {
+                            addMenuExpanded = false
+                            addFilesLauncher.launch(arrayOf("*/*"))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.collection_add_link),
+                                fontSize = 14.sp,
+                                color = GyroColors.TextPrimary,
+                            )
+                        },
+                        onClick = {
+                            addMenuExpanded = false
+                            showAddLinkDialog = true
+                        },
+                    )
+                }
+            }
         },
         content = { contentPadding ->
             LazyColumn(
@@ -99,14 +175,6 @@ fun CollectionDetailScreen(
                                 icon = GyroIcons.FolderOpen,
                                 title = stringResource(R.string.playlist_folder_empty_title),
                                 description = stringResource(R.string.playlist_folder_empty_desc),
-                                actions = {
-                                    GyroButton(
-                                        text = stringResource(R.string.playlist_new),
-                                        onClick = { showCreateDialog = true },
-                                        icon = GyroIcons.Add,
-                                        style = GyroButtonStyle.Tonal,
-                                    )
-                                },
                             )
                         }
                     }
@@ -304,6 +372,18 @@ fun CollectionDetailScreen(
             },
             onDismiss = { deleteTargetNode = null },
             isDestructive = true,
+        )
+    }
+
+    if (showAddLinkDialog) {
+        NameInputDialog(
+            title = stringResource(R.string.collection_add_link),
+            hint = stringResource(R.string.collection_add_link_hint),
+            onConfirm = { url ->
+                showAddLinkDialog = false
+                viewModel.addLink(url)
+            },
+            onDismiss = { showAddLinkDialog = false },
         )
     }
 }

@@ -1,18 +1,31 @@
 package dev.gyro.feature.home
 
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.model.FavoriteNode
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+sealed interface CollectionDetailEvent {
+    data class ShowMessage(val message: String) : CollectionDetailEvent
+}
 
 data class CollectionDetailUiState(
     val title: String,
@@ -27,7 +40,12 @@ class CollectionDetailViewModel @AssistedInject constructor(
     @Assisted("folderId") private val folderId: String,
     @Assisted("initialTitle") private val initialTitle: String,
     private val favoritesRepository: FavoritesRepository,
+    private val m3uImportRepository: M3uImportRepository,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    private val _events = MutableSharedFlow<CollectionDetailEvent>()
+    val events: SharedFlow<CollectionDetailEvent> = _events.asSharedFlow()
 
     val state: StateFlow<CollectionDetailUiState> = combine(
         favoritesRepository.observeChildren(folderId),
@@ -46,6 +64,92 @@ class CollectionDetailViewModel @AssistedInject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CollectionDetailUiState(title = initialTitle, isLoading = true),
     )
+
+    /**
+     * 把本地选中的文件加入当前合集。
+     *
+     * 扩展名为 m3u/m3u8 的文件按播放列表展开成多条，其余一律作为单条快捷方式；非播放列表文件
+     * 不再交给 [M3uImportRepository] 去读，避免为一个大视频白读整份内容。
+     */
+    fun addFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            var added = 0
+            for (uri in uris) {
+                added += runCatching { importFile(uri) }.getOrDefault(0)
+            }
+            emitImportResult(added)
+        }
+    }
+
+    /** 把网络地址加入当前合集；m3u/m3u8 链接按播放列表展开成多条。 */
+    fun addLink(rawUrl: String) {
+        val parsed = StreamUrlParser.parseSmartInput(rawUrl) ?: return
+        viewModelScope.launch {
+            val added = runCatching { importLink(parsed.url) }.getOrDefault(0)
+            emitImportResult(added)
+        }
+    }
+
+    private suspend fun importFile(uri: Uri): Int {
+        val displayName = resolveDisplayName(uri)
+        if (!looksLikePlaylist(displayName)) {
+            favoritesRepository.addItem(folderId, uri.toString(), displayName)
+            return 1
+        }
+        val entries = m3uImportRepository.loadFromUri(uri).parsed.entries
+        if (entries.isEmpty()) {
+            favoritesRepository.addItem(folderId, uri.toString(), displayName)
+            return 1
+        }
+        return favoritesRepository.addItems(folderId, entries.map { it.url to it.title })
+    }
+
+    private suspend fun importLink(url: String): Int {
+        if (!StreamUrlParser.isLikelyPlaylistUrl(url)) {
+            favoritesRepository.addItem(folderId, url, StreamUrlParser.inferTitleFromUrl(url))
+            return 1
+        }
+        val document = m3uImportRepository.loadFromUrl(url)
+        val entries = document.parsed.entries
+        if (entries.isEmpty() || document.parsed.isHlsMediaPlaylist) {
+            favoritesRepository.addItem(folderId, url, StreamUrlParser.inferTitleFromUrl(url))
+            return 1
+        }
+        return favoritesRepository.addItems(folderId, entries.map { it.url to it.title })
+    }
+
+    private fun looksLikePlaylist(displayName: String): Boolean {
+        val lower = displayName.lowercase()
+        return lower.endsWith(".m3u") || lower.endsWith(".m3u8")
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
+            runCatching {
+                context.contentResolver
+                    .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (index >= 0) {
+                                cursor.getString(index)?.takeIf { it.isNotBlank() }?.let { return it }
+                            }
+                        }
+                    }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: uri.toString()
+    }
+
+    private fun emitImportResult(added: Int) {
+        val message = if (added > 0) {
+            context.getString(dev.gyro.core.designsystem.R.string.collection_import_result_fmt, added)
+        } else {
+            context.getString(dev.gyro.core.designsystem.R.string.collection_import_none)
+        }
+        viewModelScope.launch { _events.emit(CollectionDetailEvent.ShowMessage(message)) }
+    }
 
     fun createFolder(title: String, onCreated: (FavoriteNode) -> Unit = {}) {
         viewModelScope.launch {
