@@ -52,24 +52,24 @@ class PlayerState(
         internal set
 
     /**
-     * Draw-phase provider of the active portrait bottom sheet's visible height in pixels.
+     * Draw-phase provider of the active portrait bottom sheet's metrics in pixels/progress.
      * Read inside `graphicsLayer` so video surface fit tracks sheet open/close springs and drags
      * in lockstep without recomposing [PlayerVideoFeedLayer].
      */
-    internal var sheetVisibleHeightProvider by mutableStateOf<() -> Float>({ 0f })
+    internal var sheetMetricsProvider by mutableStateOf<() -> PortraitSheetMetrics>({ PortraitSheetMetrics.Empty })
         private set
 
-    internal fun bindSheetVisibleHeight(provider: () -> Float) {
-        sheetVisibleHeightProvider = provider
+    internal fun bindSheetMetrics(provider: () -> PortraitSheetMetrics) {
+        sheetMetricsProvider = provider
     }
 
-    internal fun unbindSheetVisibleHeight(provider: () -> Float) {
-        if (sheetVisibleHeightProvider === provider) {
-            sheetVisibleHeightProvider = { 0f }
+    internal fun unbindSheetMetrics(provider: () -> PortraitSheetMetrics) {
+        if (sheetMetricsProvider === provider) {
+            sheetMetricsProvider = { PortraitSheetMetrics.Empty }
         }
     }
 
-    internal fun currentSheetVisibleHeightPx(): Float = sheetVisibleHeightProvider()
+    internal fun currentPortraitSheetMetrics(): PortraitSheetMetrics = sheetMetricsProvider()
 
     /** Persistent stats readout, toggled from the STATS tab; survives a track change by design. */
     var statsOverlayEnabled by mutableStateOf(false)

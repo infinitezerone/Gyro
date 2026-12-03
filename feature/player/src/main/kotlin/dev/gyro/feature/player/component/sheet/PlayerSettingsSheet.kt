@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Composable
+import dev.gyro.feature.player.PortraitSheetMetrics
 
 private const val PORTRAIT_SHEET_HEIGHT_FRACTION = 0.62f
 
@@ -16,8 +17,8 @@ fun PlayerSettingsSheet(
     nav: SheetNavState,
     visible: Boolean = true,
     isLandscape: Boolean = false,
-    onBindVisibleHeightProvider: (() -> Float) -> Unit = {},
-    onUnbindVisibleHeightProvider: (() -> Float) -> Unit = {},
+    onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onDismiss: () -> Unit,
     onHidden: () -> Unit = {},
 ) {
@@ -25,8 +26,8 @@ fun PlayerSettingsSheet(
         visible = visible,
         isLandscape = isLandscape,
         heightFraction = PORTRAIT_SHEET_HEIGHT_FRACTION,
-        onBindVisibleHeightProvider = onBindVisibleHeightProvider,
-        onUnbindVisibleHeightProvider = onUnbindVisibleHeightProvider,
+        onBindSheetMetricsProvider = onBindSheetMetricsProvider,
+        onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
         onDismiss = onDismiss,
         onHidden = onHidden,
     ) {

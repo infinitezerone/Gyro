@@ -28,6 +28,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroPillButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.feature.player.PortraitSheetMetrics
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 
 /**
@@ -42,16 +43,16 @@ fun PlayerPlaylistSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
-    onBindVisibleHeightProvider: (() -> Float) -> Unit = {},
-    onUnbindVisibleHeightProvider: (() -> Float) -> Unit = {},
+    onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onHidden: () -> Unit = {},
 ) {
     AnchoredSheetScaffold(
         visible = visible,
         isLandscape = isLandscape,
         heightFraction = 0.65f,
-        onBindVisibleHeightProvider = onBindVisibleHeightProvider,
-        onUnbindVisibleHeightProvider = onUnbindVisibleHeightProvider,
+        onBindSheetMetricsProvider = onBindSheetMetricsProvider,
+        onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
         onDismiss = onDismiss,
         onHidden = onHidden,
         modifier = modifier,

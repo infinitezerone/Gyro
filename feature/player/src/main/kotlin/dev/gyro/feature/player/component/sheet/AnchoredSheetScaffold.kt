@@ -63,6 +63,7 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.designsystem.theme.GyroShapes
+import dev.gyro.feature.player.PortraitSheetMetrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -199,6 +200,18 @@ internal class AnchoredSheetState(
 
     val visibleHeightPx: Float
         get() = computeSheetVisibleHeightPx(anchoredState.offset, dismissDistancePx, isLandscape)
+
+    val portraitMetrics: PortraitSheetMetrics
+        get() = if (isLandscape || dismissDistancePx <= 0f || anchoredState.offset.isNaN()) {
+            PortraitSheetMetrics.Empty
+        } else {
+            val visible = computeSheetVisibleHeightPx(anchoredState.offset, dismissDistancePx, false)
+            PortraitSheetMetrics(
+                visibleHeightPx = visible,
+                fullHeightPx = dismissDistancePx,
+                openProgress = (visible / dismissDistancePx).coerceIn(0f, 1f),
+            )
+        }
 
     val isDisplacedFromOpen: Boolean
         get() = anchoredState.offset.let { !it.isNaN() && it > 0.5f }
@@ -342,8 +355,8 @@ internal fun AnchoredSheetScaffold(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     heightFraction: Float = 0.45f,
-    onBindVisibleHeightProvider: (() -> Float) -> Unit = {},
-    onUnbindVisibleHeightProvider: (() -> Float) -> Unit = {},
+    onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onHidden: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -358,13 +371,13 @@ internal fun AnchoredSheetScaffold(
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val latestOnHidden by rememberUpdatedState(onHidden)
 
-    val visibleHeightProvider: () -> Float = remember(sheetState) {
-        { sheetState.visibleHeightPx }
+    val metricsProvider: () -> PortraitSheetMetrics = remember(sheetState) {
+        { sheetState.portraitMetrics }
     }
-    DisposableEffect(visibleHeightProvider) {
-        onBindVisibleHeightProvider(visibleHeightProvider)
+    DisposableEffect(metricsProvider) {
+        onBindSheetMetricsProvider(metricsProvider)
         onDispose {
-            onUnbindVisibleHeightProvider(visibleHeightProvider)
+            onUnbindSheetMetricsProvider(metricsProvider)
         }
     }
 

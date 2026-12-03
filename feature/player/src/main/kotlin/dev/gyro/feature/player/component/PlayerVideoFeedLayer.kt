@@ -53,6 +53,7 @@ import dev.gyro.feature.player.PlayerState
 import dev.gyro.feature.player.PlayerViewportState
 import dev.gyro.feature.player.computeRestingVideoBounds
 import dev.gyro.feature.player.computeSheetAvailableHeightPx
+import dev.gyro.feature.player.computeSheetSyncedCenterY
 import dev.gyro.feature.player.gesture.PlayerZoomState
 import dev.gyro.feature.player.rememberPlayerShutterState
 import dev.gyro.feature.player.surface.GyroPlayerSurface
@@ -225,12 +226,12 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             // viewport projection whenever transformed or fitted above the portrait sheet.
             .graphicsLayer {
                 val curHFlip = snapshot.videoHFlip
-                val visibleSheetPx = if (!isLandscape && !isPipLayout) {
-                    playerState.currentSheetVisibleHeightPx()
+                val sheetMetrics = if (!isLandscape && !isPipLayout) {
+                    playerState.currentPortraitSheetMetrics()
                 } else {
-                    0f
+                    dev.gyro.feature.player.PortraitSheetMetrics.Empty
                 }
-                val sheetActive = visibleSheetPx > 0f
+                val sheetActive = sheetMetrics.visibleHeightPx > 0f
                 val useBlit = !isPipLayout && (
                     zoomState.isTransformed ||
                         sheetActive ||
@@ -257,12 +258,37 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     val targetH = if (screenH > 0f) screenH else size.height
                     val targetRect = ComposeRect(0f, 0f, targetW, targetH)
                     val (blitContentSize, blitContentCenter) = if (sheetActive) {
-                        val availableH = computeSheetAvailableHeightPx(
+                        val currentAvailableH = computeSheetAvailableHeightPx(
                             screenHeightPx = targetH.roundToInt(),
-                            sheetHeightPx = visibleSheetPx,
+                            sheetHeightPx = sheetMetrics.visibleHeightPx,
                             active = true,
                         ).toFloat()
-                        computeBlitContentGeometry(targetW, availableH, videoAspect, effectiveResizeMode)
+                        val openAvailableH = computeSheetAvailableHeightPx(
+                            screenHeightPx = targetH.roundToInt(),
+                            sheetHeightPx = sheetMetrics.fullHeightPx,
+                            active = true,
+                        ).toFloat()
+                        val (fittedSize, _) = computeBlitContentGeometry(
+                            areaW = targetW,
+                            areaH = currentAvailableH,
+                            videoAspect = videoAspect,
+                            resizeMode = effectiveResizeMode,
+                        )
+                        val (openFittedSize, _) = computeBlitContentGeometry(
+                            areaW = targetW,
+                            areaH = openAvailableH,
+                            videoAspect = videoAspect,
+                            resizeMode = effectiveResizeMode,
+                        )
+                        val syncedCenterY = computeSheetSyncedCenterY(
+                            currentAvailableHeightPx = currentAvailableH,
+                            openAvailableHeightPx = openAvailableH,
+                            currentContentHeightPx = fittedSize.height,
+                            openContentHeightPx = openFittedSize.height,
+                            restingCenterY = fullscreenContentCenter.y,
+                            openProgress = sheetMetrics.openProgress,
+                        )
+                        fittedSize to Offset(fullscreenContentCenter.x, syncedCenterY)
                     } else {
                         fullscreenContentSize to fullscreenContentCenter
                     }

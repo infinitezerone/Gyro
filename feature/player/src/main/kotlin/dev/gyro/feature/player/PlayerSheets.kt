@@ -271,8 +271,8 @@ internal fun PlayerSheetsHost(
                 callbacks = sheetCallbacks,
                 isLandscape = isLandscape,
                 visible = visible,
-                onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
-                onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
+                onBindSheetMetricsProvider = playerState::bindSheetMetrics,
+                onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },
@@ -285,8 +285,8 @@ internal fun PlayerSheetsHost(
                 callbacks = sheetCallbacks,
                 isLandscape = isLandscape,
                 visible = visible,
-                onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
-                onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
+                onBindSheetMetricsProvider = playerState::bindSheetMetrics,
+                onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },
@@ -300,8 +300,8 @@ internal fun PlayerSheetsHost(
                 isLandscape = isLandscape,
                 state = sheetUiState,
                 callbacks = sheetCallbacks,
-                onBindVisibleHeightProvider = playerState::bindSheetVisibleHeight,
-                onUnbindVisibleHeightProvider = playerState::unbindSheetVisibleHeight,
+                onBindSheetMetricsProvider = playerState::bindSheetMetrics,
+                onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },
