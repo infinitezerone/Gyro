@@ -26,8 +26,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  hygiene:
+    name: Repo hygiene (encoding, artifacts, commits)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check UTF-8 encoding of tracked text sources
+        run: |
+          mapfile -d '' text_files < <(
+            git ls-files -z \
+              | grep -zE '\.(kt|kts|rs|java|xml|md|py|toml|pro|json|gradle|properties|yml|yaml|csv|html|css|js|sh|c|h|cpp)$' || true
+          )
+          if [ "${#text_files[@]}" -gt 0 ]; then
+            python3 scripts/check_encoding.py "${text_files[@]}"
+          fi
+
+      - name: Check for forbidden binaries or build artifacts
+        run: |
+          offending=$(git ls-files | grep -E '\.(apk|dex|hprof|so)$|(^|/)target/|(^|/)build/' || true)
+          if [ -n "$offending" ]; then
+            echo "Forbidden build artifacts or binaries are tracked:" >&2
+            echo "$offending" >&2
+            exit 1
+          fi
+
+      - name: Validate commit messages
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ] && [ -n "$PR_HEAD_SHA" ]; then
+            range="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            range="${BEFORE_SHA}..${HEAD_SHA}"
+          else
+            range="HEAD~1..HEAD"
+          fi
+          python3 scripts/validate_commits.py "$range"
+
   rust:
-    name: Rust (host checks)
+    name: Rust (fmt, clippy, host checks)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -35,11 +80,21 @@ jobs:
 
       # rustup honors rust-toolchain.toml (stable + the two android targets) automatically.
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             .
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      - name: cargo clippy (host + Android target)
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --workspace --target aarch64-linux-android -- -D warnings
 
       - name: cargo check
         run: cargo check --workspace --all-targets
@@ -48,7 +103,7 @@ jobs:
         run: cargo test --workspace
 
   android:
-    name: Android (unit tests + debug build)
+    name: Android (unit tests, lint, debug build)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -66,11 +121,16 @@ jobs:
       - name: Assemble debug APK (and verify boundaries)
         run: ./gradlew assembleDebug
 
-      - name: Upload unit test reports on failure
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug
+
+      - name: Upload test and lint reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports-run-${{ github.run_number }}
-          path: '**/build/test-results/testDebugUnitTest/*.xml'
+          path: |
+            **/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/lint-results-debug.*
           retention-days: 3
           if-no-files-found: ignore
