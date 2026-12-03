@@ -31,10 +31,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 
@@ -83,10 +84,10 @@ half4 main(float2 fragCoord) {
 
 /**
  * Telegram 风格原生 View 圆形扩散 / 收缩（Circular Reveal）主题切换宿主：
- * - 切换前通过 Compose GPU [rememberGraphicsLayer.toImageBitmap] 硬件读回旧画面像素；
- * - 主题重组当次同步向窗口根容器挂载原生 [ThemeRevealOverlayView]，保证新主题首帧零闪烁；
- * - 动画期完全脱离 Compose 渲染树，由原生 `ValueAnimator` + `BitmapShader`（收缩）/ AGSL 单 Pass 着色器（扩张）
- *   驱动，并在 Android 15+ 主动投票高刷新率（[View.REQUESTED_FRAME_RATE_CATEGORY_HIGH]）。
+ * - 日常绘制零额外离屏录制开销，仅在触发切换时按需通过 [rememberGraphicsLayer] 录制单帧快照；
+ * - 快照抓取完成后、切换主题前挂载原生 [ThemeRevealOverlayView]，并在主题重组首帧后启动动画，
+ *   保证新主题首帧零闪烁且不引入 Composition 阶段副作用；
+ * - 动画期脱离 Compose 渲染树，结束/取消/销毁时显式释放 `Bitmap` 与着色器引用。
  */
 @Composable
 fun GyroThemeRevealHost(
@@ -98,60 +99,34 @@ fun GyroThemeRevealHost(
     val view = LocalView.current
     val snapshotLayer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
+    val currentThemeKey by rememberUpdatedState(themeKey)
+    val currentIsDark by rememberUpdatedState(isDark)
 
     var isCapturing by remember { mutableStateOf(false) }
-    var pendingBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var pendingOriginInWindow by remember { mutableStateOf(Offset.Zero) }
-    var pendingMaxRadius by remember { mutableFloatStateOf(0f) }
+    var isCapturingSnapshot by remember { mutableStateOf(false) }
 
     var activeOverlay by remember { mutableStateOf<ThemeRevealOverlayView?>(null) }
-    var lastCommittedKey by remember { mutableStateOf(themeKey) }
-    var lastCommittedDark by remember { mutableStateOf(isDark) }
+    var overlayStartThemeKey by remember { mutableStateOf<Any?>(null) }
+    var overlayStartDark by remember { mutableStateOf(false) }
     var hostPositionInWindow by remember { mutableStateOf(Offset.Zero) }
     var hostSize by remember { mutableStateOf(IntSize.Zero) }
 
-    if (themeKey != lastCommittedKey) {
-        val contracting = lastCommittedDark && !isDark
-        lastCommittedKey = themeKey
-        lastCommittedDark = isDark
-        val bmp = pendingBitmap
-        if (bmp != null) {
-            pendingBitmap = null
-            val hostGroup = view.rootView as? ViewGroup
-            if (hostGroup != null) {
-                val rootLocation = IntArray(2)
-                hostGroup.getLocationInWindow(rootLocation)
-                val originX = pendingOriginInWindow.x - rootLocation[0]
-                val originY = pendingOriginInWindow.y - rootLocation[1]
-                val offsetX = hostPositionInWindow.x - rootLocation[0]
-                val offsetY = hostPositionInWindow.y - rootLocation[1]
-                val overlay = ThemeRevealOverlayView(view.context).apply {
-                    configure(
-                        bitmap = bmp,
-                        bitmapOffsetX = offsetX,
-                        bitmapOffsetY = offsetY,
-                        originX = originX,
-                        originY = originY,
-                        maxRadius = pendingMaxRadius,
-                        isContracting = contracting,
-                    )
-                }
-                hostGroup.addView(
-                    overlay,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    ),
-                )
-                activeOverlay = overlay
-            }
-        }
-    }
-
-    LaunchedEffect(activeOverlay) {
+    LaunchedEffect(activeOverlay, themeKey) {
         val overlay = activeOverlay ?: return@LaunchedEffect
-        withFrameNanos { }
-        overlay.startAnimation {
+        val startKey = overlayStartThemeKey
+        if (themeKey != startKey) {
+            val contracting = overlayStartDark && !isDark
+            overlay.prepareReveal(isContracting = contracting)
+            withFrameNanos { }
+            overlay.startAnimation {
+                overlay.cancelAndDetach()
+                if (activeOverlay === overlay) {
+                    activeOverlay = null
+                }
+            }
+        } else {
+            // 若 onSwitchTheme 未实际改变 themeKey，兜底清理静态遮罩以免长期拦截触摸。
+            delay(350L)
             overlay.cancelAndDetach()
             if (activeOverlay === overlay) {
                 activeOverlay = null
@@ -166,34 +141,66 @@ fun GyroThemeRevealHost(
         }
     }
 
-    val controller = remember(scope) {
+    val controller = remember(scope, view) {
         ThemeRevealController { originInWindow, onSwitchTheme ->
-            if (activeOverlay == null && !isCapturing && hostSize.width > 0 && hostSize.height > 0) {
-                val width = hostSize.width.toFloat()
-                val height = hostSize.height.toFloat()
-                val localX = (originInWindow.x - hostPositionInWindow.x).coerceIn(0f, width)
-                val localY = (originInWindow.y - hostPositionInWindow.y).coerceIn(0f, height)
-                val maxRadius = maxOf(
-                    hypot(localX, localY),
-                    hypot(width - localX, localY),
-                    hypot(localX, height - localY),
-                    hypot(width - localX, height - localY),
-                )
-                isCapturing = true
-                scope.launch {
-                    val captured = runCatching { snapshotLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+            if (isCapturing || hostSize.width <= 0 || hostSize.height <= 0) {
+                onSwitchTheme()
+                return@ThemeRevealController
+            }
+            activeOverlay?.cancelAndDetach()
+            activeOverlay = null
+
+            val width = hostSize.width.toFloat()
+            val height = hostSize.height.toFloat()
+            val localX = (originInWindow.x - hostPositionInWindow.x).coerceIn(0f, width)
+            val localY = (originInWindow.y - hostPositionInWindow.y).coerceIn(0f, height)
+            val maxRadius = maxOf(
+                hypot(localX, localY),
+                hypot(width - localX, localY),
+                hypot(localX, height - localY),
+                hypot(width - localX, height - localY),
+            )
+            isCapturing = true
+            scope.launch {
+                val captured = try {
+                    isCapturingSnapshot = true
+                    withFrameNanos { }
+                    runCatching { snapshotLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+                } finally {
+                    isCapturingSnapshot = false
                     isCapturing = false
-                    if (captured != null) {
-                        pendingBitmap = captured
-                        pendingOriginInWindow = Offset(
-                            x = hostPositionInWindow.x + localX,
-                            y = hostPositionInWindow.y + localY,
-                        )
-                        pendingMaxRadius = maxRadius
-                    }
-                    onSwitchTheme()
                 }
-            } else {
+                val hostGroup = view.rootView as? ViewGroup
+                if (captured != null && hostGroup != null) {
+                    val rootLocation = IntArray(2)
+                    hostGroup.getLocationInWindow(rootLocation)
+                    val originX = hostPositionInWindow.x + localX - rootLocation[0]
+                    val originY = hostPositionInWindow.y + localY - rootLocation[1]
+                    val offsetX = hostPositionInWindow.x - rootLocation[0]
+                    val offsetY = hostPositionInWindow.y - rootLocation[1]
+                    val overlay = ThemeRevealOverlayView(view.context).apply {
+                        configure(
+                            bitmap = captured,
+                            bitmapOffsetX = offsetX,
+                            bitmapOffsetY = offsetY,
+                            originX = originX,
+                            originY = originY,
+                            maxRadius = maxRadius,
+                        )
+                    }
+                    overlayStartThemeKey = currentThemeKey
+                    overlayStartDark = currentIsDark
+                    hostGroup.addView(
+                        overlay,
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                    activeOverlay = overlay
+                } else {
+                    captured?.recycle()
+                }
                 onSwitchTheme()
             }
         }
@@ -207,7 +214,7 @@ fun GyroThemeRevealHost(
                 hostSize = coords.size
             }
             .drawWithContent {
-                if (activeOverlay == null) {
+                if (isCapturingSnapshot) {
                     snapshotLayer.record {
                         this@drawWithContent.drawContent()
                     }
@@ -240,6 +247,7 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
     private var originY = 0f
     private var maxRadius = 0f
     private var isContracting = false
+    private var isRevealPrepared = false
     private var progress = 0f
     private var animator: ValueAnimator? = null
     private var runtimeShader: RuntimeShader? = null
@@ -258,7 +266,6 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
         originX: Float,
         originY: Float,
         maxRadius: Float,
-        isContracting: Boolean,
     ) {
         this.snapshot = bitmap
         this.bitmapOffsetX = bitmapOffsetX
@@ -266,7 +273,8 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
         this.originX = originX
         this.originY = originY
         this.maxRadius = maxRadius
-        this.isContracting = isContracting
+        this.isRevealPrepared = false
+        this.isContracting = false
         this.progress = 0f
 
         val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
@@ -274,7 +282,16 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
             setLocalMatrix(shaderMatrix)
         }
         bitmapShaderPaint.shader = shader
+        holeShaderPaint.shader = null
+        runtimeShader = null
+        setLayerType(LAYER_TYPE_NONE, null)
+    }
 
+    fun prepareReveal(isContracting: Boolean) {
+        this.isContracting = isContracting
+        this.isRevealPrepared = true
+        this.progress = 0f
+        val shader = bitmapShaderPaint.shader ?: return
         if (!isContracting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val agsl = RuntimeShader(HOLE_REVEAL_AGSL).apply {
                 setInputShader("content", shader)
@@ -286,9 +303,11 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
             setLayerType(LAYER_TYPE_NONE, null)
         } else if (!isContracting) {
             runtimeShader = null
+            holeShaderPaint.shader = null
             setLayerType(LAYER_TYPE_HARDWARE, null)
         } else {
             runtimeShader = null
+            holeShaderPaint.shader = null
             setLayerType(LAYER_TYPE_NONE, null)
         }
     }
@@ -326,13 +345,27 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
     }
 
     fun cancelAndDetach() {
-        animator?.cancel()
+        val running = animator
         animator = null
+        running?.cancel()
+        bitmapShaderPaint.shader = null
+        holeShaderPaint.shader = null
+        runtimeShader = null
+        val bmp = snapshot
+        snapshot = null
+        if (bmp != null && !bmp.isRecycled) {
+            bmp.recycle()
+        }
         (parent as? ViewGroup)?.removeView(this)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = snapshot ?: return
+        val bmp = snapshot
+        if (bmp == null || bmp.isRecycled) return
+        if (!isRevealPrepared) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bitmapShaderPaint)
+            return
+        }
         if (isContracting) {
             val radius = maxRadius * (1f - progress)
             if (radius > 0f) {
