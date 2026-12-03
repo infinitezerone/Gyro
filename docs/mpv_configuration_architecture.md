@@ -85,9 +85,11 @@ Target URI ───────────┼── Local NAS (SMB / WebDAV / 
 
 ---
 
-## 4. mpv 0.41.0 版本排雷与迁移档案
+## 4. mpv 0.41.0 → 0.42.0 版本排雷与架构演进
 
-Gyro 构建链基于 mpv 0.41.0 版本。该版本对部分历史遗留选项进行了激进清理，在配置时必须避开以下陷阱：
+Gyro 构建链已升级至 `mpv 0.42.0`（`BuildConfig.MPV_VERSION` 由 `app/build.gradle.kts` 构建期自动从 `libmpv.so` 提取）。以下历史约束与最新渲染架构决策共同构成配置红线：
+
+* 有关 `gpu` 与 `gpu-next (libplacebo)` 双渲染后端、零黑闪按需混合合成以及热切换实现细节，请参阅：[gpu_next_hybrid_rendering.md](gpu_next_hybrid_rendering.md)。
 
 1. **废弃 `sub-ass-vsfilter-blur-compat`**：
    * 旧版本用于兼容旧版 VSFilter 模糊算法，mpv 0.41 已彻底移除该选项。下发该选项会被 C 引擎返回 `code=-5`（Option not found）。
