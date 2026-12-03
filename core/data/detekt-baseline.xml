@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:DefaultCustomFolderRepository.kt:DefaultCustomFolderRepository$private suspend fun scanFolderBfs</ID>
+    <ID>CyclomaticComplexMethod:DefaultPlaybackHistoryRepository.kt:DefaultPlaybackHistoryRepository$override fun saveProgress</ID>
+    <ID>CyclomaticComplexMethod:DefaultSubtitleFontRepository.kt:DefaultSubtitleFontRepository$internal suspend fun importStreams: SubtitleFontImportResult</ID>
+    <ID>CyclomaticComplexMethod:DefaultSubtitleRepository.kt:DefaultSubtitleRepository$override suspend fun findCompanionSubtitles: List&lt;Uri&gt;</ID>
+    <ID>CyclomaticComplexMethod:DefaultSubtitleRepository.kt:DefaultSubtitleRepository$private suspend fun findMediaStoreCompanionSubtitles</ID>
+    <ID>NestedBlockDepth:DefaultCustomFolderRepository.kt:DefaultCustomFolderRepository$private suspend fun scanFolderBfs</ID>
+    <ID>NestedBlockDepth:DefaultSubtitleRepository.kt:DefaultSubtitleRepository$private suspend fun findCompanionSubtitlesInSafTrees</ID>
+  </CurrentIssues>
+</SmellBaseline>

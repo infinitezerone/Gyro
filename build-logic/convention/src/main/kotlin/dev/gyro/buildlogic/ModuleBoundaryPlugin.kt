@@ -117,15 +117,38 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             }
         }
 
-        // Root `check` is the developer-facing entry point; :app:preBuild guarantees the check also
-        // runs on `assembleDebug`/`build`, which is what CI actually calls.
+        val verifyJniContract = tasks.register("verifyJniContract") {
+            group = "verification"
+            description = "Checks 1:1 JNI signature parity between GyroNative.kt and Rust jni.rs/events.rs."
+            inputs.files(
+                target.file("core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt"),
+                target.file("crates/gyro-engine/src/jni.rs"),
+                target.file("crates/gyro-engine/src/events.rs"),
+            )
+            doLast {
+                JniContractCheck.verify(target.projectDir)
+            }
+        }
+
+        // Root `check` is the developer-facing entry point; :app:preBuild guarantees lightweight
+        // architectural invariants also run on `assembleDebug`/`build`, which CI calls.
         pluginManager.apply("base")
         tasks.named("check") { dependsOn(verify) }
         tasks.named("check") { dependsOn(verifyUiTokens) }
+        tasks.named("check") { dependsOn(verifyJniContract) }
         target.subprojects {
+            tasks.matching { it.name == "detekt" }.configureEach {
+                target.tasks.named("check").configure { dependsOn(this@configureEach) }
+            }
+            if (path == ":core:engine" || path == ":core:domain") {
+                tasks.matching { it.name == "koverVerifyDebug" }.configureEach {
+                    target.tasks.named("check").configure { dependsOn(this@configureEach) }
+                }
+            }
             if (path == ":app") {
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verify) }
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyUiTokens) }
+                tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyJniContract) }
             }
         }
     }

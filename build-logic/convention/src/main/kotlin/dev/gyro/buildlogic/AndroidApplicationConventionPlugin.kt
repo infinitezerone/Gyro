@@ -19,6 +19,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             configureAndroidLint(this)
         }
         configureAndroidCompose(extensions.getByType<ApplicationExtension>())
+        configureDetekt()
 
         dependencies {
             add("implementation", project(":core:model"))

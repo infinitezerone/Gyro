@@ -1,6 +1,7 @@
 plugins {
     id("gyro.android.library")
     id("gyro.android.hilt")
+    alias(libs.plugins.kover)
 }
 
 android {

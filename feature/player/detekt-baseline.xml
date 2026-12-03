@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:GyroSurfaceView.kt:GyroSurfaceView$format == requestedFormat || (!enabled &amp;&amp; requestedFormat == 0 &amp;&amp; (appliedFormat == 0 || appliedFormat == PixelFormat.RGBA_8888))</ID>
+    <ID>ComplexCondition:PlayerScreen.kt:autoSkipEnabled &amp;&amp; !isPipLayout &amp;&amp; !hideChrome &amp;&amp; !isScrubbingOrSeeking &amp;&amp; durationMs &gt; 0L</ID>
+    <ID>ComplexCondition:PlayerVideoFeedLayer.kt:b != null &amp;&amp; b.width &gt; 0f &amp;&amp; b.height &gt; 0f &amp;&amp; pipW &gt; 0f &amp;&amp; pipH &gt; 0f</ID>
+    <ID>CyclomaticComplexMethod:ControlsGestureGuard.kt:internal fun isInControlsBrightnessVolumeGuardZone: Boolean</ID>
+    <ID>CyclomaticComplexMethod:PlayerGestureNode.kt:PlayerGestureNode$private suspend fun PointerInputScope.detectGestures</ID>
+    <ID>LongMethod:PlayerGestureNode.kt:PlayerGestureNode$private suspend fun PointerInputScope.detectGestures</ID>
+    <ID>SwallowedException:AnchoredSheetScaffold.kt:AnchoredSheetState$e: CancellationException</ID>
+  </CurrentIssues>
+</SmellBaseline>

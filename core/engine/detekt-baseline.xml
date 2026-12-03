@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:DemuxerCacheEvaluator.kt:DemuxerCacheEvaluator$host.contains(':') &amp;&amp; ( host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb") )</ID>
+    <ID>ComplexCondition:VideoGeometryCoordinator.kt:VideoGeometryCoordinator$codec.contains("dovi") || codec.contains("dvhe") || codec.contains("dvh1") || fName.contains("dovi") || fName.contains("dolby")</ID>
+    <ID>CyclomaticComplexMethod:DemuxerCacheEvaluator.kt:DemuxerCacheEvaluator$internal fun isPrivateLanHost: Boolean</ID>
+    <ID>CyclomaticComplexMethod:MediaInfoExtractor.kt:MediaInfoExtractor$fun extract: MediaInfo</ID>
+    <ID>CyclomaticComplexMethod:MediaLoadCoordinator.kt:MediaLoadCoordinator$private fun watchLoadProgress</ID>
+    <ID>CyclomaticComplexMethod:PlaybackLifecycleController.kt:PlaybackLifecycleController$override fun onEvent</ID>
+    <ID>CyclomaticComplexMethod:TrackAndChapterManager.kt:TrackAndChapterManager$override fun selectTrack</ID>
+    <ID>LongMethod:MediaLoadCoordinator.kt:MediaLoadCoordinator$fun load</ID>
+    <ID>LongMethod:PlaybackLifecycleController.kt:PlaybackLifecycleController$override fun onEvent</ID>
+    <ID>SwallowedException:GyroNative.kt:GyroNative$e: UnsatisfiedLinkError</ID>
+    <ID>SwallowedException:GyroPlayerEngineM2StressTest.kt:GyroPlayerEngineM2StressTest$e: Throwable</ID>
+  </CurrentIssues>
+</SmellBaseline>

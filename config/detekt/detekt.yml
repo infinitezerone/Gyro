@@ -1,0 +1,86 @@
+# Focused Detekt 2.0 ruleset for Gyro (high-signal bug, coroutine, and complexity guardrails).
+# Formatting and Compose UI naming/style conventions stay relaxed so Compose screens stay ergonomic.
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+complexity:
+  active: true
+  ComplexCondition:
+    active: true
+    allowedConditions: 4
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 20
+    ignoreAnnotated:
+      - 'Composable'
+  LargeClass:
+    active: false
+  LongMethod:
+    active: true
+    allowedLines: 100
+    ignoreAnnotated:
+      - 'Composable'
+  LongParameterList:
+    active: true
+    allowedFunctionParameters: 8
+    allowedConstructorParameters: 10
+    ignoreDefaultParameters: true
+    ignoreAnnotated:
+      - 'Composable'
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 5
+    ignoreAnnotated:
+      - 'Composable'
+  TooManyFunctions:
+    active: false
+
+empty-blocks:
+  active: true
+  EmptyFunctionBlock:
+    active: false
+
+coroutines:
+  active: true
+  GlobalCoroutineUsage:
+    active: true
+  RedundantSuspendModifier:
+    active: true
+  SleepInsteadOfDelay:
+    active: true
+  SuspendFunWithFlowReturnType:
+    active: true
+
+exceptions:
+  active: true
+  SwallowedException:
+    active: true
+    allowedExceptionNameRegex: '^(_|(ignore|expected).*)'
+  TooGenericExceptionCaught:
+    active: false
+  TooGenericExceptionThrown:
+    active: false
+
+naming:
+  active: false
+
+performance:
+  active: true
+  SpreadOperator:
+    active: false
+
+potential-bugs:
+  active: true
+  UnsafeCallOnNullableType:
+    active: true
+  UnreachableCode:
+    active: true
+  EqualsAlwaysReturnsTrueOrFalse:
+    active: true
+  WrongEqualsTypeParameter:
+    active: true
+
+style:
+  active: false

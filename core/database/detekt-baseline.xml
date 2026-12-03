@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:PlaybackHistoryEntity.kt:PlaybackHistoryEntity.Companion$subtitleDelaySec == null &amp;&amp; audioDelaySec == null &amp;&amp; speed == null &amp;&amp; abLoopASeconds == null &amp;&amp; abLoopBSeconds == null &amp;&amp; audioTrackId == null &amp;&amp; subtitleTrackId == null</ID>
+  </CurrentIssues>
+</SmellBaseline>

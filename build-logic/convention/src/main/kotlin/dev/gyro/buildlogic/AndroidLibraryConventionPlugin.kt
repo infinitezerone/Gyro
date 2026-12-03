@@ -16,6 +16,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             configureKotlinAndroid(this)
             configureAndroidLint(this)
         }
+        configureDetekt()
 
         dependencies {
             add("implementation", libs.findLibrary("androidx-core-ktx").get())

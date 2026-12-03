@@ -8,7 +8,10 @@ class KotlinJvmConventionPlugin : Plugin<Project> {
         with(pluginManager) {
             apply("java-library")
             apply("org.jetbrains.kotlin.jvm")
+            apply("com.android.lint")
         }
         configureKotlinJvm()
+        configureJvmLint()
+        configureDetekt()
     }
 }

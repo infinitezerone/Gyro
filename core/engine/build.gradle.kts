@@ -1,5 +1,6 @@
 plugins {
     id("gyro.android.library")
+    alias(libs.plugins.kover)
 }
 
 // The native engine is compiled from crates/gyro-engine at build time: no .so is committed.

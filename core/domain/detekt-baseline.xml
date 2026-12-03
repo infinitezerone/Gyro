@@ -1,0 +1,12 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:DefaultPlaybackSession.kt:DefaultPlaybackSession$settings.playlistRepeatMode.isNotBlank() &amp;&amp; ((previousRepeatMode == null &amp;&amp; !localRepeatModeOverridden) || (previousRepeatMode != null &amp;&amp; previousRepeatMode != settings.playlistRepeatMode))</ID>
+    <ID>ComplexCondition:MediaLoadOrchestrator.kt:MediaLoadOrchestrator$targetAudio != null &amp;&amp; targetAudio &gt; 0 &amp;&amp; tracks.any { it.type == TrackType.AUDIO &amp;&amp; it.id == targetAudio &amp;&amp; !it.isSelected }</ID>
+    <ID>ComplexCondition:SessionSkipCoordinator.kt:SessionSkipCoordinator$active &amp;&amp; autoSkip &amp;&amp; !isCalibrating &amp;&amp; uriString.isNotBlank() &amp;&amp; durationMs &gt; 0L</ID>
+    <ID>CyclomaticComplexMethod:MediaLoadOrchestrator.kt:MediaLoadOrchestrator$fun load: Job?</ID>
+    <ID>LongMethod:MediaLoadOrchestrator.kt:MediaLoadOrchestrator$fun load: Job?</ID>
+    <ID>LongMethod:ObserveMediaFeedUseCase.kt:ObserveMediaFeedUseCase$operator fun invoke: Flow&lt;MediaFeedState&gt;</ID>
+  </CurrentIssues>
+</SmellBaseline>

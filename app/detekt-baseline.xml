@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
+  </CurrentIssues>
+</SmellBaseline>
