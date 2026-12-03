@@ -6,5 +6,7 @@ import dev.gyro.core.model.OnlineSubtitleSearchResult
 
 interface OnlineSubtitleRepository {
     suspend fun search(query: String): OnlineSubtitleSearchResult
+    suspend fun search(query: String, mediaTitle: String?): OnlineSubtitleSearchResult = search(query)
     suspend fun downloadToCache(item: OnlineSubtitleItem): Uri?
+    suspend fun downloadToCache(item: OnlineSubtitleItem, mediaTitle: String?): Uri? = downloadToCache(item)
 }

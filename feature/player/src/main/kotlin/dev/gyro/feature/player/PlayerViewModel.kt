@@ -411,7 +411,7 @@ class PlayerViewModel @Inject constructor(
                     downloadFailed = false,
                 )
             }
-            when (val result = onlineSubtitleRepository.search(trimmed)) {
+            when (val result = onlineSubtitleRepository.search(trimmed, mediaTitle = _mediaInfo.value?.title)) {
                 is OnlineSubtitleSearchResult.Success -> {
                     _onlineSubtitleState.update {
                         it.copy(
@@ -462,7 +462,7 @@ class PlayerViewModel @Inject constructor(
                     downloadFailed = false,
                 )
             }
-            val uri = onlineSubtitleRepository.downloadToCache(item)
+            val uri = onlineSubtitleRepository.downloadToCache(item, mediaTitle = _mediaInfo.value?.title)
             if (activeUri.value != targetUri) {
                 _onlineSubtitleState.update { it.copy(downloadingId = null) }
                 return@launch

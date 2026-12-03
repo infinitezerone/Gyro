@@ -88,6 +88,13 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         item: OnlineSubtitleItem,
         targetFile: File,
         apiKey: String,
+    ): Boolean = download(item, targetFile, apiKey, episodeHint = null)
+
+    override suspend fun download(
+        item: OnlineSubtitleItem,
+        targetFile: File,
+        apiKey: String,
+        episodeHint: Int?,
     ): Boolean = withContext(ioDispatcher) {
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isBlank()) return@withContext false
@@ -124,7 +131,7 @@ class OpenSubtitlesSubtitleProvider internal constructor(
         }
 
         if (directLink.isBlank()) return@withContext false
-        SubtitleDownloadHelper.downloadUrlToFile(httpClient, directLink, targetFile)
+        SubtitleDownloadHelper.downloadUrlToFile(httpClient, directLink, targetFile, episodeHint)
     }
 
     internal fun parseSearchResponse(bodyText: String): List<OnlineSubtitleItem> {

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
@@ -64,7 +65,7 @@ internal fun OnlineSubtitleSearchPanelContent(
 ) {
     val onlineState = state.onlineSubtitleState
     val defaultQuery = rememberSaveable(state.mediaInfo?.title) {
-        stripVideoExtensionForQuery(state.mediaInfo?.title.orEmpty())
+        SubtitleQueryParser.parse(state.mediaInfo?.title.orEmpty()).searchQuery
     }
     var queryText by rememberSaveable(onlineState.query) {
         mutableStateOf(onlineState.query.ifBlank { defaultQuery })
@@ -458,13 +459,4 @@ private fun classifyLanguage(languages: List<String>): LangFilter {
         joined.contains("en") || joined.contains("英") -> LangFilter.EN
         else -> LangFilter.OTHER
     }
-}
-
-private fun stripVideoExtensionForQuery(title: String): String {
-    val trimmed = title.trim()
-    val dot = trimmed.lastIndexOf('.')
-    if (dot <= 0) return trimmed
-    val ext = trimmed.substring(dot + 1).lowercase()
-    val videoExts = setOf("mkv", "mp4", "avi", "mov", "wmv", "flv", "webm", "ts", "m2ts", "rmvb", "m4v", "3gp")
-    return if (ext in videoExts) trimmed.substring(0, dot).trim() else trimmed
 }

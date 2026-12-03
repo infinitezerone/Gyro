@@ -172,4 +172,56 @@ class DefaultOnlineSubtitleRepositoryTest {
         )
         assertNull(failingRepo.downloadToCache(item))
     }
+
+    @Test
+    fun search_ranksMatchingReleaseGroupAndEpisodeFirst() = runBlocking {
+        val wrongEp = OnlineSubtitleItem(
+            id = "1",
+            title = "Frieren E04",
+            fileName = "Frieren.E04.chs.ass",
+            extension = "ass",
+            languages = listOf("zh"),
+            downloadUrl = "https://example.com/e04.ass",
+            sourceName = OnlineSubtitleSourceId.OPENSUBTITLES.displayName,
+            score = 10.0,
+        )
+        val genericMatch = OnlineSubtitleItem(
+            id = "2",
+            title = "Frieren E05",
+            fileName = "Frieren.E05.srt",
+            extension = "srt",
+            languages = listOf("zh"),
+            downloadUrl = "https://example.com/e05.srt",
+            sourceName = OnlineSubtitleSourceId.OPENSUBTITLES.displayName,
+            score = 10.0,
+        )
+        val groupMatch = OnlineSubtitleItem(
+            id = "3",
+            title = "[VCB-Studio] Frieren - 05 [1080p]",
+            fileName = "VCB-Studio.Frieren.05.chs.ass",
+            extension = "ass",
+            languages = listOf("zh"),
+            downloadUrl = "https://example.com/vcb.ass",
+            sourceName = OnlineSubtitleSourceId.OPENSUBTITLES.displayName,
+            score = 5.0,
+        )
+        val provider = object : OnlineSubtitleProvider {
+            override val id = OnlineSubtitleSourceId.OPENSUBTITLES
+            override suspend fun search(query: String, apiKey: String) = listOf(wrongEp, genericMatch, groupMatch)
+            override suspend fun download(item: OnlineSubtitleItem, targetFile: File, apiKey: String) = true
+        }
+
+        val repo = DefaultOnlineSubtitleRepository(
+            context = context,
+            ioDispatcher = Dispatchers.IO,
+            providers = setOf(provider),
+            settingsRepository = fakeSettingsRepository(),
+        )
+        val result = repo.search(
+            query = "Frieren E05",
+            mediaTitle = "[VCB-Studio] Frieren - 05 [Ma10p_1080p][x265].mkv",
+        ) as OnlineSubtitleSearchResult.Success
+
+        assertEquals(listOf("3", "2", "1"), result.items.map { it.id })
+    }
 }

@@ -13,4 +13,10 @@ interface OnlineSubtitleProvider {
 
     suspend fun search(query: String, apiKey: String = ""): List<OnlineSubtitleItem>
     suspend fun download(item: OnlineSubtitleItem, targetFile: File, apiKey: String = ""): Boolean
+    suspend fun download(
+        item: OnlineSubtitleItem,
+        targetFile: File,
+        apiKey: String = "",
+        episodeHint: Int? = null,
+    ): Boolean = download(item, targetFile, apiKey)
 }

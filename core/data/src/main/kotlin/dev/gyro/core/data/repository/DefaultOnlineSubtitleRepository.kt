@@ -5,6 +5,8 @@ import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.subtitle.ParsedSubtitleMedia
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
@@ -33,7 +35,10 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
     private val customJsonProvider: CustomJsonSubtitleProvider? = null,
 ) : OnlineSubtitleRepository {
 
-    override suspend fun search(query: String): OnlineSubtitleSearchResult = withContext(ioDispatcher) {
+    override suspend fun search(query: String): OnlineSubtitleSearchResult =
+        search(query, mediaTitle = null)
+
+    override suspend fun search(query: String, mediaTitle: String?): OnlineSubtitleSearchResult = withContext(ioDispatcher) {
         val userSettings = settingsRepository.settings.first()
         val sourceConfigs = userSettings.onlineSubtitleSources
         val activeBuiltIns = providers.mapNotNull { provider ->
@@ -93,11 +98,15 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
             }
         }
 
-        val sorted = aggregated.sortedWith(
-            compareByDescending<OnlineSubtitleItem> { languagePriority(it.languages) }
-                .thenByDescending { it.score }
-                .thenByDescending { extensionPriority(it.extension) },
-        )
+        val mediaContext = SubtitleQueryParser.parse(mediaTitle?.takeIf { it.isNotBlank() } ?: query)
+        val preferredLangs = userSettings.preferredSubtitleLanguages
+            .split(',', ' ')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+
+        val sorted = aggregated.sortedByDescending { item ->
+            scoreCandidate(item, mediaContext, preferredLangs)
+        }
 
         OnlineSubtitleSearchResult.Success(
             items = sorted,
@@ -105,7 +114,13 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         )
     }
 
-    override suspend fun downloadToCache(item: OnlineSubtitleItem): Uri? = withContext(ioDispatcher) {
+    override suspend fun downloadToCache(item: OnlineSubtitleItem): Uri? =
+        downloadToCache(item, mediaTitle = null)
+
+    override suspend fun downloadToCache(
+        item: OnlineSubtitleItem,
+        mediaTitle: String?,
+    ): Uri? = withContext(ioDispatcher) {
         val cacheDir = File(context.cacheDir, CACHE_DIR_NAME)
         if (!cacheDir.exists() && !cacheDir.mkdirs()) {
             return@withContext null
@@ -119,8 +134,10 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
             .take(48)
             .ifBlank { "subtitle" }
         val hash8 = Integer.toHexString(item.downloadUrl.hashCode()).padStart(8, '0').take(8)
-        val ext = item.extension.lowercase().ifBlank { "srt" }
+        val rawExt = item.extension.lowercase()
+        val ext = if (rawExt.isBlank() || rawExt in ARCHIVE_EXTENSIONS) "srt" else rawExt
         val targetFile = File(cacheDir, "${safeBase}_${hash8}.$ext")
+        val episodeHint = mediaTitle?.let { SubtitleQueryParser.extractEpisodeNumber(it) }
 
         val builtInProvider = providers.firstOrNull { it.name == item.sourceName }
         val downloaded = if (builtInProvider != null) {
@@ -128,9 +145,9 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
                 .onlineSubtitleSources[builtInProvider.id.key]
                 ?.apiKey
                 .orEmpty()
-            builtInProvider.download(item, targetFile, apiKey)
+            builtInProvider.download(item, targetFile, apiKey, episodeHint)
         } else if (customJsonProvider != null) {
-            customJsonProvider.download(item, targetFile)
+            customJsonProvider.download(item, targetFile, episodeHint)
         } else {
             false
         }
@@ -192,13 +209,67 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         return !provider.requiresApiKey || config.apiKey.isNotBlank()
     }
 
-    private fun languagePriority(languages: List<String>): Int {
+    private fun scoreCandidate(
+        item: OnlineSubtitleItem,
+        mediaContext: ParsedSubtitleMedia,
+        preferredLangs: List<String>,
+    ): Double {
+        var total = languagePriority(item.languages, preferredLangs) * 100.0
+        total += chineseVariantBonus(item)
+
+        val candidateText = "${item.title} ${item.fileName}"
+        val targetEp = mediaContext.episode
+        if (targetEp != null) {
+            val itemEp = SubtitleQueryParser.extractEpisodeNumber(candidateText)
+            if (itemEp == targetEp) {
+                total += 50.0
+            } else if (itemEp != null) {
+                total -= 35.0
+            }
+        }
+
+        if (mediaContext.releaseTokens.isNotEmpty()) {
+            val itemTokens = SubtitleQueryParser.extractReleaseTokens(candidateText)
+            val overlap = mediaContext.releaseTokens.count { it in itemTokens }
+            total += (overlap * 20.0).coerceAtMost(80.0)
+        }
+
+        total += extensionPriority(item.extension) * 4.0
+        total += item.score.coerceIn(0.0, 20.0)
+        return total
+    }
+
+    private fun languagePriority(languages: List<String>, preferredLangs: List<String>): Int {
         val joined = languages.joinToString(" ").lowercase()
+        if (preferredLangs.isNotEmpty()) {
+            preferredLangs.forEachIndexed { idx, pref ->
+                val matched = when (pref) {
+                    "zh", "chi", "zho", "chs", "cht" -> isChineseLabel(joined)
+                    "en", "eng" -> joined.contains("en") || joined.contains("英")
+                    "ja", "jpn" -> joined.contains("ja") || joined.contains("jp") || joined.contains("日")
+                    else -> joined.contains(pref)
+                }
+                if (matched) return (preferredLangs.size - idx + 2)
+            }
+        }
         return when {
-            joined.contains("zh") || joined.contains("简") || joined.contains("繁") ||
-                joined.contains("中") || joined.contains("chs") || joined.contains("cht") -> 2
+            isChineseLabel(joined) -> 2
             joined.contains("en") || joined.contains("英") -> 1
             else -> 0
+        }
+    }
+
+    private fun isChineseLabel(joined: String): Boolean =
+        joined.contains("zh") || joined.contains("chi") || joined.contains("简") ||
+            joined.contains("繁") || joined.contains("中") || joined.contains("chs") ||
+            joined.contains("cht")
+
+    private fun chineseVariantBonus(item: OnlineSubtitleItem): Double {
+        val text = "${item.languages.joinToString(" ")} ${item.title} ${item.fileName}".lowercase()
+        return when {
+            text.contains("双语") || text.contains("简") || text.contains("chs") || text.contains(".sc.") -> 12.0
+            text.contains("繁") || text.contains("cht") || text.contains(".tc.") -> 6.0
+            else -> 0.0
         }
     }
 
@@ -227,5 +298,6 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
         private const val CACHE_DIR_NAME = "online_subtitles"
         private const val MAX_CACHED_FILES = 50
         private const val PROVIDER_TIMEOUT_MS = 8_000L
+        private val ARCHIVE_EXTENSIONS = setOf("zip", "rar", "7z")
     }
 }

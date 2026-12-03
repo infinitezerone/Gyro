@@ -75,9 +75,13 @@ class CustomJsonSubtitleProvider @Inject constructor(
         }
     }
 
-    suspend fun download(item: OnlineSubtitleItem, targetFile: File): Boolean =
+    suspend fun download(
+        item: OnlineSubtitleItem,
+        targetFile: File,
+        episodeHint: Int? = null,
+    ): Boolean =
         withContext(ioDispatcher) {
-            SubtitleDownloadHelper.downloadUrlToFile(httpClient, item.downloadUrl, targetFile)
+            SubtitleDownloadHelper.downloadUrlToFile(httpClient, item.downloadUrl, targetFile, episodeHint)
         }
 
     internal fun parseResponse(bodyText: String, sourceName: String): List<OnlineSubtitleItem> {
