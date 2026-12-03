@@ -69,6 +69,9 @@ internal fun PlayerSheetsHost(
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
+    val hasMpvConfBannerRoute = isSubtitlesRoute ||
+        sheetNav.current == PlayerSheetRoute.VIDEO ||
+        sheetNav.current == PlayerSheetRoute.AUDIO
 
     val timePosMs by if (isPlaylistScene || isChaptersScene || isSkipRoute) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
@@ -90,7 +93,7 @@ internal fun PlayerSheetsHost(
     } else {
         remember { mutableStateOf(emptyList<SubtitleFont>()) }
     }
-    val mpvConfOverriddenKeys by if (isSubtitlesRoute) {
+    val mpvConfOverriddenKeys by if (hasMpvConfBannerRoute) {
         viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(emptySet<String>()) }

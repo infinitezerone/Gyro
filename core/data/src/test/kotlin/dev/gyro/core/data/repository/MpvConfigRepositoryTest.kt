@@ -37,8 +37,7 @@ class MpvConfigRepositoryTest {
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, configFile.readText(Charsets.UTF_8))
 
         val options = repository.getParsedOptions()
-        assertEquals("no", options["blend-subtitles"])
-        assertEquals("no", options["sub-ass-override"])
+        assertTrue(options.isEmpty())
     }
 
     @Test
@@ -87,7 +86,7 @@ class MpvConfigRepositoryTest {
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, resetResult)
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, repository.loadConfig())
         assertEquals(MpvConfig.DEFAULT_TEMPLATE, configFile.readText(Charsets.UTF_8))
-        assertEquals("no", repository.getParsedOptions()["blend-subtitles"])
+        assertTrue(repository.getParsedOptions().isEmpty())
     }
 
     @Test

@@ -283,7 +283,7 @@
     <string name="mpv_config_reset_dialog_desc">将清空自定义参数并恢复默认配置。</string>
     <string name="mpv_config_hint">每行一个参数，如：\nscale=spline36\ndeband=yes</string>
     <string name="mpv_config_help_title">配置指南</string>
-    <string name="mpv_config_help_desc">支持 key=value 原生语法；GUI 设置始终优先，vo / wid / idle 等引擎参数会被忽略。</string>
+    <string name="mpv_config_help_desc">支持 key=value 原生语法。写入这里的参数会覆盖应用设置；播放内的临时调整仅本次有效；vo、wid、idle、ao 等引擎固定项会自动忽略。</string>
 
     <!-- R3: Video Chapters & Scrub Marks -->
     <string name="sheet_tab_chapters">章节</string>
@@ -335,6 +335,13 @@
     <string name="mpv_config_unsaved">未保存</string>
     <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
     <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d 行 · %2$d 字符</string>
+    <string name="settings_mpv_conf_default">默认</string>
+    <string name="settings_mpv_conf_active_fmt" tools:ignore="PluralsCandidate">已启用 · %1$d 项</string>
+    <string name="mpv_config_banner_title">mpv.conf 已接管：%1$s</string>
+    <string name="mpv_config_banner_settings_hint">以配置文件为准</string>
+    <string name="mpv_config_banner_player_hint">此处调整仅本次播放有效</string>
+    <string name="mpv_config_editor_ignored_fmt">已忽略保护项：%1$s</string>
+    <string name="mpv_config_editor_overriding_fmt">覆盖应用设置：%1$s</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">垂直滑动手势</string>

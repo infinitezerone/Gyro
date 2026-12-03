@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import dev.gyro.core.designsystem.component.GyroEqPresets
 import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
@@ -42,6 +44,7 @@ import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -70,6 +73,12 @@ internal fun AudioSettingsPanelContent(
     }
     var effectsExpanded by rememberSaveable { mutableStateOf(false) }
     var syncOutputExpanded by rememberSaveable { mutableStateOf(false) }
+    val activeAudioMpvKeys = remember(state.mpvConfOverriddenKeys) {
+        state.mpvConfOverriddenKeys
+            .map { it.trim().lowercase() }
+            .filter { it in MpvConfig.AUDIO_UI_KEYS }
+            .sorted()
+    }
 
     Column(
         modifier = Modifier
@@ -78,6 +87,12 @@ internal fun AudioSettingsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (activeAudioMpvKeys.isNotEmpty()) {
+            GyroMpvConfBanner(
+                overriddenKeys = activeAudioMpvKeys,
+                subtitle = stringResource(R.string.mpv_config_banner_player_hint),
+            )
+        }
         AudioTracksSection(state = state, callbacks = callbacks)
 
         SoftwareVolumeCard(state = state, callbacks = callbacks)

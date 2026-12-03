@@ -27,15 +27,35 @@ class MpvOptionConfiguratorTest {
     }
 
     @Test
-    fun guiSettingsWinOverMpvConf() {
+    fun mpvConfWinsOverGuiWhenExplicitAndWedgedSafetyBeatsMpvConf() {
         configurator.apply(
             bridge,
             mapOf("hwdec" to "no", "sub-auto" to "no"),
             UserSettings(defaultHwdec = "mediacodec-copy", subAutoLoad = true)
         )
 
-        assertEquals("mediacodec-copy", bridge.options["hwdec"])
-        assertEquals("fuzzy", bridge.options["sub-auto"])
+        assertEquals("no", bridge.options["hwdec"])
+        assertEquals("no", bridge.options["sub-auto"])
+
+        // When device hardware decode is wedged on current fingerprint, Layer 3 safety forces "no".
+        val wedgedResolver = DecoderResolver(
+            object : DeviceDecoderFacts {
+                override val fingerprint: String = "test/device/build"
+                override fun capability(mime: String?, width: Int, height: Int) =
+                    dev.gyro.engine.media.VideoDecodeCapability.Verdict.UNKNOWN
+            }
+        )
+        val wedgedConfigurator = MpvOptionConfigurator(decoderResolver = wedgedResolver)
+        val wedgedBridge = FakeMpvNativeBridge()
+        wedgedConfigurator.apply(
+            wedgedBridge,
+            mapOf("hwdec" to "mediacodec"),
+            UserSettings(
+                defaultHwdec = "mediacodec",
+                hardwareDecodeWedgedOn = "test/device/build",
+            )
+        )
+        assertEquals("no", wedgedBridge.options["hwdec"])
     }
 
     @Test
@@ -197,7 +217,7 @@ class MpvOptionConfiguratorTest {
     }
 
     @Test
-    fun resolveEffectiveOptions_pureFunctionVerifies5LayerPrecedence() {
+    fun resolveEffectiveOptions_pureFunctionVerifies3LayerPrecedence() {
         val customConfigurator = MpvOptionConfigurator(
             tlsCaFile = "/system/etc/ca.pem",
             shaderCacheDir = "/data/shaders"
@@ -205,10 +225,12 @@ class MpvOptionConfiguratorTest {
 
         val effective = customConfigurator.resolveEffectiveOptions(
             userOptions = mapOf(
-                "video-sync" to "display-resample", // overrides Layer 1
-                "scale" to "ewa_lanczos",          // overrides Layer 2
-                "hwdec" to "no",                   // beaten by Layer 4
-                "vo" to "gpu"                      // dropped, beaten by Layer 5
+                "video-sync" to "display-resample", // Layer 2 overrides Layer 1 baseline
+                "scale" to "ewa_lanczos",          // Layer 2 overrides Layer 1 UI
+                "hwdec" to "no",                   // Layer 2 overrides Layer 1 UI (when not wedged)
+                "sub-auto" to "no",                // Layer 2 overrides Layer 1 UI
+                "gpu-shader-cache-dir" to "/bad",  // dropped by Layer 3 protection
+                "vo" to "gpu"                      // dropped, beaten by Layer 3
             ),
             settings = UserSettings(
                 defaultHwdec = "mediacodec",
@@ -219,17 +241,15 @@ class MpvOptionConfiguratorTest {
 
         // Layer 1 baseline default
         assertEquals("15", effective["network-timeout"])
-        // Layer 1 overridden by Layer 3 user option
+        // Layer 2 user mpv.conf overrides Layer 1 (baseline & UI settings)
         assertEquals("display-resample", effective["video-sync"])
-        // Layer 2 overridden by Layer 3 user option
         assertEquals("ewa_lanczos", effective["scale"])
-        // Layer 2 derived default untouched by user option
+        assertEquals("no", effective["hwdec"])
+        assertEquals("no", effective["sub-auto"])
+        // Layer 1 UI derived default untouched by user option
         assertEquals("mitchell", effective["dscale"])
+        // Layer 3 Engine Invariant wins unconditionally
         assertEquals("/data/shaders", effective["gpu-shader-cache-dir"])
-        // Layer 4 GUI overrides Layer 3 user option
-        assertEquals("mediacodec,mediacodec-copy", effective["hwdec"])
-        assertEquals("fuzzy", effective["sub-auto"])
-        // Layer 5 Engine Invariant wins unconditionally
         assertEquals("libmpv", effective["vo"])
         assertEquals("/system/etc/ca.pem", effective["tls-ca-file"])
     }
@@ -255,7 +275,12 @@ class MpvOptionConfiguratorTest {
             "ao" to "pulse",
             "volume-max" to "500.0",
             "gpu-api" to "vulkan",
-            "ytdl" to "yes"
+            "ytdl" to "yes",
+            "fbo-format" to "rgba16f",
+            "gpu-shader-cache-dir" to "/sdcard/shaders",
+            "hwdec-codecs" to "h264",
+            "hwdec-software-fallback" to "no",
+            "framedrop" to "no"
         )
 
         configurator.apply(bridge, maliciousUserOptions, UserSettings())
@@ -263,17 +288,16 @@ class MpvOptionConfiguratorTest {
         assertEquals("200.0", bridge.options["volume-max"])
         assertEquals("opengl", bridge.options["gpu-api"])
         assertEquals("no", bridge.options["ytdl"])
+        assertEquals("auto", bridge.options["fbo-format"])
+        assertEquals("5", bridge.options["hwdec-software-fallback"])
+        assertEquals("vo", bridge.options["framedrop"])
 
         val runtimeBridge = FakeMpvNativeBridge()
         configurator.applyRuntimeUpdate(runtimeBridge, UserSettings(), maliciousUserOptions)
-        assertFalse(runtimeBridge.properties.containsKey("ao"))
-        assertFalse(runtimeBridge.properties.containsKey("volume-max"))
-        assertFalse(runtimeBridge.properties.containsKey("gpu-api"))
-        assertFalse(runtimeBridge.properties.containsKey("ytdl"))
-        assertFalse(runtimeBridge.options.containsKey("ao"))
-        assertFalse(runtimeBridge.options.containsKey("volume-max"))
-        assertFalse(runtimeBridge.options.containsKey("gpu-api"))
-        assertFalse(runtimeBridge.options.containsKey("ytdl"))
+        listOf("ao", "volume-max", "gpu-api", "ytdl", "fbo-format", "gpu-shader-cache-dir", "hwdec-codecs", "hwdec-software-fallback", "framedrop").forEach { key ->
+            assertFalse(runtimeBridge.properties.containsKey(key))
+            assertFalse(runtimeBridge.options.containsKey(key))
+        }
     }
 
     @Test

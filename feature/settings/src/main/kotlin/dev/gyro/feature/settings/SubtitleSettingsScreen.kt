@@ -23,7 +23,7 @@ import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroMpvConfBadge
+import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
@@ -39,6 +39,7 @@ import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SubAssOverrideMode
@@ -52,6 +53,7 @@ fun SubtitleSettingsScreen(
     onBack: () -> Unit,
     onNavigateToOnlineSubtitleSources: () -> Unit = {},
     onNavigateToSubtitleFonts: () -> Unit = {},
+    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -79,6 +81,7 @@ fun SubtitleSettingsScreen(
         onSaveStylePreset = viewModel::saveSubtitleStylePreset,
         onDeleteStylePreset = viewModel::deleteSubtitleStylePreset,
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
+        onNavigateToMpvConfig = onNavigateToMpvConfig,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
@@ -105,12 +108,16 @@ fun SubtitleSettingsContent(
     onSaveStylePreset: (SubtitleStylePreset) -> Unit = {},
     onDeleteStylePreset: (String) -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
+    onNavigateToMpvConfig: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     modifier: Modifier = Modifier,
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
     var showFontPicker by remember { mutableStateOf(false) }
     var showCodepageSheet by remember { mutableStateOf(false) }
+    val activeSubtitleMpvKeys = remember(mpvConfOverriddenKeys) {
+        mpvConfOverriddenKeys.filter { it in MpvConfig.SUBTITLE_UI_KEYS }.sorted()
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -129,6 +136,15 @@ fun SubtitleSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
+            if (activeSubtitleMpvKeys.isNotEmpty()) {
+                item {
+                    GyroMpvConfBanner(
+                        overriddenKeys = activeSubtitleMpvKeys,
+                        subtitle = stringResource(R.string.mpv_config_banner_settings_hint),
+                        onClick = onNavigateToMpvConfig,
+                    )
+                }
+            }
             // 1. 字幕来源：加载策略、语言、在线源与编码
             item {
                 val isCodepageCustomized = !settings.subtitleCodepage.equals(
@@ -179,11 +195,6 @@ fun SubtitleSettingsContent(
                             value = gyroSubtitleCodepageLabel(settings.subtitleCodepage),
                             valueHighlighted = isCodepageCustomized,
                             icon = GyroIcons.SubtitlesOutline,
-                            badge = if ("sub-codepage" in mpvConfOverriddenKeys) {
-                                { GyroMpvConfBadge() }
-                            } else {
-                                null
-                            },
                             onClick = { showCodepageSheet = true },
                         )
                     }
@@ -271,7 +282,6 @@ fun SubtitleSettingsContent(
                             onSetBorderSizeFinished = onUpdateSubtitleBorderSize,
                             backColorHex = settings.subtitleBackColor,
                             onSetBackColor = onUpdateSubtitleBackColor,
-                            mpvConfOverriddenKeys = mpvConfOverriddenKeys,
                         )
                     }
                 }

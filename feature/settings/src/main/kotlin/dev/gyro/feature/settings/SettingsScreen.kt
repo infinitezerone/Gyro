@@ -67,10 +67,12 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
     val permissionSnapshot by viewModel.mediaPermissionSnapshot.collectAsStateWithLifecycle()
+    val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
         customFolderCount = customFolderCount,
         permissionSnapshot = permissionSnapshot,
+        mpvConfigOptionCount = mpvConfOverriddenKeys.size,
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
@@ -96,6 +98,7 @@ fun SettingsContent(
     modifier: Modifier = Modifier,
     customFolderCount: Int? = 0,
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
+    mpvConfigOptionCount: Int = 0,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
@@ -373,9 +376,16 @@ fun SettingsContent(
                             onClick = onOpenFolderManagement,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        val mpvConfSummary = if (mpvConfigOptionCount > 0) {
+                            stringResource(R.string.settings_mpv_conf_active_fmt, mpvConfigOptionCount)
+                        } else {
+                            stringResource(R.string.settings_mpv_conf_default)
+                        }
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_mpv_conf),
                             icon = GyroIcons.Tune,
+                            value = mpvConfSummary,
+                            valueHighlighted = mpvConfigOptionCount > 0,
                             onClick = onNavigateToMpvConfig,
                         )
                     }

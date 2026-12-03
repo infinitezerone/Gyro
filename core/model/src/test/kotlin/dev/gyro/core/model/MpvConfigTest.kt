@@ -120,8 +120,27 @@ class MpvConfigTest {
         assertTrue("Template must not be blank", template.isNotBlank())
 
         val parsed = MpvConfig.parse(template)
-        assertEquals("no", parsed["blend-subtitles"])
-        assertEquals("no", parsed["sub-ass-override"])
+        assertTrue("Default template must be comments-only so UI settings stay clean", parsed.isEmpty())
+    }
+
+    @Test
+    fun testMixedCaseKeysAreNormalizedToLowercase() {
+        val parsed = MpvConfig.parse(
+            """
+            Scale=ewa_lanczos
+            Sub-Scale=1.25
+            NO-Deband
+            """.trimIndent(),
+        )
+        assertEquals("ewa_lanczos", parsed["scale"])
+        assertEquals("1.25", parsed["sub-scale"])
+        assertEquals("no", parsed["deband"])
+    }
+
+    @Test
+    fun testProtectedAndUiKeySetsAreDisjoint() {
+        val overlap = MpvConfig.PROTECTED_KEYS intersect MpvConfig.UI_OVERRIDABLE_KEYS
+        assertTrue("Protected keys must never overlap with UI-overridable keys: $overlap", overlap.isEmpty())
     }
 
     @Test

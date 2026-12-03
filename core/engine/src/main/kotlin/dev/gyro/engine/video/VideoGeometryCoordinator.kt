@@ -121,7 +121,10 @@ class VideoGeometryCoordinator(
     }
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
-        if (settings.interpolation) {
+        val confInterpolation = userOptions.normalizedLookup("interpolation")
+        if (confInterpolation != null) {
+            store.update { it.copy(interpolation = confInterpolation.asMpvBoolean()) }
+        } else if (settings.interpolation) {
             setInterpolation(true)
         }
     }
@@ -137,10 +140,22 @@ class VideoGeometryCoordinator(
         ) {
             onHdrOutputModeChanged()
         }
-        if (previousSettings.interpolation != newSettings.interpolation) {
+        val prevInterpolation = previousUserOptions.normalizedLookup("interpolation")
+        val newInterpolation = newUserOptions.normalizedLookup("interpolation")
+        if (newInterpolation != null) {
+            if (prevInterpolation != newInterpolation) {
+                store.update { it.copy(interpolation = newInterpolation.asMpvBoolean()) }
+            }
+        } else if (prevInterpolation != null || previousSettings.interpolation != newSettings.interpolation) {
             setInterpolation(newSettings.interpolation)
         }
     }
+
+    private fun Map<String, String>.normalizedLookup(key: String): String? =
+        entries.firstOrNull { it.key.trim().lowercase() == key }?.value
+
+    private fun String.asMpvBoolean(): Boolean =
+        trim().lowercase() in setOf("yes", "true", "1")
 
     override fun registerObservers() {
         bridge.observeProperty("dwidth", MpvNativeBridge.Format.INT64)

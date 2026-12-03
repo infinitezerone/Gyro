@@ -18,11 +18,11 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroMpvConfBadge
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
@@ -31,6 +31,7 @@ import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -66,6 +67,12 @@ internal fun SubtitleSettingsPanelContent(
     var styleExpanded by rememberSaveable { mutableStateOf(false) }
     var delayExpanded by rememberSaveable { mutableStateOf(false) }
     var fontsAndEncodingExpanded by rememberSaveable { mutableStateOf(false) }
+    val activeSubtitleMpvKeys = remember(state.mpvConfOverriddenKeys) {
+        state.mpvConfOverriddenKeys
+            .map { it.trim().lowercase() }
+            .filter { it in MpvConfig.SUBTITLE_UI_KEYS }
+            .sorted()
+    }
 
     Column(
         modifier = Modifier
@@ -74,6 +81,12 @@ internal fun SubtitleSettingsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (activeSubtitleMpvKeys.isNotEmpty()) {
+            GyroMpvConfBanner(
+                overriddenKeys = activeSubtitleMpvKeys,
+                subtitle = stringResource(R.string.mpv_config_banner_player_hint),
+            )
+        }
         if (state.subtitleTracks.isEmpty()) {
             SubtitleAcquireSection(state = state, callbacks = callbacks)
         } else {
@@ -312,7 +325,6 @@ private fun SubtitleStyleCard(
                 onSetBorderSizeFinished = callbacks.onSetSubBorderSize,
                 backColorHex = state.subBackColor,
                 onSetBackColor = callbacks.onSetSubBackColor,
-                mpvConfOverriddenKeys = state.mpvConfOverriddenKeys,
             )
         }
     }
@@ -342,7 +354,6 @@ private fun SubtitleFontsAndEncodingCard(
             icon = GyroIcons.SubtitlesOutline,
             summary = "$fontLabel · $codepageLabel",
             summaryHighlighted = highlighted,
-            showMpvConfBadge = "sub-codepage" in state.mpvConfOverriddenKeys,
             expanded = expanded,
             onToggle = onToggle,
         ) {
@@ -365,11 +376,6 @@ private fun SubtitleFontsAndEncodingCard(
                 value = codepageLabel,
                 valueHighlighted = isCodepageCustomized,
                 icon = GyroIcons.Tune,
-                badge = if ("sub-codepage" in state.mpvConfOverriddenKeys) {
-                    { GyroMpvConfBadge() }
-                } else {
-                    null
-                },
                 onClick = { showCodepageSheet = true },
             )
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)

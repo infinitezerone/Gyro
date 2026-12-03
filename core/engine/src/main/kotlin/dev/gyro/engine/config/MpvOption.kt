@@ -1,28 +1,28 @@
 package dev.gyro.engine.config
 
+import dev.gyro.core.model.MpvConfig
+
 /**
  * Strongly-typed definitions for core mpv options and properties managed by the Gyro engine.
  *
  * @property key The exact mpv option/property string key passed to the native bridge.
- * @property isProtected If true, user mpv.conf entries cannot override this invariant.
  * @property isHotApply If true, changes can be hot-applied at runtime via `setPropertyString`.
  */
 enum class MpvOption(
     val key: String,
-    val isProtected: Boolean = false,
     val isHotApply: Boolean = false
 ) {
     // Engine Invariants & Protected Pipeline Anchors
-    VO("vo", isProtected = true),
-    IDLE("idle", isProtected = true),
-    WID("wid", isProtected = true),
-    KEEP_OPEN("keep-open", isProtected = true),
-    GPU_CONTEXT("gpu-context", isProtected = true),
-    TLS_CA_FILE("tls-ca-file", isProtected = true),
-    AO("ao", isProtected = true),
-    VOLUME_MAX("volume-max", isProtected = true),
-    GPU_API("gpu-api", isProtected = true),
-    YTDL("ytdl", isProtected = true),
+    VO("vo"),
+    IDLE("idle"),
+    WID("wid"),
+    KEEP_OPEN("keep-open"),
+    GPU_CONTEXT("gpu-context"),
+    TLS_CA_FILE("tls-ca-file"),
+    AO("ao"),
+    VOLUME_MAX("volume-max"),
+    GPU_API("gpu-api"),
+    YTDL("ytdl"),
 
     // Audio Output & Clock Synchronization
     AUDIO_PITCH_CORRECTION("audio-pitch-correction"),
@@ -45,8 +45,8 @@ enum class MpvOption(
     DEBAND_THRESHOLDS("deband-thresholds", isHotApply = true),
     DEBAND_GRAIN("deband-grain", isHotApply = true),
     TONE_MAPPING("tone-mapping", isHotApply = true),
-    HDR_OUTPUT("hdr-output", isProtected = true),
-    HDR_CAPABLE("hdr-capable", isProtected = true),
+    HDR_OUTPUT("hdr-output"),
+    HDR_CAPABLE("hdr-capable"),
     HDR_COMPUTE_PEAK("hdr-compute-peak"),
     GPU_SHADER_CACHE_DIR("gpu-shader-cache-dir"),
 
@@ -85,9 +85,13 @@ enum class MpvOption(
     USER_AGENT("user-agent"),
     RESET_ON_NEXT_FILE("reset-on-next-file");
 
+    /** True if user `mpv.conf` entries are forbidden from overriding this invariant. */
+    val isProtected: Boolean
+        get() = key in MpvConfig.PROTECTED_KEYS
+
     companion object {
         /** Keys forbidden from being overridden by user mpv.conf entries. */
-        val PROTECTED_KEYS: Set<String> = entries.filter { it.isProtected }.map { it.key }.toSet()
+        val PROTECTED_KEYS: Set<String> get() = MpvConfig.PROTECTED_KEYS
 
         /** Keys supported for hot-reloading at runtime via setPropertyString. */
         val HOT_APPLY_KEYS: List<String> = entries.filter { it.isHotApply }.map { it.key }

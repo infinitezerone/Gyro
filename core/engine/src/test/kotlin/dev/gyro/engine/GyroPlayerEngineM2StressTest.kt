@@ -372,8 +372,8 @@ class GyroPlayerEngineM2StressTest {
     // =========================================================================
 
     @Test
-    fun testPriority_hwdecExplicitGui_overridesMpvConf() {
-        val confFile = File(filesDir, "mpv.conf").apply {
+    fun testPriority_hwdecMpvConf_overridesGuiWhenExplicit() {
+        File(filesDir, "mpv.conf").apply {
             writeText("hwdec=no\n")
         }
         val mpvRepo = DefaultMpvConfigRepository(context = testContext, ioDispatcher = Dispatchers.IO)
@@ -386,14 +386,14 @@ class GyroPlayerEngineM2StressTest {
         engine.configure(userOptions = runBlocking { mpvRepo.getParsedOptions() }, settings = settings)
         engine.warmUp()
 
-        // GUI setting 'mediacodec-copy' must win over mpv.conf 'no'
-        assertEquals("mediacodec-copy", fakeBridge.options["hwdec"])
+        // Explicit mpv.conf 'hwdec=no' wins over GUI setting 'mediacodec-copy'
+        assertEquals("no", fakeBridge.options["hwdec"])
     }
 
     @Test
     fun testPriority_hwdecDefaultsToHardwareWithCopyFallbackWhenUnset() {
-        val confFile = File(filesDir, "mpv.conf").apply {
-            writeText("hwdec=no\n")
+        File(filesDir, "mpv.conf").apply {
+            writeText("# no hwdec override\n")
         }
         val mpvRepo = DefaultMpvConfigRepository(context = testContext, ioDispatcher = Dispatchers.IO)
         val settings = UserSettings()
@@ -405,15 +405,15 @@ class GyroPlayerEngineM2StressTest {
         engine.configure(userOptions = runBlocking { mpvRepo.getParsedOptions() }, settings = settings)
         engine.warmUp()
 
-        // Hardware wins over mpv.conf, with the copy-back variant appended so a codec that refuses
-        // the surface still decodes, and with mpv's own software fallback armed for decode errors.
+        // When mpv.conf omits hwdec, GUI default applies with the copy-back fallback and
+        // mpv's own software fallback armed for decode errors.
         assertEquals("mediacodec,mediacodec-copy", fakeBridge.options["hwdec"])
         assertEquals("5", fakeBridge.options["hwdec-software-fallback"])
     }
 
     @Test
-    fun testPriority_subAutoExplicitGui_overridesMpvConf() {
-        // Test case A: mpv.conf says all, GUI says false -> must result in "no"
+    fun testPriority_subAutoMpvConf_overridesGuiAndFallsBackWhenUnset() {
+        // Test case A: mpv.conf says all, GUI says false -> explicit mpv.conf wins ("all")
         val dirA = tempFolder.newFolder("dirA")
         File(dirA, "mpv.conf").writeText("sub-auto=all\n")
         val ctxA = object : ContextWrapper(null) { override fun getFilesDir() = dirA }
@@ -429,11 +429,11 @@ class GyroPlayerEngineM2StressTest {
             warmUp()
         }
 
-        assertEquals("no", bridgeA.options["sub-auto"])
+        assertEquals("all", bridgeA.options["sub-auto"])
 
-        // Test case B: mpv.conf says no, GUI says true -> must result in "all"
+        // Test case B: mpv.conf does not specify sub-auto, GUI says true -> falls back to "fuzzy"
         val dirB = tempFolder.newFolder("dirB")
-        File(dirB, "mpv.conf").writeText("sub-auto=no\n")
+        File(dirB, "mpv.conf").writeText("# default sub-auto\n")
         val ctxB = object : ContextWrapper(null) { override fun getFilesDir() = dirB }
         val mpvRepoB = DefaultMpvConfigRepository(context = ctxB, ioDispatcher = Dispatchers.IO)
         val settingsB = UserSettings(subAutoLoad = true)

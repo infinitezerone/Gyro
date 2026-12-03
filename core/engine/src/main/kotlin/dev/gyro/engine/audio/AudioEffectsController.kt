@@ -50,8 +50,11 @@ class AudioEffectsController(
     override fun registerObservers() {}
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
-        userBaseAf = userOptions["af"] ?: ""
-        if (settings.audioPassthrough) {
+        userBaseAf = userOptions.normalizedLookup("af") ?: ""
+        val confSpdif = userOptions.normalizedLookup("audio-spdif")
+        if (confSpdif != null) {
+            store.update { it.copy(audioPassthrough = confSpdif.isAudioPassthroughActive()) }
+        } else if (settings.audioPassthrough) {
             setAudioPassthrough(true)
         }
         if (_nightMode.value ||
@@ -68,12 +71,18 @@ class AudioEffectsController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
-        val newBaseAf = newUserOptions["af"] ?: ""
+        val newBaseAf = newUserOptions.normalizedLookup("af") ?: ""
         val afChanged = newBaseAf != userBaseAf
         if (afChanged) {
             userBaseAf = newBaseAf
         }
-        if (previousSettings.audioPassthrough != newSettings.audioPassthrough) {
+        val prevSpdif = previousUserOptions.normalizedLookup("audio-spdif")
+        val newSpdif = newUserOptions.normalizedLookup("audio-spdif")
+        if (newSpdif != null) {
+            if (prevSpdif != newSpdif) {
+                store.update { it.copy(audioPassthrough = newSpdif.isAudioPassthroughActive()) }
+            }
+        } else if (prevSpdif != null || previousSettings.audioPassthrough != newSettings.audioPassthrough) {
             setAudioPassthrough(newSettings.audioPassthrough)
         }
         if (previousSettings.stereoDownmix != newSettings.stereoDownmix) {
@@ -87,6 +96,14 @@ class AudioEffectsController(
         } else if (afChanged) {
             syncAudioFilters()
         }
+    }
+
+    private fun Map<String, String>.normalizedLookup(key: String): String? =
+        entries.firstOrNull { it.key.trim().lowercase() == key }?.value
+
+    private fun String.isAudioPassthroughActive(): Boolean {
+        val trimmed = trim()
+        return trimmed.isNotEmpty() && !trimmed.equals("no", ignoreCase = true)
     }
 
     override fun onEvent(event: MpvEvent) {

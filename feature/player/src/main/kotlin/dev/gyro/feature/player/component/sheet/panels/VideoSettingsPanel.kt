@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
@@ -53,6 +55,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -73,6 +76,12 @@ internal fun VideoSettingsPanelContent(
     var enhanceExpanded by rememberSaveable { mutableStateOf(false) }
     var colorExpanded by rememberSaveable { mutableStateOf(false) }
     var hwdecExpanded by rememberSaveable { mutableStateOf(false) }
+    val activeVideoMpvKeys = remember(state.mpvConfOverriddenKeys) {
+        state.mpvConfOverriddenKeys
+            .map { it.trim().lowercase() }
+            .filter { it in MpvConfig.VIDEO_UI_KEYS }
+            .sorted()
+    }
 
     Column(
         modifier = Modifier
@@ -81,6 +90,12 @@ internal fun VideoSettingsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (activeVideoMpvKeys.isNotEmpty()) {
+            GyroMpvConfBanner(
+                overriddenKeys = activeVideoMpvKeys,
+                subtitle = stringResource(R.string.mpv_config_banner_player_hint),
+            )
+        }
         VideoGeometryCard(
             currentMode = state.currentResizeMode,
             onSelectMode = callbacks.onSelectResizeMode,

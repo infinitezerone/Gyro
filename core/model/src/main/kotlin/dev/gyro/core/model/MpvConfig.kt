@@ -12,16 +12,88 @@ data class MpvConfig(
 ) {
     companion object {
         val DEFAULT_TEMPLATE: String = """
-            # Gyro Player - Custom mpv.conf
+            # Gyro Player - mpv.conf
             #
-            # Options defined here will be passed directly to the mpv engine during startup.
-            # Note: GUI settings (hardware decoder, playback speed, subtitles, colors, etc.)
-            # automatically take highest precedence and override options defined here.
-            
-            # Subtitles & OSD
-            blend-subtitles=no
-            sub-ass-override=no
+            # Options here override App UI defaults. Leave empty to let UI settings control everything.
+            # Example:
+            # scale=ewa_lanczos
+            # deband=yes
+            # demuxer-max-bytes=150MiB
+            #
+            # Protected engine keys (vo, wid, idle, keep-open, gpu-context, gpu-api, ao, volume-max,
+            # hdr-output, hdr-capable, ytdl, tls-ca-file) are always ignored here.
         """.trimIndent()
+
+        /**
+         * Engine lifecycle & safety invariants that user `mpv.conf` entries must never override.
+         */
+        val PROTECTED_KEYS: Set<String> = setOf(
+            "vo",
+            "idle",
+            "wid",
+            "keep-open",
+            "gpu-context",
+            "gpu-api",
+            "fbo-format",
+            "gpu-shader-cache-dir",
+            "tls-ca-file",
+            "ao",
+            "volume-max",
+            "ytdl",
+            "hdr-output",
+            "hdr-capable",
+            "hwdec-codecs",
+            "hwdec-software-fallback",
+            "framedrop",
+        )
+
+        /** Options exposed under Video & Rendering settings that `mpv.conf` can override. */
+        val VIDEO_UI_KEYS: Set<String> = setOf(
+            "hwdec",
+            "scale",
+            "cscale",
+            "dscale",
+            "correct-downscaling",
+            "linear-downscaling",
+            "sigmoid-upscaling",
+            "tone-mapping",
+            "deband",
+            "deband-radius",
+            "deband-iterations",
+            "deband-thresholds",
+            "deband-grain",
+            "interpolation",
+        )
+
+        /** Options exposed under Audio settings that `mpv.conf` can override. */
+        val AUDIO_UI_KEYS: Set<String> = setOf(
+            "alang",
+            "af",
+            "audio-spdif",
+            "audio-pitch-correction",
+            "audio-buffer",
+        )
+
+        /** Options exposed under Subtitle settings that `mpv.conf` can override. */
+        val SUBTITLE_UI_KEYS: Set<String> = setOf(
+            "sub-auto",
+            "slang",
+            "sub-codepage",
+            "sub-font",
+            "sub-fonts-dir",
+            "sub-ass-override",
+            "sub-scale",
+            "sub-pos",
+            "sub-color",
+            "sub-border-size",
+            "sub-back-color",
+            "sub-scale-with-window",
+            "sub-use-margins",
+            "blend-subtitles",
+        )
+
+        /** Union of all options that also have corresponding App UI controls. */
+        val UI_OVERRIDABLE_KEYS: Set<String> = VIDEO_UI_KEYS + AUDIO_UI_KEYS + SUBTITLE_UI_KEYS
 
         /**
          * Parses raw mpv.conf text into a Map of key-value options.
@@ -40,7 +112,7 @@ data class MpvConfig(
 
                 val eqIndex = cleanLine.indexOf('=')
                 if (eqIndex > 0) {
-                    val key = cleanLine.substring(0, eqIndex).trim()
+                    val key = cleanLine.substring(0, eqIndex).trim().lowercase()
                     val afterEq = cleanLine.substring(eqIndex + 1)
 
                     val commentIdx = findInlineCommentIndex(afterEq)
@@ -63,13 +135,13 @@ data class MpvConfig(
                         rawFlag = rawFlag.substring(0, commentIdx).trim()
                     }
                     if (rawFlag.isNotEmpty() && !rawFlag.contains('=')) {
-                        if (rawFlag.startsWith("no-")) {
-                            val flagKey = rawFlag.removePrefix("no-").trim()
+                        if (rawFlag.lowercase().startsWith("no-")) {
+                            val flagKey = rawFlag.drop(3).trim().lowercase()
                             if (flagKey.isNotEmpty()) {
                                 map[flagKey] = "no"
                             }
                         } else {
-                            map[rawFlag] = "yes"
+                            map[rawFlag.lowercase()] = "yes"
                         }
                     }
                 }

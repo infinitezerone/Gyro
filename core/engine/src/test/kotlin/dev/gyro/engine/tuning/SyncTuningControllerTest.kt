@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncTuningControllerTest {
@@ -213,14 +214,19 @@ class SyncTuningControllerTest {
     }
 
     @Test
-    fun onConfigChanged_guiAssOverrideChangeWinsOverUntouchedMpvConf() {
+    fun onConfigChanged_untouchedMpvConfKeepsPrecedenceOverGlobalGuiChanges() {
+        controller.onEngineInitialized(
+            settings = UserSettings(subAssOverrideMode = "no"),
+            userOptions = mapOf("sub-ass-override" to "no"),
+        )
         controller.onConfigChanged(
             previousSettings = UserSettings(subAssOverrideMode = "no"),
             newSettings = UserSettings(subAssOverrideMode = "scale"),
             previousUserOptions = mapOf("sub-ass-override" to "no"),
             newUserOptions = mapOf("sub-ass-override" to "no"),
         )
-        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
+        assertEquals(SubAssOverrideMode.RESPECT, controller.subAssOverrideMode.value)
+        assertTrue("sub-ass-override" in controller.mpvConfOverriddenKeys.value)
     }
 
     @Test
@@ -238,7 +244,7 @@ class SyncTuningControllerTest {
             controller.mpvConfOverriddenKeys.value,
         )
 
-        // GUI edits override an untouched mpv.conf key and clear its override marker.
+        // Global GUI settings change does NOT override an active mpv.conf entry.
         controller.onConfigChanged(
             previousSettings = UserSettings(subAssOverrideMode = "no"),
             newSettings = UserSettings(subAssOverrideMode = "force"),
@@ -253,10 +259,13 @@ class SyncTuningControllerTest {
                 "sub-scale-with-window" to "yes",
             ),
         )
-        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
-        assertEquals(setOf("sub-color", "sub-scale-with-window"), controller.mpvConfOverriddenKeys.value)
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
+        assertEquals(
+            setOf("sub-color", "sub-ass-override", "sub-scale-with-window"),
+            controller.mpvConfOverriddenKeys.value,
+        )
 
-        // Explicit mpv.conf edit adds a new key, removes deleted keys, and leaves untouched key overridden by GUI.
+        // Explicit mpv.conf edit adds a new key, removes deleted keys, and preserves untouched keys.
         controller.onConfigChanged(
             previousSettings = UserSettings(subAssOverrideMode = "force"),
             newSettings = UserSettings(subAssOverrideMode = "force"),
@@ -270,11 +279,11 @@ class SyncTuningControllerTest {
                 "sub-ass-override" to "scale",
             ),
         )
-        assertEquals(setOf("sub-border-size"), controller.mpvConfOverriddenKeys.value)
+        assertEquals(setOf("sub-border-size", "sub-ass-override"), controller.mpvConfOverriddenKeys.value)
         assertEquals(3.5, controller.subtitleBorderSize.value, 0.0)
-        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
+        assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
 
-        // Explicit mpv.conf edit to an existing key reclaims precedence.
+        // Explicit mpv.conf edit to an existing key updates the resolved value.
         controller.onConfigChanged(
             previousSettings = UserSettings(subAssOverrideMode = "force"),
             newSettings = UserSettings(subAssOverrideMode = "force"),
@@ -290,8 +299,72 @@ class SyncTuningControllerTest {
         assertEquals(setOf("sub-border-size", "sub-ass-override"), controller.mpvConfOverriddenKeys.value)
         assertEquals(SubAssOverrideMode.RESPECT, controller.subAssOverrideMode.value)
 
-        // Runtime setter clears override marker for the mutated property.
+        // Runtime in-player setter applies immediately and clears override marker for the mutated property.
         controller.setSubtitleBorderSize(2.0)
         assertEquals(setOf("sub-ass-override"), controller.mpvConfOverriddenKeys.value)
+        assertEquals(2.0, controller.subtitleBorderSize.value, 0.0)
+
+        // Unrelated settings change keeps the temporary in-player override intact.
+        controller.onConfigChanged(
+            previousSettings = UserSettings(subAssOverrideMode = "force"),
+            newSettings = UserSettings(subAssOverrideMode = "force", subtitleBorderSize = 1.0),
+            previousUserOptions = mapOf(
+                "sub-border-size" to "3.5",
+                "sub-ass-override" to "no",
+            ),
+            newUserOptions = mapOf(
+                "sub-border-size" to "3.5",
+                "sub-ass-override" to "no",
+            ),
+        )
+        assertEquals(2.0, controller.subtitleBorderSize.value, 0.0)
+    }
+
+    @Test
+    fun mpvConfOverriddenKeys_tracksExtraSubtitleVideoAudioKeysExcludingProtected() {
+        controller.onEngineInitialized(
+            settings = UserSettings(),
+            userOptions = mapOf(
+                "sub-font" to "Noto Sans",
+                "blend-subtitles" to "yes",
+                "scale" to "ewa_lanczos",
+                "audio-spdif" to "ac3",
+                "vo" to "gpu",
+                "ao" to "pulse",
+            ),
+        )
+        assertEquals(
+            setOf("sub-font", "blend-subtitles", "scale", "audio-spdif"),
+            controller.mpvConfOverriddenKeys.value,
+        )
+
+        // In-player subtitle font picker clears only sub-font.
+        controller.setSubtitleFont("Roboto")
+        assertEquals(
+            setOf("blend-subtitles", "scale", "audio-spdif"),
+            controller.mpvConfOverriddenKeys.value,
+        )
+
+        // Unrelated config change keeps sub-font cleared while untouched extra keys stay active.
+        controller.onConfigChanged(
+            previousSettings = UserSettings(),
+            newSettings = UserSettings(deband = true),
+            previousUserOptions = mapOf(
+                "sub-font" to "Noto Sans",
+                "blend-subtitles" to "yes",
+                "scale" to "ewa_lanczos",
+                "audio-spdif" to "ac3",
+            ),
+            newUserOptions = mapOf(
+                "sub-font" to "Noto Sans",
+                "blend-subtitles" to "yes",
+                "scale" to "ewa_lanczos",
+                "audio-spdif" to "ac3",
+            ),
+        )
+        assertEquals(
+            setOf("blend-subtitles", "scale", "audio-spdif"),
+            controller.mpvConfOverriddenKeys.value,
+        )
     }
 }

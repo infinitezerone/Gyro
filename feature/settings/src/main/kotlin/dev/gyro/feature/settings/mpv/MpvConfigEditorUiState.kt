@@ -1,5 +1,7 @@
 package dev.gyro.feature.settings.mpv
 
+import dev.gyro.core.model.MpvConfig
+
 /**
  * UI State for the mpv.conf editor screen.
  */
@@ -21,6 +23,15 @@ data class MpvConfigEditorUiState(
 
     val charCount: Int
         get() = content.length
+
+    val parsedKeys: Set<String>
+        get() = MpvConfig.parse(content).keys
+
+    val ignoredProtectedKeys: List<String>
+        get() = parsedKeys.filter { it in MpvConfig.PROTECTED_KEYS }.sorted()
+
+    val overridingUiKeys: List<String>
+        get() = parsedKeys.filter { it in MpvConfig.UI_OVERRIDABLE_KEYS }.sorted()
 }
 
 /**
@@ -38,5 +49,5 @@ val MPV_QUICK_PRESETS = listOf(
     MpvPresetOption("demuxer-cache", "demuxer-max-bytes=150MiB", "150MB network buffer"),
     MpvPresetOption("sub-scale=1.2", "sub-scale=1.2", "Scale subtitles to 120%"),
     MpvPresetOption("blend-subtitles", "blend-subtitles=yes", "Subtitles rendered to video"),
-    MpvPresetOption("sub-fonts", "sub-fonts-dir=/sdcard/Fonts", "External subtitle fonts directory")
+    MpvPresetOption("tscale=oversample", "tscale=oversample", "Temporal interpolation filter")
 )

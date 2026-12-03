@@ -77,8 +77,8 @@ class GyroPlayerEngineMpvConfInjectionTest {
     }
 
     @Test
-    fun testGuiSettings_overrideMpvConfOptions_preInit() {
-        val confFile = File(filesDir, "mpv.conf").apply {
+    fun testMpvConfOptions_overrideGuiDefaults_preInit() {
+        File(filesDir, "mpv.conf").apply {
             writeText(
                 """
                 hwdec=no
@@ -88,14 +88,6 @@ class GyroPlayerEngineMpvConfInjectionTest {
         }
         val mpvRepo = DefaultMpvConfigRepository(context = testContext, ioDispatcher = Dispatchers.IO)
         val settings = UserSettings(defaultHwdec = "mediacodec", subAutoLoad = true)
-        val settingsRepo = runBlocking {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val store = UserSettingsDataStoreFactory.createInMemory(settings, scope)
-            val repo = DefaultSettingsRepository(store)
-            repo.updateSettings { settings }
-            repo.settings.first { it == settings }
-            repo
-        }
 
         val engine = GyroPlayerEngine(
             context = testContext,
@@ -104,10 +96,9 @@ class GyroPlayerEngineMpvConfInjectionTest {
         engine.configure(userOptions = runBlocking { mpvRepo.getParsedOptions() }, settings = settings)
         engine.warmUp()
 
-        // GUI explicit settings must overwrite user config values for conflicting keys. The chosen
-        // hardware mode is expanded with the copy-back variant so an init failure is not fatal.
-        assertEquals("mediacodec,mediacodec-copy", fakeBridge.options["hwdec"])
-        assertEquals("fuzzy", fakeBridge.options["sub-auto"])
+        // Explicit user mpv.conf values win over global UI defaults pre-init.
+        assertEquals("no", fakeBridge.options["hwdec"])
+        assertEquals("no", fakeBridge.options["sub-auto"])
     }
 
     @Test

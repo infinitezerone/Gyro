@@ -13,6 +13,7 @@ import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.SubAssOverrideMode
@@ -61,7 +62,12 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val mpvConfOverriddenKeys: StateFlow<Set<String>> = mpvConfigRepository.parsedOptions
-        .map { it.keys }
+        .map { options ->
+            options.keys
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() && it !in MpvConfig.PROTECTED_KEYS }
+                .toSet()
+        }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 

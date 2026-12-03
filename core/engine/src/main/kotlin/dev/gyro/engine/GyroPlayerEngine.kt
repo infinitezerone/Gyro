@@ -19,6 +19,7 @@ import dev.gyro.engine.audio.AudioFocusController
 import dev.gyro.engine.audio.GyroAudioFocusManager
 import dev.gyro.engine.config.HwdecValues
 import dev.gyro.engine.config.DecoderResolver
+import dev.gyro.engine.config.MpvOption
 import dev.gyro.engine.config.MpvOptionConfigurator
 import dev.gyro.engine.media.DefaultMediaResourceResolver
 import dev.gyro.engine.media.MediaInfoExtractor
@@ -262,10 +263,10 @@ class GyroPlayerEngine(
                 audioPassthrough = settings.audioPassthrough,
                 // Record what was asked for. `hwdec-current` is empty until a decoder actually
                 // runs, so a pipeline that dies before that has no other source for this fact.
-                hwdecRequested = userOptions.entries
-                    .firstOrNull { it.key.trim().lowercase() == "hwdec" }
-                    ?.value
-                    ?: HwdecValues.forPersisted(settings.defaultHwdec, zeroCopySafe = true),
+                hwdecRequested = configurator.resolveEffectiveOptions(
+                    userOptions = userOptions,
+                    settings = settings,
+                )[MpvOption.HWDEC.key].orEmpty(),
             )
         }
         if (isInitialized.get()) {

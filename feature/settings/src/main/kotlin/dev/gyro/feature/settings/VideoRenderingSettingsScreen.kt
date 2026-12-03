@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
@@ -39,6 +41,7 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
@@ -47,9 +50,11 @@ import dev.gyro.core.model.VideoScale
 fun VideoRenderingSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     val isHardwareDecodeWedged = settings.hardwareDecodeWedgedOn.isNotBlank() &&
         settings.hardwareDecodeWedgedOn == Build.FINGERPRINT
     VideoRenderingSettingsContent(
@@ -64,6 +69,8 @@ fun VideoRenderingSettingsScreen(
         onUpdateDeband = { viewModel.setDebandStrength(it) },
         isHardwareDecodeWedged = isHardwareDecodeWedged,
         onClearHardwareDecodeWedged = { viewModel.clearHardwareDecodeWedged() },
+        mpvConfOverriddenKeys = mpvConfOverriddenKeys,
+        onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
     )
 }
@@ -81,9 +88,14 @@ fun VideoRenderingSettingsContent(
     onUpdateDeband: (DebandStrength) -> Unit = {},
     isHardwareDecodeWedged: Boolean = false,
     onClearHardwareDecodeWedged: () -> Unit = {},
+    mpvConfOverriddenKeys: Set<String> = emptySet(),
+    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
+    val activeVideoMpvKeys = remember(mpvConfOverriddenKeys) {
+        mpvConfOverriddenKeys.filter { it in MpvConfig.VIDEO_UI_KEYS }.sorted()
+    }
 
     val scaleOptions = listOf(VideoScale.BILINEAR, VideoScale.LANCZOS, VideoScale.SPLINE36)
     val toneAlgorithms = listOf(
@@ -109,6 +121,15 @@ fun VideoRenderingSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
+            if (activeVideoMpvKeys.isNotEmpty()) {
+                item {
+                    GyroMpvConfBanner(
+                        overriddenKeys = activeVideoMpvKeys,
+                        subtitle = stringResource(R.string.mpv_config_banner_settings_hint),
+                        onClick = onNavigateToMpvConfig,
+                    )
+                }
+            }
             // 1. 默认解码器（分段直选）
             item {
                 Column {

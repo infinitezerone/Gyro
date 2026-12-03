@@ -14,12 +14,11 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Idiomatic declarative configuration pipeline for libmpv.
  *
- * Merges mpv options across 5 distinct priority layers:
- * 1. Static baseline defaults
- * 2. GUI dynamic derived defaults
- * 3. User explicit mpv.conf (protected keys dropped)
- * 4. GUI enforced overrides
- * 5. Engine lifecycle & hardware invariants
+ * Merges mpv options across 3 clear priority layers:
+ * 1. Engine baseline defaults + App UI settings
+ * 2. User explicit `mpv.conf` (overrides Layer 1 directly; drops protected keys)
+ * 3. Engine lifecycle & safety invariants (cannot be overridden by `mpv.conf`, including wedged
+ *    hardware decoding recovery)
  */
 class MpvOptionConfigurator(
     private val tlsCaFile: String? = null,
@@ -67,7 +66,7 @@ class MpvOptionConfigurator(
     val currentState: State get() = _state.get()
 
     /**
-     * Pure expression: calculates effective mpv options by merging 5 layers into an immutable Map.
+     * Pure expression: calculates effective mpv options by merging 3 layers into an immutable Map.
      */
     fun resolveEffectiveOptions(
         userOptions: Map<String, String> = currentState.userOptions,
@@ -75,11 +74,13 @@ class MpvOptionConfigurator(
         zeroCopySafe: Boolean = true,
     ): Map<String, String> = buildMap {
         val hq = settings.highQualityRendering
+        val hwdecDecision = decoderResolver.forConfiguration(settings, zeroCopySafe)
 
-        // Layer 1: Baseline Static Defaults
+        // Layer 1: Baseline Static Defaults & App UI Settings (user mpv.conf can override)
         STATIC_DEFAULTS.forEach { (option, value) -> put(option, value) }
 
-        // Layer 2: GUI Dynamic Derived Defaults (user mpv.conf can override)
+        put(MpvOption.HWDEC, hwdecDecision.value)
+        put(MpvOption.SUB_AUTO, settings.subAuto)
         put(MpvOption.SCALE, settings.scaleFilter)
         put(MpvOption.CSCALE, settings.cscaleFilter)
         put(MpvOption.DSCALE, if (hq) "mitchell" else "bilinear")
@@ -111,23 +112,16 @@ class MpvOptionConfigurator(
         settings.subtitleFontFamily.trim().takeIf { it.isNotEmpty() }?.let {
             put(MpvOption.SUB_FONT, it)
         }
-        shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
         subFontsDir?.let { put(MpvOption.SUB_FONTS_DIR, it) }
 
-        // Layer 3: User Explicit mpv.conf (overrides Layers 1 & 2; drops protected keys)
+        // Layer 2: User Explicit mpv.conf (overrides Layer 1; drops protected keys)
         putAll(userOptions.filterSanitized())
 
-        // Layer 4: GUI Enforced Overrides (user UI choices win over mpv.conf)
-        put(MpvOption.HWDEC, settings.resolvedHwdec(zeroCopySafe))
-        put(MpvOption.HWDEC_CODECS, "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")
-        put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "5")
-        put(MpvOption.FRAMEDROP, "vo")
-        put(MpvOption.SUB_AUTO, settings.subAuto)
-
-        // Layer 5: Engine Lifecycle & Hardware Pipeline Invariants
+        // Layer 3: Engine Lifecycle & Safety Invariants (cannot be overridden by mpv.conf)
         put(MpvOption.VO, "libmpv")
         put(MpvOption.GPU_API, "opengl")
         put(MpvOption.FBO_FORMAT, "auto")
+        shaderCacheDir?.let { put(MpvOption.GPU_SHADER_CACHE_DIR, it) }
         put(MpvOption.HDR_OUTPUT, "no")
         put(MpvOption.HDR_CAPABLE, (settings.hdrOutput != HdrOutputMode.SDR).asMpv())
         put(MpvOption.IDLE, "yes")
@@ -135,7 +129,13 @@ class MpvOptionConfigurator(
         put(MpvOption.AO, "aaudio,audiotrack,opensles")
         put(MpvOption.VOLUME_MAX, "200.0")
         put(MpvOption.YTDL, "no")
+        put(MpvOption.HWDEC_CODECS, "h264,hevc,mpeg4,mpeg2video,mpeg1video,vc1,vp8,vp9,av1")
+        put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "5")
+        put(MpvOption.FRAMEDROP, "vo")
         tlsCaFile?.let { put(MpvOption.TLS_CA_FILE, it) }
+        if (hwdecDecision.reason == HwdecReason.DEVICE_WEDGED) {
+            put(MpvOption.HWDEC, hwdecDecision.value)
+        }
     }
 
     fun applyInitial(
@@ -201,7 +201,7 @@ class MpvOptionConfigurator(
     }
 
     /**
-     * Dispatches the 5-layer merged effective configuration to the bridge in a single pass.
+     * Dispatches the 3-layer merged effective configuration to the bridge in a single pass.
      */
     fun apply(bridge: MpvNativeBridge, userOptions: Map<String, String>, settings: UserSettings) {
         resolveEffectiveOptions(userOptions, settings, zeroCopySafe = bridge.isZeroCopySafe()).forEach { (key, value) ->
@@ -273,23 +273,17 @@ class MpvOptionConfigurator(
     private fun Boolean.asMpv(): String = if (this) "yes" else "no"
 
     private fun Map<String, String>.filterSanitized(): Map<String, String> =
-        filter { (key, value) ->
-            val isProtected = key.trim().lowercase() in MpvOption.PROTECTED_KEYS
+        entries.mapNotNull { (rawKey, value) ->
+            val normalizedKey = rawKey.trim().lowercase()
+            if (normalizedKey.isEmpty()) return@mapNotNull null
+            val isProtected = normalizedKey in MpvOption.PROTECTED_KEYS
             if (isProtected) {
-                EngineLog.w(TAG, "Ignoring protected mpv.conf key '$key' with value '$value'")
+                EngineLog.w(TAG, "Ignoring protected mpv.conf key '$rawKey' with value '$value'")
+                null
+            } else {
+                normalizedKey to value
             }
-            !isProtected
-        }
-
-    /**
-     * The configured decoder, unless hardware decoding already wedged the core on this build.
-     *
-     * The rules live in [DecoderResolver] so this call site and the per-load path can never
-     * disagree; a wedged core poisons the first process-wide engine instance, and there is no
-     * in-process recovery for it (see docs/playback_wedge_recovery.md).
-     */
-    private fun UserSettings.resolvedHwdec(zeroCopySafe: Boolean): String =
-        decoderResolver.forConfiguration(this, zeroCopySafe).value
+        }.toMap()
 
     private val UserSettings.subAuto: String
         get() = if (subAutoLoad) "fuzzy" else "no"

@@ -18,6 +18,7 @@ import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -25,15 +26,18 @@ import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
 import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.UserSettings
 
 @Composable
 fun AudioSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     AudioSettingsContent(
         settings = settings,
         onBack = onBack,
@@ -42,6 +46,8 @@ fun AudioSettingsScreen(
         onUpdateStereoDownmix = viewModel::setStereoDownmix,
         onUpdateAudioPassthrough = viewModel::setAudioPassthrough,
         onUpdateEqualizerGains = viewModel::setEqualizerGains,
+        mpvConfOverriddenKeys = mpvConfOverriddenKeys,
+        onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
     )
 }
@@ -56,10 +62,15 @@ fun AudioSettingsContent(
     modifier: Modifier = Modifier,
     onUpdateStereoDownmix: (Boolean) -> Unit = {},
     onUpdateEqualizerGains: (List<Double>) -> Unit = {},
+    mpvConfOverriddenKeys: Set<String> = emptySet(),
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
     var previewEqGains by remember(settings.equalizerGains) {
         mutableStateOf(settings.equalizerGains)
+    }
+    val activeAudioMpvKeys = remember(mpvConfOverriddenKeys) {
+        mpvConfOverriddenKeys.filter { it in MpvConfig.AUDIO_UI_KEYS }.sorted()
     }
 
     GyroFloatingPageScaffold(
@@ -78,6 +89,15 @@ fun AudioSettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
+            if (activeAudioMpvKeys.isNotEmpty()) {
+                item {
+                    GyroMpvConfBanner(
+                        overriddenKeys = activeAudioMpvKeys,
+                        subtitle = stringResource(R.string.mpv_config_banner_settings_hint),
+                        onClick = onNavigateToMpvConfig,
+                    )
+                }
+            }
             item {
                 GyroSettingsGroup {
                     GyroNavigationRow(

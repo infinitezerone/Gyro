@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -153,6 +155,84 @@ fun GyroMpvConfBadge(
             color = textColor,
             maxLines = 1,
         )
+    }
+}
+
+/**
+ * 页面级提示横幅：当用户 `mpv.conf` 中定义了与当前页面相关的配置项时展示。
+ */
+@Composable
+fun GyroMpvConfBanner(
+    overriddenKeys: Collection<String>,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    if (overriddenKeys.isEmpty()) return
+    val keysText = remember(overriddenKeys) { overriddenKeys.sorted().joinToString(", ") }
+    val containerColor = if (GyroColors.IsMonochrome) {
+        GyroColors.PanelCard
+    } else {
+        GyroColors.AccentGreenContainer.copy(alpha = 0.45f)
+    }
+    val accentColor = if (GyroColors.IsMonochrome) {
+        GyroColors.TextSecondary
+    } else {
+        GyroColors.AccentGreenStrong
+    }
+    Surface(
+        shape = GyroShapes.Group,
+        color = containerColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(GyroShapes.Group)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Tune,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.mpv_config_banner_title, keysText),
+                    style = GyroTypography.Subtitle,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextPrimary,
+                )
+                Text(
+                    text = subtitle,
+                    style = GyroTypography.Subtitle,
+                    color = GyroColors.TextSecondary,
+                )
+            }
+            if (onClick != null) {
+                Icon(
+                    imageVector = GyroIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = GyroColors.TextMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }
 

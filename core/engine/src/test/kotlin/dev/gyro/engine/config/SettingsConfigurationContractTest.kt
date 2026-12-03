@@ -222,4 +222,42 @@ class SettingsConfigurationContractTest {
         assertFalse(bridge.properties.containsKey("tone-mapping"))
         assertFalse(bridge.properties.containsKey("dscale"))
     }
+
+    @Test
+    fun mpvConfWinsOverGlobalInterpolationAndAudioPassthroughUntilRemoved() {
+        val bridge = FakeMpvNativeBridge()
+        val engine = createEngine(bridge)
+        val userOptions = mapOf(
+            "interpolation" to "no",
+            "audio-spdif" to "ac3",
+        )
+
+        engine.configure(
+            userOptions = userOptions,
+            settings = UserSettings(interpolation = true, audioPassthrough = true),
+        )
+        engine.warmUp()
+
+        assertEquals("no", bridge.options["interpolation"])
+        assertEquals("ac3", bridge.options["audio-spdif"])
+        assertFalse(bridge.properties.containsKey("interpolation"))
+        assertFalse(bridge.properties.containsKey("audio-spdif"))
+
+        // Toggling global UI switches while mpv.conf keeps them must not overwrite mpv.conf.
+        bridge.properties.clear()
+        engine.configure(
+            userOptions = userOptions,
+            settings = UserSettings(interpolation = false, audioPassthrough = false),
+        )
+        assertFalse(bridge.properties.containsKey("interpolation"))
+        assertFalse(bridge.properties.containsKey("audio-spdif"))
+
+        // Removing them from mpv.conf restores control to global UI settings.
+        engine.configure(
+            userOptions = emptyMap(),
+            settings = UserSettings(interpolation = true, audioPassthrough = true),
+        )
+        assertEquals("yes", bridge.properties["interpolation"])
+        assertEquals("ac3,eac3,dts-hd,truehd,dtse", bridge.properties["audio-spdif"])
+    }
 }

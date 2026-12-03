@@ -303,6 +303,37 @@ fun MpvConfigEditorContent(
                 )
             }
 
+            val ignoredProtected = remember(uiState.content) { uiState.ignoredProtectedKeys }
+            val overridingUi = remember(uiState.content) { uiState.overridingUiKeys }
+            if (ignoredProtected.isNotEmpty() || overridingUi.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (ignoredProtected.isNotEmpty()) {
+                        Text(
+                            text = stringResource(
+                                R.string.mpv_config_editor_ignored_fmt,
+                                ignoredProtected.joinToString(", "),
+                            ),
+                            fontSize = 12.sp,
+                            color = GyroColors.Error,
+                        )
+                    }
+                    if (overridingUi.isNotEmpty()) {
+                        Text(
+                            text = stringResource(
+                                R.string.mpv_config_editor_overriding_fmt,
+                                overridingUi.joinToString(", "),
+                            ),
+                            fontSize = 12.sp,
+                            color = GyroColors.TextSecondary,
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
             // Footer statistics (lines & characters)

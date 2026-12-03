@@ -273,7 +273,7 @@
     <string name="mpv_config_reset_dialog_desc">Clears custom options and restores defaults.</string>
     <string name="mpv_config_hint">One option per line, e.g.:\nscale=spline36\ndeband=yes</string>
     <string name="mpv_config_help_title">Configuration guide</string>
-    <string name="mpv_config_help_desc">Uses mpv key=value syntax. GUI settings override duplicates; engine keys (vo, wid, idle) are ignored.</string>
+    <string name="mpv_config_help_desc">Uses mpv key=value syntax. Options here override App settings; in-player tweaks apply to this playback only. Protected engine keys (vo, wid, idle, ao, etc.) are ignored.</string>
 
     <!-- R3: Video Chapters & Scrub Marks -->
     <string name="sheet_tab_chapters">Chapters</string>
@@ -325,6 +325,13 @@
     <string name="mpv_config_unsaved">Unsaved</string>
     <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
     <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d lines · %2$d chars</string>
+    <string name="settings_mpv_conf_default">Default</string>
+    <string name="settings_mpv_conf_active_fmt" tools:ignore="PluralsCandidate">Active · %1$d options</string>
+    <string name="mpv_config_banner_title">mpv.conf active: %1$s</string>
+    <string name="mpv_config_banner_settings_hint">Uses mpv.conf</string>
+    <string name="mpv_config_banner_player_hint">Session tweaks only</string>
+    <string name="mpv_config_editor_ignored_fmt">Ignored protected keys: %1$s</string>
+    <string name="mpv_config_editor_overriding_fmt">Overrides App settings: %1$s</string>
 
     <!-- R7: Gesture Categories & Reset Dialog -->
     <string name="settings_gesture_group_vertical">Vertical gestures</string>

@@ -1,5 +1,6 @@
 package dev.gyro.engine.tuning
 
+import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
@@ -133,6 +134,8 @@ class SyncTuningController(
         ),
     )
 
+    private val layeredBindingKeys: Set<String> = layeredBindings.map { it.mpvKey }.toSet()
+
     override fun registerObservers() {
         bridge.observeProperty("sub-delay", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("audio-delay", MpvNativeBridge.Format.DOUBLE)
@@ -141,13 +144,17 @@ class SyncTuningController(
     }
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
-        hasExplicitSubScaleWithWindow = userOptions.containsKey("sub-scale-with-window")
-        hasExplicitSubUseMargins = userOptions.containsKey("sub-use-margins")
+        val normalizedOptions = userOptions.normalizedKeys()
+        hasExplicitSubScaleWithWindow = normalizedOptions.containsKey("sub-scale-with-window")
+        hasExplicitSubUseMargins = normalizedOptions.containsKey("sub-use-margins")
         val overridden = mutableSetOf<String>()
-        if (hasExplicitSubScaleWithWindow) overridden += "sub-scale-with-window"
-        if (hasExplicitSubUseMargins) overridden += "sub-use-margins"
+        normalizedOptions.keys.forEach { key ->
+            if (key !in layeredBindingKeys && key !in MpvConfig.PROTECTED_KEYS) {
+                overridden += key
+            }
+        }
         layeredBindings.forEach { binding ->
-            initializeLayeredBinding(binding, settings, userOptions, overridden)
+            initializeLayeredBinding(binding, settings, normalizedOptions, overridden)
         }
         _mpvConfOverriddenKeys.value = overridden
         applySubtitleViewportPolicy()
@@ -159,26 +166,40 @@ class SyncTuningController(
         previousUserOptions: Map<String, String>,
         newUserOptions: Map<String, String>
     ) {
-        hasExplicitSubScaleWithWindow = newUserOptions.containsKey("sub-scale-with-window")
-        hasExplicitSubUseMargins = newUserOptions.containsKey("sub-use-margins")
+        val normalizedPrev = previousUserOptions.normalizedKeys()
+        val normalizedNew = newUserOptions.normalizedKeys()
+        hasExplicitSubScaleWithWindow = normalizedNew.containsKey("sub-scale-with-window")
+        hasExplicitSubUseMargins = normalizedNew.containsKey("sub-use-margins")
         applySubtitleViewportPolicy()
 
         val overridden = _mpvConfOverriddenKeys.value.toMutableSet()
-        if (hasExplicitSubScaleWithWindow) overridden += "sub-scale-with-window" else overridden -= "sub-scale-with-window"
-        if (hasExplicitSubUseMargins) overridden += "sub-use-margins" else overridden -= "sub-use-margins"
+        overridden.removeAll { key -> key !in layeredBindingKeys && key !in normalizedNew }
+        normalizedNew.forEach { (key, value) ->
+            if (key !in layeredBindingKeys &&
+                key !in MpvConfig.PROTECTED_KEYS &&
+                normalizedPrev[key] != value
+            ) {
+                overridden += key
+            }
+        }
 
         layeredBindings.forEach { binding ->
             applyLayeredBindingDiff(
                 binding = binding,
                 previousSettings = previousSettings,
                 newSettings = newSettings,
-                previousUserOptions = previousUserOptions,
-                newUserOptions = newUserOptions,
+                previousUserOptions = normalizedPrev,
+                newUserOptions = normalizedNew,
                 overriddenKeys = overridden,
             )
         }
         _mpvConfOverriddenKeys.value = overridden
     }
+
+    private fun Map<String, String>.normalizedKeys(): Map<String, String> =
+        entries.mapNotNull { (k, v) ->
+            k.trim().lowercase().takeIf { it.isNotEmpty() }?.let { it to v }
+        }.toMap()
 
     private fun <T> initializeLayeredBinding(
         binding: LayeredOptionBinding<T>,
@@ -207,18 +228,17 @@ class SyncTuningController(
         val newConf = newUserOptions[binding.mpvKey]
         val prevGui = binding.guiSelector(previousSettings)
         val newGui = binding.guiSelector(newSettings)
-        if (prevConf != newConf) {
-            val parsed = newConf?.let(binding.parseMpvConf)
-            if (parsed != null) {
-                binding.target.value = parsed
+        val parsedNewConf = newConf?.let(binding.parseMpvConf)
+        if (parsedNewConf != null) {
+            if (prevConf != newConf || binding.mpvKey in overriddenKeys) {
+                binding.target.value = parsedNewConf
                 overriddenKeys += binding.mpvKey
-            } else {
-                binding.target.value = binding.normalizeGui(newGui)
-                overriddenKeys -= binding.mpvKey
             }
-        } else if (prevGui != newGui) {
-            binding.target.value = binding.normalizeGui(newGui)
+        } else {
             overriddenKeys -= binding.mpvKey
+            if (prevConf != newConf || prevGui != newGui) {
+                binding.target.value = binding.normalizeGui(newGui)
+            }
         }
     }
 
