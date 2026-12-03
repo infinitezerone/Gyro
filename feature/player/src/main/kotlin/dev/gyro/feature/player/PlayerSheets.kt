@@ -89,6 +89,11 @@ internal fun PlayerSheetsHost(
     } else {
         remember { mutableStateOf(emptyList<SubtitleFont>()) }
     }
+    val mpvConfOverriddenKeys by if (isSubtitlesRoute) {
+        viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(emptySet<String>()) }
+    }
     val sleepTimerSec by if (isSettingsHubRoute) {
         viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
     } else {
@@ -205,6 +210,7 @@ internal fun PlayerSheetsHost(
         subColor = snapshot.subtitleColor,
         subBorderSize = snapshot.subtitleBorderSize,
         subBackColor = snapshot.subtitleBackColor,
+        mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         subtitleStylePresets = liveSettings.subtitleStylePresets,
         subtitleFontCount = subtitleFonts.size,
         videoHFlip = snapshot.videoHFlip,

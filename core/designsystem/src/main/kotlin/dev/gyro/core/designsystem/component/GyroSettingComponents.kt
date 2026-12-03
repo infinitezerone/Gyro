@@ -122,6 +122,41 @@ fun GyroGroupDivider(
 }
 
 /**
+ * 技术状态轻徽标：标记当前选项值正由用户的 `mpv.conf` 显式配置接管。
+ */
+@Composable
+fun GyroMpvConfBadge(
+    modifier: Modifier = Modifier,
+) {
+    val textColor = if (GyroColors.IsMonochrome) {
+        GyroColors.TextSecondary
+    } else {
+        GyroColors.AccentGreenStrong
+    }
+    val containerColor = if (GyroColors.IsMonochrome) {
+        GyroColors.PanelTrack
+    } else {
+        GyroColors.AccentGreenContainer
+    }
+    Box(
+        modifier = modifier
+            .clip(GyroShapes.Badge)
+            .background(containerColor)
+            .padding(
+                horizontal = GyroDimens.BadgePaddingHorizontal,
+                vertical = GyroDimens.BadgePaddingVertical,
+            ),
+    ) {
+        Text(
+            text = "mpv.conf",
+            style = GyroTypography.Badge,
+            color = textColor,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
  * 分区标题行，可选右侧重置/辅助文本按钮。
  *
  * 动作按钮的「是否可点」与「是否占位」是两件事：按钮自带 2dp 纵向内边距，若在不可用时直接
@@ -136,6 +171,7 @@ fun GyroSectionHeader(
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
+    showMpvConfBadge: Boolean = false,
     horizontalPadding: Dp = 20.dp,
 ) {
     // 动作位存在即占位，与 actionEnabled 无关。
@@ -150,18 +186,31 @@ fun GyroSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = GyroTypography.SectionHeader,
-            color = GyroColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (hasActionSlot) {
-                Modifier.padding(vertical = actionSlotVerticalPadding)
-            } else {
-                Modifier
-            },
-        )
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
+        ) {
+            Text(
+                text = title,
+                style = GyroTypography.SectionHeader,
+                color = GyroColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (hasActionSlot) {
+                            Modifier.padding(vertical = actionSlotVerticalPadding)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+            if (showMpvConfBadge) {
+                GyroMpvConfBadge()
+            }
+        }
         if (hasActionSlot) {
             Text(
                 text = actionLabel.orEmpty(),
@@ -498,6 +547,7 @@ fun GyroExpandableSection(
     modifier: Modifier = Modifier,
     summary: String? = null,
     summaryHighlighted: Boolean = false,
+    showMpvConfBadge: Boolean = false,
     icon: ImageVector? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -528,8 +578,11 @@ fun GyroExpandableSection(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.widthIn(max = 180.dp),
+                modifier = Modifier.widthIn(max = if (showMpvConfBadge) 232.dp else 180.dp),
             ) {
+                if (showMpvConfBadge) {
+                    GyroMpvConfBadge()
+                }
                 if (summary != null) {
                     Text(
                         text = summary,
@@ -591,6 +644,7 @@ fun GyroFineTuneSliderRow(
     snapThreshold: Float = 0f,
     isModified: Boolean = false,
     centeredZero: Boolean = false,
+    showMpvConfBadge: Boolean = false,
     onStepDown: (() -> Unit)? = null,
     onStepUp: (() -> Unit)? = null,
 ) {
@@ -631,15 +685,24 @@ fun GyroFineTuneSliderRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = label,
-                style = GyroTypography.SectionHeader,
-                color = GyroColors.TextSecondary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier.weight(1f, fill = false),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GyroDimens.InlineGap),
+            ) {
+                Text(
+                    text = label,
+                    style = GyroTypography.SectionHeader,
+                    color = GyroColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showMpvConfBadge) {
+                    GyroMpvConfBadge()
+                }
+            }
             Text(
                 text = valueText,
                 style = GyroTypography.RowValue,

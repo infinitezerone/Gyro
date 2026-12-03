@@ -100,6 +100,7 @@ data class PlayerSheetUiState(
     val subColor: String = SUBTITLE_COLOR_WHITE,
     val subBorderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     val subBackColor: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
+    val mpvConfOverriddenKeys: Set<String> = emptySet(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
     val subtitleFontCount: Int = 0,
     val videoHFlip: Boolean = false,

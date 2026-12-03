@@ -80,6 +80,7 @@ fun SubtitleSettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFonts by viewModel.subtitleFonts.collectAsStateWithLifecycle()
+    val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -142,6 +143,7 @@ fun SubtitleSettingsScreen(
         onApplyStylePreset = viewModel::applySubtitleStylePreset,
         onSaveStylePreset = viewModel::saveSubtitleStylePreset,
         onDeleteStylePreset = viewModel::deleteSubtitleStylePreset,
+        mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
@@ -169,6 +171,7 @@ fun SubtitleSettingsContent(
     onApplyStylePreset: (SubtitleStylePreset) -> Unit = {},
     onSaveStylePreset: (SubtitleStylePreset) -> Unit = {},
     onDeleteStylePreset: (String) -> Unit = {},
+    mpvConfOverriddenKeys: Set<String> = emptySet(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     modifier: Modifier = Modifier,
 ) {
@@ -222,6 +225,7 @@ fun SubtitleSettingsContent(
                             icon = GyroIcons.SubtitlesOutline,
                             summary = gyroSubtitleCodepageLabel(settings.subtitleCodepage),
                             summaryHighlighted = isCodepageCustomized,
+                            showMpvConfBadge = "sub-codepage" in mpvConfOverriddenKeys,
                             expanded = codepageExpanded,
                             onToggle = { codepageExpanded = !codepageExpanded },
                         ) {
@@ -324,6 +328,7 @@ fun SubtitleSettingsContent(
                             onSetBorderSizeFinished = onUpdateSubtitleBorderSize,
                             backColorHex = settings.subtitleBackColor,
                             onSetBackColor = onUpdateSubtitleBackColor,
+                            mpvConfOverriddenKeys = mpvConfOverriddenKeys,
                         )
                     }
                 }

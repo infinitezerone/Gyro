@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.HdrOutputMode
@@ -37,6 +38,7 @@ class SettingsViewModel @Inject constructor(
     customFolderRepository: CustomFolderRepository,
     mediaRepository: MediaRepository,
     private val subtitleFontRepository: SubtitleFontRepository,
+    mpvConfigRepository: MpvConfigRepository,
 ) : ViewModel() {
     val settings: StateFlow<UserSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
@@ -56,6 +58,11 @@ class SettingsViewModel @Inject constructor(
 
     val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val mpvConfOverriddenKeys: StateFlow<Set<String>> = mpvConfigRepository.parsedOptions
+        .map { it.keys }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {

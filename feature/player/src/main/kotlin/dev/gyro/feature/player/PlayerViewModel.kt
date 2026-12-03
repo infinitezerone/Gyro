@@ -94,6 +94,7 @@ class PlayerViewModel @Inject constructor(
     val failureReason: StateFlow<PlaybackFailureReason?> get() = session.failureReason
     val sleepTimerSecondsRemaining: StateFlow<Long> get() = session.sleepTimerSecondsRemaining
     val sleepTimerMode: StateFlow<SleepTimerMode> get() = session.sleepTimerMode
+    val mpvConfOverriddenKeys: StateFlow<Set<String>> get() = session.tuning.mpvConfOverriddenKeys
 
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())

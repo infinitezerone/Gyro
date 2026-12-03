@@ -72,6 +72,7 @@ fun SubtitleStyleForm(
     backColorHex: String,
     onSetBackColor: (String) -> Unit,
     modifier: Modifier = Modifier,
+    mpvConfOverriddenKeys: Set<String> = emptySet(),
     onSetScaleFinished: ((Double) -> Unit)? = null,
     onSetPosFinished: ((Long) -> Unit)? = null,
     onSetBorderSizeFinished: ((Double) -> Unit)? = null,
@@ -93,6 +94,7 @@ fun SubtitleStyleForm(
         }
         GyroSectionHeader(
             title = stringResource(R.string.sub_ass_override_mode_title),
+            showMpvConfBadge = "sub-ass-override" in mpvConfOverriddenKeys,
             horizontalPadding = 16.dp,
         )
         val overrideModes = listOf(
@@ -185,6 +187,7 @@ fun SubtitleStyleForm(
                     snapValue = 1.0f,
                     snapThreshold = 0.06f,
                     isModified = abs(scale - 1.0) >= 0.05,
+                    showMpvConfBadge = "sub-scale" in mpvConfOverriddenKeys,
                     onValueChange = { raw ->
                         onSetScale((round(raw * 20f) / 20f).toDouble())
                     },
@@ -203,6 +206,7 @@ fun SubtitleStyleForm(
                     snapValue = 100f,
                     snapThreshold = 2f,
                     isModified = pos != 100L,
+                    showMpvConfBadge = "sub-pos" in mpvConfOverriddenKeys,
                     onValueChange = { raw ->
                         onSetPos(raw.roundToInt().toLong().coerceIn(0L, 100L))
                     },
@@ -218,6 +222,7 @@ fun SubtitleStyleForm(
             GyroGroupDivider()
             GyroSectionHeader(
                 title = stringResource(R.string.sub_color_title),
+                showMpvConfBadge = "sub-color" in mpvConfOverriddenKeys,
                 horizontalPadding = 16.dp,
             )
             GyroColorChipRow(
@@ -241,6 +246,7 @@ fun SubtitleStyleForm(
                 snapValue = 0f,
                 snapThreshold = 0.15f,
                 isModified = abs(borderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05,
+                showMpvConfBadge = "sub-border-size" in mpvConfOverriddenKeys,
                 onValueChange = { raw ->
                     onSetBorderSize((round(raw * 10f) / 10f).toDouble())
                 },
@@ -250,6 +256,7 @@ fun SubtitleStyleForm(
             )
             GyroSectionHeader(
                 title = stringResource(R.string.sub_back_color_title),
+                showMpvConfBadge = "sub-back-color" in mpvConfOverriddenKeys,
                 horizontalPadding = 16.dp,
             )
             GyroColorChipRow(

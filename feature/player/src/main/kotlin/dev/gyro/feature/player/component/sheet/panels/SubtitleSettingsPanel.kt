@@ -325,6 +325,7 @@ private fun SubtitleStyleCard(
                 onSetBorderSizeFinished = callbacks.onSetSubBorderSize,
                 backColorHex = state.subBackColor,
                 onSetBackColor = callbacks.onSetSubBackColor,
+                mpvConfOverriddenKeys = state.mpvConfOverriddenKeys,
             )
         }
     }
@@ -352,11 +353,13 @@ private fun SubtitleFontsAndEncodingCard(
             icon = GyroIcons.SubtitlesOutline,
             summary = summary,
             summaryHighlighted = highlighted,
+            showMpvConfBadge = "sub-codepage" in state.mpvConfOverriddenKeys,
             expanded = expanded,
             onToggle = onToggle,
         ) {
             GyroSectionHeader(
                 title = stringResource(R.string.sub_codepage_title),
+                showMpvConfBadge = "sub-codepage" in state.mpvConfOverriddenKeys,
                 horizontalPadding = 16.dp,
                 modifier = Modifier.padding(top = 6.dp),
             )
