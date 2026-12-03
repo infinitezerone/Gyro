@@ -23,7 +23,8 @@ core/engine/src/main/jniLibs/
 mpv_comments.*
 mpv_android_comments.*
 .kotlin/
-.agents/
+.agents/*
+!.agents/skills/
 
 
 
