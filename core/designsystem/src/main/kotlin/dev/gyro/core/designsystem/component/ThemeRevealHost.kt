@@ -17,6 +17,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -56,7 +57,10 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.sin
 
 @Stable
 class ThemeRevealController internal constructor(
@@ -70,15 +74,28 @@ class ThemeRevealController internal constructor(
 val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?> { null }
 
 private const val REVEAL_DURATION_MS = 400L
+private const val MIN_FEATHER_HALF_WIDTH_DP = 5f
+private const val MAX_FEATHER_HALF_WIDTH_DP = 104f
+private const val MAX_GLOW_STRENGTH = 0.34f
 
-private const val HOLE_REVEAL_AGSL = """
+private const val REVEAL_EDGE_AGSL = """
 uniform shader content;
 uniform float2 origin;
 uniform float radius;
+uniform float halfFeather;
+uniform float contracting;
+uniform float glowStrength;
+uniform float3 glowColor;
 half4 main(float2 fragCoord) {
+    half4 src = content.eval(fragCoord);
     float d = distance(fragCoord, origin);
-    float alpha = smoothstep(radius - 1.5, radius + 1.5, d);
-    return content.eval(fragCoord) * alpha;
+    float t = smoothstep(radius - halfFeather, radius + halfFeather, d);
+    float alpha = mix(t, 1.0 - t, contracting);
+    float rim = 4.0 * t * (1.0 - t);
+    float glow = rim * sqrt(max(rim, 0.0)) * glowStrength;
+    half3 rgb = src.rgb * half(alpha) + half3(glowColor) * half(glow);
+    float outA = clamp(alpha + glow, 0.0, 1.0);
+    return half4(rgb, half(outA));
 }
 """
 
@@ -117,6 +134,8 @@ fun GyroThemeRevealHost(
         if (themeKey != startKey) {
             val contracting = overlayStartDark && !isDark
             overlay.prepareReveal(isContracting = contracting)
+            // 等待两帧确保 Compose 重组与 RenderThread 纹理上传就绪后再起跑，避开首帧微顿。
+            withFrameNanos { }
             withFrameNanos { }
             overlay.startAnimation {
                 overlay.cancelAndDetach()
@@ -238,7 +257,9 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
     }
     private val shaderMatrix = Matrix()
-    private val revealInterpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+    private val revealInterpolator = PathInterpolator(0.35f, 0f, 0.15f, 1f)
+    private val minHalfFeatherPx = MIN_FEATHER_HALF_WIDTH_DP * context.resources.displayMetrics.density
+    private val maxHalfFeatherPx = MAX_FEATHER_HALF_WIDTH_DP * context.resources.displayMetrics.density
 
     private var snapshot: Bitmap? = null
     private var bitmapOffsetX = 0f
@@ -292,11 +313,26 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
         this.isRevealPrepared = true
         this.progress = 0f
         val shader = bitmapShaderPaint.shader ?: return
-        if (!isContracting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val agsl = RuntimeShader(HOLE_REVEAL_AGSL).apply {
+        val agsl = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            sharedRevealShader
+        } else {
+            null
+        }
+        if (agsl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val startRadius = if (isContracting) maxRadius + maxHalfFeatherPx else -minHalfFeatherPx
+            val startHalfFeather = if (isContracting) maxHalfFeatherPx else minHalfFeatherPx
+            agsl.apply {
                 setInputShader("content", shader)
                 setFloatUniform("origin", originX, originY)
-                setFloatUniform("radius", 0f)
+                setFloatUniform("radius", startRadius)
+                setFloatUniform("halfFeather", startHalfFeather)
+                setFloatUniform("contracting", if (isContracting) 1f else 0f)
+                setFloatUniform("glowStrength", 0f)
+                if (isContracting) {
+                    setFloatUniform("glowColor", 0.94f, 0.96f, 1.0f)
+                } else {
+                    setFloatUniform("glowColor", 0.84f, 0.89f, 1.0f)
+                }
             }
             runtimeShader = agsl
             holeShaderPaint.shader = agsl
@@ -350,6 +386,9 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
         running?.cancel()
         bitmapShaderPaint.shader = null
         holeShaderPaint.shader = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runtimeShader?.setInputShader("content", placeholderShader)
+        }
         runtimeShader = null
         val bmp = snapshot
         snapshot = null
@@ -366,7 +405,21 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bitmapShaderPaint)
             return
         }
-        if (isContracting) {
+        val agsl = runtimeShader
+        if (agsl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val radiusFraction = if (isContracting) (1f - progress) else progress
+            val currentHalfFeather =
+                minHalfFeatherPx + (maxHalfFeatherPx - minHalfFeatherPx) * radiusFraction.pow(0.85f)
+            val sweep = maxRadius + minHalfFeatherPx + maxHalfFeatherPx
+            val radius = -minHalfFeatherPx + sweep * radiusFraction
+            val glowStrength = MAX_GLOW_STRENGTH *
+                sin(PI * progress).toFloat().coerceAtLeast(0f) *
+                (0.35f + 0.65f * radiusFraction)
+            agsl.setFloatUniform("radius", radius)
+            agsl.setFloatUniform("halfFeather", currentHalfFeather)
+            agsl.setFloatUniform("glowStrength", glowStrength)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), holeShaderPaint)
+        } else if (isContracting) {
             val radius = maxRadius * (1f - progress)
             if (radius > 0f) {
                 canvas.drawCircle(originX, originY, radius, bitmapShaderPaint)
@@ -377,14 +430,20 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bitmapShaderPaint)
                 return
             }
-            val agsl = runtimeShader
-            if (agsl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                agsl.setFloatUniform("radius", radius)
-                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), holeShaderPaint)
-            } else {
-                canvas.drawBitmap(bmp, bitmapOffsetX, bitmapOffsetY, null)
-                canvas.drawCircle(originX, originY, radius, clearPaint)
-            }
+            canvas.drawBitmap(bmp, bitmapOffsetX, bitmapOffsetY, null)
+            canvas.drawCircle(originX, originY, radius, clearPaint)
+        }
+    }
+
+    private companion object {
+        val placeholderShader: BitmapShader by lazy(LazyThreadSafetyMode.NONE) {
+            val px = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            BitmapShader(px, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+
+        @get:RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        val sharedRevealShader: RuntimeShader? by lazy(LazyThreadSafetyMode.NONE) {
+            runCatching { RuntimeShader(REVEAL_EDGE_AGSL) }.getOrNull()
         }
     }
 }
