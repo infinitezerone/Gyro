@@ -26,31 +26,64 @@ import dev.gyro.engine.model.normalizeContentFps
 internal class ContentFrameRateController(
     private val currentSurface: () -> Surface?,
     private val gateOpen: () -> Boolean = { true },
+    private val voteSink: ((Float) -> Unit)? = null,
 ) {
     private var contentFrameRate = 0f
     private var parkedNormalized: Float? = null
+    private var yieldToUiAnimation = false
+
+    private fun normalizeRequested(fps: Float): Float {
+        val requested = if (fps > 1f && fps < 1000f) fps else 0f
+        return normalizeContentFps(requested)
+    }
 
     /** Applies [fps], normalizing it to a nominal broadcast rate within the 3.5% window. */
     fun apply(fps: Float) {
         SurfaceLog.i(TAG, "applyContentFrameRate: ENTER fps=$fps (current contentFrameRate=$contentFrameRate)")
         contentFrameRate = fps
-        val requested = if (fps > 1f && fps < 1000f) fps else 0f
-        val normalized = normalizeContentFps(requested)
+        val normalized = normalizeRequested(fps)
         if (gateOpen()) {
             parkedNormalized = null
-            vote(normalized)
+            if (!yieldToUiAnimation) {
+                vote(normalized)
+            } else {
+                SurfaceLog.i(TAG, "vote deferred while yielding to UI animation: pending=$normalized")
+            }
         } else {
             parkedNormalized = normalized
             SurfaceLog.i(TAG, "vote parked until first frame: vote=$normalized")
         }
     }
 
+    /** Temporarily yields the video surface's frame-rate vote (`0f`) during high-refresh UI animations. */
+    fun setYieldToUiAnimation(yield: Boolean) {
+        if (yieldToUiAnimation == yield) return
+        yieldToUiAnimation = yield
+        if (!gateOpen()) {
+            SurfaceLog.i(TAG, "setYieldToUiAnimation($yield) deferred until first frame")
+            return
+        }
+        parkedNormalized = null
+        if (yield) {
+            SurfaceLog.i(TAG, "yielding video frame-rate vote to UI animation -> vote=0.0")
+            vote(0f)
+        } else {
+            val restored = normalizeRequested(contentFrameRate)
+            SurfaceLog.i(TAG, "restoring video frame-rate vote -> vote=$restored")
+            vote(restored)
+        }
+    }
+
     /** Flushes a parked vote once the gate opens (first frame rendered or timeout fallback). */
     fun onGateOpen() {
         parkedNormalized?.let {
-            SurfaceLog.i(TAG, "gate open -> flush parked vote=$it")
             parkedNormalized = null
-            vote(it)
+            if (yieldToUiAnimation) {
+                SurfaceLog.i(TAG, "gate open while yielding -> holding parked vote=$it")
+            } else {
+                SurfaceLog.i(TAG, "gate open -> flush parked vote=$it")
+                vote(it)
+            }
         }
     }
 
@@ -62,6 +95,10 @@ internal class ContentFrameRateController(
     }
 
     private fun vote(normalized: Float) {
+        if (voteSink != null) {
+            voteSink.invoke(normalized)
+            return
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val surface = currentSurface()
         if (surface != null && surface.isValid) {

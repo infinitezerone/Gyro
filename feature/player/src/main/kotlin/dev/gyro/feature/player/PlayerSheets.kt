@@ -273,6 +273,7 @@ internal fun PlayerSheetsHost(
                 visible = visible,
                 onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                 onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
+                onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },
@@ -287,6 +288,7 @@ internal fun PlayerSheetsHost(
                 visible = visible,
                 onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                 onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
+                onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },
@@ -302,6 +304,7 @@ internal fun PlayerSheetsHost(
                 callbacks = sheetCallbacks,
                 onBindSheetMetricsProvider = playerState::bindSheetMetrics,
                 onUnbindSheetMetricsProvider = playerState::unbindSheetMetrics,
+                onSheetMotionActiveChanged = { playerState.isSheetMotionActive = it },
                 onDismiss = {
                     playerState.activeSheetTab = null
                 },

@@ -71,6 +71,9 @@ class PlayerState(
 
     internal fun currentPortraitSheetMetrics(): PortraitSheetMetrics = sheetMetricsProvider()
 
+    var isSheetMotionActive by mutableStateOf(false)
+        internal set
+
     /** Persistent stats readout, toggled from the STATS tab; survives a track change by design. */
     var statsOverlayEnabled by mutableStateOf(false)
 

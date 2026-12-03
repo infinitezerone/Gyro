@@ -45,6 +45,7 @@ fun PlayerPlaylistSheet(
     visible: Boolean = true,
     onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onSheetMotionActiveChanged: (Boolean) -> Unit = {},
     onHidden: () -> Unit = {},
 ) {
     AnchoredSheetScaffold(
@@ -53,6 +54,7 @@ fun PlayerPlaylistSheet(
         heightFraction = 0.65f,
         onBindSheetMetricsProvider = onBindSheetMetricsProvider,
         onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
+        onSheetMotionActiveChanged = onSheetMotionActiveChanged,
         onDismiss = onDismiss,
         onHidden = onHidden,
         modifier = modifier,

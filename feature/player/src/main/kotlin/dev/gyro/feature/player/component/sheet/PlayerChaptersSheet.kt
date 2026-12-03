@@ -38,6 +38,7 @@ fun PlayerChaptersSheet(
     visible: Boolean = true,
     onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onSheetMotionActiveChanged: (Boolean) -> Unit = {},
     onHidden: () -> Unit = {},
 ) {
     AnchoredSheetScaffold(
@@ -46,6 +47,7 @@ fun PlayerChaptersSheet(
         heightFraction = 0.60f,
         onBindSheetMetricsProvider = onBindSheetMetricsProvider,
         onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
+        onSheetMotionActiveChanged = onSheetMotionActiveChanged,
         onDismiss = onDismiss,
         onHidden = onHidden,
         modifier = modifier,

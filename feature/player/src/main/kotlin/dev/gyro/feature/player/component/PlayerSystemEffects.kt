@@ -219,4 +219,84 @@ internal fun PlayerSystemEffects(
             }
         }
     }
+
+    // 8. Request a seamless high-refresh display mode on Window while player sheets animate/drag,
+    // so ColorOS DisplayModeDirector lifts its 60Hz cap during sheet motion and restores on settle.
+    DisposableEffect(activity, playerState.isSheetMotionActive, isPipLayout) {
+        val window = activity?.window
+        if (window != null) {
+            if (playerState.isSheetMotionActive && !isPipLayout) {
+                val display = resolveActivityDisplay(activity)
+                val currentMode = display?.mode
+                val supported = display?.supportedModes
+                val target = if (currentMode != null && supported != null) {
+                    selectHighRefreshMode(
+                        currentWidth = currentMode.physicalWidth,
+                        currentHeight = currentMode.physicalHeight,
+                        candidates = supported.map {
+                            DisplayModeCandidate(
+                                modeId = it.modeId,
+                                width = it.physicalWidth,
+                                height = it.physicalHeight,
+                                refreshRate = it.refreshRate,
+                            )
+                        },
+                    )
+                } else {
+                    null
+                }
+                if (target != null) {
+                    applyWindowRefreshRequest(window, target.modeId, target.refreshRate)
+                }
+            } else {
+                applyWindowRefreshRequest(window, 0, 0f)
+            }
+        }
+        onDispose {
+            activity?.window?.let { applyWindowRefreshRequest(it, 0, 0f) }
+        }
+    }
+}
+
+internal data class DisplayModeCandidate(
+    val modeId: Int,
+    val width: Int,
+    val height: Int,
+    val refreshRate: Float,
+)
+
+internal fun selectHighRefreshMode(
+    currentWidth: Int,
+    currentHeight: Int,
+    candidates: List<DisplayModeCandidate>,
+): DisplayModeCandidate? {
+    val sameResHigh = candidates.filter {
+        it.width == currentWidth && it.height == currentHeight && it.refreshRate >= 89f
+    }
+    if (sameResHigh.isEmpty()) return null
+    return sameResHigh
+        .filter { it.refreshRate <= 120.5f }
+        .maxByOrNull { it.refreshRate }
+        ?: sameResHigh.minByOrNull { it.refreshRate }
+}
+
+private fun resolveActivityDisplay(activity: Activity): Display? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity.display
+    } else {
+        @Suppress("DEPRECATION")
+        activity.windowManager.defaultDisplay
+    }
+
+private fun applyWindowRefreshRequest(
+    window: android.view.Window,
+    modeId: Int,
+    refreshRate: Float,
+) {
+    val params = window.attributes
+    if (params.preferredDisplayModeId != modeId || params.preferredRefreshRate != refreshRate) {
+        params.preferredDisplayModeId = modeId
+        params.preferredRefreshRate = refreshRate
+        window.attributes = params
+    }
 }

@@ -312,6 +312,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
         videoDimensions = snapshot.videoDimensions,
         videoFrameRate = snapshot.videoFrameRate,
         firstFrameRendered = snapshot.firstFrameRendered,
+        yieldFrameRateToUi = playerState.isSheetMotionActive,
         onSurfaceViewAvailable = onSurfaceViewAvailable,
         onAppliedBufferSizeChanged = { viewport.onAppliedBufferSizeChanged(it) }
     )

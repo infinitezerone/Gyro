@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component.sheet
 
+import android.os.SystemClock
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -39,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +49,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -55,6 +58,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -67,6 +71,7 @@ import dev.gyro.feature.player.PortraitSheetMetrics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
@@ -77,6 +82,7 @@ internal enum class SheetAnchor { Open, Hidden }
 
 internal const val SHEET_DISMISS_POSITION_FRACTION = 0.35f
 internal val SHEET_DISMISS_VELOCITY_THRESHOLD = 350.dp
+private const val CONTENT_SCROLL_HIGH_REFRESH_HOLD_MS = 250L
 
 /**
  * Resolves the resting anchor after a drag or fling ends.
@@ -134,6 +140,7 @@ internal class AnchoredSheetState(
 
     private var hasOpened = false
     private var isClosing = false
+    private var isProgrammaticTransition by mutableStateOf(false)
     private var nestedFlingJob: Job? = null
 
     private val velocityThresholdPx = with(density) { SHEET_DISMISS_VELOCITY_THRESHOLD.toPx() }
@@ -216,6 +223,16 @@ internal class AnchoredSheetState(
     val isDisplacedFromOpen: Boolean
         get() = anchoredState.offset.let { !it.isNaN() && it > 0.5f }
 
+    val isMotionActive: Boolean
+        get() {
+            if (isProgrammaticTransition || anchoredState.isAnimationRunning) return true
+            val offset = anchoredState.offset
+            return dismissDistancePx > 0f &&
+                !offset.isNaN() &&
+                offset > 0.5f &&
+                offset < dismissDistancePx - 0.5f
+        }
+
     fun setClosingTarget(closing: Boolean) {
         isClosing = closing
     }
@@ -279,12 +296,17 @@ internal class AnchoredSheetState(
 
     suspend fun open() {
         isClosing = false
-        snapshotFlow { !anchoredState.offset.isNaN() && dismissDistancePx > 0f }.first { it }
-        hasOpened = true
+        isProgrammaticTransition = true
         try {
-            animateToAnchor(SheetAnchor.Open, GyroMotion.sheetEnterSpring)
-        } catch (e: CancellationException) {
-            currentCoroutineContext().ensureActive()
+            snapshotFlow { !anchoredState.offset.isNaN() && dismissDistancePx > 0f }.first { it }
+            hasOpened = true
+            try {
+                animateToAnchor(SheetAnchor.Open, GyroMotion.sheetEnterSpring)
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
+        } finally {
+            isProgrammaticTransition = false
         }
     }
 
@@ -295,7 +317,12 @@ internal class AnchoredSheetState(
         val startOffset = anchoredState.offset
         if (startOffset.isNaN() || dismissDistancePx <= 0f) return
         if (startOffset >= dismissDistancePx - 0.5f) return
-        animateToAnchor(SheetAnchor.Hidden, GyroMotion.sheetExitSpring)
+        isProgrammaticTransition = true
+        try {
+            animateToAnchor(SheetAnchor.Hidden, GyroMotion.sheetExitSpring)
+        } finally {
+            isProgrammaticTransition = false
+        }
     }
 
     private suspend fun animateToAnchor(
@@ -357,6 +384,7 @@ internal fun AnchoredSheetScaffold(
     heightFraction: Float = 0.45f,
     onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onSheetMotionActiveChanged: (Boolean) -> Unit = {},
     onHidden: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -370,6 +398,42 @@ internal fun AnchoredSheetScaffold(
 
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val latestOnHidden by rememberUpdatedState(onHidden)
+    val latestOnSheetMotionActiveChanged by rememberUpdatedState(onSheetMotionActiveChanged)
+
+    var isContentScrolling by remember { mutableStateOf(false) }
+    val lastContentScrollMs = remember { LongArray(1) }
+    val notifyContentScroll = remember {
+        {
+            lastContentScrollMs[0] = SystemClock.uptimeMillis()
+            if (!isContentScrolling) {
+                isContentScrolling = true
+            }
+        }
+    }
+    LaunchedEffect(isContentScrolling) {
+        if (!isContentScrolling) return@LaunchedEffect
+        while (true) {
+            val remaining = CONTENT_SCROLL_HIGH_REFRESH_HOLD_MS -
+                (SystemClock.uptimeMillis() - lastContentScrollMs[0])
+            if (remaining <= 0L) {
+                isContentScrolling = false
+                break
+            }
+            delay(remaining)
+        }
+    }
+
+    val isMotionActive by remember(sheetState) {
+        derivedStateOf { sheetState.isMotionActive || isContentScrolling }
+    }
+    LaunchedEffect(isMotionActive) {
+        latestOnSheetMotionActiveChanged(isMotionActive)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnSheetMotionActiveChanged(false)
+        }
+    }
 
     val metricsProvider: () -> PortraitSheetMetrics = remember(sheetState) {
         { sheetState.portraitMetrics }
@@ -398,9 +462,12 @@ internal fun AnchoredSheetScaffold(
 
     // 竖屏下内容列表与抽屉共享纵向滑动：列表消费到顶后的余量下拉抽屉，
     // 抽屉离开 Open 后的一切上下拖拽与甩手都优先由抽屉消费。
-    val nestedScrollConnection = remember(sheetState, isLandscape) {
+    val nestedScrollConnection = remember(sheetState, isLandscape, notifyContentScroll) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available != Offset.Zero) {
+                    notifyContentScroll()
+                }
                 if (isLandscape || source != NestedScrollSource.UserInput) return Offset.Zero
                 if (!sheetState.isDisplacedFromOpen) return Offset.Zero
                 return Offset(0f, sheetState.dispatchNestedDelta(available.y))
@@ -411,12 +478,18 @@ internal fun AnchoredSheetScaffold(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
+                if (consumed != Offset.Zero || available != Offset.Zero) {
+                    notifyContentScroll()
+                }
                 if (isLandscape || source != NestedScrollSource.UserInput) return Offset.Zero
                 if (available.y <= 0f) return Offset.Zero
                 return Offset(0f, sheetState.dispatchNestedDelta(available.y))
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (available != Velocity.Zero) {
+                    notifyContentScroll()
+                }
                 if (isLandscape) return Velocity.Zero
                 if (!sheetState.isDisplacedFromOpen || sheetState.openProgress <= 0.005f) {
                     return Velocity.Zero
@@ -426,6 +499,9 @@ internal fun AnchoredSheetScaffold(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (consumed != Velocity.Zero || available != Velocity.Zero) {
+                    notifyContentScroll()
+                }
                 if (isLandscape) return Velocity.Zero
                 if (!sheetState.isDisplacedFromOpen || sheetState.openProgress <= 0.005f) {
                     return Velocity.Zero
@@ -468,6 +544,7 @@ internal fun AnchoredSheetScaffold(
         // anchoredDraggable 必须位于 anchoredSheetLayout 之前，保证触摸坐标系固定不抖动。
         Box(
             modifier = sheetModifier
+                .preferredFrameRate(if (isMotionActive) FrameRateCategory.High else FrameRateCategory.Default)
                 .align(if (isLandscape) Alignment.CenterEnd else Alignment.BottomCenter)
                 .nestedScroll(nestedScrollConnection)
                 .anchoredDraggable(

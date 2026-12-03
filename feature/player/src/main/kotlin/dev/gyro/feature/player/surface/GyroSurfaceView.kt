@@ -179,6 +179,8 @@ class GyroSurfaceView @JvmOverloads constructor(
 
     fun applyContentFrameRate(fps: Float) = frameRateController.apply(fps)
 
+    fun setYieldFrameRateToUi(yield: Boolean) = frameRateController.setYieldToUiAnimation(yield)
+
     private fun attach(surface: Surface?) {
         if (surface == null || !surface.isValid) return
         attachedSurface = surface

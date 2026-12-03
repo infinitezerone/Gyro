@@ -19,6 +19,7 @@ fun PlayerSettingsSheet(
     isLandscape: Boolean = false,
     onBindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
     onUnbindSheetMetricsProvider: (() -> PortraitSheetMetrics) -> Unit = {},
+    onSheetMotionActiveChanged: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
     onHidden: () -> Unit = {},
 ) {
@@ -28,6 +29,7 @@ fun PlayerSettingsSheet(
         heightFraction = PORTRAIT_SHEET_HEIGHT_FRACTION,
         onBindSheetMetricsProvider = onBindSheetMetricsProvider,
         onUnbindSheetMetricsProvider = onUnbindSheetMetricsProvider,
+        onSheetMotionActiveChanged = onSheetMotionActiveChanged,
         onDismiss = onDismiss,
         onHidden = onHidden,
     ) {

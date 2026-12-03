@@ -24,6 +24,7 @@ fun GyroPlayerSurface(
     videoDimensions: VideoDimensions = VideoDimensions(),
     videoFrameRate: Float = 0f,
     firstFrameRendered: Boolean = false,
+    yieldFrameRateToUi: Boolean = false,
     onAppliedBufferSizeChanged: ((IntSize) -> Unit)? = null,
     onSurfaceViewAvailable: ((GyroSurfaceView) -> Unit)? = null
 ) {
@@ -75,6 +76,10 @@ fun GyroPlayerSurface(
         if (firstFrameRendered) {
             surfaceView.notifyFirstVideoFrame()
         }
+    }
+
+    LaunchedEffect(surfaceView, yieldFrameRateToUi) {
+        surfaceView.setYieldFrameRateToUi(yieldFrameRateToUi)
     }
 
     AndroidView(
