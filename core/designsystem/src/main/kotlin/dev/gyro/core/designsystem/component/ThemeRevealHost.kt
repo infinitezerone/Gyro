@@ -441,9 +441,12 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
             BitmapShader(px, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
 
-        @get:RequiresApi(Build.VERSION_CODES.TIRAMISU)
         val sharedRevealShader: RuntimeShader? by lazy(LazyThreadSafetyMode.NONE) {
-            runCatching { RuntimeShader(REVEAL_EDGE_AGSL) }.getOrNull()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runCatching { RuntimeShader(REVEAL_EDGE_AGSL) }.getOrNull()
+            } else {
+                null
+            }
         }
     }
 }

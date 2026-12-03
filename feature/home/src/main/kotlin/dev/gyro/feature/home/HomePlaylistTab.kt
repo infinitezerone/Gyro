@@ -33,7 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -79,7 +79,7 @@ fun HomePlaylistTab(
     listState: LazyListState = rememberLazyListState(),
     collapseProgress: Float = 0f,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
     var showImportM3uDialog by remember { mutableStateOf(false) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
@@ -358,7 +358,7 @@ fun HomePlaylistTab(
                 favoritesViewModel.importM3uFromUrl(url, customTitle) { result ->
                     showImportM3uDialog = false
                     onShowMessage(
-                        context.getString(
+                        resources.getString(
                             R.string.playlist_import_success_fmt,
                             result.folderTitle,
                             result.itemCount,
@@ -370,7 +370,7 @@ fun HomePlaylistTab(
                 favoritesViewModel.importM3uFromUri(uri, customTitle) { result ->
                     showImportM3uDialog = false
                     onShowMessage(
-                        context.getString(
+                        resources.getString(
                             R.string.playlist_import_success_fmt,
                             result.folderTitle,
                             result.itemCount,

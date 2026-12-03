@@ -79,7 +79,7 @@ class DefaultRemoteMediaResolver @Inject constructor(
             .split('/')
             .filter { it.isNotEmpty() }
             .joinToString("/") { segment ->
-                java.net.URLEncoder.encode(segment, Charsets.UTF_8).replace("+", "%20")
+                java.net.URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20")
             }
         val suffix = if (encodedPath.isEmpty()) "" else "/$encodedPath"
         return ResolvedRemoteTarget(targetUrl = "$base$suffix")

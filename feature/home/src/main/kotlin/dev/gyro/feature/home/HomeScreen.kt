@@ -26,7 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -90,7 +90,7 @@ fun HomeScreen(
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     // 首页就绪且短暂空闲后预热 mpv native 核心
     LaunchedEffect(Unit) {
@@ -191,7 +191,7 @@ fun HomeScreen(
             viewModel.hideFolder(folderId)
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(
-                    context.getString(R.string.folder_hidden_toast_fmt, displayName),
+                    resources.getString(R.string.folder_hidden_toast_fmt, displayName),
                 )
             }
         },
