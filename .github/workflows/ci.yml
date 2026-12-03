@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - 'patches/mpv/**'
       - '.github/workflows/build-mpv-libs.yml'
+      - '.github/workflows/r8-smoke.yml'
+      - '.github/workflows/rust-audit.yml'
       - '.github/workflows/release.yml'
       - 'docs/**'
       - '**.md'
@@ -13,6 +15,8 @@ on:
     paths-ignore:
       - 'patches/mpv/**'
       - '.github/workflows/build-mpv-libs.yml'
+      - '.github/workflows/r8-smoke.yml'
+      - '.github/workflows/rust-audit.yml'
       - '.github/workflows/release.yml'
       - 'docs/**'
       - '**.md'
@@ -117,20 +121,21 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --continue
 
-      # :app:preBuild also runs ModuleBoundaryPlugin's verify and verifyUiTokens checks.
-      - name: Assemble debug APK (and verify boundaries)
+      # :app:preBuild also runs ModuleBoundaryPlugin's boundary, UI token, and JNI contract checks.
+      - name: Assemble debug APK (and verify boundaries + JNI)
         run: ./gradlew assembleDebug
 
-      - name: Run Android Lint
-        run: ./gradlew :app:lintDebug
+      - name: Run Detekt, Android Lint, and core coverage gate
+        run: ./gradlew detekt :app:lintDebug :core:engine:koverVerifyDebug :core:domain:koverVerifyDebug
 
-      - name: Upload test and lint reports on failure
+      - name: Upload test, lint, and detekt reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports-run-${{ github.run_number }}
           path: |
             **/build/test-results/testDebugUnitTest/*.xml
+            **/build/reports/detekt/detekt.*
             app/build/reports/lint-results-debug.*
           retention-days: 3
           if-no-files-found: ignore

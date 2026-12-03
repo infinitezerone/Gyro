@@ -1,0 +1,50 @@
+name: R8 Release Smoke
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '**/proguard-rules.pro'
+      - '**/consumer-rules.pro'
+      - 'gradle/libs.versions.toml'
+      - 'build-logic/**'
+      - 'build.gradle.kts'
+      - 'app/build.gradle.kts'
+      - 'core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt'
+      - '.github/workflows/r8-smoke.yml'
+  pull_request:
+    paths:
+      - '**/proguard-rules.pro'
+      - '**/consumer-rules.pro'
+      - 'gradle/libs.versions.toml'
+      - 'build-logic/**'
+      - 'build.gradle.kts'
+      - 'app/build.gradle.kts'
+      - 'core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt'
+      - '.github/workflows/r8-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r8-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  r8-release-smoke:
+    name: Assemble release APKs (R8 smoke check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-android-env
+        with:
+          github-token: ${{ github.token }}
+          gradle-cache-read-only: 'true'
+
+      # Uses debug-key fallback from app/build.gradle.kts to exercise R8 shrinking and Proguard
+      # keep rules whenever dependencies, build logic, JNI, or keep rules change.
+      - name: Assemble release APKs
+        run: ./gradlew assembleRelease

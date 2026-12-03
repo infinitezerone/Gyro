@@ -164,11 +164,20 @@ def run_rust_checks() -> None:
 
 
 def run_android_checks() -> None:
-    """Runs Gradle unit tests, debug APK assembly (with boundary checks), and Lint."""
+    """Runs Gradle unit tests, debug APK assembly (with boundary/JNI checks), Detekt, Lint, and Kover."""
     gradlew = str(REPO_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     run_streaming([gradlew, "testDebugUnitTest", "--continue"], "Android unit tests")
     run_streaming([gradlew, "assembleDebug"], "Android assembleDebug")
-    run_streaming([gradlew, ":app:lintDebug"], "Android Lint")
+    run_streaming(
+        [
+            gradlew,
+            "detekt",
+            ":app:lintDebug",
+            ":core:engine:koverVerifyDebug",
+            ":core:domain:koverVerifyDebug",
+        ],
+        "Android Detekt, Lint, and Kover",
+    )
 
 
 def working_copy_is_dirty() -> bool:
