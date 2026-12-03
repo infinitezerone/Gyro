@@ -134,9 +134,13 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
             scoreCandidate(item, mediaContext, preferredLangs)
         }
 
+        val usedKeywordSearch = activeCustomSources.isNotEmpty() ||
+            activeBuiltIns.any { it.first.supportsKeywordSearch }
+
         OnlineSubtitleSearchResult.Success(
             items = sorted,
             sourceStatuses = outcomes.map { it.status },
+            usedKeywordSearch = usedKeywordSearch,
         )
     }
 

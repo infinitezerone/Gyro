@@ -33,6 +33,7 @@ data class OnlineSubtitleUiState(
     val results: List<OnlineSubtitleItem> = emptyList(),
     val sourceStatuses: List<OnlineSubtitleSourceStatus> = emptyList(),
     val hasSearched: Boolean = false,
+    val usedKeywordSearch: Boolean = true,
     val noEnabledSources: Boolean = false,
     val downloadingId: String? = null,
     val loadedId: String? = null,

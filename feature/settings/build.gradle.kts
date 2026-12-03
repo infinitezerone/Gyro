@@ -13,6 +13,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.appcompat)
     // Tests drive the real DataStore-backed SettingsRepository, so they declare the persistence
     // module explicitly instead of inheriting it from :core:data.
     testImplementation(project(":core:datastore"))

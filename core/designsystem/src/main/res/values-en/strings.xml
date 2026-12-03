@@ -24,14 +24,14 @@
     <string name="network_stream_url_label">Direct link or M3U list</string>
     <string name="network_stream_hint">Stream URL, M3U8, or paste cURL</string>
     <string name="network_stream_clipboard_detected">Clipboard stream link detected</string>
-    <string name="network_stream_clipboard_curl_fmt">cURL command detected (%d headers)</string>
+    <string name="network_stream_clipboard_curl_fmt">cURL command detected (%1$d headers)</string>
     <string name="network_stream_action_fill">Fill</string>
     <string name="network_stream_action_paste">Paste</string>
     <string name="network_stream_action_paste_play">Play</string>
-    <string name="network_stream_curl_parsed_fmt">Extracted URL and %d header(s)</string>
-    <string name="network_stream_scheme_inferred_fmt">Will auto-complete as %s</string>
+    <string name="network_stream_curl_parsed_fmt">Extracted URL and %1$d header(s)</string>
+    <string name="network_stream_scheme_inferred_fmt">Will auto-complete as %1$s</string>
     <string name="network_stream_edit_and_play">Edit &amp; Play</string>
-    <string name="network_stream_headers_count_fmt">%d header(s)</string>
+    <string name="network_stream_headers_count_fmt">%1$d header(s)</string>
     <string name="network_stream_invalid_url">Enter a valid http, https, or rtsp URL</string>
     <string name="network_stream_recent_title">Recent Network Streams</string>
     <string name="network_stream_recent_empty">No recent network streams</string>
@@ -92,14 +92,14 @@
     <string name="cd_sort_descending">Descending</string>
     <string name="view_mode_grid">Grid view</string>
     <string name="view_mode_list">List view</string>
-    <string name="home_remaining_time">%s left</string>
+    <string name="home_remaining_time">%1$s left</string>
     <plurals name="home_video_count">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
     </plurals>
     <string name="home_storage_unconnected">Storage Unconnected</string>
     <string name="home_search_hint">Search videos</string>
-    <string name="home_folder_all_count">All (%d)</string>
+    <string name="home_folder_all_count">All (%1$d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">Local Video Access</string>
     <string name="home_permission_desc">Allow access to browse device videos</string>
@@ -256,8 +256,8 @@
     <string name="cd_brightness">Brightness</string>
     <string name="cd_volume">Volume</string>
     <string name="hud_speed_indicator">%1$.1fX Playing</string>
-    <string name="hud_rewind_seconds">-%ds</string>
-    <string name="hud_forward_seconds">+%ds</string>
+    <string name="hud_rewind_seconds">-%1$ds</string>
+    <string name="hud_forward_seconds">+%1$ds</string>
 
     <!-- R1: GLSL Shaders Management -->
     <string name="shader_custom">Custom Shader</string>
@@ -307,11 +307,11 @@
     <string name="settings_gesture_volume_sensitivity">Volume swipe sensitivity</string>
     <string name="settings_gesture_brightness_sensitivity">Brightness swipe sensitivity</string>
     <string name="settings_gesture_seek_sensitivity">Seek swipe sensitivity</string>
-    <string name="settings_gesture_sensitivity_val">%.2f×</string>
+    <string name="settings_gesture_sensitivity_val">%1$.2f×</string>
     <string name="settings_gesture_seek_seconds">Double-tap seek step</string>
-    <string name="settings_gesture_seek_seconds_val">%ds</string>
+    <string name="settings_gesture_seek_seconds_val">%1$ds</string>
     <string name="settings_gesture_speed_multiplier">Long-press speed multiplier</string>
-    <string name="settings_gesture_speed_multiplier_val">%.1fx</string>
+    <string name="settings_gesture_speed_multiplier_val">%1$.1fx</string>
     <string name="settings_gesture_reset_defaults">Reset gesture settings</string>
 
     <!-- mpv.conf Additions -->
@@ -491,10 +491,10 @@
     <string name="sleep_timer_end_of_episode_badge">End of ep.</string>
     <string name="sleep_timer_custom">Custom</string>
     <string name="sleep_timer_custom_title">Custom duration</string>
-    <string name="sleep_timer_minutes_format">%d min</string>
+    <string name="sleep_timer_minutes_format">%1$d min</string>
     <string name="sleep_timer_custom_dialog_title">Custom sleep timer</string>
     <string name="sleep_timer_custom_approx_hours_mins">Approx %1$d hr %2$d min</string>
-    <string name="sleep_timer_custom_approx_mins">Approx %d min</string>
+    <string name="sleep_timer_custom_approx_mins">Approx %1$d min</string>
     <string name="sleep_timer_custom_add_10m">+10m</string>
     <string name="sleep_timer_custom_add_30m">+30m</string>
     <string name="sleep_timer_custom_add_60m">+1h</string>
@@ -553,6 +553,7 @@
     <string name="sub_online_search_action">Search</string>
     <string name="sub_online_searching">Searching online subtitles…</string>
     <string name="sub_online_empty">No subtitles found. Try a shorter keyword.</string>
+    <string name="sub_online_hash_only_empty">No file-hash match. Enable a keyword subtitle source to search by title.</string>
     <string name="sub_online_error_fmt">Search failed: %1$s</string>
     <string name="sub_online_downloading">Downloading &amp; loading…</string>
     <string name="sub_online_loaded">Subtitle downloaded and loaded</string>
@@ -650,6 +651,10 @@
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback">Playback</string>
     <string name="settings_group_av_subtitles">Media &amp; Controls</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_zh">简体中文</string>
+    <string name="settings_language_en">English</string>
     <string name="settings_group_general">General</string>
     <string name="settings_audio_title">Audio</string>
     <string name="settings_subtitle_title">Subtitles</string>
@@ -673,7 +678,6 @@
     <string name="settings_group_audio_prefs">Audio Preferences</string>
     <string name="settings_group_subtitle_source">Subtitle source</string>
     <string name="settings_group_subtitle_fonts">Fonts</string>
-    <string name="sub_fonts_manage">Local fonts</string>
     <string name="settings_sub_default_style">Default Subtitle Style</string>
     <string name="settings_audio_passthrough_desc">Pass AC3 / E-AC3 / DTS-HD / TrueHD bitstreams directly to receiver</string>
     <string name="settings_preferred_audio_lang">Preferred Audio Language</string>
@@ -815,7 +819,7 @@
     <string name="home_recent_empty">No playback history yet</string>
     <string name="action_switch_to_grid">Grid view</string>
     <string name="action_switch_to_list">List view</string>
-    <string name="home_folder_count_fmt">%d Folders</string>
+    <string name="home_folder_count_fmt">%1$d Folders</string>
     <string name="cd_manage_authorized_folders">Manage Folders</string>
     <string name="folder_action_hide">Hide</string>
     <string name="folder_hidden_toast_fmt">Hidden "%1$s". Restore it in Manage Folders.</string>
@@ -827,7 +831,7 @@
     <string name="search_empty_prompt_title">Search videos &amp; folders</string>
     <string name="search_empty_prompt_desc">Enter a keyword to search local videos and folders</string>
     <string name="search_section_folders">Folders</string>
-    <string name="search_section_videos_fmt">Videos · %d</string>
+    <string name="search_section_videos_fmt">Videos · %1$d</string>
     <string name="search_scope_all">All</string>
     <string name="cd_local_library_actions">Local Library Actions</string>
     <string name="home_local_actions_title">Local Library</string>
@@ -838,10 +842,10 @@
     <string name="home_local_saf_added_scanning">Folder added, scanning…</string>
     <string name="home_local_rescanning">Scanning…</string>
     <string name="settings_sources_mediastore_only">Media Library</string>
-    <string name="settings_sources_mediastore_and_saf_fmt">Media Library · %d folders</string>
+    <string name="settings_sources_mediastore_and_saf_fmt">Media Library · %1$d folders</string>
     <string name="settings_sources_partial_only">Partial Access</string>
-    <string name="settings_sources_partial_and_saf_fmt">Partial · %d folders</string>
-    <string name="settings_sources_saf_only_fmt">%d folders only</string>
+    <string name="settings_sources_partial_and_saf_fmt">Partial · %1$d folders</string>
+    <string name="settings_sources_saf_only_fmt">%1$d folders only</string>
     <string name="settings_sources_none">Off</string>
     <string name="home_local_sources_title">Choose Local Video Sources</string>
     <string name="home_local_sources_desc">Auto-scan the system media library, or pick specific folders — use either or both</string>
@@ -862,7 +866,7 @@
     <string name="subtitle_auto_match_grant_desc">Authorize this folder to auto-load companion .ass / .srt subtitles</string>
     <string name="subtitle_auto_match_grant_action">Authorize</string>
     <string name="subtitle_auto_match_granted_empty">Folder subtitle auto-match enabled</string>
-    <string name="subtitle_auto_match_granted_loaded_fmt">Authorized folder and loaded %d companion subtitle(s)</string>
+    <string name="subtitle_auto_match_granted_loaded_fmt">Authorized folder and loaded %1$d companion subtitle(s)</string>
     <string name="action_restore_screen">Reset screen</string>
     <string name="sub_fonts_import_action">Import fonts</string>
     <string name="sub_font_family_title">Subtitle font</string>
@@ -870,16 +874,16 @@
     <string name="sub_font_family_faces_fmt">%1$d faces</string>
     <string name="sub_font_family_needs_override">ASS needs Override all</string>
     <string name="sub_font_family_hint">ASS subtitles use script fonts unless style override is set to Override all</string>
-    <string name="sub_fonts_title">Custom subtitle fonts</string>
+    <string name="sub_fonts_title">Local fonts</string>
     <string name="sub_fonts_empty">None</string>
-    <string name="sub_fonts_count_fmt">%d font(s)</string>
+    <string name="sub_fonts_count_fmt">%1$d font(s)</string>
     <string name="sub_fonts_import_files">Import font files</string>
     <string name="sub_fonts_import_folder">Import font folder</string>
     <string name="sub_fonts_clear_all">Clear all</string>
     <string name="sub_fonts_clear_confirm_title">Clear all custom fonts?</string>
-    <string name="sub_fonts_clear_confirm_desc">Removes %d imported font(s); original files stay intact.</string>
+    <string name="sub_fonts_clear_confirm_desc">Removes %1$d imported font(s); original files stay intact.</string>
     <string name="sub_fonts_empty_hint">No fonts yet. Supports .ttf, .otf, .ttc, .otc.</string>
-    <string name="sub_fonts_import_success_fmt">Imported %d font(s)</string>
+    <string name="sub_fonts_import_success_fmt">Imported %1$d font(s)</string>
     <string name="sub_fonts_import_partial_fmt">Imported %1$d font(s), skipped %2$d</string>
     <string name="sub_fonts_import_none">No supported font files found (.ttf / .otf / .ttc)</string>
     <string name="sub_fonts_folder_scan_title">Import font folder?</string>
@@ -896,12 +900,12 @@
     <string name="settings_two_pane_placeholder_title">Select a setting</string>
     <string name="settings_two_pane_placeholder_desc">Select an item on the left to adjust</string>
     <string name="network_recent_streams_section">Recent Streams</string>
-    <string name="network_streams_expand_all_fmt">All (%d)</string>
+    <string name="network_streams_expand_all_fmt">All (%1$d)</string>
     <string name="network_streams_collapse">Collapse</string>
     <string name="network_empty_all_title">No network content</string>
     <string name="network_empty_all_desc">Add an SMB / WebDAV server or open a URL</string>
     <string name="network_search_hint">Search servers or streams</string>
-    <string name="network_server_count_fmt">%d servers</string>
+    <string name="network_server_count_fmt">%1$d servers</string>
     <string name="network_refresh_status">Refresh connection status</string>
     <string name="sort_field_protocol">Protocol</string>
     <string name="sort_field_host">Host</string>

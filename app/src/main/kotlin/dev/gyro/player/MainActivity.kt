@@ -5,7 +5,7 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
  * into their respective screens.
  */
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     /** A VIEW/SEND intent waiting to be loaded once the composition is ready. */
     private var externalRequest by mutableStateOf<ExternalPlaybackRequest?>(null)

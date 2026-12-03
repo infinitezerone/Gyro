@@ -47,4 +47,15 @@ class SubtitleQueryParserTest {
         assertEquals("千与千寻", parsed.searchQuery)
         assertNull(parsed.episode)
     }
+
+    @Test
+    fun parse_allBracketedFansubFilename_extractsShowTitleAndEpisode() {
+        val parsed = SubtitleQueryParser.parse(
+            "[UHA-WINGS][FX Senshi Kurumi-chan][04][1080p HEVC][CHS_JP&CHT_JP].mkv",
+        )
+        assertEquals("FX Senshi Kurumi-chan E04", parsed.searchQuery)
+        assertEquals("FX Senshi Kurumi-chan", parsed.title)
+        assertEquals(4, parsed.episode)
+        assertTrue("uha-wings" in parsed.releaseTokens)
+    }
 }

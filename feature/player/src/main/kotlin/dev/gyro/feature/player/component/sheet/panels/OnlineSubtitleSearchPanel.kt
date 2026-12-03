@@ -308,12 +308,32 @@ internal fun OnlineSubtitleSearchPanelContent(
             }
 
             onlineState.hasSearched && filteredResults.isEmpty() -> {
-                Text(
-                    text = stringResource(R.string.sub_online_empty),
-                    color = GyroColors.TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                )
+                if (onlineState.usedKeywordSearch) {
+                    Text(
+                        text = stringResource(R.string.sub_online_empty),
+                        color = GyroColors.TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        StatusBanner(
+                            text = stringResource(R.string.sub_online_hash_only_empty),
+                            isError = false,
+                        )
+                        GyroButton(
+                            text = stringResource(R.string.sub_online_sources_title),
+                            onClick = callbacks.onOpenOnlineSubtitleSources,
+                            style = GyroButtonStyle.Tonal,
+                            modifier = Modifier.align(Alignment.End),
+                        )
+                    }
+                }
             }
 
             filteredResults.isNotEmpty() -> {

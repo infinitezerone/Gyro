@@ -28,6 +28,8 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroNavigationRow
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
@@ -111,6 +113,8 @@ fun SettingsContent(
     val effectiveDark = GyroColors.IsDark
     val revealController = LocalThemeRevealController.current
     var dayNightIconCenter by remember { mutableStateOf(Offset.Zero) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
+    var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -290,6 +294,17 @@ fun SettingsContent(
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_general))
                     GyroSettingsGroup {
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_language),
+                            value = AppLanguageOptions
+                                .firstOrNull { it.tag.equals(appLanguageTag, ignoreCase = true) }
+                                ?.let { stringResource(it.labelRes) }
+                                ?: stringResource(R.string.settings_language_system),
+                            valueHighlighted = appLanguageTag.isNotBlank(),
+                            icon = GyroIcons.Globe,
+                            onClick = { showLanguageSheet = true },
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_theme_system),
                             icon = GyroIcons.ColorTone,
@@ -387,5 +402,25 @@ fun SettingsContent(
                 }
             }
         }
+    }
+
+    if (showLanguageSheet) {
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.settings_language),
+            options = AppLanguageOptions.map { option ->
+                GyroOptionItem(
+                    title = stringResource(option.labelRes),
+                    selected = option.tag.equals(appLanguageTag, ignoreCase = true),
+                )
+            },
+            onSelect = { index ->
+                AppLanguageOptions.getOrNull(index)?.let { option ->
+                    appLanguageTag = option.tag
+                    applyAppLanguage(option.tag)
+                }
+                showLanguageSheet = false
+            },
+            onDismiss = { showLanguageSheet = false },
+        )
     }
 }

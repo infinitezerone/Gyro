@@ -39,10 +39,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
+import dev.gyro.feature.player.gesture.DragAxis
+import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_COMMIT_FACTOR
+import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_DOMINANCE
+import dev.gyro.feature.player.gesture.VERTICAL_DRAG_DOMINANCE
 import kotlin.math.abs
 
 private val ScrubBarPullUpThreshold = 24.dp
-private val ScrubBarDragPullUpThreshold = 32.dp
 
 private val ScrubBarMorphSpring = spring<Dp>(
     stiffness = Spring.StiffnessMediumLow,
@@ -53,7 +56,8 @@ private val ScrubBarMorphSpring = spring<Dp>(
  * 独立叶子级通栏自适应弹性进度条 (PlayerScrubBar)
  * - 常态：纯白 3.5dp 细轨 + 无描边 10dp 纯白圆球；章节采用 2dp 断口分节；
  * - 拖拽 / 精准微调态：轨道克制微扩为 5.5dp，圆球滑块保持圆形同步放大至 14dp；
- * - 尺寸热区恒定（20dp），支持上滑进入 YouTube 风格精准选帧胶片模式。
+ * - 尺寸热区恒定（20dp），支持上滑进入 YouTube 风格精准选帧胶片模式；
+ * - 手势带方向锁定：横向快进一旦成立，本次手势的上滑不再生效，避免拖动途中误触弹面板。
  */
 @Composable
 fun PlayerScrubBar(
@@ -115,7 +119,6 @@ fun PlayerScrubBar(
 
     val density = LocalDensity.current
     val pullUpThresholdPx = with(density) { ScrubBarPullUpThreshold.toPx() }
-    val dragPullUpThresholdPx = with(density) { ScrubBarDragPullUpThreshold.toPx() }
     val pullDownThresholdPx = with(density) { 36.dp.toPx() } // 精准面板内下滑收起阈值
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
     val haptics = rememberChapterHaptics()
@@ -140,13 +143,15 @@ fun PlayerScrubBar(
 
                     val startX = down.position.x
                     val startY = down.position.y
-                    var isDragging = false
-                    var hasTriggeredPreciseSeek = false
+
+                    // 方向锁定：手势一旦判定为横向快进，本次手势后续的上滑一律失效，避免快进途中
+                    // 手抖上抬就弹出精准选帧面板。null 表示尚未判定，此时仍允许两个方向竞争。
+                    var axis: DragAxis? = null
+                    val pullUpGatePx = maxOf(pullUpThresholdPx, touchSlopPx)
 
                     // Whether the finger landed while the precise panel was already open. Inside the
-                    // panel a drag that ends in an upward flick must keep the position the user just
-                    // scrubbed to; the pull-up branch below exists to undo an accidental horizontal
-                    // drag that turns into "open precise seeking", which cannot happen once it is open.
+                    // panel the pull-up branch stays disabled: it is already open, so an upward drift
+                    // while scrubbing must not re-trigger it.
                     val startedInsidePreciseSeeking = scrubState.isPreciseSeeking
 
                     val currentPlaybackFraction = if (durationMs > 0L) {
@@ -158,9 +163,8 @@ fun PlayerScrubBar(
                         val change = event.changes.firstOrNull() ?: break
                         if (change.pressed) {
                             val curX = change.position.x
-                            val curY = change.position.y
                             val deltaX = curX - startX
-                            val deltaY = curY - startY
+                            val deltaY = change.position.y - startY
 
                             // 处于精准微调面板中时，在进度条上向下滑动直接收起面板
                             if (scrubState.isPreciseSeeking && deltaY >= pullDownThresholdPx && deltaY > abs(deltaX)) {
@@ -170,56 +174,42 @@ fun PlayerScrubBar(
                                 break
                             }
 
-                            // 仅当手指产生明确位移时才激活：
-                            // 1. 向上轻推：激活精准选帧胶卷，以当前播放进度为基准展开，绝不瞬移跳转到碰触的 X 坐标
-                            // 2. 水平拖动超过 TouchSlop：用户意图拖拽快进/快退
-                            if (!isDragging) {
-                                if (enablePreciseSeekPullUp && !startedInsidePreciseSeeking && deltaY <= -pullUpThresholdPx) {
-                                    isDragging = true
-                                    hasTriggeredPreciseSeek = true
+                            if (axis == null) {
+                                // 上滑优先判定：门槛高于横向提交距离，且要求纵向明显主导。
+                                // 激活时以当前播放进度为基准展开，绝不瞬移跳转到碰触的 X 坐标。
+                                if (enablePreciseSeekPullUp &&
+                                    !startedInsidePreciseSeeking &&
+                                    deltaY <= -pullUpGatePx &&
+                                    abs(deltaY) > abs(deltaX) * VERTICAL_DRAG_DOMINANCE
+                                ) {
+                                    axis = DragAxis.VERTICAL
                                     change.consume()
                                     scrubState.begin(currentPlaybackFraction)
                                     currentHaptics.tick()
                                     currentOnEnterPreciseSeeking(currentTimePosMs)
-                                } else if (abs(deltaX) >= touchSlopPx) {
-                                    isDragging = true
+                                } else if (abs(deltaX) >= touchSlopPx * HORIZONTAL_SEEK_COMMIT_FACTOR &&
+                                    abs(deltaX) > abs(deltaY) * HORIZONTAL_SEEK_DOMINANCE
+                                ) {
+                                    axis = DragAxis.HORIZONTAL
                                     change.consume()
-                                    val fraction = (curX / width).coerceIn(0f, 1f)
-                                    scrubState.begin(fraction)
+                                    scrubState.begin((curX / width).coerceIn(0f, 1f))
                                 }
                             }
 
-                            if (isDragging) {
+                            if (axis == DragAxis.HORIZONTAL) {
                                 change.consume()
-
-                                // 无论上滑前是否不小心横向滑动了进度条，只要判定为上滑激活微调，一律恢复至原始播放进度。
-                                // 但面板已经打开时不成立：那时用户是在面板内拖动，上移不应把刚拖到的位置打回起点。
-                                if (enablePreciseSeekPullUp &&
-                                    !hasTriggeredPreciseSeek &&
-                                    !startedInsidePreciseSeeking &&
-                                    deltaY <= -dragPullUpThresholdPx
-                                ) {
-                                    hasTriggeredPreciseSeek = true
-                                    currentHaptics.tick()
-                                    scrubState.update(currentPlaybackFraction)
-                                    currentOnEnterPreciseSeeking(currentTimePosMs)
-                                }
-
-                                if (!hasTriggeredPreciseSeek) {
-                                    val rawFraction = (curX / width).coerceIn(0f, 1f)
-                                    scrubState.update(rawFraction)
-                                }
+                                scrubState.update((curX / width).coerceIn(0f, 1f))
                             }
                         } else {
-                            if (isDragging) {
+                            if (axis != null) {
                                 change.consume()
                                 val finalFraction = scrubState.fraction
                                 scrubState.end(finalFraction)
                                 // 呼出精准选帧面板的手势结束时仅停留保持面板，不触发盲目跳转
-                                if (!hasTriggeredPreciseSeek) {
+                                if (axis == DragAxis.HORIZONTAL) {
                                     currentOnSeekToFraction(finalFraction)
                                 }
-                            } else if (!hasTriggeredPreciseSeek) {
+                            } else {
                                 // 原地轻点/点击进度条（未发生拖拽且未呼出精准微调），在抬手时触发跳转
                                 change.consume()
                                 val tapFraction = (startX / width).coerceIn(0f, 1f)

@@ -436,6 +436,7 @@ class PlayerViewModel @Inject constructor(
                             results = result.items,
                             sourceStatuses = result.sourceStatuses,
                             hasSearched = true,
+                            usedKeywordSearch = result.usedKeywordSearch,
                             noEnabledSources = false,
                             errorMessage = null,
                         )

@@ -24,14 +24,14 @@
     <string name="network_stream_url_label">播放直链 / M3U 列表</string>
     <string name="network_stream_hint">输入直链、M3U8 或粘贴 cURL</string>
     <string name="network_stream_clipboard_detected">检测到剪贴板链接</string>
-    <string name="network_stream_clipboard_curl_fmt">检测到 cURL 命令（含 %d 条请求头）</string>
+    <string name="network_stream_clipboard_curl_fmt">检测到 cURL 命令（含 %1$d 条请求头）</string>
     <string name="network_stream_action_fill">填入</string>
     <string name="network_stream_action_paste">粘贴</string>
     <string name="network_stream_action_paste_play">播放</string>
-    <string name="network_stream_curl_parsed_fmt">已提取链接与 %d 条请求头</string>
-    <string name="network_stream_scheme_inferred_fmt">将自动补全为 %s</string>
+    <string name="network_stream_curl_parsed_fmt">已提取链接与 %1$d 条请求头</string>
+    <string name="network_stream_scheme_inferred_fmt">将自动补全为 %1$s</string>
     <string name="network_stream_edit_and_play">编辑并播放</string>
-    <string name="network_stream_headers_count_fmt">%d 条请求头</string>
+    <string name="network_stream_headers_count_fmt">%1$d 条请求头</string>
     <string name="network_stream_invalid_url">请输入有效的 http / https / rtsp 链接</string>
     <string name="network_stream_recent_title">最近播放的网络流</string>
     <string name="network_stream_recent_empty">暂无网络流记录</string>
@@ -93,13 +93,13 @@
     <string name="cd_sort_descending">降序</string>
     <string name="view_mode_grid">宫格视图</string>
     <string name="view_mode_list">列表视图</string>
-    <string name="home_remaining_time">剩余 %s</string>
+    <string name="home_remaining_time">剩余 %1$s</string>
     <plurals name="home_video_count">
         <item quantity="other">%d 个视频</item>
     </plurals>
     <string name="home_storage_unconnected">未连接存储</string>
     <string name="home_search_hint">搜索视频</string>
-    <string name="home_folder_all_count">全部 (%d)</string>
+    <string name="home_folder_all_count">全部 (%1$d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">需要访问本地视频</string>
     <string name="home_permission_desc">授权后可浏览与播放设备视频</string>
@@ -266,8 +266,8 @@
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
     <string name="hud_speed_indicator">%1$.1fx 播放中</string>
-    <string name="hud_rewind_seconds">-%d秒</string>
-    <string name="hud_forward_seconds">+%d秒</string>
+    <string name="hud_rewind_seconds">-%1$d秒</string>
+    <string name="hud_forward_seconds">+%1$d秒</string>
 
     <!-- R1: GLSL Shaders Management -->
     <string name="shader_custom">自定义着色器</string>
@@ -317,11 +317,11 @@
     <string name="settings_gesture_volume_sensitivity">音量滑动灵敏度</string>
     <string name="settings_gesture_brightness_sensitivity">亮度滑动灵敏度</string>
     <string name="settings_gesture_seek_sensitivity">进度滑动灵敏度</string>
-    <string name="settings_gesture_sensitivity_val">%.2f×</string>
+    <string name="settings_gesture_sensitivity_val">%1$.2f×</string>
     <string name="settings_gesture_seek_seconds">双击快进步长</string>
-    <string name="settings_gesture_seek_seconds_val">%d 秒</string>
+    <string name="settings_gesture_seek_seconds_val">%1$d 秒</string>
     <string name="settings_gesture_speed_multiplier">长按倍速档位</string>
-    <string name="settings_gesture_speed_multiplier_val">%.1fx</string>
+    <string name="settings_gesture_speed_multiplier_val">%1$.1fx</string>
     <string name="settings_gesture_reset_defaults">恢复默认手势设置</string>
 
     <!-- mpv.conf Additions -->
@@ -499,10 +499,10 @@
     <string name="sleep_timer_end_of_episode_badge">播完本集停</string>
     <string name="sleep_timer_custom">自定义</string>
     <string name="sleep_timer_custom_title">自定义时长</string>
-    <string name="sleep_timer_minutes_format">%d 分钟</string>
+    <string name="sleep_timer_minutes_format">%1$d 分钟</string>
     <string name="sleep_timer_custom_dialog_title">自定义定时关闭</string>
     <string name="sleep_timer_custom_approx_hours_mins">约 %1$d 小时 %2$d 分钟</string>
-    <string name="sleep_timer_custom_approx_mins">约 %d 分钟</string>
+    <string name="sleep_timer_custom_approx_mins">约 %1$d 分钟</string>
     <string name="sleep_timer_custom_add_10m">+10分</string>
     <string name="sleep_timer_custom_add_30m">+30分</string>
     <string name="sleep_timer_custom_add_60m">+1小时</string>
@@ -562,6 +562,7 @@
     <string name="sub_online_search_action">搜索</string>
     <string name="sub_online_searching">正在搜索在线字幕…</string>
     <string name="sub_online_empty">未找到匹配字幕，试试精简关键词</string>
+    <string name="sub_online_hash_only_empty">未匹配到对应指纹字幕，可在「在线字幕源」开启按片名搜索的源。</string>
     <string name="sub_online_error_fmt">搜索失败：%1$s</string>
     <string name="sub_online_downloading">正在下载并加载…</string>
     <string name="sub_online_loaded">已下载并加载字幕</string>
@@ -659,6 +660,10 @@
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback">播放</string>
     <string name="settings_group_av_subtitles">音画与操控</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_zh">简体中文</string>
+    <string name="settings_language_en">English</string>
     <string name="settings_group_general">通用</string>
     <string name="settings_audio_title">音频</string>
     <string name="settings_subtitle_title">字幕</string>
@@ -682,7 +687,6 @@
     <string name="settings_group_audio_prefs">音频偏好</string>
     <string name="settings_group_subtitle_source">字幕来源</string>
     <string name="settings_group_subtitle_fonts">字体</string>
-    <string name="sub_fonts_manage">本地字体</string>
     <string name="settings_sub_default_style">默认字幕样式</string>
     <string name="settings_audio_passthrough_desc">直出 AC3 / E-AC3 / DTS-HD / TrueHD 码流至功放</string>
     <string name="settings_preferred_audio_lang">首选音轨语言</string>
@@ -824,7 +828,7 @@
     <string name="home_recent_empty">暂无播放记录</string>
     <string name="action_switch_to_grid">网格模式</string>
     <string name="action_switch_to_list">列表模式</string>
-    <string name="home_folder_count_fmt">%d 个文件夹</string>
+    <string name="home_folder_count_fmt">%1$d 个文件夹</string>
     <string name="cd_manage_authorized_folders">文件夹管理</string>
     <string name="folder_action_hide">隐藏</string>
     <string name="folder_hidden_toast_fmt">已隐藏「%1$s」，可在文件夹管理中恢复</string>
@@ -836,7 +840,7 @@
     <string name="search_empty_prompt_title">搜索视频或文件夹</string>
     <string name="search_empty_prompt_desc">输入关键词查找本地视频与目录</string>
     <string name="search_section_folders">文件夹</string>
-    <string name="search_section_videos_fmt">视频 · %d</string>
+    <string name="search_section_videos_fmt">视频 · %1$d</string>
     <string name="search_scope_all">全部</string>
     <string name="cd_local_library_actions">本地媒体库操作</string>
     <string name="home_local_actions_title">本地媒体库</string>
@@ -847,10 +851,10 @@
     <string name="home_local_saf_added_scanning">已添加文件夹，正在扫描…</string>
     <string name="home_local_rescanning">正在扫描…</string>
     <string name="settings_sources_mediastore_only">已开启媒体库</string>
-    <string name="settings_sources_mediastore_and_saf_fmt">媒体库 · %d 个目录</string>
+    <string name="settings_sources_mediastore_and_saf_fmt">媒体库 · %1$d 个目录</string>
     <string name="settings_sources_partial_only">部分授权</string>
-    <string name="settings_sources_partial_and_saf_fmt">部分授权 · %d 个目录</string>
-    <string name="settings_sources_saf_only_fmt">仅 %d 个目录</string>
+    <string name="settings_sources_partial_and_saf_fmt">部分授权 · %1$d 个目录</string>
+    <string name="settings_sources_saf_only_fmt">仅 %1$d 个目录</string>
     <string name="settings_sources_none">未开启</string>
     <string name="home_local_sources_title">选择本地视频来源</string>
     <string name="home_local_sources_desc">可自动扫描系统媒体库，或手动添加指定文件夹，两种方式可自由组合</string>
@@ -871,7 +875,7 @@
     <string name="subtitle_auto_match_grant_desc">授权当前目录，自动加载 .ass / .srt 等同目录字幕</string>
     <string name="subtitle_auto_match_grant_action">去授权</string>
     <string name="subtitle_auto_match_granted_empty">已开启当前目录字幕自动匹配</string>
-    <string name="subtitle_auto_match_granted_loaded_fmt">已授权目录并加载 %d 条同目录字幕</string>
+    <string name="subtitle_auto_match_granted_loaded_fmt">已授权目录并加载 %1$d 条同目录字幕</string>
     <string name="action_restore_screen">还原屏幕</string>
     <string name="sub_fonts_import_action">导入字体</string>
     <string name="sub_font_family_title">字幕字体</string>
@@ -879,16 +883,16 @@
     <string name="sub_font_family_faces_fmt">%1$d 个字重</string>
     <string name="sub_font_family_needs_override">ASS 需「全部覆盖」</string>
     <string name="sub_font_family_hint">ASS 字幕要把样式覆盖设为「全部覆盖」才会替换剧本字体</string>
-    <string name="sub_fonts_title">自定义字幕字体</string>
+    <string name="sub_fonts_title">本地字体</string>
     <string name="sub_fonts_empty">未导入</string>
-    <string name="sub_fonts_count_fmt">已导入 %d 个字体</string>
+    <string name="sub_fonts_count_fmt">已导入 %1$d 个字体</string>
     <string name="sub_fonts_import_files">导入字体文件</string>
     <string name="sub_fonts_import_folder">导入字体文件夹</string>
     <string name="sub_fonts_clear_all">清空全部</string>
     <string name="sub_fonts_clear_confirm_title">清空全部字幕字体？</string>
-    <string name="sub_fonts_clear_confirm_desc">将删除已导入的 %d 个字体，不影响原文件。</string>
+    <string name="sub_fonts_clear_confirm_desc">将删除已导入的 %1$d 个字体，不影响原文件。</string>
     <string name="sub_fonts_empty_hint">暂未导入字体，支持 .ttf / .otf / .ttc / .otc</string>
-    <string name="sub_fonts_import_success_fmt">已导入 %d 个字体</string>
+    <string name="sub_fonts_import_success_fmt">已导入 %1$d 个字体</string>
     <string name="sub_fonts_import_partial_fmt">已导入 %1$d 个字体，跳过 %2$d 个</string>
     <string name="sub_fonts_import_none">未找到受支持的字体文件（.ttf / .otf / .ttc）</string>
     <string name="sub_fonts_folder_scan_title">导入字体文件夹？</string>
@@ -905,12 +909,12 @@
     <string name="settings_two_pane_placeholder_title">选择左侧设置项</string>
     <string name="settings_two_pane_placeholder_desc">在左侧选择项目以调整配置</string>
     <string name="network_recent_streams_section">最近网络流</string>
-    <string name="network_streams_expand_all_fmt">全部 (%d)</string>
+    <string name="network_streams_expand_all_fmt">全部 (%1$d)</string>
     <string name="network_streams_collapse">收起</string>
     <string name="network_empty_all_title">暂无网络内容</string>
     <string name="network_empty_all_desc">添加 SMB / WebDAV 或打开播放直链</string>
     <string name="network_search_hint">搜索服务器或网络流</string>
-    <string name="network_server_count_fmt">%d 台服务器</string>
+    <string name="network_server_count_fmt">%1$d 台服务器</string>
     <string name="network_refresh_status">刷新连接状态</string>
     <string name="sort_field_protocol">协议</string>
     <string name="sort_field_host">地址</string>

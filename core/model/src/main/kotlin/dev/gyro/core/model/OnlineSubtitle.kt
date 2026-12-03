@@ -7,8 +7,9 @@ enum class OnlineSubtitleSourceId(
     val key: String,
     val displayName: String,
     val requiresApiKey: Boolean = true,
+    val supportsKeywordSearch: Boolean = true,
 ) {
-    THUNDER("thunder", "迅雷字幕", requiresApiKey = false),
+    THUNDER("thunder", "迅雷字幕", requiresApiKey = false, supportsKeywordSearch = false),
     OPENSUBTITLES("opensubtitles", "OpenSubtitles", requiresApiKey = true),
     ASSRT("assrt", "ASSRT", requiresApiKey = true);
 
@@ -69,6 +70,7 @@ sealed interface OnlineSubtitleSearchResult {
     data class Success(
         val items: List<OnlineSubtitleItem>,
         val sourceStatuses: List<OnlineSubtitleSourceStatus> = emptyList(),
+        val usedKeywordSearch: Boolean = true,
     ) : OnlineSubtitleSearchResult
 
     data class Error(val message: String) : OnlineSubtitleSearchResult

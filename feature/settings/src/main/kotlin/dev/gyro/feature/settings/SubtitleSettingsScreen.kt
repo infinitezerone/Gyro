@@ -211,7 +211,7 @@ fun SubtitleSettingsContent(
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
-                            title = stringResource(R.string.sub_fonts_manage),
+                            title = stringResource(R.string.sub_fonts_title),
                             value = if (subtitleFonts.isEmpty()) {
                                 stringResource(R.string.sub_fonts_empty)
                             } else {

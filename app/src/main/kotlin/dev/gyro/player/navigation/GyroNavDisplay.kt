@@ -368,7 +368,7 @@ fun GyroNavDisplay(
                         appState.navigateToSettings()
                     },
                     onOpenOnlineSubtitleSources = {
-                        appState.openOnlineSubtitleSourcesFromPlayer()
+                        appState.openOnlineSubtitleSourcesFromPlayer(isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )

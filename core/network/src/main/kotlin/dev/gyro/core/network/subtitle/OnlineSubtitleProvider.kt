@@ -11,6 +11,8 @@ interface OnlineSubtitleProvider {
         get() = id.displayName
     val requiresApiKey: Boolean
         get() = true
+    val supportsKeywordSearch: Boolean
+        get() = id.supportsKeywordSearch
 
     suspend fun search(query: String, apiKey: String = ""): List<OnlineSubtitleItem>
     suspend fun search(
