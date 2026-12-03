@@ -207,21 +207,14 @@ fun OnlineSubtitleSourcesContent(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.sub_online_source_key_hint),
-                        fontSize = 12.sp,
-                        color = GyroColors.TextSecondary,
-                    )
-                    GyroTextField(
-                        value = keyText,
-                        onValueChange = { keyText = it },
-                        placeholder = "API Key / Token",
-                        showClearButton = true,
-                        autoFocus = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    )
-                }
+                GyroTextField(
+                    value = keyText,
+                    onValueChange = { keyText = it },
+                    placeholder = "API Key / Token",
+                    showClearButton = true,
+                    autoFocus = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                )
             },
             confirmButton = {
                 TextButton(

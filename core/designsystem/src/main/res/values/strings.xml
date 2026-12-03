@@ -22,17 +22,17 @@
     <string name="action_open_network_stream">网络播放直链</string>
     <string name="network_stream_dialog_title">网络播放直链</string>
     <string name="network_stream_url_label">播放直链 / M3U 列表</string>
-    <string name="network_stream_hint">支持直链、M3U / M3U8 列表、HLS / RTSP 或粘贴 cURL</string>
+    <string name="network_stream_hint">输入直链、M3U8 或粘贴 cURL</string>
     <string name="network_stream_clipboard_detected">检测到剪贴板链接</string>
     <string name="network_stream_clipboard_curl_fmt">检测到 cURL 命令（含 %d 条请求头）</string>
     <string name="network_stream_action_fill">填入</string>
     <string name="network_stream_action_paste">粘贴</string>
     <string name="network_stream_action_paste_play">播放</string>
-    <string name="network_stream_curl_parsed_fmt">已自动从 cURL 提取链接与 %d 条请求头</string>
+    <string name="network_stream_curl_parsed_fmt">已提取链接与 %d 条请求头</string>
     <string name="network_stream_scheme_inferred_fmt">将自动补全为 %s</string>
     <string name="network_stream_edit_and_play">编辑并播放</string>
     <string name="network_stream_headers_count_fmt">%d 条请求头</string>
-    <string name="network_stream_invalid_url">请输入有效的网络流链接 (http, https, rtsp 等)</string>
+    <string name="network_stream_invalid_url">请输入有效的 http / https / rtsp 链接</string>
     <string name="network_stream_recent_title">最近播放的网络流</string>
     <string name="network_stream_recent_empty">暂无网络流记录</string>
     <string name="network_stream_live_badge">直播</string>
@@ -56,7 +56,7 @@
     <string name="home_all_videos">全部视频</string>
     <string name="home_folders">文件夹</string>
     <string name="home_folder_unknown">未知目录</string>
-    <string name="home_delete_video_confirm">确定要删除此视频文件吗？此操作无法撤销。</string>
+    <string name="home_delete_video_confirm">将从设备永久删除该视频，无法撤销。</string>
     <string name="sort_date_desc">修改时间 (最新优先)</string>
     <string name="sort_date_asc">修改时间 (最早优先)</string>
     <string name="sort_name_asc">视频名称 (A-Z)</string>
@@ -102,14 +102,14 @@
     <string name="home_folder_all_count">全部 (%d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">需要访问本地视频</string>
-    <string name="home_permission_desc">授权后即可浏览并播放设备中的视频</string>
+    <string name="home_permission_desc">授权后可浏览与播放设备视频</string>
     <string name="home_permission_denied_note">请在系统设置中开启媒体访问权限</string>
     <string name="home_partial_permission_title">当前仅授权了部分视频</string>
-    <string name="home_partial_permission_desc">部分视频可能无法在本地库中显示</string>
+    <string name="home_partial_permission_desc">仅授权部分视频，其余不会显示</string>
     <string name="home_partial_permission_action">管理授权</string>
     <string name="home_partial_banner_text">当前仅显示已选视频</string>
     <string name="home_partial_empty_title">尚未选择视频</string>
-    <string name="home_partial_empty_desc">当前仅授予了部分访问权限，选择要显示的视频或前往设置开启全部权限</string>
+    <string name="home_partial_empty_desc">仅授予部分权限，请选视频或开启全部</string>
     <string name="home_partial_select_action">选择视频</string>
     <string name="permission_partial_manage_title">管理媒体授权</string>
     <string name="permission_partial_select_more">选择或更改视频</string>
@@ -122,17 +122,17 @@
     <string name="settings_permission_full_desc">已授权访问设备中的全部视频</string>
     <string name="settings_permission_none_desc">缺少媒体库权限，点击去授权</string>
     <string name="home_empty_videos_title">暂无视频</string>
-    <string name="home_empty_videos_desc">未在设备中检测到视频文件</string>
+    <string name="home_empty_videos_desc">未检测到视频文件</string>
     <string name="home_empty_search_title">未找到匹配视频</string>
     <string name="home_empty_search_desc">请尝试其他关键词</string>
 
     <!-- Player Overlay & Top Bar -->
     <string name="player_default_title">Gyro Player</string>
     <string name="player_empty_title">暂无播放内容</string>
-    <string name="player_empty_desc">请从媒体库选择或打开视频文件</string>
+    <string name="player_empty_desc">从媒体库选择或打开视频</string>
     <string name="player_error_title">无法播放此视频</string>
-    <string name="player_error_desc">文件可能已损坏或格式不受支持</string>
-    <string name="player_error_stalled">播放器停止响应，请重新打开应用；下次启动将自动改用软件解码</string>
+    <string name="player_error_desc">文件损坏或格式不受支持</string>
+    <string name="player_error_stalled">播放器无响应，重启将改用软件解码</string>
     <string name="action_retry">重试</string>
     <string name="action_skip_next">跳过</string>
     <string name="player_error_file_not_found">未找到视频文件，可能已被移动或删除</string>
@@ -212,7 +212,7 @@
     <string name="settings_hwdec_active_copy">兼容硬件解码</string>
     <string name="settings_hwdec_active_sw">软件解码</string>
     <string name="settings_hwdec_wedged_title">已暂时切换为软件解码</string>
-    <string name="settings_hwdec_wedged_desc">此前硬件解码在当前系统版本下无响应，已自动回退以防止卡死。</string>
+    <string name="settings_hwdec_wedged_desc">硬件解码曾无响应，已自动回退防卡死。</string>
     <string name="settings_hwdec_wedged_reset">恢复硬件解码</string>
     <string name="settings_hdr_output">HDR 显示</string>
     <string name="settings_hdr_output_auto">自动 HDR</string>
@@ -251,7 +251,7 @@
 
     <!-- Folders Management Screen -->
     <string name="folders_title">本地来源管理</string>
-    <string name="folders_scope_hint">用于扫描含 .nomedia 的隐藏目录，或加载同目录外挂字幕</string>
+    <string name="folders_scope_hint">扫描含 .nomedia 的隐藏目录或加载同目录字幕</string>
     <string name="folders_empty_title">暂未添加文件夹</string>
     <string name="folders_empty_desc">可单独授权含 .nomedia 的隐藏目录，或为本地目录解锁同目录外挂字幕</string>
     <plurals name="folders_item_videos">
@@ -259,7 +259,7 @@
     </plurals>
     <string name="folders_action_revoke">移除</string>
     <string name="folders_revoke_dialog_title">移除此文件夹？</string>
-    <string name="folders_revoke_dialog_desc">解除后，媒体库将不再索引此目录中的视频文件，现有本地文件不受影响。</string>
+    <string name="folders_revoke_dialog_desc">媒体库将不再索引此目录，本地文件不受影响。</string>
     <!-- Common Elements & Action Additions (R6) -->
     <string name="common_unknown">未知</string>
     <string name="common_off">关闭</string>
@@ -280,10 +280,10 @@
     <string name="mpv_config_reset_default">恢复默认配置</string>
     <string name="mpv_config_saved_toast">配置已保存并生效</string>
     <string name="mpv_config_reset_dialog_title">恢复默认 mpv.conf？</string>
-    <string name="mpv_config_reset_dialog_desc">此操作将清除所有自定义参数并还原为官方默认推荐配置。</string>
-    <string name="mpv_config_hint">每行一个 mpv 参数，如：\nscale=spline36\ndeband=yes\n# vo / wid / idle / keep-open / gpu-context 由引擎接管，写入也会被忽略\n# GUI 设置具有最高优先级，覆盖配置文件中的同名选项</string>
+    <string name="mpv_config_reset_dialog_desc">将清空自定义参数并恢复默认配置。</string>
+    <string name="mpv_config_hint">每行一个参数，如：\nscale=spline36\ndeband=yes</string>
     <string name="mpv_config_help_title">配置指南</string>
-    <string name="mpv_config_help_desc">支持 mpv 原生语法（key=value 或 key）。播放器 GUI 设置（如硬件加速、画面比例、色彩滤镜）将在运行时保持最高优先级。</string>
+    <string name="mpv_config_help_desc">支持 key=value 原生语法；GUI 设置始终优先，vo / wid / idle 等引擎参数会被忽略。</string>
 
     <!-- R3: Video Chapters & Scrub Marks -->
     <string name="sheet_tab_chapters">章节</string>
@@ -329,7 +329,7 @@
     <string name="mpv_config_copied_toast">配置内容已复制到剪贴板</string>
     <string name="mpv_config_reset_success">已恢复默认配置</string>
     <string name="mpv_config_discard_dialog_title">放弃未保存的更改？</string>
-    <string name="mpv_config_discard_dialog_desc">当前配置已被修改，离开将丢失未保存的内容。</string>
+    <string name="mpv_config_discard_dialog_desc">离开后未保存的修改将会丢失。</string>
     <string name="mpv_config_action_discard">放弃更改</string>
     <string name="mpv_config_quick_presets">常用参数</string>
     <string name="mpv_config_unsaved">未保存</string>
@@ -377,7 +377,7 @@
     <!-- R8: Shaders & Upscaling -->
     <string name="shader_none">原画</string>
     <string name="shader_none_desc">关闭全部着色器</string>
-    <string name="shader_empty_hint">导入 .glsl 着色器，支持多选按顺序叠加</string>
+    <string name="shader_empty_hint">支持导入 .glsl 着色器并按序叠加</string>
     <string name="shader_active_count_fmt">已启用 %1$d 个着色器</string>
     <string name="shader_auto_switched_hw_plus">此着色器需要兼容解码，已自动切换至 HW+</string>
     <string name="cd_delete_shader">删除着色器</string>
@@ -527,7 +527,7 @@
     <string name="sub_color_custom">自定义</string>
     <string name="color_channel_alpha">不透明度</string>
     <string name="sub_style_disabled_bitmap_hint">位图字幕不支持样式调整</string>
-    <string name="sub_style_ass_respect_hint">字幕自带样式，调整不生效</string>
+    <string name="sub_style_ass_respect_hint">字幕自带样式，此调整不生效</string>
     <string name="sub_style_scope_hint">样式仅对文本字幕生效</string>
     <string name="sub_secondary_bitmap_hint">位图字幕不支持次字幕</string>
     <string name="sub_ass_override_mode_title">自带样式</string>
@@ -566,7 +566,7 @@
     <string name="sub_online_downloading">正在下载并加载…</string>
     <string name="sub_online_loaded">已下载并加载字幕</string>
     <string name="sub_online_download_failed">字幕下载失败，请重试</string>
-    <string name="sub_online_no_sources">尚未启用任何在线字幕源，请前往「设置 → 音频与字幕 → 在线字幕源」配置 API Key。</string>
+    <string name="sub_online_no_sources">未启用在线字幕源，请前往「设置 → 字幕」配置。</string>
     <string name="sub_online_filter_all">全部 (%1$d)</string>
     <string name="sub_online_filter_source_fmt">%1$s (%2$d)</string>
     <string name="sub_online_partial_error_fmt">部分字幕源不可用：%1$s</string>
@@ -575,20 +575,19 @@
     <string name="sub_online_source_enabled">已启用</string>
     <string name="sub_online_source_not_configured">未配置 Key</string>
     <string name="sub_online_source_key_label">API Key / Token</string>
-    <string name="sub_online_source_key_hint">输入对应平台申请的 API Key 或 Token</string>
     <string name="sub_online_source_opensubtitles_desc">官方 REST API，需在 opensubtitles.com 申请 API Key</string>
     <string name="sub_online_source_assrt_desc">射手伪网官方 API，需在 assrt.net 申请 Token</string>
     <string name="sub_online_builtin_sources_section">官方字幕源</string>
     <string name="sub_online_custom_sources_section">自定义字幕源</string>
     <string name="sub_online_custom_add">添加自定义源</string>
     <string name="sub_online_custom_edit">编辑自定义源</string>
-    <string name="sub_online_custom_empty">尚未添加自定义源。支持配置返回 JSON 列表的 HTTP 接口，用 {query} 代表搜索关键词。</string>
+    <string name="sub_online_custom_empty">暂无自定义源，支持返回 JSON 的 HTTP 搜索接口（{query}）。</string>
     <string name="sub_online_custom_name_label">源名称</string>
     <string name="sub_online_custom_name_hint">例如：我的字幕站</string>
     <string name="sub_online_custom_url_label">搜索接口 URL 模板</string>
     <string name="sub_online_custom_url_hint">https://example.com/sub/search?q={query}</string>
-    <string name="sub_online_custom_url_helper">JSON 字段支持 title / name、url / download_url、lang / language、ext / format</string>
-    <string name="sub_online_custom_key_optional">API Key（可选，将随 Bearer/X-Api-Key 发送）</string>
+    <string name="sub_online_custom_url_helper">JSON 字段：title/name、url/download_url、lang/language、ext/format</string>
+    <string name="sub_online_custom_key_optional">API Key（可选，Bearer / X-Api-Key）</string>
     <string name="sub_online_custom_delete">删除此源</string>
     <string name="sub_online_sources_count_fmt">已启用 %1$d 个字幕源</string>
     <string name="sub_online_manage_sources">管理源</string>
@@ -605,7 +604,7 @@
     <string name="sub_style_preset_save_title">保存预设</string>
     <string name="sub_style_preset_name_hint">输入预设名称</string>
     <string name="sub_style_preset_delete_title">删除样式预设？</string>
-    <string name="sub_style_preset_delete_desc">确定要删除「%1$s」吗？</string>
+    <string name="sub_style_preset_delete_desc">将删除预设「%1$s」，操作无法撤销。</string>
     <string name="sub_style_preset_manage_hint">长按可删除</string>
     <string name="sheet_section_sub_acquire">获取字幕</string>
     <string name="sheet_section_sub_fonts_encoding">字体与编码</string>
@@ -622,7 +621,7 @@
     <string name="skip_scope_unavailable">当前视频识别不到所在文件夹，无法保存设定</string>
     <string name="skip_unsaved">有未保存的修改</string>
     <string name="skip_confirm_discard_title">放弃这些修改？</string>
-    <string name="skip_confirm_discard_desc">离开后本次调整不会生效，已保存的设置不受影响。</string>
+    <string name="skip_confirm_discard_desc">本次调整不会生效，原设置不受影响。</string>
     <string name="skip_auto_skipped_intro">已跳过片头</string>
     <string name="skip_auto_skipped_outro">已跳过片尾</string>
     <string name="skip_upcoming_intro_fmt">%1$ds 后跳过片头</string>
@@ -707,13 +706,13 @@
     <string name="remote_port_label">端口</string>
     <string name="remote_port_invalid">端口需为 1–65535</string>
     <string name="remote_duplicate_title">服务器已存在</string>
-    <string name="remote_duplicate_message">已保存过相同地址的服务器（%1$s:%2$d），仍要再保存一份吗？</string>
+    <string name="remote_duplicate_message">已存在 %1$s:%2$d，仍要重复保存？</string>
     <string name="remote_save_anyway">仍然保存</string>
     <string name="remote_test_fail_save_title">连接测试未通过</string>
-    <string name="remote_test_fail_save_message">连接测试未通过（%1$s），这份配置可能无法连通，仍要保存吗？</string>
+    <string name="remote_test_fail_save_message">连接测试失败（%1$s），仍要保存？</string>
     <string name="remote_share_label">共享名</string>
     <string name="remote_custom_headers_label">自定义请求头</string>
-    <string name="remote_custom_headers_hint">每行一条「名称: 值」，浏览与播放请求都会携带；值不能包含逗号</string>
+    <string name="remote_custom_headers_hint">每行一条「名称: 值」，值不能含逗号</string>
     <string name="remote_header_error_format">自定义请求头格式：每行一条「名称: 值」</string>
     <string name="remote_header_error_comma">请求头的名称与值不能包含逗号</string>
     <string name="remote_base_path_label">起始路径</string>
@@ -738,20 +737,20 @@
     <string name="remote_error_not_found">路径或共享目录不存在</string>
     <string name="remote_error_timeout">连接超时，请检查服务器状态</string>
     <string name="remote_error_tls">HTTPS 证书校验失败，可尝试开启「信任自签名证书」</string>
-    <string name="remote_error_network">无法连接到服务器，请检查地址、端口或局域网连接</string>
+    <string name="remote_error_network">无法连接服务器，请检查地址或网络</string>
     <string name="remote_error_invalid_config">服务器配置参数有误</string>
     <string name="remote_error_unknown">连接失败，请稍后重试</string>
     <string name="remote_root_breadcrumb">根目录</string>
     <string name="remote_input_required">请填写必填项</string>
     <string name="remote_count_badge_fmt">%1$d 个视频</string>
-    <string name="remote_local_network_permission_required">需要「局域网」权限才能发现或访问局域网设备</string>
+    <string name="remote_local_network_permission_required">需开启「局域网」权限以访问设备</string>
     <string name="remote_share_optional_placeholder">可选</string>
     <string name="remote_scan_smb_hosts">扫描局域网</string>
     <string name="remote_rescan_lan">重新扫描</string>
     <string name="remote_smb_discovering">正在扫描局域网服务器…</string>
     <string name="remote_smb_discovery_empty">未发现局域网服务器，可手动输入地址</string>
-    <string name="remote_smb_discovery_empty_hint">确保服务器已开机，并与手机连接同一网络</string>
-    <string name="remote_discovery_idle_empty">点击「扫描局域网」，查找同一网络中的服务器</string>
+    <string name="remote_smb_discovery_empty_hint">确保服务器已开机并与手机同网</string>
+    <string name="remote_discovery_idle_empty">点击「扫描局域网」查找服务器</string>
     <string name="remote_retry">重试</string>
     <string name="remote_edit">编辑</string>
     <string name="remote_edit_server">编辑服务器</string>
@@ -768,9 +767,9 @@
     <string name="remote_discovered_devices">局域网设备</string>
     <string name="remote_already_added">已添加</string>
     <string name="remote_delete_confirm_title">删除服务器？</string>
-    <string name="remote_delete_confirm_message">确定移除「%1$s」吗？仅删除连接配置，服务器文件不受影响。</string>
+    <string name="remote_delete_confirm_message">仅删除「%1$s」连接，服务器文件不受影响。</string>
     <string name="remote_host_placeholder">192.168.1.10 / nas.example.com</string>
-    <string name="remote_host_parse_hint">支持粘贴完整 URL，也可直接输入 IP:端口/路径</string>
+    <string name="remote_host_parse_hint">可粘贴 URL 或输入 IP:端口/路径</string>
     <string name="remote_base_path_placeholder">/dav</string>
     <string name="remote_headers_placeholder">X-Custom-Auth: token123</string>
     <string name="cd_show_password">显示密码</string>
@@ -782,7 +781,7 @@
     <string name="favorite_rename">重命名</string>
     <string name="favorite_move_to">移动到…</string>
     <string name="favorite_remove">移除</string>
-    <string name="favorite_remove_folder_confirm">确定移除合集「%1$s」吗？其中的条目会一并移除，源文件不受影响。</string>
+    <string name="favorite_remove_folder_confirm">移除合集「%1$s」及其条目，源文件不受影响。</string>
     <string name="favorite_open_dir">打开目录</string>
     <string name="favorite_pick_target_title">添加到合集</string>
     <string name="favorite_pick_empty_hint">暂无合集，先新建一个</string>
@@ -798,12 +797,12 @@
     <string name="playlist_new">新建合集</string>
     <string name="playlist_import_success_fmt">已加入「%1$s」（%2$d 项）</string>
     <string name="network_stream_headers_toggle">自定义请求头（可选）</string>
-    <string name="network_stream_headers_hint">每行一条「名称: 值」，如：\nReferer: https://example.com\nUser-Agent: CustomUA/1.0</string>
+    <string name="network_stream_headers_hint">每行「名称: 值」，如：\nReferer: https://example.com</string>
     <string name="network_stream_headers_error">请求头格式有误：每行需为「名称: 值」</string>
     <string name="playlist_empty_title">暂无合集</string>
-    <string name="playlist_empty_desc">创建合集，整理本地视频与网络流</string>
+    <string name="playlist_empty_desc">创建合集整理视频与直链</string>
     <string name="playlist_folder_empty_title">暂无内容</string>
-    <string name="playlist_folder_empty_desc">在任意视频菜单中点「加入合集」即可添加</string>
+    <string name="playlist_folder_empty_desc">在视频菜单点「加入合集」即可添加</string>
     <string name="playlist_item_count_fmt">%1$d 项</string>
     <string name="playlist_new_hint">合集名称</string>
     <string name="home_tab_files">文件</string>
@@ -811,7 +810,7 @@
     <string name="home_history_title">播放历史</string>
     <string name="history_clear_all">清空历史</string>
     <string name="history_clear_confirm_title">清空全部播放历史？</string>
-    <string name="history_clear_confirm_message">将移除全部观看进度与历史记录，不会删除视频文件。</string>
+    <string name="history_clear_confirm_message">清空观看进度与历史，不删除视频文件。</string>
     <string name="home_local_group">本地文件夹</string>
     <string name="home_network_group">远程服务器</string>
     <string name="home_recent_filter_all">全部</string>
@@ -825,7 +824,7 @@
     <string name="folder_action_hide">隐藏</string>
     <string name="folder_hidden_toast_fmt">已隐藏「%1$s」，可在文件夹管理中恢复</string>
     <string name="folders_hidden_section_title">已隐藏的文件夹</string>
-    <string name="folders_hidden_empty_hint">在首页长按任意文件夹即可隐藏不需要的目录</string>
+    <string name="folders_hidden_empty_hint">在首页长按文件夹即可隐藏</string>
     <string name="folders_action_unhide">恢复显示</string>
     <string name="folders_action_restore_all">全部恢复</string>
     <string name="search_recent_title">最近搜索</string>
@@ -851,18 +850,18 @@
     <string name="home_local_sources_title">选择本地视频来源</string>
     <string name="home_local_sources_desc">可自动扫描系统媒体库，或手动添加指定文件夹，两种方式可自由组合</string>
     <string name="local_source_mediastore_title">系统媒体库</string>
-    <string name="local_source_mediastore_desc">自动扫描相册、下载等设备公共视频目录</string>
+    <string name="local_source_mediastore_desc">自动扫描设备公共视频目录</string>
     <string name="local_source_saf_title">手动添加的文件夹</string>
     <string name="local_source_saf_desc">无需全局权限，自由选取隐藏目录或外置存储</string>
     <string name="local_source_status_enabled">已开启</string>
     <string name="local_source_status_partial">部分授权</string>
     <string name="local_source_status_disabled">未开启</string>
-    <string name="local_source_mediastore_partial_desc">仅读取已勾选视频，点此增选或开启全部权限</string>
-    <string name="local_source_mediastore_disabled_desc">授予权限后可自动扫描设备中的公共视频</string>
-    <string name="local_source_mediastore_denied_desc">权限已关闭，点此前往系统设置开启</string>
+    <string name="local_source_mediastore_partial_desc">仅读已选视频，点击增选或开全权限</string>
+    <string name="local_source_mediastore_disabled_desc">授权后自动扫描设备公共视频</string>
+    <string name="local_source_mediastore_denied_desc">权限已关闭，点击前往设置开启</string>
     <string name="local_source_saf_section_title">手动添加的文件夹</string>
     <string name="local_source_saf_empty_title">暂未添加文件夹</string>
-    <string name="local_source_saf_empty_desc">可添加隐藏目录（含 .nomedia）或外置存储</string>
+    <string name="local_source_saf_empty_desc">点击添加隐藏目录或外置存储</string>
     <string name="subtitle_auto_match_grant_title">开启同目录自动匹配字幕</string>
     <string name="subtitle_auto_match_grant_desc">授权当前目录，自动加载 .ass / .srt 等同目录字幕</string>
     <string name="subtitle_auto_match_grant_action">去授权</string>
@@ -877,20 +876,20 @@
     <string name="sub_fonts_import_folder">导入字体文件夹</string>
     <string name="sub_fonts_clear_all">清空全部</string>
     <string name="sub_fonts_clear_confirm_title">清空全部字幕字体？</string>
-    <string name="sub_fonts_clear_confirm_desc">将删除已导入的 %d 个字体文件，不会影响原目录文件。</string>
-    <string name="sub_fonts_empty_sheet_hint">尚未导入自定义字体。支持 .ttf / .otf / .ttc / .otc 格式，导入后 ASS 字幕将自动匹配字体。</string>
+    <string name="sub_fonts_clear_confirm_desc">将删除已导入的 %d 个字体，不影响原文件。</string>
+    <string name="sub_fonts_empty_sheet_hint">暂未导入字体，支持 .ttf / .otf / .ttc / .otc</string>
     <string name="sub_fonts_import_success_fmt">已导入 %d 个字体</string>
     <string name="sub_fonts_import_partial_fmt">已导入 %1$d 个字体，跳过 %2$d 个</string>
     <string name="sub_fonts_import_none">未找到受支持的字体文件（.ttf / .otf / .ttc）</string>
     <string name="sub_fonts_delete_cd">删除字体</string>
     <string name="sub_fonts_applying_hint">切换字幕或下次播放时生效</string>
     <string name="settings_two_pane_placeholder_title">选择左侧设置项</string>
-    <string name="settings_two_pane_placeholder_desc">点击左侧菜单即可在此查看和调整对应配置</string>
+    <string name="settings_two_pane_placeholder_desc">在左侧选择项目以调整配置</string>
     <string name="network_recent_streams_section">最近网络流</string>
     <string name="network_streams_expand_all_fmt">全部 (%d)</string>
     <string name="network_streams_collapse">收起</string>
     <string name="network_empty_all_title">暂无网络内容</string>
-    <string name="network_empty_all_desc">添加 SMB / WebDAV 服务器，或直接打开网络链接播放</string>
+    <string name="network_empty_all_desc">添加 SMB / WebDAV 或打开播放直链</string>
     <string name="network_search_hint">搜索服务器或网络流</string>
     <string name="network_server_count_fmt">%d 台服务器</string>
     <string name="network_refresh_status">刷新连接状态</string>
@@ -899,7 +898,7 @@
     <string name="sort_field_status">状态</string>
     <string name="remote_filter_video_only">只看视频</string>
     <string name="remote_filter_video_empty_title">当前目录没有视频</string>
-    <string name="remote_filter_video_empty_desc">已开启「只看视频」，字幕或其它文件已隐藏</string>
+    <string name="remote_filter_video_empty_desc">已开启「只看视频」过滤</string>
     <string name="remote_filter_show_all">显示全部文件</string>
 
 </resources>

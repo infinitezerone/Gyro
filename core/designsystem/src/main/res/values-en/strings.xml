@@ -22,17 +22,17 @@
     <string name="action_open_network_stream">Direct Network Link</string>
     <string name="network_stream_dialog_title">Direct Network Link</string>
     <string name="network_stream_url_label">Direct link or M3U list</string>
-    <string name="network_stream_hint">HTTP, HTTPS, HLS, RTSP, M3U(8), or paste a cURL command</string>
+    <string name="network_stream_hint">Stream URL, M3U8, or paste cURL</string>
     <string name="network_stream_clipboard_detected">Clipboard stream link detected</string>
     <string name="network_stream_clipboard_curl_fmt">cURL command detected (%d headers)</string>
     <string name="network_stream_action_fill">Fill</string>
     <string name="network_stream_action_paste">Paste</string>
     <string name="network_stream_action_paste_play">Play</string>
-    <string name="network_stream_curl_parsed_fmt">Extracted URL and %d header(s) from cURL</string>
+    <string name="network_stream_curl_parsed_fmt">Extracted URL and %d header(s)</string>
     <string name="network_stream_scheme_inferred_fmt">Will auto-complete as %s</string>
     <string name="network_stream_edit_and_play">Edit &amp; Play</string>
     <string name="network_stream_headers_count_fmt">%d header(s)</string>
-    <string name="network_stream_invalid_url">Please enter a valid stream URL (http, https, rtsp, etc.)</string>
+    <string name="network_stream_invalid_url">Enter a valid http, https, or rtsp URL</string>
     <string name="network_stream_recent_title">Recent Network Streams</string>
     <string name="network_stream_recent_empty">No recent network streams</string>
     <string name="network_stream_live_badge">LIVE</string>
@@ -55,7 +55,7 @@
     <string name="home_all_videos">All Videos</string>
     <string name="home_folders">Folders</string>
     <string name="home_folder_unknown">Other</string>
-    <string name="home_delete_video_confirm">Delete this video file? This action cannot be undone.</string>
+    <string name="home_delete_video_confirm">Permanently deletes this video. This cannot be undone.</string>
     <string name="sort_date_desc">Date (Newest)</string>
     <string name="sort_date_asc">Date (Oldest)</string>
     <string name="sort_name_asc">Name (A–Z)</string>
@@ -102,14 +102,14 @@
     <string name="home_folder_all_count">All (%d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">Local Video Access</string>
-    <string name="home_permission_desc">Allow access to browse and play videos on your device</string>
+    <string name="home_permission_desc">Allow access to browse device videos</string>
     <string name="home_permission_denied_note">Enable media access in system settings</string>
     <string name="home_partial_permission_title">Limited video access granted</string>
-    <string name="home_partial_permission_desc">Some videos on your device may not appear</string>
+    <string name="home_partial_permission_desc">Only selected videos will appear</string>
     <string name="home_partial_permission_action">Manage</string>
     <string name="home_partial_banner_text">Showing selected videos only</string>
     <string name="home_partial_empty_title">No Videos Selected</string>
-    <string name="home_partial_empty_desc">Limited access is active. Choose videos to show or grant full access in Settings</string>
+    <string name="home_partial_empty_desc">Limited access: pick videos or allow all in Settings</string>
     <string name="home_partial_select_action">Select Videos</string>
     <string name="permission_partial_manage_title">Manage Media Access</string>
     <string name="permission_partial_select_more">Select or Change Videos</string>
@@ -122,16 +122,16 @@
     <string name="settings_permission_full_desc">Full access to all device videos granted</string>
     <string name="settings_permission_none_desc">Storage permission required. Tap to grant</string>
     <string name="home_empty_videos_title">No Videos Found</string>
-    <string name="home_empty_videos_desc">No video files detected on device storage</string>
+    <string name="home_empty_videos_desc">No video files found on device</string>
     <string name="home_empty_search_title">No Matching Videos</string>
     <string name="home_empty_search_desc">Try searching with different keywords</string>
     <!-- Player Overlay & Top Bar -->
     <string name="player_default_title">Gyro Player</string>
     <string name="player_empty_title">No Content Playing</string>
-    <string name="player_empty_desc">Select a video from the media library to begin playback</string>
+    <string name="player_empty_desc">Select a video from the library to play</string>
     <string name="player_error_title">Cannot Play This Video</string>
-    <string name="player_error_desc">The file may be corrupted or in an unsupported format</string>
-    <string name="player_error_stalled">Player stopped responding. Reopen the app; the next launch will switch to software decoding</string>
+    <string name="player_error_desc">File may be corrupted or unsupported</string>
+    <string name="player_error_stalled">Player stopped responding. Reopen to use software decoding.</string>
     <string name="action_retry">Retry</string>
     <string name="action_skip_next">Skip</string>
     <string name="player_error_file_not_found">Video file not found; it may have been moved or deleted</string>
@@ -205,7 +205,7 @@
     <string name="settings_hwdec_active_copy">Hardware (compatible)</string>
     <string name="settings_hwdec_active_sw">Software</string>
     <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
-    <string name="settings_hwdec_wedged_desc">Hardware decoding previously stopped responding on this system build and was disabled to prevent hangs.</string>
+    <string name="settings_hwdec_wedged_desc">Hardware decoding stalled on this build and fell back safely.</string>
     <string name="settings_hwdec_wedged_reset">Re-enable hardware decoding</string>
     <string name="settings_hdr_output">HDR Output</string>
     <string name="settings_hdr_output_auto">Auto HDR</string>
@@ -239,7 +239,7 @@
     <string name="settings_folders_manage_desc">Manage system media library access and custom scan folders</string>
     <!-- Folders Management Screen -->
     <string name="folders_title">Local Sources</string>
-    <string name="folders_scope_hint">Scan hidden / .nomedia folders or load companion subtitles</string>
+    <string name="folders_scope_hint">Scan .nomedia folders or load companion subtitles</string>
     <string name="folders_empty_title">No Folders Added</string>
     <string name="folders_empty_desc">Authorize hidden / .nomedia folders, or unlock local companion subtitles</string>
     <plurals name="folders_item_videos">
@@ -248,7 +248,7 @@
     </plurals>
     <string name="folders_action_revoke">Remove</string>
     <string name="folders_revoke_dialog_title">Remove this folder?</string>
-    <string name="folders_revoke_dialog_desc">After revoking, videos in this folder will no longer appear in the media library. Local files will not be affected.</string>
+    <string name="folders_revoke_dialog_desc">Stops indexing this folder. Local files stay intact.</string>
 
     <!-- Common Elements & Action Additions (R6) -->
     <string name="common_unknown">Unknown</string>
@@ -270,10 +270,10 @@
     <string name="mpv_config_reset_default">Reset to default</string>
     <string name="mpv_config_saved_toast">Configuration saved successfully</string>
     <string name="mpv_config_reset_dialog_title">Reset mpv.conf to default?</string>
-    <string name="mpv_config_reset_dialog_desc">This will discard all custom parameters and restore default settings.</string>
-    <string name="mpv_config_hint">One option per line, e.g.:\nscale=spline36\ndeband=yes\n# vo / wid / idle / keep-open / gpu-context are owned by the engine and ignored here\n# GUI settings have highest priority and override matching options</string>
+    <string name="mpv_config_reset_dialog_desc">Clears custom options and restores defaults.</string>
+    <string name="mpv_config_hint">One option per line, e.g.:\nscale=spline36\ndeband=yes</string>
     <string name="mpv_config_help_title">Configuration guide</string>
-    <string name="mpv_config_help_desc">Supports standard mpv syntax (key=value or key). GUI settings (such as hardware decoding, aspect ratio, and color filters) always maintain highest priority at runtime.</string>
+    <string name="mpv_config_help_desc">Uses mpv key=value syntax. GUI settings override duplicates; engine keys (vo, wid, idle) are ignored.</string>
 
     <!-- R3: Video Chapters & Scrub Marks -->
     <string name="sheet_tab_chapters">Chapters</string>
@@ -319,7 +319,7 @@
     <string name="mpv_config_copied_toast">Configuration copied to clipboard</string>
     <string name="mpv_config_reset_success">Configuration reset to default</string>
     <string name="mpv_config_discard_dialog_title">Discard unsaved changes?</string>
-    <string name="mpv_config_discard_dialog_desc">The configuration has been modified. Leaving will discard unsaved changes.</string>
+    <string name="mpv_config_discard_dialog_desc">Unsaved changes will be lost if you leave.</string>
     <string name="mpv_config_action_discard">Discard</string>
     <string name="mpv_config_quick_presets">Quick Presets</string>
     <string name="mpv_config_unsaved">Unsaved</string>
@@ -332,7 +332,7 @@
     <string name="settings_gesture_group_playback">Playback controls</string>
     <string name="settings_gesture_group_advanced">Advanced gestures</string>
     <string name="settings_gesture_reset_dialog_title">Reset gesture settings?</string>
-    <string name="settings_gesture_reset_dialog_desc">This will reset all gesture toggles, seek steps, and speed multipliers to default.</string>
+    <string name="settings_gesture_reset_dialog_desc">Resets all gesture options to defaults.</string>
 
     <string name="cd_screenshot">Screenshot</string>
     <string name="screenshot_saved">Screenshot saved</string>
@@ -367,7 +367,7 @@
     <!-- Shaders and upscaling -->
     <string name="shader_none">None</string>
     <string name="shader_none_desc">Disable all shaders</string>
-    <string name="shader_empty_hint">Import .glsl shaders; multiple files can be chained in order</string>
+    <string name="shader_empty_hint">Import .glsl shaders; chains in order</string>
     <string name="shader_active_count_fmt">%1$d shaders active</string>
     <string name="shader_auto_switched_hw_plus">Shader requires compatible decoding; switched to HW+</string>
     <string name="cd_delete_shader">Delete shader</string>
@@ -519,7 +519,7 @@
     <string name="sub_color_custom">Custom</string>
     <string name="color_channel_alpha">Opacity</string>
     <string name="sub_style_disabled_bitmap_hint">Bitmap subtitles cannot be restyled</string>
-    <string name="sub_style_ass_respect_hint">Subtitle has its own styling; style changes won\'t apply</string>
+    <string name="sub_style_ass_respect_hint">Subtitle uses its own style; changes won\'t apply</string>
     <string name="sub_style_scope_hint">Styles apply to text subtitles only</string>
     <string name="sub_secondary_bitmap_hint">Bitmap subtitles cannot be secondary</string>
     <string name="sub_ass_override_mode_title">Embedded styling</string>
@@ -557,7 +557,7 @@
     <string name="sub_online_downloading">Downloading &amp; loading…</string>
     <string name="sub_online_loaded">Subtitle downloaded and loaded</string>
     <string name="sub_online_download_failed">Failed to download subtitle</string>
-    <string name="sub_online_no_sources">No online subtitle sources enabled. Configure an API Key in Settings → Audio &amp; Subtitles → Online subtitle sources.</string>
+    <string name="sub_online_no_sources">No sources enabled. Configure an API Key in Settings → Subtitles.</string>
     <string name="sub_online_filter_all">All (%1$d)</string>
     <string name="sub_online_filter_source_fmt">%1$s (%2$d)</string>
     <string name="sub_online_partial_error_fmt">Some sources failed: %1$s</string>
@@ -566,20 +566,19 @@
     <string name="sub_online_source_enabled">Enabled</string>
     <string name="sub_online_source_not_configured">Key required</string>
     <string name="sub_online_source_key_label">API Key / Token</string>
-    <string name="sub_online_source_key_hint">Enter your API Key or Token</string>
     <string name="sub_online_source_opensubtitles_desc">Official REST API; requires an API Key from opensubtitles.com</string>
     <string name="sub_online_source_assrt_desc">Official ASSRT API; requires a Token from assrt.net</string>
     <string name="sub_online_builtin_sources_section">Official sources</string>
     <string name="sub_online_custom_sources_section">Custom sources</string>
     <string name="sub_online_custom_add">Add custom source</string>
     <string name="sub_online_custom_edit">Edit custom source</string>
-    <string name="sub_online_custom_empty">No custom sources yet. Configure an HTTP JSON endpoint using {query} as the search keyword placeholder.</string>
+    <string name="sub_online_custom_empty">No custom sources. Add an HTTP JSON endpoint using {query}.</string>
     <string name="sub_online_custom_name_label">Source name</string>
     <string name="sub_online_custom_name_hint">e.g. My Subtitle API</string>
     <string name="sub_online_custom_url_label">Search URL template</string>
     <string name="sub_online_custom_url_hint">https://example.com/sub/search?q={query}</string>
-    <string name="sub_online_custom_url_helper">Supports JSON fields: title / name, url / download_url, lang / language, ext / format</string>
-    <string name="sub_online_custom_key_optional">API Key (optional, sent as Bearer &amp; X-Api-Key)</string>
+    <string name="sub_online_custom_url_helper">JSON keys: title/name, url/download_url, lang/language, ext/format</string>
+    <string name="sub_online_custom_key_optional">API Key (optional, Bearer / X-Api-Key)</string>
     <string name="sub_online_custom_delete">Delete source</string>
     <string name="sub_online_sources_count_fmt">%1$d source(s) active</string>
     <string name="sub_online_manage_sources">Sources</string>
@@ -596,7 +595,7 @@
     <string name="sub_style_preset_save_title">Save preset</string>
     <string name="sub_style_preset_name_hint">Enter preset name</string>
     <string name="sub_style_preset_delete_title">Delete style preset?</string>
-    <string name="sub_style_preset_delete_desc">Delete "%1$s"?</string>
+    <string name="sub_style_preset_delete_desc">Deletes preset "%1$s". This cannot be undone.</string>
     <string name="sub_style_preset_manage_hint">Long-press to delete</string>
     <string name="sheet_section_sub_acquire">Get subtitles</string>
     <string name="sheet_section_sub_fonts_encoding">Fonts &amp; encoding</string>
@@ -613,7 +612,7 @@
     <string name="skip_scope_unavailable">This video has no identifiable folder, so settings cannot be saved</string>
     <string name="skip_unsaved">Unsaved changes</string>
     <string name="skip_confirm_discard_title">Discard these changes?</string>
-    <string name="skip_confirm_discard_desc">Your adjustments will not be applied. Saved settings are unaffected.</string>
+    <string name="skip_confirm_discard_desc">Discards current edits without affecting saved settings.</string>
     <string name="skip_auto_skipped_intro">Skipped intro</string>
     <string name="skip_auto_skipped_outro">Skipped outro</string>
     <string name="skip_upcoming_intro_fmt">Skipping intro in %1$ds</string>
@@ -698,13 +697,13 @@
     <string name="remote_port_label">Port</string>
     <string name="remote_port_invalid">Port must be between 1 and 65535</string>
     <string name="remote_duplicate_title">Server already exists</string>
-    <string name="remote_duplicate_message">A server with the same address (%1$s:%2$d) has already been saved. Save another copy anyway?</string>
+    <string name="remote_duplicate_message">Server %1$s:%2$d already exists. Save another copy?</string>
     <string name="remote_save_anyway">Save anyway</string>
     <string name="remote_test_fail_save_title">Connection test failed</string>
-    <string name="remote_test_fail_save_message">Connection test failed (%1$s). This configuration may not be reachable. Save it anyway?</string>
+    <string name="remote_test_fail_save_message">Connection test failed (%1$s). Save anyway?</string>
     <string name="remote_share_label">Share</string>
     <string name="remote_custom_headers_label">Custom headers</string>
-    <string name="remote_custom_headers_hint">One "Name: value" per line, sent with every browse and playback request; values must not contain commas</string>
+    <string name="remote_custom_headers_hint">One "Name: value" per line; values cannot contain commas</string>
     <string name="remote_header_error_format">Header format: one "Name: value" per line</string>
     <string name="remote_header_error_comma">Header names and values must not contain commas</string>
     <string name="remote_base_path_label">Base Path</string>
@@ -729,20 +728,20 @@
     <string name="remote_error_not_found">Path or share not found</string>
     <string name="remote_error_timeout">Connection timed out — check server availability</string>
     <string name="remote_error_tls">TLS verification failed — try enabling "Trust self-signed certificates"</string>
-    <string name="remote_error_network">Cannot reach server — check host, port, or LAN connection</string>
+    <string name="remote_error_network">Cannot reach server — check host or network</string>
     <string name="remote_error_invalid_config">Invalid server configuration</string>
     <string name="remote_error_unknown">Connection failed — please try again</string>
     <string name="remote_root_breadcrumb">Root</string>
     <string name="remote_input_required">Required fields are missing</string>
     <string name="remote_count_badge_fmt">%1$d videos</string>
-    <string name="remote_local_network_permission_required">Local network permission is required to discover or access LAN devices</string>
+    <string name="remote_local_network_permission_required">Local network permission required to access LAN devices</string>
     <string name="remote_share_optional_placeholder">Optional</string>
     <string name="remote_scan_smb_hosts">Scan LAN</string>
     <string name="remote_rescan_lan">Rescan</string>
     <string name="remote_smb_discovering">Scanning LAN for servers…</string>
     <string name="remote_smb_discovery_empty">No LAN servers found — enter address manually</string>
-    <string name="remote_smb_discovery_empty_hint">Make sure the server is on and connected to the same network</string>
-    <string name="remote_discovery_idle_empty">Tap &quot;Scan LAN&quot; to find servers on your network</string>
+    <string name="remote_smb_discovery_empty_hint">Ensure the server is on the same network</string>
+    <string name="remote_discovery_idle_empty">Tap &quot;Scan LAN&quot; to find servers</string>
     <string name="remote_retry">Retry</string>
     <string name="remote_edit">Edit</string>
     <string name="remote_edit_server">Edit Server</string>
@@ -759,9 +758,9 @@
     <string name="remote_discovered_devices">LAN Devices</string>
     <string name="remote_already_added">Added</string>
     <string name="remote_delete_confirm_title">Delete Server?</string>
-    <string name="remote_delete_confirm_message">Remove "%1$s"? This only deletes the saved connection — files on the server are not affected.</string>
+    <string name="remote_delete_confirm_message">Deletes "%1$s" connection only; server files stay intact.</string>
     <string name="remote_host_placeholder">192.168.1.10 / nas.example.com</string>
-    <string name="remote_host_parse_hint">Paste a full URL, or type IP:port/path directly</string>
+    <string name="remote_host_parse_hint">Paste URL or enter IP:port/path</string>
     <string name="remote_base_path_placeholder">/dav</string>
     <string name="remote_headers_placeholder">X-Custom-Auth: token123</string>
     <string name="cd_show_password">Show password</string>
@@ -773,7 +772,7 @@
     <string name="favorite_rename">Rename</string>
     <string name="favorite_move_to">Move to…</string>
     <string name="favorite_remove">Remove</string>
-    <string name="favorite_remove_folder_confirm">Remove collection "%1$s"? Items inside will be removed too — source files are not affected.</string>
+    <string name="favorite_remove_folder_confirm">Removes "%1$s" and its items; source files stay intact.</string>
     <string name="favorite_open_dir">Open Folder</string>
     <string name="favorite_pick_target_title">Add to Collection</string>
     <string name="favorite_pick_empty_hint">No collections yet — create one</string>
@@ -789,12 +788,12 @@
     <string name="playlist_new">New Collection</string>
     <string name="playlist_import_success_fmt">Added "%1$s" (%2$d items)</string>
     <string name="network_stream_headers_toggle">Custom HTTP headers (optional)</string>
-    <string name="network_stream_headers_hint">One "Name: value" per line, e.g.:\nReferer: https://example.com\nUser-Agent: CustomUA/1.0</string>
+    <string name="network_stream_headers_hint">One "Name: value" per line, e.g.\nReferer: https://example.com</string>
     <string name="network_stream_headers_error">Invalid header format: each line must be "Name: value"</string>
     <string name="playlist_empty_title">No Collections</string>
-    <string name="playlist_empty_desc">Create collections to organize your videos and streams</string>
+    <string name="playlist_empty_desc">Group videos and streams into collections</string>
     <string name="playlist_folder_empty_title">Collection is empty</string>
-    <string name="playlist_folder_empty_desc">Tap "Add to Collection" on any video or stream to add it here</string>
+    <string name="playlist_folder_empty_desc">Use "Add to Collection" in any video menu</string>
     <string name="playlist_item_count_fmt">%1$d items</string>
     <string name="playlist_new_hint">Collection name</string>
     <string name="home_tab_files">Files</string>
@@ -802,7 +801,7 @@
     <string name="home_history_title">History</string>
     <string name="history_clear_all">Clear history</string>
     <string name="history_clear_confirm_title">Clear all playback history?</string>
-    <string name="history_clear_confirm_message">This removes all watch progress and history records without deleting any video files.</string>
+    <string name="history_clear_confirm_message">Clears watch progress and history without deleting files.</string>
     <string name="home_local_group">Local Folders</string>
     <string name="home_network_group">Servers</string>
     <string name="home_recent_filter_all">All</string>
@@ -816,7 +815,7 @@
     <string name="folder_action_hide">Hide</string>
     <string name="folder_hidden_toast_fmt">Hidden "%1$s". Restore it in Manage Folders.</string>
     <string name="folders_hidden_section_title">Hidden Folders</string>
-    <string name="folders_hidden_empty_hint">Long-press any folder on Home to hide unwanted directories.</string>
+    <string name="folders_hidden_empty_hint">Long-press any folder on Home to hide it</string>
     <string name="folders_action_unhide">Restore</string>
     <string name="folders_action_restore_all">Restore all</string>
     <string name="search_recent_title">Recent Searches</string>
@@ -842,18 +841,18 @@
     <string name="home_local_sources_title">Choose Local Video Sources</string>
     <string name="home_local_sources_desc">Auto-scan the system media library, or pick specific folders — use either or both</string>
     <string name="local_source_mediastore_title">System Media Library</string>
-    <string name="local_source_mediastore_desc">Automatically scan Photos, Downloads, and public video folders</string>
+    <string name="local_source_mediastore_desc">Auto-scan public video folders on device</string>
     <string name="local_source_saf_title">Added Folders</string>
     <string name="local_source_saf_desc">No global permission needed; pick hidden or external folders</string>
     <string name="local_source_status_enabled">Enabled</string>
     <string name="local_source_status_partial">Partial</string>
     <string name="local_source_status_disabled">Off</string>
-    <string name="local_source_mediastore_partial_desc">Only selected videos are visible; tap to select more or allow all</string>
-    <string name="local_source_mediastore_disabled_desc">Grant media permission to auto-discover device videos</string>
-    <string name="local_source_mediastore_denied_desc">Permission disabled; tap to open system settings</string>
+    <string name="local_source_mediastore_partial_desc">Only selected videos; tap to adjust access</string>
+    <string name="local_source_mediastore_disabled_desc">Grant access to auto-scan device videos</string>
+    <string name="local_source_mediastore_denied_desc">Permission denied; tap to open Settings</string>
     <string name="local_source_saf_section_title">Added Folders</string>
     <string name="local_source_saf_empty_title">No Folders Added</string>
-    <string name="local_source_saf_empty_desc">Add hidden (.nomedia) or external storage folders</string>
+    <string name="local_source_saf_empty_desc">Tap to add hidden or external folders</string>
     <string name="subtitle_auto_match_grant_title">Enable Folder Subtitle Auto-Match</string>
     <string name="subtitle_auto_match_grant_desc">Authorize this folder to auto-load companion .ass / .srt subtitles</string>
     <string name="subtitle_auto_match_grant_action">Authorize</string>
@@ -868,20 +867,20 @@
     <string name="sub_fonts_import_folder">Import font folder</string>
     <string name="sub_fonts_clear_all">Clear all</string>
     <string name="sub_fonts_clear_confirm_title">Clear all custom fonts?</string>
-    <string name="sub_fonts_clear_confirm_desc">Remove %d imported font file(s) from app storage. Original files are unaffected.</string>
-    <string name="sub_fonts_empty_sheet_hint">No custom fonts imported yet. Supports .ttf, .otf, .ttc, and .otc files for ASS subtitle rendering.</string>
+    <string name="sub_fonts_clear_confirm_desc">Removes %d imported font(s); original files stay intact.</string>
+    <string name="sub_fonts_empty_sheet_hint">No fonts yet. Supports .ttf, .otf, .ttc, .otc.</string>
     <string name="sub_fonts_import_success_fmt">Imported %d font(s)</string>
     <string name="sub_fonts_import_partial_fmt">Imported %1$d font(s), skipped %2$d</string>
     <string name="sub_fonts_import_none">No supported font files found (.ttf / .otf / .ttc)</string>
     <string name="sub_fonts_delete_cd">Delete font</string>
     <string name="sub_fonts_applying_hint">Applies on subtitle reload or next playback</string>
     <string name="settings_two_pane_placeholder_title">Select a setting</string>
-    <string name="settings_two_pane_placeholder_desc">Choose an item on the left to view and adjust its options</string>
+    <string name="settings_two_pane_placeholder_desc">Select an item on the left to adjust</string>
     <string name="network_recent_streams_section">Recent Streams</string>
     <string name="network_streams_expand_all_fmt">All (%d)</string>
     <string name="network_streams_collapse">Collapse</string>
     <string name="network_empty_all_title">No network content</string>
-    <string name="network_empty_all_desc">Add an SMB / WebDAV server, or open a stream URL to play</string>
+    <string name="network_empty_all_desc">Add an SMB / WebDAV server or open a URL</string>
     <string name="network_search_hint">Search servers or streams</string>
     <string name="network_server_count_fmt">%d servers</string>
     <string name="network_refresh_status">Refresh connection status</string>
@@ -890,7 +889,7 @@
     <string name="sort_field_status">Status</string>
     <string name="remote_filter_video_only">Videos only</string>
     <string name="remote_filter_video_empty_title">No videos in this folder</string>
-    <string name="remote_filter_video_empty_desc">Subtitles and other files are hidden by filter</string>
+    <string name="remote_filter_video_empty_desc">Non-video files are hidden by filter</string>
     <string name="remote_filter_show_all">Show all files</string>
 
 </resources>
