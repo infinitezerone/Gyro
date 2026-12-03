@@ -23,15 +23,22 @@ jj --no-pager log -r 'master..@' -n 20
   jj --no-pager describe -r <rev> -m "<type>(<scope>): <subject>"
   ```
 - **Separate unrelated edits accidentally mixed into `@`**:
-  Move only specific paths to a clean commit (`jj --no-pager commit -m "..." <path1> <path2>`), leaving remaining edits in `@`.
+  Split non-interactively with explicit paths (`jj --no-pager split <path1> <path2> -m "<type>(<scope>): <subject>"`) or move only specific paths into a commit (`jj --no-pager commit -m "<type>(<scope>): <subject>" <path1> <path2>`), leaving the remaining edits in `@`. Never run bare `jj split` without file paths (it launches an interactive editor).
+- **Discard a broken exploration or wrong-direction change**:
+  ```bash
+  jj --no-pager abandon
+  ```
 
 ## 2. Pre-Push Validation & Bookmark Flow
 
 1. Run encoding check over changed text files:
    ```bash
-   python3 scripts/check_encoding.py <file1> <file2> ...
+   python scripts/check_encoding.py <file1> <file2> ...
    ```
-2. Validate every commit subject in `master..@` (for example via `jj --no-pager log -r 'master..@' --no-graph -T 'description.first_line() ++ "\n"' | while IFS= read -r line; do [ -z "$line" ] || printf '%s\n' "$line" | python3 scripts/validate_commits.py --scan-stdin; done`).
+2. Validate every commit subject in `master..@` (or run `python scripts/jj_guard.py check`, which also checks `--rust` / `--android` / `--full` when requested):
+   ```bash
+   python scripts/jj_guard.py check --rev 'master..@'
+   ```
 3. Verify working copy `@` is empty (`jj --no-pager status` shows no stray changes), then move the bookmark and push only when the user explicitly requests pushing:
    ```bash
    jj --no-pager bookmark set master -r @-
