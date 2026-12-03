@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -49,6 +51,7 @@ import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.settings.SettingsViewModel
+import java.net.URI
 import java.util.UUID
 
 @Composable
@@ -167,14 +170,25 @@ fun OnlineSubtitleSourcesContent(
                 )
             },
             text = {
-                GyroTextField(
-                    value = keyText,
-                    onValueChange = { keyText = it },
-                    placeholder = "API Key / Token",
-                    showClearButton = true,
-                    autoFocus = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                )
+                val portalDomain = when (sourceId) {
+                    OnlineSubtitleSourceId.OPENSUBTITLES -> "opensubtitles.com"
+                    OnlineSubtitleSourceId.ASSRT -> "assrt.net"
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GyroTextField(
+                        value = keyText,
+                        onValueChange = { keyText = it },
+                        placeholder = "API Key / Token",
+                        showClearButton = true,
+                        autoFocus = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    )
+                    Text(
+                        text = stringResource(R.string.sub_online_builtin_key_source_fmt, portalDomain),
+                        fontSize = 11.5.sp,
+                        color = GyroColors.TextMuted,
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -240,8 +254,10 @@ private fun CustomSubtitleSourceDialog(
     var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
     var urlTemplate by remember(initial?.id) { mutableStateOf(initial?.searchUrlTemplate.orEmpty()) }
     var apiKey by remember(initial?.id) { mutableStateOf(initial?.apiKey.orEmpty()) }
-    val canSave = name.isNotBlank() &&
-        (urlTemplate.trim().startsWith("http://") || urlTemplate.trim().startsWith("https://"))
+    val trimmedUrl = urlTemplate.trim()
+    val hasHttp = trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
+    val hasQueryToken = "{query}" in trimmedUrl
+    val canSave = hasHttp && hasQueryToken
 
     GyroAlertDialog(
         onDismissRequest = onDismiss,
@@ -257,18 +273,6 @@ private fun CustomSubtitleSourceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = stringResource(R.string.sub_online_custom_name_label),
-                    fontSize = 12.sp,
-                    color = GyroColors.TextSecondary,
-                )
-                GyroTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = stringResource(R.string.sub_online_custom_name_hint),
-                    showClearButton = true,
-                    autoFocus = true,
-                )
-                Text(
                     text = stringResource(R.string.sub_online_custom_url_label),
                     fontSize = 12.sp,
                     color = GyroColors.TextSecondary,
@@ -278,11 +282,42 @@ private fun CustomSubtitleSourceDialog(
                     onValueChange = { urlTemplate = it },
                     placeholder = stringResource(R.string.sub_online_custom_url_hint),
                     showClearButton = true,
+                    autoFocus = true,
+                    errorText = if (hasHttp && !hasQueryToken) {
+                        stringResource(R.string.sub_online_custom_url_missing_query)
+                    } else {
+                        null
+                    },
                 )
+                if (hasHttp && !hasQueryToken) {
+                    GyroChip(
+                        label = "+ {query}",
+                        selected = false,
+                        onClick = {
+                            val sep = when {
+                                trimmedUrl.endsWith("=") || trimmedUrl.endsWith("/") -> ""
+                                "?" in trimmedUrl -> "&q="
+                                else -> "?q="
+                            }
+                            urlTemplate = "$trimmedUrl$sep{query}"
+                        },
+                    )
+                }
                 Text(
                     text = stringResource(R.string.sub_online_custom_url_helper),
                     fontSize = 11.sp,
                     color = GyroColors.TextMuted,
+                )
+                Text(
+                    text = stringResource(R.string.sub_online_custom_name_label),
+                    fontSize = 12.sp,
+                    color = GyroColors.TextSecondary,
+                )
+                GyroTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    placeholder = stringResource(R.string.sub_online_custom_name_hint),
+                    showClearButton = true,
                 )
                 Text(
                     text = stringResource(R.string.sub_online_custom_key_optional),
@@ -312,11 +347,12 @@ private fun CustomSubtitleSourceDialog(
                 TextButton(
                     enabled = canSave,
                     onClick = {
+                        val resolvedName = name.trim().ifBlank { deriveSourceNameFromUrl(trimmedUrl) }
                         onSave(
                             CustomOnlineSubtitleSource(
                                 id = initial?.id ?: UUID.randomUUID().toString(),
-                                name = name.trim(),
-                                searchUrlTemplate = urlTemplate.trim(),
+                                name = resolvedName,
+                                searchUrlTemplate = trimmedUrl,
                                 apiKey = apiKey.trim(),
                                 enabled = initial?.enabled ?: true,
                             ),
@@ -376,10 +412,22 @@ private fun OnlineSubtitleSourceRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            imageVector = GyroIcons.ChevronRight,
+            contentDescription = null,
+            tint = GyroColors.TextMuted,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
         GyroSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )
     }
+}
+
+private fun deriveSourceNameFromUrl(url: String): String {
+    val host = runCatching { URI(url).host }.getOrNull().orEmpty().removePrefix("www.")
+    return host.ifBlank { "Subtitle Source" }
 }

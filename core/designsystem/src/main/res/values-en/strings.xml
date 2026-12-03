@@ -570,10 +570,13 @@
     <string name="sub_online_custom_add">Add source</string>
     <string name="sub_online_custom_edit">Edit source</string>
     <string name="sub_online_custom_name_label">Source name</string>
-    <string name="sub_online_custom_name_hint">e.g. My Subtitle API</string>
+    <string name="sub_online_custom_name_hint">Optional — defaults to domain</string>
     <string name="sub_online_custom_url_label">Search URL template</string>
     <string name="sub_online_custom_url_hint">https://example.com/sub/search?q={query}</string>
     <string name="sub_online_custom_url_helper">JSON keys: title/name, url/download_url, lang/language, ext/format</string>
+    <string name="sub_online_custom_url_missing_query">URL must include {query}</string>
+    <string name="sub_online_builtin_key_source_fmt">Get a key at %1$s</string>
+    <string name="sub_online_recommended">Best</string>
     <string name="sub_online_custom_key_optional">API Key (optional, Bearer / X-Api-Key)</string>
     <string name="sub_online_custom_delete">Delete source</string>
     <string name="sub_online_sources_count_fmt">%1$d source(s) active</string>

@@ -579,10 +579,13 @@
     <string name="sub_online_custom_add">添加字幕源</string>
     <string name="sub_online_custom_edit">编辑字幕源</string>
     <string name="sub_online_custom_name_label">源名称</string>
-    <string name="sub_online_custom_name_hint">例如：我的字幕站</string>
+    <string name="sub_online_custom_name_hint">选填，留空自动取域名</string>
     <string name="sub_online_custom_url_label">搜索接口 URL 模板</string>
     <string name="sub_online_custom_url_hint">https://example.com/sub/search?q={query}</string>
     <string name="sub_online_custom_url_helper">JSON 字段：title/name、url/download_url、lang/language、ext/format</string>
+    <string name="sub_online_custom_url_missing_query">URL 需包含 {query} 占位符</string>
+    <string name="sub_online_builtin_key_source_fmt">在 %1$s 申请并填入</string>
+    <string name="sub_online_recommended">推荐</string>
     <string name="sub_online_custom_key_optional">API Key（可选，Bearer / X-Api-Key）</string>
     <string name="sub_online_custom_delete">删除此源</string>
     <string name="sub_online_sources_count_fmt">已启用 %1$d 个字幕源</string>

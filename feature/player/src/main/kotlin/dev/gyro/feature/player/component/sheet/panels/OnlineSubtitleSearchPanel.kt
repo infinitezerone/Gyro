@@ -49,7 +49,6 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
-import java.util.Locale
 
 private enum class LangFilter {
     ALL,
@@ -122,13 +121,24 @@ internal fun OnlineSubtitleSearchPanelContent(
                 onSubmit = submitSearch,
                 modifier = Modifier.weight(1f),
             )
-            GyroButton(
-                text = stringResource(R.string.sub_online_search_action),
-                onClick = submitSearch,
-                enabled = !onlineState.isSearching && queryText.isNotBlank(),
-                height = 44.dp,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-            )
+            val searchEnabled = !onlineState.isSearching && queryText.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f) else GyroColors.SurfaceVariant,
+                    )
+                    .clickable(enabled = searchEnabled, onClick = submitSearch),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Search,
+                    contentDescription = stringResource(R.string.sub_online_search_action),
+                    tint = if (searchEnabled) GyroColors.PrimaryLight else GyroColors.TextMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
 
         if (onlineState.sourceStatuses.isNotEmpty() || !onlineState.noEnabledSources) {
@@ -310,6 +320,7 @@ internal fun OnlineSubtitleSearchPanelContent(
                         if (index > 0) GyroGroupDivider()
                         OnlineSubtitleResultRow(
                             item = item,
+                            isRecommended = index == 0 && filteredResults.size > 1,
                             isDownloading = onlineState.downloadingId == item.id,
                             isLoaded = onlineState.loadedId == item.id,
                             enabled = onlineState.downloadingId == null,
@@ -325,19 +336,17 @@ internal fun OnlineSubtitleSearchPanelContent(
 @Composable
 private fun OnlineSubtitleResultRow(
     item: OnlineSubtitleItem,
+    isRecommended: Boolean,
     isDownloading: Boolean,
     isLoaded: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val showFileName = item.fileName.isNotBlank() &&
-        !item.fileName.equals(item.title, ignoreCase = true)
+        normalizeForCompare(item.fileName) != normalizeForCompare(item.title)
     val metaLine = buildList {
         item.languages.firstOrNull()?.let { add(it) }
         add(item.sourceName)
-        if (item.score > 0.05) {
-            add("★ ${String.format(Locale.US, "%.1f", item.score)}")
-        }
     }.joinToString(" · ")
 
     Row(
@@ -373,6 +382,9 @@ private fun OnlineSubtitleResultRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FormatBadge(ext = item.extension)
+                if (isRecommended) {
+                    RecommendedBadge()
+                }
                 Text(
                     text = if (isDownloading) {
                         stringResource(R.string.sub_online_downloading)
@@ -399,7 +411,7 @@ private fun OnlineSubtitleResultRow(
                 modifier = Modifier.size(20.dp),
             )
             else -> Icon(
-                imageVector = GyroIcons.Globe,
+                imageVector = GyroIcons.ArrowDownward,
                 contentDescription = null,
                 tint = GyroColors.TextSecondary,
                 modifier = Modifier.size(18.dp),
@@ -407,6 +419,28 @@ private fun OnlineSubtitleResultRow(
         }
     }
 }
+
+@Composable
+private fun RecommendedBadge() {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(GyroColors.AccentGreenStrong.copy(alpha = 0.14f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.sub_online_recommended),
+            color = GyroColors.AccentGreenStrong,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+private fun normalizeForCompare(text: String): String =
+    text.substringBeforeLast('.')
+        .lowercase()
+        .replace(Regex("""[._\-\s]+"""), "")
 
 @Composable
 private fun FormatBadge(ext: String) {
