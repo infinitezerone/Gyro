@@ -117,18 +117,27 @@ fun OnlineSubtitleSourcesContent(
                         val config = settings.onlineSubtitleSources[sourceId.key]
                             ?: OnlineSubtitleSourceConfig()
                         val hasKey = config.apiKey.isNotBlank()
+                        val isEnabled = sourceId.isEnabled(settings.onlineSubtitleSources[sourceId.key])
+                        val rowSubtitle = when {
+                            !sourceId.requiresApiKey -> stringResource(R.string.sub_online_source_thunder_desc)
+                            hasKey -> "API Key ••••${config.apiKey.takeLast(4)}"
+                            else -> stringResource(R.string.sub_online_source_not_configured)
+                        }
                         OnlineSubtitleSourceRow(
                             title = sourceId.displayName,
-                            subtitle = if (hasKey) {
-                                "API Key ••••${config.apiKey.takeLast(4)}"
-                            } else {
-                                stringResource(R.string.sub_online_source_not_configured)
+                            subtitle = rowSubtitle,
+                            subtitleHighlighted = sourceId.requiresApiKey && hasKey,
+                            editable = sourceId.requiresApiKey,
+                            checked = isEnabled,
+                            onClick = {
+                                if (sourceId.requiresApiKey) {
+                                    editingBuiltIn = sourceId
+                                } else {
+                                    onUpdateBuiltInSource(sourceId, config.copy(enabled = !isEnabled))
+                                }
                             },
-                            subtitleHighlighted = hasKey,
-                            checked = config.enabled && hasKey,
-                            onClick = { editingBuiltIn = sourceId },
                             onCheckedChange = { checked ->
-                                if (checked && !hasKey) {
+                                if (sourceId.requiresApiKey && checked && !hasKey) {
                                     editingBuiltIn = sourceId
                                 } else {
                                     onUpdateBuiltInSource(sourceId, config.copy(enabled = checked))
@@ -172,6 +181,7 @@ fun OnlineSubtitleSourcesContent(
             },
             text = {
                 val portalDomain = when (sourceId) {
+                    OnlineSubtitleSourceId.THUNDER -> ""
                     OnlineSubtitleSourceId.OPENSUBTITLES -> "opensubtitles.com"
                     OnlineSubtitleSourceId.ASSRT -> "assrt.net"
                 }
@@ -411,6 +421,7 @@ private fun OnlineSubtitleSourceRow(
     onClick: () -> Unit,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    editable: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -436,13 +447,15 @@ private fun OnlineSubtitleSourceRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        Icon(
-            imageVector = GyroIcons.ChevronRight,
-            contentDescription = null,
-            tint = GyroColors.TextMuted,
-            modifier = Modifier.size(16.dp),
-        )
+        if (editable) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = GyroIcons.ChevronRight,
+                contentDescription = null,
+                tint = GyroColors.TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
+        }
         Spacer(modifier = Modifier.width(8.dp))
         GyroSwitch(
             checked = checked,

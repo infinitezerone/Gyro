@@ -224,4 +224,50 @@ class DefaultOnlineSubtitleRepositoryTest {
 
         assertEquals(listOf("3", "2", "1"), result.items.map { it.id })
     }
+
+    @Test
+    fun search_ranksHashMatchAbovePlainKeywordMatches() = runBlocking {
+        val keywordItem = OnlineSubtitleItem(
+            id = "kw",
+            title = "Movie",
+            fileName = "Movie.chs.ass",
+            extension = "ass",
+            languages = listOf("zh"),
+            downloadUrl = "https://example.com/kw.ass",
+            sourceName = OnlineSubtitleSourceId.OPENSUBTITLES.displayName,
+            score = 10.0,
+            isHashMatch = false,
+        )
+        val hashItem = OnlineSubtitleItem(
+            id = "hash",
+            title = "Movie Hash",
+            fileName = "Movie.srt",
+            extension = "srt",
+            languages = listOf("zh"),
+            downloadUrl = "https://example.com/hash.srt",
+            sourceName = OnlineSubtitleSourceId.THUNDER.displayName,
+            score = 1.0,
+            isHashMatch = true,
+        )
+        val thunderProvider = object : OnlineSubtitleProvider {
+            override val id = OnlineSubtitleSourceId.THUNDER
+            override val requiresApiKey = false
+            override suspend fun search(query: String, apiKey: String) = listOf(hashItem)
+            override suspend fun download(item: OnlineSubtitleItem, targetFile: File, apiKey: String) = true
+        }
+        val osProvider = object : OnlineSubtitleProvider {
+            override val id = OnlineSubtitleSourceId.OPENSUBTITLES
+            override suspend fun search(query: String, apiKey: String) = listOf(keywordItem)
+            override suspend fun download(item: OnlineSubtitleItem, targetFile: File, apiKey: String) = true
+        }
+
+        val repo = DefaultOnlineSubtitleRepository(
+            context = context,
+            ioDispatcher = Dispatchers.IO,
+            providers = setOf(osProvider, thunderProvider),
+            settingsRepository = fakeSettingsRepository(),
+        )
+        val result = repo.search("Movie") as OnlineSubtitleSearchResult.Success
+        assertEquals(listOf("hash", "kw"), result.items.map { it.id })
+    }
 }

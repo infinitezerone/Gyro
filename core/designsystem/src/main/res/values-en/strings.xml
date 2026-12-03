@@ -565,6 +565,8 @@
     <string name="sub_online_sources_desc">Manage subtitle providers and API keys</string>
     <string name="sub_online_source_enabled">Enabled</string>
     <string name="sub_online_source_not_configured">Key required</string>
+    <string name="sub_online_source_thunder_desc">No key · File fingerprint match</string>
+    <string name="sub_online_exact_match">Exact match</string>
     <string name="sub_online_source_opensubtitles_desc">Official REST API; requires an API Key from opensubtitles.com</string>
     <string name="sub_online_source_assrt_desc">Official ASSRT API; requires a Token from assrt.net</string>
     <string name="sub_online_custom_add">Add source</string>

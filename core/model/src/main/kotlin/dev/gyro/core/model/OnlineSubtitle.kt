@@ -3,15 +3,32 @@ package dev.gyro.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class OnlineSubtitleSourceId(val key: String, val displayName: String) {
-    OPENSUBTITLES("opensubtitles", "OpenSubtitles"),
-    ASSRT("assrt", "ASSRT");
+enum class OnlineSubtitleSourceId(
+    val key: String,
+    val displayName: String,
+    val requiresApiKey: Boolean = true,
+) {
+    THUNDER("thunder", "迅雷字幕", requiresApiKey = false),
+    OPENSUBTITLES("opensubtitles", "OpenSubtitles", requiresApiKey = true),
+    ASSRT("assrt", "ASSRT", requiresApiKey = true);
+
+    fun isEnabled(config: OnlineSubtitleSourceConfig?): Boolean = if (!requiresApiKey) {
+        config?.enabled ?: true
+    } else {
+        config?.enabled == true && config.apiKey.isNotBlank()
+    }
 
     companion object {
         fun fromKey(key: String): OnlineSubtitleSourceId? =
             entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
     }
 }
+
+data class VideoFingerprint(
+    val fileSizeBytes: Long,
+    val openSubtitlesHash: String? = null,
+    val thunderCid: String? = null,
+)
 
 @Serializable
 data class OnlineSubtitleSourceConfig(
@@ -45,6 +62,7 @@ data class OnlineSubtitleItem(
     val sourceName: String,
     val durationMs: Long = 0L,
     val score: Double = 0.0,
+    val isHashMatch: Boolean = false,
 )
 
 sealed interface OnlineSubtitleSearchResult {

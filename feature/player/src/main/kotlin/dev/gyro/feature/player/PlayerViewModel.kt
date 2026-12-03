@@ -419,7 +419,16 @@ class PlayerViewModel @Inject constructor(
                     downloadFailed = false,
                 )
             }
-            when (val result = onlineSubtitleRepository.search(trimmed, mediaTitle = _mediaInfo.value?.title)) {
+            val effectiveTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+                ?: state.value.mediaTitle.takeIf { it.isNotBlank() }
+                ?: activeUri.value?.lastPathSegment
+            when (
+                val result = onlineSubtitleRepository.search(
+                    query = trimmed,
+                    mediaTitle = effectiveTitle,
+                    mediaUri = activeUri.value?.toString(),
+                )
+            ) {
                 is OnlineSubtitleSearchResult.Success -> {
                     _onlineSubtitleState.update {
                         it.copy(
@@ -470,7 +479,10 @@ class PlayerViewModel @Inject constructor(
                     downloadFailed = false,
                 )
             }
-            val uri = onlineSubtitleRepository.downloadToCache(item, mediaTitle = _mediaInfo.value?.title)
+            val effectiveTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+                ?: state.value.mediaTitle.takeIf { it.isNotBlank() }
+                ?: activeUri.value?.lastPathSegment
+            val uri = onlineSubtitleRepository.downloadToCache(item, mediaTitle = effectiveTitle)
             if (activeUri.value != targetUri) {
                 _onlineSubtitleState.update { it.copy(downloadingId = null) }
                 return@launch

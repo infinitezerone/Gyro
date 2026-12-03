@@ -137,7 +137,7 @@ fun SubtitleSettingsContent(
                 )
                 val enabledBuiltInNames = OnlineSubtitleSourceId.entries.mapNotNull { sourceId ->
                     val cfg = settings.onlineSubtitleSources[sourceId.key]
-                    if (cfg?.enabled == true && cfg.apiKey.isNotBlank()) sourceId.displayName else null
+                    if (sourceId.isEnabled(cfg)) sourceId.displayName else null
                 }
                 val enabledCustomNames = settings.customOnlineSubtitleSources
                     .filter { it.enabled && it.name.isNotBlank() && it.searchUrlTemplate.isNotBlank() }

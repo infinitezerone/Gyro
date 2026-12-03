@@ -7,6 +7,7 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.common.subtitle.ParsedSubtitleMedia
 import dev.gyro.core.common.subtitle.SubtitleQueryParser
+import dev.gyro.core.data.subtitle.VideoFingerprintExtractor
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
@@ -32,13 +33,36 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     private val providers: Set<@JvmSuppressWildcards OnlineSubtitleProvider>,
     private val settingsRepository: SettingsRepository,
-    private val customJsonProvider: CustomJsonSubtitleProvider? = null,
+    private val customJsonProvider: CustomJsonSubtitleProvider?,
+    private val fingerprintExtractor: VideoFingerprintExtractor?,
 ) : OnlineSubtitleRepository {
 
-    override suspend fun search(query: String): OnlineSubtitleSearchResult =
-        search(query, mediaTitle = null)
+    constructor(
+        context: Context,
+        ioDispatcher: CoroutineDispatcher,
+        providers: Set<OnlineSubtitleProvider>,
+        settingsRepository: SettingsRepository,
+        customJsonProvider: CustomJsonSubtitleProvider? = null,
+    ) : this(
+        context = context,
+        ioDispatcher = ioDispatcher,
+        providers = providers,
+        settingsRepository = settingsRepository,
+        customJsonProvider = customJsonProvider,
+        fingerprintExtractor = null,
+    )
 
-    override suspend fun search(query: String, mediaTitle: String?): OnlineSubtitleSearchResult = withContext(ioDispatcher) {
+    override suspend fun search(query: String): OnlineSubtitleSearchResult =
+        search(query, mediaTitle = null, mediaUri = null)
+
+    override suspend fun search(query: String, mediaTitle: String?): OnlineSubtitleSearchResult =
+        search(query, mediaTitle = mediaTitle, mediaUri = null)
+
+    override suspend fun search(
+        query: String,
+        mediaTitle: String?,
+        mediaUri: String?,
+    ): OnlineSubtitleSearchResult = withContext(ioDispatcher) {
         val userSettings = settingsRepository.settings.first()
         val sourceConfigs = userSettings.onlineSubtitleSources
         val activeBuiltIns = providers.mapNotNull { provider ->
@@ -62,13 +86,15 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
             return@withContext OnlineSubtitleSearchResult.Success(emptyList())
         }
 
+        val fingerprint = mediaUri?.let { runCatching { fingerprintExtractor?.extract(it) }.getOrNull() }
+
         val outcomes = coroutineScope {
             val builtInJobs = activeBuiltIns.map { (provider, apiKey) ->
                 async {
                     runWithTimeout(
                         sourceId = provider.id.key,
                         sourceName = provider.name,
-                    ) { provider.search(query, apiKey) }
+                    ) { provider.search(query, apiKey, fingerprint) }
                 }
             }
             val customJobs = activeCustomSources.map { custom ->
@@ -203,18 +229,15 @@ class DefaultOnlineSubtitleRepository @Inject constructor(
     private fun isProviderEnabled(
         provider: OnlineSubtitleProvider,
         config: OnlineSubtitleSourceConfig?,
-    ): Boolean {
-        if (config == null) return !provider.requiresApiKey
-        if (!config.enabled) return false
-        return !provider.requiresApiKey || config.apiKey.isNotBlank()
-    }
+    ): Boolean = provider.id.isEnabled(config)
 
     private fun scoreCandidate(
         item: OnlineSubtitleItem,
         mediaContext: ParsedSubtitleMedia,
         preferredLangs: List<String>,
     ): Double {
-        var total = languagePriority(item.languages, preferredLangs) * 100.0
+        var total = if (item.isHashMatch) 200.0 else 0.0
+        total += languagePriority(item.languages, preferredLangs) * 100.0
         total += chineseVariantBonus(item)
 
         val candidateText = "${item.title} ${item.fileName}"

@@ -4,11 +4,13 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSourceId
+import dev.gyro.core.model.VideoFingerprint
 import dev.gyro.core.network.di.BaseHttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -52,18 +54,33 @@ class OpenSubtitlesSubtitleProvider internal constructor(
     override val id: OnlineSubtitleSourceId = OnlineSubtitleSourceId.OPENSUBTITLES
     override val requiresApiKey: Boolean = true
 
-    override suspend fun search(query: String, apiKey: String): List<OnlineSubtitleItem> {
+    override suspend fun search(query: String, apiKey: String): List<OnlineSubtitleItem> =
+        search(query, apiKey, fingerprint = null)
+
+    override suspend fun search(
+        query: String,
+        apiKey: String,
+        fingerprint: VideoFingerprint?,
+    ): List<OnlineSubtitleItem> {
         val cleanedQuery = SubtitleDownloadHelper.stripVideoExtension(query)
         val trimmedKey = apiKey.trim()
-        if (cleanedQuery.isBlank() || trimmedKey.isBlank()) return emptyList()
+        val movieHash = fingerprint?.openSubtitlesHash?.takeIf { it.isNotBlank() }
+        val fileSize = fingerprint?.fileSizeBytes?.takeIf { it > 0L }
+        if ((cleanedQuery.isBlank() && movieHash == null) || trimmedKey.isBlank()) return emptyList()
 
         return withContext(ioDispatcher) {
             val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
                 ?: throw IOException("Invalid base URL: $baseUrl")
-            val url = base.newBuilder()
+            val urlBuilder = base.newBuilder()
                 .addPathSegments("subtitles")
-                .addQueryParameter("query", cleanedQuery)
-                .build()
+            if (cleanedQuery.isNotBlank()) {
+                urlBuilder.addQueryParameter("query", cleanedQuery)
+            }
+            if (movieHash != null && fileSize != null) {
+                urlBuilder.addQueryParameter("moviehash", movieHash)
+                urlBuilder.addQueryParameter("moviebytesize", fileSize.toString())
+            }
+            val url = urlBuilder.build()
 
             val request = Request.Builder()
                 .url(url)
@@ -157,6 +174,7 @@ class OpenSubtitlesSubtitleProvider internal constructor(
                 ?.takeIf { it.isNotBlank() }
             val ratings = attrs["ratings"]?.jsonPrimitive?.doubleOrNull ?: 0.0
             val downloadCount = attrs["download_count"]?.jsonPrimitive?.intOrNull ?: 0
+            val hashMatch = attrs["moviehash_match"]?.jsonPrimitive?.booleanOrNull == true
             val score = ratings + (downloadCount.coerceAtMost(1000) / 1000.0)
 
             OnlineSubtitleItem(
@@ -168,6 +186,7 @@ class OpenSubtitlesSubtitleProvider internal constructor(
                 downloadUrl = "$DOWNLOAD_SCHEME_PREFIX$fileId",
                 sourceName = id.displayName,
                 score = score,
+                isHashMatch = hashMatch,
             )
         }
     }

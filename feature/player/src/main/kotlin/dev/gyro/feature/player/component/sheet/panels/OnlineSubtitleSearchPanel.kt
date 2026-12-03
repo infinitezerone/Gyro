@@ -384,8 +384,10 @@ private fun OnlineSubtitleResultRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FormatBadge(ext = item.extension)
-                if (isRecommended) {
-                    RecommendedBadge()
+                if (item.isHashMatch) {
+                    HighlightBadge(text = stringResource(R.string.sub_online_exact_match))
+                } else if (isRecommended) {
+                    HighlightBadge(text = stringResource(R.string.sub_online_recommended))
                 }
                 Text(
                     text = if (isDownloading) {
@@ -423,7 +425,7 @@ private fun OnlineSubtitleResultRow(
 }
 
 @Composable
-private fun RecommendedBadge() {
+private fun HighlightBadge(text: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -431,7 +433,7 @@ private fun RecommendedBadge() {
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
         Text(
-            text = stringResource(R.string.sub_online_recommended),
+            text = text,
             color = GyroColors.AccentGreenStrong,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,

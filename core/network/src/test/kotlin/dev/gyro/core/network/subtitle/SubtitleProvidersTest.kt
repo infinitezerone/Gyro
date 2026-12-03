@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubtitleProvidersTest {
@@ -146,5 +147,67 @@ class SubtitleProvidersTest {
         assertEquals(listOf("zh-cn"), item.languages)
         assertEquals("MySubSite", item.sourceName)
         assertEquals(9.2, item.score, 0.001)
+    }
+
+    @Test
+    fun thunder_parsesSublistSkipsEmptyAndDecodesNames() {
+        val provider = ThunderSubtitleProvider(
+            httpClient = OkHttpClient(),
+            ioDispatcher = Dispatchers.IO,
+            baseUrl = "http://sub.xmp.sandai.net:8000",
+        )
+        val json = """
+            {
+              "sublist": [
+                {
+                  "scid": "ABC123",
+                  "sname": "C%3A%5CSubs%5CDune.Part.Two.chs.ass",
+                  "language": "未知语言",
+                  "rate": "4",
+                  "surl": "http://subtitle.v.geilijiasu.com/AB/C1/ABC123.ass",
+                  "svote": 1200
+                },
+                {}
+              ]
+            }
+        """.trimIndent()
+
+        val items = provider.parseSearchResponse(json)
+        assertEquals(1, items.size)
+        val item = items.first()
+        assertEquals("ABC123", item.id)
+        assertEquals("Dune.Part.Two.chs.ass", item.fileName)
+        assertEquals("ass", item.extension)
+        assertEquals(listOf("简体"), item.languages)
+        assertEquals(OnlineSubtitleSourceId.THUNDER.displayName, item.sourceName)
+        assertTrue(item.isHashMatch)
+    }
+
+    @Test
+    fun openSubtitles_parsesMovieHashMatchFlag() {
+        val provider = OpenSubtitlesSubtitleProvider(
+            httpClient = OkHttpClient(),
+            ioDispatcher = Dispatchers.IO,
+            baseUrl = "https://api.opensubtitles.com/api/v1",
+        )
+        val json = """
+            {
+              "data": [
+                {
+                  "id": "202",
+                  "attributes": {
+                    "language": "en",
+                    "moviehash_match": true,
+                    "release": "Dune.2024",
+                    "files": [{ "file_id": 777, "file_name": "Dune.srt" }]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val items = provider.parseSearchResponse(json)
+        assertEquals(1, items.size)
+        assertTrue(items.first().isHashMatch)
     }
 }
