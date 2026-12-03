@@ -125,6 +125,13 @@ class MediaResourceResolverTest {
         }
     }
 
-    /** A context whose base is null, so every content resolver access throws. */
-    private class HostileContext : ContextWrapper(null)
+    /**
+     * A context whose `contentResolver` always throws, independent of AGP's `isReturnDefaultValues`
+     * stub behavior for `ContextWrapper(null)`.
+     */
+    private class HostileContext : ContextWrapper(null) {
+        override fun getContentResolver(): ContentResolver {
+            throw IllegalStateException("HostileContext has no ContentResolver")
+        }
+    }
 }
