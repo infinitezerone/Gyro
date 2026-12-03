@@ -68,6 +68,15 @@ class StreamUrlParserTest {
     }
 
     @Test
+    fun `detects likely m3u and m3u8 playlist urls over http and https`() {
+        assertTrue(StreamUrlParser.isLikelyPlaylistUrl("https://example.com/channels.m3u8"))
+        assertTrue(StreamUrlParser.isLikelyPlaylistUrl("http://192.168.1.2/tv.m3u?token=abc"))
+        assertTrue(StreamUrlParser.isLikelyPlaylistUrl("iptv.example.com/live.m3u8"))
+        assertFalse(StreamUrlParser.isLikelyPlaylistUrl("https://example.com/movie.mp4"))
+        assertFalse(StreamUrlParser.isLikelyPlaylistUrl("rtsp://10.0.0.1/live.m3u8"))
+    }
+
+    @Test
     fun `returns null for invalid text`() {
         assertNull(StreamUrlParser.parseSmartInput("   "))
         assertNull(StreamUrlParser.parseSmartInput("not a url"))

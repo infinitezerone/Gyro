@@ -43,8 +43,18 @@ class MainActivityViewModel @Inject constructor(
 
     val sessionInfo: StateFlow<PlaybackSessionInfo> = session.sessionInfo
 
-    fun onPlayVideo(item: VideoMediaItem, currentList: List<VideoMediaItem>) {
-        session.load(PlaybackSource.FromPlaylist(playlist = currentList, targetItem = item))
+    fun onPlayVideo(
+        item: VideoMediaItem,
+        currentList: List<VideoMediaItem>,
+        httpHeaders: Map<String, String> = emptyMap(),
+    ) {
+        session.load(
+            PlaybackSource.FromPlaylist(
+                playlist = currentList,
+                targetItem = item,
+                httpHeaders = httpHeaders,
+            )
+        )
     }
 
     fun onPlaySingleUri(

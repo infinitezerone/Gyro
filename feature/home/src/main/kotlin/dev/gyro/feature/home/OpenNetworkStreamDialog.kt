@@ -70,10 +70,18 @@ fun OpenNetworkStreamDialog(
     modifier: Modifier = Modifier,
     initialUrl: String = "",
     initialHeaders: String = "",
+    isResolving: Boolean = false,
     favoriteFolders: List<FavoriteFolderOption> = emptyList(),
     onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     onAddFavorite: ((uri: String, title: String, folderId: String) -> Unit)? = null,
     onAddFavoriteToNewFolder: ((uri: String, title: String, folderName: String) -> Unit)? = null,
+    onSubmitNetworkLink: ((
+        url: String,
+        headers: Map<String, String>,
+        favoriteFolderId: String?,
+        newFolderName: String?,
+        onDone: () -> Unit,
+    ) -> Unit)? = null,
 ) {
     var inputUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var headersInput by remember(initialHeaders) { mutableStateOf(initialHeaders) }
@@ -115,7 +123,21 @@ fun OpenNetworkStreamDialog(
         curlHeaderCount = if (parsed.fromCurl) parsed.headers.size else null
     }
 
-    fun dispatchPlay(url: String, headers: Map<String, String>) {
+    fun dispatchPlay(
+        url: String,
+        headers: Map<String, String>,
+        favoriteFolderId: String? = null,
+        newFolderName: String? = null,
+    ) {
+        if (onSubmitNetworkLink != null) {
+            onSubmitNetworkLink(url, headers, favoriteFolderId, newFolderName, onDismissRequest)
+            return
+        }
+        val title = StreamUrlParser.inferTitleFromUrl(url)
+        when {
+            !newFolderName.isNullOrBlank() -> onAddFavoriteToNewFolder?.invoke(url, title, newFolderName)
+            favoriteFolderId != null -> onAddFavorite?.invoke(url, title, favoriteFolderId)
+        }
         val targetUri = url.toUri()
         if (onPlayStreamWithHeaders != null) {
             onPlayStreamWithHeaders(targetUri, headers)
@@ -126,7 +148,7 @@ fun OpenNetworkStreamDialog(
     }
 
     fun playResolved(url: String, headers: Map<String, String>) {
-        if (favoriteChecked && onAddFavorite != null) {
+        if (favoriteChecked && (onSubmitNetworkLink != null || onAddFavorite != null)) {
             // 先在当前弹窗流内选好目标合集，再跳转播放器，避免起播后选择器被压在底层。
             pendingFavoritePlay = url to headers
         } else {
@@ -135,6 +157,7 @@ fun OpenNetworkStreamDialog(
     }
 
     fun submitPlay() {
+        if (isResolving) return
         val resolved = StreamUrlParser.parseSmartInput(inputUrl)
         if (resolved == null) {
             errorMessage = invalidUrlMessage
@@ -151,18 +174,15 @@ fun OpenNetworkStreamDialog(
     }
 
     pendingFavoritePlay?.let { (url, headers) ->
-        val inferredTitle = StreamUrlParser.inferTitleFromUrl(url)
         FavoriteTargetPickerSheet(
             folders = favoriteFolders,
             onPickFolder = { parentId ->
                 pendingFavoritePlay = null
-                onAddFavorite?.invoke(url, inferredTitle, parentId)
-                dispatchPlay(url, headers)
+                dispatchPlay(url, headers, favoriteFolderId = parentId)
             },
             onCreateNewFolder = { folderName ->
                 pendingFavoritePlay = null
-                onAddFavoriteToNewFolder?.invoke(url, inferredTitle, folderName)
-                dispatchPlay(url, headers)
+                dispatchPlay(url, headers, newFolderName = folderName)
             },
             onDismiss = { pendingFavoritePlay = null },
         )
@@ -413,7 +433,7 @@ fun OpenNetworkStreamDialog(
             GyroButton(
                 text = stringResource(R.string.action_play),
                 icon = GyroIcons.Play,
-                enabled = liveParsed != null,
+                enabled = liveParsed != null && !isResolving,
                 onClick = { submitPlay() },
                 modifier = Modifier.fillMaxWidth(),
             )

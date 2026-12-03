@@ -13,6 +13,7 @@ import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
@@ -24,6 +25,7 @@ import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.M3uEntry
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
@@ -77,6 +79,7 @@ class HomeViewModel @Inject constructor(
     private val deleteRemoteSourceUseCase: DeleteRemoteSourceUseCase,
     private val testRemoteSourceUseCase: TestRemoteSourceUseCase,
     private val settingsRepository: SettingsRepository,
+    private val m3uImportRepository: M3uImportRepository,
     remoteConnectionStatusStore: RemoteConnectionStatusStore = RemoteConnectionStatusStore(),
 ) : ViewModel() {
 
@@ -85,6 +88,9 @@ class HomeViewModel @Inject constructor(
 
     private val _isRefreshingRemoteSources = MutableStateFlow(false)
     val isRefreshingRemoteSources: StateFlow<Boolean> = _isRefreshingRemoteSources.asStateFlow()
+
+    private val _isResolvingStream = MutableStateFlow(false)
+    val isResolvingStream: StateFlow<Boolean> = _isResolvingStream.asStateFlow()
 
     private val queryState = MediaFeedQueryState(
         scope = viewModelScope,
@@ -392,6 +398,122 @@ class HomeViewModel @Inject constructor(
             _events.emit(HomeUiEvent.ShowMessage("已加入「${folder.title}」"))
         }
     }
+
+    /**
+     * 统一网络直链与 M3U/M3U8 解析：
+     * - 普通直链 / 单条 HLS (.m3u8) 直接起播；勾选「加入合集」则存为单条收藏。
+     * - 多条目 M3U 频道列表直接生成播单起播第 1 项；勾选「加入合集」则批量导入目标合集。
+     */
+    fun openNetworkLink(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        favoriteFolderId: String? = null,
+        newFolderName: String? = null,
+        onPlaySingle: (Uri, Map<String, String>) -> Unit,
+        onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
+        onDone: () -> Unit = {},
+    ) {
+        val targetUri = url.toUri()
+        val shouldProbePlaylist = StreamUrlParser.isLikelyPlaylistUrl(url)
+        if (!shouldProbePlaylist) {
+            saveFavoriteLink(url, StreamUrlParser.inferTitleFromUrl(url), favoriteFolderId, newFolderName)
+            recordNetworkStream(targetUri, headers)
+            onDone()
+            onPlaySingle(targetUri, headers)
+            return
+        }
+        if (_isResolvingStream.value) return
+        viewModelScope.launch {
+            _isResolvingStream.value = true
+            try {
+                val doc = runCatching {
+                    m3uImportRepository.loadFromUrl(url, headers)
+                }.getOrNull()
+                val entries = doc?.parsed?.entries.orEmpty()
+                if (entries.isNotEmpty() && !doc!!.parsed.isHlsMediaPlaylist) {
+                    val playlist = entries.map { it.toPlaylistMediaItem() }
+                    saveFavoritePlaylist(
+                        entries = entries,
+                        favoriteFolderId = favoriteFolderId,
+                        newFolderName = newFolderName,
+                    )
+                    recordNetworkStream(targetUri, headers)
+                    val firstHeaders = entries.first().httpHeaders.ifEmpty { headers }
+                    onDone()
+                    onPlayPlaylist(playlist.first(), playlist, firstHeaders)
+                } else {
+                    saveFavoriteLink(url, StreamUrlParser.inferTitleFromUrl(url), favoriteFolderId, newFolderName)
+                    recordNetworkStream(targetUri, headers)
+                    onDone()
+                    onPlaySingle(targetUri, headers)
+                }
+            } finally {
+                _isResolvingStream.value = false
+            }
+        }
+    }
+
+    /**
+     * 打开本地文件选择器返回的 URI；若为本地 .m3u/.m3u8 列表则直接解析为播单起播，否则直接播单文件。
+     */
+    fun openLocalFileUri(
+        uri: Uri,
+        onPlaySingle: (Uri) -> Unit,
+        onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val doc = runCatching { m3uImportRepository.loadFromUri(uri) }.getOrNull()
+            val entries = doc?.parsed?.entries.orEmpty()
+            if (entries.isNotEmpty() && !doc!!.parsed.isHlsMediaPlaylist) {
+                val playlist = entries.map { it.toPlaylistMediaItem() }
+                onPlayPlaylist(playlist.first(), playlist)
+            } else {
+                onPlaySingle(uri)
+            }
+        }
+    }
+
+    private fun saveFavoriteLink(
+        url: String,
+        title: String,
+        favoriteFolderId: String?,
+        newFolderName: String?,
+    ) {
+        when {
+            !newFolderName.isNullOrBlank() -> addFavoriteToNewFolder(url, title, newFolderName)
+            favoriteFolderId != null -> addFavorite(url, title, favoriteFolderId)
+        }
+    }
+
+    private suspend fun saveFavoritePlaylist(
+        entries: List<M3uEntry>,
+        favoriteFolderId: String?,
+        newFolderName: String?,
+    ) {
+        val targetFolderId = when {
+            !newFolderName.isNullOrBlank() -> favoritesRepository.createFolder(null, newFolderName).id
+            favoriteFolderId != null -> favoriteFolderId
+            else -> return
+        }
+        val addedCount = favoritesRepository.addItems(targetFolderId, entries.map { it.url to it.title })
+        val folderTitle = newFolderName?.takeIf { it.isNotBlank() }
+            ?: favoriteFolders.value.firstOrNull { it.id == targetFolderId }?.title
+            ?: favoritesRepository.getNode(targetFolderId)?.title
+            ?: "合集"
+        _events.emit(HomeUiEvent.ShowMessage("已加入「${folderTitle}」（${addedCount} 项）"))
+    }
+
+    private fun M3uEntry.toPlaylistMediaItem(): VideoMediaItem = VideoMediaItem(
+        id = url.hashCode().toLong(),
+        uriString = url,
+        displayName = title,
+        durationMs = 0L,
+        sizeBytes = 0L,
+        width = 0,
+        height = 0,
+        dateModified = 0L,
+        folderName = groupTitle.orEmpty(),
+    )
 
     fun resetProgressAndPlay(
         uri: Uri,

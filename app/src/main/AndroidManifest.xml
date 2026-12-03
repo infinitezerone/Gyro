@@ -95,6 +95,7 @@
                     <data android:pathPattern=".*\\.mov" />
                     <data android:pathPattern=".*\\.flv" />
                     <data android:pathPattern=".*\\.ts" />
+                    <data android:pathPattern=".*\\.m3u" />
                     <data android:pathPattern=".*\\.m3u8.*" />
                     <data android:pathPattern=".*\\.mpd" />
                 </intent-filter>
@@ -114,6 +115,8 @@
                     <data android:pathPattern=".*\\.mov" />
                     <data android:pathPattern=".*\\.flv" />
                     <data android:pathPattern=".*\\.ts" />
+                    <data android:pathPattern=".*\\.m3u" />
+                    <data android:pathPattern=".*\\.m3u8" />
                 </intent-filter>
         </activity>
 

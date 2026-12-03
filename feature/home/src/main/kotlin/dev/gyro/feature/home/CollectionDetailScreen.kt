@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,13 @@ fun CollectionDetailScreen(
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var sortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
+    var sortAscending by rememberSaveable { mutableStateOf(false) }
+
+    val sortOrder = PlaylistSortOrder(field = sortField, isAscending = sortAscending)
+    val sortedChildren = remember(state.children, state.childCounts, sortField, sortAscending) {
+        sortFavoriteNodes(state.children, state.childCounts, sortOrder)
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -103,8 +111,19 @@ fun CollectionDetailScreen(
                         }
                     }
                     else -> {
+                    item(key = "collection_sort_header") {
+                        PlaylistSortToolbar(
+                            itemCount = sortedChildren.size,
+                            sortOrder = sortOrder,
+                            onSelectSortOrder = { next ->
+                                sortField = next.field
+                                sortAscending = next.isAscending
+                            },
+                            showItemCountOption = sortedChildren.any { it.isFolder },
+                        )
+                    }
                     itemsIndexed(
-                        items = state.children,
+                        items = sortedChildren,
                         key = { _, node -> "collection:${node.id}" },
                     ) { index, node ->
                         if (node.isFolder) {
@@ -114,7 +133,7 @@ fun CollectionDetailScreen(
                                 subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
                                 onClick = { onOpenCollection(node.id, node.title) },
                                 onLongClick = { actionTargetNode = node },
-                                showDivider = index < state.children.lastIndex,
+                                showDivider = index < sortedChildren.lastIndex,
                                 leading = {
                                     Icon(
                                         imageVector = GyroIcons.PlaylistPlay,
@@ -133,11 +152,11 @@ fun CollectionDetailScreen(
                                         onPlayVideo = onPlayVideo,
                                         onOpenUri = onOpenUri,
                                         onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                        siblings = state.children,
+                                        siblings = sortedChildren,
                                     )
                                 },
                                 onMoreClick = { actionTargetNode = node },
-                                showDivider = index < state.children.lastIndex,
+                                showDivider = index < sortedChildren.lastIndex,
                             )
                         }
                     }

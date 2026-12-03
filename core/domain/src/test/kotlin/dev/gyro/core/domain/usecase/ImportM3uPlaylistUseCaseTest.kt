@@ -69,7 +69,7 @@ class ImportM3uPlaylistUseCaseTest {
             override suspend fun loadFromUri(uri: Uri) =
                 M3uDocument("IPTV", M3uPlaylistParser.parse(m3uText))
 
-            override suspend fun loadFromUrl(url: String) =
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
                 M3uDocument("IPTV", M3uPlaylistParser.parse(m3uText), url)
         }
         val favoritesRepo = FakeFavoritesRepo()
@@ -102,7 +102,7 @@ class ImportM3uPlaylistUseCaseTest {
             override suspend fun loadFromUri(uri: Uri) =
                 M3uDocument("master", M3uPlaylistParser.parse(hls))
 
-            override suspend fun loadFromUrl(url: String) =
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
                 M3uDocument("master", M3uPlaylistParser.parse(hls, url), url)
         }
         val favoritesRepo = FakeFavoritesRepo()

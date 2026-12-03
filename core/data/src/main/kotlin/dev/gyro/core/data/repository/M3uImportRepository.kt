@@ -11,5 +11,5 @@ data class M3uDocument(
 
 interface M3uImportRepository {
     suspend fun loadFromUri(uri: Uri): M3uDocument
-    suspend fun loadFromUrl(url: String): M3uDocument
+    suspend fun loadFromUrl(url: String, headers: Map<String, String> = emptyMap()): M3uDocument
 }

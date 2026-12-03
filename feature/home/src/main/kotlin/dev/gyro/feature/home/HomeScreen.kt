@@ -69,6 +69,9 @@ fun HomeScreen(
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
+    onPlayPlaylistWithHeaders: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit = { item, list, _ ->
+        onPlayVideo(item, list)
+    },
     onOpenSingleUri: (Uri) -> Unit = {},
     onOpenStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onOpenSingleUri(uri) },
     onOpenSettings: () -> Unit = {},
@@ -90,6 +93,7 @@ fun HomeScreen(
     val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
+    val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
     val resources = LocalResources.current
 
     // 首页就绪且短暂空闲后预热 mpv native 核心
@@ -120,7 +124,11 @@ fun HomeScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            onOpenSingleUri(uri)
+            viewModel.openLocalFileUri(
+                uri = uri,
+                onPlaySingle = onOpenSingleUri,
+                onPlayPlaylist = onPlayVideo,
+            )
         }
     }
 
@@ -184,7 +192,7 @@ fun HomeScreen(
         onRequestPermission = { permissionController.requestOrManage(openSettingsWhenGranted = false) },
         onSelectPartialVideos = { permissionController.launchSystemPrompt() },
         onOpenAppSettings = { permissionController.openSettings() },
-        onPickVideoToPlay = { openSingleVideoPicker.launch(arrayOf("video/*")) },
+        onPickVideoToPlay = { openSingleVideoPicker.launch(arrayOf("*/*")) },
         isPermissionPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
         onOpenFolderManagement = onOpenFolderManagement,
         onHideFolder = { folderId, displayName ->
@@ -203,6 +211,31 @@ fun HomeScreen(
         onPlayNetworkStreamWithHeaders = { uri, headers ->
             viewModel.recordNetworkStream(uri, headers)
             onOpenStreamWithHeaders(uri, headers)
+        },
+        isResolvingStream = isResolvingStream,
+        onSubmitNetworkLink = { url, headers, favoriteFolderId, newFolderName, onDone ->
+            viewModel.openNetworkLink(
+                url = url,
+                headers = headers,
+                favoriteFolderId = favoriteFolderId,
+                newFolderName = newFolderName,
+                onPlaySingle = { targetUri, effectiveHeaders ->
+                    if (effectiveHeaders.isNotEmpty()) {
+                        onOpenStreamWithHeaders(targetUri, effectiveHeaders)
+                    } else {
+                        onOpenSingleUri(targetUri)
+                    }
+                },
+                onPlayPlaylist = onPlayPlaylistWithHeaders,
+                onDone = onDone,
+            )
+        },
+        onOpenExistingNetworkStream = { uri ->
+            viewModel.openNetworkLink(
+                url = uri.toString(),
+                onPlaySingle = { targetUri, _ -> onOpenSingleUri(targetUri) },
+                onPlayPlaylist = onPlayPlaylistWithHeaders,
+            )
         },
         onShowMessage = { message ->
             coroutineScope.launch { snackbarHostState.showSnackbar(message) }
@@ -255,6 +288,15 @@ fun HomeContent(
     onOpenUri: (Uri) -> Unit = {},
     onPlayNetworkStream: (Uri) -> Unit = {},
     onPlayNetworkStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onPlayNetworkStream(uri) },
+    isResolvingStream: Boolean = false,
+    onSubmitNetworkLink: ((
+        url: String,
+        headers: Map<String, String>,
+        favoriteFolderId: String?,
+        newFolderName: String?,
+        onDone: () -> Unit,
+    ) -> Unit)? = null,
+    onOpenExistingNetworkStream: (Uri) -> Unit = onOpenUri,
     onShowMessage: (String) -> Unit = {},
     onDeletePlaybackRecord: (String) -> Unit = {},
     onPlayRecordFromStart: (PlaybackProgress) -> Unit = {},
@@ -275,10 +317,16 @@ fun HomeContent(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var isNetworkSearching by rememberSaveable { mutableStateOf(false) }
     var networkSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isPlaylistSearching by rememberSaveable { mutableStateOf(false) }
+    var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
 
     BackHandler(enabled = currentTab == HomeTab.NETWORK && isNetworkSearching) {
         isNetworkSearching = false
         networkSearchQuery = ""
+    }
+    BackHandler(enabled = currentTab == HomeTab.PLAYLIST && isPlaylistSearching) {
+        isPlaylistSearching = false
+        playlistSearchQuery = ""
     }
 
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
@@ -299,11 +347,15 @@ fun HomeContent(
     val canSearchNetwork = remember(remoteSources, history) {
         remoteSources.isNotEmpty() || history.any { it.isNetworkStream }
     }
+    val canSearchPlaylist = favoritesState.children.isNotEmpty() || favoritesState.allNodes.isNotEmpty()
     val resumeRecord = remember(history) { history.firstOrNull() }
+    val isInlineSearchActive =
+        (currentTab == HomeTab.NETWORK && isNetworkSearching) ||
+            (currentTab == HomeTab.PLAYLIST && isPlaylistSearching)
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        topBarMode = if (currentTab == HomeTab.NETWORK && isNetworkSearching) {
+        topBarMode = if (isInlineSearchActive) {
             GyroTopBarMode.Solid
         } else {
             GyroTopBarMode.Immersive
@@ -332,6 +384,7 @@ fun HomeContent(
                 onAddRemoteSource = { onEditRemoteSource(null) },
                 isPartialPermission = uiState.isPartialPermission,
                 onSelectPartialVideos = onSelectPartialVideos,
+                onPickLocalFile = onPickVideoToPlay,
                 onOpenSettings = onOpenSettings,
                 canSearchLocal = hasLocalAccess,
                 canSearchNetwork = canSearchNetwork,
@@ -341,6 +394,14 @@ fun HomeContent(
                 onToggleNetworkSearch = { active ->
                     isNetworkSearching = active
                     if (!active) networkSearchQuery = ""
+                },
+                canSearchPlaylist = canSearchPlaylist,
+                isPlaylistSearching = isPlaylistSearching,
+                playlistSearchQuery = playlistSearchQuery,
+                onPlaylistSearchQueryChange = { playlistSearchQuery = it },
+                onTogglePlaylistSearch = { active ->
+                    isPlaylistSearching = active
+                    if (!active) playlistSearchQuery = ""
                 },
                 collapseProgress = rawCollapseProgress,
             )
@@ -354,11 +415,15 @@ fun HomeContent(
                         isNetworkSearching = false
                         networkSearchQuery = ""
                     }
+                    if (tab != HomeTab.PLAYLIST && isPlaylistSearching) {
+                        isPlaylistSearching = false
+                        playlistSearchQuery = ""
+                    }
                 },
             )
         },
         floatingActionButton = {
-            if (currentTab == HomeTab.NETWORK && isNetworkSearching) return@GyroFloatingPageScaffold
+            if (isInlineSearchActive) return@GyroFloatingPageScaffold
             val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
             val fabIcon = when (currentTab) {
                 HomeTab.LOCAL -> GyroIcons.Play
@@ -446,7 +511,9 @@ fun HomeContent(
                     onTestRemoteSource = onTestRemoteSource,
                     onPlayNetworkStream = onPlayNetworkStream,
                     onPlayNetworkStreamWithHeaders = onPlayNetworkStreamWithHeaders,
-                    onPlayExistingStream = onOpenUri,
+                    isResolvingStream = isResolvingStream,
+                    onSubmitNetworkLink = onSubmitNetworkLink,
+                    onPlayExistingStream = onOpenExistingNetworkStream,
                     onDeletePlaybackRecord = onDeletePlaybackRecord,
                     onAddFavorite = onAddFavorite,
                     onAddFavoriteToNewFolder = onAddFavoriteToNewFolder,
@@ -472,6 +539,8 @@ fun HomeContent(
                     showCreatePlaylistDialog = showCreatePlaylistDialog,
                     onOpenCreatePlaylistDialog = { showCreatePlaylistDialog = true },
                     onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
+                    isSearching = isPlaylistSearching,
+                    searchQuery = playlistSearchQuery,
                     listState = playlistListState,
                     collapseProgress = rawCollapseProgress,
                     contentPadding = contentPadding,

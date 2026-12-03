@@ -4,6 +4,8 @@ import android.net.Uri
 import android.net.TestUri
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.M3uDocument
+import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
@@ -12,12 +14,17 @@ import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.M3uPlaylistParser
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
+import dev.gyro.core.model.VideoMediaItem
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -103,6 +110,8 @@ class HomeViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        mockkStatic(Uri::class)
+        every { Uri.parse(any()) } answers { TestUri(firstArg()) }
         historyRepo = FakePlaybackHistoryRepository()
         mediaRepo = mockk<MediaRepository>(relaxed = true) {
             every { mediaPermission } returns MutableStateFlow(MediaPermissionState())
@@ -131,11 +140,13 @@ class HomeViewModelTest {
             settingsRepository = mockk(relaxed = true) {
                 every { settings } returns flowOf(UserSettings())
             },
+            m3uImportRepository = mockk(relaxed = true),
         )
     }
 
     @After
     fun tearDown() {
+        unmockkStatic(Uri::class)
         Dispatchers.resetMain()
     }
 
@@ -286,6 +297,7 @@ class HomeViewModelTest {
             settingsRepository = mockk(relaxed = true) {
                 every { settings } returns flowOf(UserSettings())
             },
+            m3uImportRepository = mockk(relaxed = true),
         )
 
         assertTrue(vm.uiState.value.hasPermission)
@@ -297,5 +309,99 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isLocalAccessResolved)
         collectJob.cancel()
+    }
+
+    @Test
+    fun openNetworkLink_resolvesMultiChannelM3uIntoPlaylistWithoutSavingUnlessRequested() = runTest(testDispatcher) {
+        val m3uBody = """
+            #EXTM3U
+            #EXTINF:-1,CCTV 1
+            https://cdn.example.com/cctv1.m3u8
+            #EXTINF:-1,CCTV 2
+            https://cdn.example.com/cctv2.m3u8
+        """.trimIndent()
+        val m3uRepo = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) = M3uDocument("local", M3uPlaylistParser.parse(m3uBody))
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
+                M3uDocument("channels", M3uPlaylistParser.parse(m3uBody, url), url)
+        }
+        val favoritesRepo = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val vm = HomeViewModel(
+            observeMediaFeedUseCase = observeMediaFeedUseCase,
+            mediaRepository = mediaRepo,
+            customFolderRepository = customFolderRepo,
+            playbackHistoryRepository = historyRepo,
+            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
+            favoritesRepository = favoritesRepo,
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
+            settingsRepository = mockk(relaxed = true) { every { settings } returns flowOf(UserSettings()) },
+            m3uImportRepository = m3uRepo,
+        )
+
+        var playedItem: VideoMediaItem? = null
+        var playedQueue: List<VideoMediaItem> = emptyList()
+        var doneCalled = false
+        vm.openNetworkLink(
+            url = "https://iptv.example.com/channels.m3u8",
+            onPlaySingle = { _, _ -> },
+            onPlayPlaylist = { first, queue, _ ->
+                playedItem = first
+                playedQueue = queue
+            },
+            onDone = { doneCalled = true },
+        )
+        advanceUntilIdle()
+
+        assertTrue(doneCalled)
+        assertEquals("CCTV 1", playedItem?.displayName)
+        assertEquals(listOf("CCTV 1", "CCTV 2"), playedQueue.map { it.displayName })
+        io.mockk.coVerify(exactly = 0) { favoritesRepo.createFolder(any(), any()) }
+        io.mockk.coVerify(exactly = 0) { favoritesRepo.addItems(any(), any()) }
+    }
+
+    @Test
+    fun openNetworkLink_fallsBackToSingleStreamForHlsMediaPlaylist() = runTest(testDispatcher) {
+        val hlsBody = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:10
+            #EXTINF:10.0,
+            seg1.ts
+        """.trimIndent()
+        val m3uRepo = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) = M3uDocument("live", M3uPlaylistParser.parse(hlsBody))
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
+                M3uDocument("live", M3uPlaylistParser.parse(hlsBody, url), url)
+        }
+        val vm = HomeViewModel(
+            observeMediaFeedUseCase = observeMediaFeedUseCase,
+            mediaRepository = mediaRepo,
+            customFolderRepository = customFolderRepo,
+            playbackHistoryRepository = historyRepo,
+            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
+            favoritesRepository = mockk(relaxed = true) {
+                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+                every { observeAll() } returns flowOf(emptyList())
+            },
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
+            settingsRepository = mockk(relaxed = true) { every { settings } returns flowOf(UserSettings()) },
+            m3uImportRepository = m3uRepo,
+        )
+
+        var singleUri: Uri? = null
+        var playlistCalled = false
+        vm.openNetworkLink(
+            url = "https://cdn.example.com/live/master.m3u8",
+            onPlaySingle = { uri, _ -> singleUri = uri },
+            onPlayPlaylist = { _, _, _ -> playlistCalled = true },
+        )
+        advanceUntilIdle()
+
+        assertFalse(playlistCalled)
+        assertEquals("https://cdn.example.com/live/master.m3u8", singleUri?.toString())
     }
 }

@@ -1,64 +1,37 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroLargePageHeader
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
-import dev.gyro.core.designsystem.component.GyroTextField
-import dev.gyro.core.designsystem.component.GyroToolbarPillButton
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
-import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.VideoMediaItem
 
@@ -76,18 +49,45 @@ fun HomePlaylistTab(
     showCreatePlaylistDialog: Boolean = false,
     onOpenCreatePlaylistDialog: () -> Unit = {},
     onDismissCreatePlaylistDialog: () -> Unit = {},
+    isSearching: Boolean = false,
+    searchQuery: String = "",
     listState: LazyListState = rememberLazyListState(),
     collapseProgress: Float = 0f,
 ) {
-    val resources = LocalResources.current
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
-    var showImportM3uDialog by remember { mutableStateOf(false) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
-    val importState = favoritesViewModel?.m3uImportState?.collectAsStateWithLifecycle()?.value
-        ?: M3uImportUiState()
+    var sortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
+    var sortAscending by rememberSaveable { mutableStateOf(false) }
+
+    val sortOrder = PlaylistSortOrder(field = sortField, isAscending = sortAscending)
+    val trimmedQuery = remember(searchQuery) { searchQuery.trim() }
+    val searchPool = if (favoritesState.allNodes.isNotEmpty()) {
+        favoritesState.allNodes
+    } else {
+        favoritesState.children
+    }
+    val displayedNodes = remember(
+        favoritesState.children,
+        searchPool,
+        favoritesState.childCounts,
+        isSearching,
+        trimmedQuery,
+        sortField,
+        sortAscending,
+    ) {
+        val base = if (isSearching && trimmedQuery.isNotEmpty()) {
+            searchPool.filter { node ->
+                node.title.contains(trimmedQuery, ignoreCase = true) ||
+                    (!node.isFolder && node.targetUri.contains(trimmedQuery, ignoreCase = true))
+            }
+        } else {
+            favoritesState.children
+        }
+        sortFavoriteNodes(base, favoritesState.childCounts, sortOrder)
+    }
 
     LazyColumn(
         state = listState,
@@ -95,11 +95,13 @@ fun HomePlaylistTab(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        item(key = "playlist_large_title") {
-            GyroLargePageHeader(
-                title = stringResource(R.string.home_tab_playlist),
-                collapseProgress = collapseProgress,
-            )
+        if (!isSearching) {
+            item(key = "playlist_large_title") {
+                GyroLargePageHeader(
+                    title = stringResource(R.string.home_tab_playlist),
+                    collapseProgress = collapseProgress,
+                )
+            }
         }
         when {
             favoritesState.isLoading -> {
@@ -107,7 +109,7 @@ fun HomePlaylistTab(
                     GyroLoadingState()
                 }
             }
-            favoritesState.children.isEmpty() -> {
+            favoritesState.children.isEmpty() && !(isSearching && trimmedQuery.isNotEmpty()) -> {
                 item(key = "playlist_empty") {
                     GyroEmptyState(
                         icon = GyroIcons.PlaylistPlay,
@@ -119,93 +121,79 @@ fun HomePlaylistTab(
                                 onClick = onOpenCreatePlaylistDialog,
                                 icon = GyroIcons.Add,
                             )
-                            if (favoritesViewModel != null) {
-                                GyroButton(
-                                    text = stringResource(R.string.playlist_import_m3u),
-                                    onClick = {
-                                        favoritesViewModel.clearM3uImportError()
-                                        showImportM3uDialog = true
-                                    },
-                                    style = GyroButtonStyle.Tonal,
-                                )
-                            }
                         },
+                    )
+                }
+            }
+            displayedNodes.isEmpty() && isSearching && trimmedQuery.isNotEmpty() -> {
+                item(key = "playlist_search_empty") {
+                    GyroEmptyState(
+                        icon = GyroIcons.Search,
+                        title = stringResource(R.string.home_empty_search_title),
+                        description = stringResource(R.string.home_empty_search_desc),
                     )
                 }
             }
             else -> {
-            item(key = "playlist_header") {
-                val countLabel = stringResource(
-                    R.string.playlist_item_count_fmt,
-                    favoritesState.children.size,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = countLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = GyroColors.TextSecondary,
+                item(key = "playlist_header") {
+                    PlaylistSortToolbar(
+                        itemCount = displayedNodes.size,
+                        sortOrder = sortOrder,
+                        onSelectSortOrder = { next ->
+                            sortField = next.field
+                            sortAscending = next.isAscending
+                        },
+                        showItemCountOption = displayedNodes.any { it.isFolder },
                     )
-                    if (favoritesViewModel != null) {
-                        GyroToolbarPillButton(
-                            onClick = {
-                                favoritesViewModel.clearM3uImportError()
-                                showImportM3uDialog = true
+                }
+
+                itemsIndexed(
+                    items = displayedNodes,
+                    key = { _, node -> "playlist:${node.id}" },
+                ) { index, node ->
+                    if (node.isFolder) {
+                        val childCount = favoritesState.childCounts[node.id] ?: 0
+                        MediaFolderRow(
+                            name = node.title,
+                            subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                            onClick = { onOpenCollection(node.id, node.title) },
+                            onLongClick = { actionTargetNode = node },
+                            showDivider = index < displayedNodes.lastIndex,
+                            leading = {
+                                Icon(
+                                    imageVector = GyroIcons.PlaylistPlay,
+                                    contentDescription = null,
+                                    tint = GyroColors.Primary,
+                                    modifier = Modifier.size(26.dp),
+                                )
                             },
-                            icon = GyroIcons.Link,
-                            label = stringResource(R.string.playlist_import_m3u),
-                            tint = GyroColors.Primary,
-                            textColor = GyroColors.Primary,
-                            containerColor = GyroColors.Primary.copy(alpha = 0.12f),
-                            horizontalPadding = 12.dp,
+                        )
+                    } else {
+                        val siblingsForNode = if (isSearching && trimmedQuery.isNotEmpty()) {
+                            sortFavoriteNodes(
+                                searchPool.filter { it.parentId == node.parentId },
+                                favoritesState.childCounts,
+                                sortOrder,
+                            )
+                        } else {
+                            displayedNodes
+                        }
+                        FavoriteItemRow(
+                            node = node,
+                            onClick = {
+                                playFavoriteItem(
+                                    node = node,
+                                    onPlayVideo = onPlayVideo,
+                                    onOpenUri = onOpenUri,
+                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                    siblings = siblingsForNode,
+                                )
+                            },
+                            onMoreClick = { actionTargetNode = node },
+                            showDivider = index < displayedNodes.lastIndex,
                         )
                     }
                 }
-            }
-
-            itemsIndexed(
-                items = favoritesState.children,
-                key = { _, node -> "playlist:${node.id}" },
-            ) { index, node ->
-                if (node.isFolder) {
-                    val childCount = favoritesState.childCounts[node.id] ?: 0
-                    MediaFolderRow(
-                        name = node.title,
-                        subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
-                        onClick = { onOpenCollection(node.id, node.title) },
-                        onLongClick = { actionTargetNode = node },
-                        showDivider = index < favoritesState.children.lastIndex,
-                        leading = {
-                            Icon(
-                                imageVector = GyroIcons.PlaylistPlay,
-                                contentDescription = null,
-                                tint = GyroColors.Primary,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        },
-                    )
-                } else {
-                    FavoriteItemRow(
-                        node = node,
-                        onClick = {
-                            playFavoriteItem(
-                                node = node,
-                                onPlayVideo = onPlayVideo,
-                                onOpenUri = onOpenUri,
-                                onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                siblings = favoritesState.children,
-                            )
-                        },
-                        onMoreClick = { actionTargetNode = node },
-                        showDivider = index < favoritesState.children.lastIndex,
-                    )
-                }
-            }
             }
         }
     }
@@ -350,170 +338,4 @@ fun HomePlaylistTab(
             isDestructive = true,
         )
     }
-
-    if (showImportM3uDialog && favoritesViewModel != null) {
-        ImportM3uDialog(
-            importState = importState,
-            onImportUrl = { url, customTitle ->
-                favoritesViewModel.importM3uFromUrl(url, customTitle) { result ->
-                    showImportM3uDialog = false
-                    onShowMessage(
-                        resources.getString(
-                            R.string.playlist_import_success_fmt,
-                            result.folderTitle,
-                            result.itemCount,
-                        )
-                    )
-                }
-            },
-            onImportUri = { uri, customTitle ->
-                favoritesViewModel.importM3uFromUri(uri, customTitle) { result ->
-                    showImportM3uDialog = false
-                    onShowMessage(
-                        resources.getString(
-                            R.string.playlist_import_success_fmt,
-                            result.folderTitle,
-                            result.itemCount,
-                        )
-                    )
-                }
-            },
-            onDismiss = {
-                if (!importState.isImporting) {
-                    favoritesViewModel.clearM3uImportError()
-                    showImportM3uDialog = false
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun ImportM3uDialog(
-    importState: M3uImportUiState,
-    onImportUrl: (url: String, title: String?) -> Unit,
-    onImportUri: (uri: Uri, title: String?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var titleInput by remember { mutableStateOf("") }
-    var urlInput by remember { mutableStateOf("") }
-    var localError by remember { mutableStateOf<String?>(null) }
-    val invalidUrlMsg = stringResource(R.string.playlist_import_invalid_url)
-    val emptyErrorMsg = stringResource(R.string.playlist_import_empty_error)
-
-    val filePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            localError = null
-            onImportUri(uri, titleInput.trim().ifEmpty { null })
-        }
-    }
-
-    val displayedError = localError ?: importState.errorMessage?.let { raw ->
-        if (raw == "EMPTY_PLAYLIST") emptyErrorMsg else raw
-    }
-
-    GyroAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.playlist_import_dialog_title),
-                style = GyroTypography.DialogTitle,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                GyroTextField(
-                    value = titleInput,
-                    onValueChange = { titleInput = it },
-                    enabled = !importState.isImporting,
-                    label = stringResource(R.string.playlist_import_name_label),
-                    placeholder = stringResource(R.string.playlist_import_name_hint),
-                    showClearButton = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                )
-
-                GyroTextField(
-                    value = urlInput,
-                    onValueChange = {
-                        urlInput = it
-                        localError = null
-                    },
-                    enabled = !importState.isImporting,
-                    label = stringResource(R.string.playlist_import_url_label),
-                    placeholder = stringResource(R.string.playlist_import_url_hint),
-                    isError = displayedError != null,
-                    showClearButton = true,
-                    autoFocus = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Done,
-                    ),
-                )
-
-                GyroButton(
-                    text = stringResource(R.string.playlist_import_pick_file),
-                    onClick = { filePicker.launch(arrayOf("*/*")) },
-                    style = GyroButtonStyle.Outlined,
-                    icon = GyroIcons.FolderOpen,
-                    enabled = !importState.isImporting,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (importState.isImporting) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = GyroColors.Primary,
-                        )
-                        Text(
-                            text = stringResource(R.string.playlist_importing),
-                            fontSize = 12.sp,
-                            color = GyroColors.TextSecondary,
-                        )
-                    }
-                } else if (displayedError != null) {
-                    Text(
-                        text = displayedError,
-                        fontSize = 12.sp,
-                        color = GyroColors.Error,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            GyroButton(
-                text = stringResource(R.string.playlist_import_submit),
-                enabled = !importState.isImporting && urlInput.isNotBlank(),
-                height = 40.dp,
-                onClick = {
-                    val trimmed = urlInput.trim()
-                    if (trimmed.startsWith("http://", ignoreCase = true) ||
-                        trimmed.startsWith("https://", ignoreCase = true)
-                    ) {
-                        localError = null
-                        onImportUrl(trimmed, titleInput.trim().ifEmpty { null })
-                    } else {
-                        localError = invalidUrlMsg
-                    }
-                },
-            )
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !importState.isImporting,
-                onClick = onDismiss,
-            ) {
-                Text(stringResource(R.string.action_cancel), color = GyroColors.TextSecondary)
-            }
-        },
-    )
 }

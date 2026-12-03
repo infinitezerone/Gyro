@@ -48,15 +48,35 @@ fun HomeTopBar(
     onAddRemoteSource: () -> Unit = {},
     isPartialPermission: Boolean = false,
     onSelectPartialVideos: () -> Unit = {},
+    onPickLocalFile: () -> Unit = {},
     canSearchLocal: Boolean = true,
     canSearchNetwork: Boolean = false,
     isNetworkSearching: Boolean = false,
     networkSearchQuery: String = "",
     onNetworkSearchQueryChange: (String) -> Unit = {},
     onToggleNetworkSearch: (Boolean) -> Unit = {},
+    canSearchPlaylist: Boolean = false,
+    isPlaylistSearching: Boolean = false,
+    playlistSearchQuery: String = "",
+    onPlaylistSearchQueryChange: (String) -> Unit = {},
+    onTogglePlaylistSearch: (Boolean) -> Unit = {},
     collapseProgress: Float = 1f,
 ) {
-    if (currentTab == HomeTab.NETWORK && isNetworkSearching) {
+    val activeInlineSearch = when (currentTab) {
+        HomeTab.NETWORK if isNetworkSearching -> Triple(
+            networkSearchQuery,
+            stringResource(R.string.network_search_hint),
+            Pair(onNetworkSearchQueryChange, { onToggleNetworkSearch(false) }),
+        )
+        HomeTab.PLAYLIST if isPlaylistSearching -> Triple(
+            playlistSearchQuery,
+            stringResource(R.string.playlist_search_hint),
+            Pair(onPlaylistSearchQueryChange, { onTogglePlaylistSearch(false) }),
+        )
+        else -> null
+    }
+    if (activeInlineSearch != null) {
+        val (query, placeholder, callbacks) = activeInlineSearch
         Row(
             modifier = modifier
                 .fillMaxWidth()
@@ -67,14 +87,14 @@ fun HomeTopBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             GyroFloatingTopBarActionButton(
-                onClick = { onToggleNetworkSearch(false) },
+                onClick = callbacks.second,
                 icon = GyroIcons.Back,
                 contentDescription = stringResource(R.string.cd_close_search),
             )
             GyroSearchBar(
-                query = networkSearchQuery,
-                onQueryChange = onNetworkSearchQueryChange,
-                placeholder = stringResource(R.string.network_search_hint),
+                query = query,
+                onQueryChange = callbacks.first,
+                placeholder = placeholder,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -112,18 +132,29 @@ fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (currentTab == HomeTab.LOCAL && canSearchLocal) {
-                GyroFloatingTopBarActionButton(
-                    onClick = onOpenSearch,
-                    icon = GyroIcons.Search,
-                    contentDescription = stringResource(R.string.action_search),
-                )
-            } else if (currentTab == HomeTab.NETWORK && canSearchNetwork) {
-                GyroFloatingTopBarActionButton(
-                    onClick = { onToggleNetworkSearch(true) },
-                    icon = GyroIcons.Search,
-                    contentDescription = stringResource(R.string.action_search),
-                )
+            when (currentTab) {
+                HomeTab.LOCAL if canSearchLocal -> {
+                    GyroFloatingTopBarActionButton(
+                        onClick = onOpenSearch,
+                        icon = GyroIcons.Search,
+                        contentDescription = stringResource(R.string.action_search),
+                    )
+                }
+                HomeTab.NETWORK if canSearchNetwork -> {
+                    GyroFloatingTopBarActionButton(
+                        onClick = { onToggleNetworkSearch(true) },
+                        icon = GyroIcons.Search,
+                        contentDescription = stringResource(R.string.action_search),
+                    )
+                }
+                HomeTab.PLAYLIST if canSearchPlaylist -> {
+                    GyroFloatingTopBarActionButton(
+                        onClick = { onTogglePlaylistSearch(true) },
+                        icon = GyroIcons.Search,
+                        contentDescription = stringResource(R.string.action_search),
+                    )
+                }
+                else -> Unit
             }
             Box {
                 GyroFloatingTopBarActionButton(
@@ -152,6 +183,13 @@ fun HomeTopBar(
                         )
                     }
                     if (currentTab == HomeTab.LOCAL) {
+                        GyroFloatingMenuItem(
+                            label = stringResource(R.string.action_open_file),
+                            onClick = {
+                                showOverflowMenu = false
+                                onPickLocalFile()
+                            },
+                        )
                         GyroFloatingMenuItem(
                             label = stringResource(R.string.cd_manage_authorized_folders),
                             onClick = {

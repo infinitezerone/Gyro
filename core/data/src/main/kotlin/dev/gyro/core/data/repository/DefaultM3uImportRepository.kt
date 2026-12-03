@@ -46,9 +46,14 @@ class DefaultM3uImportRepository @Inject constructor(
         )
     }
 
-    override suspend fun loadFromUrl(url: String): M3uDocument = withContext(ioDispatcher) {
+    override suspend fun loadFromUrl(
+        url: String,
+        headers: Map<String, String>,
+    ): M3uDocument = withContext(ioDispatcher) {
         val trimmed = url.trim()
-        val request = Request.Builder().url(trimmed).build()
+        val request = Request.Builder().url(trimmed).apply {
+            headers.forEach { (key, value) -> header(key, value) }
+        }.build()
         val text = httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}")

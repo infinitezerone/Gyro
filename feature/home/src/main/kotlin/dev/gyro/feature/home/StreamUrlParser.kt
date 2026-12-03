@@ -90,6 +90,17 @@ object StreamUrlParser {
         return null
     }
 
+    fun isLikelyPlaylistUrl(url: String): Boolean {
+        val resolved = parseSmartInput(url)?.url ?: return false
+        val scheme = resolved.substringBefore("://").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val pathWithoutQuery = resolved
+            .substringBefore('?')
+            .substringBefore('#')
+            .lowercase()
+        return pathWithoutQuery.endsWith(".m3u") || pathWithoutQuery.endsWith(".m3u8")
+    }
+
     fun formatHeaders(headers: Map<String, String>): String =
         headers.entries.joinToString("\n") { (k, v) -> "$k: $v" }
 

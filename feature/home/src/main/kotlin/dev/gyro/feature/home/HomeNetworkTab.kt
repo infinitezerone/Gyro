@@ -115,6 +115,14 @@ fun HomeNetworkTab(
     onTestRemoteSource: (RemoteSource) -> Unit = {},
     selectedRemoteSourceId: String? = null,
     onPlayNetworkStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onPlayNetworkStream(uri) },
+    isResolvingStream: Boolean = false,
+    onSubmitNetworkLink: ((
+        url: String,
+        headers: Map<String, String>,
+        favoriteFolderId: String?,
+        newFolderName: String?,
+        onDone: () -> Unit,
+    ) -> Unit)? = null,
     showStreamDialog: Boolean = false,
     onOpenStreamDialog: () -> Unit = {},
     onDismissStreamDialog: () -> Unit = {},
@@ -286,15 +294,26 @@ fun HomeNetworkTab(
         OpenNetworkStreamDialog(
             initialUrl = editing?.uriString.orEmpty(),
             initialHeaders = editing?.httpHeadersRaw.orEmpty(),
+            isResolving = isResolvingStream,
             favoriteFolders = favoriteFolderOptions,
             onPlayStream = onPlayNetworkStream,
             onPlayStreamWithHeaders = onPlayNetworkStreamWithHeaders,
             onDismissRequest = {
-                editingStreamRecord = null
-                onDismissStreamDialog()
+                if (!isResolvingStream) {
+                    editingStreamRecord = null
+                    onDismissStreamDialog()
+                }
             },
             onAddFavorite = onAddFavorite,
             onAddFavoriteToNewFolder = onAddFavoriteToNewFolder,
+            onSubmitNetworkLink = onSubmitNetworkLink?.let { submit ->
+                { url, headers, folderId, newFolderName, done ->
+                    submit(url, headers, folderId, newFolderName) {
+                        editingStreamRecord = null
+                        done()
+                    }
+                }
+            },
         )
     }
 

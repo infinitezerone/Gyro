@@ -2,13 +2,18 @@ package dev.gyro.feature.home
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +30,9 @@ import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroNameInputDialog
 import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroSortFieldOption
+import dev.gyro.core.designsystem.component.GyroSortMenu
+import dev.gyro.core.designsystem.component.GyroSortPill
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -165,3 +173,93 @@ internal fun NameInputDialog(
     onConfirm = onConfirm,
     onDismiss = onDismiss,
 )
+
+enum class PlaylistSortField {
+    CREATED_AT,
+    NAME,
+    ITEM_COUNT;
+
+    fun defaultAscending(): Boolean = this == NAME
+}
+
+data class PlaylistSortOrder(
+    val field: PlaylistSortField = PlaylistSortField.CREATED_AT,
+    val isAscending: Boolean = false,
+) {
+    fun selectField(newField: PlaylistSortField): PlaylistSortOrder =
+        if (newField == field) {
+            toggleDirection()
+        } else {
+            PlaylistSortOrder(field = newField, isAscending = newField.defaultAscending())
+        }
+
+    fun toggleDirection(): PlaylistSortOrder = copy(isAscending = !isAscending)
+}
+
+internal fun sortFavoriteNodes(
+    nodes: List<FavoriteNode>,
+    childCounts: Map<String, Int>,
+    order: PlaylistSortOrder,
+): List<FavoriteNode> {
+    if (nodes.size <= 1) return nodes
+    val valueComparator = when (order.field) {
+        PlaylistSortField.NAME -> compareBy<FavoriteNode> { it.title.lowercase() }
+        PlaylistSortField.CREATED_AT -> compareBy<FavoriteNode> { it.createdAtEpochMs }
+        PlaylistSortField.ITEM_COUNT -> compareBy<FavoriteNode> {
+            if (it.isFolder) childCounts[it.id] ?: 0 else 0
+        }
+    }
+    val directedComparator = if (order.isAscending) {
+        valueComparator
+    } else {
+        valueComparator.reversed()
+    }
+    val combined = compareBy<FavoriteNode> { !it.isFolder }
+        .then(directedComparator)
+        .thenBy { it.title.lowercase() }
+        .thenBy { it.id }
+    return nodes.sortedWith(combined)
+}
+
+@Composable
+internal fun PlaylistSortToolbar(
+    itemCount: Int,
+    sortOrder: PlaylistSortOrder,
+    onSelectSortOrder: (PlaylistSortOrder) -> Unit,
+    showItemCountOption: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    var showSortMenu by remember { mutableStateOf(false) }
+    val resolvedOptions = buildList {
+        add(GyroSortFieldOption(PlaylistSortField.CREATED_AT, stringResource(R.string.sort_field_created)))
+        add(GyroSortFieldOption(PlaylistSortField.NAME, stringResource(R.string.sort_field_name)))
+        if (showItemCountOption) {
+            add(GyroSortFieldOption(PlaylistSortField.ITEM_COUNT, stringResource(R.string.sort_field_items_count)))
+        }
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.playlist_item_count_fmt, itemCount),
+            style = MaterialTheme.typography.labelLarge,
+            color = GyroColors.TextSecondary,
+        )
+        Box {
+            GyroSortPill(onClick = { showSortMenu = true })
+            GyroSortMenu(
+                expanded = showSortMenu,
+                options = resolvedOptions,
+                currentField = sortOrder.field,
+                isAscending = sortOrder.isAscending,
+                onSelectField = { field -> onSelectSortOrder(sortOrder.selectField(field)) },
+                onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
+                onDismissRequest = { showSortMenu = false },
+            )
+        }
+    }
+}

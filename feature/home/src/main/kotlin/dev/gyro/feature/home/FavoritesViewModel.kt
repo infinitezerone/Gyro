@@ -1,18 +1,15 @@
 package dev.gyro.feature.home
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.FavoritesRepository
-import dev.gyro.core.domain.usecase.ImportM3uPlaylistUseCase
-import dev.gyro.core.domain.usecase.ImportM3uResult
 import dev.gyro.core.model.FavoriteNode
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -26,6 +23,8 @@ data class FavoritesUiState(
     /** 文件夹栈：栈顶为当前目录；根目录为空栈。 */
     val stack: List<FavoritesViewModel.StackNode> = emptyList(),
     val children: List<FavoriteNode> = emptyList(),
+    /** 全树节点；供合集全库搜索与同级队列构造使用。 */
+    val allNodes: List<FavoriteNode> = emptyList(),
     /** 全树文件夹；「移动到」目标选择的候选。 */
     val allFolders: List<FavoriteNode> = emptyList(),
     /** 每个播单文件夹下的直接子项数量。 */
@@ -33,19 +32,11 @@ data class FavoritesUiState(
     val isLoading: Boolean = false,
 )
 
-data class M3uImportUiState(
-    val isImporting: Boolean = false,
-    val errorMessage: String? = null,
-)
-
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
-    private val importM3uPlaylist: ImportM3uPlaylistUseCase,
 ) : ViewModel() {
-
-    private val _m3uImportState = MutableStateFlow(M3uImportUiState())
-    val m3uImportState: StateFlow<M3uImportUiState> = _m3uImportState.asStateFlow()
 
     data class StackNode(val id: String, val title: String)
 
@@ -59,6 +50,7 @@ class FavoritesViewModel @Inject constructor(
         FavoritesUiState(
             stack = stackNodes,
             children = children,
+            allNodes = all,
             allFolders = all.filter { it.isFolder },
             childCounts = all.mapNotNull { it.parentId }.groupingBy { it }.eachCount(),
             isLoading = false,
@@ -96,57 +88,6 @@ class FavoritesViewModel @Inject constructor(
 
     fun delete(id: String) {
         viewModelScope.launch { favoritesRepository.delete(id) }
-    }
-
-    fun clearM3uImportError() {
-        _m3uImportState.update { it.copy(errorMessage = null) }
-    }
-
-    fun importM3uFromUrl(
-        url: String,
-        playlistTitle: String?,
-        onSuccess: (ImportM3uResult) -> Unit,
-    ) {
-        runM3uImport(
-            playlistTitle = playlistTitle,
-            block = { importM3uPlaylist.fromUrl(url, playlistTitle) },
-            onSuccess = onSuccess,
-        )
-    }
-
-    fun importM3uFromUri(
-        uri: Uri,
-        playlistTitle: String?,
-        onSuccess: (ImportM3uResult) -> Unit,
-    ) {
-        runM3uImport(
-            playlistTitle = playlistTitle,
-            block = { importM3uPlaylist.fromUri(uri, playlistTitle) },
-            onSuccess = onSuccess,
-        )
-    }
-
-    private fun runM3uImport(
-        playlistTitle: String?,
-        block: suspend () -> Result<ImportM3uResult>,
-        onSuccess: (ImportM3uResult) -> Unit,
-    ) {
-        if (_m3uImportState.value.isImporting) return
-        viewModelScope.launch {
-            _m3uImportState.value = M3uImportUiState(isImporting = true, errorMessage = null)
-            block().fold(
-                onSuccess = { result ->
-                    _m3uImportState.value = M3uImportUiState()
-                    onSuccess(result)
-                },
-                onFailure = { error ->
-                    _m3uImportState.value = M3uImportUiState(
-                        isImporting = false,
-                        errorMessage = error.message ?: error.javaClass.simpleName,
-                    )
-                },
-            )
-        }
     }
 
     /** 「移动到」候选文件夹：排除自身与其整棵子树（仓库层也有环兜底，这里只管展示）。 */
