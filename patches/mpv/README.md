@@ -1,6 +1,6 @@
 # Gyro `mpv` 源码补丁集
 
-本目录保存 Gyro 针对高延迟音频设备（如蓝牙 A2DP）在 `mpv` 上游源码上做的底层修复补丁，两个补丁彼此正交、可独立应用。
+本目录保存 Gyro 在 `mpv` 上游源码上做的底层补丁（覆盖音频同步与渲染管线扩展），各个补丁彼此正交、按序号顺序应用。
 
 - **基准上游提交**: `35efcf53d5` (`mpv-player/mpv` `master`: `player/loadfile: add \`term-show-{tracks,editions}\` options`)
 - **适用范围**: `mpv` `master` 及 `v0.41.x` / `v0.42.x`（涉及文件上下文一致）
@@ -21,6 +21,11 @@
    - **修改文件**: `include/mpv/render.h`、`video/out/gpu/{utils.h,utils.c,osd.h,osd.c,video.h,video.c,libmpv_gpu.c}`
    - **解决的问题**: 消除 Gyro 为支持任意角度旋转、缩放、平移与抽屉避让而采用的离屏 FBO + 2-Pass Blit 所带来的显存/DDR 带宽开销与热切换掉帧，并在纯交互手势重绘期间跳过重型用户 GLSL Shader（如 Anime4K）以保持 90/120Hz 跟手。
    - **修复原理**: 新增 `MPV_RENDER_PARAM_OUTPUT_TRANSFORM`（列主序 4×4 矩阵，将视频局部 NDC `[-1, 1]^2` 映射至屏幕 NDC `[-1, 1]^2`）与 `MPV_RENDER_PARAM_SKIP_USER_SHADERS`（单帧跳过 `tex_hooks` 而不卸载/重编译着色器）。`render_pass_quad` 与 `mpgl_osd_draw_finish` 对四顶点分别施加该变换，使视频与字幕/OSD 在 1-Pass 直出 `FBO 0` 下同步完成缩放、任意旋转与偏移；`done_frame` 后立即复位单帧参数，不影响截图或常规渲染。
+
+4. **`0004-gpu-support-render-skip-subtitles.patch`**
+   - **修改文件**: `include/mpv/render.h`、`video/out/gpu/libmpv_gpu.c`、`video/out/gpu/video.c`
+   - **解决的问题**: 离屏 FBO 截屏需要支持「不含字幕」开关，而通过 `mpv` 核心属性临时切换 `sub-visibility` 会在播放画面上导致字幕闪灭并产生并发竞态。
+   - **修复原理**: 新增 `MPV_RENDER_PARAM_SKIP_SUBTITLES`（`102`），在 `libmpv_gpu.c` 中当该参数为非 0 时从 `RENDER_FRAME_DEF` 中清除 `RENDER_FRAME_SUBS | RENDER_FRAME_OSD`，并在 `video.c` 中对 `!(flags & RENDER_FRAME_SUBS) && p->opts.blend_subs` 的场景绕过 `output_tex_valid` 纹理缓存读写，实现单帧无副作用、零闪烁的无字幕离屏截屏。
 
 ## 应用与重新编译流程
 

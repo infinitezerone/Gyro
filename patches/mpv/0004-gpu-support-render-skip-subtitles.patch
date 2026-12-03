@@ -1,0 +1,77 @@
+diff --git a/include/mpv/render.h b/include/mpv/render.h
+index 88be95b..c9526df 100644
+--- a/include/mpv/render.h
++++ b/include/mpv/render.h
+@@ -480,6 +480,13 @@ typedef enum mpv_render_param_type {
+      * Type: int*: 0 for normal (default), 1 to skip hooks for this frame
+      */
+     MPV_RENDER_PARAM_SKIP_USER_SHADERS = 101,
++    /**
++     * Skip rendering subtitles and OSD for this render call without mutating
++     * core properties such as `sub-visibility` or `osd-level`.
++     *
++     * Type: int*: 0 for normal (default), 1 to skip subtitles and OSD
++     */
++    MPV_RENDER_PARAM_SKIP_SUBTITLES = 102,
+ } mpv_render_param_type;
+ 
+ /**
+diff --git a/video/out/gpu/libmpv_gpu.c b/video/out/gpu/libmpv_gpu.c
+index 8b0656e..d750544 100644
+--- a/video/out/gpu/libmpv_gpu.c
++++ b/video/out/gpu/libmpv_gpu.c
+@@ -221,12 +221,18 @@ static int render(struct render_backend *ctx, mpv_render_param *params,
+         params, MPV_RENDER_PARAM_OUTPUT_TRANSFORM, NULL);
+     bool skip_shaders = *(int *)get_mpv_render_param(
+         params, MPV_RENDER_PARAM_SKIP_USER_SHADERS, &(int){0});
++    bool skip_subtitles = *(int *)get_mpv_render_param(
++        params, MPV_RENDER_PARAM_SKIP_SUBTITLES, &(int){0});
+ 
+     gl_video_set_output_transform(p->renderer, output_transform);
+     gl_video_set_skip_user_shaders(p->renderer, skip_shaders);
+ 
++    int render_flags = RENDER_FRAME_DEF;
++    if (skip_subtitles)
++        render_flags &= ~(RENDER_FRAME_SUBS | RENDER_FRAME_OSD);
++
+     struct ra_fbo target = {.tex = tex, .flip = flip};
+-    gl_video_render_frame(p->renderer, frame, &target, RENDER_FRAME_DEF);
++    gl_video_render_frame(p->renderer, frame, &target, render_flags);
+ 
+     gl_video_set_output_transform(p->renderer, NULL);
+     gl_video_set_skip_user_shaders(p->renderer, false);
+diff --git a/video/out/gpu/video.c b/video/out/gpu/video.c
+index ba70078..68c88de 100644
+--- a/video/out/gpu/video.c
++++ b/video/out/gpu/video.c
+@@ -3614,7 +3614,11 @@ void gl_video_render_frame(struct gl_video *p, struct vo_frame *frame,
+             if (frame->still && p->opts.blend_subs)
+                 is_new = true;
+ 
+-            if (p->has_output_transform || p->skip_user_shaders)
++            bool bypass_output_cache = p->has_output_transform ||
++                                       p->skip_user_shaders ||
++                                       (!(flags & RENDER_FRAME_SUBS) && p->opts.blend_subs);
++
++            if (bypass_output_cache)
+                 p->output_tex_valid = false;
+ 
+             if (is_new || !p->output_tex_valid) {
+@@ -3628,7 +3632,7 @@ void gl_video_render_frame(struct gl_video *p, struct vo_frame *frame,
+                 // texture to speed up subsequent re-draws (if any exist)
+                 bool repeats = frame->num_vsyncs > 1 && frame->display_synced;
+                 bool r = false;
+-                if (!p->has_output_transform && !p->skip_user_shaders &&
++                if (!bypass_output_cache &&
+                     (repeats || frame->still) && !p->dumb_mode &&
+                     (p->ra->caps & RA_CAP_BLIT) && fbo->tex->params.blit_dst)
+                 {
+@@ -3649,7 +3653,7 @@ void gl_video_render_frame(struct gl_video *p, struct vo_frame *frame,
+             }
+ 
+             // "output tex valid" and "output tex needed" are equivalent
+-            if (!p->has_output_transform && !p->skip_user_shaders &&
++            if (!bypass_output_cache &&
+                 p->output_tex_valid && fbo->tex->params.blit_dst) {
+                 pass_info_reset(p, true);
+                 pass_describe(p, "redraw cached frame");
