@@ -37,6 +37,11 @@ pub trait RenderStrategy: Send {
     fn is_ready(&self) -> bool;
     fn ensure_render_context(&mut self, mpv_render_ctx: &mut *mut c_void) -> bool;
     fn free_render_context(&mut self, mpv_render_ctx: &mut *mut c_void);
+    /// Recreates `mpv_render_context` in place while preserving the active window surface/context.
+    fn recreate_render_context(&mut self, mpv_render_ctx: &mut *mut c_void) -> bool {
+        self.free_render_context(mpv_render_ctx);
+        self.ensure_render_context(mpv_render_ctx)
+    }
     fn draw_frame(&mut self, mpv_render_ctx: &mut *mut c_void, force: bool) -> DrawOutcome;
     fn capture_frame(
         &mut self,

@@ -233,7 +233,16 @@
     <string name="settings_group_about">About</string>
     <string name="settings_app_version">Version</string>
     <string name="settings_engine_core">Playback Core</string>
-    <string name="settings_engine_core_val">mpv 0.41.0 + OpenGL ES</string>
+    <string name="settings_engine_core_val">mpv + OpenGL ES</string>
+    <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
+    <string name="settings_engine_core_fallback">mpv · %1$s</string>
+    <string name="settings_engine_render_backend">Render Backend</string>
+    <string name="settings_engine_render_backend_gpu">OpenGL ES (gpu)</string>
+    <string name="settings_engine_render_backend_gpu_desc">Classic 1-pass direct output, lower power (Android 10 default)</string>
+    <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
+    <string name="settings_engine_render_backend_gpu_next_desc">libplacebo color &amp; scaling pipeline with seamless transform blit</string>
+    <string name="settings_engine_render_backend_fallback_fmt">%1$s (fallback: %2$s)</string>
+    <string name="player_editions_title">Editions / Programs</string>
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">Local Sources</string>
     <string name="settings_folders_manage_desc">Manage system media library access and custom scan folders</string>
@@ -452,6 +461,9 @@
     <string name="stats_decode_pipeline">Decode pipeline</string>
     <string name="stats_audio_output">Audio output driver</string>
     <string name="stats_pixel_format">Pixel format / Color</string>
+    <string name="stats_render_backend">Render backend</string>
+    <string name="stats_engine_version">Engine version</string>
+    <string name="stats_libplacebo_version">libplacebo version</string>
     <string name="stats_live_bitrate_fmt">Live bitrate: %1$s</string>
     <string name="stats_sampling_bitrate">Sampling bitrate waveform…</string>
     <string name="stats_overlay_screen_title">On-screen stats overlay</string>

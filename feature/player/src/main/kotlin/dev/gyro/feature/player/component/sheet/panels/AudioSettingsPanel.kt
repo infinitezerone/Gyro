@@ -45,6 +45,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -136,9 +137,13 @@ private fun AudioTracksSection(
             } else {
                 state.audioTracks.forEachIndexed { index, track ->
                     if (index > 0) GyroGroupDivider()
+                    val trackSubtitle = listOfNotNull(
+                        track.lang?.uppercase(),
+                        track.demuxDurationSec?.let { formatDuration((it * 1000.0).toLong()) },
+                    ).joinToString(" · ").takeIf { it.isNotBlank() }
                     GyroRadioRow(
                         title = track.title ?: stringResource(R.string.track_audio_index_fmt, track.id),
-                        subtitle = track.lang?.uppercase(),
+                        subtitle = trackSubtitle,
                         selected = track.isSelected,
                         onClick = { callbacks.onSelectTrack(TrackType.AUDIO, track.id) },
                     )

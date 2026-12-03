@@ -7,6 +7,7 @@ import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -51,11 +52,13 @@ data class PlaybackSnapshot(
     val videoRotation: Int = 0,
     val videoHFlip: Boolean = false,
 
-    // Tracks, chapters & shaders
+    // Tracks, chapters, editions & shaders
     val tracks: List<TrackInfo> = emptyList(),
     val chapters: List<ChapterInfo> = emptyList(),
+    val editions: List<EditionInfo> = emptyList(),
     val currentChapter: Int = -1,
     val shaderState: GlslShaderState = GlslShaderState(),
+    val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,
 
     // 次字幕轨 id（双语同屏；0 = 关闭）
     val secondarySubId: Int = 0,

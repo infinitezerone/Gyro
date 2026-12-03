@@ -1,6 +1,7 @@
 package dev.gyro.engine.media
 
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.engine.state.PlaybackStore
@@ -45,6 +46,13 @@ object MediaInfoExtractor {
         val videoOutRes = if (outW > 0L && outH > 0L) "$outW x $outH" else ""
         val audioFmt = bridge.getPropertyString("audio-params/format") ?: ""
         val demuxer = bridge.getPropertyString("current-demuxer") ?: ""
+        val backendMode = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
+        val backendKey = backendMode.persistedKey
+        val placeboVer = if (backendMode == RenderBackendMode.GPU_NEXT) {
+            bridge.getPropertyString("libplacebo-version")?.trim().orEmpty()
+        } else {
+            ""
+        }
 
         return MediaInfo(
             title = title,
@@ -74,6 +82,8 @@ object MediaInfoExtractor {
             videoOutResolution = videoOutRes,
             audioFormat = audioFmt,
             demuxerName = demuxer,
+            libplaceboVersion = placeboVer,
+            renderBackend = backendKey,
         )
     }
 }

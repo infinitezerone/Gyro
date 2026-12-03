@@ -69,6 +69,8 @@ internal object GyroNative {
     external fun detachSurface()
     external fun redraw()
     external fun rebuildSurface()
+    external fun setRenderBackend(backend: Int)
+    external fun getActiveRenderBackend(): Int
     external fun captureFrameIntoBitmap(bitmap: Bitmap, includeSubtitles: Boolean): Boolean
     external fun setContentTransform(matrix: FloatArray, isIdentity: Boolean)
 

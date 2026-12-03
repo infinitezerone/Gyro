@@ -95,6 +95,9 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setInterpolation(enabled: Boolean) =
         updateSettings { it.copy(interpolation = enabled) }
 
+    override suspend fun setRenderBackend(mode: dev.gyro.core.model.RenderBackendMode) =
+        updateSettings { it.copy(renderBackend = mode.persistedKey) }
+
     override suspend fun setAudioPassthrough(enabled: Boolean) =
         updateSettings { it.copy(audioPassthrough = enabled) }
 

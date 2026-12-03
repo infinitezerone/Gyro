@@ -190,6 +190,16 @@ interface MpvNativeBridge {
     fun getGpuRenderer(): String
 
     /**
+     * Switches the requested libmpv vo_libmpv backend (`0 = gpu`, `1 = gpu-next`).
+     */
+    fun setRenderBackend(backendCode: Int) {}
+
+    /**
+     * Returns the currently active native vo_libmpv backend (`0 = gpu`, `1 = gpu-next`).
+     */
+    fun getActiveRenderBackend(): Int = 0
+
+    /**
      * Checks whether the native mpv core can still answer a lightweight property read within
      * [timeoutMs]. Returns false when mpv's dispatch lock is wedged (e.g. a stuck MediaCodec).
      */

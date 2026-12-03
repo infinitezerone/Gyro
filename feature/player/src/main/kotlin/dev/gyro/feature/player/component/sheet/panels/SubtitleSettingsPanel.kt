@@ -33,6 +33,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
+import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
@@ -151,6 +152,7 @@ private fun PrimarySubtitlesSection(
                     subtitle = listOfNotNull(
                         subtitleKindLabel(track.subtitleKind),
                         track.lang?.uppercase(),
+                        track.demuxDurationSec?.let { formatDuration((it * 1000.0).toLong()) },
                     ).joinToString(" · ").takeIf { it.isNotBlank() },
                     selected = track.isSelected,
                     onClick = { callbacks.onSelectTrack(TrackType.SUBTITLE, track.id) },

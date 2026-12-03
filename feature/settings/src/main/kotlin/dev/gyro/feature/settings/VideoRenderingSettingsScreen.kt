@@ -42,6 +42,7 @@ import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
@@ -67,6 +68,7 @@ fun VideoRenderingSettingsScreen(
         onUpdateToneMapping = { viewModel.setToneMappingAlgorithm(it) },
         onUpdateInterpolation = { viewModel.setInterpolation(it) },
         onUpdateDeband = { viewModel.setDebandStrength(it) },
+        onUpdateRenderBackend = { viewModel.setRenderBackend(it) },
         isHardwareDecodeWedged = isHardwareDecodeWedged,
         onClearHardwareDecodeWedged = { viewModel.clearHardwareDecodeWedged() },
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
@@ -86,6 +88,7 @@ fun VideoRenderingSettingsContent(
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
     onUpdateInterpolation: (Boolean) -> Unit,
     onUpdateDeband: (DebandStrength) -> Unit = {},
+    onUpdateRenderBackend: (RenderBackendMode) -> Unit = {},
     isHardwareDecodeWedged: Boolean = false,
     onClearHardwareDecodeWedged: () -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
@@ -190,6 +193,50 @@ fun VideoRenderingSettingsContent(
                             modifier = Modifier.padding(
                                 horizontal = GyroDimens.ContentInset,
                                 vertical = 12.dp,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            // 2.5 渲染后端 (gpu / gpu-next)
+            item {
+                val selectedBackend = settings.renderBackendMode
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_engine_render_backend))
+                    GyroSettingsGroup {
+                        GyroSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.settings_engine_render_backend_gpu),
+                                stringResource(R.string.settings_engine_render_backend_gpu_next),
+                            ),
+                            selectedIndex = if (selectedBackend == RenderBackendMode.GPU_NEXT) 1 else 0,
+                            onSelect = { idx ->
+                                onUpdateRenderBackend(
+                                    if (idx == 1) RenderBackendMode.GPU_NEXT else RenderBackendMode.GPU
+                                )
+                            },
+                            modifier = Modifier.padding(
+                                start = GyroDimens.ContentInset,
+                                end = GyroDimens.ContentInset,
+                                top = 12.dp,
+                                bottom = 6.dp,
+                            ),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (selectedBackend == RenderBackendMode.GPU_NEXT) {
+                                    R.string.settings_engine_render_backend_gpu_next_desc
+                                } else {
+                                    R.string.settings_engine_render_backend_gpu_desc
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GyroColors.TextSecondary,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                bottom = 12.dp,
                             ),
                         )
                     }

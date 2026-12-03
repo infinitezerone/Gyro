@@ -833,6 +833,7 @@ impl RenderStrategy for EglRenderStrategy {
     }
 
     fn detach_surface(&mut self) {
+        super::blit::invalidate_cache();
         unsafe {
             self.slot.detach_with_context(self.core.context);
         }
@@ -871,6 +872,39 @@ impl RenderStrategy for EglRenderStrategy {
 
     fn free_render_context(&mut self, mpv_render_ctx: &mut *mut c_void) {
         unsafe { free_render_context(self.core.display, self.core.context, mpv_render_ctx) };
+    }
+
+    fn recreate_render_context(&mut self, mpv_render_ctx: &mut *mut c_void) -> bool {
+        if !self.slot.is_ready() {
+            return false;
+        }
+        #[cfg(target_os = "android")]
+        unsafe {
+            if eglMakeCurrent(
+                self.core.display,
+                self.slot.surface,
+                self.slot.surface,
+                self.core.context,
+            ) != EGL_TRUE
+            {
+                let _ = egl_failure("eglMakeCurrent(recreate_pre)");
+            }
+            super::frame::free_render_context_on_current(mpv_render_ctx);
+            if eglMakeCurrent(
+                self.core.display,
+                self.slot.surface,
+                self.slot.surface,
+                self.core.context,
+            ) != EGL_TRUE
+            {
+                let _ = egl_failure("eglMakeCurrent(recreate_post)");
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        unsafe {
+            super::frame::free_render_context_on_current(mpv_render_ctx);
+        }
+        self.ensure_render_context(mpv_render_ctx)
     }
 
     fn draw_frame(&mut self, mpv_render_ctx: &mut *mut c_void, force: bool) -> DrawOutcome {
@@ -1027,6 +1061,25 @@ impl RenderStrategy for EglRenderStrategy {
     fn destroy(&mut self) {
         unsafe {
             self.slot.detach();
+            #[cfg(target_os = "android")]
+            {
+                if self.core.context != EGL_NO_CONTEXT {
+                    if let Some(target) =
+                        super::frame::bind_probe_target(self.core.display, self.core.context)
+                    {
+                        super::blit::destroy_blit_resources();
+                        target.release(self.core.display);
+                    } else {
+                        super::blit::forget_blit_resources();
+                    }
+                } else {
+                    super::blit::forget_blit_resources();
+                }
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                super::blit::forget_blit_resources();
+            }
             self.core.destroy();
         }
     }

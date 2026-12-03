@@ -205,3 +205,39 @@ enum class DebandStrength(val persistedKey: String) {
             entries.firstOrNull { it.persistedKey == raw.trim().lowercase() } ?: OFF
     }
 }
+
+const val RENDER_BACKEND_GPU = "gpu"
+const val RENDER_BACKEND_GPU_NEXT = "gpu-next"
+
+/**
+ * libmpv VO rendering backend exposed by vo_libmpv.
+ *
+ * - [GPU]: classic OpenGL ES backend (default for Android 10 minSdk power/compatibility).
+ * - [GPU_NEXT]: libplacebo-based OpenGL ES backend (auto offscreen blit when transform != identity).
+ */
+enum class RenderBackendMode(
+    val persistedKey: String,
+    val nativeCode: Int,
+) {
+    GPU(RENDER_BACKEND_GPU, 0),
+    GPU_NEXT(RENDER_BACKEND_GPU_NEXT, 1),
+    ;
+
+    companion object {
+        fun fromKey(raw: String): RenderBackendMode =
+            entries.firstOrNull { it.persistedKey == raw.trim().lowercase() } ?: GPU
+
+        fun fromNativeCode(code: Int): RenderBackendMode =
+            entries.firstOrNull { it.nativeCode == code } ?: GPU
+    }
+}
+
+/**
+ * Build-time version and live backend metadata for the mpv playback core.
+ */
+data class EngineCoreInfo(
+    val mpvVersion: String = "",
+    val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,
+    val isNativeInitialized: Boolean = false,
+)
+

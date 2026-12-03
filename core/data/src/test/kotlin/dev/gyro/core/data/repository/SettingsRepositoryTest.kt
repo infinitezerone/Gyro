@@ -365,6 +365,11 @@ class SettingsRepositoryTest {
             // 全零曲线归一为空列表保存，避免无意义长数组占空间。
             repo.setEqualizerGains(List(10) { 0.01 })
             assertTrue(store.data.first().equalizerGains.isEmpty())
+
+            assertEquals(dev.gyro.core.model.RenderBackendMode.GPU, store.data.first().renderBackendMode)
+            repo.setRenderBackend(dev.gyro.core.model.RenderBackendMode.GPU_NEXT)
+            assertEquals("gpu-next", store.data.first().renderBackend)
+            assertEquals(dev.gyro.core.model.RenderBackendMode.GPU_NEXT, store.data.first().renderBackendMode)
         } finally {
             scope.cancel()
         }

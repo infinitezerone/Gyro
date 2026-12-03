@@ -309,6 +309,7 @@ pub unsafe fn revive_dead_pipeline(core: &mut EglCore, mpv_render_ctx: &mut *mut
         *mpv_render_ctx = std::ptr::null_mut();
     }
     forget_active_fences();
+    super::blit::forget_blit_resources();
 
     if !core.recreate_context() {
         return false;
@@ -356,6 +357,7 @@ pub unsafe fn recover_gl_context(
         *mpv_render_ctx = std::ptr::null_mut();
     }
     forget_active_fences();
+    super::blit::forget_blit_resources();
     slot.drop_surface();
 
     if !core.recreate_context() {
@@ -417,30 +419,67 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             b'l' as c_char,
             0,
         ];
-        let mut renderer_name = [b'g' as c_char, b'p' as c_char, b'u' as c_char, 0];
+        let desired = super::desired_mpv_renderer();
+        let mut try_create = |backend: u8, out_ctx: &mut *mut c_void| -> c_int {
+            let mut renderer_gpu = [b'g' as c_char, b'p' as c_char, b'u' as c_char, 0];
+            let mut renderer_gpu_next = [
+                b'g' as c_char,
+                b'p' as c_char,
+                b'u' as c_char,
+                b'-' as c_char,
+                b'n' as c_char,
+                b'e' as c_char,
+                b'x' as c_char,
+                b't' as c_char,
+                0,
+            ];
+            let renderer_ptr = if backend == super::MPV_RENDERER_GPU_NEXT {
+                renderer_gpu_next.as_mut_ptr() as *mut c_void
+            } else {
+                renderer_gpu.as_mut_ptr() as *mut c_void
+            };
+            let mut params = [
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_API_TYPE,
+                    data: api_type.as_mut_ptr() as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS,
+                    data: &mut init_params as *mut _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_RENDERER,
+                    data: renderer_ptr,
+                },
+                MpvRenderParam {
+                    param_type: 0,
+                    data: std::ptr::null_mut(),
+                },
+            ];
+            (api.mpv_render_context_create)(out_ctx, handle, params.as_mut_ptr())
+        };
 
-        let mut params = [
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_API_TYPE,
-                data: api_type.as_mut_ptr() as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS,
-                data: &mut init_params as *mut _ as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_RENDERER,
-                data: renderer_name.as_mut_ptr() as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: 0,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        let rc = (api.mpv_render_context_create)(mpv_render_ctx, handle, params.as_mut_ptr());
+        let mut actual = desired;
+        let mut rc = try_create(desired, mpv_render_ctx);
+        if (rc != MPV_ERROR_SUCCESS || mpv_render_ctx.is_null())
+            && desired == super::MPV_RENDERER_GPU_NEXT
+        {
+            nlog(&format!("EGL: gpu-next 创建失败 rc={rc}，自动回退至 gpu"));
+            *mpv_render_ctx = std::ptr::null_mut();
+            actual = super::MPV_RENDERER_GPU;
+            rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
+        }
         nlog("ATTACH[8]: mpv_render_context_create 返回");
         if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
-            nlog("EGL: mpv_render_context (OpenGL) 创建成功");
+            super::set_active_mpv_renderer(actual);
+            let label = if actual == super::MPV_RENDERER_GPU_NEXT {
+                "gpu-next"
+            } else {
+                "gpu"
+            };
+            nlog(&format!(
+                "EGL: mpv_render_context (OpenGL, {label}) 创建成功"
+            ));
         } else {
             nlog(&format!("EGL: mpv_render_context 创建失败 rc={rc}"));
         }
@@ -454,6 +493,25 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             nlog("EGL: 注册 mpv_render_context update callback 完成");
         }
     });
+}
+
+/// Frees `mpv_render_ctx` on the currently bound GL context without unbinding EGL.
+///
+/// # Safety
+/// Must be called on the render thread while the owning GL context is current.
+#[cfg(target_os = "android")]
+pub unsafe fn free_render_context_on_current(mpv_render_ctx: &mut *mut c_void) {
+    assert_render_thread("free_render_context_on_current");
+    if mpv_render_ctx.is_null() {
+        return;
+    }
+    super::blit::destroy_blit_resources();
+    with_api_logged("mpv_render_context_free", |api| {
+        (api.mpv_render_context_set_update_callback)(*mpv_render_ctx, None, std::ptr::null_mut());
+        (api.mpv_render_context_free)(*mpv_render_ctx);
+    });
+    *mpv_render_ctx = std::ptr::null_mut();
+    drain_active_fences();
 }
 
 /// Frees `mpv_render_ctx` while ensuring a GL context is bound on the render thread.
@@ -471,12 +529,7 @@ pub unsafe fn free_render_context(
         return;
     }
     let target = bind_probe_target(display, context);
-    with_api_logged("mpv_render_context_free", |api| {
-        (api.mpv_render_context_set_update_callback)(*mpv_render_ctx, None, std::ptr::null_mut());
-        (api.mpv_render_context_free)(*mpv_render_ctx);
-    });
-    *mpv_render_ctx = std::ptr::null_mut();
-    drain_active_fences();
+    free_render_context_on_current(mpv_render_ctx);
     if let Some(target) = target {
         target.release(display);
     }
@@ -542,7 +595,7 @@ pub unsafe fn draw_frame_native(
     surface: EGLSurface,
     ctx: *mut c_void,
     force: bool,
-    _context_major: i32,
+    context_major: i32,
 ) -> DrawOutcome {
     if ctx.is_null() || surface == EGL_NO_SURFACE {
         return DrawOutcome::Skipped;
@@ -591,61 +644,9 @@ pub unsafe fn draw_frame_native(
             nlog("RENDER: 换片中的重绘帧（内容仍是上一部），继续等待首帧");
         }
 
-        let fbo = MpvOpenGLFbo {
-            fbo: 0,
-            w,
-            h,
-            internal_format: if prefer_hdr { GL_RGB10_A2 } else { 0 },
-        };
-        let flip: c_int = 1;
-        let pts_fn = get_egl_presentation_time_fn();
-        let block_for_target: c_int = if pts_fn.is_some() { 0 } else { 1 };
-        let restore_shaders = G_SESSION.shader_restore_due.swap(false, Ordering::AcqRel);
-        let skip_shaders_flag: c_int = if force && !has_new_mpv_frame && !restore_shaders {
-            1
-        } else {
-            0
-        };
-        if skip_shaders_flag != 0 {
-            G_SESSION
-                .pending_shader_restore
-                .store(true, Ordering::Release);
-        } else {
-            G_SESSION
-                .pending_shader_restore
-                .store(false, Ordering::Release);
-        }
-        let output_transform_ptr: *mut c_void = if transform.is_identity {
-            std::ptr::null_mut()
-        } else {
-            transform.matrix.as_ptr() as *mut c_void
-        };
-        let mut params = [
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_OPENGL_FBO,
-                data: &fbo as *const _ as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_FLIP_Y,
-                data: &flip as *const _ as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
-                data: &block_for_target as *const _ as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_OUTPUT_TRANSFORM,
-                data: output_transform_ptr,
-            },
-            MpvRenderParam {
-                param_type: MPV_RENDER_PARAM_SKIP_USER_SHADERS,
-                data: &skip_shaders_flag as *const _ as *mut c_void,
-            },
-            MpvRenderParam {
-                param_type: 0,
-                data: std::ptr::null_mut(),
-            },
-        ];
+        let active_backend = super::active_mpv_renderer();
+        let use_hybrid_blit =
+            active_backend == super::MPV_RENDERER_GPU_NEXT && !transform.is_identity;
 
         let presentation_ns = if has_new_mpv_frame
             && have_info
@@ -665,17 +666,112 @@ pub unsafe fn draw_frame_native(
         };
 
         let render_start = Instant::now();
-        let render_rc = {
-            let _trace_render = crate::TraceScope::new(c"mpv_render_context_render");
-            (api.mpv_render_context_render)(ctx, params.as_mut_ptr())
+        let (render_rc, should_report_swap) = if use_hybrid_blit {
+            G_SESSION
+                .pending_shader_restore
+                .store(false, Ordering::Release);
+            let _trace_render = crate::TraceScope::new(c"mpv_render_blit_gpu_next");
+            let video_dw = G_SESSION.cached_dwidth.load(Ordering::Acquire);
+            let video_dh = G_SESSION.cached_dheight.load(Ordering::Acquire);
+            let (off_w, off_h) =
+                super::blit::compute_offscreen_dimensions(w, h, video_dw, video_dh);
+            let Some(res) = super::blit::render_and_blit_transformed(
+                api,
+                ctx,
+                super::blit::BlitDrawParams {
+                    offscreen_spec: super::blit::OffscreenSpec {
+                        width: off_w,
+                        height: off_h,
+                        prefer_hdr,
+                    },
+                    viewport_width: w,
+                    viewport_height: h,
+                    has_new_mpv_frame,
+                    matrix: &transform.matrix,
+                    context_major,
+                },
+            ) else {
+                return DrawOutcome::Skipped;
+            };
+            (MPV_ERROR_SUCCESS, res.mpv_rendered)
+        } else {
+            if active_backend == super::MPV_RENDERER_GPU_NEXT {
+                super::blit::invalidate_cache();
+            }
+            let fbo = MpvOpenGLFbo {
+                fbo: 0,
+                w,
+                h,
+                internal_format: if prefer_hdr { GL_RGB10_A2 } else { 0 },
+            };
+            let flip: c_int = 1;
+            let pts_fn = get_egl_presentation_time_fn();
+            let block_for_target: c_int = if pts_fn.is_some() { 0 } else { 1 };
+            let restore_shaders = G_SESSION.shader_restore_due.swap(false, Ordering::AcqRel);
+            let skip_shaders_flag: c_int = if active_backend == super::MPV_RENDERER_GPU
+                && force
+                && !has_new_mpv_frame
+                && !restore_shaders
+            {
+                1
+            } else {
+                0
+            };
+            if skip_shaders_flag != 0 {
+                G_SESSION
+                    .pending_shader_restore
+                    .store(true, Ordering::Release);
+            } else {
+                G_SESSION
+                    .pending_shader_restore
+                    .store(false, Ordering::Release);
+            }
+            let output_transform_ptr: *mut c_void =
+                if active_backend == super::MPV_RENDERER_GPU && !transform.is_identity {
+                    transform.matrix.as_ptr() as *mut c_void
+                } else {
+                    std::ptr::null_mut()
+                };
+            let mut params = [
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_OPENGL_FBO,
+                    data: &fbo as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_FLIP_Y,
+                    data: &flip as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                    data: &block_for_target as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_OUTPUT_TRANSFORM,
+                    data: output_transform_ptr,
+                },
+                MpvRenderParam {
+                    param_type: MPV_RENDER_PARAM_SKIP_USER_SHADERS,
+                    data: &skip_shaders_flag as *const _ as *mut c_void,
+                },
+                MpvRenderParam {
+                    param_type: 0,
+                    data: std::ptr::null_mut(),
+                },
+            ];
+            let rc = {
+                let _trace_render = crate::TraceScope::new(c"mpv_render_context_render");
+                (api.mpv_render_context_render)(ctx, params.as_mut_ptr())
+            };
+            if rc != MPV_ERROR_SUCCESS {
+                nlog(&format!(
+                    "draw_frame_native: mpv_render_context_render 失败 rc={rc} fbo=0"
+                ));
+            }
+            (rc, true)
         };
         let render_ms = render_start.elapsed().as_millis();
-        if render_rc != MPV_ERROR_SUCCESS {
-            nlog(&format!(
-                "draw_frame_native: mpv_render_context_render 失败 rc={render_rc} fbo=0"
-            ));
-        }
 
+        let pts_fn = get_egl_presentation_time_fn();
         if let (Some(target_mono_ns), Some(set_pts)) = (presentation_ns, pts_fn) {
             set_pts(display, surface, target_mono_ns);
         }
@@ -701,7 +797,9 @@ pub unsafe fn draw_frame_native(
         let waited_ms = now_ms.saturating_sub(load_start);
 
         if render_rc == MPV_ERROR_SUCCESS && swap_rc == EGL_TRUE {
-            (api.mpv_render_context_report_swap)(ctx);
+            if should_report_swap {
+                (api.mpv_render_context_report_swap)(ctx);
+            }
             if awaiting_first_frame
                 && FirstFrameGate::should_signal(
                     file_loaded,
@@ -784,6 +882,15 @@ pub unsafe fn recover_gl_context(
     false
 }
 
+/// Host stub for `free_render_context_on_current`.
+///
+/// # Safety
+/// Clears `*mpv_render_ctx` on non-Android hosts; `mpv_render_ctx` must be a valid reference.
+#[cfg(not(target_os = "android"))]
+pub unsafe fn free_render_context_on_current(mpv_render_ctx: &mut *mut c_void) {
+    *mpv_render_ctx = std::ptr::null_mut();
+}
+
 /// Host stub for `free_render_context`.
 ///
 /// # Safety
@@ -794,7 +901,7 @@ pub unsafe fn free_render_context(
     _context: EGLContext,
     mpv_render_ctx: &mut *mut c_void,
 ) {
-    *mpv_render_ctx = std::ptr::null_mut();
+    free_render_context_on_current(mpv_render_ctx);
 }
 
 /// Host stub for `draw_frame_native`.
@@ -930,7 +1037,43 @@ pub unsafe fn capture_frame_native(
                     data: std::ptr::null_mut(),
                 },
             ];
+            let mut restore_sub_vis = false;
+            if super::active_mpv_renderer() == super::MPV_RENDERER_GPU_NEXT && !include_subtitles {
+                if let Ok((_guard, handle)) = mpv_handle_guarded() {
+                    let mut vis: c_int = 0;
+                    if (api.mpv_get_property)(
+                        handle,
+                        c"sub-visibility".as_ptr().cast(),
+                        crate::mpv::MPV_FORMAT_FLAG,
+                        std::ptr::from_mut(&mut vis).cast::<c_void>(),
+                    ) == MPV_ERROR_SUCCESS
+                        && vis != 0
+                    {
+                        let mut off: c_int = 0;
+                        if (api.mpv_set_property)(
+                            handle,
+                            c"sub-visibility".as_ptr().cast(),
+                            crate::mpv::MPV_FORMAT_FLAG,
+                            std::ptr::from_mut(&mut off).cast::<c_void>(),
+                        ) == MPV_ERROR_SUCCESS
+                        {
+                            restore_sub_vis = true;
+                        }
+                    }
+                }
+            }
             let rc = (api.mpv_render_context_render)(ctx, params.as_mut_ptr());
+            if restore_sub_vis {
+                if let Ok((_guard, handle)) = mpv_handle_guarded() {
+                    let mut on: c_int = 1;
+                    let _ = (api.mpv_set_property)(
+                        handle,
+                        c"sub-visibility".as_ptr().cast(),
+                        crate::mpv::MPV_FORMAT_FLAG,
+                        std::ptr::from_mut(&mut on).cast::<c_void>(),
+                    );
+                }
+            }
             if rc != MPV_ERROR_SUCCESS {
                 nlog(&format!("CAPTURE: mpv_render_context_render 失败 rc={rc}"));
                 None

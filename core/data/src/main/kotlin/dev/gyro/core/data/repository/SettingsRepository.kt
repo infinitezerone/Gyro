@@ -6,6 +6,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.SubAssOverrideMode
@@ -53,6 +54,7 @@ interface SettingsRepository {
     suspend fun setVideoScale(scale: VideoScale): UserSettings = setVideoScale(scale.persistedKey)
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
     suspend fun setInterpolation(enabled: Boolean): UserSettings
+    suspend fun setRenderBackend(mode: RenderBackendMode): UserSettings
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setStereoDownmix(enabled: Boolean): UserSettings
     suspend fun setEqualizerGains(gainsDb: List<Double>): UserSettings

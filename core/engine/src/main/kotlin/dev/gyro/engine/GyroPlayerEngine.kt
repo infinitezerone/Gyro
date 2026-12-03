@@ -6,8 +6,10 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.view.Display
 import android.view.Surface
+import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
@@ -48,7 +50,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,6 +108,13 @@ class GyroPlayerEngine(
 ) : dev.gyro.engine.api.PlayerEngine {
 
     companion object {
+        private val RENDER_BACKEND_SYNC_EVENTS = setOf(
+            MpvNativeBridge.Event.FILE_LOADED,
+            MpvNativeBridge.Event.FIRST_FRAME,
+            MpvNativeBridge.Event.TRACKS_CHANGED,
+            MpvNativeBridge.Event.PLAYBACK_RESTART,
+        )
+
         private fun defaultDisplayRefreshRate(context: Context?): Float? = runCatching {
             val ctx = context ?: return null
             val manager = ctx.getSystemService(DisplayManager::class.java) ?: return null
@@ -112,6 +123,9 @@ class GyroPlayerEngine(
             rate.takeIf { it in 20f..300f }
         }.getOrNull()
     }
+
+    private val _engineCoreInfo = MutableStateFlow(EngineCoreInfo())
+    override val engineCoreInfo: StateFlow<EngineCoreInfo> = _engineCoreInfo.asStateFlow()
 
     private val _facts = MutableSharedFlow<PlaybackFact>(extraBufferCapacity = 8)
     override val facts: Flow<PlaybackFact> = _facts.asSharedFlow()
@@ -251,6 +265,13 @@ class GyroPlayerEngine(
         val toneMapping = settings.toneMapping
         val videoScale = settings.videoScalePreset
         val highQuality = settings.highQualityRendering
+        val backendMode = settings.renderBackendMode
+        bridge.setRenderBackend(backendMode.nativeCode)
+        // RenderCommand.RecreateRenderContext executes asynchronously on the render thread;
+        // optimistic alignment prevents a stale fallback label during the handoff window,
+        // and syncActiveRenderBackend() reconciles on TRACKS_CHANGED / FIRST_FRAME if fallback occurs.
+        val activeBackend = backendMode
+        _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = activeBackend)
         store.update {
             it.copy(
                 hdrOutputMode = hdrOutput,
@@ -261,6 +282,7 @@ class GyroPlayerEngine(
                 debandStrength = settings.debandStrengthLevel,
                 interpolation = settings.interpolation,
                 audioPassthrough = settings.audioPassthrough,
+                activeRenderBackend = activeBackend,
                 // Record what was asked for. `hwdec-current` is empty until a decoder actually
                 // runs, so a pipeline that dies before that has no other source for this fact.
                 hwdecRequested = configurator.resolveEffectiveOptions(
@@ -333,6 +355,7 @@ class GyroPlayerEngine(
                 // The real bridge requires the application context; only fakes accept null.
                 bridge.create(context)
                 val activeState = configurator.currentState
+                bridge.setRenderBackend(activeState.settings.renderBackendMode.nativeCode)
                 configurator.applyInitial(bridge, activeState.userOptions, activeState.settings)
                 displayRefreshRateProvider()?.let { rate ->
                     geometry.updateDisplayRefreshRate(rate)
@@ -340,6 +363,7 @@ class GyroPlayerEngine(
                 subsystems.forEach { it.registerObservers() }
                 observePlaybackEvents()
                 bridge.init()
+                refreshEngineCoreInfo()
                 subsystems.forEach { it.onEngineInitialized(activeState.settings, activeState.userOptions) }
             } catch (t: Throwable) {
                 dev.gyro.engine.trace.EngineLog.e("GyroPlayerEngine", "Failed to initialize GyroPlayerEngine", t)
@@ -372,8 +396,32 @@ class GyroPlayerEngine(
         // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
         // advanced the epoch while this event was queued behind a slow mpv property read.
         if (event.epoch < bridge.currentEpoch()) return
+        if (event is MpvEvent.Lifecycle && event.id in RENDER_BACKEND_SYNC_EVENTS) {
+            syncActiveRenderBackend()
+        }
         store.batch {
             subsystems.forEach { it.onEvent(event) }
+        }
+    }
+
+    private fun refreshEngineCoreInfo() {
+        val activeBackend = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
+        _engineCoreInfo.value = _engineCoreInfo.value.copy(
+            activeRenderBackend = activeBackend,
+            isNativeInitialized = true,
+        )
+        store.update {
+            if (it.activeRenderBackend == activeBackend) it else it.copy(activeRenderBackend = activeBackend)
+        }
+    }
+
+    private fun syncActiveRenderBackend() {
+        val activeBackend = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
+        if (_engineCoreInfo.value.activeRenderBackend != activeBackend) {
+            _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = activeBackend)
+        }
+        if (store.current.activeRenderBackend != activeBackend) {
+            store.update { it.copy(activeRenderBackend = activeBackend) }
         }
     }
 

@@ -1,6 +1,6 @@
 # mpv 配置分层管道与移动端不变量架构指南
 
-本文档记录 Gyro Player 引擎层（`core:engine`）中关于 **`libmpv` (v0.41.0) 配置生命周期、五层合并管道、安全保护红线与动态缓存模型** 的架构决策与底层避坑依据（Architecture Decision Record & Rationale）。
+本文档记录 Gyro Player 引擎层（`core:engine`）中关于 **`libmpv` (v0.42.0) 配置生命周期、五层合并管道、安全保护红线与动态缓存模型** 的架构决策与底层避坑依据（Architecture Decision Record & Rationale）。
 
 ---
 
@@ -53,7 +53,7 @@
 
 | 选项 Key | 锁定值 | 致命原因与技术依据 |
 | :--- | :--- | :--- |
-| **`vo`** | `libmpv` | **渲染管道锚点**。移动端是通过 `SurfaceView` + EGL 挂载由 mpv C API 直接渲染到 Surface。若用户改成桌面端的 `gpu`、`gpu-next`，底层会尝试寻找桌面 X11/Wayland 窗口句柄，导致 `Failed to initialize video output` 永久黑屏或段错误。 |
+| **`vo`** | `libmpv` | **渲染管道锚点**。移动端是通过 `SurfaceView` + EGL 挂载由 mpv C API 直接渲染到 Surface（底层可在 UI 设置中按 `MPV_RENDER_API_TYPE_OPENGL` 切换经典 `gpu` 与混合按需离屏合成的 `gpu-next`）。若用户在 `mpv.conf` 改成桌面端独立窗口 `gpu`/`gpu-next`，底层会尝试寻找桌面 X11/Wayland 窗口句柄，导致 `Failed to initialize video output` 永久黑屏或段错误。 |
 | **`gpu-context`**| `android` | **EGL 运行环境**。移动端必须强制使用 Android 专用的 EGL 上下文通道。配错将直接导致 JNI 原生崩溃。 |
 | **`wid`** | 动态 Native Window | **窗口句柄绑定**。必须由 JNI 原生层传入 `ANativeWindow` 内存指针，严禁任何文本配置干预。 |
 | **`gpu-api`** | `opengl` | Gyro 编译链路针对 GLES 优化，若用户强配 `vulkan`（在未经适配分支）会导致设备兼容性闪退。 |

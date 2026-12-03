@@ -7,6 +7,7 @@
 //! - `probe`: 显卡驱动环境离屏探针 (GPU 厂商、型号、零拷贝能力探测)
 //! - `thread`: 常驻渲染线程 `gyro-render`、命令队列与策略调度循环
 
+pub mod blit;
 pub mod egl;
 pub mod frame;
 pub mod probe;
@@ -72,6 +73,10 @@ pub struct SessionState {
     pub hdr_capable: AtomicBool,
     /// EGL 扩展探测位掩码：`COLORSPACE_PROBED_BIT` 置位前其余位无意义。
     pub hdr_colorspace_support: AtomicU8,
+    /// 用户期望的 mpv render backend (`MPV_RENDERER_GPU` = 0, `MPV_RENDERER_GPU_NEXT` = 1)。
+    pub desired_mpv_renderer: AtomicU8,
+    /// 当前活跃 mpv_render_context 实际使用的 backend。
+    pub active_mpv_renderer: AtomicU8,
 }
 
 impl Default for SessionState {
@@ -109,6 +114,8 @@ impl SessionState {
             output_colorspace: AtomicU8::new(OUTPUT_COLORSPACE_SDR),
             hdr_capable: AtomicBool::new(false),
             hdr_colorspace_support: AtomicU8::new(0),
+            desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
+            active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
         }
     }
 
@@ -146,7 +153,46 @@ impl SessionState {
             .store(OUTPUT_COLORSPACE_SDR, Ordering::Release);
         self.hdr_capable.store(false, Ordering::Release);
         self.hdr_colorspace_support.store(0, Ordering::Release);
+        self.desired_mpv_renderer
+            .store(MPV_RENDERER_GPU, Ordering::Release);
+        self.active_mpv_renderer
+            .store(MPV_RENDERER_GPU, Ordering::Release);
     }
+}
+
+// ---------- mpv_render_context 后端选择 ----------
+
+pub const MPV_RENDERER_GPU: u8 = 0;
+pub const MPV_RENDERER_GPU_NEXT: u8 = 1;
+
+pub fn set_desired_mpv_renderer(backend: u8) {
+    let normalized = if backend == MPV_RENDERER_GPU_NEXT {
+        MPV_RENDERER_GPU_NEXT
+    } else {
+        MPV_RENDERER_GPU
+    };
+    G_SESSION
+        .desired_mpv_renderer
+        .store(normalized, Ordering::Release);
+}
+
+pub fn desired_mpv_renderer() -> u8 {
+    G_SESSION.desired_mpv_renderer.load(Ordering::Acquire)
+}
+
+pub fn set_active_mpv_renderer(backend: u8) {
+    let normalized = if backend == MPV_RENDERER_GPU_NEXT {
+        MPV_RENDERER_GPU_NEXT
+    } else {
+        MPV_RENDERER_GPU
+    };
+    G_SESSION
+        .active_mpv_renderer
+        .store(normalized, Ordering::Release);
+}
+
+pub fn active_mpv_renderer() -> u8 {
+    G_SESSION.active_mpv_renderer.load(Ordering::Acquire)
 }
 
 // ---------- 输出色彩空间 ----------
@@ -298,6 +344,8 @@ mod tests {
             output_colorspace: AtomicU8::new(OUTPUT_COLORSPACE_PQ),
             hdr_capable: AtomicBool::new(true),
             hdr_colorspace_support: AtomicU8::new(COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT),
+            desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
+            active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
         };
 
         s.reset();
@@ -308,6 +356,14 @@ mod tests {
         assert!(!s.rearm_video.load(Ordering::Acquire));
         assert!(!s.pending_wid_rebind.load(Ordering::Acquire));
         assert!(!s.hdr_capable.load(Ordering::Acquire));
+        assert_eq!(
+            MPV_RENDERER_GPU,
+            s.desired_mpv_renderer.load(Ordering::Acquire)
+        );
+        assert_eq!(
+            MPV_RENDERER_GPU,
+            s.active_mpv_renderer.load(Ordering::Acquire)
+        );
         assert_eq!(
             OUTPUT_COLORSPACE_SDR,
             s.output_colorspace.load(Ordering::Acquire)

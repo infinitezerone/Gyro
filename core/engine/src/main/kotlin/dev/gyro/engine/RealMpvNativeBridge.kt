@@ -179,6 +179,14 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         return GyroNative.getGpuRenderer()
     }
 
+    override fun setRenderBackend(backendCode: Int) {
+        GyroNative.setRenderBackend(backendCode)
+    }
+
+    override fun getActiveRenderBackend(): Int {
+        return GyroNative.getActiveRenderBackend()
+    }
+
     override fun probeCoreResponsive(timeoutMs: Long): Boolean {
         if (!mpvInitialized) return true
         val answered = CountDownLatch(1)

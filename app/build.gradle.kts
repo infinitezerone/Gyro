@@ -9,13 +9,47 @@ val nativeAbis: List<String> = providers.gradleProperty("gyro.nativeAbis")
     .map { abis -> abis.split(",").map(String::trim).filter(String::isNotEmpty) }
     .get()
 
+fun detectBundledMpvVersion(libDir: File, abis: List<String>): String {
+    val regex = Regex("""mpv v(\d+\.\d+\.\d+)""")
+    val candidateAbis = (abis + listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")).distinct()
+    val libFile = candidateAbis
+        .map { abi -> File(libDir, "$abi/libmpv.so") }
+        .firstOrNull { it.isFile }
+        ?: return ""
+    // Scan ASCII bytes in fixed chunks to extract "mpv vX.Y.Z" without reading the whole .so into memory.
+    val buffer = ByteArray(256 * 1024)
+    val window = StringBuilder(256 * 1024 + 64)
+    libFile.inputStream().use { input ->
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            for (i in 0 until read) {
+                val b = buffer[i].toInt() and 0xFF
+                window.append(if (b in 0x20..0x7E) b.toChar() else ' ')
+            }
+            regex.find(window)?.groupValues?.getOrNull(1)?.let { return it }
+            if (window.length > 64) {
+                window.delete(0, window.length - 64)
+            }
+        }
+    }
+    return ""
+}
+
+val bundledMpvVersion: String = detectBundledMpvVersion(file("src/main/jniLibs"), nativeAbis)
+
 android {
     namespace = "dev.gyro.player"
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "dev.gyro.player"
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "MPV_VERSION", "\"$bundledMpvVersion\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {

@@ -14,6 +14,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.model.MediaInfo
+import dev.gyro.core.model.RENDER_BACKEND_GPU_NEXT
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -125,6 +126,25 @@ private fun MediaInfoSection(
                     MediaInfoRow(
                         label = stringResource(R.string.info_source_duration),
                         value = formatDuration(resolvedInfo.durationMs),
+                    )
+                }
+                if (state.mpvVersion.isNotBlank()) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.stats_engine_version),
+                        value = "mpv ${state.mpvVersion}",
+                    )
+                }
+                val backendValue = resolvedInfo.renderBackend.ifBlank { state.activeRenderBackend.persistedKey }
+                if (backendValue.isNotBlank()) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.stats_render_backend),
+                        value = backendValue,
+                    )
+                }
+                if (resolvedInfo.libplaceboVersion.isNotBlank() && backendValue == RENDER_BACKEND_GPU_NEXT) {
+                    MediaInfoRow(
+                        label = stringResource(R.string.stats_libplacebo_version),
+                        value = resolvedInfo.libplaceboVersion,
                     )
                 }
             }

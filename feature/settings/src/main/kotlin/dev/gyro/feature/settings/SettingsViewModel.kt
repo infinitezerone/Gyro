@@ -6,16 +6,19 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
+import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontFolderScan
@@ -41,7 +44,11 @@ class SettingsViewModel @Inject constructor(
     mediaRepository: MediaRepository,
     private val subtitleFontRepository: SubtitleFontRepository,
     mpvConfigRepository: MpvConfigRepository,
+    engineCoreInfoProvider: EngineCoreInfoProvider,
 ) : ViewModel() {
+    val engineCoreInfo: StateFlow<EngineCoreInfo> = engineCoreInfoProvider.engineCoreInfo
+    val appVersionName: String = engineCoreInfoProvider.appVersionName
+
     val settings: StateFlow<UserSettings> = repository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
 
@@ -164,6 +171,12 @@ class SettingsViewModel @Inject constructor(
     fun setInterpolation(enabled: Boolean) {
         viewModelScope.launch {
             repository.setInterpolation(enabled)
+        }
+    }
+
+    fun setRenderBackend(mode: RenderBackendMode) {
+        viewModelScope.launch {
+            repository.setRenderBackend(mode)
         }
     }
 

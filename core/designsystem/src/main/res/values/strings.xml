@@ -243,7 +243,16 @@
     <string name="settings_group_about">关于</string>
     <string name="settings_app_version">版本</string>
     <string name="settings_engine_core">播放核心</string>
-    <string name="settings_engine_core_val">mpv 0.41.0 + OpenGL ES</string>
+    <string name="settings_engine_core_val">mpv + OpenGL ES</string>
+    <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
+    <string name="settings_engine_core_fallback">mpv · %1$s</string>
+    <string name="settings_engine_render_backend">渲染后端</string>
+    <string name="settings_engine_render_backend_gpu">OpenGL ES (gpu)</string>
+    <string name="settings_engine_render_backend_gpu_desc">经典 1-Pass 直出主缓冲，功耗更低（Android 10 默认）</string>
+    <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
+    <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩与缩放管线，变换时按需离屏无缝合成</string>
+    <string name="settings_engine_render_backend_fallback_fmt">%1$s（已回退为 %2$s）</string>
+    <string name="player_editions_title">版本 / 节目流</string>
 
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">本地来源管理</string>
@@ -458,6 +467,9 @@
     <string name="stats_decode_pipeline">解码管线</string>
     <string name="stats_audio_output">音频输出后端</string>
     <string name="stats_pixel_format">像素格式 / 色彩</string>
+    <string name="stats_render_backend">渲染后端</string>
+    <string name="stats_engine_version">播放核心版本</string>
+    <string name="stats_libplacebo_version">libplacebo 版本</string>
     <string name="stats_live_bitrate_fmt">实时码率：%1$s</string>
     <string name="stats_sampling_bitrate">正在采样码率波形…</string>
     <string name="stats_overlay_screen_title">性能浮层</string>

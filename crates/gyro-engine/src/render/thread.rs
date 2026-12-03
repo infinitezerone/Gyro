@@ -22,6 +22,8 @@ pub enum RenderCommand {
     DetachSurface(Option<std::sync::mpsc::SyncSender<()>>),
     /// Recreate the window surface on the same window, honouring the current HDR colourspace.
     RebuildSurface,
+    /// Recreate `mpv_render_context` in place using the newly selected render backend (`gpu` vs `gpu-next`).
+    RecreateRenderContext,
     Redraw,
     NotifyFrame,
     CaptureFrame {
@@ -327,6 +329,24 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                             G_SESSION.render_slot_ready.store(false, Ordering::Release);
                             nlog(&format!("{}: Surface 重建失败 err={err}", strategy.name()));
                         }
+                    }
+                }
+                RenderCommand::RecreateRenderContext => {
+                    if !strategy.is_ready() || mpv_render_ctx.is_null() {
+                        continue;
+                    }
+                    if super::active_mpv_renderer() == super::desired_mpv_renderer() {
+                        continue;
+                    }
+                    nlog(&format!(
+                        "{}: 切换渲染后端 {} -> {}，重建 mpv_render_context",
+                        strategy.name(),
+                        super::active_mpv_renderer(),
+                        super::desired_mpv_renderer()
+                    ));
+                    if strategy.recreate_render_context(&mut mpv_render_ctx) {
+                        request_video_rearm();
+                        render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
                     }
                 }
                 RenderCommand::Redraw => {

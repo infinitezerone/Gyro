@@ -754,4 +754,36 @@ class GyroPlayerEngineTest {
         engine.load(TestUri("file:///tmp/after_release.mp4"))
         assertTrue(engine.state.value.session is SessionPhase.AwaitingSurface)
     }
+
+    @Test
+    fun testRenderBackendAndCoreInfo_propagateToEngineStateAndMediaInfo() = runTest {
+        val freshBridge = FakeMpvNativeBridge()
+        freshBridge.setProperty("libplacebo-version", "v7.401.0")
+        val freshEngine = GyroPlayerEngine(context = testContext, bridge = freshBridge)
+        try {
+            freshEngine.configure(
+                settings = dev.gyro.core.model.UserSettings(
+                    renderBackend = dev.gyro.core.model.RENDER_BACKEND_GPU_NEXT
+                )
+            )
+            freshEngine.warmUp()
+
+            assertEquals(1, freshBridge.renderBackendResult)
+            assertEquals(true, freshEngine.engineCoreInfo.value.isNativeInitialized)
+            assertEquals(
+                dev.gyro.core.model.RenderBackendMode.GPU_NEXT,
+                freshEngine.engineCoreInfo.value.activeRenderBackend
+            )
+            assertEquals(
+                dev.gyro.core.model.RenderBackendMode.GPU_NEXT,
+                freshEngine.state.value.activeRenderBackend
+            )
+
+            val mediaInfo = freshEngine.queryMediaInfo()
+            assertEquals("v7.401.0", mediaInfo.libplaceboVersion)
+            assertEquals("gpu-next", mediaInfo.renderBackend)
+        } finally {
+            freshEngine.release()
+        }
+    }
 }

@@ -308,5 +308,50 @@ class TrackAndChapterManagerTest {
         }
     }
 
+    @Test
+    fun refreshTracks_parsesDemuxDurationSec() {
+        bridge.properties["track-list/count"] = 2L
+        bridge.properties["track-list/0/id"] = 1L
+        bridge.properties["track-list/0/type"] = "audio"
+        bridge.properties["track-list/0/demux-duration"] = 123.5
+        bridge.properties["track-list/1/id"] = 2L
+        bridge.properties["track-list/1/type"] = "sub"
+        bridge.properties["track-list/1/demux-duration"] = -1.0
+
+        manager.refreshTracks()
+
+        assertEquals(123.5, manager.tracks.value[0].demuxDurationSec!!, 0.001)
+        assertEquals(null, manager.tracks.value[1].demuxDurationSec)
+    }
+
+    @Test
+    fun refreshEditionsAndSelectEdition_tracksHlsOrTsProgramsAndClearsOnEnd() {
+        bridge.properties["edition-list/count"] = 2L
+        bridge.properties["edition-list/0/id"] = 0L
+        bridge.properties["edition-list/0/title"] = "1080p"
+        bridge.properties["edition-list/0/default"] = true
+        bridge.properties["edition-list/1/id"] = 1L
+        bridge.properties["edition-list/1/title"] = "720p"
+        bridge.properties["edition-list/1/default"] = false
+        bridge.properties["current-edition"] = 0L
+
+        manager.refreshEditions()
+
+        assertEquals(2, manager.editions.value.size)
+        assertEquals("1080p", manager.editions.value[0].title)
+        assertEquals(true, manager.editions.value[0].isSelected)
+        assertEquals(false, manager.editions.value[1].isSelected)
+
+        manager.selectEdition(1)
+        assertEquals(1L, bridge.properties["edition"])
+        assertEquals(false, manager.editions.value[0].isSelected)
+        assertEquals(true, manager.editions.value[1].isSelected)
+
+        manager.onEvent(
+            dev.gyro.engine.MpvEvent.Lifecycle(dev.gyro.engine.MpvNativeBridge.Event.END_FILE)
+        )
+        assertEquals(0, manager.editions.value.size)
+    }
+
     // endregion
 }

@@ -33,6 +33,8 @@ data class MediaInfo(
     val videoOutResolution: String = "",
     val audioFormat: String = "",
     val demuxerName: String = "",
+    val libplaceboVersion: String = "",
+    val renderBackend: String = "",
 ) {
     val formattedFileSize: String
         get() {

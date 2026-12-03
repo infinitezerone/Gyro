@@ -184,6 +184,15 @@ class FakeMpvNativeBridge(
 
     override fun getGpuRenderer(): String = gpuRendererResult
 
+    @Volatile
+    var renderBackendResult: Int = 0
+
+    override fun setRenderBackend(backendCode: Int) {
+        renderBackendResult = backendCode
+    }
+
+    override fun getActiveRenderBackend(): Int = renderBackendResult
+
     /** `Unknown` mimics a render thread that has not probed EGL yet. */
     @Volatile
     var hdrColorSpaceSupportResult: HdrColorSpaceSupport = HdrColorSpaceSupport.Unknown
@@ -340,6 +349,7 @@ class FakeMpvNativeBridge(
         _detachSurfaceCount.set(0)
         _redrawCount.set(0)
         _epoch.set(0)
+        renderBackendResult = 0
         commands.clear()
         options.clear()
         properties.clear()

@@ -232,6 +232,16 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_set_content_transform as *mut c_void,
         },
         jni::NativeMethod {
+            name: "setRenderBackend".into(),
+            sig: "(I)V".into(),
+            fn_ptr: native_set_render_backend as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "getActiveRenderBackend".into(),
+            sig: "()I".into(),
+            fn_ptr: native_get_active_render_backend as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "command".into(),
             sig: "([Ljava/lang/String;)V".into(),
             fn_ptr: native_command as *mut c_void,
@@ -582,6 +592,35 @@ jni_fn! {
         ) {
             crate::render::request_redraw();
         }
+    }
+}
+
+jni_fn! {
+    fn native_set_render_backend(
+        _env: JNIEnv,
+        _class: JClass,
+        backend: jint
+    ) {
+        let target = if backend == crate::render::MPV_RENDERER_GPU_NEXT as jint {
+            crate::render::MPV_RENDERER_GPU_NEXT
+        } else {
+            crate::render::MPV_RENDERER_GPU
+        };
+        crate::render::set_desired_mpv_renderer(target);
+        if crate::render::active_mpv_renderer() != target {
+            if let Some(sender) = render_sender() {
+                let _ = sender.send(RenderCommand::RecreateRenderContext);
+            }
+        }
+    }
+}
+
+jni_fn! {
+    fn native_get_active_render_backend(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jint, default = 0; {
+        crate::render::active_mpv_renderer() as jint
     }
 }
 

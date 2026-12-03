@@ -80,6 +80,7 @@ interface PlaybackSession {
 
     fun selectTrack(type: TrackType, id: Int)
     fun selectSecondarySubtitle(id: Int)
+    fun selectEdition(id: Int) {}
     suspend fun addExternalSubtitle(uri: Uri): Boolean
     suspend fun addExternalAudioTrack(uri: Uri): Boolean
 

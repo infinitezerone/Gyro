@@ -4,6 +4,7 @@ import dev.gyro.core.model.ChapterInfo
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.state.PlaybackStore
@@ -41,11 +42,16 @@ class TrackAndChapterManager(
     private val _secondarySubId = store.property({ it.secondarySubId }) { s, v -> s.copy(secondarySubId = v) }
     override val secondarySubId: StateFlow<Int> = _secondarySubId.asStateFlow()
 
+    private val _editions = store.property({ it.editions }) { s, v -> s.copy(editions = v) }
+    override val editions: StateFlow<List<EditionInfo>> = _editions.asStateFlow()
+
     override fun registerObservers() {
         bridge.observeProperty("track-list", MpvNativeBridge.Format.NONE)
         bridge.observeProperty("chapter-list", MpvNativeBridge.Format.NONE)
         bridge.observeProperty("chapter", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("secondary-sid", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("edition-list", MpvNativeBridge.Format.NONE)
+        bridge.observeProperty("edition", MpvNativeBridge.Format.INT64)
     }
 
     override fun onEvent(event: MpvEvent) {
@@ -54,18 +60,26 @@ class TrackAndChapterManager(
                 MpvNativeBridge.Event.FILE_LOADED -> {
                     refreshTracks()
                     refreshChapters()
+                    refreshEditions()
                 }
                 MpvNativeBridge.Event.TRACKS_CHANGED -> refreshTracks()
-                MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> clearChapters()
+                MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> {
+                    clearChapters()
+                    clearEditions()
+                }
             }
             is MpvEvent.EndFile -> when (event.reason) {
                 MpvNativeBridge.EndReason.EOF,
                 MpvNativeBridge.EndReason.QUIT,
-                MpvNativeBridge.EndReason.ERROR -> clearChapters()
+                MpvNativeBridge.EndReason.ERROR -> {
+                    clearChapters()
+                    clearEditions()
+                }
             }
             is MpvEvent.PropertyChanged -> when (event.name) {
                 "track-list" -> refreshTracks()
                 "chapter-list" -> refreshChapters()
+                "edition-list" -> refreshEditions()
                 // "no" 之类的非数值值会以 MPV_FORMAT_NONE 回调（无数据），必须按关闭处理，
                 // 否则关闭次字幕后 UI 仍停留在旧的选中轨道。
                 "secondary-sid" -> _secondarySubId.value = 0
@@ -74,6 +88,7 @@ class TrackAndChapterManager(
                 when (event.name) {
                     "chapter" -> onChapterPropertyChanged(event.value.toInt())
                     "secondary-sid" -> _secondarySubId.value = event.value.toInt()
+                    "edition" -> onEditionPropertyChanged(event.value.toInt())
                 }
             }
             else -> Unit
@@ -107,7 +122,19 @@ class TrackAndChapterManager(
                 val lang = bridge.getPropertyString("track-list/$i/lang")
                 val selected = bridge.getBoolean("track-list/$i/selected") ?: false
                 val codec = bridge.getPropertyString("track-list/$i/codec") ?: ""
-                trackList.add(TrackInfo(id, type, title, lang, selected, codec))
+                val demuxDurationSec = bridge.getDouble("track-list/$i/demux-duration")
+                    ?.takeIf { it.isFinite() && it > 0.0 }
+                trackList.add(
+                    TrackInfo(
+                        id = id,
+                        type = type,
+                        title = title,
+                        lang = lang,
+                        isSelected = selected,
+                        codec = codec,
+                        demuxDurationSec = demuxDurationSec,
+                    )
+                )
             }
             _tracks.value = trackList
             // 次字幕指向的轨道可能随换片/轨道刷新消失，或者变成当前主字幕轨，必须同步清掉，
@@ -223,6 +250,60 @@ class TrackAndChapterManager(
         _currentChapter.value = index
     }
 
+    @Synchronized
+    fun refreshEditions() {
+        try {
+            val count = bridge.getLong("edition-list/count") ?: 0L
+            if (count <= 0L) {
+                _editions.value = emptyList()
+                return
+            }
+            val currentId = (bridge.getLong("current-edition") ?: bridge.getLong("edition"))?.toInt()
+            val editionList = ArrayList<EditionInfo>(count.toInt())
+            for (i in 0 until count) {
+                val id = bridge.getLong("edition-list/$i/id")?.toInt() ?: i.toInt()
+                val rawTitle = bridge.getPropertyString("edition-list/$i/title")?.trim()
+                val isDefault = bridge.getBoolean("edition-list/$i/default") ?: false
+                val title = if (!rawTitle.isNullOrBlank()) rawTitle else "Edition ${id + 1}"
+                val isSelected = if (currentId != null && currentId >= 0) {
+                    id == currentId
+                } else {
+                    isDefault
+                }
+                editionList.add(
+                    EditionInfo(
+                        id = id,
+                        title = title,
+                        isDefault = isDefault,
+                        isSelected = isSelected,
+                    )
+                )
+            }
+            _editions.value = editionList
+            EngineLog.i(TAG, "Refreshed editions: count=$count, currentId=$currentId")
+        } catch (t: Throwable) {
+            EngineLog.w(TAG, "Failed to refresh editions: ${t.message}")
+        }
+    }
+
+    override fun selectEdition(id: Int) {
+        if (id < 0) return
+        bridge.setPropertyLong("edition", id.toLong())
+        _editions.value = _editions.value.map { it.copy(isSelected = it.id == id) }
+    }
+
+    fun onEditionPropertyChanged(editionId: Int) {
+        if (_editions.value.isEmpty()) {
+            refreshEditions()
+            return
+        }
+        _editions.value = _editions.value.map { it.copy(isSelected = it.id == editionId) }
+    }
+
+    fun clearEditions() {
+        _editions.value = emptyList()
+    }
+
     fun clearChapters() {
         _chapters.value = emptyList()
         _currentChapter.value = -1
@@ -235,6 +316,7 @@ class TrackAndChapterManager(
     fun clearTracksAndChapters() {
         clearChapters()
         clearTracks()
+        clearEditions()
         // 换片/销毁后旧的次字幕 id 不再有意义，避免把上一条视频的次字幕带到下一条的 UI 上。
         _secondarySubId.value = 0
     }

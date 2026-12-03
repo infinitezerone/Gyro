@@ -41,8 +41,10 @@ import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ThemeMode
@@ -68,11 +70,14 @@ fun SettingsScreen(
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
     val permissionSnapshot by viewModel.mediaPermissionSnapshot.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
+    val engineCoreInfo by viewModel.engineCoreInfo.collectAsStateWithLifecycle()
     SettingsContent(
         settings = settings,
         customFolderCount = customFolderCount,
         permissionSnapshot = permissionSnapshot,
         mpvConfigOptionCount = mpvConfOverriddenKeys.size,
+        engineCoreInfo = engineCoreInfo,
+        appVersionName = viewModel.appVersionName,
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToGestures = onNavigateToGestures,
@@ -99,6 +104,8 @@ fun SettingsContent(
     customFolderCount: Int? = 0,
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
     mpvConfigOptionCount: Int = 0,
+    engineCoreInfo: EngineCoreInfo = EngineCoreInfo(),
+    appVersionName: String = "",
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
@@ -174,13 +181,20 @@ fun SettingsContent(
                     HdrOutputMode.SDR -> stringResource(R.string.settings_hdr_active_sdr)
                     else -> stringResource(R.string.settings_hdr_active_auto)
                 }
+                val backendMode = settings.renderBackendMode
                 val isRenderingCustomized = settings.defaultHwdecMode != HwdecMode.HARDWARE_DIRECT ||
                     settings.hdrOutput == HdrOutputMode.SDR ||
+                    backendMode != RenderBackendMode.GPU ||
                     settings.highQualityRendering ||
                     settings.videoScalePreset != VideoScale.BILINEAR ||
                     settings.toneMapping != ToneMappingAlgorithm.AUTO ||
                     settings.interpolation ||
                     settings.deband
+                val renderingSummary = if (backendMode == RenderBackendMode.GPU_NEXT) {
+                    "$hwShort · $hdrShort · ${backendMode.persistedKey}"
+                } else {
+                    "$hwShort · $hdrShort"
+                }
 
                 val eqModified = isEqualizerModified(settings.equalizerGains)
                 val isAudioCustomized = settings.preferredAudioLanguages.isNotBlank() ||
@@ -230,7 +244,7 @@ fun SettingsContent(
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_rendering_entry_title),
                             icon = GyroIcons.FitScreen,
-                            value = "$hwShort · $hdrShort",
+                            value = renderingSummary,
                             valueHighlighted = isRenderingCustomized,
                             onClick = onNavigateToVideoRendering,
                         )
@@ -394,18 +408,47 @@ fun SettingsContent(
 
             // 4. 关于
             item {
+                val configuredLabel = when (settings.renderBackendMode) {
+                    RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
+                    RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
+                }
+                val activeLabel = when (engineCoreInfo.activeRenderBackend) {
+                    RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
+                    RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
+                }
+                val backendDisplay = if (
+                    engineCoreInfo.isNativeInitialized &&
+                    engineCoreInfo.activeRenderBackend != settings.renderBackendMode
+                ) {
+                    stringResource(
+                        R.string.settings_engine_render_backend_fallback_fmt,
+                        configuredLabel,
+                        activeLabel,
+                    )
+                } else {
+                    configuredLabel
+                }
+                val engineCoreSummary = if (engineCoreInfo.mpvVersion.isNotBlank()) {
+                    stringResource(
+                        R.string.settings_engine_core_fmt,
+                        engineCoreInfo.mpvVersion,
+                        backendDisplay,
+                    )
+                } else {
+                    stringResource(R.string.settings_engine_core_fallback, backendDisplay)
+                }
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_about))
                     GyroSettingsGroup {
                         GyroInfoRow(
                             title = stringResource(R.string.settings_app_version),
-                            value = "1.0.0",
+                            value = appVersionName.ifBlank { stringResource(R.string.common_unknown) },
                             icon = GyroIcons.Info,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroInfoRow(
                             title = stringResource(R.string.settings_engine_core),
-                            value = stringResource(R.string.settings_engine_core_val),
+                            value = engineCoreSummary,
                             icon = GyroIcons.Movie,
                         )
                     }

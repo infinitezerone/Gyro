@@ -32,6 +32,18 @@ data class TrackInfo(
     val isSelected: Boolean,
     val codec: String = "",
     val subtitleKind: SubtitleTrackKind = SubtitleTrackKind.fromCodec(codec),
+    val demuxDurationSec: Double? = null,
+)
+
+/**
+ * Container/playlist edition exposed by mpv (`edition-list`), used for HLS multi-bitrate
+ * variants or MPEG-TS multi-program streams.
+ */
+data class EditionInfo(
+    val id: Int,
+    val title: String,
+    val isDefault: Boolean = false,
+    val isSelected: Boolean = false,
 )
 
 /** Physical kind of a subtitle track, deciding which subtitle style settings can apply. */

@@ -2,6 +2,7 @@ package dev.gyro.engine.api
 
 import android.graphics.Bitmap
 import android.net.Uri
+import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.UserSettings
@@ -18,6 +19,7 @@ import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -138,4 +140,11 @@ interface PlayerEngine {
 
     fun abandonAudioFocus()
     fun release()
+
+    val engineCoreInfo: StateFlow<EngineCoreInfo>
+        get() = DEFAULT_ENGINE_CORE_INFO
+
+    private companion object {
+        val DEFAULT_ENGINE_CORE_INFO = MutableStateFlow(EngineCoreInfo())
+    }
 }

@@ -9,6 +9,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSourceStatus
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -20,6 +21,7 @@ import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
@@ -52,6 +54,7 @@ data class PlayerSheetUiState(
     val playlistRepeatMode: PlaylistRepeatMode = PlaylistRepeatMode.SEQUENTIAL,
     val chapters: List<ChapterInfo> = emptyList(),
     val currentChapterIndex: Int = -1,
+    val editions: List<EditionInfo> = emptyList(),
     val currentTimePosMs: Long = 0L,
     val durationMs: Long = 0L,
     val tracks: List<TrackInfo> = emptyList(),
@@ -69,6 +72,9 @@ data class PlayerSheetUiState(
     val subPos: Long = 100L,
     val hwdec: String = "",
     val hwdecMode: HwdecMode = HwdecMode.SOFTWARE,
+    val renderBackend: RenderBackendMode = RenderBackendMode.GPU,
+    val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,
+    val mpvVersion: String = "",
     val fps: Double = 0.0,
     val droppedFrames: Long = 0L,
     val decoderDroppedFrames: Long = 0L,
@@ -171,6 +177,8 @@ class PlayerSheetCallbacks(
     val onSetSubPos: (Long) -> Unit = {},
     val onPreviewSubPos: (Long) -> Unit = onSetSubPos,
     val onSetHwdec: (HwdecMode) -> Unit = {},
+    val onSetRenderBackend: (RenderBackendMode) -> Unit = {},
+    val onSelectEdition: (Int) -> Unit = {},
     val onToggleStatsOverlay: (Boolean) -> Unit = {},
     val onToggleBackgroundAudio: (Boolean) -> Unit = {},
     val onToggleScreenshotIncludeSubtitles: (Boolean) -> Unit = {},

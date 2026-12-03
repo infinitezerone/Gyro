@@ -71,20 +71,29 @@ pub const GL_RGBA: u32 = 0x1908;
 pub const GL_UNSIGNED_BYTE: u32 = 0x1401;
 pub const GL_FLOAT: u32 = 0x1406;
 pub const GL_FALSE: u8 = 0;
+pub const GL_TRUE: u8 = 1;
 pub const GL_FRAMEBUFFER: u32 = 0x8D40;
+pub const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
 pub const GL_COLOR_ATTACHMENT0: u32 = 0x8CE0;
 pub const GL_FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
 pub const GL_VERTEX_SHADER: u32 = 0x8B31;
 pub const GL_FRAGMENT_SHADER: u32 = 0x8B30;
 pub const GL_COMPILE_STATUS: u32 = 0x8B81;
 pub const GL_LINK_STATUS: u32 = 0x8B82;
+pub const GL_CURRENT_PROGRAM: u32 = 0x8B8D;
 pub const GL_TRIANGLE_STRIP: u32 = 0x0005;
 pub const GL_COLOR_BUFFER_BIT: u32 = 0x00004000;
 pub const GL_RGBA8: i32 = 0x8058;
 pub const GL_RGB10_A2: i32 = 0x8059;
 pub const GL_UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
 pub const GL_ARRAY_BUFFER: u32 = 0x8892;
+pub const GL_ARRAY_BUFFER_BINDING: u32 = 0x8894;
 pub const GL_STATIC_DRAW: u32 = 0x88E4;
+pub const GL_ACTIVE_TEXTURE: u32 = 0x84E0;
+pub const GL_TEXTURE_BINDING_2D: u32 = 0x8069;
+pub const GL_VIEWPORT: u32 = 0x0BA2;
+pub const GL_COLOR_CLEAR_VALUE: u32 = 0x0C22;
+pub const GL_VERTEX_ARRAY_BINDING: u32 = 0x85B5;
 pub const GL_PACK_ALIGNMENT: u32 = 0x0D05;
 pub const GL_NO_ERROR: u32 = 0;
 
@@ -259,6 +268,8 @@ extern "C" {
     pub fn glClear(mask: u32);
     pub fn glGetError() -> u32;
     pub fn glGetIntegerv(pname: u32, data: *mut i32);
+    pub fn glGetFloatv(pname: u32, data: *mut f32);
+    pub fn glIsEnabled(cap: u32) -> u8;
     pub fn glPixelStorei(pname: u32, param: i32);
     pub fn glReadPixels(
         x: i32,

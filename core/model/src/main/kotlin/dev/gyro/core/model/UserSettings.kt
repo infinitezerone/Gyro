@@ -77,6 +77,7 @@ data class UserSettings(
     val videoScale: String = SCALE_BILINEAR,
     val highQualityRendering: Boolean = false,
     val interpolation: Boolean = false,
+    val renderBackend: String = RENDER_BACKEND_GPU,
     val audioPassthrough: Boolean = false,
     val stereoDownmix: Boolean = false,
     val equalizerGains: List<Double> = emptyList(),
@@ -131,4 +132,7 @@ data class UserSettings(
 
     val deband: Boolean
         get() = debandStrengthLevel.enabled
+
+    val renderBackendMode: RenderBackendMode
+        get() = RenderBackendMode.fromKey(renderBackend)
 }
