@@ -770,7 +770,7 @@ private fun SleepTimerCustomDialog(
                         enabled = parsedMinutes > 0,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = GyroColors.Primary,
-                            contentColor = Color.White,
+                            contentColor = GyroColors.OnPrimary,
                         ),
                         shape = RoundedCornerShape(8.dp),
                     ) {
