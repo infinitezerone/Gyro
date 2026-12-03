@@ -127,13 +127,7 @@ class DefaultSettingsRepository @Inject constructor(
         updateSettings { it.copy(subtitlePositionPercent = percent.coerceIn(0L, 100L)) }
 
     override suspend fun setSubAssOverride(mode: SubAssOverrideMode) =
-        updateSettings { current ->
-            current.copy(
-                subAssOverrideMode = mode.persistedKey,
-                // Legacy mirror kept for downgrade compatibility and pre-migration reads.
-                subAssOverride = mode != SubAssOverrideMode.RESPECT,
-            )
-        }
+        updateSettings { it.copy(subAssOverrideMode = mode.persistedKey) }
 
     override suspend fun setSubtitleCodepage(codepage: String) =
         updateSettings { it.copy(subtitleCodepage = codepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO }) }
@@ -153,15 +147,8 @@ class DefaultSettingsRepository @Inject constructor(
         updateSettings { it.copy(subtitleFontFamily = family.trim()) }
     }
 
-    override suspend fun setDeband(enabled: Boolean) = updateSettings {
-        it.copy(
-            deband = enabled,
-            debandStrength = if (enabled) DebandStrength.MEDIUM.persistedKey else DebandStrength.OFF.persistedKey,
-        )
-    }
-
     override suspend fun setDebandStrength(strength: DebandStrength) =
-        updateSettings { it.copy(debandStrength = strength.persistedKey, deband = strength.enabled) }
+        updateSettings { it.copy(debandStrength = strength.persistedKey) }
 
     override suspend fun setNightMode(enabled: Boolean) =
         updateSettings { it.copy(nightMode = enabled) }

@@ -63,7 +63,7 @@ data class PlayerSheetUiState(
     val currentSpeed: Float = 1.0f,
     val subDelaySec: Double = 0.0,
     val audioDelaySec: Double = 0.0,
-    /** Per-band gains in dB, always [EQUALIZER_BANDS] entries (the engine migrates legacy 5-band data). */
+    /** Per-band gains in dB, always [EQUALIZER_BANDS] entries (the engine normalizes to [EQUALIZER_BANDS]). */
     val eqGainsDb: List<Double> = List(EQUALIZER_BANDS.size) { 0.0 },
     val subScale: Double = 1.0,
     val subPos: Long = 100L,

@@ -67,12 +67,6 @@ interface SettingsRepository {
     suspend fun setSubtitleBorderSize(size: Double): UserSettings
     suspend fun setSubtitleBackColor(colorHex: String): UserSettings
     suspend fun setSubtitleFontFamily(family: String)
-    suspend fun setDeband(enabled: Boolean): UserSettings
-
-    /**
-     * 写强度档位时同步维护 legacy 布尔镜像（deband = strength != OFF），
-     * 保证降级或旧版本读取语义不变。
-     */
     suspend fun setDebandStrength(strength: DebandStrength): UserSettings
     suspend fun setNightMode(enabled: Boolean): UserSettings
     suspend fun setGesturesEnabled(enabled: Boolean): UserSettings

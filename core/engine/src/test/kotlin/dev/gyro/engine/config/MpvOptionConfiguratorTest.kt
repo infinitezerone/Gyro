@@ -257,15 +257,15 @@ class MpvOptionConfiguratorTest {
     @Test
     fun debandConfigurationDerivesFromSettingsAndCanBeOverridden() {
         // Default is no
-        configurator.apply(bridge, emptyMap(), UserSettings(deband = false))
+        configurator.apply(bridge, emptyMap(), UserSettings(debandStrength = "off"))
         assertEquals("no", bridge.options["deband"])
 
-        // UserSettings deband=true enables it
-        configurator.apply(bridge, emptyMap(), UserSettings(deband = true))
+        // UserSettings debandStrength="medium" enables it
+        configurator.apply(bridge, emptyMap(), UserSettings(debandStrength = "medium"))
         assertEquals("yes", bridge.options["deband"])
 
-        // User explicit mpv.conf can override Layer 2
-        configurator.apply(bridge, mapOf("deband" to "no"), UserSettings(deband = true))
+        // User explicit mpv.conf can override Layer 1
+        configurator.apply(bridge, mapOf("deband" to "no"), UserSettings(debandStrength = "medium"))
         assertEquals("no", bridge.options["deband"])
     }
 
@@ -303,7 +303,7 @@ class MpvOptionConfiguratorTest {
     @Test
     fun runtimeHotUpdateDoesNotResetDynamicDemuxerCache() {
         val runtimeBridge = FakeMpvNativeBridge()
-        configurator.applyRuntimeUpdate(runtimeBridge, UserSettings(deband = true), emptyMap())
+        configurator.applyRuntimeUpdate(runtimeBridge, UserSettings(debandStrength = "medium"), emptyMap())
 
         assertEquals("yes", runtimeBridge.properties["deband"])
         assertFalse(runtimeBridge.properties.containsKey("hwdec"))
@@ -326,7 +326,7 @@ class MpvOptionConfiguratorTest {
         configurator.applyInitial(
             runtimeBridge,
             mapOf("scale" to "ewa_lanczos"),
-            UserSettings(deband = false)
+            UserSettings(debandStrength = "off")
         )
         runtimeBridge.properties.clear()
         runtimeBridge.options.clear()
@@ -334,7 +334,7 @@ class MpvOptionConfiguratorTest {
         // Toggle only deband while keeping user mpv.conf intact
         configurator.applyRuntimeUpdate(
             runtimeBridge,
-            UserSettings(deband = true),
+            UserSettings(debandStrength = "medium"),
             mapOf("scale" to "ewa_lanczos")
         )
 

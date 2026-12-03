@@ -66,8 +66,8 @@ class SettingsConfigurationContractTest {
             preferredSubtitleLanguages = "en,eng",
             subtitleScale = 1.2,
             subtitlePositionPercent = 95L,
-            subAssOverride = true,
-            deband = true,
+            subAssOverrideMode = SUB_ASS_OVERRIDE_FORCE,
+            debandStrength = "medium",
             nightMode = true,
         )
 
@@ -134,8 +134,8 @@ class SettingsConfigurationContractTest {
             preferredSubtitleLanguages = "zh,chi",
             subtitleScale = 1.5,
             subtitlePositionPercent = 90L,
-            subAssOverride = true,
-            deband = true,
+            subAssOverrideMode = SUB_ASS_OVERRIDE_FORCE,
+            debandStrength = "medium",
             nightMode = true,
         )
 
@@ -175,8 +175,8 @@ class SettingsConfigurationContractTest {
                 preferredSubtitleLanguages = "",
                 subtitleScale = 1.0,
                 subtitlePositionPercent = 100L,
-                subAssOverride = false,
-                deband = false,
+                subAssOverrideMode = SUB_ASS_OVERRIDE_RESPECT,
+                debandStrength = "off",
                 nightMode = false,
             )
         )
@@ -206,15 +206,15 @@ class SettingsConfigurationContractTest {
             "video-sync" to "display-resample",
         )
 
-        engine.configure(userOptions = userOptions, settings = UserSettings(deband = false))
+        engine.configure(userOptions = userOptions, settings = UserSettings(debandStrength = "off"))
         engine.warmUp()
 
         assertEquals("ewa_lanczos", bridge.options["scale"])
         assertEquals("display-resample", bridge.options["video-sync"])
         bridge.properties.clear()
 
-        // Only toggle deband at runtime; Layer 3 overrides must remain untouched
-        engine.configure(userOptions = userOptions, settings = UserSettings(deband = true))
+        // Only toggle deband at runtime; Layer 2 overrides must remain untouched
+        engine.configure(userOptions = userOptions, settings = UserSettings(debandStrength = "medium"))
 
         assertEquals("yes", bridge.properties["deband"])
         assertFalse(bridge.properties.containsKey("scale"))

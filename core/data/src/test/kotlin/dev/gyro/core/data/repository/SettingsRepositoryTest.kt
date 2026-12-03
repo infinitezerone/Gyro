@@ -226,23 +226,6 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun legacyJsonWithRemovedBackgroundPlayModeKeyStillLoadsCleanly() = runBlocking {
-        val scope = newScope()
-        try {
-            val file = File(tempFolder.root, "legacy_bg_mode.json")
-            file.writeText("""{"autoResume":false,"backgroundPlayMode":"audio_only","seekStepSeconds":15}""")
-            val store = UserSettingsDataStoreFactory.createForFile(file, scope)
-            val repo = newRepo(store, scope)
-
-            val loaded = repo.awaitSettings { !it.autoResume && it.seekStepSeconds == 15 }
-            assertFalse(loaded.autoResume)
-            assertEquals(15, loaded.seekStepSeconds)
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
     fun audioAndSubtitlePreferencesRoundTripAndClamp() = runBlocking {
         val scope = newScope()
         try {
@@ -273,8 +256,6 @@ class SettingsRepositoryTest {
             assertEquals(3.0, restored.subtitleScale, 0.001)
             assertEquals(100L, restored.subtitlePositionPercent)
             assertEquals(SubAssOverrideMode.FORCE, restored.subAssOverrideLevel)
-            // 三档写盘时同步维护 legacy 布尔镜像，保证降级或旧版本读取语义不变。
-            assertTrue(restored.subAssOverride)
             assertEquals("gb18030", restored.subtitleCodepage)
             assertEquals("#FFFFE066", restored.subtitleColor)
             assertEquals(6.0, restored.subtitleBorderSize, 0.001)
@@ -282,36 +263,6 @@ class SettingsRepositoryTest {
             assertEquals(300, restored.skipIntroSeconds)
             assertEquals(0, restored.skipOutroSeconds)
             assertTrue(restored.autoSkipIntroOutro)
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    @Test
-    fun legacySubAssOverrideBoolean_withoutModeKey_migratesToTriState() = runBlocking {
-        val scope = newScope()
-        try {
-            // 旧版本写盘只有 legacy 布尔：读取不得抛异常（否则会触发 CorruptionHandler
-            // 把全部设置重置），且 level 要按布尔派生。
-            val file = File(tempFolder.root, "legacy_ass_override.json")
-            file.writeText("""{"subAssOverride":true,"seekStepSeconds":15}""")
-            val store = UserSettingsDataStoreFactory.createForFile(file, scope)
-            val repo = newRepo(store, scope)
-
-            val loaded = repo.awaitSettings { it.subAssOverrideLevel == SubAssOverrideMode.FORCE }
-            assertEquals(SubAssOverrideMode.FORCE, loaded.subAssOverrideLevel)
-            assertEquals(15, loaded.seekStepSeconds)
-
-            // 写入三档后：新 key 与 legacy 布尔镜像同时存在。
-            repo.setSubAssOverride(SubAssOverrideMode.SCALE_ONLY)
-            val current = store.data.first()
-            assertEquals("scale", current.subAssOverrideMode)
-            assertTrue(current.subAssOverride)
-            assertEquals(SubAssOverrideMode.SCALE_ONLY, current.subAssOverrideLevel)
-
-            // 回到 RESPECT 时 legacy 镜像必须翻回 false。
-            repo.setSubAssOverride(SubAssOverrideMode.RESPECT)
-            assertFalse(store.data.first().subAssOverride)
         } finally {
             scope.cancel()
         }
@@ -377,47 +328,25 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun legacyDebandBoolean_withoutStrengthKey_derivesLevelAndMirrorStaysInSync() = runBlocking {
+    fun debandStrengthAndMiscSettingsRoundTrip() = runBlocking {
         val scope = newScope()
         try {
-            // 旧数据只有 deband 布尔：读取不得抛异常（否则触发 CorruptionHandler
-            // 全量重置），强度按布尔派生（on = mpv 默认强度）。
-            val file = File(tempFolder.root, "legacy_deband.json")
-            file.writeText("""{"deband":true}""")
-            val store = UserSettingsDataStoreFactory.createForFile(file, scope)
+            val store = newStore(scope, "deband_misc")
             val repo = newRepo(store, scope)
 
-            val loaded = repo.awaitSettings { it.debandStrengthLevel == DebandStrength.MEDIUM }
-            assertEquals(DebandStrength.MEDIUM, loaded.debandStrengthLevel)
-            assertTrue(loaded.deband)
-
-            // 写强度档位后：新 key 与 legacy 布尔镜像同步存在。
             repo.setDebandStrength(DebandStrength.LOW)
             var current = store.data.first()
             assertEquals("low", current.debandStrength)
             assertTrue(current.deband)
 
-            // 回到 OFF 时 legacy 镜像必须翻回 false。
             repo.setDebandStrength(DebandStrength.OFF)
             current = store.data.first()
             assertEquals("off", current.debandStrength)
             assertFalse(current.deband)
             assertFalse(current.debandStrengthLevel.enabled)
 
-            // 调用 setDeband(true/false) 也必须同步更新 debandStrength。
             repo.setDebandStrength(DebandStrength.HIGH)
             assertEquals(DebandStrength.HIGH, store.data.first().debandStrengthLevel)
-            repo.setDeband(false)
-            current = store.data.first()
-            assertFalse(current.deband)
-            assertEquals("off", current.debandStrength)
-            assertEquals(DebandStrength.OFF, current.debandStrengthLevel)
-
-            repo.setDeband(true)
-            current = store.data.first()
-            assertTrue(current.deband)
-            assertEquals("medium", current.debandStrength)
-            assertEquals(DebandStrength.MEDIUM, current.debandStrengthLevel)
 
             repo.setPlaylistRepeatMode("LOOP_ONE")
             assertEquals("LOOP_ONE", store.data.first().playlistRepeatMode)

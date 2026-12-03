@@ -171,9 +171,8 @@ class SyncTuningControllerTest {
     }
 
     @Test
-    fun onEngineInitialized_legacyBooleanAndMpvConfResolveToMode() {
-        // 旧数据只有 legacy bool（mode 为空）：true 派生为 FORCE。
-        controller.onEngineInitialized(UserSettings(subAssOverride = true), emptyMap())
+    fun onEngineInitialized_settingsAndMpvConfResolveToMode() {
+        controller.onEngineInitialized(UserSettings(subAssOverrideMode = "force"), emptyMap())
         assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
 
         // mpv.conf / 配置编辑器的显式值优先于设置，并按语义映射到三档。
@@ -348,7 +347,7 @@ class SyncTuningControllerTest {
         // Unrelated config change keeps sub-font cleared while untouched extra keys stay active.
         controller.onConfigChanged(
             previousSettings = UserSettings(),
-            newSettings = UserSettings(deband = true),
+            newSettings = UserSettings(debandStrength = "medium"),
             previousUserOptions = mapOf(
                 "sub-font" to "Noto Sans",
                 "blend-subtitles" to "yes",
