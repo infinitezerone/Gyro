@@ -52,6 +52,7 @@ internal fun PlayerSheetsHost(
     onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
+    onOpenOnlineSubtitleSources: () -> Unit = onOpenFullSettings,
     onEnterPip: () -> Unit,
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
@@ -234,6 +235,7 @@ internal fun PlayerSheetsHost(
         onGrantSubtitleFolder,
         onAddExternalAudio,
         onOpenFullSettings,
+        onOpenOnlineSubtitleSources,
         onEnterPip,
         onEnterBackgroundPlayback,
         onCast,
@@ -257,6 +259,7 @@ internal fun PlayerSheetsHost(
             onGrantSubtitleFolder = onGrantSubtitleFolder,
             onAddExternalAudio = onAddExternalAudio,
             onOpenFullSettings = onOpenFullSettings,
+            onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
             onEnterPip = onEnterPip,
             onEnterBackgroundPlayback = onEnterBackgroundPlayback,
             onCast = onCast,
@@ -329,6 +332,7 @@ internal fun createPlayerSheetCallbacks(
     onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
+    onOpenOnlineSubtitleSources: () -> Unit = onOpenFullSettings,
     onEnterPip: () -> Unit = {},
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
@@ -382,6 +386,11 @@ internal fun createPlayerSheetCallbacks(
             session.pause()
             playerState.activeSheetTab = null
             onOpenFullSettings()
+        },
+        onOpenOnlineSubtitleSources = {
+            session.pause()
+            playerState.activeSheetTab = null
+            onOpenOnlineSubtitleSources()
         },
         // Close the sheet first: otherwise it is still open inside the floating window, which
         // makes the PiP preview a picture of the settings panel.

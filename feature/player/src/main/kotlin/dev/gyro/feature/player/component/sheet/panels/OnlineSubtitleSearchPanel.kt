@@ -165,7 +165,7 @@ internal fun OnlineSubtitleSearchPanelContent(
                     color = GyroColors.PrimaryLight,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = callbacks.onOpenFullSettings)
+                        .clickable(onClick = callbacks.onOpenOnlineSubtitleSources)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -274,8 +274,8 @@ internal fun OnlineSubtitleSearchPanelContent(
                         isError = false,
                     )
                     GyroButton(
-                        text = stringResource(R.string.app_settings),
-                        onClick = callbacks.onOpenFullSettings,
+                        text = stringResource(R.string.sub_online_sources_title),
+                        onClick = callbacks.onOpenOnlineSubtitleSources,
                         style = GyroButtonStyle.Tonal,
                         modifier = Modifier.align(Alignment.End),
                     )

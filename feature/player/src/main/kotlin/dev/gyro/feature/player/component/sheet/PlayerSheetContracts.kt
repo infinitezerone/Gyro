@@ -177,6 +177,7 @@ class PlayerSheetCallbacks(
     val onGrantSubtitleFolder: () -> Unit = {},
     val onToggleAudioPassthrough: (Boolean) -> Unit = {},
     val onOpenFullSettings: () -> Unit = {},
+    val onOpenOnlineSubtitleSources: () -> Unit = {},
     val onEnterPip: () -> Unit = {},
     val onEnterBackgroundPlayback: () -> Unit = {},
     val onCast: () -> Unit = {},

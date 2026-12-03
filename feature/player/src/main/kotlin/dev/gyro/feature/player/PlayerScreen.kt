@@ -118,7 +118,8 @@ fun PlayerScreen(
     isActiveDestination: Boolean = true,
     isExitingDestination: Boolean = false,
     onBack: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onOpenOnlineSubtitleSources: () -> Unit = onOpenSettings,
 ) {
     val context = LocalContext.current
     val componentActivity = remember(context) { context.findComponentActivity() }
@@ -727,6 +728,7 @@ fun PlayerScreen(
             telemetryState = telemetryState,
             filePickers = filePickers,
             onOpenSettings = onOpenSettings,
+            onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
             onEnterPip = { pipState.enterPip() },
             onEnterBackgroundPlayback = {
                 viewModel.requestBackgroundPlayback()
@@ -980,6 +982,7 @@ private fun PlayerSheetMountHost(
     telemetryState: PlayerTelemetryState,
     filePickers: PlayerFilePickers,
     onOpenSettings: () -> Unit,
+    onOpenOnlineSubtitleSources: () -> Unit,
     onEnterPip: () -> Unit,
     onEnterBackgroundPlayback: () -> Unit,
     onCast: () -> Unit,
@@ -1054,6 +1057,7 @@ private fun PlayerSheetMountHost(
             onGrantSubtitleFolder = filePickers.onGrantSubtitleFolder,
             onAddExternalAudio = filePickers.onAddExternalAudio,
             onOpenFullSettings = onOpenSettings,
+            onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
             onEnterPip = handleEnterPip,
             onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
             onCast = handleCast,

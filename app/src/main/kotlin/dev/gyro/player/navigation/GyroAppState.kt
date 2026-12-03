@@ -127,6 +127,16 @@ class GyroAppState(
     }
 
     /**
+     * Player → Online subtitle sources. Builds the full settings chain so the detail pane has
+     * its list pane / parent page underneath (two-pane layout) and Back walks up naturally.
+     */
+    fun openOnlineSubtitleSourcesFromPlayer() {
+        if (Screen.Settings !in backStack) backStack.add(Screen.Settings)
+        if (Screen.SubtitleSettings !in backStack) backStack.add(Screen.SubtitleSettings)
+        backStack.add(Screen.OnlineSubtitleSources)
+    }
+
+    /**
      * Opens a Home detail destination ([Screen.FolderDetail], [Screen.RemoteBrowser],
      * [Screen.RemoteSourceEditor], [Screen.History], [Screen.FolderManagement]).
      * In single-pane mode, guards against duplicate pushes when not on [Screen.Home].
