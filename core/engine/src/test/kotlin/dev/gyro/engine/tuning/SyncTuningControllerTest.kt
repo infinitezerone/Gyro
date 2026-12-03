@@ -212,4 +212,76 @@ class SyncTuningControllerTest {
         )
         assertEquals(SubAssOverrideMode.SCALE_ONLY, controller.subAssOverrideMode.value)
     }
+
+    @Test
+    fun mpvConfOverriddenKeys_tracksConfInitChangesGuiOverrideAndSetters() {
+        controller.onEngineInitialized(
+            settings = UserSettings(),
+            userOptions = mapOf(
+                "sub-color" to "#FF8CE0FF",
+                "sub-ass-override" to "scale",
+                "sub-scale-with-window" to "yes",
+            ),
+        )
+        assertEquals(
+            setOf("sub-color", "sub-ass-override", "sub-scale-with-window"),
+            controller.mpvConfOverriddenKeys.value,
+        )
+
+        // GUI edits override an untouched mpv.conf key and clear its override marker.
+        controller.onConfigChanged(
+            previousSettings = UserSettings(subAssOverrideMode = "no"),
+            newSettings = UserSettings(subAssOverrideMode = "force"),
+            previousUserOptions = mapOf(
+                "sub-color" to "#FF8CE0FF",
+                "sub-ass-override" to "scale",
+                "sub-scale-with-window" to "yes",
+            ),
+            newUserOptions = mapOf(
+                "sub-color" to "#FF8CE0FF",
+                "sub-ass-override" to "scale",
+                "sub-scale-with-window" to "yes",
+            ),
+        )
+        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
+        assertEquals(setOf("sub-color", "sub-scale-with-window"), controller.mpvConfOverriddenKeys.value)
+
+        // Explicit mpv.conf edit adds a new key, removes deleted keys, and leaves untouched key overridden by GUI.
+        controller.onConfigChanged(
+            previousSettings = UserSettings(subAssOverrideMode = "force"),
+            newSettings = UserSettings(subAssOverrideMode = "force"),
+            previousUserOptions = mapOf(
+                "sub-color" to "#FF8CE0FF",
+                "sub-ass-override" to "scale",
+                "sub-scale-with-window" to "yes",
+            ),
+            newUserOptions = mapOf(
+                "sub-border-size" to "3.5",
+                "sub-ass-override" to "scale",
+            ),
+        )
+        assertEquals(setOf("sub-border-size"), controller.mpvConfOverriddenKeys.value)
+        assertEquals(3.5, controller.subtitleBorderSize.value, 0.0)
+        assertEquals(SubAssOverrideMode.FORCE, controller.subAssOverrideMode.value)
+
+        // Explicit mpv.conf edit to an existing key reclaims precedence.
+        controller.onConfigChanged(
+            previousSettings = UserSettings(subAssOverrideMode = "force"),
+            newSettings = UserSettings(subAssOverrideMode = "force"),
+            previousUserOptions = mapOf(
+                "sub-border-size" to "3.5",
+                "sub-ass-override" to "scale",
+            ),
+            newUserOptions = mapOf(
+                "sub-border-size" to "3.5",
+                "sub-ass-override" to "no",
+            ),
+        )
+        assertEquals(setOf("sub-border-size", "sub-ass-override"), controller.mpvConfOverriddenKeys.value)
+        assertEquals(SubAssOverrideMode.RESPECT, controller.subAssOverrideMode.value)
+
+        // Runtime setter clears override marker for the mutated property.
+        controller.setSubtitleBorderSize(2.0)
+        assertEquals(setOf("sub-ass-override"), controller.mpvConfOverriddenKeys.value)
+    }
 }

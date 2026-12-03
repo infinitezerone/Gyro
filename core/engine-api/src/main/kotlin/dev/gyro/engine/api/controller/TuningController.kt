@@ -21,6 +21,7 @@ interface TuningController {
     val subtitleColor: StateFlow<String> get() = kotlinx.coroutines.flow.MutableStateFlow(SUBTITLE_COLOR_WHITE)
     val subtitleBorderSize: StateFlow<Double> get() = kotlinx.coroutines.flow.MutableStateFlow(SUBTITLE_BORDER_SIZE_DEFAULT)
     val subtitleBackColor: StateFlow<String> get() = kotlinx.coroutines.flow.MutableStateFlow(SUBTITLE_BACK_COLOR_TRANSPARENT)
+    val mpvConfOverriddenKeys: StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
 
     fun setSubtitleDelay(delaySec: Double)
     fun setAudioDelay(delaySec: Double)

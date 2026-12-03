@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -70,6 +71,68 @@ class SyncTuningController(
     private val _subtitleBackColor = store.property({ it.subtitleBackColor }) { s, v -> s.copy(subtitleBackColor = v) }
     override val subtitleBackColor: StateFlow<String> = _subtitleBackColor.asStateFlow()
 
+    private val _mpvConfOverriddenKeys = MutableStateFlow<Set<String>>(emptySet())
+    override val mpvConfOverriddenKeys: StateFlow<Set<String>> = _mpvConfOverriddenKeys.asStateFlow()
+
+    private class LayeredOptionBinding<T>(
+        val mpvKey: String,
+        val target: PlaybackStore.StoreProperty<T>,
+        val guiSelector: (UserSettings) -> T,
+        val normalizeGui: (T) -> T = { it },
+        val parseMpvConf: (String) -> T?,
+    )
+
+    private val layeredBindings: List<LayeredOptionBinding<*>> = listOf(
+        LayeredOptionBinding(
+            mpvKey = "sub-scale",
+            target = _subtitleScale,
+            guiSelector = { it.subtitleScale },
+            normalizeGui = { roundAndClamp(it, 100.0, SUB_SCALE_RANGE) },
+            parseMpvConf = { raw -> raw.toDoubleOrNull()?.let { roundAndClamp(it, 100.0, SUB_SCALE_RANGE) } },
+        ),
+        LayeredOptionBinding(
+            mpvKey = "sub-pos",
+            target = _subtitlePositionPercent,
+            guiSelector = { it.subtitlePositionPercent },
+            normalizeGui = { it.coerceIn(SUB_POS_RANGE) },
+            parseMpvConf = { raw -> raw.toLongOrNull()?.coerceIn(SUB_POS_RANGE) },
+        ),
+        LayeredOptionBinding(
+            mpvKey = "sub-ass-override",
+            target = _subAssOverrideMode,
+            guiSelector = { it.subAssOverrideLevel },
+            parseMpvConf = ::parseAssOverrideOption,
+        ),
+        LayeredOptionBinding(
+            mpvKey = "sub-codepage",
+            target = _subtitleCodepage,
+            guiSelector = { it.subtitleCodepage },
+            normalizeGui = { normalizeNonBlank(it, SUBTITLE_CODEPAGE_AUTO) },
+            parseMpvConf = { raw -> raw.trim().takeIf { it.isNotEmpty() } },
+        ),
+        LayeredOptionBinding(
+            mpvKey = "sub-color",
+            target = _subtitleColor,
+            guiSelector = { it.subtitleColor },
+            normalizeGui = { normalizeNonBlank(it, SUBTITLE_COLOR_WHITE) },
+            parseMpvConf = { raw -> raw.trim().takeIf { it.isNotEmpty() } },
+        ),
+        LayeredOptionBinding(
+            mpvKey = "sub-border-size",
+            target = _subtitleBorderSize,
+            guiSelector = { it.subtitleBorderSize },
+            normalizeGui = { roundAndClamp(it, 10.0, SUB_BORDER_SIZE_RANGE) },
+            parseMpvConf = { raw -> raw.toDoubleOrNull()?.let { roundAndClamp(it, 10.0, SUB_BORDER_SIZE_RANGE) } },
+        ),
+        LayeredOptionBinding(
+            mpvKey = "sub-back-color",
+            target = _subtitleBackColor,
+            guiSelector = { it.subtitleBackColor },
+            normalizeGui = { normalizeNonBlank(it, SUBTITLE_BACK_COLOR_TRANSPARENT) },
+            parseMpvConf = { raw -> raw.trim().takeIf { it.isNotEmpty() } },
+        ),
+    )
+
     override fun registerObservers() {
         bridge.observeProperty("sub-delay", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("audio-delay", MpvNativeBridge.Format.DOUBLE)
@@ -80,7 +143,13 @@ class SyncTuningController(
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
         hasExplicitSubScaleWithWindow = userOptions.containsKey("sub-scale-with-window")
         hasExplicitSubUseMargins = userOptions.containsKey("sub-use-margins")
-        syncSubtitleStyleFromConfig(settings, userOptions)
+        val overridden = mutableSetOf<String>()
+        if (hasExplicitSubScaleWithWindow) overridden += "sub-scale-with-window"
+        if (hasExplicitSubUseMargins) overridden += "sub-use-margins"
+        layeredBindings.forEach { binding ->
+            initializeLayeredBinding(binding, settings, userOptions, overridden)
+        }
+        _mpvConfOverriddenKeys.value = overridden
         applySubtitleViewportPolicy()
     }
 
@@ -93,84 +162,88 @@ class SyncTuningController(
         hasExplicitSubScaleWithWindow = newUserOptions.containsKey("sub-scale-with-window")
         hasExplicitSubUseMargins = newUserOptions.containsKey("sub-use-margins")
         applySubtitleViewportPolicy()
-        if (previousUserOptions["sub-scale"] != newUserOptions["sub-scale"]) {
-            val rawScale = newUserOptions["sub-scale"]?.toDoubleOrNull() ?: newSettings.subtitleScale
-            _subtitleScale.value = (Math.round(rawScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
-        } else if (previousSettings.subtitleScale != newSettings.subtitleScale) {
-            _subtitleScale.value = (Math.round(newSettings.subtitleScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
+
+        val overridden = _mpvConfOverriddenKeys.value.toMutableSet()
+        if (hasExplicitSubScaleWithWindow) overridden += "sub-scale-with-window" else overridden -= "sub-scale-with-window"
+        if (hasExplicitSubUseMargins) overridden += "sub-use-margins" else overridden -= "sub-use-margins"
+
+        layeredBindings.forEach { binding ->
+            applyLayeredBindingDiff(
+                binding = binding,
+                previousSettings = previousSettings,
+                newSettings = newSettings,
+                previousUserOptions = previousUserOptions,
+                newUserOptions = newUserOptions,
+                overriddenKeys = overridden,
+            )
         }
-        if (previousUserOptions["sub-pos"] != newUserOptions["sub-pos"]) {
-            val rawPos = newUserOptions["sub-pos"]?.toLongOrNull() ?: newSettings.subtitlePositionPercent
-            _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
-        } else if (previousSettings.subtitlePositionPercent != newSettings.subtitlePositionPercent) {
-            _subtitlePositionPercent.value = newSettings.subtitlePositionPercent.coerceIn(SUB_POS_RANGE)
-        }
-        if (previousUserOptions["sub-ass-override"] != newUserOptions["sub-ass-override"]) {
-            _subAssOverrideMode.value = resolveAssOverride(newSettings, newUserOptions)
-        } else if (previousSettings.subAssOverrideLevel != newSettings.subAssOverrideLevel) {
-            _subAssOverrideMode.value = newSettings.subAssOverrideLevel
-        }
-        if (previousUserOptions["sub-codepage"] != newUserOptions["sub-codepage"]) {
-            _subtitleCodepage.value = resolveCodepage(newSettings, newUserOptions)
-        } else if (previousSettings.subtitleCodepage != newSettings.subtitleCodepage) {
-            _subtitleCodepage.value = newSettings.subtitleCodepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO }
-        }
-        if (previousUserOptions["sub-color"] != newUserOptions["sub-color"]) {
-            _subtitleColor.value = resolveColor(newSettings, newUserOptions)
-        } else if (previousSettings.subtitleColor != newSettings.subtitleColor) {
-            _subtitleColor.value = newSettings.subtitleColor.trim().ifBlank { SUBTITLE_COLOR_WHITE }
-        }
-        if (previousUserOptions["sub-border-size"] != newUserOptions["sub-border-size"]) {
-            _subtitleBorderSize.value = resolveBorderSize(newSettings, newUserOptions)
-        } else if (previousSettings.subtitleBorderSize != newSettings.subtitleBorderSize) {
-            _subtitleBorderSize.value = (Math.round(newSettings.subtitleBorderSize * 10.0) / 10.0).coerceIn(SUB_BORDER_SIZE_RANGE)
-        }
-        if (previousUserOptions["sub-back-color"] != newUserOptions["sub-back-color"]) {
-            _subtitleBackColor.value = resolveBackColor(newSettings, newUserOptions)
-        } else if (previousSettings.subtitleBackColor != newSettings.subtitleBackColor) {
-            _subtitleBackColor.value = newSettings.subtitleBackColor.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
+        _mpvConfOverriddenKeys.value = overridden
+    }
+
+    private fun <T> initializeLayeredBinding(
+        binding: LayeredOptionBinding<T>,
+        settings: UserSettings,
+        userOptions: Map<String, String>,
+        overriddenKeys: MutableSet<String>,
+    ) {
+        val parsed = userOptions[binding.mpvKey]?.let(binding.parseMpvConf)
+        if (parsed != null) {
+            binding.target.value = parsed
+            overriddenKeys += binding.mpvKey
+        } else {
+            binding.target.value = binding.normalizeGui(binding.guiSelector(settings))
         }
     }
 
-    private fun syncSubtitleStyleFromConfig(settings: UserSettings, userOptions: Map<String, String>) {
-        val rawScale = userOptions["sub-scale"]?.toDoubleOrNull() ?: settings.subtitleScale
-        _subtitleScale.value = (Math.round(rawScale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
-        val rawPos = userOptions["sub-pos"]?.toLongOrNull() ?: settings.subtitlePositionPercent
-        _subtitlePositionPercent.value = rawPos.coerceIn(SUB_POS_RANGE)
-        _subAssOverrideMode.value = resolveAssOverride(settings, userOptions)
-        _subtitleCodepage.value = resolveCodepage(settings, userOptions)
-        _subtitleColor.value = resolveColor(settings, userOptions)
-        _subtitleBorderSize.value = resolveBorderSize(settings, userOptions)
-        _subtitleBackColor.value = resolveBackColor(settings, userOptions)
+    private fun <T> applyLayeredBindingDiff(
+        binding: LayeredOptionBinding<T>,
+        previousSettings: UserSettings,
+        newSettings: UserSettings,
+        previousUserOptions: Map<String, String>,
+        newUserOptions: Map<String, String>,
+        overriddenKeys: MutableSet<String>,
+    ) {
+        val prevConf = previousUserOptions[binding.mpvKey]
+        val newConf = newUserOptions[binding.mpvKey]
+        val prevGui = binding.guiSelector(previousSettings)
+        val newGui = binding.guiSelector(newSettings)
+        if (prevConf != newConf) {
+            val parsed = newConf?.let(binding.parseMpvConf)
+            if (parsed != null) {
+                binding.target.value = parsed
+                overriddenKeys += binding.mpvKey
+            } else {
+                binding.target.value = binding.normalizeGui(newGui)
+                overriddenKeys -= binding.mpvKey
+            }
+        } else if (prevGui != newGui) {
+            binding.target.value = binding.normalizeGui(newGui)
+            overriddenKeys -= binding.mpvKey
+        }
     }
 
-    private fun resolveCodepage(settings: UserSettings, userOptions: Map<String, String>): String =
-        (userOptions["sub-codepage"] ?: settings.subtitleCodepage)
-            .trim()
-            .ifBlank { SUBTITLE_CODEPAGE_AUTO }
+    private fun roundAndClamp(
+        value: Double,
+        scaleFactor: Double,
+        range: ClosedFloatingPointRange<Double>,
+    ): Double = (Math.round(value * scaleFactor) / scaleFactor).coerceIn(range)
 
-    private fun resolveColor(settings: UserSettings, userOptions: Map<String, String>): String =
-        (userOptions["sub-color"] ?: settings.subtitleColor)
-            .trim()
-            .ifBlank { SUBTITLE_COLOR_WHITE }
+    private fun normalizeNonBlank(value: String, fallback: String): String =
+        value.trim().ifBlank { fallback }
 
-    private fun resolveBorderSize(settings: UserSettings, userOptions: Map<String, String>): Double {
-        val raw = userOptions["sub-border-size"]?.toDoubleOrNull() ?: settings.subtitleBorderSize
-        return (Math.round(raw * 10.0) / 10.0).coerceIn(SUB_BORDER_SIZE_RANGE)
-    }
-
-    private fun resolveBackColor(settings: UserSettings, userOptions: Map<String, String>): String =
-        (userOptions["sub-back-color"] ?: settings.subtitleBackColor)
-            .trim()
-            .ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
-
-    private fun resolveAssOverride(settings: UserSettings, userOptions: Map<String, String>): SubAssOverrideMode =
-        when (userOptions["sub-ass-override"]?.trim()?.lowercase()) {
+    private fun parseAssOverrideOption(raw: String): SubAssOverrideMode? =
+        when (raw.trim().lowercase()) {
             "force", "yes", "strip" -> SubAssOverrideMode.FORCE
             "scale" -> SubAssOverrideMode.SCALE_ONLY
             "no" -> SubAssOverrideMode.RESPECT
-            else -> settings.subAssOverrideLevel
+            else -> null
         }
+
+    private fun clearMpvConfOverride(mpvKey: String) {
+        if (mpvKey in _mpvConfOverriddenKeys.value) {
+            _mpvConfOverriddenKeys.value = _mpvConfOverriddenKeys.value - mpvKey
+        }
+    }
 
     override fun onEvent(event: MpvEvent) {
         when (event) {
@@ -196,56 +269,63 @@ class SyncTuningController(
         }
 
     override fun setSubtitleDelay(delaySec: Double) {
-        val clamped = (Math.round(delaySec * 10.0) / 10.0).coerceIn(SUB_DELAY_RANGE)
+        val clamped = roundAndClamp(delaySec, 10.0, SUB_DELAY_RANGE)
         _subtitleDelaySec.value = clamped
         bridge.setPropertyDouble("sub-delay", clamped)
     }
 
     override fun setAudioDelay(delaySec: Double) {
-        val clamped = (Math.round(delaySec * 10.0) / 10.0).coerceIn(AUDIO_DELAY_RANGE)
+        val clamped = roundAndClamp(delaySec, 10.0, AUDIO_DELAY_RANGE)
         _audioDelaySec.value = clamped
         bridge.setPropertyDouble("audio-delay", clamped)
     }
 
     override fun setSubtitleScale(scale: Double) {
-        val clamped = (Math.round(scale * 100.0) / 100.0).coerceIn(SUB_SCALE_RANGE)
+        val clamped = roundAndClamp(scale, 100.0, SUB_SCALE_RANGE)
         _subtitleScale.value = clamped
+        clearMpvConfOverride("sub-scale")
         bridge.setPropertyDouble("sub-scale", clamped)
     }
 
     override fun setSubtitlePosition(percent: Long) {
         val clamped = percent.coerceIn(SUB_POS_RANGE)
         _subtitlePositionPercent.value = clamped
+        clearMpvConfOverride("sub-pos")
         bridge.setPropertyLong("sub-pos", clamped)
     }
 
     override fun setSubAssOverride(mode: SubAssOverrideMode) {
         _subAssOverrideMode.value = mode
+        clearMpvConfOverride("sub-ass-override")
         bridge.setPropertyString("sub-ass-override", mode.persistedKey)
     }
 
     override fun setSubtitleCodepage(codepage: String) {
-        val normalized = codepage.trim().ifBlank { SUBTITLE_CODEPAGE_AUTO }
+        val normalized = normalizeNonBlank(codepage, SUBTITLE_CODEPAGE_AUTO)
         _subtitleCodepage.value = normalized
+        clearMpvConfOverride("sub-codepage")
         bridge.setPropertyString("sub-codepage", normalized)
         bridge.command(arrayOf("sub-reload"))
     }
 
     override fun setSubtitleColor(colorHex: String) {
-        val normalized = colorHex.trim().ifBlank { SUBTITLE_COLOR_WHITE }
+        val normalized = normalizeNonBlank(colorHex, SUBTITLE_COLOR_WHITE)
         _subtitleColor.value = normalized
+        clearMpvConfOverride("sub-color")
         bridge.setPropertyString("sub-color", normalized)
     }
 
     override fun setSubtitleBorderSize(size: Double) {
-        val clamped = (Math.round(size * 10.0) / 10.0).coerceIn(SUB_BORDER_SIZE_RANGE)
+        val clamped = roundAndClamp(size, 10.0, SUB_BORDER_SIZE_RANGE)
         _subtitleBorderSize.value = clamped
+        clearMpvConfOverride("sub-border-size")
         bridge.setPropertyDouble("sub-border-size", clamped)
     }
 
     override fun setSubtitleBackColor(colorHex: String) {
-        val normalized = colorHex.trim().ifBlank { SUBTITLE_BACK_COLOR_TRANSPARENT }
+        val normalized = normalizeNonBlank(colorHex, SUBTITLE_BACK_COLOR_TRANSPARENT)
         _subtitleBackColor.value = normalized
+        clearMpvConfOverride("sub-back-color")
         bridge.setPropertyString("sub-back-color", normalized)
     }
 
