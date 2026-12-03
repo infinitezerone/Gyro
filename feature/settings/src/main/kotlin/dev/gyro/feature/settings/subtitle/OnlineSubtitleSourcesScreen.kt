@@ -273,13 +273,6 @@ private fun CustomSubtitleSourceDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (initial == null) {
-                    Text(
-                        text = stringResource(R.string.sub_online_custom_audience),
-                        fontSize = 11.5.sp,
-                        color = GyroColors.TextMuted,
-                    )
-                }
                 Text(
                     text = stringResource(R.string.sub_online_custom_url_label),
                     fontSize = 12.sp,
@@ -311,11 +304,6 @@ private fun CustomSubtitleSourceDialog(
                         },
                     )
                 }
-                Text(
-                    text = stringResource(R.string.sub_online_custom_url_helper),
-                    fontSize = 11.sp,
-                    color = GyroColors.TextMuted,
-                )
                 if (canSave) {
                     Text(
                         text = stringResource(
