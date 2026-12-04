@@ -279,11 +279,25 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
             match cmd {
                 RenderCommand::AttachSurface(NativeWindowPtr(window)) => {
                     nlog(&format!("{}: 收到 AttachSurface 命令", strategy.name()));
+                    let had_context = !mpv_render_ctx.is_null();
                     let _ = strategy.attach_surface(window, &mut mpv_render_ctx);
                     let ready = strategy.is_ready();
                     G_SESSION.render_slot_ready.store(ready, Ordering::Release);
                     if ready {
                         strategy.ensure_render_context(&mut mpv_render_ctx);
+                        // 后台切后端时没有 surface 可重建，命令被记成待办；这里补一次。
+                        // 本轮若刚新建了 ctx，`ensure_render_context` 已按期望后端创建，无需再切。
+                        let pending_switch = G_SESSION
+                            .pending_renderer_recreate
+                            .swap(false, Ordering::AcqRel);
+                        if pending_switch
+                            && had_context
+                            && super::active_mpv_renderer() != super::desired_mpv_renderer()
+                            && strategy.recreate_render_context(&mut mpv_render_ctx)
+                        {
+                            request_video_rearm();
+                            render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
+                        }
                     }
                     nlog(&format!(
                         "{}: attach 完成 ready={} ctx_null={}",
@@ -332,10 +346,15 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     }
                 }
                 RenderCommand::RecreateRenderContext => {
-                    if !strategy.is_ready() || mpv_render_ctx.is_null() {
+                    if super::active_mpv_renderer() == super::desired_mpv_renderer() {
                         continue;
                     }
-                    if super::active_mpv_renderer() == super::desired_mpv_renderer() {
+                    if !strategy.is_ready() || mpv_render_ctx.is_null() {
+                        // 无 surface 时无法立即重建：改为待办，等下一次 attach 兑现，
+                        // 否则在后台切后端的用户回到播放页后会一直沿用旧后端。
+                        G_SESSION
+                            .pending_renderer_recreate
+                            .store(true, Ordering::Release);
                         continue;
                     }
                     nlog(&format!(

@@ -77,6 +77,8 @@ pub struct SessionState {
     pub desired_mpv_renderer: AtomicU8,
     /// 当前活跃 mpv_render_context 实际使用的 backend。
     pub active_mpv_renderer: AtomicU8,
+    /// 用户切换后端时若没有可用 surface，重建命令会变成待办，等下一次 attach 补一次。
+    pub pending_renderer_recreate: AtomicBool,
 }
 
 impl Default for SessionState {
@@ -116,6 +118,7 @@ impl SessionState {
             hdr_colorspace_support: AtomicU8::new(0),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
+            pending_renderer_recreate: AtomicBool::new(false),
         }
     }
 
@@ -157,6 +160,8 @@ impl SessionState {
             .store(MPV_RENDERER_GPU, Ordering::Release);
         self.active_mpv_renderer
             .store(MPV_RENDERER_GPU, Ordering::Release);
+        self.pending_renderer_recreate
+            .store(false, Ordering::Release);
     }
 
     /// 记录期望的 render backend，返回相对上一次请求是否真的发生变化。
@@ -354,6 +359,7 @@ mod tests {
             hdr_colorspace_support: AtomicU8::new(COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
+            pending_renderer_recreate: AtomicBool::new(true),
         };
 
         s.reset();
@@ -372,6 +378,7 @@ mod tests {
             MPV_RENDERER_GPU,
             s.active_mpv_renderer.load(Ordering::Acquire)
         );
+        assert!(!s.pending_renderer_recreate.load(Ordering::Acquire));
         assert_eq!(
             OUTPUT_COLORSPACE_SDR,
             s.output_colorspace.load(Ordering::Acquire)
