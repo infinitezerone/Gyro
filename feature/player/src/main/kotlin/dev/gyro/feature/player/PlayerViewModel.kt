@@ -34,7 +34,6 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
-import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SubAssOverrideMode
@@ -301,12 +300,6 @@ class PlayerViewModel @Inject constructor(
         session.tuning.setSubtitleBackColor(colorHex)
         viewModelScope.launch {
             settingsRepository.setSubtitleBackColor(colorHex)
-        }
-    }
-
-    fun setRenderBackend(mode: RenderBackendMode) {
-        viewModelScope.launch {
-            settingsRepository.setRenderBackend(mode)
         }
     }
 

@@ -56,7 +56,6 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
-import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -77,7 +76,6 @@ internal fun VideoSettingsPanelContent(
     var enhanceExpanded by rememberSaveable { mutableStateOf(false) }
     var colorExpanded by rememberSaveable { mutableStateOf(false) }
     var hwdecExpanded by rememberSaveable { mutableStateOf(false) }
-    var backendExpanded by rememberSaveable { mutableStateOf(false) }
     val activeVideoMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
             .map { it.trim().lowercase() }
@@ -131,13 +129,6 @@ internal fun VideoSettingsPanelContent(
             callbacks = callbacks,
             expanded = hwdecExpanded,
             onToggle = { hwdecExpanded = !hwdecExpanded },
-        )
-
-        RenderBackendCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = backendExpanded,
-            onToggle = { backendExpanded = !backendExpanded },
         )
     }
 }
@@ -392,70 +383,6 @@ private fun EditionSelectorCard(
                     onClick = { callbacks.onSelectEdition(edition.id) },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun RenderBackendCard(
-    state: PlayerSheetUiState,
-    callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    val summary = if (state.activeRenderBackend != state.renderBackend) {
-        stringResource(
-            R.string.settings_engine_render_backend_fallback_fmt,
-            state.renderBackend.persistedKey,
-            state.activeRenderBackend.persistedKey,
-        )
-    } else {
-        state.renderBackend.persistedKey
-    }
-
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.settings_engine_render_backend),
-            icon = GyroIcons.AutoAwesome,
-            summary = summary,
-            summaryHighlighted = state.renderBackend == RenderBackendMode.GPU_NEXT,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
-            GyroSegmentedControl(
-                options = listOf(
-                    stringResource(R.string.settings_engine_render_backend_gpu),
-                    stringResource(R.string.settings_engine_render_backend_gpu_next),
-                ),
-                selectedIndex = if (state.renderBackend == RenderBackendMode.GPU_NEXT) 1 else 0,
-                onSelect = { idx ->
-                    callbacks.onSetRenderBackend(
-                        if (idx == 1) RenderBackendMode.GPU_NEXT else RenderBackendMode.GPU
-                    )
-                },
-                modifier = Modifier.padding(
-                    start = GyroDimens.ContentInset,
-                    end = GyroDimens.ContentInset,
-                    top = 10.dp,
-                    bottom = 6.dp,
-                ),
-            )
-            Text(
-                text = stringResource(
-                    if (state.renderBackend == RenderBackendMode.GPU_NEXT) {
-                        R.string.settings_engine_render_backend_gpu_next_desc
-                    } else {
-                        R.string.settings_engine_render_backend_gpu_desc
-                    }
-                ),
-                fontSize = 12.sp,
-                color = GyroColors.TextSecondary,
-                modifier = Modifier.padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = 12.dp,
-                ),
-            )
         }
     }
 }
