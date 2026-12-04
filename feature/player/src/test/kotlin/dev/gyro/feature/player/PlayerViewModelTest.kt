@@ -34,6 +34,8 @@ import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.model.RenderBackendFailure
+import dev.gyro.engine.model.RenderBackendState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -774,6 +776,43 @@ class PlayerViewModelTest {
         assertEquals(
             RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = false),
             viewModel.renderBackendNotice.value,
+        )
+    }
+
+    @Test
+    fun testRenderBackendNoticeMappingCoversEveryOutcome() {
+        // 3 档 × 4 结果全部走同一条纯映射，不需要构造 ViewModel 或引擎。
+        assertEquals(
+            RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = true),
+            renderBackendNoticeOf(
+                RenderBackendState(
+                    failure = RenderBackendFailure(-13, RenderBackendMode.GPU_NEXT),
+                )
+            ),
+        )
+        assertEquals(
+            RenderBackendNotice.Failed(errorCode = -20, canSwitchToGpu = false),
+            renderBackendNoticeOf(
+                RenderBackendState(
+                    failure = RenderBackendFailure(-20, RenderBackendMode.AUTO),
+                )
+            ),
+        )
+        assertEquals(
+            RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = false),
+            renderBackendNoticeOf(
+                RenderBackendState(
+                    failure = RenderBackendFailure(-13, RenderBackendMode.GPU),
+                )
+            ),
+        )
+        assertEquals(
+            RenderBackendNotice.FellBack,
+            renderBackendNoticeOf(RenderBackendState(fellBack = true)),
+        )
+        assertEquals(
+            RenderBackendNotice.None,
+            renderBackendNoticeOf(RenderBackendState()),
         )
     }
 

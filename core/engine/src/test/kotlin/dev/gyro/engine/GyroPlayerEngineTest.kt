@@ -735,9 +735,10 @@ class GyroPlayerEngineTest {
         fakeBridge.renderBackendFailureResult = -13
         fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND, epoch = staleEpoch)
 
-        val failure = engine.renderBackendFailure.value
-        assertEquals(-13, failure?.errorCode)
-        assertEquals(dev.gyro.core.model.RenderBackendMode.GPU_NEXT, failure?.attempted)
+        // 失败与档位必须来自同一次快照，不要在测试里分别读两个字段再拼。
+        val state = engine.renderBackendState.value
+        assertEquals(-13, state.failure?.errorCode)
+        assertEquals(dev.gyro.core.model.RenderBackendMode.GPU_NEXT, state.failure?.attempted)
     }
 
     @Test
@@ -748,12 +749,12 @@ class GyroPlayerEngineTest {
         fakeBridge.renderBackendFailureResult = -20
         fakeBridge.renderBackendFallbackResult = true
         fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
-        assertEquals(-20, engine.renderBackendFailure.value?.errorCode)
+        assertEquals(-20, engine.renderBackendState.value.failure?.errorCode)
 
         engine.release()
 
-        assertEquals(null, engine.renderBackendFailure.value)
-        assertEquals(false, engine.renderBackendFallback.value)
+        assertEquals(null, engine.renderBackendState.value.failure)
+        assertEquals(false, engine.renderBackendState.value.fellBack)
         assertEquals(false, engine.engineCoreInfo.value.isNativeInitialized)
         assertEquals(
             dev.gyro.core.model.RenderBackendMode.GPU,

@@ -15,7 +15,6 @@ import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.UserSettings
-import dev.gyro.engine.api.RenderBackendFailure
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
@@ -32,6 +31,8 @@ import dev.gyro.engine.model.HdrDisplayCapabilities
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.RenderBackendFailure
+import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.session.MediaLoadCoordinator
 import dev.gyro.engine.session.PlaybackLifecycleController
@@ -121,10 +122,8 @@ class GyroPlayerEngine(
     private val _engineCoreInfo = MutableStateFlow(EngineCoreInfo())
     override val engineCoreInfo: StateFlow<EngineCoreInfo> = _engineCoreInfo.asStateFlow()
 
-    private val _renderBackendFailure = MutableStateFlow<RenderBackendFailure?>(null)
-    override val renderBackendFailure: StateFlow<RenderBackendFailure?> = _renderBackendFailure.asStateFlow()
-    private val _renderBackendFallback = MutableStateFlow(false)
-    override val renderBackendFallback: StateFlow<Boolean> = _renderBackendFallback.asStateFlow()
+    private val _renderBackendState = MutableStateFlow(RenderBackendState())
+    override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 
     private val _facts = MutableSharedFlow<PlaybackFact>(extraBufferCapacity = 8)
     override val facts: Flow<PlaybackFact> = _facts.asSharedFlow()
@@ -411,25 +410,27 @@ class GyroPlayerEngine(
     }
 
     private fun syncActiveRenderBackend() {
-        val activeBackend = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
-        if (_engineCoreInfo.value.activeRenderBackend != activeBackend) {
-            _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = activeBackend)
-        }
-        if (store.current.activeRenderBackend != activeBackend) {
-            store.update { it.copy(activeRenderBackend = activeBackend) }
-        }
-        // 只有"为所选后端创建失败"才上报；成功或与本配置无关的失败都会被清成 null。
+        // 读取顺序固定：先 error、再其余字段。native 的写入顺序是 active → attempted →
+        // fallback → error（Release），所以只要看到新的 error，其余字段必然属于同一次尝试，
+        // 不会出现"错误码旧、档位新"这种撕裂快照。
         // mpv 错误码为负值，不能用 > 0 判断，否则失败永远被当成"无待处理失败"。
-        // 读取顺序固定：先 error、再 attempted。native 侧写入顺序是 attempted → error，
-        // 因此看到非零 error 时 attempted 必然属于同一次尝试，不会出现"错误码旧、档位新"。
         val failureCode = bridge.getRenderBackendFailure().takeIf { it != 0 }
-        _renderBackendFailure.value = failureCode?.let { code ->
-            RenderBackendFailure(
-                errorCode = code,
-                attempted = RenderBackendMode.fromNativeCode(bridge.getAttemptedRenderBackend()),
-            )
+        val active = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
+        val attempted = RenderBackendMode.fromNativeCode(bridge.getAttemptedRenderBackend())
+        val fellBack = bridge.isRenderBackendFallback()
+
+        // 唯一的写入点：下面两个字段只是这份快照的派生视图，不允许单独写。
+        _renderBackendState.value = RenderBackendState(
+            active = active,
+            failure = failureCode?.let { RenderBackendFailure(errorCode = it, attempted = attempted) },
+            fellBack = fellBack,
+        )
+        if (_engineCoreInfo.value.activeRenderBackend != active) {
+            _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = active)
         }
-        _renderBackendFallback.value = bridge.isRenderBackendFallback()
+        if (store.current.activeRenderBackend != active) {
+            store.update { it.copy(activeRenderBackend = active) }
+        }
     }
 
     // =========================================================================
@@ -625,10 +626,9 @@ class GyroPlayerEngine(
         // 后端事实只属于本会话的渲染上下文；留着会让下一次进入播放页先闪一张上一轮的失败卡。
         // 只重置会话相关字段并保留 mpvVersion：整体替换成默认值会把它清空，而本类没有回填路径
         // （版本号由 EngineCoreInfoProvider 在更外层补齐，这里不该主动抹掉）。
-        _renderBackendFailure.value = null
-        _renderBackendFallback.value = false
+        _renderBackendState.value = RenderBackendState()
         _engineCoreInfo.value = _engineCoreInfo.value.copy(
-            activeRenderBackend = EngineCoreInfo().activeRenderBackend,
+            activeRenderBackend = RenderBackendState().active,
             isNativeInitialized = false,
         )
         isInitialized.set(false)

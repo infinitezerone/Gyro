@@ -23,7 +23,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.MIN_AB_LOOP_DURATION_SECONDS
 import dev.gyro.engine.api.PlayerEngine
-import dev.gyro.engine.api.RenderBackendFailure
+import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.engine.api.controller.AudioController
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.api.controller.TuningController
@@ -321,8 +321,7 @@ class DefaultPlaybackSession internal constructor(
 
     override val state: StateFlow<PlaybackSnapshot> get() = engine.state
     override val diagnostics: StateFlow<PlaybackDiagnostics> get() = engine.diagnostics
-    override val renderBackendFailure: StateFlow<RenderBackendFailure?> get() = engine.renderBackendFailure
-    override val renderBackendFallback: StateFlow<Boolean> get() = engine.renderBackendFallback
+    override val renderBackendState: StateFlow<RenderBackendState> get() = engine.renderBackendState
 
     override val isPlaying: StateFlow<Boolean> get() = engine.isPlaying
     override val playbackState: StateFlow<PlaybackState> get() = engine.playbackState

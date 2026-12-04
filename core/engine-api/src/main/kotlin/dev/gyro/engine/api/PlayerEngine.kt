@@ -5,7 +5,6 @@ import android.net.Uri
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.api.controller.AudioController
 import dev.gyro.engine.api.controller.GeometryController
@@ -19,22 +18,11 @@ import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.RenderBackendState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.StateFlow
-
-/**
- * 一次渲染后端创建尝试的失败事实。
- *
- * 错误码与"尝试的是哪一档"必须成对出现：UI 要靠 [attempted] 判断还有没有有意义的补救动作
- * （只有显式 `gpu-next` 失败才存在"切换到 gpu"），而不是回头去读持久化配置——那份配置可能
- * 已经从产生这次失败时的值改过了。
- */
-data class RenderBackendFailure(
-    val errorCode: Int,
-    val attempted: RenderBackendMode,
-)
 
 /**
  * Common playback engine facade interface following Now in Android (NiA) architecture guidelines.
@@ -158,19 +146,15 @@ interface PlayerEngine {
         get() = DEFAULT_ENGINE_CORE_INFO
 
     /**
-     * 最近一次为所选后端创建 render context 失败时的事实；`null` 表示没有待处理的失败。
+     * 渲染后端当前事实的唯一读取口。
      *
-     * 只描述"这一次尝试失败"，不代表设备能力，也不改变持久化的配置项。
+     * 只描述"这一次创建的结果"，不代表设备能力，也不改变持久化的配置项。
      */
-    val renderBackendFailure: StateFlow<RenderBackendFailure?>
-        get() = DEFAULT_RENDER_BACKEND_FAILURE
-    /** 自动档回退为 gpu 时置真（仅提示，不代表失败）。 */
-    val renderBackendFallback: StateFlow<Boolean>
-        get() = DEFAULT_RENDER_BACKEND_FALLBACK
+    val renderBackendState: StateFlow<RenderBackendState>
+        get() = DEFAULT_RENDER_BACKEND_STATE
 
     private companion object {
         val DEFAULT_ENGINE_CORE_INFO = MutableStateFlow(EngineCoreInfo())
-        val DEFAULT_RENDER_BACKEND_FAILURE = MutableStateFlow<RenderBackendFailure?>(null)
-        val DEFAULT_RENDER_BACKEND_FALLBACK = MutableStateFlow(false)
+        val DEFAULT_RENDER_BACKEND_STATE = MutableStateFlow(RenderBackendState())
     }
 }

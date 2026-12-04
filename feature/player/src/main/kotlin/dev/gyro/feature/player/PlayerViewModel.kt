@@ -47,6 +47,7 @@ import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -86,6 +87,25 @@ sealed interface RenderBackendNotice {
         val errorCode: Int,
         val canSwitchToGpu: Boolean,
     ) : RenderBackendNotice
+}
+
+/**
+ * 后端快照 → 展示状态的纯映射。
+ *
+ * 失败优先于回退提示：回退成功时 [RenderBackendState.failure] 为 null，两者不会同时成立。
+ * 做成顶层纯函数是为了让 3 档 × 4 结果的组合可以直接表驱动测试，不必构造 ViewModel。
+ */
+internal fun renderBackendNoticeOf(state: RenderBackendState): RenderBackendNotice {
+    // 跨模块的 public 属性不能智能转换，先落到局部变量。
+    val failure = state.failure
+    return when {
+        failure != null -> RenderBackendNotice.Failed(
+            errorCode = failure.errorCode,
+            canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
+        )
+        state.fellBack -> RenderBackendNotice.FellBack
+        else -> RenderBackendNotice.None
+    }
 }
 
 @HiltViewModel
@@ -134,25 +154,14 @@ class PlayerViewModel @Inject constructor(
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
 
-    /** 渲染后端提示：只在自动档回退或任一档位创建失败时出现，与播放错误状态解耦。 */
-    val renderBackendNotice: StateFlow<RenderBackendNotice> = combine(
-        session.renderBackendFailure,
-        session.renderBackendFallback,
-    ) { failure, fellBack ->
-        when {
-            // 失败优先于回退提示：回退成功时 failure 依赖字段为 null，两者不会同时成立。
-            failure != null -> RenderBackendNotice.Failed(
-                errorCode = failure.errorCode,
-                canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
-            )
-            fellBack -> RenderBackendNotice.FellBack
-            else -> RenderBackendNotice.None
-        }
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        RenderBackendNotice.None,
-    )
+    /** 渲染后端提示：唯一事实来自 [PlaybackSession.renderBackendState]，这里只做纯映射。 */
+    val renderBackendNotice: StateFlow<RenderBackendNotice> = session.renderBackendState
+        .map(::renderBackendNoticeOf)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            RenderBackendNotice.None,
+        )
 
     val skipProfile: StateFlow<SkipProfile?> get() = session.skip.currentProfile
     val suppressedAutoSkipKinds: StateFlow<Set<dev.gyro.core.model.SkipSegmentKind>>

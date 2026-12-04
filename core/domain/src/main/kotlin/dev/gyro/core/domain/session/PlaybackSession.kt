@@ -10,7 +10,7 @@ import dev.gyro.core.domain.model.PlaylistStep
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
-import dev.gyro.engine.api.RenderBackendFailure
+import dev.gyro.engine.model.RenderBackendState
 import dev.gyro.engine.api.controller.AudioController
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.api.controller.TuningController
@@ -37,11 +37,8 @@ interface PlaybackSession {
     val state: StateFlow<PlaybackSnapshot>
     val diagnostics: StateFlow<PlaybackDiagnostics>
 
-    /** 所选渲染后端创建失败时的事实（错误码 + 尝试的档位）；`null` 表示没有待处理提示。 */
-    val renderBackendFailure: StateFlow<RenderBackendFailure?>
-
-    /** 自动档回退为 gpu 时置真（仅提示，不代表失败）。 */
-    val renderBackendFallback: StateFlow<Boolean>
+    /** 渲染后端当前事实的完整快照（唯一读取口）：失败、回退、实际后端都在同一次发射里。 */
+    val renderBackendState: StateFlow<RenderBackendState>
 
     val isPlaying: StateFlow<Boolean>
     val playbackState: StateFlow<PlaybackState>
