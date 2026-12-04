@@ -423,7 +423,8 @@ class GyroPlayerEngine(
             store.update { it.copy(activeRenderBackend = activeBackend) }
         }
         // 只有"为所选后端创建失败"才上报；成功或与本配置无关的失败都会被清成 null。
-        _renderBackendFailure.value = bridge.getRenderBackendFailure().takeIf { it > 0 }
+        // mpv 错误码为负值，不能用 > 0 判断，否则失败永远被当成"无待处理失败"。
+        _renderBackendFailure.value = bridge.getRenderBackendFailure().takeIf { it != 0 }
         _renderBackendFallback.value = bridge.isRenderBackendFallback()
     }
 

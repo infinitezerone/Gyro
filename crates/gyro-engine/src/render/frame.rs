@@ -485,6 +485,9 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             // 回退成功：只标记"自动档回退"，不算失败，避免和显式失败共用一个错误码字段。
             if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
                 fell_back = true;
+            } else {
+                // 自动档两条路都失败：退回的错误码必须上报，否则画面全黑且没有任何提示。
+                requested_error = rc;
             }
         } else if rc != MPV_ERROR_SUCCESS {
             requested_error = rc;
@@ -504,10 +507,11 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             nlog(&format!(
                 "EGL: mpv_render_context (OpenGL, {label}) 创建成功"
             ));
-            crate::events::notify_render_backend_changed();
         } else {
             nlog(&format!("EGL: mpv_render_context 创建失败 rc={rc}"));
         }
+        // 失败也必须通知：UI 只在事件里读错误码/回退结论，不通知就等于失败没有用户可见入口。
+        crate::events::notify_render_backend_changed();
 
         if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
             (api.mpv_render_context_set_update_callback)(
