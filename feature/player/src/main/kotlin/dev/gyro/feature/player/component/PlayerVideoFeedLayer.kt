@@ -45,10 +45,8 @@ import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackSnapshot
-import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.trace.SwitchTrace
-import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.feature.player.PlayerState
 import dev.gyro.feature.player.PlayerViewportState
 import dev.gyro.feature.player.computeRestingVideoBounds
@@ -88,10 +86,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     isPipLayout: Boolean,
     isLandscape: Boolean,
     freezeViewportFullscreen: Boolean = false,
-    failureReason: PlaybackFailureReason? = null,
     onSurfaceViewAvailable: (GyroSurfaceView?) -> Unit,
-    onRetryPlayback: () -> Unit,
-    onSkipNext: (() -> Unit)? = null,
 ) {
     val videoAspect = snapshot.videoAspect
 
@@ -385,20 +380,6 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                 )
             }
         }
-    }
-
-    // A3. Playback error card
-    val error = if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null
-    if (error != null && !isPipLayout) {
-        PlayerPlaybackErrorCard(
-            error = error,
-            onRetry = onRetryPlayback,
-            failureReason = failureReason,
-            onSkipNext = onSkipNext,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(24.dp)
-        )
     }
 }
 

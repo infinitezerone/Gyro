@@ -93,6 +93,7 @@ import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerEmptyStateCard
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
+import dev.gyro.feature.player.component.PlayerPlaybackErrorCard
 import dev.gyro.feature.player.component.PlayerNoticePill
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerRenderBackendFailureCard
@@ -635,18 +636,28 @@ fun PlayerScreen(
             isPipLayout = isPipLayout,
             isLandscape = isLandscape,
             freezeViewportFullscreen = freezeViewportFullscreen,
-            failureReason = failureReason,
             onSurfaceViewAvailable = { surfaceViewRef = it },
-            onRetryPlayback = { activeUri?.let { openUri(it) } },
-            onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
         )
 
-        // 1b. Render backend failure card: independent from the playback error card.
+        // 1b. Full-screen error overlays. Only one of them may exist: the backend failure explains
+        // why there is no picture at all, so it wins over the generic playback error card.
         val backendFailure = renderBackendNotice as? RenderBackendNotice.Failed
-        if (backendFailure != null && !isPipLayout) {
-            PlayerRenderBackendFailureCard(
+        val playbackError =
+            if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null
+        when {
+            isPipLayout -> Unit
+            backendFailure != null -> PlayerRenderBackendFailureCard(
                 errorCode = backendFailure.errorCode,
                 onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+            )
+            playbackError != null -> PlayerPlaybackErrorCard(
+                error = playbackError,
+                onRetry = { activeUri?.let { openUri(it) } },
+                failureReason = failureReason,
+                onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp),
