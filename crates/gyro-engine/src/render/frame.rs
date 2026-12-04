@@ -459,17 +459,30 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             (api.mpv_render_context_create)(out_ctx, handle, params.as_mut_ptr())
         };
 
-        let mut actual = desired;
+        // 自动档：优先 gpu-next，失败则回退 gpu（仅本次创建，不改配置、不报错）。
+        // 显式指定后端时不回退：失败就是把失败暴露给用户，由错误卡片决定是否切换。
+        let mut actual = if desired == super::MPV_RENDERER_AUTO {
+            super::MPV_RENDERER_GPU_NEXT
+        } else {
+            desired
+        };
         let mut requested_error: i32 = 0;
-        let mut rc = try_create(desired, mpv_render_ctx);
+        let mut rc = if desired == super::MPV_RENDERER_AUTO {
+            try_create(super::MPV_RENDERER_GPU_NEXT, mpv_render_ctx)
+        } else {
+            try_create(desired, mpv_render_ctx)
+        };
         if (rc != MPV_ERROR_SUCCESS || mpv_render_ctx.is_null())
-            && desired == super::MPV_RENDERER_GPU_NEXT
+            && desired == super::MPV_RENDERER_AUTO
         {
-            requested_error = rc;
-            nlog(&format!("EGL: gpu-next 创建失败 rc={rc}，自动回退至 gpu"));
+            nlog(&format!(
+                "EGL: 自动档 gpu-next 创建失败 rc={rc}，回退至 gpu"
+            ));
             *mpv_render_ctx = std::ptr::null_mut();
             actual = super::MPV_RENDERER_GPU;
             rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
+        } else if rc != MPV_ERROR_SUCCESS {
+            requested_error = rc;
         }
         super::set_last_renderer_error(requested_error);
         // 记录"这个配置值已经尝试过"，避免回退设备每次 attach 都重复拆建一次。

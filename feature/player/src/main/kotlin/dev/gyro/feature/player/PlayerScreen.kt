@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 import coil3.request.ImageRequest
 import dev.gyro.core.common.toUri
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
@@ -624,7 +625,8 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
             onRetryPlayback = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
-            renderBackendFailure = renderBackendFailure,
+            renderBackendFailure = renderBackendFailure
+                .takeIf { liveSettings.renderBackendMode == RenderBackendMode.GPU_NEXT },
             onSwitchRenderBackendToGpu = { viewModel.switchRenderBackendToGpu() },
         )
 

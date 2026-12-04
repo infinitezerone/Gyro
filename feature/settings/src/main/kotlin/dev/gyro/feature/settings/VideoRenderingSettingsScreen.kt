@@ -220,11 +220,20 @@ fun VideoRenderingSettingsContent(
                             options = listOf(
                                 stringResource(R.string.settings_engine_render_backend_gpu),
                                 stringResource(R.string.settings_engine_render_backend_gpu_next),
+                                stringResource(R.string.settings_engine_render_backend_auto),
                             ),
-                            selectedIndex = if (selectedBackend == RenderBackendMode.GPU_NEXT) 1 else 0,
+                            selectedIndex = when (selectedBackend) {
+                                RenderBackendMode.GPU -> 0
+                                RenderBackendMode.GPU_NEXT -> 1
+                                RenderBackendMode.AUTO -> 2
+                            },
                             onSelect = { idx ->
                                 onUpdateRenderBackend(
-                                    if (idx == 1) RenderBackendMode.GPU_NEXT else RenderBackendMode.GPU
+                                    when (idx) {
+                                        0 -> RenderBackendMode.GPU
+                                        1 -> RenderBackendMode.GPU_NEXT
+                                        else -> RenderBackendMode.AUTO
+                                    }
                                 )
                             },
                             modifier = Modifier.padding(
@@ -236,10 +245,11 @@ fun VideoRenderingSettingsContent(
                         )
                         Text(
                             text = stringResource(
-                                if (selectedBackend == RenderBackendMode.GPU_NEXT) {
-                                    R.string.settings_engine_render_backend_gpu_next_desc
-                                } else {
-                                    R.string.settings_engine_render_backend_gpu_desc
+                                when (selectedBackend) {
+                                    RenderBackendMode.GPU -> R.string.settings_engine_render_backend_gpu_desc
+                                    RenderBackendMode.GPU_NEXT ->
+                                        R.string.settings_engine_render_backend_gpu_next_desc
+                                    RenderBackendMode.AUTO -> R.string.settings_engine_render_backend_auto_desc
                                 }
                             ),
                             style = MaterialTheme.typography.bodySmall,

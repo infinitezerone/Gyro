@@ -606,10 +606,12 @@ jni_fn! {
         _class: JClass,
         backend: jint
     ) {
-        let target = if backend == crate::render::MPV_RENDERER_GPU_NEXT as jint {
-            crate::render::MPV_RENDERER_GPU_NEXT
-        } else {
-            crate::render::MPV_RENDERER_GPU
+        let target = match backend {
+            x if x == crate::render::MPV_RENDERER_GPU_NEXT as jint => {
+                crate::render::MPV_RENDERER_GPU_NEXT
+            }
+            x if x == crate::render::MPV_RENDERER_AUTO as jint => crate::render::MPV_RENDERER_AUTO,
+            _ => crate::render::MPV_RENDERER_GPU,
         };
         // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
         crate::render::set_desired_mpv_renderer(target);

@@ -225,12 +225,15 @@ enum class DebandStrength(val persistedKey: String) {
 
 const val RENDER_BACKEND_GPU = "gpu"
 const val RENDER_BACKEND_GPU_NEXT = "gpu-next"
+const val RENDER_BACKEND_AUTO = "auto"
 
 /**
  * libmpv VO rendering backend exposed by vo_libmpv.
  *
  * - [GPU]: classic OpenGL ES backend (default for Android 10 minSdk power/compatibility).
  * - [GPU_NEXT]: libplacebo-based OpenGL ES backend (auto offscreen blit when transform != identity).
+ * - [AUTO]: prefer gpu-next, fall back to gpu when it cannot be created (this session only;
+ *   the persisted choice is untouched and no error is surfaced).
  */
 enum class RenderBackendMode(
     val persistedKey: String,
@@ -238,6 +241,7 @@ enum class RenderBackendMode(
 ) {
     GPU(RENDER_BACKEND_GPU, 0),
     GPU_NEXT(RENDER_BACKEND_GPU_NEXT, 1),
+    AUTO(RENDER_BACKEND_AUTO, 3),
     ;
 
     companion object {

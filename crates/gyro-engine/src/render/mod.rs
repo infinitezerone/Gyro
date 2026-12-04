@@ -175,14 +175,16 @@ impl SessionState {
 
 pub const MPV_RENDERER_GPU: u8 = 0;
 pub const MPV_RENDERER_GPU_NEXT: u8 = 1;
+/// 自动档：优先 gpu-next，创建失败时回退 gpu（仅本次创建，不改配置）。
+pub const MPV_RENDERER_AUTO: u8 = 3;
 /// 尚未尝试过任何配置值（session 重置后的初值），与"尝试过 gpu"区分开。
 pub const MPV_RENDERER_UNKNOWN: u8 = 2;
 
 fn normalize_mpv_renderer(backend: u8) -> u8 {
-    if backend == MPV_RENDERER_GPU_NEXT {
-        MPV_RENDERER_GPU_NEXT
-    } else {
-        MPV_RENDERER_GPU
+    match backend {
+        MPV_RENDERER_GPU_NEXT => MPV_RENDERER_GPU_NEXT,
+        MPV_RENDERER_AUTO => MPV_RENDERER_AUTO,
+        _ => MPV_RENDERER_GPU,
     }
 }
 
@@ -202,9 +204,15 @@ pub fn desired_mpv_renderer() -> u8 {
 }
 
 pub fn set_active_mpv_renderer(backend: u8) {
+    // active 只能是实际建成的后端（gpu / gpu-next），自动档不落在 active 上。
+    let actual = if backend == MPV_RENDERER_GPU_NEXT {
+        MPV_RENDERER_GPU_NEXT
+    } else {
+        MPV_RENDERER_GPU
+    };
     G_SESSION
         .active_mpv_renderer
-        .store(normalize_mpv_renderer(backend), Ordering::Release);
+        .store(actual, Ordering::Release);
 }
 
 pub fn active_mpv_renderer() -> u8 {
