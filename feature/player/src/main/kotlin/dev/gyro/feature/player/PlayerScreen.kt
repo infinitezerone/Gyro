@@ -30,16 +30,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
@@ -53,7 +49,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -62,9 +57,6 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import coil3.request.ImageRequest
-import dev.gyro.core.common.toUri
-import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
@@ -80,7 +72,6 @@ import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
@@ -88,18 +79,17 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
-import dev.gyro.feature.player.component.PlayerBufferingSpinner
+import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
 import dev.gyro.feature.player.component.PlayerControlsOverlay
-import dev.gyro.feature.player.component.PlayerEmptyStateCard
-import dev.gyro.feature.player.component.PlayerErrorOverlayHost
 import dev.gyro.feature.player.component.PlayerHudOverlay
+import dev.gyro.feature.player.component.PlayerNoticeStage
 import dev.gyro.feature.player.component.PlayerOverlayActions
-import dev.gyro.feature.player.component.PlayerNoticePill
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerSkipUndoPill
 import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
+import dev.gyro.feature.player.component.PlayerStatusStage
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
@@ -397,43 +387,15 @@ fun PlayerScreen(
         onShowNotice = playerState::showNotice,
     )
 
-    val density = LocalDensity.current
-    val effectiveVideoAspect = remember(videoAspect, videoDimensions) {
-        when {
-            videoAspect > 0f -> videoAspect
-            videoDimensions.height > 0 -> videoDimensions.width.toFloat() / videoDimensions.height
-            else -> 0f
-        }
-    }
-    val composeVideoBounds = remember(viewport.containerSize, effectiveVideoAspect, resizeMode, videoSourceRect) {
-        computeRestingVideoBounds(
-            containerSize = viewport.containerSize,
-            videoAspect = effectiveVideoAspect,
-            resizeMode = resizeMode,
-        ) ?: videoSourceRect?.let {
-            androidx.compose.ui.geometry.Rect(
-                left = it.left.toFloat(),
-                top = it.top.toFloat(),
-                right = it.right.toFloat(),
-                bottom = it.bottom.toFloat()
-            )
-        }
-    }
-    val videoBottomDp = remember(
-        composeVideoBounds,
-        viewport.containerSize,
-        viewport.videoContainerOrigin,
-        viewport.videoContainerSize,
-        density,
-    ) {
-        val bottomPx = composeVideoBounds?.let { bounds ->
-            val maxH = viewport.containerSize.height.toFloat()
-            if (maxH > 0f) bounds.bottom.coerceAtMost(maxH) else bounds.bottom
-        } ?: if (viewport.videoContainerSize.height > 0) {
-            viewport.videoContainerOrigin.y + viewport.videoContainerSize.height
-        } else null
-        bottomPx?.let { with(density) { it.toDp() } }
-    }
+    val videoFrameBounds = rememberVideoFrameBounds(
+        viewport = viewport,
+        videoAspect = videoAspect,
+        videoDimensions = videoDimensions,
+        resizeMode = resizeMode,
+        videoSourceRect = videoSourceRect,
+    )
+    val composeVideoBounds = videoFrameBounds.rect
+    val videoBottomDp = videoFrameBounds.bottomDp
 
     val dynamicConfig = liveSettings.gestureConfig
     // Error and first-frame init have no meaningful timeline to seek or frame to zoom: only
@@ -457,26 +419,12 @@ fun PlayerScreen(
         )
     }
 
-    LaunchedEffect(playlist, currentPlaylistIndex, gestureConfig.verticalSwipeMode) {
-        if (gestureConfig.verticalSwipeMode != VerticalSwipeMode.SWITCH_VIDEO || playlist.size <= 1) {
-            return@LaunchedEffect
-        }
-        delay(350L)
-        val imageLoader = VideoThumbnailLoader.get(context)
-        val center = currentPlaylistIndex.coerceIn(0, playlist.lastIndex)
-        for (offset in intArrayOf(1, -1)) {
-            val idx = center + offset
-            if (idx in playlist.indices) {
-                val neighborUri = runCatching { playlist[idx].uriString.toUri() }.getOrNull() ?: continue
-                imageLoader.enqueue(
-                    ImageRequest.Builder(context)
-                        .data(neighborUri)
-                        .size(720, 1280)
-                        .build()
-                )
-            }
-        }
-    }
+    PlayerNeighborPosterPrefetch(
+        context = context,
+        playlist = playlist,
+        currentPlaylistIndex = currentPlaylistIndex,
+        verticalSwipeMode = gestureConfig.verticalSwipeMode,
+    )
 
     val rawGestureModifier = rememberPlayerGestureModifier(
         context = context,
@@ -505,46 +453,18 @@ fun PlayerScreen(
         initialPage = initialPage,
         pageCount = { pageCount }
     )
-    var isProgrammaticScroll by remember { mutableStateOf(false) }
-    var userInitiatedScroll by remember { mutableStateOf(false) }
-    val latestPlaylist = rememberUpdatedState(playlist)
-    val latestCurrentPlaylistIndex = rememberUpdatedState(currentPlaylistIndex)
-    LaunchedEffect(currentPlaylistIndex, pageCount) {
-        if (currentPlaylistIndex in 0 until pageCount && pagerState.currentPage != currentPlaylistIndex && !pagerState.isScrollInProgress) {
-            isProgrammaticScroll = true
-            userInitiatedScroll = false
-            try {
-                pagerState.scrollToPage(currentPlaylistIndex)
-            } finally {
-                isProgrammaticScroll = false
-            }
-        }
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { Triple(pagerState.isScrollInProgress, pagerState.settledPage, pagerState.currentPage) }
-            .collect { (isScrollInProgress, settledPage, _) ->
-                if (isScrollInProgress && !isProgrammaticScroll) {
-                    userInitiatedScroll = true
-                } else if (!isScrollInProgress && userInitiatedScroll) {
-                    userInitiatedScroll = false
-                    val activePlaylist = latestPlaylist.value
-                    val activeIndex = latestCurrentPlaylistIndex.value
-                    if (settledPage in activePlaylist.indices && settledPage != activeIndex) {
-                        viewModel.playAtIndex(settledPage, source = PlaybackTriggerSource.SHORT_VIDEO_SWIPE)
-                    }
-                }
-            }
-    }
-    LaunchedEffect(pagerState.isScrollInProgress) {
-        if (pagerState.isScrollInProgress && !isProgrammaticScroll) {
-            userInitiatedScroll = true
-            playerState.showControls = false
-            scrubState.exitPreciseSeeking()
-        }
-    }
-    LaunchedEffect(currentPlaylistIndex, activeUri) {
-        scrubState.exitPreciseSeeking()
-    }
+    PlayerPagerSync(
+        pagerState = pagerState,
+        playlist = playlist,
+        currentPlaylistIndex = currentPlaylistIndex,
+        pageCount = pageCount,
+        playerState = playerState,
+        scrubState = scrubState,
+        activeUri = activeUri,
+        onSettledPageChange = { page ->
+            viewModel.playAtIndex(page, source = PlaybackTriggerSource.SHORT_VIDEO_SWIPE)
+        },
+    )
 
     // 2. Delegate System & Window Effects
     PlayerSystemEffects(
@@ -572,17 +492,6 @@ fun PlayerScreen(
         showControlsAfterPipDismiss = showControlsAfterPipDismiss,
         onConsumeShowControlsAfterPipDismiss = { showControlsAfterPipDismiss = false },
     )
-
-    // 自动档回退提示：只在自动档且本次确实回退到 gpu 时提示一次。
-    val backendSnackbarHostState = remember { SnackbarHostState() }
-    val autoBackendFallbackHint =
-        stringResource(dev.gyro.core.designsystem.R.string.player_render_backend_auto_fallback)
-    LaunchedEffect(renderBackendNotice, isPipLayout) {
-        if (isPipLayout || renderBackendNotice != RenderBackendNotice.FellBack) {
-            return@LaunchedEffect
-        }
-        backendSnackbarHostState.showSnackbar(autoBackendFallbackHint)
-    }
 
     // 4. Main Player Canvas Box (Optical-neutral monochrome dark mode for color-accurate playback)
     GyroTheme(darkTheme = true, monochrome = true) {
@@ -638,36 +547,21 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
         )
 
-        // 1b. 全屏错误卡片：后端失败与播放错误在这里互斥收敛，最多只有一张。
-        PlayerErrorOverlayHost(
+        // 1b. 状态层：错误卡片（后端失败与播放错误互斥）、缓冲圈、空态卡片
+        PlayerStatusStage(
             backendErrorCode = (renderBackendNotice as? RenderBackendNotice.Failed)?.errorCode,
             playbackError =
                 if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
             failureReason = failureReason,
+            playbackState = playbackState,
+            durationMs = durationMs,
+            hasEverHadContent = hasEverHadContent,
             isPipLayout = isPipLayout,
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
             onRetry = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+            onOpenFile = filePickers.onOpenVideoFile,
         )
-
-        // 2. Buffering Spinner
-        if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
-            PlayerBufferingSpinner(modifier = Modifier.align(Alignment.Center))
-        }
-
-        // 3. Empty State Card
-        //
-        // Only for a player that was opened with nothing to play. Once a file has been shown,
-        // leaving the screen tears the session down, and the still-composed player would repaint
-        // itself as "nothing to play" for the length of the exit transition.
-        if (!hasEverHadContent && playbackState == PlaybackState.IDLE && durationMs == 0L && !isPipLayout) {
-            PlayerEmptyStateCard(
-                onOpenFile = filePickers.onOpenVideoFile,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(24.dp)
-            )
-        }
 
         // 4. Touch HUD (Volume / Brightness / Scrub / Speed / Double-Tap)
         PlayerHudHost(
@@ -786,41 +680,25 @@ fun PlayerScreen(
             timePosMsProvider = { timePosState.value },
         )
 
-        // 7c. Unified in-player transient notice pill (keeps above portrait sheets)
-        val noticeOnTop = playerState.activeSheetTab != null && !isLandscape
-        val noticeStartPadding = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
-        val noticeBottomPadding = if (playerState.showControls) {
-            if (isLandscape) 124.dp else 132.dp
-        } else {
-            28.dp
-        }
-        PlayerNoticePill(
-            visible = !isPipLayout && !hideChrome && playerState.noticeMessage != null,
+        // 7c. 瞬时提示层
+        PlayerNoticeStage(
             message = playerState.noticeMessage,
-            modifier = if (noticeOnTop) {
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 16.dp, start = 16.dp, end = 16.dp)
-            } else {
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(start = noticeStartPadding, bottom = noticeBottomPadding)
-            },
+            showControls = playerState.showControls,
+            sheetOpen = playerState.activeSheetTab != null,
+            isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            isLandscape = isLandscape,
+            landscapeHorizontalInset = landscapeHorizontalInset,
         )
 
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
 
-        if (!isPipLayout) {
-            SnackbarHost(
-                hostState = backendSnackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 96.dp),
-            )
-        }
+        // 9. 自动档回退提示
+        PlayerBackendFallbackSnackbar(
+            fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
+            isPipLayout = isPipLayout,
+        )
     }
 }
 }

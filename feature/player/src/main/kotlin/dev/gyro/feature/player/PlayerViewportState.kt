@@ -7,9 +7,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import dev.gyro.engine.model.ResizeMode
+import dev.gyro.engine.model.VideoDimensions
 
 /**
  * Single owner of the player viewport's measured geometry - the state cluster that gestures,
@@ -133,4 +136,70 @@ private fun fitSizeInBox(boxW: Float, boxH: Float, aspect: Float): Pair<Float, F
     } else {
         boxW to (boxW / aspect)
     }
+}
+
+/** Resting video rectangle in container-local coordinates plus its bottom edge in dp. */
+internal data class VideoFrameBounds(
+    val rect: Rect?,
+    val bottomDp: Dp?,
+)
+
+/**
+ * Derives the resting video rectangle from the measured viewport, for the chrome that has to sit
+ * against the frame rather than the container edge.
+ *
+ * Still keyed `remember` in the composition, per [PlayerViewportState]'s contract: this only names
+ * the derivation that used to be inlined at the screen's top level.
+ */
+@Composable
+internal fun rememberVideoFrameBounds(
+    viewport: PlayerViewportState,
+    videoAspect: Float,
+    videoDimensions: VideoDimensions,
+    resizeMode: ResizeMode,
+    videoSourceRect: android.graphics.Rect?,
+): VideoFrameBounds {
+    val density = LocalDensity.current
+    val effectiveVideoAspect = remember(videoAspect, videoDimensions) {
+        when {
+            videoAspect > 0f -> videoAspect
+            videoDimensions.height > 0 -> videoDimensions.width.toFloat() / videoDimensions.height
+            else -> 0f
+        }
+    }
+    val rect = remember(
+        viewport.containerSize,
+        effectiveVideoAspect,
+        resizeMode,
+        videoSourceRect,
+    ) {
+        computeRestingVideoBounds(
+            containerSize = viewport.containerSize,
+            videoAspect = effectiveVideoAspect,
+            resizeMode = resizeMode,
+        ) ?: videoSourceRect?.let {
+            Rect(
+                left = it.left.toFloat(),
+                top = it.top.toFloat(),
+                right = it.right.toFloat(),
+                bottom = it.bottom.toFloat(),
+            )
+        }
+    }
+    val bottomDp = remember(
+        rect,
+        viewport.containerSize,
+        viewport.videoContainerOrigin,
+        viewport.videoContainerSize,
+        density,
+    ) {
+        val bottomPx = rect?.let { bounds ->
+            val maxH = viewport.containerSize.height.toFloat()
+            if (maxH > 0f) bounds.bottom.coerceAtMost(maxH) else bounds.bottom
+        } ?: if (viewport.videoContainerSize.height > 0) {
+            viewport.videoContainerOrigin.y + viewport.videoContainerSize.height
+        } else null
+        bottomPx?.let { with(density) { it.toDp() } }
+    }
+    return VideoFrameBounds(rect = rect, bottomDp = bottomDp)
 }

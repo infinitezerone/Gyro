@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -41,6 +46,7 @@ import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.engine.model.PlaybackDiagnostics
+import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.VideoDimensions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -217,6 +223,109 @@ fun BoxScope.PlayerErrorOverlayHost(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(24.dp),
+        )
+    }
+}
+
+/**
+ * 播放状态层：错误卡片、缓冲圈、空态卡片。
+ *
+ * 屏幕只调用这一个入口，三者的优先级与可见条件都在这里收口。
+ */
+@Composable
+fun BoxScope.PlayerStatusStage(
+    backendErrorCode: Int?,
+    playbackError: Throwable?,
+    failureReason: PlaybackFailureReason?,
+    playbackState: PlaybackState,
+    durationMs: Long,
+    hasEverHadContent: Boolean,
+    isPipLayout: Boolean,
+    onSwitchToGpu: () -> Unit,
+    onRetry: () -> Unit,
+    onSkipNext: (() -> Unit)?,
+    onOpenFile: () -> Unit,
+) {
+    PlayerErrorOverlayHost(
+        backendErrorCode = backendErrorCode,
+        playbackError = playbackError,
+        failureReason = failureReason,
+        isPipLayout = isPipLayout,
+        onSwitchToGpu = onSwitchToGpu,
+        onRetry = onRetry,
+        onSkipNext = onSkipNext,
+    )
+    if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
+        PlayerBufferingSpinner(modifier = Modifier.align(Alignment.Center))
+    }
+    // Only for a player that was opened with nothing to play. Once a file has been shown, leaving
+    // the screen tears the session down, and the still-composed player would repaint itself as
+    // "nothing to play" for the length of the exit transition.
+    if (!hasEverHadContent && playbackState == PlaybackState.IDLE && durationMs == 0L && !isPipLayout) {
+        PlayerEmptyStateCard(
+            onOpenFile = onOpenFile,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(24.dp),
+        )
+    }
+}
+
+/**
+ * 瞬时提示层：没有抽屉时贴在屏幕底部，抽屉打开（竖屏）时上移到顶部，避免被面板遮住。
+ */
+@Composable
+fun BoxScope.PlayerNoticeStage(
+    message: String?,
+    showControls: Boolean,
+    sheetOpen: Boolean,
+    isPipLayout: Boolean,
+    hideChrome: Boolean,
+    isLandscape: Boolean,
+    landscapeHorizontalInset: Dp,
+) {
+    val noticeOnTop = sheetOpen && !isLandscape
+    val noticeStartPadding = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
+    val noticeBottomPadding = if (showControls) {
+        if (isLandscape) 124.dp else 132.dp
+    } else {
+        28.dp
+    }
+    PlayerNoticePill(
+        visible = !isPipLayout && !hideChrome && message != null,
+        message = message,
+        modifier = if (noticeOnTop) {
+            Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+        } else {
+            Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(start = noticeStartPadding, bottom = noticeBottomPadding)
+        },
+    )
+}
+
+/** 自动档回退提示：本次确实回退到 gpu 时提示一次。 */
+@Composable
+fun BoxScope.PlayerBackendFallbackSnackbar(
+    fellBackToGpu: Boolean,
+    isPipLayout: Boolean,
+) {
+    val hostState = remember { SnackbarHostState() }
+    val hint = stringResource(R.string.player_render_backend_auto_fallback)
+    LaunchedEffect(fellBackToGpu, isPipLayout) {
+        if (isPipLayout || !fellBackToGpu) return@LaunchedEffect
+        hostState.showSnackbar(hint)
+    }
+    if (!isPipLayout) {
+        SnackbarHost(
+            hostState = hostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
         )
     }
 }
