@@ -33,21 +33,32 @@ impl OffscreenSpec {
     }
 }
 
-/// Computes tight offscreen FBO dimensions matching the video's display aspect ratio (`video_dw:video_dh`)
-/// so `mpv_render_context_render` renders pure video with zero letterbox bars.
+/// Computes tight offscreen FBO dimensions matching the video's display aspect ratio (`video_dw:video_dh`
+/// after `rotate`) so `mpv_render_context_render` renders pure video with zero letterbox bars.
 ///
 /// Using the larger area across `0` deg (`surface_w x surface_h`) and `90` deg (`surface_h x surface_w`)
 /// preserves crisp resolution even when a landscape clip is rotated 90 deg on a portrait screen,
 /// while still fitting `OUTPUT_TRANSFORM`'s normalized local video quad `[-1, 1]^2` contract.
+///
+/// `rotate` is mandatory, not cosmetic: mpv keeps `dwidth/dheight` in coded orientation, so a
+/// portrait clip reports `1920x1080` with `rotate=90`. Skipping the swap makes the offscreen
+/// texture landscape while the Kotlin-side matrix still assumes portrait, which stretches the
+/// picture by ~3x along one axis.
 pub fn compute_offscreen_dimensions(
     surface_w: i32,
     surface_h: i32,
     video_dw: i64,
     video_dh: i64,
+    rotate: i64,
 ) -> (i32, i32) {
     if surface_w <= 0 || surface_h <= 0 || video_dw <= 0 || video_dh <= 0 {
         return (surface_w.max(1), surface_h.max(1));
     }
+    let (video_dw, video_dh) = if rotate % 180 != 0 {
+        (video_dh, video_dw)
+    } else {
+        (video_dw, video_dh)
+    };
     let aspect = video_dw as f64 / video_dh as f64;
     if !aspect.is_finite() || aspect <= 0.0 {
         return (surface_w, surface_h);
@@ -728,20 +739,45 @@ mod tests {
     fn compute_offscreen_dimensions_preserves_video_aspect_across_orientations() {
         // 9:16 portrait video on 1272x2772 screen fills width cleanly without black bars.
         assert_eq!(
-            compute_offscreen_dimensions(1272, 2772, 720, 1280),
+            compute_offscreen_dimensions(1272, 2772, 720, 1280, 0),
             (1272, 2261)
         );
         // 16:9 landscape video on 1272x2772 portrait screen picks 90-deg fitted res so rotation stays sharp.
         assert_eq!(
-            compute_offscreen_dimensions(1272, 2772, 1920, 1080),
+            compute_offscreen_dimensions(1272, 2772, 1920, 1080, 0),
             (2261, 1272)
         );
         // Square video picks symmetric tight box.
         assert_eq!(
-            compute_offscreen_dimensions(1272, 2772, 1080, 1080),
+            compute_offscreen_dimensions(1272, 2772, 1080, 1080, 0),
             (1272, 1272)
         );
         // Unknown geometry falls back to surface dimensions.
-        assert_eq!(compute_offscreen_dimensions(1272, 2772, 0, 0), (1272, 2772));
+        assert_eq!(compute_offscreen_dimensions(1272, 2772, 0, 0, 0), (1272, 2772));
+    }
+
+    #[test]
+    fn compute_offscreen_dimensions_applies_rotate_before_fitting() {
+        // Portrait clip reported in coded orientation (dwidth=1920, dheight=1080, rotate=90)
+        // must allocate a portrait texture, matching the Kotlin content box (9:16).
+        assert_eq!(
+            compute_offscreen_dimensions(1272, 2772, 1920, 1080, 90),
+            (1272, 2261)
+        );
+        // 270 deg behaves like 90 deg.
+        assert_eq!(
+            compute_offscreen_dimensions(1272, 2772, 1920, 1080, 270),
+            (1272, 2261)
+        );
+        // 180 deg is not a quarter turn: coded orientation already matches the display.
+        assert_eq!(
+            compute_offscreen_dimensions(1272, 2772, 1920, 1080, 180),
+            (2261, 1272)
+        );
+        // Landscape clip rotated upright on a portrait screen stays 16:9 after the swap.
+        assert_eq!(
+            compute_offscreen_dimensions(1272, 2772, 1080, 1920, 90),
+            (2261, 1272)
+        );
     }
 }

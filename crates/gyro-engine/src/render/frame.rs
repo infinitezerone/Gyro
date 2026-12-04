@@ -759,8 +759,9 @@ pub unsafe fn draw_frame_native(
             let _trace_render = crate::TraceScope::new(c"mpv_render_blit_gpu_next");
             let video_dw = G_SESSION.cached_dwidth.load(Ordering::Acquire);
             let video_dh = G_SESSION.cached_dheight.load(Ordering::Acquire);
+            let video_rotate = G_SESSION.cached_rotate.load(Ordering::Acquire);
             let (off_w, off_h) =
-                super::blit::compute_offscreen_dimensions(w, h, video_dw, video_dh);
+                super::blit::compute_offscreen_dimensions(w, h, video_dw, video_dh, video_rotate);
             let Some(res) = super::blit::render_and_blit_transformed(
                 api,
                 ctx,
