@@ -46,7 +46,12 @@ enum ReconcileTrigger {
     DesiredChanged,
 }
 
-/// 渲染上下文唯一的收敛点。
+/// 渲染上下文唯一的收敛点，也是唯一允许创建 `mpv_render_context` 的地方。
+///
+/// 合法触发只有三个：`AttachSurface`（`SurfaceAttached`）、期望后端变化
+/// （`DesiredChanged`），以及显式重试（同样走 `DesiredChanged`，ctx 为空即补建）。
+/// 热路径（`Redraw` / `NotifyFrame` / `RebuildSurface`）只画不建，见
+/// [`render_pipeline_frame`]。
 ///
 /// 之前"补建"和"按配置重建"分散在 attach 分支和一个一次性命令里，谁都不完整：attach 负责
 /// 重建却不管失败恢复，命令负责补建却不认配置变化。这里把两者合成一次收敛，触发来源只影响
@@ -262,19 +267,27 @@ fn boost_render_thread_priority() {
     }
 }
 
-/// 渲染管线模板执行器：统一管理就绪检查、上下文确认、渲染执行与跳帧兜底
+/// 渲染管线模板执行器：统一管理就绪检查、渲染执行与跳帧兜底。
+///
+/// 这里**只画不建**：`mpv_render_context` 的创建只允许发生在
+/// [`reconcile_render_context`]（attach / 期望后端变化 / 显式重试三个入口）。
+/// 创建失败后 ctx 为空时本函数直接跳过，避免每次重绘都重新尝试创建一次。
 #[inline]
 fn render_pipeline_frame(
     strategy: &mut Box<dyn RenderStrategy>,
     mpv_render_ctx: &mut *mut std::ffi::c_void,
     force: bool,
 ) {
-    if strategy.is_ready() {
-        strategy.ensure_render_context(mpv_render_ctx);
-        strategy.draw_frame(mpv_render_ctx, force);
-    } else if !mpv_render_ctx.is_null() && !force {
-        unsafe { strategy.skip_frame(*mpv_render_ctx) };
+    if !strategy.is_ready() {
+        if !mpv_render_ctx.is_null() && !force {
+            unsafe { strategy.skip_frame(*mpv_render_ctx) };
+        }
+        return;
     }
+    if mpv_render_ctx.is_null() {
+        return;
+    }
+    strategy.draw_frame(mpv_render_ctx, force);
 }
 
 pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
@@ -380,6 +393,14 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                                 strategy.is_ready()
                             ));
                             render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
+                            if mpv_render_ctx.is_null() {
+                                // 重建本身成功但上下文缺失：只画不建的路径会跳过绘制，
+                                // 不打出这句的话"Surface 已重建"会误导排查方向。
+                                nlog(&format!(
+                                    "{}: Surface 已重建但 render context 缺失，跳过绘制",
+                                    strategy.name()
+                                ));
+                            }
                         }
                         Err(err) => {
                             G_SESSION.render_slot_ready.store(false, Ordering::Release);
@@ -463,5 +484,127 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::strategy::{DrawOutcome, RenderBackend};
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+    use std::sync::Arc;
+
+    /// 记录"是否被创建/绘制/跳帧"，用于守住"热路径只画不建"。
+    #[derive(Default)]
+    struct Counters {
+        created: AtomicUsize,
+        drawn: AtomicUsize,
+        skipped: AtomicUsize,
+    }
+
+    struct CountingStrategy {
+        ready: bool,
+        counters: Arc<Counters>,
+    }
+
+    impl RenderStrategy for CountingStrategy {
+        fn name(&self) -> &'static str {
+            "counting"
+        }
+
+        fn backend_type(&self) -> RenderBackend {
+            RenderBackend::OpenGlEs
+        }
+
+        unsafe fn attach_surface(
+            &mut self,
+            _window: *mut std::ffi::c_void,
+            _mpv_render_ctx: &mut *mut std::ffi::c_void,
+        ) -> Result<(), i32> {
+            Ok(())
+        }
+
+        fn detach_surface(&mut self) {}
+
+        fn is_ready(&self) -> bool {
+            self.ready
+        }
+
+        fn ensure_render_context(&mut self, mpv_render_ctx: &mut *mut std::ffi::c_void) -> bool {
+            self.counters.created.fetch_add(1, AtomicOrdering::SeqCst);
+            *mpv_render_ctx = non_null_ctx();
+            true
+        }
+
+        fn free_render_context(&mut self, mpv_render_ctx: &mut *mut std::ffi::c_void) {
+            *mpv_render_ctx = std::ptr::null_mut();
+        }
+
+        fn draw_frame(
+            &mut self,
+            _mpv_render_ctx: &mut *mut std::ffi::c_void,
+            _force: bool,
+        ) -> DrawOutcome {
+            self.counters.drawn.fetch_add(1, AtomicOrdering::SeqCst);
+            DrawOutcome::Presented
+        }
+
+        unsafe fn skip_frame(&mut self, _mpv_render_ctx: *mut std::ffi::c_void) {
+            self.counters.skipped.fetch_add(1, AtomicOrdering::SeqCst);
+        }
+
+        fn destroy(&mut self) {}
+    }
+
+    fn strategy(ready: bool, counters: &Arc<Counters>) -> Box<dyn RenderStrategy> {
+        Box::new(CountingStrategy {
+            ready,
+            counters: Arc::clone(counters),
+        })
+    }
+
+    /// 一个"非空但不解引用"的哨兵指针：本模块只判断 `is_null`，从不访问其指向内存。
+    fn non_null_ctx() -> *mut std::ffi::c_void {
+        std::ptr::NonNull::<std::ffi::c_void>::dangling().as_ptr()
+    }
+
+    #[test]
+    fn pipeline_never_creates_render_context() {
+        // 创建失败后 ctx 为空：Redraw / NotifyFrame / 着色器恢复超时都只允许跳过，
+        // 不允许在失败状态下一遍遍重试 mpv_render_context_create。
+        let counters = Arc::new(Counters::default());
+        let mut strategy = strategy(true, &counters);
+        let mut ctx: *mut std::ffi::c_void = std::ptr::null_mut();
+
+        render_pipeline_frame(&mut strategy, &mut ctx, true);
+
+        assert!(ctx.is_null(), "热路径不得创建 render context");
+        assert_eq!(0, counters.created.load(AtomicOrdering::SeqCst));
+        assert_eq!(0, counters.drawn.load(AtomicOrdering::SeqCst));
+    }
+
+    #[test]
+    fn pipeline_draws_when_context_exists() {
+        let counters = Arc::new(Counters::default());
+        let mut strategy = strategy(true, &counters);
+        let mut ctx: *mut std::ffi::c_void = non_null_ctx();
+
+        render_pipeline_frame(&mut strategy, &mut ctx, true);
+
+        assert_eq!(0, counters.created.load(AtomicOrdering::SeqCst));
+        assert_eq!(1, counters.drawn.load(AtomicOrdering::SeqCst));
+    }
+
+    #[test]
+    fn pipeline_skips_frame_when_surface_not_ready() {
+        let counters = Arc::new(Counters::default());
+        let mut strategy = strategy(false, &counters);
+        let mut ctx: *mut std::ffi::c_void = non_null_ctx();
+
+        render_pipeline_frame(&mut strategy, &mut ctx, false);
+
+        assert_eq!(0, counters.created.load(AtomicOrdering::SeqCst));
+        assert_eq!(0, counters.drawn.load(AtomicOrdering::SeqCst));
+        assert_eq!(1, counters.skipped.load(AtomicOrdering::SeqCst));
     }
 }
