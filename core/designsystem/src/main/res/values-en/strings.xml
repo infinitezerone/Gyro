@@ -233,7 +233,6 @@
     <string name="settings_group_about">About</string>
     <string name="settings_app_version">Version</string>
     <string name="settings_engine_core">Playback Core</string>
-    <string name="settings_engine_core_val">mpv + OpenGL ES</string>
     <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
     <string name="settings_engine_core_fallback">mpv · %1$s</string>
     <string name="settings_engine_render_backend">Render Backend</string>

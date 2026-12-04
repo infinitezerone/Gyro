@@ -243,7 +243,6 @@
     <string name="settings_group_about">关于</string>
     <string name="settings_app_version">版本</string>
     <string name="settings_engine_core">播放核心</string>
-    <string name="settings_engine_core_val">mpv + OpenGL ES</string>
     <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
     <string name="settings_engine_core_fallback">mpv · %1$s</string>
     <string name="settings_engine_render_backend">渲染后端</string>
