@@ -46,7 +46,6 @@ import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.engine.model.PlaybackDiagnostics
-import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.VideoDimensions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -191,6 +190,19 @@ fun PlayerRenderBackendFailureCard(
 }
 
 /**
+ * 错误浮层的展示输入。
+ *
+ * 状态字段聚合成普通容器，动作仍作为独立参数传入：可变的 lambda 塞进状态容器会让它既不是
+ * 纯数据、也无法稳定比较，反而把"HUD 状态"和"回调"两件事搅在一起。
+ */
+data class PlayerErrorUiState(
+    val backendErrorCode: Int? = null,
+    val playbackError: Throwable? = null,
+    val failureReason: PlaybackFailureReason? = null,
+    val isPipLayout: Boolean = false,
+)
+
+/**
  * 全屏错误卡片的唯一裁决点。
  *
  * 同一时刻只允许存在一张卡片：后端创建失败解释了"为什么完全没有画面"，因此优先于
@@ -198,18 +210,16 @@ fun PlayerRenderBackendFailureCard(
  */
 @Composable
 fun BoxScope.PlayerErrorOverlayHost(
-    backendErrorCode: Int?,
-    playbackError: Throwable?,
-    failureReason: PlaybackFailureReason?,
-    isPipLayout: Boolean,
+    state: PlayerErrorUiState,
     onSwitchToGpu: () -> Unit,
     onRetry: () -> Unit,
     onSkipNext: (() -> Unit)?,
 ) {
-    if (isPipLayout) return
+    if (state.isPipLayout) return
+    val playbackError = state.playbackError
     when {
-        backendErrorCode != null -> PlayerRenderBackendFailureCard(
-            errorCode = backendErrorCode,
+        state.backendErrorCode != null -> PlayerRenderBackendFailureCard(
+            errorCode = state.backendErrorCode,
             onSwitchToGpu = onSwitchToGpu,
             modifier = Modifier
                 .align(Alignment.Center)
@@ -218,7 +228,7 @@ fun BoxScope.PlayerErrorOverlayHost(
         playbackError != null -> PlayerPlaybackErrorCard(
             error = playbackError,
             onRetry = onRetry,
-            failureReason = failureReason,
+            failureReason = state.failureReason,
             onSkipNext = onSkipNext,
             modifier = Modifier
                 .align(Alignment.Center)
@@ -228,47 +238,24 @@ fun BoxScope.PlayerErrorOverlayHost(
 }
 
 /**
- * 播放状态层：错误卡片、缓冲圈、空态卡片。
+ * 空态浮层：只在"打开时就没什么可播"时出现。
  *
- * 屏幕只调用这一个入口，三者的优先级与可见条件都在这里收口。
+ * Once a file has been shown, leaving the screen tears the session down, and the still-composed
+ * player would repaint itself as "nothing to play" for the length of the exit transition, so the
+ * caller keeps the sticky `hasEverHadContent` fact.
  */
 @Composable
-fun BoxScope.PlayerStatusStage(
-    backendErrorCode: Int?,
-    playbackError: Throwable?,
-    failureReason: PlaybackFailureReason?,
-    playbackState: PlaybackState,
-    durationMs: Long,
-    hasEverHadContent: Boolean,
-    isPipLayout: Boolean,
-    onSwitchToGpu: () -> Unit,
-    onRetry: () -> Unit,
-    onSkipNext: (() -> Unit)?,
+fun BoxScope.PlayerEmptyStateOverlay(
+    visible: Boolean,
     onOpenFile: () -> Unit,
 ) {
-    PlayerErrorOverlayHost(
-        backendErrorCode = backendErrorCode,
-        playbackError = playbackError,
-        failureReason = failureReason,
-        isPipLayout = isPipLayout,
-        onSwitchToGpu = onSwitchToGpu,
-        onRetry = onRetry,
-        onSkipNext = onSkipNext,
+    if (!visible) return
+    PlayerEmptyStateCard(
+        onOpenFile = onOpenFile,
+        modifier = Modifier
+            .align(Alignment.Center)
+            .padding(24.dp),
     )
-    if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
-        PlayerBufferingSpinner(modifier = Modifier.align(Alignment.Center))
-    }
-    // Only for a player that was opened with nothing to play. Once a file has been shown, leaving
-    // the screen tears the session down, and the still-composed player would repaint itself as
-    // "nothing to play" for the length of the exit transition.
-    if (!hasEverHadContent && playbackState == PlaybackState.IDLE && durationMs == 0L && !isPipLayout) {
-        PlayerEmptyStateCard(
-            onOpenFile = onOpenFile,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(24.dp),
-        )
-    }
 }
 
 /**

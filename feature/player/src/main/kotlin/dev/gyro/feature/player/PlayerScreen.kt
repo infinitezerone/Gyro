@@ -80,7 +80,11 @@ import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
+import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerControlsOverlay
+import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
+import dev.gyro.feature.player.component.PlayerErrorOverlayHost
+import dev.gyro.feature.player.component.PlayerErrorUiState
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerNoticeStage
 import dev.gyro.feature.player.component.PlayerOverlayActions
@@ -89,7 +93,6 @@ import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerSkipUndoPill
 import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
-import dev.gyro.feature.player.component.PlayerStatusStage
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
@@ -547,19 +550,31 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
         )
 
-        // 1b. 状态层：错误卡片（后端失败与播放错误互斥）、缓冲圈、空态卡片
-        PlayerStatusStage(
-            backendErrorCode = (renderBackendNotice as? RenderBackendNotice.Failed)?.errorCode,
-            playbackError =
-                if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
-            failureReason = failureReason,
-            playbackState = playbackState,
-            durationMs = durationMs,
-            hasEverHadContent = hasEverHadContent,
-            isPipLayout = isPipLayout,
+        // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡
+        PlayerErrorOverlayHost(
+            state = PlayerErrorUiState(
+                backendErrorCode = (renderBackendNotice as? RenderBackendNotice.Failed)?.errorCode,
+                playbackError =
+                    if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
+                failureReason = failureReason,
+                isPipLayout = isPipLayout,
+            ),
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
             onRetry = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+        )
+
+        // 1c. 缓冲圈
+        if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
+            PlayerBufferingSpinner(modifier = Modifier.align(Alignment.Center))
+        }
+
+        // 1d. 空态浮层
+        PlayerEmptyStateOverlay(
+            visible = !hasEverHadContent &&
+                playbackState == PlaybackState.IDLE &&
+                durationMs == 0L &&
+                !isPipLayout,
             onOpenFile = filePickers.onOpenVideoFile,
         )
 
