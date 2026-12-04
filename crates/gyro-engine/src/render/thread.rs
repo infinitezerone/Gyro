@@ -22,8 +22,8 @@ pub enum RenderCommand {
     DetachSurface(Option<std::sync::mpsc::SyncSender<()>>),
     /// Recreate the window surface on the same window, honouring the current HDR colourspace.
     RebuildSurface,
-    /// Create the render context if the surface is attached but no context exists (idempotent).
-    EnsureRenderContext,
+    /// 期望后端发生变化：把 `mpv_render_context` 收敛到当前期望值（见 `reconcile_render_context`）。
+    ReconcileRenderContext,
     Redraw,
     NotifyFrame,
     CaptureFrame {
@@ -34,6 +34,51 @@ pub enum RenderCommand {
     },
     DestroyContext(std::sync::mpsc::SyncSender<()>),
     Shutdown,
+}
+
+/// `mpv_render_context` 收敛的两种触发来源。二者的区别就是行为的区别，因此必须显式区分。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReconcileTrigger {
+    /// 新 surface 上来：先补建缺失的 ctx，再看配置值是否相对上次尝试变了。
+    SurfaceAttached,
+    /// 配置值变了：只补建缺失的 ctx（上一次创建失败的恢复路径），已有 ctx 不动 ——
+    /// 后端是创建参数，配置只在下一次 attach 时生效，避免运行中反复拆建。
+    DesiredChanged,
+}
+
+/// 渲染上下文唯一的收敛点。
+///
+/// 之前"补建"和"按配置重建"分散在 attach 分支和一个一次性命令里，谁都不完整：attach 负责
+/// 重建却不管失败恢复，命令负责补建却不认配置变化。这里把两者合成一次收敛，触发来源只影响
+/// 是否允许重建已有 ctx，不再影响"要不要建"。
+#[cfg(target_os = "android")]
+unsafe fn reconcile_render_context(
+    strategy: &mut Box<dyn RenderStrategy>,
+    mpv_render_ctx: &mut *mut std::ffi::c_void,
+    trigger: ReconcileTrigger,
+) {
+    if !strategy.is_ready() {
+        return;
+    }
+    if mpv_render_ctx.is_null() {
+        strategy.ensure_render_context(mpv_render_ctx);
+        if !mpv_render_ctx.is_null() {
+            request_video_rearm();
+            render_pipeline_frame(strategy, mpv_render_ctx, true);
+        }
+        return;
+    }
+    if trigger == ReconcileTrigger::DesiredChanged {
+        return;
+    }
+    // 后端是创建参数：只在"配置值相对上次尝试发生了变化"时重建一次。
+    // 不用 active 判断，否则回退设备每次 attach 都会重复失败一遍。
+    if super::attempted_mpv_renderer() != super::desired_mpv_renderer()
+        && strategy.recreate_render_context(mpv_render_ctx)
+    {
+        request_video_rearm();
+        render_pipeline_frame(strategy, mpv_render_ctx, true);
+    }
 }
 
 struct RenderThreadHandle {
@@ -88,11 +133,10 @@ pub fn render_sender() -> Option<Sender<RenderCommand>> {
         .and_then(|guard| guard.as_ref().map(|h| h.sender.clone()))
 }
 
-/// 在"surface 已 attach 但没有 ctx"时补建一次（幂等，已有 ctx 则什么都不做）。
-/// 用于显式后端创建失败、用户点了"切换到 gpu"之后的恢复。
-pub fn request_ensure_render_context() {
+/// 期望后端变化后的收敛请求（幂等：已有 ctx 时什么都不做，等下一次 attach 生效）。
+pub fn request_reconcile_render_context() {
     if let Some(sender) = render_sender() {
-        let _ = sender.send(RenderCommand::EnsureRenderContext);
+        let _ = sender.send(RenderCommand::ReconcileRenderContext);
     }
 }
 
@@ -291,15 +335,11 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     let ready = strategy.is_ready();
                     G_SESSION.render_slot_ready.store(ready, Ordering::Release);
                     if ready {
-                        strategy.ensure_render_context(&mut mpv_render_ctx);
-                        // 后端是创建参数：只在"配置值相对上次尝试发生了变化"时重建一次。
-                        // 不用 active 判断，否则回退设备每次 attach 都会重复失败一遍。
-                        if super::applied_mpv_renderer() != super::desired_mpv_renderer()
-                            && strategy.recreate_render_context(&mut mpv_render_ctx)
-                        {
-                            request_video_rearm();
-                            render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
-                        }
+                        reconcile_render_context(
+                            &mut strategy,
+                            &mut mpv_render_ctx,
+                            ReconcileTrigger::SurfaceAttached,
+                        );
                     }
                     nlog(&format!(
                         "{}: attach 完成 ready={} ctx_null={}",
@@ -347,16 +387,12 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                         }
                     }
                 }
-                RenderCommand::EnsureRenderContext => {
-                    if !strategy.is_ready() || !mpv_render_ctx.is_null() {
-                        continue;
-                    }
-                    nlog(&format!("{}: 补建 render context", strategy.name()));
-                    strategy.ensure_render_context(&mut mpv_render_ctx);
-                    if !mpv_render_ctx.is_null() {
-                        request_video_rearm();
-                        render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
-                    }
+                RenderCommand::ReconcileRenderContext => {
+                    reconcile_render_context(
+                        &mut strategy,
+                        &mut mpv_render_ctx,
+                        ReconcileTrigger::DesiredChanged,
+                    );
                 }
                 RenderCommand::Redraw => {
                     G_REDRAW_GATE.release();

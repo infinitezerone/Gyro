@@ -495,7 +495,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         super::set_last_renderer_error(requested_error);
         super::set_last_renderer_fallback(fell_back);
         // 记录"这个配置值已经尝试过"，避免回退设备每次 attach 都重复拆建一次。
-        super::set_applied_mpv_renderer(desired);
+        super::set_attempted_mpv_renderer(desired);
         nlog("ATTACH[8]: mpv_render_context_create 返回");
         if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
             super::set_active_mpv_renderer(actual);

@@ -79,8 +79,11 @@ pub struct SessionState {
     pub desired_mpv_renderer: AtomicU8,
     /// 当前活跃 mpv_render_context 实际使用的 backend。
     pub active_mpv_renderer: AtomicU8,
-    /// 最近一次创建 context 时实际尝试的配置值（无论成功或回退），用来判断配置是否已应用。
-    pub applied_mpv_renderer: AtomicU8,
+    /// 最近一次创建 context 时实际尝试的配置值（无论成功或回退）。
+    ///
+    /// 名字是"尝试"而不是"已应用"：创建失败时这里同样会写入，它记录的是"这个配置值已经试过"，
+    /// 用来避免回退设备每次 attach 都重复拆建。
+    pub attempted_mpv_renderer: AtomicU8,
     /// 最近一次为"期望后端"创建 context 的 mpv 错误码；0 表示没有失败。
     pub last_renderer_error: AtomicI32,
     /// 最近一次创建 context 时是否由自动档回退到 gpu（仅用于提示，不代表失败）。
@@ -124,7 +127,7 @@ impl SessionState {
             hdr_colorspace_support: AtomicU8::new(0),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
-            applied_mpv_renderer: AtomicU8::new(MPV_RENDERER_UNKNOWN),
+            attempted_mpv_renderer: AtomicU8::new(MPV_RENDERER_UNKNOWN),
             last_renderer_error: AtomicI32::new(0),
             last_renderer_fallback: AtomicBool::new(false),
         }
@@ -168,7 +171,7 @@ impl SessionState {
             .store(MPV_RENDERER_GPU, Ordering::Release);
         self.active_mpv_renderer
             .store(MPV_RENDERER_GPU, Ordering::Release);
-        self.applied_mpv_renderer
+        self.attempted_mpv_renderer
             .store(MPV_RENDERER_UNKNOWN, Ordering::Release);
         self.last_renderer_error.store(0, Ordering::Release);
         self.last_renderer_fallback.store(false, Ordering::Release);
@@ -223,15 +226,15 @@ pub fn active_mpv_renderer() -> u8 {
     G_SESSION.active_mpv_renderer.load(Ordering::Acquire)
 }
 
-/// 记录本次创建实际尝试的配置值（成功或回退都算"已应用"）。
-pub fn set_applied_mpv_renderer(backend: u8) {
+/// 记录本次创建实际尝试的配置值（成功或回退都算一次尝试）。
+pub fn set_attempted_mpv_renderer(backend: u8) {
     G_SESSION
-        .applied_mpv_renderer
+        .attempted_mpv_renderer
         .store(backend, Ordering::Release);
 }
 
-pub fn applied_mpv_renderer() -> u8 {
-    G_SESSION.applied_mpv_renderer.load(Ordering::Acquire)
+pub fn attempted_mpv_renderer() -> u8 {
+    G_SESSION.attempted_mpv_renderer.load(Ordering::Acquire)
 }
 
 /// 记录本次为期望后端创建 context 的 mpv 错误码（0 = 没有失败）。
@@ -405,7 +408,7 @@ mod tests {
             hdr_colorspace_support: AtomicU8::new(COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
-            applied_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
+            attempted_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             last_renderer_error: AtomicI32::new(-13),
             last_renderer_fallback: AtomicBool::new(false),
         };
@@ -428,7 +431,7 @@ mod tests {
         );
         assert_eq!(
             MPV_RENDERER_UNKNOWN,
-            s.applied_mpv_renderer.load(Ordering::Acquire)
+            s.attempted_mpv_renderer.load(Ordering::Acquire)
         );
         assert_eq!(0, s.last_renderer_error.load(Ordering::Acquire));
         assert_eq!(

@@ -620,9 +620,9 @@ jni_fn! {
         };
         // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
         crate::render::set_desired_mpv_renderer(target);
-        // 若当前 surface 已 attach 但 ctx 缺失（例如显式后端创建失败后用户切换了档位），
-        // 补建一次；已有 ctx 时渲染线程会直接忽略，不会触发重建。
-        crate::render::thread::request_ensure_render_context();
+        // 期望值变了就请求一次收敛：ctx 缺失时补建（显式后端创建失败后切档位的恢复路径），
+        // 已有 ctx 时不动，等下一次 attach 生效。
+        crate::render::thread::request_reconcile_render_context();
     }
 }
 
