@@ -93,6 +93,11 @@ class GyroSurfaceView @JvmOverloads constructor(
 
     init {
         holder?.addCallback(this)
+        // 格式必须在 surface 创建「之前」定下来。构造期 holder.setFormat 只是登记，不会重建；
+        // 等 surfaceCreated 之后再调就会让 SurfaceFlinger 销毁并重建整个 surface——表现就是
+        // 进入播放页黑闪一次（HDR 视频还要再叠一次 10bit 切换）。
+        requestedFormat = PixelFormat.RGBA_8888
+        holder?.setFormat(PixelFormat.RGBA_8888)
     }
 
     /**
