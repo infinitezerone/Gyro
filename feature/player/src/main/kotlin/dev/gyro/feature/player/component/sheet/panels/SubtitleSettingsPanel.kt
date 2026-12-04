@@ -267,7 +267,7 @@ private fun SecondarySubtitleCard(
                     valueRange = 0f..100f,
                     isModified = secondarySubPos != 0L,
                     onValueChange = { onPreviewSecondaryPos(it.roundToLong().coerceIn(0L, 100L)) },
-                    onValueChangeFinished = { onSetSecondaryPos(secondarySubPos) },
+                    onValueChangeFinished = { onSetSecondaryPos(it.roundToLong().coerceIn(0L, 100L)) },
                 )
                 GyroGroupDivider()
                 DelayCalibrationBlock(
@@ -296,7 +296,7 @@ private fun SubtitleStyleCard(
         val modeLabel = when (state.subAssOverrideMode) {
             SubAssOverrideMode.SCALE_ONLY -> stringResource(R.string.sub_ass_mode_scale)
             SubAssOverrideMode.FORCE -> stringResource(R.string.sub_ass_mode_force)
-            else -> ""
+            SubAssOverrideMode.RESPECT -> ""
         }
         "${String.format(Locale.US, "%.1fx", state.subScale)} · $posLabel · $modeLabel"
     } else {
