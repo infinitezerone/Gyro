@@ -467,6 +467,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             desired
         };
         let mut requested_error: i32 = 0;
+        let mut fell_back = false;
         let mut rc = if desired == super::MPV_RENDERER_AUTO {
             try_create(super::MPV_RENDERER_GPU_NEXT, mpv_render_ctx)
         } else {
@@ -480,16 +481,16 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             ));
             *mpv_render_ctx = std::ptr::null_mut();
             actual = super::MPV_RENDERER_GPU;
-            let next_rc = rc;
             rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
-            // 回退成功时把 gpu-next 的失败码带出去，供 UI 提示"已使用 gpu"。
+            // 回退成功：只标记"自动档回退"，不算失败，避免和显式失败共用一个错误码字段。
             if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
-                requested_error = next_rc;
+                fell_back = true;
             }
         } else if rc != MPV_ERROR_SUCCESS {
             requested_error = rc;
         }
         super::set_last_renderer_error(requested_error);
+        super::set_last_renderer_fallback(fell_back);
         // 记录"这个配置值已经尝试过"，避免回退设备每次 attach 都重复拆建一次。
         super::set_applied_mpv_renderer(desired);
         nlog("ATTACH[8]: mpv_render_context_create 返回");

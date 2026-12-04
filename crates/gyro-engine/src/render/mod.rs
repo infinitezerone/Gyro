@@ -83,6 +83,8 @@ pub struct SessionState {
     pub applied_mpv_renderer: AtomicU8,
     /// 最近一次为"期望后端"创建 context 的 mpv 错误码；0 表示没有失败。
     pub last_renderer_error: AtomicI32,
+    /// 最近一次创建 context 时是否由自动档回退到 gpu（仅用于提示，不代表失败）。
+    pub last_renderer_fallback: AtomicBool,
 }
 
 impl Default for SessionState {
@@ -124,6 +126,7 @@ impl SessionState {
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
             applied_mpv_renderer: AtomicU8::new(MPV_RENDERER_UNKNOWN),
             last_renderer_error: AtomicI32::new(0),
+            last_renderer_fallback: AtomicBool::new(false),
         }
     }
 
@@ -168,6 +171,7 @@ impl SessionState {
         self.applied_mpv_renderer
             .store(MPV_RENDERER_UNKNOWN, Ordering::Release);
         self.last_renderer_error.store(0, Ordering::Release);
+        self.last_renderer_fallback.store(false, Ordering::Release);
     }
 }
 
@@ -237,6 +241,17 @@ pub fn set_last_renderer_error(code: i32) {
 
 pub fn last_renderer_error() -> i32 {
     G_SESSION.last_renderer_error.load(Ordering::Acquire)
+}
+
+/// 记录本次是否由自动档回退到 gpu（仅用于 UI 提示，不是失败）。
+pub fn set_last_renderer_fallback(fell_back: bool) {
+    G_SESSION
+        .last_renderer_fallback
+        .store(fell_back, Ordering::Release);
+}
+
+pub fn last_renderer_fallback() -> bool {
+    G_SESSION.last_renderer_fallback.load(Ordering::Acquire)
 }
 
 // ---------- 输出色彩空间 ----------
@@ -392,6 +407,7 @@ mod tests {
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             applied_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             last_renderer_error: AtomicI32::new(-13),
+            last_renderer_fallback: AtomicBool::new(false),
         };
 
         s.reset();

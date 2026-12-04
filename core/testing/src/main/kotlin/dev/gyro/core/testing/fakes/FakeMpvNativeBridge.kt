@@ -195,8 +195,10 @@ class FakeMpvNativeBridge(
 
     @Volatile
     var renderBackendFailureResult: Int = 0
+    var renderBackendFallbackResult: Boolean = false
 
     override fun getRenderBackendFailure(): Int = renderBackendFailureResult
+    override fun isRenderBackendFallback(): Boolean = renderBackendFallbackResult
 
     /** `Unknown` mimics a render thread that has not probed EGL yet. */
     @Volatile

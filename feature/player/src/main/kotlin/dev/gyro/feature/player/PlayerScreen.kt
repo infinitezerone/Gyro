@@ -181,6 +181,7 @@ fun PlayerScreen(
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
     val renderBackendFailure by viewModel.renderBackendFailure.collectAsStateWithLifecycle()
+    val renderBackendFallback by viewModel.renderBackendFallback.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
     var pendingAutoSkipUndo by remember { mutableStateOf<PlaybackSessionEvent.AutoSkipped?>(null) }
@@ -577,8 +578,8 @@ fun PlayerScreen(
     val backendSnackbarHostState = remember { SnackbarHostState() }
     val autoBackendFallbackHint =
         stringResource(dev.gyro.core.designsystem.R.string.player_render_backend_auto_fallback)
-    LaunchedEffect(renderBackendFailure, liveSettings.renderBackendMode) {
-        if (isPipLayout || renderBackendFailure == null) return@LaunchedEffect
+    LaunchedEffect(renderBackendFallback, liveSettings.renderBackendMode) {
+        if (isPipLayout || !renderBackendFallback) return@LaunchedEffect
         if (liveSettings.renderBackendMode != RenderBackendMode.AUTO) return@LaunchedEffect
         backendSnackbarHostState.showSnackbar(autoBackendFallbackHint)
     }

@@ -151,6 +151,9 @@ interface PlayerEngine {
      */
     val renderBackendFailure: StateFlow<Int?>
         get() = DEFAULT_RENDER_BACKEND_FAILURE
+    /** 自动档回退为 gpu 时置真（仅提示，不代表失败）。 */
+    val renderBackendFallback: StateFlow<Boolean>
+        get() = DEFAULT_RENDER_BACKEND_FALLBACK
 
     /** UI 处理完（切换或保留）后清空失败提示。 */
     fun dismissRenderBackendFailure() {}
@@ -158,5 +161,6 @@ interface PlayerEngine {
     private companion object {
         val DEFAULT_ENGINE_CORE_INFO = MutableStateFlow(EngineCoreInfo())
         val DEFAULT_RENDER_BACKEND_FAILURE = MutableStateFlow<Int?>(null)
+        val DEFAULT_RENDER_BACKEND_FALLBACK = MutableStateFlow(false)
     }
 }

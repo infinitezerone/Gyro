@@ -90,6 +90,7 @@ class PlayerViewModel @Inject constructor(
     val state: StateFlow<PlaybackSnapshot> get() = session.state
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
     val renderBackendFailure: StateFlow<Int?> get() = session.renderBackendFailure
+    val renderBackendFallback: StateFlow<Boolean> get() = session.renderBackendFallback
 
     fun dismissRenderBackendFailure() = session.dismissRenderBackendFailure()
 

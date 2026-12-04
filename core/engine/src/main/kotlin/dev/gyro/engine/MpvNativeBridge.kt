@@ -204,6 +204,7 @@ interface MpvNativeBridge {
      * context; `0` means it succeeded (or nothing failed).
      */
     fun getRenderBackendFailure(): Int = 0
+    fun isRenderBackendFallback(): Boolean = false
 
     /**
      * Checks whether the native mpv core can still answer a lightweight property read within

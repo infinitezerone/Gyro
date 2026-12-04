@@ -22,6 +22,8 @@ pub enum RenderCommand {
     DetachSurface(Option<std::sync::mpsc::SyncSender<()>>),
     /// Recreate the window surface on the same window, honouring the current HDR colourspace.
     RebuildSurface,
+    /// Create the render context if the surface is attached but no context exists (idempotent).
+    EnsureRenderContext,
     Redraw,
     NotifyFrame,
     CaptureFrame {
@@ -84,6 +86,14 @@ pub fn render_sender() -> Option<Sender<RenderCommand>> {
         .get()
         .and_then(|lock| lock.lock().ok())
         .and_then(|guard| guard.as_ref().map(|h| h.sender.clone()))
+}
+
+/// 在"surface 已 attach 但没有 ctx"时补建一次（幂等，已有 ctx 则什么都不做）。
+/// 用于显式后端创建失败、用户点了"切换到 gpu"之后的恢复。
+pub fn request_ensure_render_context() {
+    if let Some(sender) = render_sender() {
+        let _ = sender.send(RenderCommand::EnsureRenderContext);
+    }
 }
 
 /// Requests an immediate redraw, coalescing back-to-back gesture updates onto the single queue slot.
@@ -335,6 +345,17 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                             G_SESSION.render_slot_ready.store(false, Ordering::Release);
                             nlog(&format!("{}: Surface 重建失败 err={err}", strategy.name()));
                         }
+                    }
+                }
+                RenderCommand::EnsureRenderContext => {
+                    if !strategy.is_ready() || !mpv_render_ctx.is_null() {
+                        continue;
+                    }
+                    nlog(&format!("{}: 补建 render context", strategy.name()));
+                    strategy.ensure_render_context(&mut mpv_render_ctx);
+                    if !mpv_render_ctx.is_null() {
+                        request_video_rearm();
+                        render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
                     }
                 }
                 RenderCommand::Redraw => {

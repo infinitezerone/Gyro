@@ -122,6 +122,8 @@ class GyroPlayerEngine(
 
     private val _renderBackendFailure = MutableStateFlow<Int?>(null)
     override val renderBackendFailure: StateFlow<Int?> = _renderBackendFailure.asStateFlow()
+    private val _renderBackendFallback = MutableStateFlow(false)
+    override val renderBackendFallback: StateFlow<Boolean> = _renderBackendFallback.asStateFlow()
 
     override fun dismissRenderBackendFailure() {
         _renderBackendFailure.value = null
@@ -422,6 +424,7 @@ class GyroPlayerEngine(
         }
         // 只有"为所选后端创建失败"才上报；成功或与本配置无关的失败都会被清成 null。
         _renderBackendFailure.value = bridge.getRenderBackendFailure().takeIf { it > 0 }
+        _renderBackendFallback.value = bridge.isRenderBackendFallback()
     }
 
     // =========================================================================

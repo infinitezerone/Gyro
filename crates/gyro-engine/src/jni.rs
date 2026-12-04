@@ -247,6 +247,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_get_render_backend_failure as *mut c_void,
         },
         jni::NativeMethod {
+            name: "isRenderBackendFallback".into(),
+            sig: "()Z".into(),
+            fn_ptr: native_is_render_backend_fallback as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "command".into(),
             sig: "([Ljava/lang/String;)V".into(),
             fn_ptr: native_command as *mut c_void,
@@ -615,6 +620,9 @@ jni_fn! {
         };
         // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
         crate::render::set_desired_mpv_renderer(target);
+        // 若当前 surface 已 attach 但 ctx 缺失（例如显式后端创建失败后用户切换了档位），
+        // 补建一次；已有 ctx 时渲染线程会直接忽略，不会触发重建。
+        crate::render::thread::request_ensure_render_context();
     }
 }
 
@@ -634,6 +642,16 @@ jni_fn! {
         _class: JClass
     ) -> jint, default = 0; {
         crate::render::last_renderer_error() as jint
+    }
+}
+
+jni_fn! {
+    /// 最近一次创建 render context 时是否由自动档回退到 gpu（仅提示，不是失败）。
+    fn native_is_render_backend_fallback(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jboolean, default = 0; {
+        u8::from(crate::render::last_renderer_fallback())
     }
 }
 

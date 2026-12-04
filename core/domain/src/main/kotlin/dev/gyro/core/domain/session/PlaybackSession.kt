@@ -39,6 +39,9 @@ interface PlaybackSession {
     /** 所选渲染后端创建失败（已回退 gpu）时的 mpv 错误码；`null` 表示没有待处理提示。 */
     val renderBackendFailure: StateFlow<Int?>
 
+    /** 自动档回退为 gpu 时置真（仅提示，不代表失败）。 */
+    val renderBackendFallback: StateFlow<Boolean>
+
     /** UI 处理完（切换到 gpu 或保留）后清空失败提示。 */
     fun dismissRenderBackendFailure()
     val isPlaying: StateFlow<Boolean>
