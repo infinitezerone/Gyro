@@ -255,6 +255,7 @@
     <string name="player_editions_title">版本 / 节目流</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next 渲染上下文创建失败（错误码 %1$d）。</string>
     <string name="player_render_backend_failed_switch">切换到 gpu</string>
+    <string name="player_render_backend_auto_fallback">gpu-next 不可用，已使用 gpu 播放</string>
 
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">本地来源管理</string>

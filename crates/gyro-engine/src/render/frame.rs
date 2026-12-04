@@ -480,7 +480,12 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             ));
             *mpv_render_ctx = std::ptr::null_mut();
             actual = super::MPV_RENDERER_GPU;
+            let next_rc = rc;
             rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
+            // 回退成功时把 gpu-next 的失败码带出去，供 UI 提示"已使用 gpu"。
+            if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
+                requested_error = next_rc;
+            }
         } else if rc != MPV_ERROR_SUCCESS {
             requested_error = rc;
         }

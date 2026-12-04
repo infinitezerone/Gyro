@@ -245,6 +245,7 @@
     <string name="player_editions_title">Editions / Programs</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next failed to create the render context (error %1$d).</string>
     <string name="player_render_backend_failed_switch">Switch to gpu</string>
+    <string name="player_render_backend_auto_fallback">gpu-next unavailable; using gpu</string>
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">Local Sources</string>
     <string name="settings_folders_manage_desc">Manage system media library access and custom scan folders</string>

@@ -38,7 +38,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect as ComposeRect
@@ -570,6 +573,16 @@ fun PlayerScreen(
         onConsumeShowControlsAfterPipDismiss = { showControlsAfterPipDismiss = false },
     )
 
+    // 自动档回退提示：只在自动档且本次确实回退到 gpu 时提示一次。
+    val backendSnackbarHostState = remember { SnackbarHostState() }
+    val autoBackendFallbackHint =
+        stringResource(dev.gyro.core.designsystem.R.string.player_render_backend_auto_fallback)
+    LaunchedEffect(renderBackendFailure, liveSettings.renderBackendMode) {
+        if (isPipLayout || renderBackendFailure == null) return@LaunchedEffect
+        if (liveSettings.renderBackendMode != RenderBackendMode.AUTO) return@LaunchedEffect
+        backendSnackbarHostState.showSnackbar(autoBackendFallbackHint)
+    }
+
     // 4. Main Player Canvas Box (Optical-neutral monochrome dark mode for color-accurate playback)
     GyroTheme(darkTheme = true, monochrome = true) {
         Box(
@@ -792,6 +805,15 @@ fun PlayerScreen(
 
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
+
+        if (!isPipLayout) {
+            SnackbarHost(
+                hostState = backendSnackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 96.dp),
+            )
+        }
     }
 }
 }
