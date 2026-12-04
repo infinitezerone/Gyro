@@ -606,16 +606,8 @@ jni_fn! {
         } else {
             crate::render::MPV_RENDERER_GPU
         };
-        // 每次 `configure()` 都会重新下发期望值，只有用户真的换了后端才重建 render context；
-        // 否则 `gpu-next` 回退到 `gpu` 之后 `active != desired` 恒成立，任何设置变更都会拆掉重建一遍。
-        if !crate::render::update_desired_mpv_renderer(target) {
-            return;
-        }
-        if crate::render::active_mpv_renderer() != target {
-            if let Some(sender) = render_sender() {
-                let _ = sender.send(RenderCommand::RecreateRenderContext);
-            }
-        }
+        // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
+        crate::render::set_desired_mpv_renderer(target);
     }
 }
 

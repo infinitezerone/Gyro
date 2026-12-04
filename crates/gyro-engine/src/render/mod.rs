@@ -77,8 +77,6 @@ pub struct SessionState {
     pub desired_mpv_renderer: AtomicU8,
     /// 当前活跃 mpv_render_context 实际使用的 backend。
     pub active_mpv_renderer: AtomicU8,
-    /// 用户切换后端时若没有可用 surface，重建命令会变成待办，等下一次 attach 补一次。
-    pub pending_renderer_recreate: AtomicBool,
 }
 
 impl Default for SessionState {
@@ -118,7 +116,6 @@ impl SessionState {
             hdr_colorspace_support: AtomicU8::new(0),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
-            pending_renderer_recreate: AtomicBool::new(false),
         }
     }
 
@@ -160,14 +157,6 @@ impl SessionState {
             .store(MPV_RENDERER_GPU, Ordering::Release);
         self.active_mpv_renderer
             .store(MPV_RENDERER_GPU, Ordering::Release);
-        self.pending_renderer_recreate
-            .store(false, Ordering::Release);
-    }
-
-    /// 记录期望的 render backend，返回相对上一次请求是否真的发生变化。
-    pub fn request_mpv_renderer(&self, backend: u8) -> bool {
-        let normalized = normalize_mpv_renderer(backend);
-        self.desired_mpv_renderer.swap(normalized, Ordering::AcqRel) != normalized
     }
 }
 
@@ -184,14 +173,15 @@ fn normalize_mpv_renderer(backend: u8) -> u8 {
     }
 }
 
-/// 记录用户期望的 mpv render backend，并返回本次请求相对上一次是否真的发生了变化。
+/// 记录用户配置的 mpv render backend。
 ///
-/// 只有真实变化才需要重建 `mpv_render_context`。`gpu-next` 创建失败会自动回退到 `gpu`，
-/// 此后 `active` 永远追不上 `desired`；若按 `active != desired` 判定重建，任何一次设置变更
-/// （每次 `configure()` 都会重新下发一次期望值）都会把正在工作的 render context 拆掉重建。
-/// 回退后的重试仍由 surface 重建与重新 attach 负责，那两处都按 `desired` 重新创建。
-pub fn update_desired_mpv_renderer(backend: u8) -> bool {
-    G_SESSION.request_mpv_renderer(backend)
+/// 后端是创建参数，运行中改不了：配置只在这里存值，真正的应用统一发生在
+/// `AttachSurface` 创建/复用 `mpv_render_context` 时。设置页改完值后，
+/// 用户返回播放页重新 attach 即生效；回退（gpu-next 创建失败）也只在那一次创建里发生。
+pub fn set_desired_mpv_renderer(backend: u8) {
+    G_SESSION
+        .desired_mpv_renderer
+        .store(normalize_mpv_renderer(backend), Ordering::Release);
 }
 
 pub fn desired_mpv_renderer() -> u8 {
@@ -359,7 +349,6 @@ mod tests {
             hdr_colorspace_support: AtomicU8::new(COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
-            pending_renderer_recreate: AtomicBool::new(true),
         };
 
         s.reset();
@@ -378,7 +367,6 @@ mod tests {
             MPV_RENDERER_GPU,
             s.active_mpv_renderer.load(Ordering::Acquire)
         );
-        assert!(!s.pending_renderer_recreate.load(Ordering::Acquire));
         assert_eq!(
             OUTPUT_COLORSPACE_SDR,
             s.output_colorspace.load(Ordering::Acquire)
@@ -405,32 +393,6 @@ mod tests {
         assert!(!s.paused_for_cache.load(Ordering::Acquire));
         assert!(!s.pending_shader_restore.load(Ordering::Acquire));
         assert!(!s.shader_restore_due.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn request_mpv_renderer_reports_only_real_changes() {
-        let s = SessionState::new();
-        assert_eq!(
-            MPV_RENDERER_GPU,
-            s.desired_mpv_renderer.load(Ordering::Acquire)
-        );
-
-        assert!(!s.request_mpv_renderer(MPV_RENDERER_GPU));
-        assert!(s.request_mpv_renderer(MPV_RENDERER_GPU_NEXT));
-        // 同值重复下发（每次 configure 都会发一次）不算变化，不能触发 render context 重建。
-        assert!(!s.request_mpv_renderer(MPV_RENDERER_GPU_NEXT));
-        assert_eq!(
-            MPV_RENDERER_GPU_NEXT,
-            s.desired_mpv_renderer.load(Ordering::Acquire)
-        );
-
-        // 未知值按 gpu 归一；从 gpu-next 回到 gpu 才算变化。
-        assert!(s.request_mpv_renderer(7));
-        assert_eq!(
-            MPV_RENDERER_GPU,
-            s.desired_mpv_renderer.load(Ordering::Acquire)
-        );
-        assert!(!s.request_mpv_renderer(MPV_RENDERER_GPU));
     }
 
     #[test]

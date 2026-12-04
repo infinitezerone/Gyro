@@ -22,8 +22,6 @@ pub enum RenderCommand {
     DetachSurface(Option<std::sync::mpsc::SyncSender<()>>),
     /// Recreate the window surface on the same window, honouring the current HDR colourspace.
     RebuildSurface,
-    /// Recreate `mpv_render_context` in place using the newly selected render backend (`gpu` vs `gpu-next`).
-    RecreateRenderContext,
     Redraw,
     NotifyFrame,
     CaptureFrame {
@@ -285,13 +283,9 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                     G_SESSION.render_slot_ready.store(ready, Ordering::Release);
                     if ready {
                         strategy.ensure_render_context(&mut mpv_render_ctx);
-                        // 后台切后端时没有 surface 可重建，命令被记成待办；这里补一次。
-                        // 本轮若刚新建了 ctx，`ensure_render_context` 已按期望后端创建，无需再切。
-                        let pending_switch = G_SESSION
-                            .pending_renderer_recreate
-                            .swap(false, Ordering::AcqRel);
-                        if pending_switch
-                            && had_context
+                        // 后端是创建参数：配置只在 attach 边界应用一次。
+                        // 复用旧 ctx 且与配置不一致时重建；本轮刚新建的 ctx 已按期望后端创建。
+                        if had_context
                             && super::active_mpv_renderer() != super::desired_mpv_renderer()
                             && strategy.recreate_render_context(&mut mpv_render_ctx)
                         {
@@ -343,29 +337,6 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
                             G_SESSION.render_slot_ready.store(false, Ordering::Release);
                             nlog(&format!("{}: Surface 重建失败 err={err}", strategy.name()));
                         }
-                    }
-                }
-                RenderCommand::RecreateRenderContext => {
-                    if super::active_mpv_renderer() == super::desired_mpv_renderer() {
-                        continue;
-                    }
-                    if !strategy.is_ready() || mpv_render_ctx.is_null() {
-                        // 无 surface 时无法立即重建：改为待办，等下一次 attach 兑现，
-                        // 否则在后台切后端的用户回到播放页后会一直沿用旧后端。
-                        G_SESSION
-                            .pending_renderer_recreate
-                            .store(true, Ordering::Release);
-                        continue;
-                    }
-                    nlog(&format!(
-                        "{}: 切换渲染后端 {} -> {}，重建 mpv_render_context",
-                        strategy.name(),
-                        super::active_mpv_renderer(),
-                        super::desired_mpv_renderer()
-                    ));
-                    if strategy.recreate_render_context(&mut mpv_render_ctx) {
-                        request_video_rearm();
-                        render_pipeline_frame(&mut strategy, &mut mpv_render_ctx, true);
                     }
                 }
                 RenderCommand::Redraw => {
