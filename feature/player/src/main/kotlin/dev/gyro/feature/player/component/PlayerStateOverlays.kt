@@ -301,8 +301,9 @@ fun BoxScope.PlayerBackendFallbackSnackbar(
 ) {
     val hostState = remember { SnackbarHostState() }
     val hint = stringResource(R.string.player_render_backend_auto_fallback)
-    LaunchedEffect(fellBackToGpu, isPipLayout) {
-        if (isPipLayout || !fellBackToGpu) return@LaunchedEffect
+    // 只以"是否回退"为 key：进出小窗不该让同一次回退重复弹一次。
+    LaunchedEffect(fellBackToGpu) {
+        if (!fellBackToGpu) return@LaunchedEffect
         hostState.showSnackbar(hint)
     }
     if (!isPipLayout) {
