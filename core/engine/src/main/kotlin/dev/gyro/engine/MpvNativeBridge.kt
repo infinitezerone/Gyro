@@ -229,6 +229,13 @@ interface MpvNativeBridge {
          * this is what lets the UI drop the cover over it.
          */
         const val FIRST_FRAME: Int = 1002
+
+        /**
+         * Emitted from the render thread right after `mpv_render_context` is created, carrying the
+         * backend that actually got created (`getActiveRenderBackend`) and whether `gpu-next`
+         * turned out to be unavailable.
+         */
+        const val RENDER_BACKEND: Int = 1003
     }
 
     object EndReason {

@@ -480,6 +480,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             nlog(&format!(
                 "EGL: mpv_render_context (OpenGL, {label}) 创建成功"
             ));
+            crate::events::notify_render_backend_changed();
         } else {
             nlog(&format!("EGL: mpv_render_context 创建失败 rc={rc}"));
         }

@@ -108,13 +108,6 @@ class GyroPlayerEngine(
 ) : dev.gyro.engine.api.PlayerEngine {
 
     companion object {
-        private val RENDER_BACKEND_SYNC_EVENTS = setOf(
-            MpvNativeBridge.Event.FILE_LOADED,
-            MpvNativeBridge.Event.FIRST_FRAME,
-            MpvNativeBridge.Event.TRACKS_CHANGED,
-            MpvNativeBridge.Event.PLAYBACK_RESTART,
-        )
-
         private fun defaultDisplayRefreshRate(context: Context?): Float? = runCatching {
             val ctx = context ?: return null
             val manager = ctx.getSystemService(DisplayManager::class.java) ?: return null
@@ -265,13 +258,9 @@ class GyroPlayerEngine(
         val toneMapping = settings.toneMapping
         val videoScale = settings.videoScalePreset
         val highQuality = settings.highQualityRendering
-        val backendMode = settings.renderBackendMode
-        bridge.setRenderBackend(backendMode.nativeCode)
-        // RenderCommand.RecreateRenderContext executes asynchronously on the render thread;
-        // optimistic alignment prevents a stale fallback label during the handoff window,
-        // and syncActiveRenderBackend() reconciles on TRACKS_CHANGED / FIRST_FRAME if fallback occurs.
-        val activeBackend = backendMode
-        _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = activeBackend)
+        // 下发期望后端；实际生效值等 render thread 建好 context 后由 RENDER_BACKEND 事件回传，
+        // 这里不做乐观写入，否则回退时 UI 会先显示成"已切换"。
+        bridge.setRenderBackend(settings.renderBackendMode.nativeCode)
         store.update {
             it.copy(
                 hdrOutputMode = hdrOutput,
@@ -282,7 +271,6 @@ class GyroPlayerEngine(
                 debandStrength = settings.debandStrengthLevel,
                 interpolation = settings.interpolation,
                 audioPassthrough = settings.audioPassthrough,
-                activeRenderBackend = activeBackend,
                 // Record what was asked for. `hwdec-current` is empty until a decoder actually
                 // runs, so a pipeline that dies before that has no other source for this fact.
                 hwdecRequested = configurator.resolveEffectiveOptions(
@@ -398,7 +386,7 @@ class GyroPlayerEngine(
         // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
         // advanced the epoch while this event was queued behind a slow mpv property read.
         if (event.epoch < bridge.currentEpoch()) return
-        if (event is MpvEvent.Lifecycle && event.id in RENDER_BACKEND_SYNC_EVENTS) {
+        if (event is MpvEvent.Lifecycle && event.id == MpvNativeBridge.Event.RENDER_BACKEND) {
             syncActiveRenderBackend()
         }
         store.batch {

@@ -417,30 +417,14 @@ fun SettingsContent(
                     RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
                     RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
                 }
-                val activeLabel = when (engineCoreInfo.activeRenderBackend) {
-                    RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
-                    RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
-                }
-                val backendDisplay = if (
-                    engineCoreInfo.isNativeInitialized &&
-                    engineCoreInfo.activeRenderBackend != settings.renderBackendMode
-                ) {
-                    stringResource(
-                        R.string.settings_engine_render_backend_fallback_fmt,
-                        configuredLabel,
-                        activeLabel,
-                    )
-                } else {
-                    configuredLabel
-                }
                 val engineCoreSummary = if (engineCoreInfo.mpvVersion.isNotBlank()) {
                     stringResource(
                         R.string.settings_engine_core_fmt,
                         engineCoreInfo.mpvVersion,
-                        backendDisplay,
+                        configuredLabel,
                     )
                 } else {
-                    stringResource(R.string.settings_engine_core_fallback, backendDisplay)
+                    stringResource(R.string.settings_engine_core_fallback, configuredLabel)
                 }
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_about))

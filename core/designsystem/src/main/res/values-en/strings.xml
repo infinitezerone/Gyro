@@ -240,7 +240,6 @@
     <string name="settings_engine_render_backend_gpu_desc">Classic 1-pass direct output, lower power (Android 10 default)</string>
     <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
     <string name="settings_engine_render_backend_gpu_next_desc">libplacebo color &amp; scaling pipeline with seamless transform blit</string>
-    <string name="settings_engine_render_backend_fallback_fmt">%1$s (fallback: %2$s)</string>
     <string name="player_editions_title">Editions / Programs</string>
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">Local Sources</string>

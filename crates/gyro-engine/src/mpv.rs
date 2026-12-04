@@ -36,6 +36,8 @@ pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
 /// mpv's own ids stop well below 1000, so the app-defined range is free above it; the Kotlin side
 /// declares the same constant.
 pub const JAVA_EVENT_FIRST_FRAME: jint = 1002;
+/// `mpv_render_context` 创建完成后发布实际后端（含回退结论），UI 靠它刷新而不是轮询。
+pub const JAVA_EVENT_RENDER_BACKEND: jint = 1003;
 
 pub const MPV_ERROR_SUCCESS: c_int = 0;
 pub const MPV_RENDER_PARAM_API_TYPE: c_int = 1;

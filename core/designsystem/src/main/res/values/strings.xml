@@ -250,7 +250,6 @@
     <string name="settings_engine_render_backend_gpu_desc">经典 1-Pass 直出主缓冲，功耗更低（Android 10 默认）</string>
     <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
     <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩与缩放管线，变换时按需离屏无缝合成</string>
-    <string name="settings_engine_render_backend_fallback_fmt">%1$s（已回退为 %2$s）</string>
     <string name="player_editions_title">版本 / 节目流</string>
 
     <!-- Settings: Storage & Folders -->

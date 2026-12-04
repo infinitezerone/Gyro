@@ -14,10 +14,10 @@ use std::thread::JoinHandle;
 use crate::logic::{FrameCounter, FrameHealthMonitor, SampleThrottle};
 use crate::mpv::{
     mpv_handle, mpv_handle_guarded, with_api, MpvApi, HANDLE_VALID, JAVA_EVENT_FIRST_FRAME,
-    MPV_END_FILE_REASON_EOF, MPV_ERROR_SUCCESS, MPV_EVENT_END_FILE, MPV_EVENT_FILE_LOADED,
-    MPV_EVENT_LOG_MESSAGE, MPV_EVENT_PLAYBACK_RESTART, MPV_EVENT_PROPERTY_CHANGE,
-    MPV_EVENT_SHUTDOWN, MPV_EVENT_START_FILE, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64,
-    MPV_FORMAT_STRING,
+    JAVA_EVENT_RENDER_BACKEND, MPV_END_FILE_REASON_EOF, MPV_ERROR_SUCCESS, MPV_EVENT_END_FILE,
+    MPV_EVENT_FILE_LOADED, MPV_EVENT_LOG_MESSAGE, MPV_EVENT_PLAYBACK_RESTART,
+    MPV_EVENT_PROPERTY_CHANGE, MPV_EVENT_SHUTDOWN, MPV_EVENT_START_FILE, MPV_FORMAT_DOUBLE,
+    MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_STRING,
 };
 use crate::render::{G_RENDER_EPOCH, G_SESSION};
 use crate::{monotonic_ms, nlog};
@@ -442,6 +442,26 @@ pub fn signal_first_frame() {
         return;
     };
     emit_event(&mut guard, JAVA_EVENT_FIRST_FRAME, current as i64);
+}
+
+/// 通知 Kotlin 侧实际渲染后端已确定（含 gpu-next 回退结论）。
+///
+/// 由渲染线程在 `mpv_render_context` 创建后调用，让 UI 订阅事实而不是在若干生命周期事件上轮询。
+pub fn notify_render_backend_changed() {
+    let Some(VmPtr(vm_ptr)) = G_VM.get() else {
+        return;
+    };
+    let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr.cast()) }) else {
+        return;
+    };
+    let Ok(mut guard) = vm.attach_current_thread_as_daemon() else {
+        return;
+    };
+    emit_event(
+        &mut guard,
+        JAVA_EVENT_RENDER_BACKEND,
+        current_epoch() as i64,
+    );
 }
 
 pub fn run_mpv_command(args: &[&str]) -> Option<c_int> {
