@@ -390,6 +390,45 @@ pub unsafe fn recover_gl_context(
 
 // ---------- 渲染上下文生命周期 ----------
 
+// ---------- 调试用强制失败 ----------
+
+/// 解析 `debug.gyro.force_renderer` 的取值，判断某次后端创建是否应当被强制失败。
+///
+/// 取值：`gpu-next` / `gpu` / `all`。只由 shell/root 可写的 `debug.*` 属性驱动，正常安装的
+/// 用户无法设置，用于在真机上复现"创建失败 → 错误卡片 → 切换后端 → 恢复"整条链路。
+fn force_failure_matches(flag: &str, backend: u8) -> bool {
+    match flag.trim() {
+        "all" => true,
+        "gpu-next" => backend == super::MPV_RENDERER_GPU_NEXT,
+        "gpu" => backend == super::MPV_RENDERER_GPU,
+        _ => false,
+    }
+}
+
+#[cfg(target_os = "android")]
+fn force_failure_configured(backend: u8) -> bool {
+    extern "C" {
+        fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
+    }
+    // PROP_VALUE_MAX = 92，属性值超过会被截断，这里只承载三个短字符串。
+    let mut buf = [0 as c_char; 92];
+    let len =
+        unsafe { __system_property_get(c"debug.gyro.force_renderer".as_ptr(), buf.as_mut_ptr()) };
+    if len <= 0 {
+        return false;
+    }
+    let value = unsafe { CStr::from_ptr(buf.as_ptr()) };
+    value
+        .to_str()
+        .map(|flag| force_failure_matches(flag, backend))
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "android"))]
+fn force_failure_configured(_backend: u8) -> bool {
+    false
+}
+
 /// 把一次创建尝试的原始返回值归一成"该上报的错误码"。
 ///
 /// `rc == 0` 但上下文仍为空属于"mpv 声称成功却没给出指针"：这种情况必须合成一个非零错误码，
@@ -436,6 +475,12 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         ];
         let desired = super::desired_mpv_renderer();
         let mut try_create = |backend: u8, out_ctx: &mut *mut c_void| -> c_int {
+            if force_failure_configured(backend) {
+                nlog(&format!(
+                    "EGL: [debug] debug.gyro.force_renderer 命中，强制后端 code={backend} 创建失败"
+                ));
+                return MPV_ERROR_GENERIC;
+            }
             let mut renderer_gpu = [b'g' as c_char, b'p' as c_char, b'u' as c_char, 0];
             let mut renderer_gpu_next = [
                 b'g' as c_char,
@@ -1210,5 +1255,25 @@ mod renderer_error_tests {
     fn non_zero_rc_with_valid_context_is_still_success() {
         // 指针有效即视为建成：不要把"返回了非零但给出了上下文"当成失败。
         assert_eq!(MPV_ERROR_SUCCESS, resolve_renderer_error(-13, true));
+    }
+
+    #[test]
+    fn forced_failure_flag_targets_exactly_one_backend() {
+        let gpu = super::super::MPV_RENDERER_GPU;
+        let gpu_next = super::super::MPV_RENDERER_GPU_NEXT;
+
+        assert!(force_failure_matches("all", gpu));
+        assert!(force_failure_matches("all", gpu_next));
+
+        assert!(force_failure_matches("gpu-next", gpu_next));
+        assert!(!force_failure_matches("gpu-next", gpu));
+
+        assert!(force_failure_matches("gpu", gpu));
+        assert!(!force_failure_matches("gpu", gpu_next));
+
+        // 未设置的属性读到空串，必须一个都不命中。
+        assert!(!force_failure_matches("", gpu));
+        assert!(!force_failure_matches("", gpu_next));
+        assert!(!force_failure_matches("nonsense", gpu));
     }
 }
