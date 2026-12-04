@@ -453,7 +453,39 @@ jni_fn! {
                 Ok(h) => h,
                 Err(_) => return,
             };
+            // 调试开关：`adb shell setprop debug.gyro.mpv_log_level v` 才能拿到
+            // libplacebo / vo 的逐帧日志，用于确认实际渲染管线而不只是 context 建成。
+            // 只抬 request 级别不够：msg-level 不放开，verbose 消息在进 log 回调前就被丢掉。
+            // 非 Android 目标（host 单元测试）没有 __system_property_get，保持默认级别。
+            #[cfg(target_os = "android")]
+            let log_level = {
+                extern "C" {
+                    fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
+                }
+                let mut level = String::from("info");
+                let mut buf = [0 as c_char; 92];
+                let len =
+                    __system_property_get(c"debug.gyro.mpv_log_level".as_ptr(), buf.as_mut_ptr());
+                if len > 0 {
+                    let value = CStr::from_ptr(buf.as_ptr())
+                        .to_string_lossy()
+                        .trim()
+                        .to_string();
+                    if !value.is_empty() {
+                        level = value;
+                    }
+                }
+                level
+            };
+            #[cfg(not(target_os = "android"))]
             let log_level = String::from("info");
+            if log_level != "info" {
+                if let Ok(modules) =
+                    CString::new(format!("libplacebo=v,vo=v,gpu-next=v,all={log_level}"))
+                {
+                    (api.mpv_set_option_string)(handle, c"msg-level".as_ptr(), modules.as_ptr());
+                }
+            }
             let rc = (api.mpv_initialize)(handle);
             if rc < 0 {
                 nlog(&format!("init: mpv_initialize 失败 rc={rc}"));
