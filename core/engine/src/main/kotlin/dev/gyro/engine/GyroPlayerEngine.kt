@@ -393,6 +393,9 @@ class GyroPlayerEngine(
         // 创建 context 时发一次，不会再发第二次，UI 会永久停留在旧的后端/失败状态。
         if (event is MpvEvent.Lifecycle && event.id == MpvNativeBridge.Event.RENDER_BACKEND) {
             syncActiveRenderBackend()
+            // context 已建成（或已确认失败）：放行因等待它而挂起的首次加载。
+            // 若 go-next 建 context 慢于 loadfile 的下发，vo 会初始化失败并靠 rearm 重来一次（黑帧）。
+            loadCoordinator.onRenderContextReady()
         }
         // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
         // advanced the epoch while this event was queued behind a slow mpv property read.

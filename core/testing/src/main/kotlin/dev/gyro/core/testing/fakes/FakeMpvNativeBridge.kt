@@ -193,6 +193,16 @@ class FakeMpvNativeBridge(
 
     override fun getActiveRenderBackend(): Int = renderBackendResult
 
+    /**
+     * 默认 true：多数测试假设 attach 之后加载可以立即下发（真实 gpu 后端就是这个行为）。
+     * 需要复现 "attach 是异步的、context 还没建好" 的竞态时，把它设成 false，
+     * 再手动调用 `MediaLoadCoordinator.onRenderContextReady()` 模拟 RENDER_BACKEND 事件。
+     */
+    @Volatile
+    var renderContextReady: Boolean = true
+
+    override fun isRenderContextReady(): Boolean = renderContextReady
+
     @Volatile
     var renderBackendFailureResult: Int = 0
 

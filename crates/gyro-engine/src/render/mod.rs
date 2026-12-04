@@ -88,6 +88,12 @@ pub struct SessionState {
     pub last_renderer_error: AtomicI32,
     /// 最近一次创建 context 时是否由自动档回退到 gpu（仅用于提示，不代表失败）。
     pub last_renderer_fallback: AtomicBool,
+    /// `mpv_render_context` 是否已建成。
+    ///
+    /// loadfile 必须等它为 true：mpv 的 render API 要求先有 context 才能初始化 vo，而
+    /// `AttachSurface` 是异步投递到渲染线程的，`gpu-next` 建 context 要 20+ms，这个窗口
+    /// 足够主线程把 loadfile 发下去，vo 初始化失败后会靠 rearm 重来（表现为一次黑帧）。
+    pub render_context_ready: AtomicBool,
 }
 
 impl Default for SessionState {
@@ -130,6 +136,7 @@ impl SessionState {
             attempted_mpv_renderer: AtomicU8::new(MPV_RENDERER_UNKNOWN),
             last_renderer_error: AtomicI32::new(0),
             last_renderer_fallback: AtomicBool::new(false),
+            render_context_ready: AtomicBool::new(false),
         }
     }
 
@@ -175,6 +182,7 @@ impl SessionState {
             .store(MPV_RENDERER_UNKNOWN, Ordering::Release);
         self.last_renderer_error.store(0, Ordering::Release);
         self.last_renderer_fallback.store(false, Ordering::Release);
+        self.render_context_ready.store(false, Ordering::Release);
     }
 }
 
@@ -251,6 +259,18 @@ pub fn set_last_renderer_fallback(fell_back: bool) {
     G_SESSION
         .last_renderer_fallback
         .store(fell_back, Ordering::Release);
+}
+
+/// 标记 `mpv_render_context` 是否已建成。
+///
+/// Kotlin 侧在它变成 true 之前不允许下发 loadfile：render API 要求 vo 初始化时 context 已存在，
+/// 否则 vo 会打开失败并靠 rearm 重来一次（黑帧）。见 `MediaLoadCoordinator.attachSurface`。
+pub fn set_render_context_ready(ready: bool) {
+    G_SESSION.render_context_ready.store(ready, Ordering::Release);
+}
+
+pub fn is_render_context_ready() -> bool {
+    G_SESSION.render_context_ready.load(Ordering::Acquire)
 }
 
 pub fn last_renderer_fallback() -> bool {
@@ -411,6 +431,7 @@ mod tests {
             attempted_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             last_renderer_error: AtomicI32::new(-13),
             last_renderer_fallback: AtomicBool::new(false),
+            render_context_ready: AtomicBool::new(true),
         };
 
         s.reset();
@@ -434,6 +455,7 @@ mod tests {
             s.attempted_mpv_renderer.load(Ordering::Acquire)
         );
         assert_eq!(0, s.last_renderer_error.load(Ordering::Acquire));
+        assert!(!s.render_context_ready.load(Ordering::Acquire));
         assert_eq!(
             OUTPUT_COLORSPACE_SDR,
             s.output_colorspace.load(Ordering::Acquire)

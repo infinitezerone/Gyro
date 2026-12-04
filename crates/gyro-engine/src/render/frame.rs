@@ -547,6 +547,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         }
         // 写入顺序：active → attempted → fallback → error 最后。
         // 读端先读 error 再读其它字段，就能拿到同一次尝试的自洽快照（无需加锁）。
+        super::set_render_context_ready(created);
         if created {
             super::set_active_mpv_renderer(actual);
         }
@@ -596,6 +597,7 @@ pub unsafe fn free_render_context_on_current(mpv_render_ctx: &mut *mut c_void) {
         (api.mpv_render_context_set_update_callback)(*mpv_render_ctx, None, std::ptr::null_mut());
         (api.mpv_render_context_free)(*mpv_render_ctx);
     });
+    super::set_render_context_ready(false);
     *mpv_render_ctx = std::ptr::null_mut();
     drain_active_fences();
 }

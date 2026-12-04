@@ -242,6 +242,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_get_active_render_backend as *mut c_void,
         },
         jni::NativeMethod {
+            name: "isRenderContextReady".into(),
+            sig: "()Z".into(),
+            fn_ptr: native_is_render_context_ready as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "getRenderBackendFailure".into(),
             sig: "()I".into(),
             fn_ptr: native_get_render_backend_failure as *mut c_void,
@@ -448,12 +453,13 @@ jni_fn! {
                 Ok(h) => h,
                 Err(_) => return,
             };
+            let log_level = String::from("info");
             let rc = (api.mpv_initialize)(handle);
             if rc < 0 {
                 nlog(&format!("init: mpv_initialize 失败 rc={rc}"));
                 return;
             }
-            let log_level = CString::new("info").unwrap_or_default();
+            let log_level = CString::new(log_level).unwrap_or_default();
             (api.mpv_request_log_messages)(handle, log_level.as_ptr());
             for counter in FrameCounter::ALL {
                 if let Ok(name) = CString::new(counter.property()) {
@@ -637,6 +643,16 @@ jni_fn! {
         _class: JClass
     ) -> jint, default = 0; {
         crate::render::active_mpv_renderer() as jint
+    }
+}
+
+jni_fn! {
+    fn native_is_render_context_ready(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jboolean, default = 0; {
+        // loadfile 的前置条件：mpv 的 render API 要求 vo 初始化时 context 已存在。
+        crate::render::is_render_context_ready() as jboolean
     }
 }
 

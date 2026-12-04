@@ -63,6 +63,26 @@ class LoadRequestTest {
     }
 
     @Test
+    fun loadfileWaitsForRenderContextToBeReady() {
+        // gpu-next 建 context 是异步且慢的（20+ms）。attach 之后、context 就绪之前下发 loadfile，
+        // mpv 的 vo 会初始化失败并靠 rearm 重来一次——那一次重来就是进播放页时的那下黑。
+        fakeBridge.renderContextReady = false
+        engine.load("file:///tmp/movie.mp4")
+        engine.attachSurface(Surface(SurfaceTexture(0)))
+
+        assertTrue(
+            "loadfile must not reach mpv while the render context is still being created",
+            loadfileCommands().isEmpty()
+        )
+
+        // 模拟 native 的 RENDER_BACKEND 事件。
+        engine.loadCoordinator.onRenderContextReady()
+
+        val loadfile = loadfileCommands().single()
+        assertEquals("file:///tmp/movie.mp4", loadfile[1])
+    }
+
+    @Test
     fun resumePositionRidesTheLoadfile() {
         engine.load("file:///tmp/movie.mp4", startPositionMs = 12_000L)
         engine.attachSurface(Surface(SurfaceTexture(0)))

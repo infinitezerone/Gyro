@@ -200,6 +200,12 @@ interface MpvNativeBridge {
     fun getActiveRenderBackend(): Int = 0
 
     /**
+     * `mpv_render_context` 是否已建成。mpv 的 render API 要求 vo 初始化时 context 已存在：
+     * attach 是异步的，`gpu-next` 建 context 要 20+ms，loadfile 必须等它。
+     */
+    fun isRenderContextReady(): Boolean = false
+
+    /**
      * Returns the mpv error code of the last attempt to create the configured backend's render
      * context; `0` means it succeeded (or nothing failed).
      */

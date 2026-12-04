@@ -118,6 +118,9 @@ class MediaLoadCoordinator(
 
         /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
         private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
+
+        /** context 就绪事件丢失时的兜底：宁可退回旧行为，也不能让队列永久挂起。 */
+        private const val RENDER_CONTEXT_TIMEOUT_MS = 600L
     }
 
     private val surfaceLock = Any()
@@ -143,6 +146,9 @@ class MediaLoadCoordinator(
 
     @Volatile
     private var pendingEpoch: Long = 0L
+    /** 已 attach 但 mpv_render_context 尚未就绪：loadfile 必须挂起到 RENDER_BACKEND 事件。 */
+    private var awaitingRenderContext = false
+    private var renderContextTimeoutJob: Job? = null
     private var pendingOptions: List<Pair<String, String>> = emptyList()
 
     /**
@@ -748,7 +754,7 @@ class MediaLoadCoordinator(
             isSurfaceAttached = true
             isBackgroundPlaybackAllowed = false
             bridge.attachSurface(surface)
-            flushPendingSourceOnSurfaceReady()
+            flushPendingOrAwaitRenderContext()
         }
     }
 
@@ -761,6 +767,47 @@ class MediaLoadCoordinator(
             attachedSurfaceRef = surfaceToken
             isSurfaceAttached = true
             isBackgroundPlaybackAllowed = false
+            flushPendingOrAwaitRenderContext()
+        }
+    }
+
+    /**
+     * 放行排队中的加载，但只在 `mpv_render_context` 真正建成之后。
+     *
+     * `attachSurface` 只是把命令投递到渲染线程：`gpu-next` 建 context 要 20+ms，这段时间里 vo
+     * 还不可用，直接下发 loadfile 会让 vo 初始化失败，再由 rearm 重来一次——那一次重来就是
+     * 进入播放页看到的那下黑。就绪信号来自 native 的 `RENDER_BACKEND` 事件（成功与失败都会发），
+     * 失败时同样放行，让 mpv 把真实错误报给 UI。超时兜底只为防止信号丢失导致队列永久挂起。
+     */
+    private fun flushPendingOrAwaitRenderContext() {
+        if (bridge.isRenderContextReady()) {
+            awaitingRenderContext = false
+            renderContextTimeoutJob?.cancel()
+            renderContextTimeoutJob = null
+            flushPendingSourceOnSurfaceReady()
+            return
+        }
+        awaitingRenderContext = true
+        renderContextTimeoutJob?.cancel()
+        renderContextTimeoutJob = coroutineScope().launch {
+            delay(RENDER_CONTEXT_TIMEOUT_MS)
+            synchronized(surfaceLock) {
+                if (awaitingRenderContext) {
+                    awaitingRenderContext = false
+                    EngineLog.w(TAG, "load: render context 超时未就绪，放行 queued source")
+                    flushPendingSourceOnSurfaceReady()
+                }
+            }
+        }
+    }
+
+    /** native 的 `RENDER_BACKEND` 事件到达：context 已建好（或已失败），放行排队中的加载。 */
+    fun onRenderContextReady() {
+        synchronized(surfaceLock) {
+            if (!awaitingRenderContext) return
+            awaitingRenderContext = false
+            renderContextTimeoutJob?.cancel()
+            renderContextTimeoutJob = null
             flushPendingSourceOnSurfaceReady()
         }
     }

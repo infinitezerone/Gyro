@@ -71,6 +71,7 @@ internal object GyroNative {
     external fun rebuildSurface()
     external fun setRenderBackend(backend: Int)
     external fun getActiveRenderBackend(): Int
+    external fun isRenderContextReady(): Boolean
     external fun getRenderBackendFailure(): Int
     external fun getAttemptedRenderBackend(): Int
     external fun isRenderBackendFallback(): Boolean
