@@ -200,6 +200,12 @@ interface MpvNativeBridge {
     fun getActiveRenderBackend(): Int = 0
 
     /**
+     * Returns the mpv error code of the last attempt to create the configured backend's render
+     * context; `0` means it succeeded (or nothing failed).
+     */
+    fun getRenderBackendFailure(): Int = 0
+
+    /**
      * Checks whether the native mpv core can still answer a lightweight property read within
      * [timeoutMs]. Returns false when mpv's dispatch lock is wedged (e.g. a stuck MediaCodec).
      */

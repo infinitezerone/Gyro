@@ -71,6 +71,7 @@ internal object GyroNative {
     external fun rebuildSurface()
     external fun setRenderBackend(backend: Int)
     external fun getActiveRenderBackend(): Int
+    external fun getRenderBackendFailure(): Int
     external fun captureFrameIntoBitmap(bitmap: Bitmap, includeSubtitles: Boolean): Boolean
     external fun setContentTransform(matrix: FloatArray, isIdentity: Boolean)
 

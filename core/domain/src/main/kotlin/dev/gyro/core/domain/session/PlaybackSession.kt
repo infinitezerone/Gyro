@@ -35,6 +35,12 @@ import java.io.File
 interface PlaybackSession {
     val state: StateFlow<PlaybackSnapshot>
     val diagnostics: StateFlow<PlaybackDiagnostics>
+
+    /** 所选渲染后端创建失败（已回退 gpu）时的 mpv 错误码；`null` 表示没有待处理提示。 */
+    val renderBackendFailure: StateFlow<Int?>
+
+    /** UI 处理完（切换到 gpu 或保留）后清空失败提示。 */
+    fun dismissRenderBackendFailure()
     val isPlaying: StateFlow<Boolean>
     val playbackState: StateFlow<PlaybackState>
     val currentUri: StateFlow<Uri?>

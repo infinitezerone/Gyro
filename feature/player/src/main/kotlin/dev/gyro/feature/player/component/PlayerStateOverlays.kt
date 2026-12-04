@@ -57,7 +57,9 @@ fun PlayerPlaybackErrorCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     failureReason: PlaybackFailureReason? = null,
-    onSkipNext: (() -> Unit)? = null
+    onSkipNext: (() -> Unit)? = null,
+    renderBackendFailure: Int? = null,
+    onSwitchRenderBackendToGpu: (() -> Unit)? = null,
 ) {
     // The cause is not rendered directly; keeping it as a parameter makes the failure identity
     // part of the composable's inputs, so switching to a different error does not reuse stale content.
@@ -103,6 +105,23 @@ fun PlayerPlaybackErrorCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
+            if (renderBackendFailure != null) {
+                Text(
+                    text = stringResource(
+                        R.string.player_render_backend_failed_message_fmt,
+                        renderBackendFailure,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+                OutlinedButton(
+                    onClick = { onSwitchRenderBackendToGpu?.invoke() },
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                ) {
+                    Text(stringResource(R.string.player_render_backend_failed_switch))
+                }
+            }
             if (failureReason !is PlaybackFailureReason.PlayerUnresponsive) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

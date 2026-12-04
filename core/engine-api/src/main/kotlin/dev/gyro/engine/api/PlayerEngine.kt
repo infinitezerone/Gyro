@@ -144,7 +144,19 @@ interface PlayerEngine {
     val engineCoreInfo: StateFlow<EngineCoreInfo>
         get() = DEFAULT_ENGINE_CORE_INFO
 
+    /**
+     * 最近一次为所选后端创建 render context 失败时的 mpv 错误码；`null` 表示没有待处理的失败。
+     *
+     * 只描述"这一次尝试失败"，不代表设备能力，也不改变持久化的配置项。
+     */
+    val renderBackendFailure: StateFlow<Int?>
+        get() = DEFAULT_RENDER_BACKEND_FAILURE
+
+    /** UI 处理完（切换或保留）后清空失败提示。 */
+    fun dismissRenderBackendFailure() {}
+
     private companion object {
         val DEFAULT_ENGINE_CORE_INFO = MutableStateFlow(EngineCoreInfo())
+        val DEFAULT_RENDER_BACKEND_FAILURE = MutableStateFlow<Int?>(null)
     }
 }

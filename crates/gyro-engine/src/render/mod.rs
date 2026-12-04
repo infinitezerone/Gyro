@@ -17,7 +17,9 @@ pub mod types;
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicPtr, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{
+    AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU64, AtomicU8, Ordering,
+};
 use std::sync::Mutex;
 
 // ---------- 重导出对外公共接口，保持向后完全兼容 ----------
@@ -77,6 +79,10 @@ pub struct SessionState {
     pub desired_mpv_renderer: AtomicU8,
     /// 当前活跃 mpv_render_context 实际使用的 backend。
     pub active_mpv_renderer: AtomicU8,
+    /// 最近一次创建 context 时实际尝试的配置值（无论成功或回退），用来判断配置是否已应用。
+    pub applied_mpv_renderer: AtomicU8,
+    /// 最近一次为"期望后端"创建 context 的 mpv 错误码；0 表示没有失败。
+    pub last_renderer_error: AtomicI32,
 }
 
 impl Default for SessionState {
@@ -116,6 +122,8 @@ impl SessionState {
             hdr_colorspace_support: AtomicU8::new(0),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
+            applied_mpv_renderer: AtomicU8::new(MPV_RENDERER_UNKNOWN),
+            last_renderer_error: AtomicI32::new(0),
         }
     }
 
@@ -157,6 +165,9 @@ impl SessionState {
             .store(MPV_RENDERER_GPU, Ordering::Release);
         self.active_mpv_renderer
             .store(MPV_RENDERER_GPU, Ordering::Release);
+        self.applied_mpv_renderer
+            .store(MPV_RENDERER_UNKNOWN, Ordering::Release);
+        self.last_renderer_error.store(0, Ordering::Release);
     }
 }
 
@@ -164,6 +175,8 @@ impl SessionState {
 
 pub const MPV_RENDERER_GPU: u8 = 0;
 pub const MPV_RENDERER_GPU_NEXT: u8 = 1;
+/// 尚未尝试过任何配置值（session 重置后的初值），与"尝试过 gpu"区分开。
+pub const MPV_RENDERER_UNKNOWN: u8 = 2;
 
 fn normalize_mpv_renderer(backend: u8) -> u8 {
     if backend == MPV_RENDERER_GPU_NEXT {
@@ -196,6 +209,26 @@ pub fn set_active_mpv_renderer(backend: u8) {
 
 pub fn active_mpv_renderer() -> u8 {
     G_SESSION.active_mpv_renderer.load(Ordering::Acquire)
+}
+
+/// 记录本次创建实际尝试的配置值（成功或回退都算"已应用"）。
+pub fn set_applied_mpv_renderer(backend: u8) {
+    G_SESSION
+        .applied_mpv_renderer
+        .store(backend, Ordering::Release);
+}
+
+pub fn applied_mpv_renderer() -> u8 {
+    G_SESSION.applied_mpv_renderer.load(Ordering::Acquire)
+}
+
+/// 记录本次为期望后端创建 context 的 mpv 错误码（0 = 没有失败）。
+pub fn set_last_renderer_error(code: i32) {
+    G_SESSION.last_renderer_error.store(code, Ordering::Release);
+}
+
+pub fn last_renderer_error() -> i32 {
+    G_SESSION.last_renderer_error.load(Ordering::Acquire)
 }
 
 // ---------- 输出色彩空间 ----------
@@ -349,6 +382,8 @@ mod tests {
             hdr_colorspace_support: AtomicU8::new(COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT),
             desired_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
+            applied_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
+            last_renderer_error: AtomicI32::new(-13),
         };
 
         s.reset();
@@ -367,6 +402,11 @@ mod tests {
             MPV_RENDERER_GPU,
             s.active_mpv_renderer.load(Ordering::Acquire)
         );
+        assert_eq!(
+            MPV_RENDERER_UNKNOWN,
+            s.applied_mpv_renderer.load(Ordering::Acquire)
+        );
+        assert_eq!(0, s.last_renderer_error.load(Ordering::Acquire));
         assert_eq!(
             OUTPUT_COLORSPACE_SDR,
             s.output_colorspace.load(Ordering::Acquire)

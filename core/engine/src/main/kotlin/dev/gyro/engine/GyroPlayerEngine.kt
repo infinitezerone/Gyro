@@ -120,6 +120,13 @@ class GyroPlayerEngine(
     private val _engineCoreInfo = MutableStateFlow(EngineCoreInfo())
     override val engineCoreInfo: StateFlow<EngineCoreInfo> = _engineCoreInfo.asStateFlow()
 
+    private val _renderBackendFailure = MutableStateFlow<Int?>(null)
+    override val renderBackendFailure: StateFlow<Int?> = _renderBackendFailure.asStateFlow()
+
+    override fun dismissRenderBackendFailure() {
+        _renderBackendFailure.value = null
+    }
+
     private val _facts = MutableSharedFlow<PlaybackFact>(extraBufferCapacity = 8)
     override val facts: Flow<PlaybackFact> = _facts.asSharedFlow()
 
@@ -413,6 +420,8 @@ class GyroPlayerEngine(
         if (store.current.activeRenderBackend != activeBackend) {
             store.update { it.copy(activeRenderBackend = activeBackend) }
         }
+        // 只有"为所选后端创建失败"才上报；成功或与本配置无关的失败都会被清成 null。
+        _renderBackendFailure.value = bridge.getRenderBackendFailure().takeIf { it > 0 }
     }
 
     // =========================================================================

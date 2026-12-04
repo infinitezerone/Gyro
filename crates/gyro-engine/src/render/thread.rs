@@ -277,16 +277,14 @@ pub fn native_render_loop(receiver: Receiver<RenderCommand>) {
             match cmd {
                 RenderCommand::AttachSurface(NativeWindowPtr(window)) => {
                     nlog(&format!("{}: 收到 AttachSurface 命令", strategy.name()));
-                    let had_context = !mpv_render_ctx.is_null();
                     let _ = strategy.attach_surface(window, &mut mpv_render_ctx);
                     let ready = strategy.is_ready();
                     G_SESSION.render_slot_ready.store(ready, Ordering::Release);
                     if ready {
                         strategy.ensure_render_context(&mut mpv_render_ctx);
-                        // 后端是创建参数：配置只在 attach 边界应用一次。
-                        // 复用旧 ctx 且与配置不一致时重建；本轮刚新建的 ctx 已按期望后端创建。
-                        if had_context
-                            && super::active_mpv_renderer() != super::desired_mpv_renderer()
+                        // 后端是创建参数：只在"配置值相对上次尝试发生了变化"时重建一次。
+                        // 不用 active 判断，否则回退设备每次 attach 都会重复失败一遍。
+                        if super::applied_mpv_renderer() != super::desired_mpv_renderer()
                             && strategy.recreate_render_context(&mut mpv_render_ctx)
                         {
                             request_video_rearm();

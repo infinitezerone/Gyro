@@ -92,6 +92,8 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     onSurfaceViewAvailable: (GyroSurfaceView?) -> Unit,
     onRetryPlayback: () -> Unit,
     onSkipNext: (() -> Unit)? = null,
+    renderBackendFailure: Int? = null,
+    onSwitchRenderBackendToGpu: () -> Unit = {},
 ) {
     val videoAspect = snapshot.videoAspect
 
@@ -395,6 +397,8 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             onRetry = onRetryPlayback,
             failureReason = failureReason,
             onSkipNext = onSkipNext,
+            renderBackendFailure = renderBackendFailure,
+            onSwitchRenderBackendToGpu = onSwitchRenderBackendToGpu,
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(24.dp)

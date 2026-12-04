@@ -241,6 +241,8 @@
     <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
     <string name="settings_engine_render_backend_gpu_next_desc">libplacebo color &amp; scaling pipeline with seamless transform blit</string>
     <string name="player_editions_title">Editions / Programs</string>
+    <string name="player_render_backend_failed_message_fmt">Failed to create the render context (error %1$d); playback is using gpu.</string>
+    <string name="player_render_backend_failed_switch">Switch to gpu</string>
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">Local Sources</string>
     <string name="settings_folders_manage_desc">Manage system media library access and custom scan folders</string>

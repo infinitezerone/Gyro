@@ -176,6 +176,7 @@ fun PlayerScreen(
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
+    val renderBackendFailure by viewModel.renderBackendFailure.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
     var pendingAutoSkipUndo by remember { mutableStateOf<PlaybackSessionEvent.AutoSkipped?>(null) }
@@ -623,6 +624,8 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
             onRetryPlayback = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+            renderBackendFailure = renderBackendFailure,
+            onSwitchRenderBackendToGpu = { viewModel.switchRenderBackendToGpu() },
         )
 
         // 2. Buffering Spinner

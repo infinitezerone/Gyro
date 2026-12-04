@@ -460,15 +460,20 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         };
 
         let mut actual = desired;
+        let mut requested_error: i32 = 0;
         let mut rc = try_create(desired, mpv_render_ctx);
         if (rc != MPV_ERROR_SUCCESS || mpv_render_ctx.is_null())
             && desired == super::MPV_RENDERER_GPU_NEXT
         {
+            requested_error = rc;
             nlog(&format!("EGL: gpu-next 创建失败 rc={rc}，自动回退至 gpu"));
             *mpv_render_ctx = std::ptr::null_mut();
             actual = super::MPV_RENDERER_GPU;
             rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
         }
+        super::set_last_renderer_error(requested_error);
+        // 记录"这个配置值已经尝试过"，避免回退设备每次 attach 都重复拆建一次。
+        super::set_applied_mpv_renderer(desired);
         nlog("ATTACH[8]: mpv_render_context_create 返回");
         if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
             super::set_active_mpv_renderer(actual);

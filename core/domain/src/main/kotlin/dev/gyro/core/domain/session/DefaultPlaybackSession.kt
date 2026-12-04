@@ -320,6 +320,9 @@ class DefaultPlaybackSession internal constructor(
 
     override val state: StateFlow<PlaybackSnapshot> get() = engine.state
     override val diagnostics: StateFlow<PlaybackDiagnostics> get() = engine.diagnostics
+    override val renderBackendFailure: StateFlow<Int?> get() = engine.renderBackendFailure
+
+    override fun dismissRenderBackendFailure() = engine.dismissRenderBackendFailure()
     override val isPlaying: StateFlow<Boolean> get() = engine.isPlaying
     override val playbackState: StateFlow<PlaybackState> get() = engine.playbackState
     override val currentUri: StateFlow<Uri?> get() = engine.currentUri

@@ -34,6 +34,7 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SubAssOverrideMode
@@ -88,6 +89,17 @@ class PlayerViewModel @Inject constructor(
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
+    val renderBackendFailure: StateFlow<Int?> get() = session.renderBackendFailure
+
+    fun dismissRenderBackendFailure() = session.dismissRenderBackendFailure()
+
+    /** 用户在失败弹窗里确认：把持久化的渲染后端改成 gpu。 */
+    fun switchRenderBackendToGpu() {
+        session.dismissRenderBackendFailure()
+        viewModelScope.launch {
+            settingsRepository.setRenderBackend(RenderBackendMode.GPU)
+        }
+    }
     val isPlaying: StateFlow<Boolean> get() = session.isPlaying
     val playbackState: StateFlow<PlaybackState> get() = session.playbackState
     val activeUri: StateFlow<Uri?> get() = session.currentUri

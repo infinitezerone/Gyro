@@ -242,6 +242,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_get_active_render_backend as *mut c_void,
         },
         jni::NativeMethod {
+            name: "getRenderBackendFailure".into(),
+            sig: "()I".into(),
+            fn_ptr: native_get_render_backend_failure as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "command".into(),
             sig: "([Ljava/lang/String;)V".into(),
             fn_ptr: native_command as *mut c_void,
@@ -617,6 +622,16 @@ jni_fn! {
         _class: JClass
     ) -> jint, default = 0; {
         crate::render::active_mpv_renderer() as jint
+    }
+}
+
+jni_fn! {
+    /// 最近一次为期望后端创建 render context 的 mpv 错误码；0 表示没有失败。
+    fn native_get_render_backend_failure(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jint, default = 0; {
+        crate::render::last_renderer_error() as jint
     }
 }
 

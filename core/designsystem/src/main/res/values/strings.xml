@@ -251,6 +251,8 @@
     <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
     <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩与缩放管线，变换时按需离屏无缝合成</string>
     <string name="player_editions_title">版本 / 节目流</string>
+    <string name="player_render_backend_failed_message_fmt">创建渲染上下文失败（错误码 %1$d），已临时使用 gpu 播放。</string>
+    <string name="player_render_backend_failed_switch">切换到 gpu</string>
 
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">本地来源管理</string>

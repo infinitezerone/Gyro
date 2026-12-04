@@ -193,6 +193,11 @@ class FakeMpvNativeBridge(
 
     override fun getActiveRenderBackend(): Int = renderBackendResult
 
+    @Volatile
+    var renderBackendFailureResult: Int = 0
+
+    override fun getRenderBackendFailure(): Int = renderBackendFailureResult
+
     /** `Unknown` mimics a render thread that has not probed EGL yet. */
     @Volatile
     var hdrColorSpaceSupportResult: HdrColorSpaceSupport = HdrColorSpaceSupport.Unknown
