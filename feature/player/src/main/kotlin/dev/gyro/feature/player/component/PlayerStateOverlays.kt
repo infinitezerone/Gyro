@@ -214,6 +214,7 @@ fun BoxScope.PlayerErrorOverlayHost(
     onSwitchToGpu: () -> Unit,
     onRetry: () -> Unit,
     onSkipNext: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     if (state.isPipLayout) return
     val playbackError = state.playbackError
@@ -221,18 +222,14 @@ fun BoxScope.PlayerErrorOverlayHost(
         state.backendErrorCode != null -> PlayerRenderBackendFailureCard(
             errorCode = state.backendErrorCode,
             onSwitchToGpu = onSwitchToGpu,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(24.dp),
+            modifier = modifier.align(Alignment.Center),
         )
         playbackError != null -> PlayerPlaybackErrorCard(
             error = playbackError,
             onRetry = onRetry,
             failureReason = state.failureReason,
             onSkipNext = onSkipNext,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(24.dp),
+            modifier = modifier.align(Alignment.Center),
         )
     }
 }
@@ -248,13 +245,12 @@ fun BoxScope.PlayerErrorOverlayHost(
 fun BoxScope.PlayerEmptyStateOverlay(
     visible: Boolean,
     onOpenFile: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (!visible) return
     PlayerEmptyStateCard(
         onOpenFile = onOpenFile,
-        modifier = Modifier
-            .align(Alignment.Center)
-            .padding(24.dp),
+        modifier = modifier.align(Alignment.Center),
     )
 }
 
@@ -270,6 +266,7 @@ fun BoxScope.PlayerNoticeStage(
     hideChrome: Boolean,
     isLandscape: Boolean,
     landscapeHorizontalInset: Dp,
+    modifier: Modifier = Modifier,
 ) {
     val noticeOnTop = sheetOpen && !isLandscape
     val noticeStartPadding = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
@@ -282,12 +279,12 @@ fun BoxScope.PlayerNoticeStage(
         visible = !isPipLayout && !hideChrome && message != null,
         message = message,
         modifier = if (noticeOnTop) {
-            Modifier
+            modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(top = 16.dp, start = 16.dp, end = 16.dp)
         } else {
-            Modifier
+            modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
                 .padding(start = noticeStartPadding, bottom = noticeBottomPadding)
@@ -300,6 +297,7 @@ fun BoxScope.PlayerNoticeStage(
 fun BoxScope.PlayerBackendFallbackSnackbar(
     fellBackToGpu: Boolean,
     isPipLayout: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val hostState = remember { SnackbarHostState() }
     val hint = stringResource(R.string.player_render_backend_auto_fallback)
@@ -310,7 +308,7 @@ fun BoxScope.PlayerBackendFallbackSnackbar(
     if (!isPipLayout) {
         SnackbarHost(
             hostState = hostState,
-            modifier = Modifier
+            modifier = modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 96.dp),
         )

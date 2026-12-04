@@ -562,6 +562,7 @@ fun PlayerScreen(
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
             onRetry = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+            modifier = Modifier.padding(24.dp),
         )
 
         // 1c. 缓冲圈
@@ -576,6 +577,7 @@ fun PlayerScreen(
                 durationMs == 0L &&
                 !isPipLayout,
             onOpenFile = filePickers.onOpenVideoFile,
+            modifier = Modifier.padding(24.dp),
         )
 
         // 4. Touch HUD (Volume / Brightness / Scrub / Speed / Double-Tap)
