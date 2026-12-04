@@ -554,6 +554,7 @@ fun PlayerScreen(
         PlayerErrorOverlayHost(
             state = PlayerErrorUiState(
                 backendErrorCode = (renderBackendNotice as? RenderBackendNotice.Failed)?.errorCode,
+                canSwitchToGpu = (renderBackendNotice as? RenderBackendNotice.Failed)?.canSwitchToGpu == true,
                 playbackError =
                     if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
                 failureReason = failureReason,

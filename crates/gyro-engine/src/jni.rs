@@ -247,6 +247,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_get_render_backend_failure as *mut c_void,
         },
         jni::NativeMethod {
+            name: "getAttemptedRenderBackend".into(),
+            sig: "()I".into(),
+            fn_ptr: native_get_attempted_render_backend as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "isRenderBackendFallback".into(),
             sig: "()Z".into(),
             fn_ptr: native_is_render_backend_fallback as *mut c_void,
@@ -642,6 +647,19 @@ jni_fn! {
         _class: JClass
     ) -> jint, default = 0; {
         crate::render::last_renderer_error() as jint
+    }
+}
+
+jni_fn! {
+    /// 最近一次创建 render context 时实际尝试的配置值（成功、回退、失败都会记录）。
+    ///
+    /// 与 `getRenderBackendFailure` 配对使用：先把两者读成同一个快照，UI 才能判断失败的是
+    /// 哪一档（`gpu-next` 失败才有"切换到 gpu"的意义）。
+    fn native_get_attempted_render_backend(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jint, default = 2; {
+        crate::render::attempted_mpv_renderer() as jint
     }
 }
 

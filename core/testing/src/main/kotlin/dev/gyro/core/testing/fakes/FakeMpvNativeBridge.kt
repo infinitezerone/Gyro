@@ -195,9 +195,15 @@ class FakeMpvNativeBridge(
 
     @Volatile
     var renderBackendFailureResult: Int = 0
+
+    /** 与 [renderBackendFailureResult] 配对：失败时实际尝试的档位（2 = 从未尝试）。 */
+    @Volatile
+    var attemptedRenderBackendResult: Int = 2
+    @Volatile
     var renderBackendFallbackResult: Boolean = false
 
     override fun getRenderBackendFailure(): Int = renderBackendFailureResult
+    override fun getAttemptedRenderBackend(): Int = attemptedRenderBackendResult
     override fun isRenderBackendFallback(): Boolean = renderBackendFallbackResult
 
     /** `Unknown` mimics a render thread that has not probed EGL yet. */

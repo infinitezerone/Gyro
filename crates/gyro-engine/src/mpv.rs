@@ -40,6 +40,9 @@ pub const JAVA_EVENT_FIRST_FRAME: jint = 1002;
 pub const JAVA_EVENT_RENDER_BACKEND: jint = 1003;
 
 pub const MPV_ERROR_SUCCESS: c_int = 0;
+/// mpv 的通用失败码。仅用于"`mpv_render_context_create` 返回成功却没给出上下文"这类
+/// 需要上报、但 mpv 没有给出具体错误码的兜底场景。
+pub const MPV_ERROR_GENERIC: c_int = -20;
 pub const MPV_RENDER_PARAM_API_TYPE: c_int = 1;
 pub const MPV_RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 pub const MPV_RENDER_PARAM_OPENGL_FBO: c_int = 3;

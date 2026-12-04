@@ -191,6 +191,10 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         return GyroNative.getRenderBackendFailure()
     }
 
+    override fun getAttemptedRenderBackend(): Int {
+        return GyroNative.getAttemptedRenderBackend()
+    }
+
     override fun isRenderBackendFallback(): Boolean {
         return GyroNative.isRenderBackendFallback()
     }

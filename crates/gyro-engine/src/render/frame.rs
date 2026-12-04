@@ -17,8 +17,9 @@ use super::{G_RENDER_EPOCH, G_SESSION};
 use crate::logic::{ContextRecovery, FirstFrameGate, RecoveryVerdict};
 use crate::mpv::{
     mpv_handle_guarded, with_api, with_api_logged, MpvOpenGLFbo, MpvOpenGLInitParams,
-    MpvRenderFrameInfo, MpvRenderParam, G_MPVP, MPV_ERROR_SUCCESS, MPV_RENDER_FRAME_INFO_REDRAW,
-    MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, MPV_RENDER_PARAM_FLIP_Y,
+    MpvRenderFrameInfo, MpvRenderParam, G_MPVP, MPV_ERROR_GENERIC, MPV_ERROR_SUCCESS,
+    MPV_RENDER_FRAME_INFO_REDRAW, MPV_RENDER_PARAM_API_TYPE,
+    MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, MPV_RENDER_PARAM_FLIP_Y,
     MPV_RENDER_PARAM_NEXT_FRAME_INFO, MPV_RENDER_PARAM_OPENGL_FBO,
     MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, MPV_RENDER_PARAM_OUTPUT_TRANSFORM,
     MPV_RENDER_PARAM_RENDERER, MPV_RENDER_PARAM_SKIP_RENDERING, MPV_RENDER_PARAM_SKIP_SUBTITLES,
@@ -389,6 +390,20 @@ pub unsafe fn recover_gl_context(
 
 // ---------- 渲染上下文生命周期 ----------
 
+/// 把一次创建尝试的原始返回值归一成"该上报的错误码"。
+///
+/// `rc == 0` 但上下文仍为空属于"mpv 声称成功却没给出指针"：这种情况必须合成一个非零错误码，
+/// 否则调用方看到 `error == 0` 会当成成功，表现为画面全黑且没有任何提示。
+fn resolve_renderer_error(rc: c_int, created: bool) -> c_int {
+    if created {
+        MPV_ERROR_SUCCESS
+    } else if rc != MPV_ERROR_SUCCESS {
+        rc
+    } else {
+        MPV_ERROR_GENERIC
+    }
+}
+
 /// Lazily creates the `mpv_render_context` once an EGL context is current.
 ///
 /// # Safety
@@ -466,39 +481,36 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         } else {
             desired
         };
-        let mut requested_error: i32 = 0;
         let mut fell_back = false;
         let mut rc = if desired == super::MPV_RENDERER_AUTO {
             try_create(super::MPV_RENDERER_GPU_NEXT, mpv_render_ctx)
         } else {
             try_create(desired, mpv_render_ctx)
         };
-        if (rc != MPV_ERROR_SUCCESS || mpv_render_ctx.is_null())
-            && desired == super::MPV_RENDERER_AUTO
-        {
+        // 成功 = 返回 0 且真的拿到了上下文；只判 rc 会把"返回 0 但指针为空"当成成功。
+        let mut created = rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null();
+        if !created && desired == super::MPV_RENDERER_AUTO {
             nlog(&format!(
                 "EGL: 自动档 gpu-next 创建失败 rc={rc}，回退至 gpu"
             ));
             *mpv_render_ctx = std::ptr::null_mut();
             actual = super::MPV_RENDERER_GPU;
             rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
+            created = rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null();
             // 回退成功：只标记"自动档回退"，不算失败，避免和显式失败共用一个错误码字段。
-            if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
-                fell_back = true;
-            } else {
-                // 自动档两条路都失败：退回的错误码必须上报，否则画面全黑且没有任何提示。
-                requested_error = rc;
-            }
-        } else if rc != MPV_ERROR_SUCCESS {
-            requested_error = rc;
+            fell_back = created;
         }
-        super::set_last_renderer_error(requested_error);
-        super::set_last_renderer_fallback(fell_back);
-        // 记录"这个配置值已经尝试过"，避免回退设备每次 attach 都重复拆建一次。
-        super::set_attempted_mpv_renderer(desired);
-        nlog("ATTACH[8]: mpv_render_context_create 返回");
-        if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
+        // 写入顺序：active → attempted → fallback → error 最后。
+        // 读端先读 error 再读其它字段，就能拿到同一次尝试的自洽快照（无需加锁）。
+        if created {
             super::set_active_mpv_renderer(actual);
+        }
+        super::set_attempted_mpv_renderer(desired);
+        super::set_last_renderer_fallback(fell_back);
+        // 自动档两条路都失败时上报的是回退那一次的 rc；rc == 0 但指针为空会被归一成通用错误码。
+        super::set_last_renderer_error(resolve_renderer_error(rc, created));
+        nlog("ATTACH[8]: mpv_render_context_create 返回");
+        if created {
             let label = if actual == super::MPV_RENDERER_GPU_NEXT {
                 "gpu-next"
             } else {
@@ -513,7 +525,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         // 失败也必须通知：UI 只在事件里读错误码/回退结论，不通知就等于失败没有用户可见入口。
         crate::events::notify_render_backend_changed();
 
-        if rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null() {
+        if created {
             (api.mpv_render_context_set_update_callback)(
                 *mpv_render_ctx,
                 Some(mpv_update_callback),
@@ -1168,5 +1180,35 @@ mod screenshot_tests {
         );
         assert_eq!(clamp_screenshot_dimensions(0, 1080, 4096), None);
         assert_eq!(clamp_screenshot_dimensions(1920, -1, 4096), None);
+    }
+}
+
+#[cfg(test)]
+mod renderer_error_tests {
+    use super::*;
+
+    #[test]
+    fn success_requires_a_real_context_pointer() {
+        // 返回 0 + 指针有效：成功，错误码必须是 0。
+        assert_eq!(MPV_ERROR_SUCCESS, resolve_renderer_error(0, true));
+    }
+
+    #[test]
+    fn rc_zero_with_null_context_is_reported() {
+        // 返回 0 但没给上下文：必须合成非零错误码，否则 UI 会以为成功而黑屏无提示。
+        let code = resolve_renderer_error(0, false);
+        assert_ne!(MPV_ERROR_SUCCESS, code);
+        assert_eq!(MPV_ERROR_GENERIC, code);
+    }
+
+    #[test]
+    fn mpv_error_code_is_preserved() {
+        assert_eq!(-13, resolve_renderer_error(-13, false));
+    }
+
+    #[test]
+    fn non_zero_rc_with_valid_context_is_still_success() {
+        // 指针有效即视为建成：不要把"返回了非零但给出了上下文"当成失败。
+        assert_eq!(MPV_ERROR_SUCCESS, resolve_renderer_error(-13, true));
     }
 }

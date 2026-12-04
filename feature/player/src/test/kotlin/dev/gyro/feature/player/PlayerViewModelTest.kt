@@ -23,6 +23,7 @@ import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
@@ -32,6 +33,7 @@ import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
+import dev.gyro.engine.MpvNativeBridge
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -40,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -723,6 +726,55 @@ class PlayerViewModelTest {
         assertEquals(1.25, fakeBridge.properties["video-zoom"] as Double, 0.0001)
         assertEquals(0.15, fakeBridge.properties["video-pan-x"] as Double, 0.0001)
         assertEquals(-0.25, fakeBridge.properties["video-pan-y"] as Double, 0.0001)
+    }
+
+    @Test
+    fun testExplicitGpuNextFailureOffersSwitchToGpu() = runPlayerTest {
+        backgroundScope.launch { viewModel.renderBackendNotice.collect {} }
+        runCurrent()
+
+        fakeBridge.attemptedRenderBackendResult = RenderBackendMode.GPU_NEXT.nativeCode
+        fakeBridge.renderBackendFailureResult = -13
+        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
+        advanceUntilIdle()
+
+        assertEquals(
+            RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = true),
+            viewModel.renderBackendNotice.value,
+        )
+    }
+
+    @Test
+    fun testAutoBackendFailureIsSurfacedWithoutSwitchAction() = runPlayerTest {
+        // 自动档两条路都失败：必须透出失败，但不能给"切换到 gpu"这种无效动作。
+        backgroundScope.launch { viewModel.renderBackendNotice.collect {} }
+        runCurrent()
+
+        fakeBridge.attemptedRenderBackendResult = RenderBackendMode.AUTO.nativeCode
+        fakeBridge.renderBackendFailureResult = -20
+        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
+        advanceUntilIdle()
+
+        assertEquals(
+            RenderBackendNotice.Failed(errorCode = -20, canSwitchToGpu = false),
+            viewModel.renderBackendNotice.value,
+        )
+    }
+
+    @Test
+    fun testGpuBackendFailureIsSurfacedWithoutSwitchAction() = runPlayerTest {
+        backgroundScope.launch { viewModel.renderBackendNotice.collect {} }
+        runCurrent()
+
+        fakeBridge.attemptedRenderBackendResult = RenderBackendMode.GPU.nativeCode
+        fakeBridge.renderBackendFailureResult = -13
+        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
+        advanceUntilIdle()
+
+        assertEquals(
+            RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = false),
+            viewModel.renderBackendNotice.value,
+        )
     }
 
     private class FakeMediaRepository : MediaRepository {

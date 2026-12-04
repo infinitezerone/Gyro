@@ -255,6 +255,8 @@
     <string name="player_editions_title">版本 / 节目流</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next 渲染上下文创建失败（错误码 %1$d）。</string>
     <string name="player_render_backend_failed_switch">切换到 gpu</string>
+    <string name="player_render_backend_failed_generic_message_fmt">渲染上下文创建失败（错误码 %1$d），当前无法输出画面。</string>
+    <string name="player_render_backend_failed_hint">请返回后重新进入播放，或重启应用再试。</string>
     <string name="player_render_backend_auto_fallback">gpu-next 不可用，已使用 gpu 播放</string>
 
     <!-- Settings: Storage & Folders -->

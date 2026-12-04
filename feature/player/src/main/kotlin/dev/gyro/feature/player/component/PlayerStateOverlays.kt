@@ -147,10 +147,14 @@ fun PlayerPlaybackErrorCard(
  *
  * 与 [PlayerPlaybackErrorCard] 独立：mpv 不会因为 render context 创建失败进入 ERROR，
  * 所以后端的失败必须有自己的展示通道，而不是借用播放错误状态。
+ *
+ * 只有显式 gpu-next 失败时才提供"切换到 gpu"：自动档已经试过 gpu，gpu 档自身失败更是无从
+ * 切换，给出按钮只会是无效操作，因此那种情况改为展示恢复提示。
  */
 @Composable
 fun PlayerRenderBackendFailureCard(
     errorCode: Int,
+    canSwitchToGpu: Boolean,
     onSwitchToGpu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -172,18 +176,30 @@ fun PlayerRenderBackendFailureCard(
             )
             Text(
                 text = stringResource(
-                    R.string.player_render_backend_failed_message_fmt,
+                    if (canSwitchToGpu) {
+                        R.string.player_render_backend_failed_message_fmt
+                    } else {
+                        R.string.player_render_backend_failed_generic_message_fmt
+                    },
                     errorCode,
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
-            OutlinedButton(
-                onClick = onSwitchToGpu,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-            ) {
-                Text(stringResource(R.string.player_render_backend_failed_switch))
+            if (canSwitchToGpu) {
+                OutlinedButton(
+                    onClick = onSwitchToGpu,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                ) {
+                    Text(stringResource(R.string.player_render_backend_failed_switch))
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.player_render_backend_failed_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.5f)
+                )
             }
         }
     }
@@ -197,6 +213,8 @@ fun PlayerRenderBackendFailureCard(
  */
 data class PlayerErrorUiState(
     val backendErrorCode: Int? = null,
+    /** 后端失败时是否还存在有意义的"切换到 gpu"动作（仅显式 gpu-next 失败为真）。 */
+    val canSwitchToGpu: Boolean = false,
     val playbackError: Throwable? = null,
     val failureReason: PlaybackFailureReason? = null,
     val isPipLayout: Boolean = false,
@@ -221,6 +239,7 @@ fun BoxScope.PlayerErrorOverlayHost(
     when {
         state.backendErrorCode != null -> PlayerRenderBackendFailureCard(
             errorCode = state.backendErrorCode,
+            canSwitchToGpu = state.canSwitchToGpu,
             onSwitchToGpu = onSwitchToGpu,
             modifier = modifier.align(Alignment.Center),
         )

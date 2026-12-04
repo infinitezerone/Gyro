@@ -76,8 +76,16 @@ sealed interface RenderBackendNotice {
     data object None : RenderBackendNotice
     /** 自动档回退为 gpu：起播提示一次。 */
     data object FellBack : RenderBackendNotice
-    /** 显式 gpu-next 创建失败：展示原因并提供切换入口。 */
-    data class Failed(val errorCode: Int) : RenderBackendNotice
+    /**
+     * 后端创建失败：任何档位失败都要透出，否则就是黑屏且没有任何提示。
+     *
+     * [canSwitchToGpu] 只在显式 gpu-next 失败时为真——自动档已经把 gpu 也试过了，gpu 档本身
+     * 失败更是无从切换，此时给出"切换到 gpu"只会是无效操作。
+     */
+    data class Failed(
+        val errorCode: Int,
+        val canSwitchToGpu: Boolean,
+    ) : RenderBackendNotice
 }
 
 @HiltViewModel
@@ -125,17 +133,18 @@ class PlayerViewModel @Inject constructor(
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
 
-    /** 渲染后端提示：只在自动档回退或显式后端失败时出现，与播放错误状态解耦。 */
+    /** 渲染后端提示：只在自动档回退或任一档位创建失败时出现，与播放错误状态解耦。 */
     val renderBackendNotice: StateFlow<RenderBackendNotice> = combine(
         session.renderBackendFailure,
         session.renderBackendFallback,
-        settings,
-    ) { failure, fellBack, userSettings ->
+    ) { failure, fellBack ->
         when {
-            failure != null && userSettings.renderBackendMode == RenderBackendMode.GPU_NEXT ->
-                RenderBackendNotice.Failed(failure)
-            fellBack && userSettings.renderBackendMode == RenderBackendMode.AUTO ->
-                RenderBackendNotice.FellBack
+            // 失败优先于回退提示：回退成功时 failure 依赖字段为 null，两者不会同时成立。
+            failure != null -> RenderBackendNotice.Failed(
+                errorCode = failure.errorCode,
+                canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
+            )
+            fellBack -> RenderBackendNotice.FellBack
             else -> RenderBackendNotice.None
         }
     }.stateIn(

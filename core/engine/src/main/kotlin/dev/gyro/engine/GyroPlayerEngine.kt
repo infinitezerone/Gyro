@@ -15,6 +15,7 @@ import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.UserSettings
+import dev.gyro.engine.api.RenderBackendFailure
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
@@ -120,8 +121,8 @@ class GyroPlayerEngine(
     private val _engineCoreInfo = MutableStateFlow(EngineCoreInfo())
     override val engineCoreInfo: StateFlow<EngineCoreInfo> = _engineCoreInfo.asStateFlow()
 
-    private val _renderBackendFailure = MutableStateFlow<Int?>(null)
-    override val renderBackendFailure: StateFlow<Int?> = _renderBackendFailure.asStateFlow()
+    private val _renderBackendFailure = MutableStateFlow<RenderBackendFailure?>(null)
+    override val renderBackendFailure: StateFlow<RenderBackendFailure?> = _renderBackendFailure.asStateFlow()
     private val _renderBackendFallback = MutableStateFlow(false)
     override val renderBackendFallback: StateFlow<Boolean> = _renderBackendFallback.asStateFlow()
 
@@ -424,7 +425,15 @@ class GyroPlayerEngine(
         }
         // 只有"为所选后端创建失败"才上报；成功或与本配置无关的失败都会被清成 null。
         // mpv 错误码为负值，不能用 > 0 判断，否则失败永远被当成"无待处理失败"。
-        _renderBackendFailure.value = bridge.getRenderBackendFailure().takeIf { it != 0 }
+        // 读取顺序固定：先 error、再 attempted。native 侧写入顺序是 attempted → error，
+        // 因此看到非零 error 时 attempted 必然属于同一次尝试，不会出现"错误码旧、档位新"。
+        val failureCode = bridge.getRenderBackendFailure().takeIf { it != 0 }
+        _renderBackendFailure.value = failureCode?.let { code ->
+            RenderBackendFailure(
+                errorCode = code,
+                attempted = RenderBackendMode.fromNativeCode(bridge.getAttemptedRenderBackend()),
+            )
+        }
         _renderBackendFallback.value = bridge.isRenderBackendFallback()
     }
 
