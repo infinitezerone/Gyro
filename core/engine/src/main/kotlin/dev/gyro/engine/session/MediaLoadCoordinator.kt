@@ -662,6 +662,16 @@ class MediaLoadCoordinator(
                 }
                 pausedMs = 0L
 
+                // 渲染后端创建失败时，"文件已加载但没有首帧"是必然结果，不是解码/网络故障。
+                // 在这里判超时只会在后端失败卡片下面再叠一张误归因的播放错误卡，所以整段看门狗
+                // 停摆：后端失败本身由独立卡片解释，恢复后首帧到达会把状态自然带回 READY。
+                // 读的是 native 已写入的原子快照，不会阻塞，也不属于 mpv 同步读。
+                if (bridge.getRenderBackendFailure() != 0) {
+                    idleMs = 0L
+                    noPictureMs = 0L
+                    continue
+                }
+
                 idleMs = if (moved || snapshot.firstFrameRendered) 0L else idleMs + PROGRESS_POLL_MS
                 // The clock is deliberately not part of this signal: mpv happily keeps decoding
                 // audio while its video output never presents, so a moving position is exactly

@@ -107,12 +107,13 @@ class PlayerViewModel @Inject constructor(
     val state: StateFlow<PlaybackSnapshot> get() = session.state
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
 
-    /** 渲染后端提示（与播放错误状态相互独立）。 */
-    fun dismissRenderBackendFailure() = session.dismissRenderBackendFailure()
-
-    /** 用户在失败弹窗里确认：把持久化的渲染后端改成 gpu。 */
+    /**
+     * 用户在失败卡片里确认：把持久化的渲染后端改成 gpu。
+     *
+     * 这里不抢先清空失败提示：清空必须由 native 的创建结果驱动（`RENDER_BACKEND` 事件）。
+     * 抢清会在"卡片消失"与"画面恢复"之间留出空窗，露出被它压住的误报播放错误卡片。
+     */
     fun switchRenderBackendToGpu() {
-        session.dismissRenderBackendFailure()
         viewModelScope.launch {
             settingsRepository.setRenderBackend(RenderBackendMode.GPU)
         }

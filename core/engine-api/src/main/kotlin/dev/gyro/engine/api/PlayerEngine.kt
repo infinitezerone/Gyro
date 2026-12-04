@@ -168,9 +168,6 @@ interface PlayerEngine {
     val renderBackendFallback: StateFlow<Boolean>
         get() = DEFAULT_RENDER_BACKEND_FALLBACK
 
-    /** UI 处理完（切换或保留）后清空失败提示。 */
-    fun dismissRenderBackendFailure() {}
-
     private companion object {
         val DEFAULT_ENGINE_CORE_INFO = MutableStateFlow(EngineCoreInfo())
         val DEFAULT_RENDER_BACKEND_FAILURE = MutableStateFlow<RenderBackendFailure?>(null)

@@ -126,10 +126,6 @@ class GyroPlayerEngine(
     private val _renderBackendFallback = MutableStateFlow(false)
     override val renderBackendFallback: StateFlow<Boolean> = _renderBackendFallback.asStateFlow()
 
-    override fun dismissRenderBackendFailure() {
-        _renderBackendFailure.value = null
-    }
-
     private val _facts = MutableSharedFlow<PlaybackFact>(extraBufferCapacity = 8)
     override val facts: Flow<PlaybackFact> = _facts.asSharedFlow()
 
@@ -393,26 +389,25 @@ class GyroPlayerEngine(
     }
 
     private fun dispatchPlaybackEvent(event: MpvEvent) {
-        // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
-        // advanced the epoch while this event was queued behind a slow mpv property read.
-        if (event.epoch < bridge.currentEpoch()) return
+        // 渲染后端是"渲染上下文级"的事实，不属于某一次加载：必须在 epoch 门控之前同步。
+        // 否则切集或冷启动把 epoch 推进后，这条事件会被当成过期加载事件丢掉，而它只在
+        // 创建 context 时发一次，不会再发第二次，UI 会永久停留在旧的后端/失败状态。
         if (event is MpvEvent.Lifecycle && event.id == MpvNativeBridge.Event.RENDER_BACKEND) {
             syncActiveRenderBackend()
         }
+        // Re-check epoch after any async hop through eventWorkQueue: a newer load/stop may have
+        // advanced the epoch while this event was queued behind a slow mpv property read.
+        if (event.epoch < bridge.currentEpoch()) return
         store.batch {
             subsystems.forEach { it.onEvent(event) }
         }
     }
 
     private fun refreshEngineCoreInfo() {
-        val activeBackend = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
-        _engineCoreInfo.value = _engineCoreInfo.value.copy(
-            activeRenderBackend = activeBackend,
-            isNativeInitialized = true,
-        )
-        store.update {
-            if (it.activeRenderBackend == activeBackend) it else it.copy(activeRenderBackend = activeBackend)
-        }
+        // 与事件走同一个读取路径：事件可能因为"发出时 VM 未就绪"或"采集器尚未订阅"而丢失，
+        // 冷启动/重建引擎后必须靠这次 level-triggered 回读把后端事实补齐。
+        syncActiveRenderBackend()
+        _engineCoreInfo.value = _engineCoreInfo.value.copy(isNativeInitialized = true)
     }
 
     private fun syncActiveRenderBackend() {
@@ -621,11 +616,21 @@ class GyroPlayerEngine(
                     error = null,
                     playbackState = PlaybackState.IDLE,
                     isPlaying = false,
-                    currentUri = null
+                    currentUri = null,
+                    activeRenderBackend = EngineCoreInfo().activeRenderBackend,
                 )
             }
             subsystems.forEach { it.reset() }
         }
+        // 后端事实只属于本会话的渲染上下文；留着会让下一次进入播放页先闪一张上一轮的失败卡。
+        // 只重置会话相关字段并保留 mpvVersion：整体替换成默认值会把它清空，而本类没有回填路径
+        // （版本号由 EngineCoreInfoProvider 在更外层补齐，这里不该主动抹掉）。
+        _renderBackendFailure.value = null
+        _renderBackendFallback.value = false
+        _engineCoreInfo.value = _engineCoreInfo.value.copy(
+            activeRenderBackend = EngineCoreInfo().activeRenderBackend,
+            isNativeInitialized = false,
+        )
         isInitialized.set(false)
         bridge.destroy()
     }

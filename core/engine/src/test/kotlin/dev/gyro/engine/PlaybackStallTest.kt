@@ -173,6 +173,32 @@ class PlaybackStallTest {
     }
 
     @Test
+    fun `a failed render backend is never reported as a decoder that presents nothing`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("file:///tmp/black-screen.mp4")
+            bridge.emitPropertyFlag("pause", false)
+            bridge.emitFileLoaded()
+
+            // 渲染上下文建不出来时，"已加载但没有首帧"是必然现象而非解码故障；这里判超时
+            // 只会在后端失败卡片下面再叠一张误归因的播放错误卡。
+            bridge.renderBackendFailureResult = -20
+            advanceTimeBy(
+                MediaLoadCoordinator.NO_PICTURE_TIMEOUT_MS +
+                    MediaLoadCoordinator.STALL_TIMEOUT_MS
+            )
+            runCurrent()
+
+            assertNotEquals(PlaybackState.ERROR, engine.playbackState.value)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
     fun `a file whose clock advances but never presents a frame is still a decoder failure`() = runTest {
         val bridge = FakeMpvNativeBridge()
         val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))

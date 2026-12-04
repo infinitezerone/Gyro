@@ -720,6 +720,48 @@ class GyroPlayerEngineTest {
     }
 
     @Test
+    fun testStaleEpochRenderBackendEventStillUpdatesBackendState() {
+        engine.attachSurface(Any())
+        engine.load(TestUri("file:///tmp/first.mp4"))
+        val staleEpoch = fakeBridge.currentEpoch()
+
+        engine.load(TestUri("file:///tmp/second.mp4"))
+        assertTrue(fakeBridge.currentEpoch() > staleEpoch)
+
+        // RENDER_BACKEND 描述的是渲染上下文，不属于某一次加载：epoch 过期也必须采纳，
+        // 否则切集/冷启动把这个事件丢掉之后，它不会再发第二次。
+        fakeBridge.attemptedRenderBackendResult =
+            dev.gyro.core.model.RenderBackendMode.GPU_NEXT.nativeCode
+        fakeBridge.renderBackendFailureResult = -13
+        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND, epoch = staleEpoch)
+
+        val failure = engine.renderBackendFailure.value
+        assertEquals(-13, failure?.errorCode)
+        assertEquals(dev.gyro.core.model.RenderBackendMode.GPU_NEXT, failure?.attempted)
+    }
+
+    @Test
+    fun testReleaseClearsRenderBackendSessionState() {
+        engine.attachSurface(Any())
+        fakeBridge.attemptedRenderBackendResult =
+            dev.gyro.core.model.RenderBackendMode.AUTO.nativeCode
+        fakeBridge.renderBackendFailureResult = -20
+        fakeBridge.renderBackendFallbackResult = true
+        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
+        assertEquals(-20, engine.renderBackendFailure.value?.errorCode)
+
+        engine.release()
+
+        assertEquals(null, engine.renderBackendFailure.value)
+        assertEquals(false, engine.renderBackendFallback.value)
+        assertEquals(false, engine.engineCoreInfo.value.isNativeInitialized)
+        assertEquals(
+            dev.gyro.core.model.RenderBackendMode.GPU,
+            engine.engineCoreInfo.value.activeRenderBackend,
+        )
+    }
+
+    @Test
     fun testPauseAndCachePropertiesDoNotClobberTerminalErrorOrEnded() {
         engine.attachSurface(Any())
         engine.load(TestUri("file:///tmp/terminal.mp4"))
