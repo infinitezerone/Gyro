@@ -91,12 +91,11 @@ import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerEmptyStateCard
+import dev.gyro.feature.player.component.PlayerErrorOverlayHost
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
-import dev.gyro.feature.player.component.PlayerPlaybackErrorCard
 import dev.gyro.feature.player.component.PlayerNoticePill
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
-import dev.gyro.feature.player.component.PlayerRenderBackendFailureCard
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerSkipUndoPill
 import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
@@ -639,30 +638,17 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
         )
 
-        // 1b. Full-screen error overlays. Only one of them may exist: the backend failure explains
-        // why there is no picture at all, so it wins over the generic playback error card.
-        val backendFailure = renderBackendNotice as? RenderBackendNotice.Failed
-        val playbackError =
-            if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null
-        when {
-            isPipLayout -> Unit
-            backendFailure != null -> PlayerRenderBackendFailureCard(
-                errorCode = backendFailure.errorCode,
-                onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(24.dp),
-            )
-            playbackError != null -> PlayerPlaybackErrorCard(
-                error = playbackError,
-                onRetry = { activeUri?.let { openUri(it) } },
-                failureReason = failureReason,
-                onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(24.dp),
-            )
-        }
+        // 1b. 全屏错误卡片：后端失败与播放错误在这里互斥收敛，最多只有一张。
+        PlayerErrorOverlayHost(
+            backendErrorCode = (renderBackendNotice as? RenderBackendNotice.Failed)?.errorCode,
+            playbackError =
+                if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
+            failureReason = failureReason,
+            isPipLayout = isPipLayout,
+            onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
+            onRetry = { activeUri?.let { openUri(it) } },
+            onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+        )
 
         // 2. Buffering Spinner
         if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {

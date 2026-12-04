@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -180,6 +181,43 @@ fun PlayerRenderBackendFailureCard(
                 Text(stringResource(R.string.player_render_backend_failed_switch))
             }
         }
+    }
+}
+
+/**
+ * 全屏错误卡片的唯一裁决点。
+ *
+ * 同一时刻只允许存在一张卡片：后端创建失败解释了"为什么完全没有画面"，因此优先于
+ * 通用播放错误卡片。两个卡片各自独立聚合状态，但展示在这里互斥收敛。
+ */
+@Composable
+fun BoxScope.PlayerErrorOverlayHost(
+    backendErrorCode: Int?,
+    playbackError: Throwable?,
+    failureReason: PlaybackFailureReason?,
+    isPipLayout: Boolean,
+    onSwitchToGpu: () -> Unit,
+    onRetry: () -> Unit,
+    onSkipNext: (() -> Unit)?,
+) {
+    if (isPipLayout) return
+    when {
+        backendErrorCode != null -> PlayerRenderBackendFailureCard(
+            errorCode = backendErrorCode,
+            onSwitchToGpu = onSwitchToGpu,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(24.dp),
+        )
+        playbackError != null -> PlayerPlaybackErrorCard(
+            error = playbackError,
+            onRetry = onRetry,
+            failureReason = failureReason,
+            onSkipNext = onSkipNext,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(24.dp),
+        )
     }
 }
 
