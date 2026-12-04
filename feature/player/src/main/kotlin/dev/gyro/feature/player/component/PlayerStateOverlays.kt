@@ -58,8 +58,6 @@ fun PlayerPlaybackErrorCard(
     modifier: Modifier = Modifier,
     failureReason: PlaybackFailureReason? = null,
     onSkipNext: (() -> Unit)? = null,
-    renderBackendFailure: Int? = null,
-    onSwitchRenderBackendToGpu: (() -> Unit)? = null,
 ) {
     // The cause is not rendered directly; keeping it as a parameter makes the failure identity
     // part of the composable's inputs, so switching to a different error does not reuse stale content.
@@ -105,23 +103,6 @@ fun PlayerPlaybackErrorCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
-            if (renderBackendFailure != null) {
-                Text(
-                    text = stringResource(
-                        R.string.player_render_backend_failed_message_fmt,
-                        renderBackendFailure,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.7f)
-                )
-                OutlinedButton(
-                    onClick = { onSwitchRenderBackendToGpu?.invoke() },
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                ) {
-                    Text(stringResource(R.string.player_render_backend_failed_switch))
-                }
-            }
             if (failureReason !is PlaybackFailureReason.PlayerUnresponsive) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,6 +131,53 @@ fun PlayerPlaybackErrorCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 渲染后端创建失败卡片。
+ *
+ * 与 [PlayerPlaybackErrorCard] 独立：mpv 不会因为 render context 创建失败进入 ERROR，
+ * 所以后端的失败必须有自己的展示通道，而不是借用播放错误状态。
+ */
+@Composable
+fun PlayerRenderBackendFailureCard(
+    errorCode: Int,
+    onSwitchToGpu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = 0.82f))
+    ) {
+        Column(
+            modifier = Modifier.padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Icon(
+                imageVector = GyroIcons.Error,
+                contentDescription = null,
+                tint = GyroColors.Error,
+                modifier = Modifier.size(54.dp)
+            )
+            Text(
+                text = stringResource(
+                    R.string.player_render_backend_failed_message_fmt,
+                    errorCode,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.7f)
+            )
+            OutlinedButton(
+                onClick = onSwitchToGpu,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            ) {
+                Text(stringResource(R.string.player_render_backend_failed_switch))
             }
         }
     }

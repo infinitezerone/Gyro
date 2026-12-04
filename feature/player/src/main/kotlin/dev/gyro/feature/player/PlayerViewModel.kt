@@ -71,6 +71,15 @@ import kotlin.math.abs
  * Consumes solely the application-scoped [PlaybackSession] contract and repositories without
  * holding direct references to the underlying engine or owning playback lifecycle state machines.
  */
+/** 渲染后端相关的独立 UI 状态，不与播放错误状态合并。 */
+sealed interface RenderBackendNotice {
+    data object None : RenderBackendNotice
+    /** 自动档回退为 gpu：起播提示一次。 */
+    data object FellBack : RenderBackendNotice
+    /** 显式 gpu-next 创建失败：展示原因并提供切换入口。 */
+    data class Failed(val errorCode: Int) : RenderBackendNotice
+}
+
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     val session: PlaybackSession,
@@ -89,9 +98,8 @@ class PlayerViewModel @Inject constructor(
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
-    val renderBackendFailure: StateFlow<Int?> get() = session.renderBackendFailure
-    val renderBackendFallback: StateFlow<Boolean> get() = session.renderBackendFallback
 
+    /** 渲染后端提示（与播放错误状态相互独立）。 */
     fun dismissRenderBackendFailure() = session.dismissRenderBackendFailure()
 
     /** 用户在失败弹窗里确认：把持久化的渲染后端改成 gpu。 */
@@ -116,6 +124,25 @@ class PlayerViewModel @Inject constructor(
 
     val settings: StateFlow<UserSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+
+    /** 渲染后端提示：只在自动档回退或显式后端失败时出现，与播放错误状态解耦。 */
+    val renderBackendNotice: StateFlow<RenderBackendNotice> = combine(
+        session.renderBackendFailure,
+        session.renderBackendFallback,
+        settings,
+    ) { failure, fellBack, userSettings ->
+        when {
+            failure != null && userSettings.renderBackendMode == RenderBackendMode.GPU_NEXT ->
+                RenderBackendNotice.Failed(failure)
+            fellBack && userSettings.renderBackendMode == RenderBackendMode.AUTO ->
+                RenderBackendNotice.FellBack
+            else -> RenderBackendNotice.None
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        RenderBackendNotice.None,
+    )
 
     val skipProfile: StateFlow<SkipProfile?> get() = session.skip.currentProfile
     val suppressedAutoSkipKinds: StateFlow<Set<dev.gyro.core.model.SkipSegmentKind>>

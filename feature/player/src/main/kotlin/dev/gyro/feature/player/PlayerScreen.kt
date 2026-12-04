@@ -65,7 +65,6 @@ import kotlinx.coroutines.launch
 import coil3.request.ImageRequest
 import dev.gyro.core.common.toUri
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
-import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
@@ -96,6 +95,7 @@ import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.PlayerNoticePill
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
+import dev.gyro.feature.player.component.PlayerRenderBackendFailureCard
 import dev.gyro.feature.player.component.PlayerSkipSegmentPill
 import dev.gyro.feature.player.component.PlayerSkipUndoPill
 import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
@@ -180,8 +180,7 @@ fun PlayerScreen(
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
-    val renderBackendFailure by viewModel.renderBackendFailure.collectAsStateWithLifecycle()
-    val renderBackendFallback by viewModel.renderBackendFallback.collectAsStateWithLifecycle()
+    val renderBackendNotice by viewModel.renderBackendNotice.collectAsStateWithLifecycle()
 
     val resources = LocalResources.current
     var pendingAutoSkipUndo by remember { mutableStateOf<PlaybackSessionEvent.AutoSkipped?>(null) }
@@ -578,9 +577,10 @@ fun PlayerScreen(
     val backendSnackbarHostState = remember { SnackbarHostState() }
     val autoBackendFallbackHint =
         stringResource(dev.gyro.core.designsystem.R.string.player_render_backend_auto_fallback)
-    LaunchedEffect(renderBackendFallback, liveSettings.renderBackendMode) {
-        if (isPipLayout || !renderBackendFallback) return@LaunchedEffect
-        if (liveSettings.renderBackendMode != RenderBackendMode.AUTO) return@LaunchedEffect
+    LaunchedEffect(renderBackendNotice, isPipLayout) {
+        if (isPipLayout || renderBackendNotice != RenderBackendNotice.FellBack) {
+            return@LaunchedEffect
+        }
         backendSnackbarHostState.showSnackbar(autoBackendFallbackHint)
     }
 
@@ -639,10 +639,19 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
             onRetryPlayback = { activeUri?.let { openUri(it) } },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
-            renderBackendFailure = renderBackendFailure
-                .takeIf { liveSettings.renderBackendMode == RenderBackendMode.GPU_NEXT },
-            onSwitchRenderBackendToGpu = { viewModel.switchRenderBackendToGpu() },
         )
+
+        // 1b. Render backend failure card: independent from the playback error card.
+        val backendFailure = renderBackendNotice as? RenderBackendNotice.Failed
+        if (backendFailure != null && !isPipLayout) {
+            PlayerRenderBackendFailureCard(
+                errorCode = backendFailure.errorCode,
+                onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+            )
+        }
 
         // 2. Buffering Spinner
         if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
