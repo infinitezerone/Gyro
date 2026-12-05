@@ -153,9 +153,9 @@ internal fun filmstripTimeFromVisibleItem(
 @Composable
 fun PreciseSeekingPanel(
     scrubState: PlayerScrubState,
-    currentTimeMs: Long,
-    durationMs: Long,
-    bufferedPosMs: Long,
+    timePosMsProvider: () -> Long,
+    durationMsProvider: () -> Long,
+    bufferedPosMsProvider: () -> Long,
     chapters: List<ChapterInfo>,
     fallbackBitmap: Bitmap?,
     onSeekToFraction: (Float) -> Unit,
@@ -182,6 +182,16 @@ fun PreciseSeekingPanel(
             slideOutVertically(animationSpec = tween(140, easing = FastOutLinearInEasing)) { it },
         modifier = modifier
     ) {
+        // Read the high-frequency clocks here, inside the panel's own composition scope: while the
+        // panel is hidden its content is not composed, so stable playback no longer invalidates
+        // PlayerControlsOverlay every time the position/buffer flows tick.
+        val durationMs = durationMsProvider()
+        val bufferedPosMs = bufferedPosMsProvider()
+        val currentTimeMs = if (scrubState.isActive && durationMs > 0L) {
+            (scrubState.fraction * durationMs).toLong()
+        } else {
+            timePosMsProvider()
+        }
         val coroutineScope = rememberCoroutineScope()
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         val pullDownThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }

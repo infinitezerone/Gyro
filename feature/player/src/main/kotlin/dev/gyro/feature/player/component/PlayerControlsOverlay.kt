@@ -323,13 +323,9 @@ fun BoxScope.PlayerControlsOverlay(
         // 5. YouTube 风格精准选帧胶片微调面板（一整排连续可横向滚动的缩略图胶卷，上滑后常驻保持）
         PreciseSeekingPanel(
             scrubState = scrubState,
-            currentTimeMs = if (scrubState.isActive && durationMs() > 0L) {
-                (scrubState.fraction * durationMs()).toLong()
-            } else {
-                timePosMs()
-            },
-            durationMs = durationMs(),
-            bufferedPosMs = bufferedPosMs(),
+            timePosMsProvider = timePosMs,
+            durationMsProvider = durationMs,
+            bufferedPosMsProvider = bufferedPosMs,
             chapters = chapters,
             fallbackBitmap = posterBitmap,
             onSeekToFraction = actions.onSeekToFraction,
