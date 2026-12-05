@@ -1,0 +1,8 @@
+{
+  "runs": 5,
+  "p50MaxMs": 950,
+  "maxMs": 1100,
+  "requireAllRunsAlive": true,
+  "forbidTimeoutFallback": true,
+  "notes": "P50 950 ms = measured P50 776 ms (PLK110, HEVC 1080p, cold launch via ACTION_VIEW) + ~22%. Max 1100 ms covers the observed 862 ms upper bound with headroom. Re-derive both numbers after more samples or a device/ROM change."
+}
