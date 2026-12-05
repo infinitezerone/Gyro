@@ -115,31 +115,48 @@ Notes for later:
 - If judder returns, log `frame-drop-count` while playing: a growing count means mpv is dropping, a
   static count with visible judder means the compositor is discarding frames we still submit.
 
-### HDR output (gpu-next is unreachable)
+### HDR output and renderer backends
 
-Status: HDR10/HLG lighting is wired end to end. gpu-next — and therefore Dolby Vision — cannot be
-enabled with the shipped dependency at all, so the code carries no switch for it.
+Status: HDR10/HLG lighting is wired end to end, and `gpu-next` (libplacebo) is the preferred
+renderer.
 
-- `dev.jdtech.mpv:libmpv:1.0.0` bundles **mpv v0.41.0**, whose render API only exposes
-  `libmpv_gpu` (`video/out/gpu/libmpv_gpu.c`). `MPV_RENDER_PARAM_BACKEND` does not exist in
-  `render.h` (the enum ends at `SW_POINTER = 20`), and unknown render params are skipped silently,
-  so `vo-backend=gpu-next` returns success while the session keeps running `vo_gpu`. Upstream
-  support is still an open draft (mpv-player/mpv#16818), absent from v0.42.0 as well.
-- Because the render path pins `vo=libmpv` with `gpu-api=opengl`, `vo` is a protected mpv.conf key
-  and the engine never reads a renderer choice from settings. There is no `voRenderer` field, no
-  `gpu-next` preset and no `GPU_NEXT_RENDER_API_SUPPORTED` flag to keep in sync — adding the
-  backend later means changing the render path itself, not flipping a constant.
-- Dolby Vision sources are still detected: `VideoGeometryCoordinator` skips PQ hardware lighting
-  for Profile 5 (ICtCp), which vo_gpu would otherwise render with a strong purple/green tint. They
-  play as tone-mapped SDR, not as DV.
-- HDR path: `hdr-capable` (a fake option intercepted in `jni.rs`) tells the EGL layer to pick a
-  10-bit config before the first surface exists; `hdr-output` still drives the per-file decision.
-  `EGL_GL_COLORSPACE_BT2020_PQ` is requested in `SurfaceSlot::create_window_surface` for every
-  creation path (attach, format-change rebuild, recovery).
-- The window surface carries its colourspace, so `GyroSurfaceView.surfaceChanged` asks for a
-  rebuild (`RenderCommand::RebuildSurface`) when the buffer format flips between 8-bit and 10-bit.
-- `displayHdrCapable` (`VideoGeometryCoordinator.setDisplayHdrCapable`, fed by `Display.isHdr`)
-  gates PQ output itself, not just the window colour mode: on an SDR panel mpv must tone-map
-  instead of being told `target-trc=pq`.
-- Switching the renderer or the HDR mode at runtime cannot re-pick the EGL config; it is chosen
-  once per render thread, so a mode change that needs 10 extra bits takes effect on next start.
+This section replaces an earlier note that concluded `gpu-next` was unreachable. That held only for
+the prebuilt `dev.jdtech.mpv:libmpv:1.0.0` AAR, which bundled mpv v0.41.0. The shipped `libmpv.so`
+is built by this repo's `build-mpv-libs` workflow from mpv master plus `patches/mpv/*.patch`
+(v0.42.0 at the time of writing) and does contain libplacebo.
+
+Worth keeping from the old note is the failure mode, not the conclusion: the renderer is selected
+with `MPV_RENDER_PARAM_RENDERER` carrying a `"gpu"` / `"gpu-next"` string.
+`MPV_RENDER_PARAM_BACKEND` does not exist in `render.h`, and unknown render params are skipped
+silently, so asking for `vo-backend=gpu-next` returns success while the session keeps running
+`vo_gpu`. Silent success on a wrong param is what to look for when a backend "seems enabled but
+isn't".
+
+Backend selection (`render/frame.rs`):
+
+- `MPV_RENDERER_AUTO` (the default) tries `gpu-next` and falls back to `gpu` for that creation
+  only; the configured mode is untouched and the event is recorded as a fallback, not a failure.
+- An explicit backend never falls back. `getRenderBackendFailure` carries the mpv error so the UI
+  can offer a switch to `gpu`, and `getAttemptedRenderBackend` tells it which tier actually failed
+  — a `gpu-next` failure is the only one where "switch to gpu" means anything.
+- `native_set_render_backend` only records the desired backend. It takes effect the next time a
+  render context is created; a running session does not re-pick its EGL config, so a change that
+  needs 10 extra bits applies on the next surface attach, not immediately.
+
+Hybrid transform: when `gpu-next` is active and the transform is non-identity, `render/blit.rs`
+renders offscreen into an FBO and blits with a 2D matrix quad, keeping scale / rotation / pan /
+hFlip exact without a black flash.
+
+HDR path:
+
+- `hdr-capable` (a fake option intercepted in `jni.rs`) drives `prefer_10bit`, which picks the EGL
+  config before any surface exists. The config is chosen once per render thread, so it cannot be
+  re-picked mid-session.
+- `EGL_GL_COLORSPACE_BT2020_PQ` is requested for PQ output on every window-surface creation path
+  (attach, format-change rebuild, recovery).
+- The window surface carries its colourspace, so a buffer-format flip between 8-bit and 10-bit asks
+  for `RenderCommand::RebuildSurface` through `requestSurfaceRebuild()`.
+- Dolby Vision is never passed through: Profile 5 is ICtCp, which `vo_gpu` cannot convert cleanly
+  (it would render with a strong purple/green tint), so DV sources play as tone-mapped SDR. That
+  decision lives in `HdrOutputPlanner`, not in the geometry coordinator.
+
