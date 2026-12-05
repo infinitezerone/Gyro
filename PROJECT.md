@@ -147,6 +147,13 @@ Data Flow:
 - `:core:datastore`, `:core:data`, `:core:engine-api`, `:core:domain`, `:feature:*`, and `:app` cannot import or reference `kotlinx.coroutines.Dispatchers`, relying instead on main-safe repositories and injected `@Dispatcher(GyroDispatchers.*)`.
 It is wired into the root `check` task and `:app:preBuild`, so it runs on `assembleDebug`/`build`. Test sources are out of scope on purpose. The rules live in `build-logic/convention/.../ModuleBoundaryPlugin.kt`.
 
+## Release Gates
+Pre-release decisions that must be revisited before the first public release. This section records the decision, not a migration plan.
+
+| Gate | Current decision | Re-evaluate before |
+|---|---|---|
+| Room schema versioning | Pre-release builds keep `fallbackToDestructiveMigration`: no migrations are written, and any schema change may drop local playback history, progress, favorites and remote sources. | The first public release: enable `exportSchema`, add `v1 -> v2` migration coverage, or explicitly record that wiping data on the first public version is acceptable. |
+
 ## Known Issues / TODO
 
 ### High-frame-rate sources judder
