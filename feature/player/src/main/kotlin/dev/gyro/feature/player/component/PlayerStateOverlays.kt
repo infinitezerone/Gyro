@@ -47,6 +47,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.VideoDimensions
+import dev.gyro.feature.player.RenderBackendNotice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -212,9 +213,8 @@ fun PlayerRenderBackendFailureCard(
  * 纯数据、也无法稳定比较，反而把"HUD 状态"和"回调"两件事搅在一起。
  */
 data class PlayerErrorUiState(
-    val backendErrorCode: Int? = null,
-    /** 后端失败时是否还存在有意义的"切换到 gpu"动作（仅显式 gpu-next 失败为真）。 */
-    val canSwitchToGpu: Boolean = false,
+    /** 直接持有 domain 的 sealed 结论，而不是把它拆成两个可独立存在的字段。 */
+    val backendNotice: RenderBackendNotice = RenderBackendNotice.None,
     val playbackError: Throwable? = null,
     val failureReason: PlaybackFailureReason? = null,
     val isPipLayout: Boolean = false,
@@ -236,10 +236,11 @@ fun BoxScope.PlayerErrorOverlayHost(
 ) {
     if (state.isPipLayout) return
     val playbackError = state.playbackError
+    val backendFailure = state.backendNotice as? RenderBackendNotice.Failed
     when {
-        state.backendErrorCode != null -> PlayerRenderBackendFailureCard(
-            errorCode = state.backendErrorCode,
-            canSwitchToGpu = state.canSwitchToGpu,
+        backendFailure != null -> PlayerRenderBackendFailureCard(
+            errorCode = backendFailure.errorCode,
+            canSwitchToGpu = backendFailure.canSwitchToGpu,
             onSwitchToGpu = onSwitchToGpu,
             modifier = modifier.align(Alignment.Center),
         )

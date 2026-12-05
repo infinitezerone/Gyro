@@ -553,8 +553,7 @@ fun PlayerScreen(
         // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡
         PlayerErrorOverlayHost(
             state = PlayerErrorUiState(
-                backendErrorCode = (renderBackendNotice as? RenderBackendNotice.Failed)?.errorCode,
-                canSwitchToGpu = (renderBackendNotice as? RenderBackendNotice.Failed)?.canSwitchToGpu == true,
+                backendNotice = renderBackendNotice,
                 playbackError =
                     if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
                 failureReason = failureReason,

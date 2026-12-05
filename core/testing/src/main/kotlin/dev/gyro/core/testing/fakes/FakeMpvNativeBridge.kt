@@ -214,8 +214,6 @@ class FakeMpvNativeBridge(
     var renderBackendFallbackResult: Boolean = false
 
     override fun getRenderBackendFailure(): Int = renderBackendFailureResult
-    override fun getAttemptedRenderBackend(): Int = attemptedRenderBackendResult
-    override fun isRenderBackendFallback(): Boolean = renderBackendFallbackResult
 
     override fun getRenderBackendFacts(): RenderBackendFacts = RenderBackendFacts(
         desired = renderBackendResult,

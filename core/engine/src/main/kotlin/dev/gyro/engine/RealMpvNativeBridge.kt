@@ -195,14 +195,6 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         return GyroNative.getRenderBackendFailure()
     }
 
-    override fun getAttemptedRenderBackend(): Int {
-        return GyroNative.getAttemptedRenderBackend()
-    }
-
-    override fun isRenderBackendFallback(): Boolean {
-        return GyroNative.isRenderBackendFallback()
-    }
-
     override fun getRenderBackendFacts(): RenderBackendFacts {
         // 打包格式见 native `getRenderBackendSnapshot`：低 32 位是四个档位/标志，高 32 位是
         // mpv 错误码（i32 按位保留符号，所以整块要先无符号右移再截断成 Int）。

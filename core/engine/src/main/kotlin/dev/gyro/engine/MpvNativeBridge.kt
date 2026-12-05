@@ -212,16 +212,6 @@ interface MpvNativeBridge {
     fun getRenderBackendFailure(): Int = 0
 
     /**
-     * Returns the config value the last render-context creation attempt used (`0 = gpu`,
-     * `1 = gpu-next`, `3 = auto`, `2 = never attempted`).
-     *
-     * Paired with [getRenderBackendFailure]: read the failure first, then this one, so the two
-     * values describe the same attempt (native writes this field before the error code).
-     */
-    fun getAttemptedRenderBackend(): Int = 2
-    fun isRenderBackendFallback(): Boolean = false
-
-    /**
      * One consistent read of every render-backend fact.
      *
      * These six values are six sides of one fact and used to be read through five separate calls.

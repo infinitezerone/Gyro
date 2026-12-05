@@ -73,8 +73,6 @@ internal object GyroNative {
     external fun getActiveRenderBackend(): Int
     external fun isRenderContextReady(): Boolean
     external fun getRenderBackendFailure(): Int
-    external fun getAttemptedRenderBackend(): Int
-    external fun isRenderBackendFallback(): Boolean
 
     /** One packed read of every render-backend fact; layout documented in Rust `jni.rs`. */
     external fun getRenderBackendSnapshot(): Long
