@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.Surface
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.RenderBackendFacts
 import dev.gyro.engine.video.HdrColorSpaceSupport
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -215,6 +216,15 @@ class FakeMpvNativeBridge(
     override fun getRenderBackendFailure(): Int = renderBackendFailureResult
     override fun getAttemptedRenderBackend(): Int = attemptedRenderBackendResult
     override fun isRenderBackendFallback(): Boolean = renderBackendFallbackResult
+
+    override fun getRenderBackendFacts(): RenderBackendFacts = RenderBackendFacts(
+        desired = renderBackendResult,
+        active = renderBackendResult,
+        attempted = attemptedRenderBackendResult,
+        errorCode = renderBackendFailureResult,
+        fellBack = renderBackendFallbackResult,
+        contextReady = renderContextReady,
+    )
 
     /** `Unknown` mimics a render thread that has not probed EGL yet. */
     @Volatile

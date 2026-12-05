@@ -262,6 +262,11 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             fn_ptr: native_is_render_backend_fallback as *mut c_void,
         },
         jni::NativeMethod {
+            name: "getRenderBackendSnapshot".into(),
+            sig: "()J".into(),
+            fn_ptr: native_get_render_backend_snapshot as *mut c_void,
+        },
+        jni::NativeMethod {
             name: "command".into(),
             sig: "([Ljava/lang/String;)V".into(),
             fn_ptr: native_command as *mut c_void,
@@ -718,6 +723,31 @@ jni_fn! {
         _class: JClass
     ) -> jboolean, default = 0; {
         u8::from(crate::render::last_renderer_fallback())
+    }
+}
+
+jni_fn! {
+    /// 一次读回全部渲染后端状态，打包进一个 `jlong`，避免调用方连读五次时读到半新半旧的值：
+    ///
+    /// ```text
+    /// bits  0..8    desired
+    /// bits  8..16   active
+    /// bits 16..24   attempted
+    /// bit  24       fell_back
+    /// bit  25       context_ready
+    /// bits 32..64   error（i32 按位保留符号）
+    /// ```
+    fn native_get_render_backend_snapshot(
+        _env: JNIEnv,
+        _class: JClass
+    ) -> jlong, default = 0; {
+        let snapshot = crate::render::render_backend_snapshot();
+        (snapshot.desired as jlong)
+            | ((snapshot.active as jlong) << 8)
+            | ((snapshot.attempted as jlong) << 16)
+            | ((u8::from(snapshot.fell_back) as jlong) << 24)
+            | ((u8::from(snapshot.context_ready) as jlong) << 25)
+            | (((snapshot.error as u32) as jlong) << 32)
     }
 }
 

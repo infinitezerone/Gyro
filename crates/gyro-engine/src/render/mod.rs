@@ -203,15 +203,85 @@ fn normalize_mpv_renderer(backend: u8) -> u8 {
     }
 }
 
+/// One consistent read of the render backend and render-context state.
+///
+/// These six fields are six sides of one fact, but they live in six separate atomics. The writer
+/// orders them active -> attempted -> fallback -> error and the reader used to have to trust that
+/// order across five separate JNI calls; a context creation landing between two of those calls
+/// (attach followed immediately by a backend switch) yielded a half-new snapshot. Reads go through
+/// [render_backend_snapshot] and writes through [update_render_backend], both under one lock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RenderBackendSnapshot {
+    pub desired: u8,
+    pub active: u8,
+    pub attempted: u8,
+    pub error: i32,
+    pub fell_back: bool,
+    pub context_ready: bool,
+}
+
+/// Guards batch reads and batch writes only. `active_mpv_renderer()` is read every frame from the
+/// render thread and must never take a lock: the field it reads changes at most once per batch, so
+/// a single load always observes one completed write.
+static RENDER_BACKEND_LOCK: Mutex<()> = Mutex::new(());
+
+fn read_render_backend_unlocked() -> RenderBackendSnapshot {
+    RenderBackendSnapshot {
+        desired: G_SESSION.desired_mpv_renderer.load(Ordering::Acquire),
+        active: G_SESSION.active_mpv_renderer.load(Ordering::Acquire),
+        attempted: G_SESSION.attempted_mpv_renderer.load(Ordering::Acquire),
+        error: G_SESSION.last_renderer_error.load(Ordering::Acquire),
+        fell_back: G_SESSION.last_renderer_fallback.load(Ordering::Acquire),
+        context_ready: G_SESSION.render_context_ready.load(Ordering::Acquire),
+    }
+}
+
+/// Read every backend field in one batch, so the caller never sees a creation in progress.
+pub fn render_backend_snapshot() -> RenderBackendSnapshot {
+    let _guard = RENDER_BACKEND_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    read_render_backend_unlocked()
+}
+
+/// Write a batch of backend fields at once. `update` receives the current snapshot, so a caller
+/// only names the fields it owns.
+pub fn update_render_backend(update: impl FnOnce(&mut RenderBackendSnapshot)) {
+    let _guard = RENDER_BACKEND_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut snapshot = read_render_backend_unlocked();
+    update(&mut snapshot);
+    G_SESSION
+        .desired_mpv_renderer
+        .store(snapshot.desired, Ordering::Release);
+    G_SESSION
+        .attempted_mpv_renderer
+        .store(snapshot.attempted, Ordering::Release);
+    G_SESSION
+        .last_renderer_fallback
+        .store(snapshot.fell_back, Ordering::Release);
+    G_SESSION
+        .last_renderer_error
+        .store(snapshot.error, Ordering::Release);
+    // `active` and `context_ready` are published last: they are what the UI acts on, so by the
+    // time a reader sees them move, the rest of the batch is already in place.
+    G_SESSION
+        .active_mpv_renderer
+        .store(snapshot.active, Ordering::Release);
+    G_SESSION
+        .render_context_ready
+        .store(snapshot.context_ready, Ordering::Release);
+}
+
 /// 记录用户配置的 mpv render backend。
 ///
 /// 后端是创建参数，运行中改不了：配置只在这里存值，真正的应用统一发生在
 /// `AttachSurface` 创建/复用 `mpv_render_context` 时。设置页改完值后，
 /// 用户返回播放页重新 attach 即生效；回退（gpu-next 创建失败）也只在那一次创建里发生。
 pub fn set_desired_mpv_renderer(backend: u8) {
-    G_SESSION
-        .desired_mpv_renderer
-        .store(normalize_mpv_renderer(backend), Ordering::Release);
+    let normalized = normalize_mpv_renderer(backend);
+    update_render_backend(|snapshot| snapshot.desired = normalized);
 }
 
 pub fn desired_mpv_renderer() -> u8 {
@@ -225,9 +295,7 @@ pub fn set_active_mpv_renderer(backend: u8) {
     } else {
         MPV_RENDERER_GPU
     };
-    G_SESSION
-        .active_mpv_renderer
-        .store(actual, Ordering::Release);
+    update_render_backend(|snapshot| snapshot.active = actual);
 }
 
 pub fn active_mpv_renderer() -> u8 {
@@ -236,9 +304,7 @@ pub fn active_mpv_renderer() -> u8 {
 
 /// 记录本次创建实际尝试的配置值（成功或回退都算一次尝试）。
 pub fn set_attempted_mpv_renderer(backend: u8) {
-    G_SESSION
-        .attempted_mpv_renderer
-        .store(backend, Ordering::Release);
+    update_render_backend(|snapshot| snapshot.attempted = backend);
 }
 
 pub fn attempted_mpv_renderer() -> u8 {
@@ -247,7 +313,7 @@ pub fn attempted_mpv_renderer() -> u8 {
 
 /// 记录本次为期望后端创建 context 的 mpv 错误码（0 = 没有失败）。
 pub fn set_last_renderer_error(code: i32) {
-    G_SESSION.last_renderer_error.store(code, Ordering::Release);
+    update_render_backend(|snapshot| snapshot.error = code);
 }
 
 pub fn last_renderer_error() -> i32 {
@@ -256,9 +322,7 @@ pub fn last_renderer_error() -> i32 {
 
 /// 记录本次是否由自动档回退到 gpu（仅用于 UI 提示，不是失败）。
 pub fn set_last_renderer_fallback(fell_back: bool) {
-    G_SESSION
-        .last_renderer_fallback
-        .store(fell_back, Ordering::Release);
+    update_render_backend(|snapshot| snapshot.fell_back = fell_back);
 }
 
 /// 标记 `mpv_render_context` 是否已建成。
@@ -266,7 +330,7 @@ pub fn set_last_renderer_fallback(fell_back: bool) {
 /// Kotlin 侧在它变成 true 之前不允许下发 loadfile：render API 要求 vo 初始化时 context 已存在，
 /// 否则 vo 会打开失败并靠 rearm 重来一次（黑帧）。见 `MediaLoadCoordinator.attachSurface`。
 pub fn set_render_context_ready(ready: bool) {
-    G_SESSION.render_context_ready.store(ready, Ordering::Release);
+    update_render_backend(|snapshot| snapshot.context_ready = ready);
 }
 
 pub fn is_render_context_ready() -> bool {

@@ -203,6 +203,20 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         return GyroNative.isRenderBackendFallback()
     }
 
+    override fun getRenderBackendFacts(): RenderBackendFacts {
+        // 打包格式见 native `getRenderBackendSnapshot`：低 32 位是四个档位/标志，高 32 位是
+        // mpv 错误码（i32 按位保留符号，所以整块要先无符号右移再截断成 Int）。
+        val packed = GyroNative.getRenderBackendSnapshot()
+        return RenderBackendFacts(
+            desired = (packed and 0xFFL).toInt(),
+            active = ((packed ushr 8) and 0xFFL).toInt(),
+            attempted = ((packed ushr 16) and 0xFFL).toInt(),
+            errorCode = (packed ushr 32).toInt(),
+            fellBack = ((packed ushr 24) and 1L) == 1L,
+            contextReady = ((packed ushr 25) and 1L) == 1L,
+        )
+    }
+
     override fun probeCoreResponsive(timeoutMs: Long): Boolean {
         if (!mpvInitialized) return true
         val answered = CountDownLatch(1)

@@ -413,14 +413,14 @@ class GyroPlayerEngine(
     }
 
     private fun syncActiveRenderBackend() {
-        // 读取顺序固定：先 error、再其余字段。native 的写入顺序是 active → attempted →
-        // fallback → error（Release），所以只要看到新的 error，其余字段必然属于同一次尝试，
-        // 不会出现"错误码旧、档位新"这种撕裂快照。
+        // 一次读回整批后端事实。过去按"先 error、再其余"的顺序连读四次，靠 native 的写序撑着
+        // 快照自洽；现在读写在 native 侧同一把锁里，读序不再参与正确性。
         // mpv 错误码为负值，不能用 > 0 判断，否则失败永远被当成"无待处理失败"。
-        val failureCode = bridge.getRenderBackendFailure().takeIf { it != 0 }
-        val active = RenderBackendMode.fromNativeCode(bridge.getActiveRenderBackend())
-        val attempted = RenderBackendMode.fromNativeCode(bridge.getAttemptedRenderBackend())
-        val fellBack = bridge.isRenderBackendFallback()
+        val facts = bridge.getRenderBackendFacts()
+        val failureCode = facts.errorCode.takeIf { it != 0 }
+        val active = RenderBackendMode.fromNativeCode(facts.active)
+        val attempted = RenderBackendMode.fromNativeCode(facts.attempted)
+        val fellBack = facts.fellBack
 
         // 唯一的写入点：下面两个字段只是这份快照的派生视图，不允许单独写。
         _renderBackendState.value = RenderBackendState(

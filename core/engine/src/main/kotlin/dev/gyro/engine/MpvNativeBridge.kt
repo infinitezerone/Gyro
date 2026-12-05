@@ -222,6 +222,15 @@ interface MpvNativeBridge {
     fun isRenderBackendFallback(): Boolean = false
 
     /**
+     * One consistent read of every render-backend fact.
+     *
+     * These six values are six sides of one fact and used to be read through five separate calls.
+     * The reader had to rely on a write order to avoid stitching a half-new snapshot; the native
+     * side now publishes them under one lock, so a single call is enough.
+     */
+    fun getRenderBackendFacts(): RenderBackendFacts = RenderBackendFacts()
+
+    /**
      * Checks whether the native mpv core can still answer a lightweight property read within
      * [timeoutMs]. Returns false when mpv's dispatch lock is wedged (e.g. a stuck MediaCodec).
      */
@@ -268,3 +277,18 @@ interface MpvNativeBridge {
         const val REDIRECT: Int = 5
     }
 }
+
+/**
+ * Native 渲染后端事实的一次性快照（`0 = gpu`、`1 = gpu-next`、`2 = 从未尝试`）。
+ *
+ * 与 domain 层的 `RenderBackendState` 分开命名：这一层只搬运 native 说了什么，不做任何
+ * "回退算不算失败"之类的判断。
+ */
+data class RenderBackendFacts(
+    val desired: Int = 0,
+    val active: Int = 0,
+    val attempted: Int = 2,
+    val errorCode: Int = 0,
+    val fellBack: Boolean = false,
+    val contextReady: Boolean = false,
+)

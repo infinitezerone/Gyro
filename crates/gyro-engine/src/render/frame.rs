@@ -545,16 +545,19 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             // 回退成功：只标记"自动档回退"，不算失败，避免和显式失败共用一个错误码字段。
             fell_back = created;
         }
-        // 写入顺序：active → attempted → fallback → error 最后。
-        // 读端先读 error 再读其它字段，就能拿到同一次尝试的自洽快照（无需加锁）。
-        super::set_render_context_ready(created);
-        if created {
-            super::set_active_mpv_renderer(actual);
-        }
-        super::set_attempted_mpv_renderer(desired);
-        super::set_last_renderer_fallback(fell_back);
-        // 自动档两条路都失败时上报的是回退那一次的 rc；rc == 0 但指针为空会被归一成通用错误码。
-        super::set_last_renderer_error(resolve_renderer_error(rc, created));
+        // 整批一次写完：读写在同一把锁里，不再依赖"写序 active→attempted→fallback→error、
+        // 读端先读 error"这个约定。五次独立 JNI 读之间若插进一次创建，就会读到半新半旧的值。
+        super::update_render_backend(|snapshot| {
+            snapshot.context_ready = created;
+            if created {
+                // `actual` 只会是 gpu 或 gpu-next（AUTO 在 try_create 前已解析成 gpu-next）。
+                snapshot.active = actual;
+            }
+            snapshot.attempted = desired;
+            snapshot.fell_back = fell_back;
+            // 自动档两条路都失败时上报的是回退那一次的 rc；rc == 0 但指针为空会被归一成通用错误码。
+            snapshot.error = resolve_renderer_error(rc, created);
+        });
         nlog("ATTACH[8]: mpv_render_context_create 返回");
         if created {
             let label = if actual == super::MPV_RENDERER_GPU_NEXT {
