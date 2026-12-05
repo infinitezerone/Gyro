@@ -4,7 +4,9 @@ import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.Project
+import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
+import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension
 
 internal fun Project.configureAndroidCompose(extension: ApplicationExtension) {
     configureCommonCompose(extension)
@@ -23,6 +25,17 @@ private fun Project.configureCommonCompose(extension: CommonExtension) {
                 "robolectric.dependency.repo.url",
                 "https://maven.aliyun.com/repository/public",
             )
+        }
+    }
+
+    // Opt-in only: Compose compiler metrics/reports slow down compilation and are
+    // a diagnostics artifact, never a build input. Enable for one targeted module:
+    //   ./gradlew :feature:player:compileDebugKotlin -Pgyro.compose.metrics=true
+    // Output: <module>/build/compose-metrics and <module>/build/compose-reports.
+    if (providers.gradleProperty("gyro.compose.metrics").orNull == "true") {
+        extensions.configure<ComposeCompilerGradlePluginExtension> {
+            metricsDestination.set(project.layout.buildDirectory.dir("compose-metrics"))
+            reportsDestination.set(project.layout.buildDirectory.dir("compose-reports"))
         }
     }
 
