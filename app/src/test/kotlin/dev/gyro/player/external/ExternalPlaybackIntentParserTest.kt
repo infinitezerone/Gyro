@@ -117,26 +117,6 @@ class ExternalPlaybackIntentParserTest {
     }
 
     @Test
-    fun buildResultValuesMapsCompletionAndClampsDuration() {
-        assertEquals(
-            Triple("user", 45_000, 120_000),
-            ExternalPlaybackIntentParser.buildResultValues(
-                completed = false,
-                positionMs = 45_000L,
-                durationMs = 120_000L,
-            ),
-        )
-        assertEquals(
-            Triple("playback_completion", 120_000, 120_000),
-            ExternalPlaybackIntentParser.buildResultValues(
-                completed = true,
-                positionMs = 120_000L,
-                durationMs = 120_000L,
-            ),
-        )
-    }
-
-    @Test
     fun parseDownloadUrlExtractsFilenameWhenTitleExtraMissing() {
         val uri = TestUri(
             "https://dl.example.com/download/?fid=abc&filename=Dune.Part.Two.2024.2160p.mkv"

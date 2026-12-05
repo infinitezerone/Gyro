@@ -28,13 +28,6 @@ object ExternalPlaybackIntentParser {
     const val EXTRA_SUBS_ENABLE = "subs.enable"
     const val EXTRA_VIDEO_LIST = "video_list"
     const val EXTRA_VIDEO_LIST_NAME = "video_list.name"
-    const val EXTRA_RETURN_RESULT = "return_result"
-
-    const val RESULT_ACTION = "com.mxtech.intent.result.VIEW"
-    const val EXTRA_END_BY = "end_by"
-    const val EXTRA_DURATION = "duration"
-    const val END_BY_USER = "user"
-    const val END_BY_COMPLETION = "playback_completion"
 
     fun parse(intent: Intent?): ExternalPlaybackRequest? {
         if (intent == null) return null
@@ -147,16 +140,6 @@ object ExternalPlaybackIntentParser {
         )
     }
 
-
-    internal fun buildResultValues(
-        completed: Boolean,
-        positionMs: Long,
-        durationMs: Long,
-    ): Triple<String, Int, Int> = Triple(
-        if (completed) END_BY_COMPLETION else END_BY_USER,
-        positionMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-        durationMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-    )
 
     private fun parseHeaders(headersArray: Array<String>?): Map<String, String> {
         if (headersArray == null || headersArray.size < 2) return emptyMap()
