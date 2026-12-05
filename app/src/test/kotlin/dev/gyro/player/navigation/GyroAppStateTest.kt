@@ -173,4 +173,26 @@ class GyroAppStateTest {
         assertTrue(GyroAppState(stackHomePlayerSettings, testScope).removePlayerScreens())
         assertEquals(listOf(Screen.Home, Screen.Settings), stackHomePlayerSettings.toList())
     }
+
+    @Test
+    fun removePlayerScreens_reAnchorsOnHomeWhenDetailScreenWouldBeRoot() {
+        val uri1 = TestUri("file:///test/video1.mp4")
+
+        val stackPlayerSettings = NavBackStack<NavKey>(Screen.Player(uri1), Screen.Settings)
+        assertTrue(
+            GyroAppState(stackPlayerSettings, testScope, startedFromExternalIntent = true)
+                .removePlayerScreens()
+        )
+        assertEquals(listOf(Screen.Home, Screen.Settings), stackPlayerSettings.toList())
+
+        val stackPlayerSettingsSub = NavBackStack<NavKey>(Screen.Player(uri1), Screen.Settings, Screen.SubtitleSettings)
+        assertTrue(
+            GyroAppState(stackPlayerSettingsSub, testScope, startedFromExternalIntent = true)
+                .removePlayerScreens()
+        )
+        assertEquals(
+            listOf(Screen.Home, Screen.Settings, Screen.SubtitleSettings),
+            stackPlayerSettingsSub.toList(),
+        )
+    }
 }

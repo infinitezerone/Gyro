@@ -207,7 +207,17 @@ class MainActivity : AppCompatActivity() {
                                 GyroNavDisplay(
                                     appState = appState,
                                     viewModel = viewModel,
-                                    onFinish = { finish() },
+                                    onFinish = {
+                                        // Root-level Back on an external-start stack finishes the
+                                        // Activity without popping the Player entry, so the entry's
+                                        // disposal guard never fires and the session would survive
+                                        // into the next launch. End it here explicitly; idempotent.
+                                        viewModel.onPlayerDestinationRemoved()
+                                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                        }
+                                        finish()
+                                    },
                                     onPlayerExited = {
                                         viewModel.onPlayerDestinationRemoved()
                                         if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {

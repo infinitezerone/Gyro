@@ -218,6 +218,11 @@ class GyroAppState(
         backStack.removeAll { it is Screen.Player }
         if (backStack.isEmpty()) {
             backStack.add(Screen.Home)
+        } else if (backStack.firstOrNull() !is Screen.Home) {
+            // An external-start stack roots on Player; once the Player entries are removed a
+            // detail screen (e.g. Settings opened from the player) would be left as the root
+            // with no way back to the library. Re-anchor on Home.
+            backStack.add(0, Screen.Home)
         }
         return true
     }
