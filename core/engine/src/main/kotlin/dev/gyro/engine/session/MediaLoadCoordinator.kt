@@ -781,9 +781,7 @@ class MediaLoadCoordinator(
      */
     private fun flushPendingOrAwaitRenderContext() {
         if (bridge.isRenderContextReady()) {
-            awaitingRenderContext = false
-            renderContextTimeoutJob?.cancel()
-            renderContextTimeoutJob = null
+            cancelRenderContextWait()
             flushPendingSourceOnSurfaceReady()
             return
         }
@@ -794,6 +792,7 @@ class MediaLoadCoordinator(
             synchronized(surfaceLock) {
                 if (awaitingRenderContext) {
                     awaitingRenderContext = false
+                    renderContextTimeoutJob = null
                     EngineLog.w(TAG, "load: render context 超时未就绪，放行 queued source")
                     flushPendingSourceOnSurfaceReady()
                 }
@@ -801,19 +800,33 @@ class MediaLoadCoordinator(
         }
     }
 
+    /**
+     * 取消等待并复位状态。等待只属于一次 surface attachment：surface 脱离、stop 或 release 时
+     * 必须清掉，否则超时兜底或迟到的 RENDER_BACKEND 会在没有 vo 的情况下放行 queued source。
+     * 调用方必须已持有 [surfaceLock]。
+     */
+    private fun cancelRenderContextWait() {
+        awaitingRenderContext = false
+        renderContextTimeoutJob?.cancel()
+        renderContextTimeoutJob = null
+    }
+
     /** native 的 `RENDER_BACKEND` 事件到达：context 已建好（或已失败），放行排队中的加载。 */
     fun onRenderContextReady() {
         synchronized(surfaceLock) {
             if (!awaitingRenderContext) return
-            awaitingRenderContext = false
-            renderContextTimeoutJob?.cancel()
-            renderContextTimeoutJob = null
+            cancelRenderContextWait()
             flushPendingSourceOnSurfaceReady()
         }
     }
 
     private fun flushPendingSourceOnSurfaceReady() {
         synchronized(surfaceLock) {
+            // 放行前再确认资源仍在：surface 已脱离且未允许后台播放时，排队源应继续等待下一次 attach。
+            if (!isSurfaceAttached && !isBackgroundPlaybackAllowed) {
+                EngineLog.i(TAG, "flush: surface 已脱离，保留 queued source 等待下一次 attach")
+                return
+            }
             pendingSource?.let { source ->
                 val startMs = pendingStartMs
                 val label = pendingLabel
@@ -843,6 +856,7 @@ class MediaLoadCoordinator(
             }
             isSurfaceAttached = false
             attachedSurfaceRef = null
+            cancelRenderContextWait()
             bridge.detachSurface()
         }
     }
@@ -862,6 +876,7 @@ class MediaLoadCoordinator(
         synchronized(surfaceLock) {
             isBackgroundPlaybackAllowed = false
             requestedTitle = ""
+            cancelRenderContextWait()
         }
         detachSurface(null)
         if (sendStopCommand) {
@@ -885,6 +900,7 @@ class MediaLoadCoordinator(
             isBackgroundPlaybackAllowed = false
             hasExternalHttpHeaders = false
             requestedTitle = ""
+            cancelRenderContextWait()
         }
     }
 }

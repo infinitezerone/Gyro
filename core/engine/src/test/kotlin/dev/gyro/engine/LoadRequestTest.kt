@@ -83,6 +83,24 @@ class LoadRequestTest {
     }
 
     @Test
+    fun detachedSurfaceMustNotFlushQueuedLoad() {
+        // 等待状态属于一次 surface attachment：脱离后即使 RENDER_BACKEND 才到，也不能把排队源
+        // 发给没有 vo 的 mpv，否则会叠一张误归因的播放错误卡。
+        fakeBridge.renderContextReady = false
+        engine.load("file:///tmp/movie.mp4")
+        val surface = Surface(SurfaceTexture(0))
+        engine.attachSurface(surface)
+        engine.detachSurface(surface)
+
+        engine.loadCoordinator.onRenderContextReady()
+
+        assertTrue(
+            "a detached surface must keep the queued load parked",
+            loadfileCommands().isEmpty()
+        )
+    }
+
+    @Test
     fun resumePositionRidesTheLoadfile() {
         engine.load("file:///tmp/movie.mp4", startPositionMs = 12_000L)
         engine.attachSurface(Surface(SurfaceTexture(0)))
