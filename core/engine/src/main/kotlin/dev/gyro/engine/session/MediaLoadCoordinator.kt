@@ -2,6 +2,7 @@ package dev.gyro.engine.session
 
 import android.net.Uri
 import android.view.Surface
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
@@ -457,6 +458,44 @@ class MediaLoadCoordinator(
         }
     }
 
+    /** Outcome of the one admission decision every submit path goes through. */
+    @VisibleForTesting
+    internal enum class Admission {
+        /** Resources and intent both hold: the source may be handed to `loadfile` now. */
+        SUBMIT,
+
+        /** A resource is missing but the intent still stands: keep the source and wait. */
+        WAIT,
+
+        /** The intent is gone (stale epoch): drop the source instead of waiting for it. */
+        DISCARD,
+    }
+
+    /**
+     * The single admission decision point for queued and immediate loads.
+     *
+     * The two inputs answer opposite questions and therefore recover in opposite ways: a missing
+     * resource (surface, background permission) can only be waited out, while a broken intent
+     * (stale epoch) can only be dropped. Flattening both into one boolean is what left detach
+     * ambiguous — it had to guess whether the surface leaving meant "wait for the next attach" or
+     * "this load is void", and the two guesses produced different bugs.
+     *
+     * `renderContextReady` is deliberately not an input: it gates a *flush* rather than a
+     * *decision*, because a headless background load has no surface and needs no render context.
+     * [flushPendingOrAwaitRenderContext] owns that wait.
+     */
+    @VisibleForTesting
+    internal fun admit(
+        loadEpoch: Long,
+        currentEpoch: Long,
+        surfaceAttached: Boolean,
+        backgroundAllowed: Boolean,
+    ): Admission = when {
+        loadEpoch != currentEpoch -> Admission.DISCARD
+        !surfaceAttached && !backgroundAllowed -> Admission.WAIT
+        else -> Admission.SUBMIT
+    }
+
     private fun submitOrQueue(
         source: ResolvedMediaSource,
         startPositionMs: Long,
@@ -465,33 +504,41 @@ class MediaLoadCoordinator(
         extraOptions: List<Pair<String, String>> = emptyList(),
     ) {
         synchronized(surfaceLock) {
-            if (epoch != bridge.currentEpoch()) {
-                EngineLog.i(TAG, "submitOrQueue: dropping obsolete load for epoch $epoch (current=${bridge.currentEpoch()})")
-                source.close()
-                return
-            }
-            if (!isSurfaceAttached && !isBackgroundPlaybackAllowed) {
-                EngineLog.i(TAG, "load: surface not attached yet, queueing $label (epoch=$epoch)")
-                discardPending()
-                pendingSource = source
-                pendingStartMs = startPositionMs
-                pendingLabel = label
-                pendingEpoch = epoch
-                pendingOptions = extraOptions
-                store.batch {
-                    store.update {
-                        it.copy(
-                            playbackState = PlaybackState.BUFFERING,
-                            session = SessionPhase.AwaitingSurface(label, startPositionMs)
-                        )
+            when (admit(epoch, bridge.currentEpoch(), isSurfaceAttached, isBackgroundPlaybackAllowed)) {
+                Admission.DISCARD -> {
+                    EngineLog.i(TAG, "submitOrQueue: dropping obsolete load for epoch $epoch (current=${bridge.currentEpoch()})")
+                    source.close()
+                }
+                Admission.WAIT -> {
+                    EngineLog.i(TAG, "load: surface not attached yet, queueing $label (epoch=$epoch)")
+                    discardPending()
+                    pendingSource = source
+                    pendingStartMs = startPositionMs
+                    pendingLabel = label
+                    pendingEpoch = epoch
+                    pendingOptions = extraOptions
+                    store.batch {
+                        store.update {
+                            it.copy(
+                                playbackState = PlaybackState.BUFFERING,
+                                session = SessionPhase.AwaitingSurface(label, startPositionMs)
+                            )
+                        }
                     }
                 }
-                return
+                Admission.SUBMIT ->
+                    submit(source, startPositionMs, label, epoch = epoch, extraOptions = extraOptions)
             }
-            submit(source, startPositionMs, label, epoch = epoch, extraOptions = extraOptions)
         }
     }
 
+    /**
+     * Hands a source to `loadfile`.
+     *
+     * Both call sites reach here only after [admit] returned [Admission.SUBMIT], so the epoch is
+     * not re-checked. Keeping a second gate here would let a bug in the first one hide behind a
+     * passing second one — the admission decision is meant to have exactly one home.
+     */
     private fun submit(
         source: ResolvedMediaSource,
         startPositionMs: Long,
@@ -500,11 +547,6 @@ class MediaLoadCoordinator(
         extraOptions: List<Pair<String, String>> = emptyList(),
     ) {
         EngineLog.i(TAG, "submit: ENTER epoch=$epoch, label=$label")
-        if (epoch != bridge.currentEpoch()) {
-            EngineLog.i(TAG, "submit: dropping obsolete load for epoch $epoch (current=${bridge.currentEpoch()})")
-            source.close()
-            return
-        }
         val target = source.takeTargetUrl()
         // Report the decoder this load actually asks for, in priority order: a per-file option for
         // this file, a decoder the user (or a recovery decision) switched on at runtime, and only
@@ -822,29 +864,37 @@ class MediaLoadCoordinator(
 
     private fun flushPendingSourceOnSurfaceReady() {
         synchronized(surfaceLock) {
-            // 放行前再确认资源仍在：surface 已脱离且未允许后台播放时，排队源应继续等待下一次 attach。
-            if (!isSurfaceAttached && !isBackgroundPlaybackAllowed) {
-                EngineLog.i(TAG, "flush: surface 已脱离，保留 queued source 等待下一次 attach")
-                return
-            }
-            pendingSource?.let { source ->
-                val startMs = pendingStartMs
-                val label = pendingLabel
-                val epoch = pendingEpoch
-                val options = pendingOptions
-                pendingSource = null
-                pendingOptions = emptyList()
-                pendingLabel = ""
-                pendingEpoch = 0L
-                if (epoch == bridge.currentEpoch()) {
-                    EngineLog.i(TAG, "attachSurface: surface ready, flushing queued $label (epoch=$epoch)")
-                    submit(source, startMs, label, epoch = epoch, extraOptions = options)
-                } else {
+            val source = pendingSource ?: return
+            val startMs = pendingStartMs
+            val label = pendingLabel
+            val epoch = pendingEpoch
+            val options = pendingOptions
+
+            when (admit(epoch, bridge.currentEpoch(), isSurfaceAttached, isBackgroundPlaybackAllowed)) {
+                // Deliberately kept in the queue: the surface may come back. Dropping it here is
+                // what previously made a detach indistinguishable from a cancelled load.
+                Admission.WAIT ->
+                    EngineLog.i(TAG, "flush: surface 已脱离，保留 queued source 等待下一次 attach")
+                Admission.DISCARD -> {
                     EngineLog.i(TAG, "attachSurface: discarding stale queued source for epoch $epoch (current=${bridge.currentEpoch()})")
+                    clearPending()
                     source.close()
+                }
+                Admission.SUBMIT -> {
+                    EngineLog.i(TAG, "attachSurface: surface ready, flushing queued $label (epoch=$epoch)")
+                    clearPending()
+                    submit(source, startMs, label, epoch = epoch, extraOptions = options)
                 }
             }
         }
+    }
+
+    /** Caller must hold [surfaceLock]. The source is handed off, not closed. */
+    private fun clearPending() {
+        pendingSource = null
+        pendingOptions = emptyList()
+        pendingLabel = ""
+        pendingEpoch = 0L
     }
 
     fun detachSurface(surface: Any?) {
