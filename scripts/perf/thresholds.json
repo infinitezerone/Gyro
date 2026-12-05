@@ -1,8 +1,9 @@
 {
-  "runs": 5,
-  "p50MaxMs": 950,
-  "maxMs": 1100,
+  "runs": 20,
+  "p50MaxMs": 362,
+  "maxMs": 479,
   "requireAllRunsAlive": true,
   "forbidTimeoutFallback": true,
-  "notes": "P50 950 ms = measured P50 776 ms (PLK110, HEVC 1080p, cold launch via ACTION_VIEW) + ~22%. Max 1100 ms covers the observed 862 ms upper bound with headroom. Re-derive both numbers after more samples or a device/ROM change."
+  "requireNonDebuggable": true,
+  "notes": "Measured on a release build (R8, non-debuggable), PLK110, HEVC 1080p, cold launch via ACTION_VIEW, 20 runs: P50 296.7 ms, P90 334.7 ms, P95 345.8 ms, max 377.5 ms, mean 297.4 ms, sd 35.2 ms (CV 11.8%). Thresholds are P50 +22% and max +27%. Run-to-run spread is still ~12%, so a regression smaller than ~20% is not separable from noise at this sample size; re-derive with more runs before tightening. An earlier pair (950/1100 ms) came from a 776 ms measurement taken on a debuggable build and is not comparable: identical code measures 678 ms debug against 297 ms release."
 }

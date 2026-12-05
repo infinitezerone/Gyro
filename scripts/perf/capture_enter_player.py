@@ -43,6 +43,13 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
+def percentile(values, p):
+    """Linear-interpolated percentile; `statistics.quantiles` wants n=100 buckets."""
+    if len(values) < 2:
+        return float(values[0])
+    return statistics.quantiles(values, n=100, method="inclusive")[p - 1]
+
+
 def adb(serial, *args):
     return run(["adb", "-s", serial, *args])
 
@@ -165,24 +172,51 @@ def measure(trace_processor, captures):
             f"AND to_realtime(ts)<{window_end}),0) || '|' || "
             "COALESCE((SELECT SUM(CASE WHEN jank_type!='None' THEN 1 ELSE 0 END) "
             "FROM actual_frame_timeline_slice WHERE layer_name LIKE '%SurfaceView%' "
-            f"AND to_realtime(ts)<{window_end}),0) || '|' || "
-            "COALESCE((SELECT ROUND(SUM(dur)/1e6,1) FROM slice "
-            "WHERE name LIKE '%recompose%' "
-            f"AND to_realtime(ts) BETWEEN {window_start} AND {window_end}),'NULL') AS row"
+            f"AND to_realtime(ts)<{window_end}),0) AS row"
         )
         raw = query_trace(trace_processor, capture["trace"], sql)
         row_line = next((line for line in reversed(raw.splitlines()) if "|" in line), None)
         if not row_line:
             sys.exit(f"trace_processor returned no row for run {capture['run']}: {raw}")
         values = row_line.strip().strip('"').split("|")
-        if len(values) < 5 or values[0] == "NULL":
+        if len(values) < 4 or values[0] == "NULL":
             sys.exit(f"run {capture['run']}: no rendered video frame inside the trace ({row_line})")
+        frame_ms = float(values[0])
+
+        # Recompose is measured over the enter window alone: from the launch anchor to the first
+        # rendered frame. A fixed 3 s tail folds steady-state recomposition into a number that is
+        # supposed to describe startup, which made it unusable for exactly the question it exists
+        # to answer.
+        #
+        # The slice name is matched exactly. `LIKE '%recompose%'` also catches the nested
+        # `Compose:recompose` slices, double-counting the same work: 183.4 ms reported against
+        # 134.7 ms of actual `Recomposer:recompose` on the same trace (+36%).
+        recompose_sql = (
+            "SELECT COUNT(*), ROUND(SUM(dur)/1e6,1), ROUND(MAX(dur)/1e6,2) FROM slice "
+            "WHERE name='Recomposer:recompose' "
+            f"AND to_realtime(ts) BETWEEN {window_start} "
+            f"AND {(anchor_ms + int(frame_ms)) * 1_000_000}"
+        )
+        recompose_raw = query_trace(trace_processor, capture["trace"], recompose_sql)
+        recompose_line = next(
+            (line for line in reversed(recompose_raw.splitlines()) if "," in line), None
+        )
+        recompose_count, recompose_ms, recompose_max_ms = 0, None, None
+        if recompose_line:
+            fields = [field.strip().strip('"') for field in recompose_line.split(",")]
+            if len(fields) >= 3:
+                recompose_count = int(fields[0]) if fields[0].isdigit() else 0
+                recompose_ms = None if fields[1] == "NULL" else float(fields[1])
+                recompose_max_ms = None if fields[2] == "NULL" else float(fields[2])
+
         metrics.append(
             {
                 "run": capture["run"],
-                "frame_ms": float(values[0]),
+                "frame_ms": frame_ms,
                 "draw_ms": None if values[1] == "NULL" else float(values[1]),
-                "recompose_ms": None if values[4] == "NULL" else float(values[4]),
+                "recompose_ms": recompose_ms,
+                "recompose_max_ms": recompose_max_ms,
+                "recompose_count": recompose_count,
                 "alive": capture["alive"],
                 "timeout_fallback": capture["timeout_fallback"],
             }
@@ -212,6 +246,13 @@ def main():
 
     serial = pick_serial(args.serial)
     trace_processor = pick_trace_processor(args.trace_processor)
+    # Debug and release share one applicationId, so `--package` cannot tell them apart. The
+    # package flags are the only reliable check, and a debug number must never be compared to a
+    # release baseline: the same code measures 678 ms debug against 316 ms release.
+    package_flags = adb_shell(
+        serial, f"dumpsys package {args.package} | grep 'pkgFlags=' | head -1"
+    ).stdout
+    debuggable = "DEBUGGABLE" in package_flags
     video_uri = args.video_uri or newest_video_uri(serial)
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -224,12 +265,18 @@ def main():
     local_config.write_text(config, encoding="utf-8", newline="\n")
     adb(serial, "push", str(local_config), "/data/misc/perfetto-configs/gyro_run.pftxt")
 
-    print(f"device={serial} package={args.package} video={video_uri} runs={args.runs}", flush=True)
+    print(
+        f"device={serial} package={args.package} debuggable={debuggable} "
+        f"video={video_uri} runs={args.runs}",
+        flush=True,
+    )
     captures = capture(serial, args.package, video_uri, args.wait_ms, args.runs, out_dir, local_config)
     metrics = measure(trace_processor, captures)
 
     frames = [item["frame_ms"] for item in metrics]
     p50 = statistics.median(frames)
+    p90 = percentile(frames, 90)
+    p95 = percentile(frames, 95)
     max_frame = max(frames)
 
     thresholds = json.loads(Path(args.thresholds).read_text(encoding="utf-8"))
@@ -238,6 +285,10 @@ def main():
         failures.append("the player process died during at least one run")
     if thresholds.get("forbidTimeoutFallback") and any(item["timeout_fallback"] for item in metrics):
         failures.append("the render-context 600 ms fallback was used")
+    if thresholds.get("requireNonDebuggable") and debuggable:
+        failures.append(
+            "the installed package is debuggable; the baseline was measured on a release build"
+        )
     if p50 > thresholds["p50MaxMs"]:
         failures.append(f"P50 {p50:.1f} ms > {thresholds['p50MaxMs']} ms")
     if max_frame > thresholds["maxMs"]:
@@ -246,9 +297,12 @@ def main():
     summary = {
         "device": adb_shell(serial, "getprop ro.product.model").stdout.strip(),
         "package": args.package,
+        "debuggable": debuggable,
         "video_uri": video_uri,
         "runs": metrics,
         "p50_frame_ms": round(p50, 1),
+        "p90_frame_ms": round(p90, 1),
+        "p95_frame_ms": round(p95, 1),
         "max_frame_ms": round(max_frame, 1),
         "passed": not failures,
         "failures": failures,
@@ -256,15 +310,24 @@ def main():
     summary_path = out_dir / f"summary-{time.strftime('%Y%m%d-%H%M%S')}.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8", newline="\n")
 
-    print(f"{'run':>3} {'frame_ms':>9} {'draw_ms':>8} {'recompose_ms':>13} alive fallback")
+    print(
+        f"{'run':>3} {'frame_ms':>9} {'draw_ms':>8} {'recomp_ms':>10} {'max_ms':>7} {'n':>3} "
+        "alive fallback"
+    )
     for item in metrics:
         draw = "-" if item["draw_ms"] is None else f"{item['draw_ms']:.1f}"
         recompose = "-" if item["recompose_ms"] is None else f"{item['recompose_ms']:.1f}"
+        recompose_max = "-" if item["recompose_max_ms"] is None else f"{item['recompose_max_ms']:.1f}"
         print(
-            f"{item['run']:>3} {item['frame_ms']:>9.1f} {draw:>8} {recompose:>13} "
+            f"{item['run']:>3} {item['frame_ms']:>9.1f} {draw:>8} {recompose:>10} "
+            f"{recompose_max:>7} {item['recompose_count']:>3} "
             f"{str(item['alive']):>5} {item['timeout_fallback']}"
         )
-    print(f"P50={summary['p50_frame_ms']} ms  max={summary['max_frame_ms']} ms  summary={summary_path}")
+    print(
+        f"P50={summary['p50_frame_ms']} ms  P90={summary['p90_frame_ms']} ms  "
+        f"P95={summary['p95_frame_ms']} ms  max={summary['max_frame_ms']} ms  "
+        f"summary={summary_path}"
+    )
 
     if not args.keep_device_files:
         adb_shell(serial, "rm -f /data/misc/perfetto-traces/gyro_run_*.perfetto-trace")
