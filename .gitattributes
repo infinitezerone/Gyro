@@ -1,3 +1,15 @@
+# Normalize every text file to LF both in the repository and in the worktree.
+# jj compares and stores bytes verbatim (it has no clean/smudge filters), so the
+# worktree must match the blob byte for byte; otherwise core.autocrlf rewrites
+# CRLF on checkout and jj reports whole-file rewrites that git hides.
+* text=auto eol=lf
+
+# cmd.exe locates goto/label targets by byte offset and assumes CRLF line ends,
+# so batch files must keep CRLF. eol=crlf is not usable here: git would write
+# CRLF on checkout while jj writes the blob verbatim, which would reintroduce
+# the permanent diff. -text keeps the bytes untouched for both tools.
+*.bat -text -eol diff
+
 # Git hooks are executed through their shebang, so they must keep LF endings
 # everywhere. core.autocrlf converts text files to CRLF on checkout, which turns
 # "#!/usr/bin/env bash" into an invalid interpreter path on unix and makes the
