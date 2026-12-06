@@ -1,0 +1,136 @@
+package dev.gyro.core.designsystem.component
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroTypography
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class MediaDetailRow(
+    val label: String,
+    val value: String,
+    val copyable: Boolean = false,
+)
+
+/**
+ * 将 Unix 秒或毫秒时间戳格式化为本地 `yyyy-MM-dd HH:mm`；非正数返回 `null`。
+ */
+fun formatMediaDateTime(timestamp: Long): String? {
+    if (timestamp <= 0L) return null
+    val millis = if (timestamp < 10_000_000_000L) timestamp * 1000L else timestamp
+    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+}
+
+/**
+ * 统一媒体详情弹窗。
+ *
+ * 仅对标记了 [MediaDetailRow.copyable] 的行（如文件名与路径）开启长按划选高亮与末尾一键复制按钮，
+ * 其余只读元数据保持纯净展示。
+ */
+@Composable
+fun GyroMediaDetailsDialog(
+    title: String,
+    rows: List<MediaDetailRow>,
+    onDismiss: () -> Unit,
+) {
+    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    val copiedMessage = stringResource(R.string.media_details_copied)
+
+    GyroAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = GyroTypography.DialogTitle,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rows.forEach { row ->
+                    if (row.copyable) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = row.label,
+                                fontSize = 11.5.sp,
+                                color = GyroColors.TextSecondary,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                SelectionContainer(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = row.value,
+                                        fontSize = 13.5.sp,
+                                        color = GyroColors.TextPrimary,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        clipboardManager.setText(AnnotatedString(row.value))
+                                        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = GyroIcons.ContentCopy,
+                                        contentDescription = stringResource(R.string.action_copy),
+                                        tint = GyroColors.TextMuted,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = row.label,
+                                fontSize = 11.5.sp,
+                                color = GyroColors.TextSecondary,
+                            )
+                            Text(
+                                text = row.value,
+                                fontSize = 13.5.sp,
+                                color = GyroColors.TextPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_confirm), color = GyroColors.PrimaryLight)
+            }
+        },
+    )
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_details_title">文件详情</string>
+    <string name="media_details_path">路径</string>
+    <string name="media_details_modified_time">修改时间</string>
+    <string name="media_details_copied">已复制</string>
+</resources>

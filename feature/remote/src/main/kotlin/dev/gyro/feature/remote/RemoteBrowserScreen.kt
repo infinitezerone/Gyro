@@ -84,6 +84,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroFolderIcon
 import dev.gyro.core.designsystem.component.GyroLoadingState
+import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
@@ -91,9 +92,11 @@ import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
+import dev.gyro.core.designsystem.component.MediaDetailRow
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.component.localizedMessage
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -127,6 +130,7 @@ fun RemoteBrowserScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
+    var detailTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
@@ -223,10 +227,65 @@ fun RemoteBrowserScreen(
                             },
                         )
                     )
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.action_view_details),
+                            icon = GyroIcons.Info,
+                            onClick = {
+                                actionTargetEntry = null
+                                detailTargetEntry = entry
+                            },
+                        )
+                    )
                 },
                 onDismiss = { actionTargetEntry = null },
             )
         }
+    }
+
+    detailTargetEntry?.let { entry ->
+        val formatBadge = if (entry.isPlayableVideo) {
+            entry.name.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.uppercase(Locale.US)
+        } else {
+            null
+        }
+        val detailRows = listOfNotNull(
+            MediaDetailRow(
+                label = stringResource(R.string.video_details_filename),
+                value = entry.name,
+                copyable = true,
+            ),
+            MediaDetailRow(
+                label = stringResource(R.string.media_details_path),
+                value = entry.path.ifBlank { "/" },
+                copyable = true,
+            ),
+            formattedSize(entry.sizeBytes).takeIf { !entry.isDirectory && entry.sizeBytes > 0L }?.let {
+                MediaDetailRow(
+                    label = stringResource(R.string.video_details_size),
+                    value = it,
+                )
+            },
+            formatBadge?.let {
+                MediaDetailRow(
+                    label = stringResource(R.string.video_details_format),
+                    value = it,
+                )
+            },
+            formatMediaDateTime(entry.lastModifiedMs)?.let {
+                MediaDetailRow(
+                    label = stringResource(R.string.media_details_modified_time),
+                    value = it,
+                )
+            },
+        )
+        GyroMediaDetailsDialog(
+            title = stringResource(
+                if (entry.isPlayableVideo) R.string.video_details_title else R.string.media_details_title,
+            ),
+            rows = detailRows,
+            onDismiss = { detailTargetEntry = null },
+        )
     }
 
     favoriteRequest?.let { (uri, title) ->

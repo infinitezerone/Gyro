@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_details_title">File Details</string>
+    <string name="media_details_path">Path</string>
+    <string name="media_details_modified_time">Modified</string>
+    <string name="media_details_copied">Copied</string>
+</resources>

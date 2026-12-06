@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,10 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
+import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.expressivePress
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -351,46 +352,56 @@ internal fun VideoDetailsDialog(
     } else {
         "--"
     }
-    val detailRows = listOfNotNull(
-        stringResource(R.string.video_details_filename) to item.displayName,
-        item.folderName.takeIf { it.isNotBlank() }?.let { stringResource(R.string.video_details_folder) to it },
-        stringResource(R.string.video_details_resolution) to resolutionText,
-        (stringResource(R.string.video_details_duration) to item.formattedDuration).takeIf { item.durationMs > 0L },
-        stringResource(R.string.video_details_size) to item.formattedSize,
-        formatBadge?.let { stringResource(R.string.video_details_format) to it },
-    )
+    val localDisplayPath = item.folderKey
+        ?.takeIf { it.isNotBlank() && !it.contains("://") && !it.contains(':') }
+        ?.trimEnd('/')
+        ?: item.folderName.takeIf { it.isNotBlank() }
 
-    GyroAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.video_details_title),
-                style = GyroTypography.DialogTitle,
+    val detailRows = listOfNotNull(
+        MediaDetailRow(
+            label = stringResource(R.string.video_details_filename),
+            value = item.displayName,
+            copyable = true,
+        ),
+        localDisplayPath?.let {
+            MediaDetailRow(
+                label = stringResource(R.string.media_details_path),
+                value = it,
+                copyable = true,
             )
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                detailRows.forEach { (label, value) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                            color = GyroColors.TextSecondary,
-                        )
-                        Text(
-                            text = value,
-                            fontSize = 13.5.sp,
-                            color = GyroColors.TextPrimary,
-                        )
-                    }
-                }
-            }
+        MediaDetailRow(
+            label = stringResource(R.string.video_details_resolution),
+            value = resolutionText,
+        ),
+        item.formattedDuration.takeIf { item.durationMs > 0L }?.let {
+            MediaDetailRow(
+                label = stringResource(R.string.video_details_duration),
+                value = it,
+            )
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_confirm), color = GyroColors.PrimaryLight)
-            }
+        MediaDetailRow(
+            label = stringResource(R.string.video_details_size),
+            value = item.formattedSize,
+        ),
+        formatBadge?.let {
+            MediaDetailRow(
+                label = stringResource(R.string.video_details_format),
+                value = it,
+            )
         },
+        formatMediaDateTime(item.dateModified)?.let {
+            MediaDetailRow(
+                label = stringResource(R.string.media_details_modified_time),
+                value = it,
+            )
+        },
+    )
+
+    GyroMediaDetailsDialog(
+        title = stringResource(R.string.video_details_title),
+        rows = detailRows,
+        onDismiss = onDismiss,
     )
 }
 
