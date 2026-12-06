@@ -193,7 +193,7 @@ fun HomeScreen(
         onRequestPermission = { permissionController.requestOrManage(openSettingsWhenGranted = false) },
         onSelectPartialVideos = { permissionController.launchSystemPrompt() },
         onOpenAppSettings = { permissionController.openSettings() },
-        onPickVideoToPlay = { openSingleVideoPicker.launch(arrayOf("*/*")) },
+        onPickVideoToPlay = { openSingleVideoPicker.launch(LOCAL_FILE_PICKER_MIME_TYPES) },
         isPermissionPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
         onOpenFolderManagement = onOpenFolderManagement,
         onHideFolder = { folderId, displayName ->
@@ -550,3 +550,10 @@ fun HomeContent(
         }
     }
 }
+
+private val LOCAL_FILE_PICKER_MIME_TYPES = arrayOf(
+    "video/*",
+    "audio/x-mpegurl",
+    "application/vnd.apple.mpegurl",
+    "application/x-mpegurl",
+)
