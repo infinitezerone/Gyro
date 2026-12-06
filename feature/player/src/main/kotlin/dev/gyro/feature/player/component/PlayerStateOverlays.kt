@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -355,27 +356,17 @@ fun BoxScope.PlayerBackendFallbackSnackbar(
     }
 }
 
-internal fun formatBufferingMetrics(
-    bufferingPercent: Int,
-    speedBytesPerSec: Long,
-): String? {
-    val percentPart = if (bufferingPercent in 1..99) {
-        String.format(Locale.US, "%2d%%", bufferingPercent)
-    } else {
-        null
-    }
-    val speedPart = when {
-        speedBytesPerSec >= 1024L * 1024L ->
-            String.format(Locale.US, "%5.1f MB/s", speedBytesPerSec / (1024.0 * 1024.0))
-        speedBytesPerSec >= 1024L ->
-            String.format(Locale.US, "%5.0f KB/s", speedBytesPerSec / 1024.0)
-        speedBytesPerSec > 0L ->
-            String.format(Locale.US, "%6d B/s", speedBytesPerSec)
-        else -> null
-    }
-    return listOfNotNull(percentPart, speedPart)
-        .takeIf { it.isNotEmpty() }
-        ?.joinToString(" · ")
+internal fun formatBufferingPercent(bufferingPercent: Int): String? =
+    if (bufferingPercent in 1..99) "$bufferingPercent%" else null
+
+internal fun formatBufferingSpeed(speedBytesPerSec: Long): String? = when {
+    speedBytesPerSec >= 1024L * 1024L ->
+        String.format(Locale.US, "%.1f MB/s", speedBytesPerSec / (1024.0 * 1024.0))
+    speedBytesPerSec >= 1024L ->
+        String.format(Locale.US, "%.0f KB/s", speedBytesPerSec / 1024.0)
+    speedBytesPerSec > 0L ->
+        String.format(Locale.US, "%d B/s", speedBytesPerSec)
+    else -> null
 }
 
 @Composable
@@ -383,41 +374,70 @@ fun PlayerBufferingSpinner(
     modifier: Modifier = Modifier,
     diagnosticsFlow: StateFlow<PlaybackDiagnostics>? = null,
     isNetworkSource: Boolean = false,
-) {
-    val diagnostics = diagnosticsFlow?.collectAsStateWithLifecycle()?.value
-    val metricsText = formatBufferingMetrics(
-        bufferingPercent = diagnostics?.cacheBufferingPercent ?: 0,
-        speedBytesPerSec = diagnostics?.cacheSpeedBytesPerSec ?: 0L,
-    )
-    val displayText = metricsText
-        ?: if (isNetworkSource) stringResource(R.string.player_buffering_connecting) else ""
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    loadingIndicator: @Composable () -> Unit = {
         CircularProgressIndicator(
             color = Color.White,
             strokeWidth = 3.dp,
             modifier = Modifier.size(34.dp),
         )
+    },
+) {
+    val diagnostics = diagnosticsFlow?.collectAsStateWithLifecycle()?.value
+    val percentText = formatBufferingPercent(diagnostics?.cacheBufferingPercent ?: 0)
+    val speedText = formatBufferingSpeed(diagnostics?.cacheSpeedBytesPerSec ?: 0L)
+    val primaryText = when {
+        percentText != null -> percentText
+        isNetworkSource && speedText != null -> stringResource(R.string.player_buffering_loading)
+        isNetworkSource -> stringResource(R.string.player_buffering_connecting)
+        else -> ""
+    }
+    val textShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.75f),
+            offset = Offset(0f, 1f),
+            blurRadius = 4f,
+        )
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        loadingIndicator()
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = displayText,
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.92f),
+            text = primaryText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.94f),
             maxLines = 1,
             softWrap = false,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 140.dp),
-            style = MaterialTheme.typography.labelMedium.copy(
+            modifier = Modifier
+                .widthIn(min = 120.dp)
+                .height(18.dp),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = "tnum",
+                lineHeight = 18.sp,
+                shadow = textShadow,
+            ),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = speedText.orEmpty(),
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .widthIn(min = 120.dp)
+                .height(16.dp),
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = FontFamily.Monospace,
                 fontFeatureSettings = "tnum",
                 lineHeight = 16.sp,
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.75f),
-                    offset = Offset(0f, 1f),
-                    blurRadius = 4f,
-                ),
+                shadow = textShadow,
             ),
         )
     }
