@@ -35,6 +35,7 @@ import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
+import dev.gyro.feature.player.component.sheet.panels.SecondarySubtitleSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SkipCalibrationPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
@@ -127,6 +128,7 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.AUDIO_EFFECTS -> AudioEffectsSubPanelContent(state, callbacks)
                 PlayerSheetRoute.AUDIO_SYNC_OUTPUT -> AudioSyncOutputSubPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks, onSelectTab)
+                PlayerSheetRoute.SUBTITLE_SECONDARY -> SecondarySubtitleSubPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLE_STYLE -> SubtitleStyleSubPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLE_FONTS_ENCODING -> SubtitleFontsEncodingSubPanelContent(state, callbacks)
                 PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)

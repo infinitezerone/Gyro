@@ -22,6 +22,7 @@ sealed class PlayerSheetRoute(
     data object AUDIO_EFFECTS : PlayerSheetRoute(R.string.sheet_section_audio_effects, AUDIO, "audio_effects")
     data object AUDIO_SYNC_OUTPUT : PlayerSheetRoute(R.string.sheet_section_audio_sync_output, AUDIO, "audio_sync_output")
     data object SUBTITLES : PlayerSheetRoute(R.string.hub_group_subtitles, SETTINGS_HUB, "subtitles")
+    data object SUBTITLE_SECONDARY : PlayerSheetRoute(R.string.track_secondary_subtitle, SUBTITLES, "subtitle_secondary")
     data object SUBTITLE_STYLE : PlayerSheetRoute(R.string.sheet_section_sub_style, SUBTITLES, "subtitle_style")
     data object SUBTITLE_FONTS_ENCODING : PlayerSheetRoute(R.string.sheet_section_sub_fonts_encoding, SUBTITLES, "subtitle_fonts_encoding")
     data object ONLINE_SUBTITLES : PlayerSheetRoute(R.string.sub_online_search_title, SUBTITLES, "online_subtitles")

@@ -10,8 +10,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -84,7 +82,7 @@ class SubtitleSettingsPanelTest {
 
         val secondaryHeader = composeRule.activity.getString(R.string.track_secondary_subtitle)
         composeRule.onNodeWithText(secondaryHeader).performScrollTo().performClick()
-        composeRule.onAllNodesWithText("English (SRT)").onLast().performScrollTo().performClick()
+        composeRule.onNodeWithText("English (SRT)").performScrollTo().performClick()
         assertEquals(2, selectedSecondaryId)
 
         val secondaryNone = composeRule.activity.getString(R.string.track_secondary_none)
