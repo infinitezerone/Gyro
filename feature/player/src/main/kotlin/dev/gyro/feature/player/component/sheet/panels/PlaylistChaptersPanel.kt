@@ -1,11 +1,15 @@
 package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,17 +26,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -70,54 +83,155 @@ internal fun PlaylistPanelContent(
             }
         }
 
+        val context = LocalContext.current
+        val localThumbnailLoader = remember(context) { VideoThumbnailLoader.get(context) }
+
         LazyColumn(
             state = listState,
-            modifier = modifier.fillMaxWidth()
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = modifier.fillMaxWidth(),
         ) {
             itemsIndexed(state.playlist) { index, item ->
                 val isCurrent = index == state.currentPlaylistIndex
-                val rowBaseModifier = Modifier
-                    .fillMaxWidth()
-                    .let { base ->
-                        if (isEditing) base else base.clickable { callbacks.onSelectPlaylistItem(index) }
-                    }
-                    .background(if (isCurrent) GyroColors.Primary.copy(alpha = 0.12f) else Color.Transparent)
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                val rowShape = RoundedCornerShape(12.dp)
+                val thumbShape = RoundedCornerShape(8.dp)
+                val isLocalUri = item.uriString.startsWith("content://", ignoreCase = true) ||
+                    item.uriString.startsWith("file://", ignoreCase = true)
+                val remoteThumb = item.thumbnailUrl?.takeIf { it.isNotBlank() }
+                val metadataLine = remember(item.resolutionBadge, item.sizeBytes) {
+                    listOfNotNull(
+                        item.resolutionBadge,
+                        item.formattedSize.takeIf { item.sizeBytes > 0L },
+                    ).joinToString(" · ")
+                }
+
                 Row(
-                    modifier = rowBaseModifier,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape)
+                        .background(
+                            if (isCurrent) GyroColors.Primary.copy(alpha = 0.14f) else Color.Transparent,
+                        )
+                        .let { base ->
+                            if (isEditing) base else base.clickable { callbacks.onSelectPlaylistItem(index) }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (isCurrent) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 96.dp, height = 54.dp)
+                            .clip(thumbShape)
+                            .background(GyroColors.SurfaceVariant)
+                            .then(
+                                if (isCurrent) {
+                                    Modifier.border(1.5.dp, GyroColors.Primary, thumbShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
-                            GyroIcons.Play,
-                            contentDescription = stringResource(R.string.playlist_current_playing),
-                            tint = GyroColors.Primary,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = GyroIcons.Movie,
+                            contentDescription = null,
+                            tint = GyroColors.TextMuted,
+                            modifier = Modifier.size(20.dp),
                         )
-                    } else {
-                        Text(
-                            text = "${index + 1}",
-                            fontSize = 13.sp,
-                            color = GyroColors.TextSecondary,
-                            modifier = Modifier.width(20.dp),
-                            textAlign = TextAlign.Center
-                        )
+                        when {
+                            remoteThumb != null -> {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(remoteThumb)
+                                        .size(192, 108)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            isLocalUri -> {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(item.uriString.toUri())
+                                        .size(192, 108)
+                                        .crossfade(true)
+                                        .build(),
+                                    imageLoader = localThumbnailLoader,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                        if (isCurrent) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.36f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = GyroIcons.Play,
+                                    contentDescription = stringResource(R.string.playlist_current_playing),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "${index + 1}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                        if (item.durationMs > 0L) {
+                            Text(
+                                text = item.formattedDuration,
+                                fontSize = 10.sp,
+                                color = Color.White,
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color.Black.copy(alpha = 0.72f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
+                        }
                     }
+
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.displayName,
-                            fontSize = 14.sp,
-                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (isCurrent) GyroColors.Primary else GyroColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (item.durationMs > 0L) {
+                        if (metadataLine.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = item.formattedDuration,
+                                text = metadataLine,
                                 fontSize = 11.sp,
-                                color = GyroColors.TextSecondary
+                                color = GyroColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

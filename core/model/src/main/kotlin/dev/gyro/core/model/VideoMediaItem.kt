@@ -24,6 +24,7 @@ data class VideoMediaItem(
      * 那是叶子目录名，不同父目录下的同名子目录会撞。
      */
     val folderKey: String? = null,
+    val thumbnailUrl: String? = null,
 ) {
     /**
      * 与媒体库分组、隐藏、跳过标定完全一致的文件夹身份。

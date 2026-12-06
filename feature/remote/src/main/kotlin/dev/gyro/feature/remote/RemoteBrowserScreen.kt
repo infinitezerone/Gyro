@@ -893,6 +893,7 @@ private fun RemoteFileEntry.toMediaItem(sourceId: String, type: RemoteSourceType
         height = 0,
         dateModified = lastModifiedMs,
         folderName = "",
+        thumbnailUrl = thumbnailUrl,
     )
 
 private fun formattedSize(sizeBytes: Long): String = when {

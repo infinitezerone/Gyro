@@ -342,6 +342,7 @@ internal class MediaLoadOrchestrator(
                             height = 0,
                             dateModified = entry.lastModifiedMs,
                             folderName = folderName,
+                            thumbnailUrl = entry.thumbnailUrl,
                         )
                     }
                 if (isCurrentLoad() && items.size > 1) {
