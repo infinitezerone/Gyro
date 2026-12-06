@@ -44,6 +44,7 @@ import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.ResizeMode
+import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
@@ -115,7 +116,7 @@ private fun HubQuickActionRow(
             modifier = Modifier.weight(1f),
         )
         GyroQuickTile(
-            label = stringResource(R.string.sheet_quick_bg_audio),
+            label = stringResource(PlayerR.string.sheet_quick_bg_audio_short),
             icon = GyroIcons.Headphones,
             selected = false,
             onClick = callbacks.onEnterBackgroundPlayback,
@@ -265,7 +266,7 @@ private fun PlaybackModesGroup(
                 else -> stringResource(R.string.skip_intro_outro_off)
             }
             GyroNavigationRow(
-                title = stringResource(R.string.skip_intro_outro_title),
+                title = stringResource(PlayerR.string.skip_intro_outro_short),
                 icon = GyroIcons.FastForward,
                 value = skipSummary,
                 valueHighlighted = skipProfile != null,

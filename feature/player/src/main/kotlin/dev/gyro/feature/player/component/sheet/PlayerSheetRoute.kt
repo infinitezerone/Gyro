@@ -3,6 +3,7 @@ package dev.gyro.feature.player.component.sheet
 import androidx.annotation.StringRes
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.feature.player.R as PlayerR
 
 /**
  * 播放页抽屉的唯一路由来源（抽屉首页 <-> 专注单层子页，最多 2 层，无返回键）。
@@ -22,7 +23,7 @@ sealed class PlayerSheetRoute(
     data object SPEED : PlayerSheetRoute(R.string.settings_playback_speed, SETTINGS_HUB, "speed")
     data object SLEEP_TIMER : PlayerSheetRoute(R.string.sleep_timer_title, SETTINGS_HUB, "sleep_timer")
     data object AB_LOOP : PlayerSheetRoute(R.string.ab_loop_title, SETTINGS_HUB, "ab_loop")
-    data object SKIP : PlayerSheetRoute(R.string.skip_intro_outro_title, SETTINGS_HUB, "skip")
+    data object SKIP : PlayerSheetRoute(PlayerR.string.skip_intro_outro_short, SETTINGS_HUB, "skip")
     data object STATS_INFO : PlayerSheetRoute(R.string.page_stats_info, SETTINGS_HUB, "stats_info")
     data object PLAYLIST : PlayerSheetRoute(R.string.page_playlist, SETTINGS_HUB, "playlist")
     data object CHAPTERS : PlayerSheetRoute(R.string.page_chapters, SETTINGS_HUB, "chapters")

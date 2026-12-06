@@ -8,6 +8,8 @@
     <string name="skip_set_current">设为当前</string>
     <string name="skip_step_minus_1s">-1s</string>
     <string name="skip_step_plus_1s">+1s</string>
-    <string name="ab_loop_duration_fmt">循环时长 %1$s</string>
+    <string name="ab_loop_duration_fmt">时长 %1$s</string>
     <string name="ab_loop_set_current">设为当前</string>
+    <string name="sheet_quick_bg_audio_short">后台听</string>
+    <string name="skip_intro_outro_short">跳过片头尾</string>
 </resources>

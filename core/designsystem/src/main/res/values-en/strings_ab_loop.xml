@@ -11,6 +11,6 @@
     <string name="ab_loop_adjust_b">Nudge B</string>
     <string name="ab_loop_step_minus_1s">−1s</string>
     <string name="ab_loop_step_plus_1s">+1s</string>
-    <string name="ab_loop_open_gallery">Mark in filmstrip gallery</string>
-    <string name="ab_loop_open_gallery_desc">Scrub frames visually for exact A-B points</string>
+    <string name="ab_loop_open_gallery">Frame-by-frame</string>
+    <string name="ab_loop_open_gallery_desc">Scrub thumbnails for exact A / B</string>
 </resources>
