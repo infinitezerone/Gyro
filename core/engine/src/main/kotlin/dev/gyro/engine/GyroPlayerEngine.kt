@@ -162,7 +162,8 @@ class GyroPlayerEngine(
         getTimePosMs = { timeline.timePosMs.value },
         getRequestedTitle = { loadCoordinator.requestedTitle },
         onReplay = { timeline.seekTo(0L) },
-        onFact = { fact -> _facts.tryEmit(fact) }
+        onFact = { fact -> _facts.tryEmit(fact) },
+        scopeProvider = { engineScope },
     )
 
     internal val loadCoordinator: MediaLoadCoordinator = MediaLoadCoordinator(

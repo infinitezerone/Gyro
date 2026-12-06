@@ -7,6 +7,10 @@ import dev.gyro.engine.audio.AudioFocusController
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.state.PlaybackStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -178,5 +182,94 @@ class PlaybackLifecycleControllerTest {
         assertTrue(replayInvoked)
         assertEquals(PlaybackState.READY, store.current.playbackState)
         assertEquals(false, bridge.properties["pause"])
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun seeking_under500ms_doesNotEnterBuffering() = runTest {
+        val seekController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            scopeProvider = { this },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("http://example.com/v.mp4"),
+                playbackState = PlaybackState.READY,
+                isPlaying = true,
+            )
+        }
+
+        seekController.onEvent(MpvEvent.FlagProperty("seeking", true))
+        advanceTimeBy(499)
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+
+        seekController.onEvent(MpvEvent.FlagProperty("seeking", false))
+        advanceTimeBy(500)
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun seeking_atOrAbove500ms_entersBufferingAndRestoresReadyWhenFinished() = runTest {
+        val seekController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            scopeProvider = { this },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("http://example.com/v.mp4"),
+                playbackState = PlaybackState.READY,
+                isPlaying = false,
+            )
+        }
+
+        seekController.onEvent(MpvEvent.FlagProperty("seeking", true))
+        advanceTimeBy(499)
+        runCurrent()
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(PlaybackState.BUFFERING, store.current.playbackState)
+
+        seekController.onEvent(MpvEvent.FlagProperty("seeking", false))
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun seeking_endsWhilePausedForCache_keepsBufferingUntilCacheClears() = runTest {
+        val seekController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            scopeProvider = { this },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("http://example.com/v.mp4"),
+                playbackState = PlaybackState.READY,
+                isPlaying = true,
+            )
+        }
+
+        seekController.onEvent(MpvEvent.FlagProperty("seeking", true))
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(PlaybackState.BUFFERING, store.current.playbackState)
+
+        seekController.onEvent(MpvEvent.FlagProperty("paused-for-cache", true))
+        seekController.onEvent(MpvEvent.FlagProperty("seeking", false))
+        assertEquals(PlaybackState.BUFFERING, store.current.playbackState)
+
+        seekController.onEvent(MpvEvent.FlagProperty("paused-for-cache", false))
+        assertEquals(PlaybackState.READY, store.current.playbackState)
     }
 }

@@ -14,6 +14,10 @@ import dev.gyro.engine.model.toFact
 import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.trace.EngineLog
 import dev.gyro.engine.trace.SwitchTrace
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MpvLoadException(
     reason: Int,
@@ -32,7 +36,9 @@ open class PlaybackLifecycleController(
     private val getTimePosMs: () -> Long,
     private val getRequestedTitle: () -> String = { "" },
     private val onReplay: () -> Unit = NoOpReplay,
-    private val onFact: (PlaybackFact) -> Unit = {}
+    private val onFact: (PlaybackFact) -> Unit = {},
+    private val scopeProvider: () -> CoroutineScope? = { null },
+    private val seekBufferingDelayMs: Long = DEFAULT_SEEK_BUFFERING_DELAY_MS,
 ) : EngineSubsystem {
 
     private var cumulativeVoDropped: Long = 0L
@@ -52,8 +58,16 @@ open class PlaybackLifecycleController(
     var requestedHwdec: String? = null
         private set
 
+    private val bufferingLock = Any()
+    private var isPausedForCache: Boolean = false
+    private var isSeeking: Boolean = false
+    private var seekBufferingActive: Boolean = false
+    private var seekBufferingJob: Job? = null
+    private var seekGeneration: Long = 0L
+
     companion object {
         private const val TAG = "PlaybackLifecycle"
+        const val DEFAULT_SEEK_BUFFERING_DELAY_MS = 500L
         private val NoOpReplay: () -> Unit = {}
 
         internal fun currentSessionTarget(phase: SessionPhase): String = when (phase) {
@@ -69,6 +83,7 @@ open class PlaybackLifecycleController(
     override fun registerObservers() {
         bridge.observeProperty("pause", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("paused-for-cache", MpvNativeBridge.Format.FLAG)
+        bridge.observeProperty("seeking", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("hwdec-current", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("speed", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("frame-drop-count", MpvNativeBridge.Format.INT64)
@@ -102,6 +117,7 @@ open class PlaybackLifecycleController(
                 }
                 MpvNativeBridge.Event.FILE_LOADED -> {
                     SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
+                    clearBufferingFlags()
                     cumulativeVoDropped = 0L
                     lastRawVoDrop = 0L
                     cumulativeDecDropped = 0L
@@ -143,16 +159,19 @@ open class PlaybackLifecycleController(
                     }
                 }
                 MpvNativeBridge.Event.END_FILE -> {
+                    clearBufferingFlags()
                     store.update {
                         it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
                     }
                 }
                 MpvNativeBridge.Event.SHUTDOWN -> {
+                    clearBufferingFlags()
                     store.update {
                         it.copy(isPlaying = false, playbackState = PlaybackState.IDLE)
                     }
                 }
                 MpvNativeBridge.Event.PLAYBACK_RESTART -> {
+                    cancelSeekBuffering()
                     store.update {
                         it.copy(playbackState = PlaybackState.READY)
                     }
@@ -160,11 +179,13 @@ open class PlaybackLifecycleController(
             }
             is MpvEvent.EndFile -> when (event.reason) {
                 MpvNativeBridge.EndReason.EOF -> {
+                    clearBufferingFlags()
                     store.update {
                         it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
                     }
                 }
                 MpvNativeBridge.EndReason.ERROR -> {
+                    clearBufferingFlags()
                     val wasLoaded = store.current.session is SessionPhase.Loaded
                     val target = currentSessionTarget(store.current.session)
                     val cause = MpvLoadException(
@@ -190,6 +211,7 @@ open class PlaybackLifecycleController(
                     onFact(error.toFact(decoderInUse))
                 }
                 MpvNativeBridge.EndReason.QUIT -> {
+                    clearBufferingFlags()
                     store.update {
                         it.copy(isPlaying = false, playbackState = PlaybackState.IDLE)
                     }
@@ -296,20 +318,13 @@ open class PlaybackLifecycleController(
                         if (!event.value) {
                             store.updateDiagnostics { it.copy(cacheBufferingPercent = 0) }
                         }
-                        store.update {
-                            when (it.playbackState) {
-                                PlaybackState.ENDED,
-                                PlaybackState.ERROR -> it
-                                PlaybackState.IDLE,
-                                PlaybackState.BUFFERING,
-                                PlaybackState.READY -> when {
-                                    event.value -> it.copy(playbackState = PlaybackState.BUFFERING)
-                                    it.isPlaying -> it.copy(playbackState = PlaybackState.READY)
-                                    else -> it
-                                }
-                            }
+                        val shouldBuffer = synchronized(bufferingLock) {
+                            isPausedForCache = event.value
+                            isPausedForCache || seekBufferingActive
                         }
+                        applyBufferingState(shouldBuffer)
                     }
+                    "seeking" -> handleSeekingFlag(event.value)
                 }
             }
             is MpvEvent.StringProperty -> {
@@ -322,6 +337,97 @@ open class PlaybackLifecycleController(
             }
             is MpvEvent.PropertyChanged -> Unit
             is MpvEvent.Desync -> reconcileAfterEventGap(event.droppedEvents)
+        }
+    }
+
+    private fun handleSeekingFlag(seeking: Boolean) {
+        if (seeking) {
+            val generation = synchronized(bufferingLock) {
+                isSeeking = true
+                seekBufferingJob?.cancel()
+                seekBufferingJob = null
+                ++seekGeneration
+            }
+            val scope = scopeProvider()
+            if (seekBufferingDelayMs <= 0L || scope == null) {
+                synchronized(bufferingLock) {
+                    if (seekGeneration == generation && isSeeking) {
+                        seekBufferingActive = true
+                    }
+                }
+                applyBufferingState(true)
+                return
+            }
+            val job = scope.launch {
+                delay(seekBufferingDelayMs)
+                val shouldActivate = synchronized(bufferingLock) {
+                    if (seekGeneration == generation && isSeeking) {
+                        seekBufferingActive = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (shouldActivate) {
+                    applyBufferingState(true)
+                }
+            }
+            synchronized(bufferingLock) {
+                if (seekGeneration == generation && isSeeking) {
+                    seekBufferingJob = job
+                } else {
+                    job.cancel()
+                }
+            }
+        } else {
+            val shouldBuffer = synchronized(bufferingLock) {
+                isSeeking = false
+                seekBufferingActive = false
+                seekGeneration++
+                seekBufferingJob?.cancel()
+                seekBufferingJob = null
+                isPausedForCache
+            }
+            applyBufferingState(shouldBuffer)
+        }
+    }
+
+    private fun cancelSeekBuffering() {
+        synchronized(bufferingLock) {
+            isSeeking = false
+            seekBufferingActive = false
+            seekGeneration++
+            seekBufferingJob?.cancel()
+            seekBufferingJob = null
+        }
+    }
+
+    private fun clearBufferingFlags() {
+        synchronized(bufferingLock) {
+            isPausedForCache = false
+            isSeeking = false
+            seekBufferingActive = false
+            seekGeneration++
+            seekBufferingJob?.cancel()
+            seekBufferingJob = null
+        }
+    }
+
+    private fun applyBufferingState(buffering: Boolean) {
+        store.update {
+            when (it.playbackState) {
+                PlaybackState.ENDED,
+                PlaybackState.ERROR -> it
+                PlaybackState.IDLE,
+                PlaybackState.BUFFERING,
+                PlaybackState.READY -> when {
+                    buffering -> it.copy(playbackState = PlaybackState.BUFFERING)
+                    it.isPlaying -> it.copy(playbackState = PlaybackState.READY)
+                    it.playbackState == PlaybackState.BUFFERING && it.session is SessionPhase.Loaded ->
+                        it.copy(playbackState = PlaybackState.READY)
+                    else -> it
+                }
+            }
         }
     }
 
