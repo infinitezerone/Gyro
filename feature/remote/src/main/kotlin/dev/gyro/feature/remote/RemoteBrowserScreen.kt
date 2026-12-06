@@ -79,7 +79,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroFolderIcon
@@ -255,33 +255,12 @@ fun RemoteBrowserScreen(
         snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             if (state.isSearching) {
-                val searchFocusRequester = remember { FocusRequester() }
-                LaunchedEffect(Unit) {
-                    searchFocusRequester.requestFocus()
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-                        .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    GyroFloatingTopBarActionButton(
-                        onClick = { viewModel.toggleSearch(false) },
-                        icon = GyroIcons.Back,
-                        contentDescription = stringResource(R.string.cd_close_search),
-                    )
-                    GyroSearchBar(
-                        query = state.searchQuery,
-                        onQueryChange = viewModel::onSearchQueryChange,
-                        placeholder = stringResource(R.string.remote_search_current_dir_hint),
-                        onSubmit = { keyboardController?.hide() },
-                        focusRequester = searchFocusRequester,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                GyroFloatingSearchTopBar(
+                    query = state.searchQuery,
+                    onQueryChange = viewModel::onSearchQueryChange,
+                    placeholder = stringResource(R.string.remote_search_current_dir_hint),
+                    onBack = { viewModel.toggleSearch(false) },
+                )
             } else {
                 var showMoreMenu by remember { mutableStateOf(false) }
                 val viewOptions = listOf(

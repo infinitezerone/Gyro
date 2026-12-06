@@ -81,6 +81,7 @@ fun GyroFloatingPageScaffold(
     topScrimHeight: Dp? = null,
     topScrimSolidHeight: Dp? = null,
     topScrimAlpha: Float = 1f,
+    topScrimAlphaProvider: (() -> Float)? = null,
     contentMaxWidth: Dp = Dp.Unspecified,
     topBar: @Composable () -> Unit = {},
     floatingBottomBar: (@Composable () -> Unit)? = null,
@@ -151,6 +152,7 @@ fun GyroFloatingPageScaffold(
                 height = topScrimHeight,
                 solidHeight = topScrimSolidHeight,
                 scrimAlpha = topScrimAlpha,
+                scrimAlphaProvider = topScrimAlphaProvider,
             )
         }
 

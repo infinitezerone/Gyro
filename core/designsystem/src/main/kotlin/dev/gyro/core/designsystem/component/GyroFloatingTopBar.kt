@@ -1,5 +1,6 @@
 package dev.gyro.core.designsystem.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,15 +18,19 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,11 +86,11 @@ fun GyroFloatingTopBarActionButton(
 @Composable
 fun GyroLargePageHeader(
     title: String,
-    collapseProgress: Float,
+    collapseProgress: Float = 0f,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 16.dp,
+    collapseProgressProvider: (() -> Float)? = null,
 ) {
-    val headerAlpha = (1f - collapseProgress * 1.4f).coerceIn(0f, 1f)
     val isCompactHeight = rememberGyroWindowMetrics().isCompactHeight
     Text(
         text = title,
@@ -103,8 +108,69 @@ fun GyroLargePageHeader(
                 top = 0.dp,
                 bottom = if (isCompactHeight) 4.dp else 8.dp,
             )
-            .graphicsLayer { alpha = headerAlpha },
+            .graphicsLayer {
+                val p = (collapseProgressProvider?.invoke() ?: collapseProgress).coerceIn(0f, 1f)
+                val fade = FastOutSlowInEasing.transform((p / 0.55f).coerceIn(0f, 1f))
+                alpha = 1f - fade
+                val scale = 1f - fade * 0.06f
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            },
     )
+}
+
+/**
+ * 统一悬浮搜索顶栏：左返回圆钮 + 居中胶囊搜索框（自动聚焦弹键盘、点搜索或返回自动收键盘）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GyroFloatingSearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backContentDescription: String = stringResource(R.string.cd_close_search),
+    autoFocus: Boolean = true,
+    onSubmit: () -> Unit = {},
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(autoFocus) {
+        if (autoFocus) {
+            focusRequester.requestFocus()
+        }
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+            .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GyroFloatingTopBarActionButton(
+            onClick = {
+                keyboardController?.hide()
+                onBack()
+            },
+            icon = GyroIcons.Back,
+            contentDescription = backContentDescription,
+        )
+        GyroSearchBar(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = placeholder,
+            onSubmit = {
+                onSubmit()
+                keyboardController?.hide()
+            },
+            focusRequester = focusRequester,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /**

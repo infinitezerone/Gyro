@@ -1,5 +1,6 @@
 package dev.gyro.feature.home
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,8 +30,8 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroFloatingMenu
 import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
+import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
-import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -60,7 +61,7 @@ fun HomeTopBar(
     playlistSearchQuery: String = "",
     onPlaylistSearchQueryChange: (String) -> Unit = {},
     onTogglePlaylistSearch: (Boolean) -> Unit = {},
-    collapseProgress: Float = 1f,
+    collapseProgressProvider: () -> Float = { 1f },
 ) {
     val activeInlineSearch = when (currentTab) {
         HomeTab.NETWORK if isNetworkSearching -> Triple(
@@ -77,32 +78,17 @@ fun HomeTopBar(
     }
     if (activeInlineSearch != null) {
         val (query, placeholder, callbacks) = activeInlineSearch
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-                .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            GyroFloatingTopBarActionButton(
-                onClick = callbacks.second,
-                icon = GyroIcons.Back,
-                contentDescription = stringResource(R.string.cd_close_search),
-            )
-            GyroSearchBar(
-                query = query,
-                onQueryChange = callbacks.first,
-                placeholder = placeholder,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        GyroFloatingSearchTopBar(
+            query = query,
+            onQueryChange = callbacks.first,
+            placeholder = placeholder,
+            onBack = callbacks.second,
+            modifier = modifier,
+        )
         return
     }
 
-    val titleAlpha = ((collapseProgress - 0.45f) / 0.55f).coerceIn(0f, 1f)
-    val titleSlidePx = with(LocalDensity.current) { 6.dp.toPx() }
+    val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     Row(
@@ -123,8 +109,11 @@ fun HomeTopBar(
             style = GyroTypography.DisplayTitle,
             color = GyroColors.TextPrimary,
             modifier = Modifier.graphicsLayer {
-                alpha = titleAlpha
-                translationY = (1f - titleAlpha) * titleSlidePx
+                val p = collapseProgressProvider().coerceIn(0f, 1f)
+                val raw = ((p - 0.62f) / 0.38f).coerceIn(0f, 1f)
+                val eased = FastOutSlowInEasing.transform(raw)
+                alpha = eased
+                translationY = (1f - eased) * titleSlidePx
             },
         )
 

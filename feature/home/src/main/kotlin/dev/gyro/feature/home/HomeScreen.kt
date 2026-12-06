@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -334,13 +335,19 @@ fun HomeContent(
     val localGridState = rememberLazyGridState()
     val networkListState = rememberLazyListState()
     val playlistListState = rememberLazyListState()
-    val localCollapseProgress by rememberCollapseProgress(localGridState)
-    val networkCollapseProgress by rememberCollapseProgress(networkListState)
-    val playlistCollapseProgress by rememberCollapseProgress(playlistListState)
-    val rawCollapseProgress = when (currentTab) {
-        HomeTab.LOCAL -> localCollapseProgress
-        HomeTab.NETWORK -> networkCollapseProgress
-        HomeTab.PLAYLIST -> playlistCollapseProgress
+    val localCollapseState = rememberCollapseProgress(localGridState)
+    val networkCollapseState = rememberCollapseProgress(networkListState)
+    val playlistCollapseState = rememberCollapseProgress(playlistListState)
+    val collapseProgressProvider: () -> Float = {
+        when (currentTab) {
+            HomeTab.LOCAL -> localCollapseState.value
+            HomeTab.NETWORK -> networkCollapseState.value
+            HomeTab.PLAYLIST -> playlistCollapseState.value
+        }
+    }
+    val topScrimAlphaProvider: () -> Float = {
+        val p = collapseProgressProvider().coerceIn(0f, 1f)
+        FastOutSlowInEasing.transform(((p - 0.15f) / 0.70f).coerceIn(0f, 1f))
     }
 
     val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
@@ -355,12 +362,8 @@ fun HomeContent(
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        topBarMode = if (isInlineSearchActive) {
-            GyroTopBarMode.Solid
-        } else {
-            GyroTopBarMode.Immersive
-        },
-        topScrimAlpha = rawCollapseProgress,
+        topBarMode = GyroTopBarMode.Immersive,
+        topScrimAlphaProvider = if (isInlineSearchActive) ({ 1f }) else topScrimAlphaProvider,
         contentMaxWidth = if (currentTab == HomeTab.LOCAL) {
             GyroAdaptiveWidthDefaults.FolderGridMaxWidth
         } else {
@@ -403,7 +406,7 @@ fun HomeContent(
                     isPlaylistSearching = active
                     if (!active) playlistSearchQuery = ""
                 },
-                collapseProgress = rawCollapseProgress,
+                collapseProgressProvider = collapseProgressProvider,
             )
         },
         floatingBottomBar = {
@@ -492,7 +495,7 @@ fun HomeContent(
                     onRefresh = onRefresh,
                     isPermissionPermanentlyDenied = isPermissionPermanentlyDenied,
                     gridState = localGridState,
-                    collapseProgress = rawCollapseProgress,
+                    collapseProgressProvider = collapseProgressProvider,
                     contentPadding = contentPadding,
                 )
             }
@@ -523,7 +526,7 @@ fun HomeContent(
                     isSearching = isNetworkSearching,
                     searchQuery = networkSearchQuery,
                     listState = networkListState,
-                    collapseProgress = rawCollapseProgress,
+                    collapseProgressProvider = collapseProgressProvider,
                     contentPadding = contentPadding,
                 )
             }
@@ -542,7 +545,7 @@ fun HomeContent(
                     isSearching = isPlaylistSearching,
                     searchQuery = playlistSearchQuery,
                     listState = playlistListState,
-                    collapseProgress = rawCollapseProgress,
+                    collapseProgressProvider = collapseProgressProvider,
                     contentPadding = contentPadding,
                 )
             }

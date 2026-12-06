@@ -31,6 +31,7 @@ fun GyroTopChromeScrim(
     height: Dp? = null,
     solidHeight: Dp? = null,
     scrimAlpha: Float = 1f,
+    scrimAlphaProvider: (() -> Float)? = null,
 ) {
     val statusBarHeight =
         WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
@@ -65,7 +66,9 @@ fun GyroTopChromeScrim(
         modifier = modifier
             .fillMaxWidth()
             .height(resolvedTotalHeight)
-            .graphicsLayer { alpha = scrimAlpha.coerceIn(0f, 1f) }
+            .graphicsLayer {
+                alpha = (scrimAlphaProvider?.invoke() ?: scrimAlpha).coerceIn(0f, 1f)
+            }
             .background(Brush.verticalGradient(colorStops = colorStops)),
     )
 }

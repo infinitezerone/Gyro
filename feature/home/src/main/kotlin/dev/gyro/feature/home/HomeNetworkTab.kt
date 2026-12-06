@@ -129,7 +129,7 @@ fun HomeNetworkTab(
     isSearching: Boolean = false,
     searchQuery: String = "",
     listState: LazyListState = rememberLazyListState(),
-    collapseProgress: Float = 0f,
+    collapseProgressProvider: () -> Float = { 0f },
 ) {
     val isLanAvailable = rememberIsLanAvailable()
     var sourceActionTarget by remember { mutableStateOf<RemoteSource?>(null) }
@@ -368,7 +368,7 @@ fun HomeNetworkTab(
             item(key = "network_large_title") {
                 GyroLargePageHeader(
                     title = stringResource(R.string.home_tab_network),
-                    collapseProgress = collapseProgress,
+                    collapseProgressProvider = collapseProgressProvider,
                 )
             }
         }

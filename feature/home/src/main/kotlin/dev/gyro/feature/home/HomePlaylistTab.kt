@@ -52,7 +52,7 @@ fun HomePlaylistTab(
     isSearching: Boolean = false,
     searchQuery: String = "",
     listState: LazyListState = rememberLazyListState(),
-    collapseProgress: Float = 0f,
+    collapseProgressProvider: () -> Float = { 0f },
 ) {
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
     var renameTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
@@ -99,7 +99,7 @@ fun HomePlaylistTab(
             item(key = "playlist_large_title") {
                 GyroLargePageHeader(
                     title = stringResource(R.string.home_tab_playlist),
-                    collapseProgress = collapseProgress,
+                    collapseProgressProvider = collapseProgressProvider,
                 )
             }
         }

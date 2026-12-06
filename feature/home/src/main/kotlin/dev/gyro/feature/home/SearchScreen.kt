@@ -53,10 +53,8 @@ import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
-import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroLoadingState
-import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaFolderRow
@@ -347,36 +345,14 @@ private fun SearchTopBar(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
-) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-            .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        GyroFloatingTopBarActionButton(
-            onClick = onBack,
-            icon = GyroIcons.Back,
-            contentDescription = stringResource(R.string.action_back),
-        )
-        GyroSearchBar(
-            query = query,
-            onQueryChange = onQueryChange,
-            placeholder = stringResource(R.string.home_search_hint),
-            onSubmit = onSubmit,
-            focusRequester = focusRequester,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
+) = GyroFloatingSearchTopBar(
+    query = query,
+    onQueryChange = onQueryChange,
+    placeholder = stringResource(R.string.home_search_hint),
+    onBack = onBack,
+    backContentDescription = stringResource(R.string.action_back),
+    onSubmit = onSubmit,
+)
 
 @Composable
 private fun SearchSectionHeader(

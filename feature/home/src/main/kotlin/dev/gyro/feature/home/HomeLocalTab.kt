@@ -107,7 +107,7 @@ fun HomeLocalTab(
     onRefresh: () -> Unit = {},
     isPermissionPermanentlyDenied: Boolean = false,
     gridState: LazyGridState = rememberLazyGridState(),
-    collapseProgress: Float = 0f,
+    collapseProgressProvider: () -> Float = { 0f },
 ) {
     var folderViewMode by rememberSaveable { mutableStateOf(FolderViewMode.GRID) }
     var folderSortOrder by rememberSaveable { mutableStateOf(FolderSortOrder.NAME_ASC) }
@@ -287,7 +287,7 @@ fun HomeLocalTab(
             ) {
                 GyroLargePageHeader(
                     title = stringResource(R.string.home_tab_local),
-                    collapseProgress = collapseProgress,
+                    collapseProgressProvider = collapseProgressProvider,
                     horizontalPadding = headerHorizontalPadding,
                 )
             }
