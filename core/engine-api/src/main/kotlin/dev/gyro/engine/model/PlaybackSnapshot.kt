@@ -70,6 +70,7 @@ data class PlaybackSnapshot(
     // Picture & audio effects
     val deband: Boolean = false,
     val debandStrength: DebandStrength = DebandStrength.OFF,
+    val deinterlace: Boolean = false,
     val brightness: Int = 0,
     val contrast: Int = 0,
     val saturation: Int = 0,

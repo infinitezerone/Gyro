@@ -45,6 +45,7 @@ enum class MpvOption(
     DEBAND_ITERATIONS("deband-iterations", isHotApply = true),
     DEBAND_THRESHOLDS("deband-thresholds", isHotApply = true),
     DEBAND_GRAIN("deband-grain", isHotApply = true),
+    DEINTERLACE("deinterlace", isHotApply = true),
     TONE_MAPPING("tone-mapping", isHotApply = true),
     GAMUT_MAPPING_MODE("gamut-mapping-mode", isHotApply = true),
     INVERSE_TONE_MAPPING("inverse-tone-mapping", isHotApply = true),

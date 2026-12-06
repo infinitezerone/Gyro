@@ -194,6 +194,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setDeinterlace(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDeinterlace(enabled)
+        }
+    }
+
     fun setRenderBackend(mode: RenderBackendMode) {
         viewModelScope.launch {
             repository.setRenderBackend(mode)

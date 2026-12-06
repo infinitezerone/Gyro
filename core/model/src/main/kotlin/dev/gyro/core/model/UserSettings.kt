@@ -105,6 +105,7 @@ data class UserSettings(
     /** 字幕字体家族名；空串表示跟随字幕/系统默认（mpv 的 sub-font）。 */
     val subtitleFontFamily: String = "",
     val debandStrength: String = "off",
+    val deinterlace: Boolean = false,
     val nightMode: Boolean = false,
     val gesturesEnabled: Boolean = true,
     val gestureConfig: PlayerGestureConfig = PlayerGestureConfig(),

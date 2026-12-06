@@ -283,6 +283,13 @@ class PlayerViewModel internal constructor(
         }
     }
 
+    fun setDeinterlace(enabled: Boolean) {
+        session.video.setDeinterlace(enabled)
+        viewModelScope.launch {
+            settingsRepository.setDeinterlace(enabled)
+        }
+    }
+
     fun setNightMode(enabled: Boolean) {
         session.audio.setNightMode(enabled)
         viewModelScope.launch {

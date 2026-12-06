@@ -66,6 +66,7 @@ fun VideoRenderingSettingsScreen(
         onUpdateInverseToneMapping = { viewModel.setInverseToneMapping(it) },
         onUpdateInterpolation = { viewModel.setInterpolation(it) },
         onUpdateDeband = { viewModel.setDebandStrength(it) },
+        onUpdateDeinterlace = { viewModel.setDeinterlace(it) },
         onUpdateRenderBackend = { viewModel.setRenderBackend(it) },
         isHardwareDecodeWedged = isHardwareDecodeWedged,
         onClearHardwareDecodeWedged = { viewModel.clearHardwareDecodeWedged() },
@@ -88,6 +89,7 @@ fun VideoRenderingSettingsContent(
     onUpdateInverseToneMapping: (Boolean) -> Unit = {},
     onUpdateInterpolation: (Boolean) -> Unit,
     onUpdateDeband: (DebandStrength) -> Unit = {},
+    onUpdateDeinterlace: (Boolean) -> Unit = {},
     onUpdateRenderBackend: (RenderBackendMode) -> Unit = {},
     isHardwareDecodeWedged: Boolean = false,
     onClearHardwareDecodeWedged: () -> Unit = {},
@@ -356,6 +358,13 @@ fun VideoRenderingSettingsContent(
                                 top = 6.dp,
                                 bottom = 10.dp,
                             ),
+                        )
+                        GyroGroupDivider()
+                        GyroSwitchRow(
+                            title = stringResource(R.string.settings_deinterlace),
+                            subtitle = stringResource(R.string.settings_deinterlace_desc),
+                            checked = settings.deinterlace,
+                            onCheckedChange = onUpdateDeinterlace,
                         )
                     }
                 }

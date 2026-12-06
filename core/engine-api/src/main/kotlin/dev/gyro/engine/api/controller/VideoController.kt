@@ -9,12 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
 interface VideoController {
     val deband: StateFlow<Boolean>
     val debandStrength: StateFlow<DebandStrength>
+    val deinterlace: StateFlow<Boolean>
     val brightness: StateFlow<Int>
     val contrast: StateFlow<Int>
     val saturation: StateFlow<Int>
 
     fun setDeband(enabled: Boolean)
     fun setDebandStrength(strength: DebandStrength)
+    fun setDeinterlace(enabled: Boolean)
     fun setBrightness(value: Int)
     fun setContrast(value: Int)
     fun setSaturation(value: Int)

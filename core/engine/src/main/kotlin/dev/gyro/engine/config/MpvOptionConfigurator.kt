@@ -96,6 +96,7 @@ class MpvOptionConfigurator(
         put(MpvOption.DEBAND_ITERATIONS, settings.debandStrengthLevel.iterations.toString())
         put(MpvOption.DEBAND_THRESHOLDS, settings.debandStrengthLevel.thresholds.toString())
         put(MpvOption.DEBAND_GRAIN, settings.debandStrengthLevel.grain.toString())
+        put(MpvOption.DEINTERLACE, settings.deinterlace.asMpv())
         put(MpvOption.AUDIO_NORMALIZE_DOWNMIX, settings.audioNormalizeDownmix.asMpv())
         put(MpvOption.ALANG, settings.preferredAudioLanguages.trim())
         put(MpvOption.SLANG, settings.preferredSubtitleLanguages.trim())

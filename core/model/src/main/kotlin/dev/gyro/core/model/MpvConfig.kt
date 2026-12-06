@@ -64,6 +64,7 @@ data class MpvConfig(
             "deband-iterations",
             "deband-thresholds",
             "deband-grain",
+            "deinterlace",
             "interpolation",
         )
 

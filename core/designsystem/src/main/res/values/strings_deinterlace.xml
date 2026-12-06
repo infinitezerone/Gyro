@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_deinterlace">反交错</string>
+    <string name="settings_deinterlace_desc">消除老番、录播等隔行扫描画面的锯齿与横纹</string>
+</resources>

@@ -275,6 +275,7 @@ class GyroPlayerEngine(
                 highQualityRendering = highQuality,
                 deband = settings.deband,
                 debandStrength = settings.debandStrengthLevel,
+                deinterlace = settings.deinterlace,
                 interpolation = settings.interpolation,
                 audioPassthrough = settings.audioPassthrough,
                 // Record what was asked for. `hwdec-current` is empty until a decoder actually

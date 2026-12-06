@@ -78,6 +78,8 @@ interface SettingsRepository {
     suspend fun setSubtitleBackColor(colorHex: String): UserSettings
     suspend fun setSubtitleFontFamily(family: String)
     suspend fun setDebandStrength(strength: DebandStrength): UserSettings
+    suspend fun setDeinterlace(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(deinterlace = enabled) }
     suspend fun setNightMode(enabled: Boolean): UserSettings
     suspend fun setGesturesEnabled(enabled: Boolean): UserSettings
     suspend fun setSkipIntroSeconds(seconds: Int): UserSettings

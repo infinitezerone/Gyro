@@ -28,6 +28,9 @@ class VideoEffectsController(
     private val _debandStrength = store.property({ it.debandStrength }) { s, v -> s.copy(debandStrength = v) }
     override val debandStrength: StateFlow<DebandStrength> = _debandStrength.asStateFlow()
 
+    private val _deinterlace = store.property({ it.deinterlace }) { s, v -> s.copy(deinterlace = v) }
+    override val deinterlace: StateFlow<Boolean> = _deinterlace.asStateFlow()
+
     private val _brightness = store.property({ it.brightness }) { s, v -> s.copy(brightness = v) }
     override val brightness: StateFlow<Int> = _brightness.asStateFlow()
 
@@ -39,6 +42,7 @@ class VideoEffectsController(
 
     override fun registerObservers() {
         bridge.observeProperty("deband", MpvNativeBridge.Format.FLAG)
+        bridge.observeProperty("deinterlace", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("brightness", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("contrast", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("saturation", MpvNativeBridge.Format.INT64)
@@ -46,8 +50,9 @@ class VideoEffectsController(
 
     override fun onEvent(event: MpvEvent) {
         when (event) {
-            is MpvEvent.FlagProperty -> {
-                if (event.name == "deband") onDebandPropertyChanged(event.value)
+            is MpvEvent.FlagProperty -> when (event.name) {
+                "deband" -> onDebandPropertyChanged(event.value)
+                "deinterlace" -> _deinterlace.value = event.value
             }
             is MpvEvent.LongProperty -> when (event.name) {
                 "brightness", "contrast", "saturation" ->
@@ -80,6 +85,11 @@ class VideoEffectsController(
         bridge.setPropertyDouble("deband-iterations", strength.iterations.toDouble())
         bridge.setPropertyDouble("deband-thresholds", strength.thresholds.toDouble())
         bridge.setPropertyDouble("deband-grain", strength.grain.toDouble())
+    }
+
+    override fun setDeinterlace(enabled: Boolean) {
+        _deinterlace.value = enabled
+        bridge.setPropertyBoolean("deinterlace", enabled)
     }
 
     override fun setBrightness(value: Int) {

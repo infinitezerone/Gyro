@@ -88,7 +88,12 @@ internal fun VideoSettingsPanelContent(
     } else {
         null
     }
-    val enhanceSummary = listOfNotNull(shaderLabel, debandTag).joinToString(" · ")
+    val deinterlaceTag = if (state.deinterlace) {
+        stringResource(R.string.settings_deinterlace)
+    } else {
+        null
+    }
+    val enhanceSummary = listOfNotNull(shaderLabel, debandTag, deinterlaceTag).joinToString(" · ")
     val colorModified = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
 
     Column(
@@ -253,6 +258,15 @@ internal fun VideoEnhanceSubPanelContent(
                     ),
                 )
             }
+        }
+
+        GyroSettingsGroup {
+            GyroSwitchRow(
+                title = stringResource(R.string.settings_deinterlace),
+                subtitle = stringResource(R.string.settings_deinterlace_desc),
+                checked = state.deinterlace,
+                onCheckedChange = callbacks.onSetDeinterlace,
+            )
         }
     }
 }
