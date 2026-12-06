@@ -3,7 +3,9 @@ package dev.gyro.core.network.webdav
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.network.ClientWriteAbortedException
 import dev.gyro.core.network.RemoteRangeReader
+import dev.gyro.core.network.UpstreamHttpException
 import java.io.IOException
 import java.io.OutputStream
 import javax.inject.Inject
@@ -39,7 +41,7 @@ class WebDavRangeReader @Inject constructor(
             .build()
         clientFactory.create(source).newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("WebDAV size probe failed: HTTP ${response.code}")
+                throw UpstreamHttpException(response.code, "WebDAV size probe failed: HTTP ${response.code}")
             }
             // 206: 从 Content-Range 取总量；200（服务器不支持 Range）: 直接用 Content-Length。
             val contentRange = response.header("Content-Range")
@@ -69,19 +71,27 @@ class WebDavRangeReader @Inject constructor(
             .header("Range", "bytes=$start-$end")
             .build()
         var copied = 0L
-        clientFactory.create(source).newCall(request).execute().use { response ->
+        val call = clientFactory.create(source).newCall(request)
+        call.execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("WebDAV range fetch failed: HTTP ${response.code}")
+                throw UpstreamHttpException(response.code, "WebDAV range fetch failed: HTTP ${response.code}")
             }
             val body = response.body ?: throw IOException("WebDAV range fetch empty body")
             body.byteStream().use { input ->
                 // 服务器不支持 Range 时返回 200 全量：跳过 start 字节再取 length。
                 if (response.code == 200 && start > 0L) {
+                    val discard = ByteArray(minOf(CHUNK_BYTES.toLong(), start).toInt())
                     var skipped = 0L
                     while (skipped < start) {
-                        val n = input.skip(start - skipped)
-                        if (n <= 0L) break
-                        skipped += n
+                        val want = start - skipped
+                        val n = input.skip(want)
+                        if (n > 0L) {
+                            skipped += n
+                        } else {
+                            val r = input.read(discard, 0, minOf(want, discard.size.toLong()).toInt())
+                            if (r == -1) break
+                            skipped += r
+                        }
                     }
                 }
                 val buffer = ByteArray(CHUNK_BYTES)
@@ -90,7 +100,12 @@ class WebDavRangeReader @Inject constructor(
                     val toRead = minOf(remaining, buffer.size.toLong()).toInt()
                     val read = input.read(buffer, 0, toRead)
                     if (read <= 0) break
-                    output.write(buffer, 0, read)
+                    try {
+                        output.write(buffer, 0, read)
+                    } catch (e: IOException) {
+                        call.cancel()
+                        throw ClientWriteAbortedException(e)
+                    }
                     copied += read
                     remaining -= read
                 }

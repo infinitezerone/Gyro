@@ -128,4 +128,91 @@ class RemoteRelayServerTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `fileSize upstream errors return mapped HTTP status codes instead of silent close`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val relay = RemoteRelayServer(scope, Dispatchers.IO)
+        var nextError: Exception = UpstreamHttpException(403, "Forbidden")
+        val reader = object : RemoteRangeReader {
+            override fun fileSize(source: RemoteSource, path: String): Long = throw nextError
+            override fun streamRange(
+                source: RemoteSource,
+                path: String,
+                start: Long,
+                length: Long,
+                output: OutputStream,
+            ): Long = 0L
+        }
+        val source = RemoteSource(
+            id = "dav-err",
+            type = RemoteSourceType.WEBDAV,
+            name = "DAV",
+            host = "127.0.0.1",
+            port = 80,
+        )
+        try {
+            val baseUrl = relay.ensureStarted(source, reader)
+            val client = OkHttpClient()
+            val url = "$baseUrl/movie.mkv"
+
+            client.newCall(Request.Builder().url(url).head().build()).execute().use { resp ->
+                assertEquals(403, resp.code)
+            }
+
+            nextError = java.io.IOException("connection reset")
+            client.newCall(Request.Builder().url(url).head().build()).execute().use { resp ->
+                assertEquals(502, resp.code)
+            }
+        } finally {
+            relay.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `stop closes active in-flight streaming connections`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val relay = RemoteRelayServer(scope, Dispatchers.IO)
+        val streamStarted = java.util.concurrent.CountDownLatch(1)
+        val reader = object : RemoteRangeReader {
+            override fun fileSize(source: RemoteSource, path: String): Long = 1024L
+            override fun streamRange(
+                source: RemoteSource,
+                path: String,
+                start: Long,
+                length: Long,
+                output: OutputStream,
+            ): Long {
+                streamStarted.countDown()
+                Thread.sleep(10_000L)
+                return 0L
+            }
+        }
+        val source = RemoteSource(
+            id = "smb-hang",
+            type = RemoteSourceType.SMB,
+            name = "SMB",
+            host = "192.168.1.10",
+            port = 445,
+        )
+        try {
+            val baseUrl = relay.ensureStarted(source, reader)
+            val client = OkHttpClient()
+            val call = client.newCall(Request.Builder().url("$baseUrl/hang.mkv").build())
+            val result = java.util.concurrent.CompletableFuture<Throwable?>()
+            Thread {
+                result.complete(runCatching { call.execute().use { it.body?.string() } }.exceptionOrNull())
+            }.start()
+
+            assertEquals(true, streamStarted.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            relay.stop()
+
+            val failure = result.get(3, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(true, failure != null)
+        } finally {
+            relay.stop()
+            scope.cancel()
+        }
+    }
 }

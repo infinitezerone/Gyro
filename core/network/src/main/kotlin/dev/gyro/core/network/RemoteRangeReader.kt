@@ -10,6 +10,12 @@ import java.io.OutputStream
  */
 internal class ClientWriteAbortedException(cause: IOException) : IOException(cause)
 
+/** 上游 HTTP 探测或读流返回非 2xx 状态码，供中继向 mpv 透传准确的错误状态。 */
+internal class UpstreamHttpException(
+    val statusCode: Int,
+    message: String,
+) : IOException(message)
+
 /**
  * 本地中继按偏移读取远端文件的统一接口（目前 SMB），
  * 让「mpv 无法直连」的协议复用同一条 Range 中继链路，为将来扩展协议预留。

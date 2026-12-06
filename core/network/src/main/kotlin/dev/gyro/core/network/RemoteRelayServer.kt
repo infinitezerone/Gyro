@@ -21,6 +21,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -45,6 +46,8 @@ class RemoteRelayServer @Inject constructor(
         val token: String,
         val source: RemoteSource,
         val reader: RemoteRangeReader,
+        val sessionJob: Job,
+        val activeSockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet(),
         val fileSizeCache: ConcurrentHashMap<String, Long> = ConcurrentHashMap(),
     )
 
@@ -78,6 +81,7 @@ class RemoteRelayServer @Inject constructor(
                 token = UUID.randomUUID().toString().replace("-", ""),
                 source = source,
                 reader = reader,
+                sessionJob = SupervisorJob(appScope.coroutineContext[Job]),
             )
             // 必须显式绑定 IPv4 回环：部分设备的 getLoopbackAddress() 返回 ::1（IPv6），
             // 而 baseUrl() 固定输出 127.0.0.1 — 绑错族会让 mpv 的 IPv4 连接全部 RST。
@@ -87,7 +91,7 @@ class RemoteRelayServer @Inject constructor(
             sessionGeneration++
             Log.i(TAG, "relay started: port=${socket.localPort}, source=${source.name}")
             acceptJob = appScope.launch(ioDispatcher) {
-                acceptLoop(socket)
+                acceptLoop(socket, newSession)
             }
             rearmIdleTimerLocked()
             baseUrlLocked(newSession.token)
@@ -122,7 +126,12 @@ class RemoteRelayServer @Inject constructor(
         acceptJob = null
         runCatching { serverSocket?.close() }
         serverSocket = null
-        activeSession?.fileSizeCache?.clear()
+        activeSession?.let { session ->
+            session.activeSockets.forEach { sock -> runCatching { sock.close() } }
+            session.activeSockets.clear()
+            session.sessionJob.cancel()
+            session.fileSizeCache.clear()
+        }
         activeSession = null
     }
 
@@ -150,7 +159,7 @@ class RemoteRelayServer @Inject constructor(
         }
     }
 
-    private suspend fun acceptLoop(socket: ServerSocket) {
+    private suspend fun acceptLoop(socket: ServerSocket, session: RelaySession) {
         Log.i(TAG, "accept loop running on port=${socket.localPort}")
         while (!socket.isClosed) {
             val client = try {
@@ -163,20 +172,17 @@ class RemoteRelayServer @Inject constructor(
             // 否则长时间暂停播放（无 Range 请求）会让空闲计时器关掉还活着的中继。
             lastUsedMs.set(System.currentTimeMillis())
             Log.i(TAG, "accepted connection from ${client.remoteSocketAddress}")
-            appScope.launch(ioDispatcher) {
+            appScope.launch(ioDispatcher + session.sessionJob) {
                 connectionSemaphore.withPermit {
-                    handle(client)
+                    handle(client, session)
                 }
             }
         }
     }
 
     /** 单个 HTTP 请求：校验方法与 token → 解析 Range → 远端偏移读 → 分块转发 → 关闭。 */
-    private fun handle(socket: Socket) {
-        val session = activeSession ?: run {
-            runCatching { socket.close() }
-            return
-        }
+    private fun handle(socket: Socket, session: RelaySession) {
+        session.activeSockets.add(socket)
         try {
             socket.use { sock ->
                 sock.soTimeout = REQUEST_TIMEOUT_MS
@@ -220,6 +226,8 @@ class RemoteRelayServer @Inject constructor(
         } catch (t: Exception) {
             Log.w(TAG, "relay request failed: ${t.javaClass.simpleName}: ${t.message}")
             // 客户端断开或读流失败：连接由 use{} 关闭，mpv 会自行重试。
+        } finally {
+            session.activeSockets.remove(socket)
         }
     }
 
@@ -230,10 +238,25 @@ class RemoteRelayServer @Inject constructor(
         relPath: String,
         rangeHeader: String?,
     ) {
-        val totalSize = session.fileSizeCache[relPath]
-            ?: session.reader.fileSize(session.source, relPath).also { size ->
-                if (size > 0L) session.fileSizeCache[relPath] = size
+        val totalSize = try {
+            session.fileSizeCache[relPath]
+                ?: session.reader.fileSize(session.source, relPath).also { size ->
+                    if (size > 0L) session.fileSizeCache[relPath] = size
+                }
+        } catch (e: UpstreamHttpException) {
+            val (code, reason) = when (e.statusCode) {
+                401 -> 401 to "Unauthorized"
+                403 -> 403 to "Forbidden"
+                404 -> 404 to "Not Found"
+                410 -> 410 to "Gone"
+                else -> 502 to "Bad Gateway"
             }
+            writeResponse(socket, code, reason, 0, null)
+            return
+        } catch (_: Exception) {
+            writeResponse(socket, 502, "Bad Gateway", 0, null)
+            return
+        }
         if (totalSize <= 0L) {
             writeResponse(socket, 404, "Not Found", 0, null)
             return
