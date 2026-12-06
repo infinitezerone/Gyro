@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -78,6 +79,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroFolderIcon
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroSearchBar
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
@@ -250,14 +252,18 @@ fun RemoteBrowserScreen(
         snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             if (state.isSearching) {
+                val searchFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) {
+                    searchFocusRequester.requestFocus()
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                         .height(GyroFloatingPageScaffoldDefaults.TopBarHeight)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     GyroFloatingTopBarActionButton(
                         onClick = { viewModel.toggleSearch(false) },
@@ -268,6 +274,7 @@ fun RemoteBrowserScreen(
                         query = state.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
                         placeholder = stringResource(R.string.remote_search_current_dir_hint),
+                        focusRequester = searchFocusRequester,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -553,7 +560,7 @@ fun RemoteBrowserScreen(
                                                 subtitle = "",
                                                 onClick = { viewModel.navigateTo(entry.path) },
                                                 onLongClick = { actionTargetEntry = entry },
-                                                showDivider = index < displayEntries.lastIndex,
+                                                showDivider = false,
                                             )
 
                                             entry.isPlayableVideo -> MediaItemCard(
@@ -562,7 +569,7 @@ fun RemoteBrowserScreen(
                                                 onClick = { playEntry(entry) },
                                                 onMoreClick = { actionTargetEntry = entry },
                                                 accentBadge = entry.name.substringAfterLast('.', "").uppercase(Locale.US),
-                                                showDivider = index < displayEntries.lastIndex,
+                                                showDivider = false,
                                             ) {
                                                 RemoteVideoThumbnail(
                                                     thumbnailUrl = entry.thumbnailUrl,
@@ -588,7 +595,7 @@ fun RemoteBrowserScreen(
                                                     // 非视频文件不可播放：置灰、不可点。
                                                     onClick = {},
                                                     enabled = false,
-                                                    showDivider = index < displayEntries.lastIndex,
+                                                    showDivider = false,
                                                     leading = {
                                                         Icon(
                                                             imageVector = when (kind) {
@@ -739,13 +746,19 @@ private fun RemoteGridCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(
-                    when (kind) {
-                        RemoteEntryKind.DIRECTORY -> GyroColors.SurfaceVariant
-                        RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
-                        RemoteEntryKind.SUBTITLE,
-                        RemoteEntryKind.AUDIO,
-                        RemoteEntryKind.OTHER -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
+                .then(
+                    if (kind == RemoteEntryKind.DIRECTORY) {
+                        Modifier
+                    } else {
+                        Modifier.background(
+                            when (kind) {
+                                RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
+                                RemoteEntryKind.SUBTITLE,
+                                RemoteEntryKind.AUDIO,
+                                RemoteEntryKind.OTHER -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
+                                RemoteEntryKind.DIRECTORY -> GyroColors.SurfaceVariant
+                            }
+                        )
                     }
                 ),
             contentAlignment = Alignment.Center,
@@ -760,12 +773,7 @@ private fun RemoteGridCard(
                     )
                 }
                 RemoteEntryKind.DIRECTORY -> {
-                    Icon(
-                        imageVector = GyroIcons.FolderOpen,
-                        contentDescription = null,
-                        tint = GyroColors.Primary,
-                        modifier = Modifier.size(34.dp),
-                    )
+                    GyroFolderIcon()
                 }
                 RemoteEntryKind.SUBTITLE,
                 RemoteEntryKind.AUDIO,

@@ -96,15 +96,15 @@ fun MediaItemCard(
                 .padding(
                     start = 16.dp,
                     end = if (onMoreClick != null) 8.dp else 16.dp,
-                    top = 10.dp,
-                    bottom = 10.dp,
+                    top = 11.dp,
+                    bottom = 11.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 1. 左侧 16:9 封面视觉槽
             Box(
                 modifier = Modifier
-                    .width(128.dp)
+                    .width(144.dp)
                     .aspectRatio(16f / 9f)
                     .clip(GyroShapes.Chip)
                     .background(GyroColors.SurfaceVariant),
@@ -162,7 +162,7 @@ fun MediaItemCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
             // 2. 中部垂直居中紧凑信息区（避免单行标题与元数据之间出现大段留白）
             Column(

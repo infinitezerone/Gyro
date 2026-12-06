@@ -41,7 +41,7 @@ fun DefaultMediaFolderIcon() {
         imageVector = GyroIcons.Folder,
         contentDescription = null,
         tint = GyroColors.Primary,
-        modifier = Modifier.size(28.dp),
+        modifier = Modifier.size(32.dp),
     )
 }
 
@@ -97,7 +97,7 @@ fun MediaFolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -108,7 +108,7 @@ fun MediaFolderRow(
                             .clip(GyroShapes.Group)
                             .background(GyroColors.Primary.copy(alpha = 0.12f))
                     } else {
-                        Modifier.size(40.dp)
+                        Modifier.size(46.dp)
                     }
                 ),
                 contentAlignment = Alignment.Center,
@@ -130,13 +130,15 @@ fun MediaFolderRow(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Text(
-                    text = subtitle,
-                    style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
-                    color = GyroColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = GyroTypography.Subtitle.copy(fontFeatureSettings = "tnum"),
+                        color = GyroColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
