@@ -1624,21 +1624,7 @@ class DomainUseCasesTest {
         assertEquals("no", fakeBridge.properties["ab-loop-b"])
 
         val savedState = historyRepo.getProgress(videoUri)?.perFileState
-        assertEquals(-1.0, savedState?.abLoopASeconds ?: -1.0, 0.001)
-        assertEquals(-1.0, savedState?.abLoopBSeconds ?: -1.0, 0.001)
-
-        // Legacy persisted DB rows carrying A-B loop points must also not restore on reopen.
-        historyRepo.saveProgress(
-            uri = videoUri,
-            positionMs = 20_000L,
-            durationMs = 120_000L,
-            title = "loop_clip.mkv",
-            perFileState = dev.gyro.core.model.PerFilePlaybackState(
-                abLoopASeconds = 12.0,
-                abLoopBSeconds = 24.0,
-            ),
-        )
-        runCurrent()
+        assertTrue(savedState == null || savedState.isDefault)
 
         val freshSession = buildSession()
         freshSession.load(PlaybackSource.Single(uri = videoUri))

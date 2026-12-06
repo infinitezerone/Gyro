@@ -27,7 +27,7 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         MediaSyncStateEntity::class,
         SkipProfileEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class GyroDatabase : RoomDatabase() {
