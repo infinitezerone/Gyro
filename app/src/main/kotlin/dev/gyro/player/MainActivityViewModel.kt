@@ -61,10 +61,12 @@ class MainActivityViewModel @Inject constructor(
         uri: Uri,
         httpHeaders: Map<String, String> = emptyMap(),
         httpHeadersExplicit: Boolean = false,
+        displayTitle: String? = null,
     ) {
         session.load(
             PlaybackSource.Single(
                 uri = uri,
+                displayTitle = displayTitle,
                 httpHeaders = httpHeaders,
                 httpHeadersExplicit = httpHeadersExplicit,
             )

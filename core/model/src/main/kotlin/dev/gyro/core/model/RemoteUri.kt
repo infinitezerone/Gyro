@@ -43,6 +43,13 @@ object RemoteUri {
     /** 解码后的规范路径（以 `/` 开头），根目录返回空串。 */
     fun path(uriString: String): String? = parts(uriString)?.second
 
+    /** 返回远程文件所在上级目录路径（以 `/` 开头）；位于根目录或非远程 URI 返回 `null`。 */
+    fun parentPath(uriString: String): String? {
+        val current = path(uriString)?.trimEnd('/') ?: return null
+        val parent = current.substringBeforeLast('/', missingDelimiterValue = "")
+        return parent.takeIf { it.isNotBlank() }
+    }
+
     /** 基于来源 ID 与路径生成稳定的 64 位 FNV-1a 标识，避免 32 位 `hashCode()` 碰撞。 */
     fun stableItemId(sourceId: String, path: String): Long {
         var hash = 0xcbf29ce484222325uL

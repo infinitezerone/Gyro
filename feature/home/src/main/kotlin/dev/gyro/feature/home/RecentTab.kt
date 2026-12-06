@@ -40,6 +40,7 @@ import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.home.component.formatStreamSubtitle
@@ -61,6 +62,8 @@ fun RecentTab(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onAddFavorite: ((PlaybackProgress) -> Unit)? = null,
+    canOpenFolder: (PlaybackProgress) -> Boolean = { false },
+    onOpenFolder: ((PlaybackProgress) -> Unit)? = null,
 ) {
     val clipboardManager = LocalClipboardManager.current
     var filter by rememberSaveable { mutableStateOf(RecentFilter.ALL) }
@@ -150,7 +153,19 @@ fun RecentTab(
                     ),
                 )
             }
-            if (record.isNetworkStream) {
+            if (onOpenFolder != null && canOpenFolder(record)) {
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.action_open_containing_folder),
+                        icon = GyroIcons.FolderOpen,
+                        onClick = {
+                            actionTarget = null
+                            onOpenFolder(record)
+                        },
+                    ),
+                )
+            }
+            if (record.isNetworkStream && !RemoteUri.isRemoteUri(record.uriString)) {
                 add(
                     MediaActionItem(
                         label = stringResource(R.string.action_copy_link),
@@ -239,6 +254,8 @@ private fun RecentRecordRow(
 private fun recentRecordSubtitle(record: PlaybackProgress): String = when {
     record.uriString.startsWith("gyrodav://", ignoreCase = true) ->
         stringResource(R.string.remote_type_webdav)
+    record.uriString.startsWith("gyroopenlist://", ignoreCase = true) ->
+        stringResource(R.string.remote_type_openlist)
     record.uriString.startsWith("gyrosmb://", ignoreCase = true) ->
         stringResource(R.string.remote_type_smb)
     record.isNetworkStream -> formatStreamSubtitle(record.uriString)

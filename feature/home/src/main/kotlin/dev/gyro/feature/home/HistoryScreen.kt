@@ -27,6 +27,7 @@ import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
 
 /**
@@ -38,8 +39,10 @@ import dev.gyro.core.model.VideoMediaItem
 fun HistoryScreen(
     onBack: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
-    onOpenUri: (Uri) -> Unit,
+    onOpenUri: (Uri, String?) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFolder: (String) -> Unit = {},
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
     viewModel: HomeViewModel,
 ) {
     val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
@@ -108,15 +111,28 @@ fun HistoryScreen(
             )
         },
         content = { contentPadding ->
+            fun playLocalWithFolderQueue(record: PlaybackProgress) {
+                val allVideos = readyFeed?.rawVideos.orEmpty()
+                val localMatch = allVideos.firstOrNull { it.uriString == record.uriString }
+                val item = localMatch ?: record.toContinueItem()
+                val queue = localMatch?.folderName
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { folder -> allVideos.filter { it.folderName == folder } }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: listOf(item)
+                onPlayVideo(item, queue)
+            }
+
             RecentTab(
                 history = history,
                 onPlayItem = { record ->
                     if (record.isRemotePlayback) {
-                        onOpenUri(record.uriString.toUri())
+                        onOpenUri(
+                            record.uriString.toUri(),
+                            record.title.takeIf { it.isNotBlank() },
+                        )
                     } else {
-                        val localMatch = readyFeed?.rawVideos?.firstOrNull { it.uriString == record.uriString }
-                        val item = localMatch ?: record.toContinueItem()
-                        onPlayVideo(item, listOf(item))
+                        playLocalWithFolderQueue(record)
                     }
                 },
                 onPlayFromStart = { record ->
@@ -126,7 +142,14 @@ fun HistoryScreen(
                         title = record.title,
                         durationMs = record.durationMs,
                     ) {
-                        onOpenUri(record.uriString.toUri())
+                        if (record.isRemotePlayback) {
+                            onOpenUri(
+                                record.uriString.toUri(),
+                                record.title.takeIf { it.isNotBlank() },
+                            )
+                        } else {
+                            playLocalWithFolderQueue(record)
+                        }
                     }
                 },
                 onDeleteItem = { record ->
@@ -134,6 +157,33 @@ fun HistoryScreen(
                 },
                 onAddFavorite = { record ->
                     favoriteRequest = record.uriString to record.title.ifBlank { record.uriString }
+                },
+                canOpenFolder = { record ->
+                    when {
+                        RemoteUri.isRemoteUri(record.uriString) ->
+                            RemoteUri.sourceId(record.uriString) != null
+                        !record.isRemotePlayback -> {
+                            val localMatch = readyFeed?.rawVideos
+                                ?.firstOrNull { it.uriString == record.uriString }
+                            !localMatch?.folderName.isNullOrBlank()
+                        }
+                        else -> false
+                    }
+                },
+                onOpenFolder = { record ->
+                    if (RemoteUri.isRemoteUri(record.uriString)) {
+                        val sourceId = RemoteUri.sourceId(record.uriString)
+                        if (sourceId != null) {
+                            onOpenRemoteBrowser(sourceId, RemoteUri.parentPath(record.uriString))
+                        }
+                    } else {
+                        val folderName = readyFeed?.rawVideos
+                            ?.firstOrNull { it.uriString == record.uriString }
+                            ?.folderName
+                        if (!folderName.isNullOrBlank()) {
+                            onOpenFolder(folderName)
+                        }
+                    }
                 },
                 contentPadding = contentPadding,
             )

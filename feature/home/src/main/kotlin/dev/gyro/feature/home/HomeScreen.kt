@@ -74,6 +74,7 @@ fun HomeScreen(
         onPlayVideo(item, list)
     },
     onOpenSingleUri: (Uri) -> Unit = {},
+    onOpenSingleUriWithTitle: (Uri, String?) -> Unit = { uri, _ -> onOpenSingleUri(uri) },
     onOpenStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onOpenSingleUri(uri) },
     onOpenSettings: () -> Unit = {},
     onOpenRemoteSource: (String) -> Unit = {},
@@ -158,6 +159,7 @@ fun HomeScreen(
         onOpenAllVideos = onOpenAllVideos,
         onPlayVideo = onPlayVideo,
         onOpenUri = onOpenSingleUri,
+        onOpenUriWithTitle = onOpenSingleUriWithTitle,
         onOpenRemoteSource = { id ->
             withLocalNetworkPermission(
                 onGranted = { onOpenRemoteSource(id) },
@@ -251,7 +253,10 @@ fun HomeScreen(
                 title = record.title,
                 durationMs = record.durationMs,
             ) {
-                onOpenSingleUri(record.uriString.toUri())
+                onOpenSingleUriWithTitle(
+                    record.uriString.toUri(),
+                    record.title.takeIf { it.isNotBlank() },
+                )
             }
         },
         favoritesViewModel = favoritesViewModel,
@@ -287,6 +292,7 @@ fun HomeContent(
     onAddFavoriteToNewFolder: (String, String, String) -> Unit = { _, _, _ -> },
     favoriteFolders: List<FavoriteNode> = emptyList(),
     onOpenUri: (Uri) -> Unit = {},
+    onOpenUriWithTitle: (Uri, String?) -> Unit = { uri, _ -> onOpenUri(uri) },
     onPlayNetworkStream: (Uri) -> Unit = {},
     onPlayNetworkStreamWithHeaders: (Uri, Map<String, String>) -> Unit = { uri, _ -> onPlayNetworkStream(uri) },
     isResolvingStream: Boolean = false,
@@ -452,9 +458,19 @@ fun HomeContent(
                                             it.uriString == resumeRecord.uriString
                                         }
                                         if (matched != null) {
-                                            onPlayVideo(matched, readyFeed.rawVideos)
+                                            val folderQueue = matched.folderName
+                                                .takeIf { it.isNotBlank() }
+                                                ?.let { folder ->
+                                                    readyFeed.rawVideos.filter { it.folderName == folder }
+                                                }
+                                                ?.takeIf { it.isNotEmpty() }
+                                                ?: readyFeed.rawVideos
+                                            onPlayVideo(matched, folderQueue)
                                         } else {
-                                            onOpenUri(resumeRecord.uriString.toUri())
+                                            onOpenUriWithTitle(
+                                                resumeRecord.uriString.toUri(),
+                                                resumeRecord.title.takeIf { it.isNotBlank() },
+                                            )
                                         }
                                     }
                                     firstLocalVideo != null -> {

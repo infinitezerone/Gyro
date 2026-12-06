@@ -160,6 +160,10 @@ fun GyroNavDisplay(
                         viewModel.onPlaySingleUri(uri)
                         appState.navigateToPlayer(uri)
                     },
+                    onOpenSingleUriWithTitle = { uri, title ->
+                        viewModel.onPlaySingleUri(uri, displayTitle = title)
+                        appState.navigateToPlayer(uri)
+                    },
                     onOpenStreamWithHeaders = { uri, headers ->
                         viewModel.onPlaySingleUri(uri, headers, httpHeadersExplicit = true)
                         appState.navigateToPlayer(uri)
@@ -303,9 +307,15 @@ fun GyroNavDisplay(
                         viewModel.onPlayVideo(item, currentList)
                         appState.navigateToPlayer(item.uriString.toUri())
                     },
-                    onOpenUri = { uri ->
-                        viewModel.onPlaySingleUri(uri)
+                    onOpenUri = { uri, title ->
+                        viewModel.onPlaySingleUri(uri, displayTitle = title)
                         appState.navigateToPlayer(uri)
+                    },
+                    onOpenFolder = { folderName ->
+                        appState.openHomeDetail(Screen.FolderDetail(folderName), isTwoPane)
+                    },
+                    onOpenRemoteBrowser = { sourceId, initialPath ->
+                        appState.openHomeDetail(Screen.RemoteBrowser(sourceId, initialPath), isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
