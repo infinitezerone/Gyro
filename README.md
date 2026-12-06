@@ -39,7 +39,6 @@
 - **Which APK to pick**:
   - **`arm64-v8a`** — recommended for most modern Android phones
   - **`universal`** — choose this if you are unsure about your device architecture
-  - **`x86_64`** — for x86_64 emulators or compatible devices
 
 ## Features
 
