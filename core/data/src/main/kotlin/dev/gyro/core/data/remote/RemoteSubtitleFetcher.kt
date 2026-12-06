@@ -6,6 +6,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.network.openlist.OpenListClient
 import dev.gyro.core.network.smb.SmbBrowser
 import dev.gyro.core.network.RemoteBrowserDispatcher
 import dev.gyro.core.network.webdav.WebDavClient
@@ -37,6 +38,7 @@ class RemoteSubtitleFetcher @Inject constructor(
     private val browserDispatcher: RemoteBrowserDispatcher,
     private val smbBrowser: SmbBrowser,
     private val webDavClientFactory: WebDavClientFactory,
+    private val openListClient: OpenListClient,
     @ApplicationContext private val context: Context,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -105,6 +107,24 @@ class RemoteSubtitleFetcher @Inject constructor(
                 )
                 val client = webDavClientFactory.create(source)
                 client.newCall(Request.Builder().url(httpUrl).build()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("HTTP ${response.code} fetching subtitle ${entry.path}")
+                    }
+                    val body = response.body ?: throw IllegalStateException("Empty subtitle body")
+                    body.byteStream().use { input ->
+                        cacheFile.outputStream().use { out -> input.copyTo(out) }
+                    }
+                }
+            }
+
+            RemoteSourceType.OPENLIST -> {
+                val info = openListClient.getFile(source, entry.path)
+                val reqBuilder = Request.Builder().url(info.url)
+                for ((name, value) in info.headers) {
+                    reqBuilder.header(name, value)
+                }
+                val client = openListClient.openDownloadClient(source)
+                client.newCall(reqBuilder.build()).execute().use { response ->
                     if (!response.isSuccessful) {
                         throw IllegalStateException("HTTP ${response.code} fetching subtitle ${entry.path}")
                     }

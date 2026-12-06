@@ -170,10 +170,12 @@ fun RemoteSourceEditorScreen(
     val expectedDefaultPort = when (form.type) {
         RemoteSourceType.SMB -> 445
         RemoteSourceType.WEBDAV -> if (form.useTls) 443 else 80
+        RemoteSourceType.OPENLIST -> if (form.useTls) 443 else 5244
     }
     val hasAdvancedContent = when (form.type) {
         RemoteSourceType.SMB -> form.share.isNotBlank() || form.domain.isNotBlank()
         RemoteSourceType.WEBDAV -> form.customHeaders.isNotBlank()
+        RemoteSourceType.OPENLIST -> false
     }
     var advancedExpanded by remember(state.isNew) { mutableStateOf(false) }
     LaunchedEffect(hasAdvancedContent) {
@@ -312,11 +314,15 @@ fun RemoteSourceEditorScreen(
                                         color = GyroColors.TextMuted,
                                         modifier = Modifier.padding(start = 2.dp),
                                     )
-                                    if (form.type == RemoteSourceType.WEBDAV) {
+                                    if (form.type == RemoteSourceType.WEBDAV || form.type == RemoteSourceType.OPENLIST) {
                                         EditorField(
                                             value = form.basePath,
                                             onValueChange = { value ->
-                                                viewModel.updateWebDavParams { it.copy(basePath = value) }
+                                                if (form.type == RemoteSourceType.OPENLIST) {
+                                                    viewModel.updateOpenListParams { it.copy(basePath = value) }
+                                                } else {
+                                                    viewModel.updateWebDavParams { it.copy(basePath = value) }
+                                                }
                                             },
                                             label = stringResource(R.string.remote_base_path_label),
                                             placeholder = stringResource(R.string.remote_base_path_placeholder),
@@ -393,7 +399,7 @@ fun RemoteSourceEditorScreen(
                                         }
                                     }
                                 }
-                                if (form.type == RemoteSourceType.WEBDAV) {
+                                if (form.type == RemoteSourceType.WEBDAV || form.type == RemoteSourceType.OPENLIST) {
                                     GyroGroupDivider()
                                     GyroSwitchRow(
                                         title = stringResource(R.string.remote_use_tls_label),
@@ -409,7 +415,11 @@ fun RemoteSourceEditorScreen(
                                             title = stringResource(R.string.remote_allow_self_signed_label),
                                             checked = form.allowSelfSignedTls,
                                             onCheckedChange = { checked ->
-                                                viewModel.updateWebDavParams { it.copy(allowSelfSignedTls = checked) }
+                                                if (form.type == RemoteSourceType.OPENLIST) {
+                                                    viewModel.updateOpenListParams { it.copy(allowSelfSignedTls = checked) }
+                                                } else {
+                                                    viewModel.updateWebDavParams { it.copy(allowSelfSignedTls = checked) }
+                                                }
                                             },
                                         )
                                     }
@@ -497,6 +507,7 @@ fun RemoteSourceEditorScreen(
                                                     modifier = Modifier.padding(start = 2.dp),
                                                 )
                                             }
+                                            RemoteSourceType.OPENLIST -> Unit
                                         }
                                     }
                                 }
@@ -614,12 +625,14 @@ fun RemoteSourceEditorScreen(
 private fun RemoteSourceType.labelRes(): Int = when (this) {
     RemoteSourceType.SMB -> R.string.remote_type_smb
     RemoteSourceType.WEBDAV -> R.string.remote_type_webdav
+    RemoteSourceType.OPENLIST -> R.string.remote_type_openlist
 }
 
 @Composable
 private fun RemoteSourceType.icon(): ImageVector = when (this) {
     RemoteSourceType.SMB -> GyroIcons.FolderOpen
     RemoteSourceType.WEBDAV -> GyroIcons.Globe
+    RemoteSourceType.OPENLIST -> GyroIcons.CloudOutline
 }
 
 @Composable
@@ -1202,6 +1215,7 @@ private fun DiscoveryDevicesSection(
                     val protocolBadge = when (host.type) {
                         RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
                         RemoteSourceType.WEBDAV -> if (host.useTls) "HTTPS" else stringResource(R.string.remote_type_webdav)
+                        RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
                     }
                     Text(
                         text = protocolBadge,

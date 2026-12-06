@@ -11,6 +11,7 @@ data class RemoteFileEntry(
     val isDirectory: Boolean,
     val sizeBytes: Long = 0L,
     val lastModifiedMs: Long = 0L,
+    val thumbnailUrl: String? = null,
 ) {
     /** 是否为可播放的视频文件。 */
     val isPlayableVideo: Boolean

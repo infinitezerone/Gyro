@@ -120,7 +120,7 @@ class MediaLoadCoordinator(
         private const val PAUSED_WATCH_LIMIT_MS = 60_000L
 
         /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
-        private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://")
+        private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://", "gyroopenlist://")
 
         /** context 就绪事件丢失时的兜底：宁可退回旧行为，也不能让队列永久挂起。 */
         private const val RENDER_CONTEXT_TIMEOUT_MS = 600L

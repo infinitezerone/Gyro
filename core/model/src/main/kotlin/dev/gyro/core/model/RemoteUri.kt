@@ -15,11 +15,13 @@ object RemoteUri {
 
     const val SCHEME_WEBDAV = "gyrodav"
     const val SCHEME_SMB = "gyrosmb"
+    const val SCHEME_OPENLIST = "gyroopenlist"
 
     fun build(type: RemoteSourceType, sourceId: String, path: String): String {
         val scheme = when (type) {
             RemoteSourceType.WEBDAV -> SCHEME_WEBDAV
             RemoteSourceType.SMB -> SCHEME_SMB
+            RemoteSourceType.OPENLIST -> SCHEME_OPENLIST
         }
         val encodedPath = path.trim('/')
             .split('/')
@@ -55,6 +57,7 @@ object RemoteUri {
     private fun typeOf(uriString: String): RemoteSourceType? = when {
         uriString.startsWith("$SCHEME_WEBDAV://") -> RemoteSourceType.WEBDAV
         uriString.startsWith("$SCHEME_SMB://") -> RemoteSourceType.SMB
+        uriString.startsWith("$SCHEME_OPENLIST://") -> RemoteSourceType.OPENLIST
         else -> null
     }
 

@@ -65,25 +65,29 @@ data class RemoteSourceForm(
     val share: String
         get() = (params as? RemoteSourceParams.Smb)?.share.orEmpty()
 
-    /** WebDAV 起始路径；其他协议为空串。 */
+    /** WebDAV / OpenList 起始路径；其他协议为空串。 */
     val basePath: String
-        get() = (params as? RemoteSourceParams.WebDav)?.basePath.orEmpty()
+        get() = (params as? RemoteSourceParams.WebDav)?.basePath
+            ?: (params as? RemoteSourceParams.OpenList)?.basePath
+            ?: ""
 
     /** SMB 域/工作组；其他协议为空串。 */
     val domain: String
         get() = (params as? RemoteSourceParams.Smb)?.domain.orEmpty()
 
-    /** WebDAV 走 HTTPS；SMB 恒为 false。 */
+    /** WebDAV / OpenList 走 HTTPS；SMB 恒为 false。 */
     val useTls: Boolean
-        get() = params is RemoteSourceParams.WebDav && params.useTls
+        get() = (params is RemoteSourceParams.WebDav && params.useTls) ||
+            (params is RemoteSourceParams.OpenList && params.useTls)
 
-    /** WebDAV 自定义请求头原文；SMB 恒为空串。 */
+    /** WebDAV 自定义请求头原文；其他协议恒为空串。 */
     val customHeaders: String
         get() = (params as? RemoteSourceParams.WebDav)?.customHeaders.orEmpty()
 
-    /** WebDAV HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
+    /** WebDAV / OpenList HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
     val allowSelfSignedTls: Boolean
-        get() = params is RemoteSourceParams.WebDav && params.allowSelfSignedTls
+        get() = (params is RemoteSourceParams.WebDav && params.allowSelfSignedTls) ||
+            (params is RemoteSourceParams.OpenList && params.allowSelfSignedTls)
 
     /** 连接测试与远端可达性依赖的字段签名（排除显示名称 [name]）。 */
     fun connectionSignature(): Any = listOf(
@@ -111,6 +115,7 @@ data class RemoteSourceForm(
         params = when (val p = params) {
             is RemoteSourceParams.Smb -> p.copy(share = p.share.trim(), domain = p.domain.trim())
             is RemoteSourceParams.WebDav -> p.copy(basePath = p.basePath.trim())
+            is RemoteSourceParams.OpenList -> p.copy(basePath = p.basePath.trim())
         },
         createdAtEpochMs = 0L,
         hasPassword = !isAnonymous && when (passwordState) {
@@ -261,20 +266,36 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         }
     }
 
+    /** 更新 OpenList 协议参数；当前非 OpenList 时按 OpenList 兜底。 */
+    fun updateOpenListParams(transform: (RemoteSourceParams.OpenList) -> RemoteSourceParams.OpenList) {
+        updateForm { form ->
+            val current = form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList()
+            form.copy(params = transform(current))
+        }
+    }
+
     fun updateUseTls(useTls: Boolean) {
         _state.update { state ->
-            val webDavParams = state.form.params as? RemoteSourceParams.WebDav ?: return@update state
             val currentPort = state.form.port.trim()
-            val shouldSwapDefaultPort = currentPort.isEmpty() || currentPort == "80" || currentPort == "443"
+            val updatedForm = when (val p = state.form.params) {
+                is RemoteSourceParams.WebDav -> {
+                    val swap = currentPort.isEmpty() || currentPort == "80" || currentPort == "443"
+                    state.form.copy(
+                        params = p.copy(useTls = useTls),
+                        port = if (swap) (if (useTls) "443" else "80") else state.form.port,
+                    )
+                }
+                is RemoteSourceParams.OpenList -> {
+                    val swap = currentPort.isEmpty() || currentPort == "5244" || currentPort == "443"
+                    state.form.copy(
+                        params = p.copy(useTls = useTls),
+                        port = if (swap) (if (useTls) "443" else "5244") else state.form.port,
+                    )
+                }
+                else -> return@update state
+            }
             state.copy(
-                form = state.form.copy(
-                    params = webDavParams.copy(useTls = useTls),
-                    port = if (shouldSwapDefaultPort) {
-                        if (useTls) "443" else "80"
-                    } else {
-                        state.form.port
-                    },
-                ),
+                form = updatedForm,
                 hasInputError = false,
                 testSucceeded = false,
                 testError = null,
@@ -396,6 +417,14 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                     appliedForm
                 }
             }
+            is RemoteSourceParams.OpenList -> {
+                val basePath = pathPart.trimEnd('/')
+                if (basePath.isNotBlank()) {
+                    appliedForm.copy(params = current.copy(basePath = basePath))
+                } else {
+                    appliedForm
+                }
+            }
         }
     }
 
@@ -427,12 +456,19 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
             }
             "http", "https", "dav", "davs", "webdav", "webdavs" -> {
                 val tls = scheme in setOf("https", "davs", "webdavs")
-                val defaultPort = if (tls) 443 else 80
+                val keepOpenList = form.type == RemoteSourceType.OPENLIST && scheme in setOf("http", "https")
+                val defaultPort = if (tls) 443 else if (keepOpenList) 5244 else 80
                 val portStr = (if (parsed.port > 0) parsed.port else defaultPort).toString()
                 val path = parsed.path?.takeIf { it.isNotBlank() && it != "/" }.orEmpty()
+                val nextParams = if (keepOpenList) {
+                    (form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList())
+                        .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
+                } else {
+                    (form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
+                        .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
+                }
                 form.copy(
-                    params = (form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
-                        .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls),
+                    params = nextParams,
                     name = form.name.ifBlank { parsedHost },
                     host = parsedHost,
                     port = portStr,
@@ -637,6 +673,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         val fallbackPort = when (host.type) {
             RemoteSourceType.SMB -> 445
             RemoteSourceType.WEBDAV -> if (host.useTls) 443 else 80
+            RemoteSourceType.OPENLIST -> if (host.useTls) 443 else 5244
         }
         val targetPort = if (host.port > 0) host.port else fallbackPort
         _state.update { state ->
@@ -645,6 +682,9 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
                     state.form.params as? RemoteSourceParams.Smb ?: RemoteSourceParams.Smb()
                 RemoteSourceType.WEBDAV ->
                     (state.form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
+                        .copy(useTls = host.useTls)
+                RemoteSourceType.OPENLIST ->
+                    (state.form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList())
                         .copy(useTls = host.useTls)
             }
             state.copy(

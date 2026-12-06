@@ -19,6 +19,13 @@ class RemoteSourceParamsCodecTest {
             customHeaders = "X-Auth: token",
         )
         assertEquals(webDav, RemoteSourceParamsCodec.decode(RemoteSourceParamsCodec.encode(webDav)))
+
+        val openList = RemoteSourceParams.OpenList(
+            basePath = "/Movies",
+            useTls = true,
+            allowSelfSignedTls = true,
+        )
+        assertEquals(openList, RemoteSourceParamsCodec.decode(RemoteSourceParamsCodec.encode(openList)))
     }
 
     @Test
@@ -39,5 +46,6 @@ class RemoteSourceParamsCodecTest {
     fun `kind maps back to source type`() {
         assertEquals(RemoteSourceType.SMB, RemoteSourceParams.Smb().kind)
         assertEquals(RemoteSourceType.WEBDAV, RemoteSourceParams.WebDav().kind)
+        assertEquals(RemoteSourceType.OPENLIST, RemoteSourceParams.OpenList().kind)
     }
 }

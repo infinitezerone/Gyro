@@ -6,6 +6,9 @@ enum class RemoteSourceType {
     SMB,
 
     WEBDAV,
+
+    /** OpenList / Alist v3 REST API。 */
+    OPENLIST,
 }
 
 /** 各协议的默认端口（来源未填端口时使用）。 */
@@ -13,6 +16,7 @@ val RemoteSourceType.defaultPort: Int
     get() = when (this) {
         RemoteSourceType.SMB -> 445
         RemoteSourceType.WEBDAV -> 80
+        RemoteSourceType.OPENLIST -> 5244
     }
 
 /**
@@ -43,30 +47,35 @@ data class RemoteSource(
     val share: String
         get() = (params as? RemoteSourceParams.Smb)?.share.orEmpty()
 
-    /** WebDAV 起始路径（如 `/dav`）；其他协议为空串。 */
+    /** WebDAV / OpenList 起始路径（如 `/dav`）；其他协议为空串。 */
     val basePath: String
-        get() = (params as? RemoteSourceParams.WebDav)?.basePath.orEmpty()
+        get() = (params as? RemoteSourceParams.WebDav)?.basePath
+            ?: (params as? RemoteSourceParams.OpenList)?.basePath
+            ?: ""
 
     /** SMB 域/工作组；其他协议为空串。 */
     val domain: String
         get() = (params as? RemoteSourceParams.Smb)?.domain.orEmpty()
 
-    /** WebDAV 走 HTTPS；SMB 恒为 false。 */
+    /** WebDAV / OpenList 走 HTTPS；SMB 恒为 false。 */
     val useTls: Boolean
-        get() = params is RemoteSourceParams.WebDav && params.useTls
+        get() = (params is RemoteSourceParams.WebDav && params.useTls) ||
+            (params is RemoteSourceParams.OpenList && params.useTls)
 
-    /** WebDAV 自定义请求头原文（每行 `Name: value`）；SMB 恒为空串。 */
+    /** WebDAV 自定义请求头原文（每行 `Name: value`）；其他协议恒为空串。 */
     val customHeaders: String
         get() = (params as? RemoteSourceParams.WebDav)?.customHeaders.orEmpty()
 
-    /** WebDAV HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
+    /** WebDAV / OpenList HTTPS 自签名证书时跳过证书校验；SMB 恒为 false。 */
     val allowSelfSignedTls: Boolean
-        get() = params is RemoteSourceParams.WebDav && params.allowSelfSignedTls
+        get() = (params is RemoteSourceParams.WebDav && params.allowSelfSignedTls) ||
+            (params is RemoteSourceParams.OpenList && params.allowSelfSignedTls)
     /** 浏览与播放用的根显示路径。 */
     val rootLabel: String
         get() = when (type) {
             RemoteSourceType.SMB -> if (share.isBlank()) "//$host" else "//$host/$share"
-            RemoteSourceType.WEBDAV -> "${if (useTls) "https" else "http"}://$host:$port${basePath.ifBlank { "/" }}"
+            RemoteSourceType.WEBDAV,
+            RemoteSourceType.OPENLIST -> "${if (useTls) "https" else "http"}://$host:$port${basePath.ifBlank { "/" }}"
         }
 
     /** 是否属于仅在局域网环境可达的主机地址（内网 IP / `.local` / `localhost`）。 */

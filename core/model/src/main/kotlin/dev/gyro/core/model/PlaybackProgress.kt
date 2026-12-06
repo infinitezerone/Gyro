@@ -55,7 +55,8 @@ data class PlaybackProgress(
     val isRemotePlayback: Boolean
         get() = isNetworkStream ||
             uriString.startsWith("gyrodav://", ignoreCase = true) ||
-            uriString.startsWith("gyrosmb://", ignoreCase = true)
+            uriString.startsWith("gyrosmb://", ignoreCase = true) ||
+            uriString.startsWith("gyroopenlist://", ignoreCase = true)
 
     /**
      * Mark as completed if played more than 95% or within 5 seconds of the end.
@@ -75,6 +76,7 @@ data class PlaybackProgress(
                 uriString.startsWith("ftp://", ignoreCase = true) ||
                 uriString.startsWith("srt://", ignoreCase = true) ||
                 uriString.startsWith("udp://", ignoreCase = true) ||
-                uriString.startsWith("rtp://", ignoreCase = true)
+                uriString.startsWith("rtp://", ignoreCase = true) ||
+                uriString.startsWith("gyroopenlist://", ignoreCase = true)
     }
 }

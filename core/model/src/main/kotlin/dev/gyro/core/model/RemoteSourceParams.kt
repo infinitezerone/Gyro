@@ -45,11 +45,26 @@ sealed interface RemoteSourceParams {
         override val kind: RemoteSourceType get() = RemoteSourceType.WEBDAV
     }
 
+    /** OpenList / Alist v3（HTTP/HTTPS）参数。 */
+    @Serializable
+    @SerialName("openlist")
+    data class OpenList(
+        /** 起始目录路径（如 `/Movies`），空串表示根目录。 */
+        val basePath: String = "",
+        /** 走 HTTPS。 */
+        val useTls: Boolean = false,
+        /** HTTPS 自签名证书时跳过证书校验。 */
+        val allowSelfSignedTls: Boolean = false,
+    ) : RemoteSourceParams {
+        override val kind: RemoteSourceType get() = RemoteSourceType.OPENLIST
+    }
+
     companion object {
         /** 新建表单/切换协议时的默认参数。 */
         fun defaultFor(type: RemoteSourceType): RemoteSourceParams = when (type) {
             RemoteSourceType.SMB -> Smb()
             RemoteSourceType.WEBDAV -> WebDav()
+            RemoteSourceType.OPENLIST -> OpenList()
         }
     }
 }

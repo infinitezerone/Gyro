@@ -684,6 +684,7 @@ private fun RemoteSourceGroupRow(
             text = when (source.type) {
                 RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
                 RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
+                RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
             },
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
