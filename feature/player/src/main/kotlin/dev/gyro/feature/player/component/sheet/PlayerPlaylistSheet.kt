@@ -1,34 +1,23 @@
 package dev.gyro.feature.player.component.sheet
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroPillButton
-import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.feature.player.PortraitSheetMetrics
+import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 
 /**
@@ -76,56 +65,19 @@ fun PlayerPlaylistSheet(
             } else {
                 stringResource(R.string.sheet_tab_playlist)
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = playlistTitle,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = GyroColors.TextPrimary,
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.playlist.size > 1) {
-                        GyroPillButton(
-                            text = stringResource(
-                                if (isEditingQueue) R.string.playlist_edit_done else R.string.playlist_edit,
-                            ),
-                            onClick = { isEditingQueue = !isEditingQueue },
-                            containerColor = if (isEditingQueue) {
-                                GyroColors.Primary.copy(alpha = 0.22f)
-                            } else {
-                                GyroColors.PanelCardElevated
-                            },
-                            contentColor = if (isEditingQueue) {
-                                GyroColors.Primary
-                            } else {
-                                GyroColors.TextPrimary
-                            },
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.Close,
-                            contentDescription = stringResource(R.string.action_cancel),
-                            tint = GyroColors.TextSecondary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-            }
+            SheetToolHeader(
+                title = playlistTitle,
+                actionLabel = if (state.playlist.size > 1) {
+                    stringResource(if (isEditingQueue) R.string.playlist_edit_done else R.string.playlist_edit)
+                } else {
+                    null
+                },
+                onActionClick = if (state.playlist.size > 1) {
+                    { isEditingQueue = !isEditingQueue }
+                } else {
+                    null
+                },
+            )
 
             Spacer(modifier = Modifier.height(4.dp))
 

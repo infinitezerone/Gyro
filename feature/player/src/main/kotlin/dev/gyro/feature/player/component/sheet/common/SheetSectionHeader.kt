@@ -41,6 +41,61 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 internal val SheetSectionSpacing = 18.dp
 
 /**
+ * 全部工具型与列表型二级抽屉共用的居中轻量顶栏：
+ * 居中 16sp 半粗标题 + 可选右侧情境操作或实时状态读数，无返回键、无冗余 × 关闭键。
+ */
+@Composable
+internal fun SheetToolHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    statusText: String? = null,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .padding(horizontal = GyroDimens.ContentInset),
+    ) {
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = GyroColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center),
+        )
+
+        if (actionLabel != null && onActionClick != null) {
+            Text(
+                text = actionLabel,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.PrimaryLight,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onActionClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        } else if (!statusText.isNullOrBlank()) {
+            Text(
+                text = statusText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.PrimaryLight,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+
+/**
  * 播中抽屉分块标题：与分组卡片左缘严格对齐（16dp），采用 15sp 半粗亮白字充当视觉锚点，
  * 可选右侧实时状态读数或固定高度动作按钮。
  */

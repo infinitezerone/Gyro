@@ -5,7 +5,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollFactory
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -596,7 +594,7 @@ internal fun AnchoredSheetScaffold(
                                         WindowInsets.navigationBarsIgnoringVisibility
                                             .only(WindowInsetsSides.Bottom),
                                     )
-                                    .padding(bottom = 16.dp)
+                                    .padding(top = 8.dp, bottom = 16.dp)
                             } else {
                                 Modifier
                                     .windowInsetsPadding(
@@ -615,28 +613,6 @@ internal fun AnchoredSheetScaffold(
                             }
                         )
                 ) {
-                    if (!isLandscape) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    top = GyroDimens.SheetHandleTopPadding,
-                                    bottom = GyroDimens.SheetHandleBottomPadding,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(GyroDimens.SheetHandleWidth)
-                                    .height(GyroDimens.SheetHandleHeight)
-                                    .background(
-                                        // 手柄必须跟随主题：写死 Color.White 在浅色主题下等于隐形。
-                                        color = GyroColors.TextMuted,
-                                        shape = RoundedCornerShape(GyroDimens.SheetHandleHeight / 2),
-                                    )
-                            )
-                        }
-                    }
                     // 关闭内容 overscroll：列表到顶后继续下拉直接进入 nestedScroll 驱动抽屉，
                     // 避免先触发拉伸回弹导致手感滞后。
                     CompositionLocalProvider(LocalOverscrollFactory provides null) {
