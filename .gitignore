@@ -35,3 +35,12 @@ mpv_android_comments.*
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Release signing keys & secrets
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pepk
+key.properties
+release.keystore
