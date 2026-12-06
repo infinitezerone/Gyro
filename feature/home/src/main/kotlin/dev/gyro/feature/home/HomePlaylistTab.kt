@@ -127,6 +127,7 @@ fun HomePlaylistTab(
                 GyroLargePageHeader(
                     title = stringResource(R.string.home_tab_playlist),
                     collapseProgressProvider = collapseProgressProvider,
+                    horizontalPadding = if (isGrid) 0.dp else 16.dp,
                 )
             }
         }
