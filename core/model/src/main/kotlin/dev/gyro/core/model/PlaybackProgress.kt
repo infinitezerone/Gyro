@@ -2,15 +2,15 @@ package dev.gyro.core.model
 
 /**
  * Per-file playback adjustments worth remembering across sessions: A/V sync calibration, playback
- * speed and A-B loop points. mpv holds these as runtime properties; the app persists them next to
+ * speed and track selection. mpv holds these as runtime properties; the app persists them next to
  * the resume position so every file reopens the way it was last left, not the way the previous
- * file happened to leave the engine.
+ * file happened to leave the engine. A-B loop is session-only and intentionally not restored.
  */
 data class PerFilePlaybackState(
     val subtitleDelaySec: Double = 0.0,
     val audioDelaySec: Double = 0.0,
     val speed: Float = 1.0f,
-    /** Seconds; -1.0 means unset, matching the engine's NO_LOOP sentinel. */
+    /** Deprecated storage field retained for DB schema compatibility; A-B loop is no longer persisted. */
     val abLoopASeconds: Double = -1.0,
     val abLoopBSeconds: Double = -1.0,
     /** Selected track IDs per file (`0` = explicitly disabled, `> 0` = selected track, `null` = unset). */
@@ -20,7 +20,7 @@ data class PerFilePlaybackState(
     /** True when restoring this state would be a no-op; such rows need no reapply pass at all. */
     val isDefault: Boolean
         get() = subtitleDelaySec == 0.0 && audioDelaySec == 0.0 &&
-            speed == 1.0f && abLoopASeconds < 0.0 && abLoopBSeconds < 0.0 &&
+            speed == 1.0f &&
             audioTrackId == null && subtitleTrackId == null
 }
 

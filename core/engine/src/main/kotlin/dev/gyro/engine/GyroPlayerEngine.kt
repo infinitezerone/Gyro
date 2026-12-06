@@ -448,6 +448,9 @@ class GyroPlayerEngine(
         playback.pause()
         playback.abandonAudioFocus()
         loadCoordinator.stop(sendStopCommand = isInitialized.get())
+        if (isInitialized.get()) {
+            abLoop.clearLoop()
+        }
         store.batch {
             store.update {
                 it.copy(
@@ -478,7 +481,13 @@ class GyroPlayerEngine(
 
     override fun setAbLoopA(seconds: Double) = abLoop.setLoopA(seconds)
     override fun setAbLoopB(seconds: Double) = abLoop.setLoopB(seconds)
-    override fun clearAbLoop() = abLoop.clearLoop()
+    override fun clearAbLoop() {
+        if (isInitialized.get()) {
+            abLoop.clearLoop()
+        } else {
+            abLoop.reset()
+        }
+    }
 
     fun setResizeMode(mode: dev.gyro.engine.model.ResizeMode) = geometry.setResizeMode(mode)
     fun setVolume(volume: Int) = audio.setSoftwareVolume(volume.toDouble())

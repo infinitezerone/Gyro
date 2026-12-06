@@ -103,6 +103,7 @@ internal class MediaLoadOrchestrator(
         }
         if (!preserveHwdecOverride) {
             engine.geometry.resetZoomAndPan()
+            engine.clearAbLoop()
         }
 
         val knownTitle: String?
@@ -201,8 +202,6 @@ internal class MediaLoadOrchestrator(
                     engine.tuning.setSubtitleDelay(savedState.subtitleDelaySec)
                     engine.tuning.setAudioDelay(savedState.audioDelaySec)
                     if (savedState.speed != 1.0f) engine.setSpeed(savedState.speed)
-                    if (savedState.abLoopASeconds >= 0.0) engine.setAbLoopA(savedState.abLoopASeconds)
-                    if (savedState.abLoopBSeconds >= 0.0) engine.setAbLoopB(savedState.abLoopBSeconds)
                 }
             }
 

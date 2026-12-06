@@ -1596,6 +1596,60 @@ class DomainUseCasesTest {
         assertEquals("2", fakeBridge.properties["aid"])
         assertEquals("no", fakeBridge.properties["sid"])
     }
+
+    @Test
+    fun testAbLoop_isClearedOnExitAndNotRestoredOnReopen() = runCaseTest {
+        val videoUri = TestUri("file:///movies/loop_clip.mkv")
+        val session = buildSession()
+        engine.attachSurface()
+        session.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitPropertyDouble("time-pos", 20.0)
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        assertTrue(session.setAbLoopA(10.0))
+        assertTrue(session.setAbLoopB(30.0))
+        assertEquals(10.0, engine.state.value.abLoopASeconds, 0.001)
+        assertEquals(30.0, engine.state.value.abLoopBSeconds, 0.001)
+
+        session.endSession(SessionEndReason.USER_EXIT)
+        runCurrent()
+
+        assertEquals(-1.0, engine.state.value.abLoopASeconds, 0.001)
+        assertEquals(-1.0, engine.state.value.abLoopBSeconds, 0.001)
+        assertEquals("no", fakeBridge.properties["ab-loop-a"])
+        assertEquals("no", fakeBridge.properties["ab-loop-b"])
+
+        val savedState = historyRepo.getProgress(videoUri)?.perFileState
+        assertEquals(-1.0, savedState?.abLoopASeconds ?: -1.0, 0.001)
+        assertEquals(-1.0, savedState?.abLoopBSeconds ?: -1.0, 0.001)
+
+        // Legacy persisted DB rows carrying A-B loop points must also not restore on reopen.
+        historyRepo.saveProgress(
+            uri = videoUri,
+            positionMs = 20_000L,
+            durationMs = 120_000L,
+            title = "loop_clip.mkv",
+            perFileState = dev.gyro.core.model.PerFilePlaybackState(
+                abLoopASeconds = 12.0,
+                abLoopBSeconds = 24.0,
+            ),
+        )
+        runCurrent()
+
+        val freshSession = buildSession()
+        freshSession.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        assertEquals(-1.0, engine.state.value.abLoopASeconds, 0.001)
+        assertEquals(-1.0, engine.state.value.abLoopBSeconds, 0.001)
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */
