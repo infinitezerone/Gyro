@@ -30,10 +30,14 @@ fun GyroNameInputDialog(
     title: String,
     hint: String,
     initialText: String = "",
+    validate: ((String) -> String?)? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var text by remember(initialText) { mutableStateOf(initialText) }
+    val trimmed = text.trim()
+    val errorText = if (trimmed.isNotEmpty()) validate?.invoke(trimmed) else null
+    val canSubmit = trimmed.isNotEmpty() && errorText == null
     GyroAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = GyroTypography.DialogTitle) },
@@ -42,12 +46,13 @@ fun GyroNameInputDialog(
                 value = text,
                 onValueChange = { text = it },
                 placeholder = hint,
+                errorText = errorText,
                 showClearButton = true,
                 autoFocus = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
                     onDone = {
-                        if (text.isNotBlank()) onConfirm(text.trim())
+                        if (canSubmit) onConfirm(trimmed)
                     },
                 ),
             )
@@ -55,8 +60,8 @@ fun GyroNameInputDialog(
         confirmButton = {
             GyroButton(
                 text = stringResource(R.string.action_confirm),
-                enabled = text.isNotBlank(),
-                onClick = { onConfirm(text.trim()) },
+                enabled = canSubmit,
+                onClick = { if (canSubmit) onConfirm(trimmed) },
                 height = 38.dp,
                 contentPadding = PaddingValues(horizontal = 16.dp),
             )
@@ -82,9 +87,17 @@ fun FavoriteTargetPickerSheet(
     var showNewFolderDialog by remember { mutableStateOf(false) }
 
     if (showNewFolderDialog) {
+        val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         GyroNameInputDialog(
             title = stringResource(R.string.favorite_new_folder),
             hint = stringResource(R.string.favorite_new_folder_hint),
+            validate = { candidate ->
+                if (folders.any { it.title.equals(candidate, ignoreCase = true) }) {
+                    duplicateError
+                } else {
+                    null
+                }
+            },
             onConfirm = { folderName ->
                 showNewFolderDialog = false
                 onCreateNewFolder(folderName)

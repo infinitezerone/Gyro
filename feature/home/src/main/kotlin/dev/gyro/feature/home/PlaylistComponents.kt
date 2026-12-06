@@ -251,12 +251,14 @@ internal fun NameInputDialog(
     title: String,
     hint: String,
     initialText: String = "",
+    validate: ((String) -> String?)? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) = GyroNameInputDialog(
     title = title,
     hint = hint,
     initialText = initialText,
+    validate = validate,
     onConfirm = onConfirm,
     onDismiss = onDismiss,
 )

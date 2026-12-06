@@ -262,9 +262,16 @@ fun HomePlaylistTab(
     }
 
     if (showCreatePlaylistDialog || createThenMoveTarget != null) {
+        val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         NameInputDialog(
             title = stringResource(R.string.playlist_new),
             hint = stringResource(R.string.playlist_new_hint),
+            validate = { candidate ->
+                val exists = favoritesState.children.any {
+                    it.isFolder && it.title.equals(candidate, ignoreCase = true)
+                }
+                if (exists) duplicateError else null
+            },
             onConfirm = { title ->
                 onDismissCreatePlaylistDialog()
                 val moveAfterCreate = createThenMoveTarget
@@ -281,10 +288,21 @@ fun HomePlaylistTab(
     }
 
     renameTargetNode?.let { node ->
+        val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         NameInputDialog(
             title = stringResource(R.string.favorite_rename),
             hint = stringResource(R.string.playlist_new_hint),
             initialText = node.title,
+            validate = if (node.isFolder) {
+                { candidate ->
+                    val exists = favoritesState.children.any {
+                        it.isFolder && it.id != node.id && it.title.equals(candidate, ignoreCase = true)
+                    }
+                    if (exists) duplicateError else null
+                }
+            } else {
+                null
+            },
             onConfirm = { title ->
                 renameTargetNode = null
                 favoritesViewModel?.rename(node.id, title)

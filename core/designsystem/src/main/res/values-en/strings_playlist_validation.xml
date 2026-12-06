@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_duplicate_name_error">A collection with this name already exists</string>
+</resources>

@@ -11,6 +11,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -35,17 +36,37 @@ class DefaultFavoritesRepository @Inject constructor(
 
     override suspend fun createFolder(parentId: String?, title: String): FavoriteNode =
         withContext(ioDispatcher) {
+            val baseTitle = title.trim()
+            val siblingFolderTitles = dao.observeChildren(parentId)
+                .first()
+                .filter { it.isFolder }
+                .map { it.title }
+            val uniqueTitle = resolveUniqueFolderTitle(baseTitle, siblingFolderTitles)
             val entity = FavoriteNodeEntity(
                 id = UUID.randomUUID().toString(),
                 parentId = parentId,
                 isFolder = true,
-                title = title.trim(),
+                title = uniqueTitle,
                 targetUri = "",
                 createdAtEpochMs = System.currentTimeMillis(),
             )
             dao.upsert(entity)
             entity.toModel()
         }
+
+    private fun resolveUniqueFolderTitle(baseTitle: String, existingTitles: List<String>): String {
+        if (existingTitles.none { it.equals(baseTitle, ignoreCase = true) }) {
+            return baseTitle
+        }
+        var suffix = 2
+        while (true) {
+            val candidate = "$baseTitle ($suffix)"
+            if (existingTitles.none { it.equals(candidate, ignoreCase = true) }) {
+                return candidate
+            }
+            suffix++
+        }
+    }
 
     override suspend fun addItem(parentId: String?, targetUri: String, title: String): FavoriteNode =
         withContext(ioDispatcher) {

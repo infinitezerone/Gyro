@@ -280,9 +280,16 @@ fun CollectionDetailScreen(
     )
 
     if (showCreateDialog || createThenMoveTarget != null) {
+        val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         NameInputDialog(
             title = stringResource(R.string.playlist_new),
             hint = stringResource(R.string.playlist_new_hint),
+            validate = { candidate ->
+                val exists = state.children.any {
+                    it.isFolder && it.title.equals(candidate, ignoreCase = true)
+                }
+                if (exists) duplicateError else null
+            },
             onConfirm = { title ->
                 showCreateDialog = false
                 val moveAfterCreate = createThenMoveTarget
@@ -299,10 +306,21 @@ fun CollectionDetailScreen(
     }
 
     renameTargetNode?.let { node ->
+        val duplicateError = stringResource(R.string.playlist_duplicate_name_error)
         NameInputDialog(
             title = stringResource(R.string.favorite_rename),
             hint = stringResource(R.string.playlist_new_hint),
             initialText = node.title,
+            validate = if (node.isFolder) {
+                { candidate ->
+                    val exists = state.children.any {
+                        it.isFolder && it.id != node.id && it.title.equals(candidate, ignoreCase = true)
+                    }
+                    if (exists) duplicateError else null
+                }
+            } else {
+                null
+            },
             onConfirm = { title ->
                 renameTargetNode = null
                 viewModel.rename(node.id, title)
