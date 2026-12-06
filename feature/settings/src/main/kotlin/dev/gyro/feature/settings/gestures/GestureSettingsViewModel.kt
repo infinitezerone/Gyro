@@ -22,7 +22,7 @@ class GestureSettingsViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = PlayerGestureConfig(),
+            initialValue = repository.currentSettings?.gestureConfig ?: PlayerGestureConfig(),
         )
 
     val uiState: StateFlow<GestureSettingsUiState> = repository.settings
@@ -36,7 +36,13 @@ class GestureSettingsViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = GestureSettingsUiState(
+            initialValue = repository.currentSettings?.let { cached ->
+                GestureSettingsUiState(
+                    isLoaded = true,
+                    gesturesEnabled = cached.gesturesEnabled,
+                    config = cached.gestureConfig,
+                )
+            } ?: GestureSettingsUiState(
                 isLoaded = false,
                 config = gestureConfig.value,
             ),

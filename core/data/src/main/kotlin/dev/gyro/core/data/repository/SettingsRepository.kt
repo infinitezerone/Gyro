@@ -27,6 +27,13 @@ import kotlinx.coroutines.flow.Flow
 interface SettingsRepository {
     val settings: Flow<UserSettings>
 
+    /**
+     * Latest persisted [UserSettings] already loaded in this process, or `null` if DataStore has
+     * not emitted yet. Avoids flashing `UserSettings()` defaults on the first frame of new screens.
+     */
+    val currentSettings: UserSettings?
+        get() = null
+
     suspend fun updateSettings(transform: (UserSettings) -> UserSettings): UserSettings
     suspend fun updateGestureConfig(transform: (PlayerGestureConfig) -> PlayerGestureConfig)
 

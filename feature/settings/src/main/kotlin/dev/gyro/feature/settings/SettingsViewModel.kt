@@ -56,7 +56,11 @@ class SettingsViewModel @Inject constructor(
     val appVersionName: String = engineCoreInfoProvider.appVersionName
 
     val settings: StateFlow<UserSettings> = repository.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            repository.currentSettings ?: UserSettings(),
+        )
 
     val customFolderCount: StateFlow<Int?> = customFolderRepository.savedFolderUris
         .map<Set<android.net.Uri>, Int?> { it.size }

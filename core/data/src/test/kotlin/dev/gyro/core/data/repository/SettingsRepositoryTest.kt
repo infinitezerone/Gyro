@@ -96,6 +96,7 @@ class SettingsRepositoryTest {
             val repo = newRepo(store, scope)
             val current = repo.awaitSettings { it == persisted }
 
+            assertEquals(persisted, repo.currentSettings)
             assertFalse(current.autoResume)
             assertTrue(current.backgroundAudio)
             assertEquals(30, current.seekStepSeconds)

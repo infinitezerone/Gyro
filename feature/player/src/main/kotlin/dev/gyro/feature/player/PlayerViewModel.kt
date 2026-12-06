@@ -192,7 +192,11 @@ class PlayerViewModel internal constructor(
     val mpvConfOverriddenKeys: StateFlow<Set<String>> get() = session.tuning.mpvConfOverriddenKeys
 
     val settings: StateFlow<UserSettings> = settingsRepository.settings
-        .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            settingsRepository.currentSettings ?: UserSettings(),
+        )
 
     /** 渲染后端提示：唯一事实来自 [PlaybackSession.renderBackendState]，这里只做纯映射。 */
     val renderBackendNotice: StateFlow<RenderBackendNotice> = session.renderBackendState

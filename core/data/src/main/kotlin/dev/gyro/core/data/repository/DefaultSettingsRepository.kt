@@ -14,6 +14,7 @@ import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onEach
 import java.io.IOException
 import android.os.Build
 import javax.inject.Inject
@@ -28,13 +29,20 @@ class DefaultSettingsRepository @Inject constructor(
     private val dataStore: DataStore<UserSettings>,
 ) : SettingsRepository {
 
+    @Volatile
+    private var cachedSettings: UserSettings? = null
+
+    override val currentSettings: UserSettings?
+        get() = cachedSettings
+
     override val settings: Flow<UserSettings> = dataStore.data
         .catch { cause ->
             if (cause is IOException) emit(UserSettings()) else throw cause
         }
+        .onEach { cachedSettings = it }
 
     override suspend fun updateSettings(transform: (UserSettings) -> UserSettings): UserSettings =
-        dataStore.updateData { current -> transform(current) }
+        dataStore.updateData { current -> transform(current) }.also { cachedSettings = it }
 
     override suspend fun updateGestureConfig(transform: (PlayerGestureConfig) -> PlayerGestureConfig) {
         updateSettings { current ->
