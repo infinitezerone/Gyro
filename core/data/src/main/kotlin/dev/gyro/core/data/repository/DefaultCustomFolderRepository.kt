@@ -44,6 +44,7 @@ class DefaultCustomFolderRepository @Inject constructor(
     )
 
     private val metadataCache = ConcurrentHashMap<String, CachedMetadata>()
+    private val detailCache = ConcurrentHashMap<String, CustomFolderDetail>()
 
     override val savedFolderUris: Flow<Set<Uri>> = dataStore.data
         .catch { cause -> if (cause is IOException) emit(emptyList()) else throw cause }
@@ -69,6 +70,7 @@ class DefaultCustomFolderRepository @Inject constructor(
     }
 
     override suspend fun removeFolder(treeUri: Uri) {
+        detailCache.remove(treeUri.toString())
         runCatching {
             context.contentResolver.releasePersistableUriPermission(
                 treeUri,
@@ -85,9 +87,30 @@ class DefaultCustomFolderRepository @Inject constructor(
     }
 
     override suspend fun getFolderDetails(): List<CustomFolderDetail> = withContext(ioDispatcher) {
-        val result = mutableListOf<CustomFolderDetail>()
+        val uris = savedFolderUris.first()
+        val activeKeys = uris.mapTo(HashSet()) { it.toString() }
+        detailCache.keys.retainAll(activeKeys)
 
-        for (treeUri in savedFolderUris.first()) {
+        val result = mutableListOf<CustomFolderDetail>()
+        for (treeUri in uris) {
+            currentCoroutineContext().ensureActive()
+            val cached = detailCache[treeUri.toString()]
+            if (cached != null) {
+                result.add(cached)
+            } else {
+                getFolderDetail(treeUri)?.let(result::add)
+            }
+        }
+        result
+    }
+
+    override suspend fun refreshFolderDetails(): List<CustomFolderDetail> = withContext(ioDispatcher) {
+        val uris = savedFolderUris.first()
+        val activeKeys = uris.mapTo(HashSet()) { it.toString() }
+        detailCache.keys.retainAll(activeKeys)
+
+        val result = mutableListOf<CustomFolderDetail>()
+        for (treeUri in uris) {
             currentCoroutineContext().ensureActive()
             getFolderDetail(treeUri)?.let(result::add)
         }
@@ -102,12 +125,14 @@ class DefaultCustomFolderRepository @Inject constructor(
             val items = mutableListOf<VideoMediaItem>()
             scanFolderBfs(treeUri, rootDocId, folderName, items, extractMetadata = false)
             val totalSize = items.sumOf { it.sizeBytes }
-            CustomFolderDetail(
+            val detail = CustomFolderDetail(
                 uriString = treeUri.toString(),
                 displayName = folderName,
                 videoCount = items.size,
                 totalSizeBytes = totalSize,
             )
+            detailCache[detail.uriString] = detail
+            detail
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -117,14 +142,26 @@ class DefaultCustomFolderRepository @Inject constructor(
     }
 
     override suspend fun scanCustomFolders(): List<VideoMediaItem> = withContext(ioDispatcher) {
-        val result = mutableListOf<VideoMediaItem>()
+        val uris = savedFolderUris.first()
+        val activeKeys = uris.mapTo(HashSet()) { it.toString() }
+        detailCache.keys.retainAll(activeKeys)
 
-        for (treeUri in savedFolderUris.first()) {
+        val result = mutableListOf<VideoMediaItem>()
+        for (treeUri in uris) {
             currentCoroutineContext().ensureActive()
             try {
                 val folderName = getDocDisplayName(treeUri) ?: "自定义目录"
                 val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-                scanFolderBfs(treeUri, rootDocId, folderName, result)
+                val folderItems = mutableListOf<VideoMediaItem>()
+                scanFolderBfs(treeUri, rootDocId, folderName, folderItems)
+                val key = treeUri.toString()
+                detailCache[key] = CustomFolderDetail(
+                    uriString = key,
+                    displayName = folderName,
+                    videoCount = folderItems.size,
+                    totalSizeBytes = folderItems.sumOf { it.sizeBytes },
+                )
+                result.addAll(folderItems)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

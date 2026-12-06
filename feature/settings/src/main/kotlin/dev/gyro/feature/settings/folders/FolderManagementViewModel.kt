@@ -84,7 +84,7 @@ class FolderManagementViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(FolderManagementUiState(isLoading = true))
+    private val _uiState = MutableStateFlow(FolderManagementUiState(isLoading = false))
     val uiState: StateFlow<FolderManagementUiState> = combine(
         _uiState,
         mediaRepository.mediaPermission,
@@ -94,7 +94,7 @@ class FolderManagementViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = FolderManagementUiState(
-            isLoading = true,
+            isLoading = false,
             permissionState = mediaRepository.mediaPermission.value,
         ),
     )
@@ -129,14 +129,15 @@ class FolderManagementViewModel @Inject constructor(
         }
     }
 
-    fun loadFolders(showLoading: Boolean = true) {
+    fun loadFolders(forceRefresh: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            if (showLoading) {
-                _uiState.update { it.copy(isLoading = true) }
-            }
             try {
-                val details = customFolderRepository.getFolderDetails()
+                val details = if (forceRefresh) {
+                    customFolderRepository.refreshFolderDetails()
+                } else {
+                    customFolderRepository.getFolderDetails()
+                }
                 _uiState.update { it.copy(isLoading = false, folders = details) }
             } catch (e: CancellationException) {
                 throw e
@@ -148,7 +149,7 @@ class FolderManagementViewModel @Inject constructor(
 
     fun refreshMediaLibrary() {
         mediaRepository.requestRefresh()
-        loadFolders(showLoading = false)
+        loadFolders(forceRefresh = true)
     }
 
     fun beginMediaPermissionRequest(
@@ -181,7 +182,7 @@ class FolderManagementViewModel @Inject constructor(
                             )
                         }
                     } else {
-                        loadFolders(showLoading = false)
+                        loadFolders(forceRefresh = false)
                     }
                 }
             } catch (e: CancellationException) {

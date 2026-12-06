@@ -56,7 +56,6 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.component.rememberMediaPermissionController
@@ -144,219 +143,211 @@ fun FolderManagementContent(
         },
     ) { contentPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            if (uiState.isLoading) {
-                GyroLoadingState(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(contentPadding),
-                )
-            } else {
-                val layoutDirection = LocalLayoutDirection.current
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                        end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                        top = contentPadding.calculateTopPadding(),
-                        bottom = contentPadding.calculateBottomPadding() + 24.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item(key = "mediastore_section_header") {
-                        Text(
-                            text = stringResource(R.string.local_source_mediastore_title),
-                            style = GyroTypography.SectionHeader,
-                            color = GyroColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                    item(key = "mediastore_source_card") {
-                        MediaStoreSourceCard(
-                            permissionSnapshot = permissionSnapshot,
-                            isPermanentlyDenied = isPermissionPermanentlyDenied,
-                            onClick = onManageMediaPermission,
-                        )
-                    }
-                    item(key = "saf_section_header") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 4.dp, end = 4.dp, top = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.folders_added_section_title),
-                                    style = GyroTypography.SectionHeader,
-                                    color = GyroColors.TextSecondary,
-                                )
-                                if (uiState.isAddingFolder) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 1.8.dp,
-                                            color = GyroColors.PrimaryLight,
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.folders_adding_status),
-                                            color = GyroColors.TextSecondary,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    }
-                                } else {
-                                    TextButton(onClick = onAddFolder) {
-                                        Text(
-                                            text = stringResource(R.string.folders_action_add),
-                                            color = GyroColors.PrimaryLight,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = stringResource(R.string.folders_added_section_hint),
-                                style = GyroTypography.Caption,
-                                color = GyroColors.TextMuted,
-                            )
-                        }
-                    }
-                    if (uiState.folders.isEmpty()) {
-                        item(key = "saf_empty_card") {
-                            EmptySafFoldersCard(onClick = { if (!uiState.isAddingFolder) onAddFolder() })
-                        }
-                    } else {
-                        item(key = "saf_folders_group") {
-                            val visibleFolders = if (
-                                expandAddedFolders || uiState.folders.size <= COLLAPSED_FOLDER_LIMIT
-                            ) {
-                                uiState.folders
-                            } else {
-                                uiState.folders.take(COLLAPSED_FOLDER_LIMIT)
-                            }
-                            GyroCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = GyroShapes.Group,
-                                containerColor = GyroColors.PanelCard,
-                                contentPadding = PaddingValues(0.dp),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    visibleFolders.forEachIndexed { index, folder ->
-                                        if (index > 0) {
-                                            GyroGroupDivider(insetStart = 64.dp, insetEnd = 16.dp)
-                                        }
-                                        FolderItemRow(
-                                            folder = folder,
-                                            onRevokeClick = { pendingRevokeFolder = folder },
-                                        )
-                                    }
-                                    if (uiState.folders.size > COLLAPSED_FOLDER_LIMIT) {
-                                        GyroGroupDivider(insetStart = 16.dp, insetEnd = 16.dp)
-                                        FolderListExpandRow(
-                                            expanded = expandAddedFolders,
-                                            totalCount = uiState.folders.size,
-                                            onToggle = { expandAddedFolders = !expandAddedFolders },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    item(key = "hidden_section_header") {
+            val layoutDirection = LocalLayoutDirection.current
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                    end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "mediastore_section_header") {
+                    Text(
+                        text = stringResource(R.string.local_source_mediastore_title),
+                        style = GyroTypography.SectionHeader,
+                        color = GyroColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+                item(key = "mediastore_source_card") {
+                    MediaStoreSourceCard(
+                        permissionSnapshot = permissionSnapshot,
+                        isPermanentlyDenied = isPermissionPermanentlyDenied,
+                        onClick = onManageMediaPermission,
+                    )
+                }
+                item(key = "saf_section_header") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = stringResource(R.string.folders_excluded_section_title),
+                                text = stringResource(R.string.folders_added_section_title),
                                 style = GyroTypography.SectionHeader,
                                 color = GyroColors.TextSecondary,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (uiState.manageableFolders.isNotEmpty()) {
-                                    TextButton(onClick = { showHidePickerSheet = true }) {
-                                        Text(
-                                            text = stringResource(R.string.folders_action_pick_hidden),
-                                            color = GyroColors.PrimaryLight,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    }
+                            if (uiState.isAddingFolder) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = GyroColors.PrimaryLight,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.folders_adding_status),
+                                        color = GyroColors.TextSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
                                 }
-                                if (uiState.hiddenFolders.isNotEmpty()) {
-                                    TextButton(onClick = onClearHiddenFolders) {
-                                        Text(
-                                            text = stringResource(R.string.folders_action_restore_all),
-                                            color = GyroColors.PrimaryLight,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        )
+                            } else {
+                                TextButton(onClick = onAddFolder) {
+                                    Text(
+                                        text = stringResource(R.string.folders_action_add),
+                                        color = GyroColors.PrimaryLight,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.folders_added_section_hint),
+                            style = GyroTypography.Caption,
+                            color = GyroColors.TextMuted,
+                        )
+                    }
+                }
+                if (uiState.folders.isEmpty()) {
+                    item(key = "saf_empty_card") {
+                        EmptySafFoldersCard(onClick = { if (!uiState.isAddingFolder) onAddFolder() })
+                    }
+                } else {
+                    item(key = "saf_folders_group") {
+                        val visibleFolders = if (
+                            expandAddedFolders || uiState.folders.size <= COLLAPSED_FOLDER_LIMIT
+                        ) {
+                            uiState.folders
+                        } else {
+                            uiState.folders.take(COLLAPSED_FOLDER_LIMIT)
+                        }
+                        GyroCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = GyroShapes.Group,
+                            containerColor = GyroColors.PanelCard,
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                visibleFolders.forEachIndexed { index, folder ->
+                                    if (index > 0) {
+                                        GyroGroupDivider(insetStart = 64.dp, insetEnd = 16.dp)
                                     }
+                                    FolderItemRow(
+                                        folder = folder,
+                                        onRevokeClick = { pendingRevokeFolder = folder },
+                                    )
+                                }
+                                if (uiState.folders.size > COLLAPSED_FOLDER_LIMIT) {
+                                    GyroGroupDivider(insetStart = 16.dp, insetEnd = 16.dp)
+                                    FolderListExpandRow(
+                                        expanded = expandAddedFolders,
+                                        totalCount = uiState.folders.size,
+                                        onToggle = { expandAddedFolders = !expandAddedFolders },
+                                    )
                                 }
                             }
                         }
                     }
-                    if (uiState.hiddenFolders.isEmpty()) {
-                        item(key = "hidden_empty_card") {
-                            GyroCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = GyroShapes.Group,
-                                containerColor = GyroColors.PanelCard,
-                                contentPadding = PaddingValues(16.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.folders_excluded_empty_hint),
-                                    style = GyroTypography.Subtitle,
-                                    color = GyroColors.TextSecondary,
-                                )
+                }
+
+                item(key = "hidden_section_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.folders_excluded_section_title),
+                            style = GyroTypography.SectionHeader,
+                            color = GyroColors.TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (uiState.manageableFolders.isNotEmpty()) {
+                                TextButton(onClick = { showHidePickerSheet = true }) {
+                                    Text(
+                                        text = stringResource(R.string.folders_action_pick_hidden),
+                                        color = GyroColors.PrimaryLight,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                            if (uiState.hiddenFolders.isNotEmpty()) {
+                                TextButton(onClick = onClearHiddenFolders) {
+                                    Text(
+                                        text = stringResource(R.string.folders_action_restore_all),
+                                        color = GyroColors.PrimaryLight,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        item(key = "excluded_folders_group") {
-                            val visibleHidden = if (
-                                expandExcludedFolders || uiState.hiddenFolders.size <= COLLAPSED_FOLDER_LIMIT
-                            ) {
-                                uiState.hiddenFolders
-                            } else {
-                                uiState.hiddenFolders.take(COLLAPSED_FOLDER_LIMIT)
-                            }
-                            GyroCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = GyroShapes.Group,
-                                containerColor = GyroColors.PanelCard,
-                                contentPadding = PaddingValues(0.dp),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    visibleHidden.forEachIndexed { index, folder ->
-                                        if (index > 0) {
-                                            GyroGroupDivider(insetStart = 64.dp, insetEnd = 16.dp)
-                                        }
-                                        HiddenFolderItemRow(
-                                            folderName = folder.label,
-                                            onUnhideClick = { onUnhideFolder(folder.folderId) },
-                                        )
+                    }
+                }
+                if (uiState.hiddenFolders.isEmpty()) {
+                    item(key = "hidden_empty_card") {
+                        GyroCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = GyroShapes.Group,
+                            containerColor = GyroColors.PanelCard,
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.folders_excluded_empty_hint),
+                                style = GyroTypography.Subtitle,
+                                color = GyroColors.TextSecondary,
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "excluded_folders_group") {
+                        val visibleHidden = if (
+                            expandExcludedFolders || uiState.hiddenFolders.size <= COLLAPSED_FOLDER_LIMIT
+                        ) {
+                            uiState.hiddenFolders
+                        } else {
+                            uiState.hiddenFolders.take(COLLAPSED_FOLDER_LIMIT)
+                        }
+                        GyroCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = GyroShapes.Group,
+                            containerColor = GyroColors.PanelCard,
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                visibleHidden.forEachIndexed { index, folder ->
+                                    if (index > 0) {
+                                        GyroGroupDivider(insetStart = 64.dp, insetEnd = 16.dp)
                                     }
-                                    if (uiState.hiddenFolders.size > COLLAPSED_FOLDER_LIMIT) {
-                                        GyroGroupDivider(insetStart = 16.dp, insetEnd = 16.dp)
-                                        FolderListExpandRow(
-                                            expanded = expandExcludedFolders,
-                                            totalCount = uiState.hiddenFolders.size,
-                                            onToggle = { expandExcludedFolders = !expandExcludedFolders },
-                                        )
-                                    }
+                                    HiddenFolderItemRow(
+                                        folderName = folder.label,
+                                        onUnhideClick = { onUnhideFolder(folder.folderId) },
+                                    )
+                                }
+                                if (uiState.hiddenFolders.size > COLLAPSED_FOLDER_LIMIT) {
+                                    GyroGroupDivider(insetStart = 16.dp, insetEnd = 16.dp)
+                                    FolderListExpandRow(
+                                        expanded = expandExcludedFolders,
+                                        totalCount = uiState.hiddenFolders.size,
+                                        onToggle = { expandExcludedFolders = !expandExcludedFolders },
+                                    )
                                 }
                             }
                         }
