@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="network_stream_sheet_title">Play Link</string>
+    <string name="network_stream_url_placeholder">Paste video URL or cURL</string>
+    <string name="network_stream_headers_label">Headers</string>
+    <string name="network_stream_play_and_favorite">Play &amp; Save</string>
+</resources>

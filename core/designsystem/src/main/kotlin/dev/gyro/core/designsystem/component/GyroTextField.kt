@@ -94,6 +94,7 @@ fun GyroTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     isPassword: Boolean = false,
     showClearButton: Boolean = false,
+    trailingContent: (@Composable () -> Unit)? = null,
     /** 声明字段内容类型（如 [ContentType.Username]），让系统自动填充与密码管理器能识别并填入凭据。 */
     contentType: ContentType? = null,
     focusRequester: FocusRequester? = null,
@@ -179,6 +180,7 @@ fun GyroTextField(
             )
         }
 
+        val centerVertically = singleLine || minLines <= 1
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -187,11 +189,11 @@ fun GyroTextField(
                 .background(containerColor)
                 .border(width = borderWidth, color = borderColor, shape = FieldShape)
                 .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+            verticalAlignment = if (centerVertically) Alignment.CenterVertically else Alignment.Top,
         ) {
             Box(
                 modifier = Modifier.weight(1f),
-                contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+                contentAlignment = if (centerVertically) Alignment.CenterStart else Alignment.TopStart,
             ) {
                 if (value.isEmpty() && !placeholder.isNullOrBlank()) {
                     Text(
@@ -269,6 +271,9 @@ fun GyroTextField(
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            } else if (trailingContent != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                trailingContent()
             }
         }
 
