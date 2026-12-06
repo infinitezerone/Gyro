@@ -21,5 +21,8 @@ interface CustomFolderRepository {
 
     suspend fun getFolderDetails(): List<CustomFolderDetail>
 
+    suspend fun getFolderDetail(treeUri: Uri): CustomFolderDetail? =
+        getFolderDetails().firstOrNull { it.uriString == treeUri.toString() }
+
     suspend fun scanCustomFolders(): List<VideoMediaItem>
 }

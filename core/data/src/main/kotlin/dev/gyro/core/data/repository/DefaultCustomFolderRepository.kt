@@ -89,27 +89,31 @@ class DefaultCustomFolderRepository @Inject constructor(
 
         for (treeUri in savedFolderUris.first()) {
             currentCoroutineContext().ensureActive()
-            try {
-                val folderName = getDocDisplayName(treeUri) ?: "自定义目录"
-                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-                val items = mutableListOf<VideoMediaItem>()
-                scanFolderBfs(treeUri, rootDocId, folderName, items, extractMetadata = false)
-                val totalSize = items.sumOf { it.sizeBytes }
-                result.add(
-                    CustomFolderDetail(
-                        uriString = treeUri.toString(),
-                        displayName = folderName,
-                        videoCount = items.size,
-                        totalSizeBytes = totalSize,
-                    )
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed reading folder details for $treeUri", e)
-            }
+            getFolderDetail(treeUri)?.let(result::add)
         }
         result
+    }
+
+    override suspend fun getFolderDetail(treeUri: Uri): CustomFolderDetail? = withContext(ioDispatcher) {
+        currentCoroutineContext().ensureActive()
+        try {
+            val folderName = getDocDisplayName(treeUri) ?: "自定义目录"
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val items = mutableListOf<VideoMediaItem>()
+            scanFolderBfs(treeUri, rootDocId, folderName, items, extractMetadata = false)
+            val totalSize = items.sumOf { it.sizeBytes }
+            CustomFolderDetail(
+                uriString = treeUri.toString(),
+                displayName = folderName,
+                videoCount = items.size,
+                totalSizeBytes = totalSize,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed reading folder details for $treeUri", e)
+            null
+        }
     }
 
     override suspend fun scanCustomFolders(): List<VideoMediaItem> = withContext(ioDispatcher) {

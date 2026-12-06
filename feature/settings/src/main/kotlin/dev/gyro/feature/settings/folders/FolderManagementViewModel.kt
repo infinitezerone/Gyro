@@ -70,6 +70,7 @@ internal fun folderPathHint(folderId: String): String? = when {
 
 data class FolderManagementUiState(
     val isLoading: Boolean = false,
+    val isAddingFolder: Boolean = false,
     val folders: List<CustomFolderDetail> = emptyList(),
     val hiddenFolders: List<HiddenFolderEntry> = emptyList(),
     val manageableFolders: List<ManageableFolderEntry> = emptyList(),
@@ -169,16 +170,35 @@ class FolderManagementViewModel @Inject constructor(
 
     fun addFolder(uri: Uri) {
         viewModelScope.launch {
-            if (customFolderRepository.addFolder(uri)) {
-                loadFolders(showLoading = false)
+            _uiState.update { it.copy(isAddingFolder = true) }
+            try {
+                if (customFolderRepository.addFolder(uri)) {
+                    val detail = customFolderRepository.getFolderDetail(uri)
+                    if (detail != null) {
+                        _uiState.update { state ->
+                            state.copy(
+                                folders = state.folders.filterNot { it.uriString == detail.uriString } + detail,
+                            )
+                        }
+                    } else {
+                        loadFolders(showLoading = false)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _uiState.update { it.copy(isAddingFolder = false) }
             }
         }
     }
 
     fun revokeFolder(uri: Uri) {
+        val targetUri = uri.toString()
+        _uiState.update { state ->
+            state.copy(folders = state.folders.filterNot { it.uriString == targetUri })
+        }
         viewModelScope.launch {
             customFolderRepository.removeFolder(uri)
-            loadFolders(showLoading = false)
         }
     }
 

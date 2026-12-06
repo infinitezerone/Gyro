@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -193,13 +194,33 @@ fun FolderManagementContent(
                                     style = GyroTypography.SectionHeader,
                                     color = GyroColors.TextSecondary,
                                 )
-                                TextButton(onClick = onAddFolder) {
-                                    Text(
-                                        text = stringResource(R.string.folders_action_add),
-                                        color = GyroColors.PrimaryLight,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
+                                if (uiState.isAddingFolder) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 1.8.dp,
+                                            color = GyroColors.PrimaryLight,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.folders_adding_status),
+                                            color = GyroColors.TextSecondary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                } else {
+                                    TextButton(onClick = onAddFolder) {
+                                        Text(
+                                            text = stringResource(R.string.folders_action_add),
+                                            color = GyroColors.PrimaryLight,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
                                 }
                             }
                             Text(
@@ -211,7 +232,7 @@ fun FolderManagementContent(
                     }
                     if (uiState.folders.isEmpty()) {
                         item(key = "saf_empty_card") {
-                            EmptySafFoldersCard(onClick = onAddFolder)
+                            EmptySafFoldersCard(onClick = { if (!uiState.isAddingFolder) onAddFolder() })
                         }
                     } else {
                         item(key = "saf_folders_group") {
