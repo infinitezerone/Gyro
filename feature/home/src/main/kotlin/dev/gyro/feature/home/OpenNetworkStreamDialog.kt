@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -198,11 +197,13 @@ fun OpenNetworkStreamDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
             val clipSuggestion = clipboardParsed
-            if (clipSuggestion != null && inputUrl.trim() != clipSuggestion.url) {
+            val showClipboardCard = clipSuggestion != null && inputUrl.trim() != clipSuggestion.url
+            if (showClipboardCard && clipSuggestion != null) {
                 ClipboardSuggestionCard(
                     parsed = clipSuggestion,
                     onFill = {
@@ -254,21 +255,23 @@ fun OpenNetworkStreamDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    QuickActionPill(
-                        label = stringResource(R.string.network_stream_action_paste),
-                        icon = GyroIcons.ContentCopy,
-                        highlighted = true,
-                        onClick = {
-                            val clip = clipboardManager.getText()?.text.orEmpty()
-                            val parsed = StreamUrlParser.parseSmartInput(clip)
-                            if (parsed != null) {
-                                applyParsedInput(parsed)
-                            } else if (clip.isNotBlank()) {
-                                inputUrl = clip.trim().replace("\r", "").replace("\n", "")
-                                errorMessage = null
-                            }
-                        },
-                    )
+                    if (!showClipboardCard) {
+                        QuickActionPill(
+                            label = stringResource(R.string.network_stream_action_paste),
+                            icon = GyroIcons.ContentCopy,
+                            highlighted = true,
+                            onClick = {
+                                val clip = clipboardManager.getText()?.text.orEmpty()
+                                val parsed = StreamUrlParser.parseSmartInput(clip)
+                                if (parsed != null) {
+                                    applyParsedInput(parsed)
+                                } else if (clip.isNotBlank()) {
+                                    inputUrl = clip.trim().replace("\r", "").replace("\n", "")
+                                    errorMessage = null
+                                }
+                            },
+                        )
+                    }
                     QUICK_SCHEMES.forEach { scheme ->
                         QuickActionPill(
                             label = scheme,
@@ -362,28 +365,6 @@ fun OpenNetworkStreamDialog(
                 }
             }
 
-            if (onAddFavorite != null) {
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { favoriteChecked = !favoriteChecked },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = favoriteChecked,
-                        onCheckedChange = { favoriteChecked = it },
-                        colors = CheckboxDefaults.colors(checkedColor = GyroColors.Primary),
-                    )
-                    Text(
-                        text = stringResource(R.string.action_add_favorite),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = GyroColors.TextPrimary,
-                    )
-                }
-            }
-
             val headersChevronRotation by animateFloatAsState(
                 targetValue = if (headersExpanded) 90f else 0f,
                 animationSpec = tween(durationMillis = 180),
@@ -396,31 +377,46 @@ fun OpenNetworkStreamDialog(
                     append(parsedHeaderCount)
                 }
             }
+            Spacer(Modifier.height(10.dp))
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        focusManager.clearFocus()
-                        headersExpanded = !headersExpanded
-                    }
-                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(
-                    imageVector = GyroIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = GyroColors.Primary,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
-                        .size(16.dp)
-                        .rotate(headersChevronRotation),
-                )
-                Text(
-                    text = headersToggleTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = GyroColors.Primary,
-                    fontWeight = FontWeight.Medium,
-                )
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            focusManager.clearFocus()
+                            headersExpanded = !headersExpanded
+                        }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = GyroColors.Primary,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(headersChevronRotation),
+                    )
+                    Text(
+                        text = headersToggleTitle,
+                        fontSize = 13.sp,
+                        color = GyroColors.Primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (onAddFavorite != null) {
+                    QuickActionPill(
+                        label = stringResource(R.string.action_add_favorite),
+                        icon = GyroIcons.Star,
+                        highlighted = favoriteChecked,
+                        onClick = { favoriteChecked = !favoriteChecked },
+                    )
+                }
             }
 
             AnimatedVisibility(visible = headersExpanded) {
@@ -469,12 +465,13 @@ fun OpenNetworkStreamDialog(
             Spacer(Modifier.height(16.dp))
 
             GyroButton(
-                text = stringResource(R.string.action_play),
-                icon = GyroIcons.Play,
+                text = stringResource(if (isResolving) R.string.remote_loading else R.string.action_play),
+                icon = if (isResolving) null else GyroIcons.Play,
                 enabled = liveParsed != null && !isResolving,
                 onClick = { submitPlay() },
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

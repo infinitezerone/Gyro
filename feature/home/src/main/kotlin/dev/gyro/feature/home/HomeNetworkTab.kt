@@ -400,15 +400,6 @@ fun HomeNetworkTab(
                     }
                 }
             }
-
-            if (!isSearching && remoteSources.isNotEmpty()) {
-                item(key = "network_open_stream_entry") {
-                    OpenStreamQuickEntryCard(
-                        onClick = onOpenStreamDialog,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
-                }
-            }
         }
     }
     }
@@ -584,56 +575,6 @@ private fun RemoteSourceGroupRow(
                 contentDescription = stringResource(R.string.cd_more_options),
                 tint = GyroColors.TextSecondary,
                 modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun OpenStreamQuickEntryCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant.copy(alpha = 0.7f) else GyroColors.Surface
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, GyroColors.TextSecondary.copy(alpha = 0.14f)),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(GyroColors.Primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Link,
-                    contentDescription = null,
-                    tint = GyroColors.Primary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(
-                text = stringResource(R.string.action_open_network_stream),
-                style = GyroTypography.RowTitle,
-                color = GyroColors.TextPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = GyroIcons.ChevronRight,
-                contentDescription = null,
-                tint = GyroColors.TextMuted,
-                modifier = Modifier.size(18.dp),
             )
         }
     }
