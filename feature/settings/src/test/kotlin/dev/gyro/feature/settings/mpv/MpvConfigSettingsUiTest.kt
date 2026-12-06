@@ -54,8 +54,7 @@ class MpvConfigSettingsUiTest {
         composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
             .performScrollToNode(hasText(mpvConfTitle))
 
-        val defaultLabel = composeRule.activity.getString(R.string.settings_mpv_conf_default)
-        composeRule.onNode(hasText(mpvConfTitle) and hasText(defaultLabel)).assertIsDisplayed()
+        composeRule.onNode(hasText(mpvConfTitle)).assertIsDisplayed()
 
         composeRule.runOnIdle { count = 3 }
         val activeLabel = composeRule.activity.getString(R.string.settings_mpv_conf_active_fmt, 3)

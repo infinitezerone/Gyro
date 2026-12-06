@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_rendering_quality_title">Rendering Quality</string>
+    <string name="settings_rendering_quality_standard">Balanced</string>
+    <string name="settings_rendering_quality_high">High Quality</string>
+    <string name="settings_rendering_quality_standard_desc">Lower power and heat for everyday playback</string>
+    <string name="settings_rendering_quality_high_desc">Sharper upscaling and smoother chroma gradients at higher GPU cost</string>
+    <string name="settings_picture_processing_title">Picture Processing</string>
+</resources>

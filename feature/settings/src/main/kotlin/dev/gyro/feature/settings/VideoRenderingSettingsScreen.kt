@@ -11,7 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,12 +27,16 @@ import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
+import dev.gyro.core.designsystem.component.GyroNavigationRow
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.HwdecSelectorControl
+import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
@@ -100,19 +106,13 @@ fun VideoRenderingSettingsContent(
     val activeVideoMpvKeys = remember(mpvConfOverriddenKeys) {
         mpvConfOverriddenKeys.filter { it in MpvConfig.VIDEO_UI_KEYS }.sorted()
     }
+    var showToneMappingSheet by remember { mutableStateOf(false) }
 
-    val scaleOptions = listOf(VideoScale.BILINEAR, VideoScale.LANCZOS, VideoScale.SPLINE36)
     val toneAlgorithms = listOf(
         ToneMappingAlgorithm.AUTO,
         ToneMappingAlgorithm.SPLINE,
         ToneMappingAlgorithm.BT_2390,
         ToneMappingAlgorithm.BT_2446A,
-    )
-    val gamutModes = listOf(
-        GamutMappingMode.AUTO,
-        GamutMappingMode.PERCEPTUAL,
-        GamutMappingMode.RELATIVE,
-        GamutMappingMode.CLIP,
     )
 
     GyroFloatingPageScaffold(
@@ -182,7 +182,7 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 2. HDR 显示
+            // 2. HDR 与色彩映射
             item {
                 val isSdr = settings.hdrOutput == HdrOutputMode.SDR
                 Column {
@@ -202,6 +202,23 @@ fun VideoRenderingSettingsContent(
                                 vertical = 12.dp,
                             ),
                         )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.stats_tone_mapping),
+                            value = toneMappingTitle(settings.toneMapping),
+                            valueHighlighted = settings.toneMapping != ToneMappingAlgorithm.AUTO,
+                            icon = GyroIcons.ColorTone,
+                            onClick = { showToneMappingSheet = true },
+                        )
+                        if (settings.renderBackendMode != RenderBackendMode.GPU) {
+                            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                            GyroSwitchRow(
+                                title = stringResource(R.string.settings_inverse_tone_mapping),
+                                subtitle = stringResource(R.string.settings_inverse_tone_mapping_desc),
+                                checked = settings.inverseToneMapping,
+                                onCheckedChange = onUpdateInverseToneMapping,
+                            )
+                        }
                     }
                 }
             }
@@ -260,86 +277,61 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 3. 画质渲染（高质量渲染开关）
+            // 3. 渲染质量预设（合并原「高质量渲染」开关与底层缩放算法，避免语义重复）
             item {
-                GyroSettingsGroup {
-                    GyroSwitchRow(
-                        title = stringResource(R.string.settings_high_quality_rendering),
-                        checked = settings.highQualityRendering,
-                        onCheckedChange = onUpdateHighQuality,
-                    )
+                val highQualityActive = settings.highQualityRendering ||
+                    settings.videoScalePreset != VideoScale.BILINEAR
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_rendering_quality_title))
+                    GyroSettingsGroup {
+                        GyroSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.settings_rendering_quality_standard),
+                                stringResource(R.string.settings_rendering_quality_high),
+                            ),
+                            selectedIndex = if (highQualityActive) 1 else 0,
+                            onSelect = { idx ->
+                                val enableHigh = idx == 1
+                                onUpdateHighQuality(enableHigh)
+                                if (settings.videoScalePreset != VideoScale.BILINEAR) {
+                                    onUpdateVideoScale(VideoScale.BILINEAR)
+                                }
+                            },
+                            modifier = Modifier.padding(
+                                start = GyroDimens.ContentInset,
+                                end = GyroDimens.ContentInset,
+                                top = 12.dp,
+                                bottom = 6.dp,
+                            ),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (highQualityActive) {
+                                    R.string.settings_rendering_quality_high_desc
+                                } else {
+                                    R.string.settings_rendering_quality_standard_desc
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GyroColors.TextSecondary,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                bottom = 12.dp,
+                            ),
+                        )
+                    }
                 }
             }
 
-            // 4. 高级渲染（平铺分组）
+            // 4. 画面增强（常见可感知后处理）
             item {
                 Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_advanced_rendering))
+                    GyroSectionHeader(title = stringResource(R.string.settings_picture_processing_title))
                     GyroSettingsGroup {
-                        GyroSectionHeader(
-                            title = stringResource(R.string.settings_video_scale),
-                            horizontalPadding = GyroDimens.ContentInset,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        GyroSegmentedControl(
-                            options = listOf("Bilinear", "Lanczos", "Spline36"),
-                            selectedIndex = scaleOptions.indexOf(settings.videoScalePreset).coerceAtLeast(0),
-                            onSelect = { idx -> onUpdateVideoScale(scaleOptions[idx]) },
-                            modifier = Modifier.padding(
-                                horizontal = GyroDimens.ContentInset,
-                                vertical = 6.dp,
-                            ),
-                        )
-                        GyroGroupDivider()
-                        GyroSectionHeader(
-                            title = stringResource(R.string.stats_tone_mapping),
-                            horizontalPadding = GyroDimens.ContentInset,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        GyroSegmentedControl(
-                            options = listOf(
-                                stringResource(R.string.tone_map_auto),
-                                stringResource(R.string.tone_map_spline),
-                                stringResource(R.string.tone_map_bt2390),
-                                stringResource(R.string.tone_map_bt2446a),
-                            ),
-                            selectedIndex = toneAlgorithms.indexOf(settings.toneMapping).coerceAtLeast(0),
-                            onSelect = { idx -> onUpdateToneMapping(toneAlgorithms[idx]) },
-                            modifier = Modifier.padding(
-                                horizontal = GyroDimens.ContentInset,
-                                vertical = 6.dp,
-                            ),
-                        )
-                        GyroGroupDivider()
-                        GyroSectionHeader(
-                            title = stringResource(R.string.settings_gamut_mapping),
-                            horizontalPadding = GyroDimens.ContentInset,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        GyroSegmentedControl(
-                            options = listOf(
-                                stringResource(R.string.gamut_map_auto),
-                                stringResource(R.string.gamut_map_perceptual),
-                                stringResource(R.string.gamut_map_relative),
-                                stringResource(R.string.gamut_map_clip),
-                            ),
-                            selectedIndex = gamutModes.indexOf(settings.gamutMapping).coerceAtLeast(0),
-                            onSelect = { idx -> onUpdateGamutMapping(gamutModes[idx]) },
-                            modifier = Modifier.padding(
-                                horizontal = GyroDimens.ContentInset,
-                                vertical = 6.dp,
-                            ),
-                        )
-                        GyroGroupDivider()
-                        GyroSwitchRow(
-                            title = stringResource(R.string.settings_inverse_tone_mapping),
-                            subtitle = stringResource(R.string.settings_inverse_tone_mapping_desc),
-                            checked = settings.inverseToneMapping,
-                            onCheckedChange = onUpdateInverseToneMapping,
-                        )
-                        GyroGroupDivider()
                         GyroSwitchRow(
                             title = stringResource(R.string.settings_interpolation),
+                            subtitle = stringResource(R.string.settings_interpolation_desc),
                             checked = settings.interpolation,
                             onCheckedChange = onUpdateInterpolation,
                         )
@@ -371,4 +363,38 @@ fun VideoRenderingSettingsContent(
             }
         }
     }
+
+    if (showToneMappingSheet) {
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.stats_tone_mapping),
+            options = toneAlgorithms.map { algorithm ->
+                GyroOptionItem(
+                    title = toneMappingTitle(algorithm),
+                    subtitle = toneMappingDesc(algorithm),
+                    selected = algorithm == settings.toneMapping,
+                )
+            },
+            onSelect = { idx ->
+                toneAlgorithms.getOrNull(idx)?.let(onUpdateToneMapping)
+                showToneMappingSheet = false
+            },
+            onDismiss = { showToneMappingSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun toneMappingTitle(algorithm: ToneMappingAlgorithm): String = when (algorithm) {
+    ToneMappingAlgorithm.AUTO -> stringResource(R.string.tone_map_auto)
+    ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline)
+    ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390)
+    ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
+}
+
+@Composable
+private fun toneMappingDesc(algorithm: ToneMappingAlgorithm): String = when (algorithm) {
+    ToneMappingAlgorithm.AUTO -> stringResource(R.string.tone_map_auto_desc)
+    ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline_desc)
+    ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390_desc)
+    ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a_desc)
 }

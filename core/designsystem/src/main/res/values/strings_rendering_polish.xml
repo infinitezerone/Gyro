@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_rendering_quality_title">渲染质量</string>
+    <string name="settings_rendering_quality_standard">标准省电</string>
+    <string name="settings_rendering_quality_high">高清精细</string>
+    <string name="settings_rendering_quality_standard_desc">平衡画质与功耗，适合日常追剧与低发热播放</string>
+    <string name="settings_rendering_quality_high_desc">提升低清片源放大锐度与色彩过渡，会适当增加耗电</string>
+    <string name="settings_picture_processing_title">画面增强</string>
+</resources>
