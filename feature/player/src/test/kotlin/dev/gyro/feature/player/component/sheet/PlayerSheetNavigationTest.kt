@@ -14,10 +14,19 @@ class PlayerSheetNavigationTest {
         assertNull(PlayerSheetRoute.SETTINGS_HUB.parent)
         val subRoutes = listOf(
             PlayerSheetRoute.VIDEO,
+            PlayerSheetRoute.VIDEO_ENHANCE,
+            PlayerSheetRoute.VIDEO_COLOR,
             PlayerSheetRoute.AUDIO,
+            PlayerSheetRoute.AUDIO_EFFECTS,
+            PlayerSheetRoute.AUDIO_SYNC_OUTPUT,
             PlayerSheetRoute.SUBTITLES,
+            PlayerSheetRoute.ONLINE_SUBTITLES,
+            PlayerSheetRoute.SUBTITLE_SECONDARY,
+            PlayerSheetRoute.SUBTITLE_STYLE,
+            PlayerSheetRoute.SUBTITLE_FONTS_ENCODING,
             PlayerSheetRoute.SPEED,
             PlayerSheetRoute.AB_LOOP,
+            PlayerSheetRoute.SKIP,
             PlayerSheetRoute.STATS_INFO,
             PlayerSheetRoute.PLAYLIST,
             PlayerSheetRoute.CHAPTERS,
@@ -25,23 +34,6 @@ class PlayerSheetNavigationTest {
         subRoutes.forEach { route ->
             assertEquals(PlayerSheetRoute.SETTINGS_HUB, route.parent)
         }
-
-        listOf(
-            PlayerSheetRoute.VIDEO_ENHANCE,
-            PlayerSheetRoute.VIDEO_COLOR,
-        ).forEach { assertEquals(PlayerSheetRoute.VIDEO, it.parent) }
-
-        listOf(
-            PlayerSheetRoute.AUDIO_EFFECTS,
-            PlayerSheetRoute.AUDIO_SYNC_OUTPUT,
-        ).forEach { assertEquals(PlayerSheetRoute.AUDIO, it.parent) }
-
-        listOf(
-            PlayerSheetRoute.ONLINE_SUBTITLES,
-            PlayerSheetRoute.SUBTITLE_SECONDARY,
-            PlayerSheetRoute.SUBTITLE_STYLE,
-            PlayerSheetRoute.SUBTITLE_FONTS_ENCODING,
-        ).forEach { assertEquals(PlayerSheetRoute.SUBTITLES, it.parent) }
     }
 
     @Test

@@ -73,8 +73,13 @@ internal fun PlayerSheetsHost(
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
     val isSubtitlesFontsRoute = isSubtitlesRoute || sheetNav.current == PlayerSheetRoute.SUBTITLE_FONTS_ENCODING
     val hasMpvConfBannerRoute = isSubtitlesRoute ||
+        sheetNav.current == PlayerSheetRoute.SUBTITLE_STYLE ||
+        sheetNav.current == PlayerSheetRoute.SUBTITLE_FONTS_ENCODING ||
         sheetNav.current == PlayerSheetRoute.VIDEO ||
-        sheetNav.current == PlayerSheetRoute.AUDIO
+        sheetNav.current == PlayerSheetRoute.VIDEO_ENHANCE ||
+        sheetNav.current == PlayerSheetRoute.AUDIO ||
+        sheetNav.current == PlayerSheetRoute.AUDIO_EFFECTS ||
+        sheetNav.current == PlayerSheetRoute.AUDIO_SYNC_OUTPUT
 
     val timePosMs by if (isPlaylistScene || isChaptersScene || isSkipRoute || isAbLoopRoute) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
@@ -145,12 +150,15 @@ internal fun PlayerSheetsHost(
             if (playerState.sheetNav === sheetNav) playerState.sheetNav = null
         }
     }
-    // 返回统一在宿主处理：先逐级退子页，根页再关闭抽屉。
+    // 系统返回直接关闭整块播中抽屉（回看视频），不在二级页逐层回退。
     BackHandler(enabled = visible) {
-        if (!sheetNav.goBack()) playerState.activeSheetTab = null
+        playerState.activeSheetTab = null
     }
     LaunchedEffect(sheetNav.current, snapshot.shaderState) {
-        if (sheetNav.current == PlayerSheetRoute.VIDEO || sheetNav.current == PlayerSheetRoute.VIDEO_ENHANCE) {
+        if (sheetNav.current == PlayerSheetRoute.SETTINGS_HUB ||
+            sheetNav.current == PlayerSheetRoute.VIDEO ||
+            sheetNav.current == PlayerSheetRoute.VIDEO_ENHANCE
+        ) {
             viewModel.refreshCustomShaders()
         }
     }

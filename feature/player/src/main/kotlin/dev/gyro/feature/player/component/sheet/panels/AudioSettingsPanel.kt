@@ -54,47 +54,20 @@ import kotlin.math.abs
 import kotlin.math.round
 
 /**
- * 「声音」领域二级页：
- * - 首屏直控：音频轨道 + 音量软增益快捷分段（超 100% 时自动展开精细滑块）；
- * - 二级入口：音效与均衡器、同步与输出。
+ * 「声音」聚焦页：音频轨道管理 + 音量软增益快捷分段（超 100% 时展开精细滑块）。
  */
 @Composable
 internal fun AudioSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    onNavigate: (PlayerSheetRoute) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigate: (PlayerSheetRoute) -> Unit = {},
 ) {
-    val eqModified = isEqualizerModified(state.eqGainsDb)
-    val matchedPresetIndex = findMatchedEqPresetIndex(state.eqGainsDb)
-    val matchedPreset = if (matchedPresetIndex in GyroEqPresets.indices) {
-        GyroEqPresets[matchedPresetIndex]
-    } else {
-        null
-    }
     val activeAudioMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
             .map { it.trim().lowercase() }
             .filter { it in MpvConfig.AUDIO_UI_KEYS }
             .sorted()
     }
-
-    val eqLabel = when {
-        matchedPreset != null -> stringResource(matchedPreset.first)
-        eqModified -> stringResource(R.string.sheet_status_custom)
-        else -> null
-    }
-    val effectsSummary = buildList {
-        if (state.nightMode) add(stringResource(R.string.audio_loudness_leveling))
-        if (eqModified && eqLabel != null) add(eqLabel)
-    }.joinToString(" · ")
-
-    val delayModified = abs(state.audioDelaySec) >= 0.05
-    val syncOutputSummary = buildList {
-        if (delayModified) add(formatDelayValue(state.audioDelaySec))
-        if (state.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
-        if (state.audioNormalizeDownmix) add(stringResource(R.string.audio_normalize_downmix))
-        if (state.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
-    }.joinToString(" · ")
 
     Column(
         modifier = Modifier
@@ -112,24 +85,6 @@ internal fun AudioSettingsPanelContent(
         AudioTracksSection(state = state, callbacks = callbacks)
 
         SoftwareVolumeCard(state = state, callbacks = callbacks)
-
-        GyroSettingsGroup {
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_audio_effects),
-                icon = GyroIcons.GraphicEq,
-                value = effectsSummary,
-                valueHighlighted = effectsSummary.isNotBlank(),
-                onClick = { onNavigate(PlayerSheetRoute.AUDIO_EFFECTS) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_audio_sync_output),
-                icon = GyroIcons.Sync,
-                value = syncOutputSummary,
-                valueHighlighted = syncOutputSummary.isNotBlank(),
-                onClick = { onNavigate(PlayerSheetRoute.AUDIO_SYNC_OUTPUT) },
-            )
-        }
     }
 }
 

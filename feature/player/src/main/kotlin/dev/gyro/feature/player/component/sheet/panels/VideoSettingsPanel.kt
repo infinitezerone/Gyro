@@ -63,15 +63,14 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * 「画面」领域二级页：
- * - 首屏直控：画面比例 + 水平镜像翻转、解码模式（有多个版本时展示版本选择）；
- * - 二级入口：画质增强（着色器 + Deband + 反交错）、色彩调节。
+ * 「画面」聚焦页（横屏底栏画面比例入口）：
+ * 画面比例 + 水平镜像翻转、解码模式、多版本选择。
  */
 @Composable
 internal fun VideoSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    onNavigate: (PlayerSheetRoute) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigate: (PlayerSheetRoute) -> Unit = {},
 ) {
     val activeVideoMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
@@ -79,25 +78,6 @@ internal fun VideoSettingsPanelContent(
             .filter { it in MpvConfig.VIDEO_UI_KEYS }
             .sorted()
     }
-
-    val activeShaders = state.shaderState.activeShaders
-    val shaderLabel = when (activeShaders.size) {
-        0 -> null
-        1 -> activeShaders.first().displayName
-        else -> stringResource(R.string.shader_active_count_fmt, activeShaders.size)
-    }
-    val debandTag = if (state.debandStrength.enabled) {
-        "${stringResource(R.string.settings_deband)}·${debandStrengthLabel(state.debandStrength)}"
-    } else {
-        null
-    }
-    val deinterlaceTag = if (state.deinterlace) {
-        stringResource(R.string.settings_deinterlace)
-    } else {
-        null
-    }
-    val enhanceSummary = listOfNotNull(shaderLabel, debandTag, deinterlaceTag).joinToString(" · ")
-    val colorModified = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
 
     Column(
         modifier = Modifier
@@ -123,24 +103,6 @@ internal fun VideoSettingsPanelContent(
             EditionSelectorCard(
                 state = state,
                 callbacks = callbacks,
-            )
-        }
-
-        GyroSettingsGroup {
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_picture_enhance),
-                icon = GyroIcons.AutoAwesome,
-                value = enhanceSummary,
-                valueHighlighted = enhanceSummary.isNotBlank(),
-                onClick = { onNavigate(PlayerSheetRoute.VIDEO_ENHANCE) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.settings_video_color_calibration),
-                icon = GyroIcons.ColorTone,
-                value = if (colorModified) stringResource(R.string.color_state_tuned) else "",
-                valueHighlighted = colorModified,
-                onClick = { onNavigate(PlayerSheetRoute.VIDEO_COLOR) },
             )
         }
 

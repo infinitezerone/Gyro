@@ -5,9 +5,9 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 
 /**
- * 播放页抽屉的唯一路由来源（主菜单 -> 领域页 -> 专项子页）。
+ * 播放页抽屉的唯一路由来源（抽屉首页 <-> 专注单层子页，最多 2 层，无返回键）。
  *
- * [titleRes] 同时作为二级页标题，[parent] 决定返回层级，[key] 用于调试与状态标识。
+ * [titleRes] 同时作为二级页标题，[parent] 始终为 null 或 [SETTINGS_HUB]，[key] 用于调试与状态标识。
  */
 sealed class PlayerSheetRoute(
     @StringRes val titleRes: Int,
@@ -16,16 +16,16 @@ sealed class PlayerSheetRoute(
 ) {
     data object SETTINGS_HUB : PlayerSheetRoute(R.string.settings_title, null, "settings_hub")
     data object VIDEO : PlayerSheetRoute(R.string.hub_group_video, SETTINGS_HUB, "video")
-    data object VIDEO_ENHANCE : PlayerSheetRoute(R.string.sheet_section_picture_enhance, VIDEO, "video_enhance")
-    data object VIDEO_COLOR : PlayerSheetRoute(R.string.settings_video_color_calibration, VIDEO, "video_color")
-    data object AUDIO : PlayerSheetRoute(R.string.hub_group_audio, SETTINGS_HUB, "audio")
-    data object AUDIO_EFFECTS : PlayerSheetRoute(R.string.sheet_section_audio_effects, AUDIO, "audio_effects")
-    data object AUDIO_SYNC_OUTPUT : PlayerSheetRoute(R.string.sheet_section_audio_sync_output, AUDIO, "audio_sync_output")
-    data object SUBTITLES : PlayerSheetRoute(R.string.hub_group_subtitles, SETTINGS_HUB, "subtitles")
-    data object SUBTITLE_SECONDARY : PlayerSheetRoute(R.string.track_secondary_subtitle, SUBTITLES, "subtitle_secondary")
-    data object SUBTITLE_STYLE : PlayerSheetRoute(R.string.sheet_section_sub_style, SUBTITLES, "subtitle_style")
-    data object SUBTITLE_FONTS_ENCODING : PlayerSheetRoute(R.string.sheet_section_sub_fonts_encoding, SUBTITLES, "subtitle_fonts_encoding")
-    data object ONLINE_SUBTITLES : PlayerSheetRoute(R.string.sub_online_search_title, SUBTITLES, "online_subtitles")
+    data object VIDEO_ENHANCE : PlayerSheetRoute(R.string.sheet_section_picture_enhance, SETTINGS_HUB, "video_enhance")
+    data object VIDEO_COLOR : PlayerSheetRoute(R.string.settings_video_color_calibration, SETTINGS_HUB, "video_color")
+    data object AUDIO : PlayerSheetRoute(R.string.settings_audio_track, SETTINGS_HUB, "audio")
+    data object AUDIO_EFFECTS : PlayerSheetRoute(R.string.sheet_section_audio_effects, SETTINGS_HUB, "audio_effects")
+    data object AUDIO_SYNC_OUTPUT : PlayerSheetRoute(R.string.sheet_section_audio_sync_output, SETTINGS_HUB, "audio_sync_output")
+    data object SUBTITLES : PlayerSheetRoute(R.string.settings_subtitle_track, SETTINGS_HUB, "subtitles")
+    data object SUBTITLE_SECONDARY : PlayerSheetRoute(R.string.track_secondary_subtitle, SETTINGS_HUB, "subtitle_secondary")
+    data object SUBTITLE_STYLE : PlayerSheetRoute(R.string.sheet_section_sub_style, SETTINGS_HUB, "subtitle_style")
+    data object SUBTITLE_FONTS_ENCODING : PlayerSheetRoute(R.string.sheet_section_sub_fonts_encoding, SETTINGS_HUB, "subtitle_fonts_encoding")
+    data object ONLINE_SUBTITLES : PlayerSheetRoute(R.string.sub_online_search_title, SETTINGS_HUB, "online_subtitles")
     data object SPEED : PlayerSheetRoute(R.string.settings_playback_speed, SETTINGS_HUB, "speed")
     data object AB_LOOP : PlayerSheetRoute(R.string.ab_loop_title, SETTINGS_HUB, "ab_loop")
     data object SKIP : PlayerSheetRoute(R.string.skip_intro_outro_title, SETTINGS_HUB, "skip")

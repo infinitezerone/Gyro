@@ -95,8 +95,6 @@ fun PlayerSettingsSheetContent(
         if (!isRootSettings) {
             SheetSubPageHeader(
                 title = stringResource(selectedTab.titleRes),
-                canNavigateBack = canNavigateBack,
-                onNavigateBack = onNavigateBack,
                 onDismiss = onDismiss,
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -146,43 +144,25 @@ fun PlayerSettingsSheetContent(
 @Composable
 private fun SheetSubPageHeader(
     title: String,
-    canNavigateBack: Boolean,
-    onNavigateBack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = if (canNavigateBack) 8.dp else 16.dp,
+                start = 16.dp,
                 end = 8.dp,
                 top = 6.dp,
                 bottom = 4.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (canNavigateBack) {
-            IconButton(
-                onClick = onNavigateBack,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = GyroIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = GyroColors.TextPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
         Text(
             text = title,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = GyroColors.TextPrimary,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = if (canNavigateBack) 4.dp else 0.dp),
+            modifier = Modifier.weight(1f),
         )
 
         IconButton(
