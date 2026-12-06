@@ -48,8 +48,10 @@ abstract class GyroDatabase : RoomDatabase() {
                 DB_NAME
             )
                 .setDriver(BundledSQLiteDriver())
+                // Do NOT chain fallbackToDestructiveMigrationOnDowngrade(): in room3 it overwrites
+                // requireMigration=true and breaks upgrade fallback; fallbackToDestructiveMigration
+                // already enables destructive downgrade fallback.
                 .fallbackToDestructiveMigration(dropAllTables = true)
-                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
     }
 }
