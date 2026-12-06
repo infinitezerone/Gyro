@@ -141,6 +141,18 @@ internal fun PlayerSheetsHost(
             )
         }
     }
+    // 跳过片头/片尾定界时自动暂停播放以便对帧，关闭抽屉后若原本在播则恢复。
+    DisposableEffect(isSkipRoute) {
+        val wasPlaying = isSkipRoute && snapshot.isPlaying
+        if (wasPlaying) {
+            viewModel.pause()
+        }
+        onDispose {
+            if (wasPlaying) {
+                viewModel.play()
+            }
+        }
+    }
     DisposableEffect(sheetNav) {
         playerState.sheetNav = sheetNav
         onDispose {
