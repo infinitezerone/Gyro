@@ -1,21 +1,31 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroQuickTile
+import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
@@ -145,16 +155,55 @@ private fun PlaybackModesGroup(
     )
 
     GyroSettingsGroup {
-        // 1. 倍速：52dp 单行直选，点左侧标题进完整微调页
-        SheetInlineSelectRow(
-            title = stringResource(R.string.settings_playback_speed),
-            icon = GyroIcons.Speed,
-            options = PlaybackSpeed.shortcuts.map { "${PlaybackSpeed.format(it)}x" },
-            selectedIndex = PlaybackSpeed.shortcuts.indexOfFirst { abs(state.currentSpeed - it) < 0.01f },
-            onSelect = { idx -> callbacks.onSelectSpeed(PlaybackSpeed.shortcuts[idx]) },
-            titleHighlighted = speedModified,
-            onTitleClick = { onNavigate(PlayerSheetRoute.SPEED) },
-        )
+        // 1. 倍速：两行式（上行标题进微调页，下行分段胶囊直选）
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigate(PlayerSheetRoute.SPEED) }
+                    .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Speed,
+                    contentDescription = null,
+                    tint = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                    modifier = Modifier.size(GyroDimens.IconLeading),
+                )
+                Spacer(modifier = Modifier.width(GyroDimens.IconGap))
+                Text(
+                    text = stringResource(R.string.settings_playback_speed),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GyroColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${PlaybackSpeed.format(state.currentSpeed)}x",
+                    fontSize = 13.sp,
+                    fontWeight = if (speedModified) FontWeight.Medium else FontWeight.Normal,
+                    color = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = GyroIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = GyroColors.TextSecondary.copy(alpha = 0.55f),
+                    modifier = Modifier.size(GyroDimens.Chevron),
+                )
+            }
+
+            GyroSegmentedControl(
+                options = PlaybackSpeed.shortcuts.map { "${PlaybackSpeed.format(it)}x" },
+                selectedIndex = PlaybackSpeed.shortcuts.indexOfFirst { abs(state.currentSpeed - it) < 0.01f },
+                onSelect = { idx -> callbacks.onSelectSpeed(PlaybackSpeed.shortcuts[idx]) },
+                modifier = Modifier.padding(
+                    start = GyroDimens.ContentInset,
+                    end = GyroDimens.ContentInset,
+                    bottom = 12.dp,
+                ),
+            )
+        }
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
