@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,9 +35,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -354,13 +359,18 @@ internal fun formatBufferingMetrics(
     bufferingPercent: Int,
     speedBytesPerSec: Long,
 ): String? {
-    val percentPart = if (bufferingPercent in 1..99) "${bufferingPercent}%" else null
+    val percentPart = if (bufferingPercent in 1..99) {
+        String.format(Locale.US, "%2d%%", bufferingPercent)
+    } else {
+        null
+    }
     val speedPart = when {
         speedBytesPerSec >= 1024L * 1024L ->
-            String.format(Locale.US, "%.1f MB/s", speedBytesPerSec / (1024.0 * 1024.0))
+            String.format(Locale.US, "%5.1f MB/s", speedBytesPerSec / (1024.0 * 1024.0))
         speedBytesPerSec >= 1024L ->
-            String.format(Locale.US, "%.0f KB/s", speedBytesPerSec / 1024.0)
-        speedBytesPerSec > 0L -> "${speedBytesPerSec} B/s"
+            String.format(Locale.US, "%5.0f KB/s", speedBytesPerSec / 1024.0)
+        speedBytesPerSec > 0L ->
+            String.format(Locale.US, "%6d B/s", speedBytesPerSec)
         else -> null
     }
     return listOfNotNull(percentPart, speedPart)
@@ -372,38 +382,44 @@ internal fun formatBufferingMetrics(
 fun PlayerBufferingSpinner(
     modifier: Modifier = Modifier,
     diagnosticsFlow: StateFlow<PlaybackDiagnostics>? = null,
+    isNetworkSource: Boolean = false,
 ) {
     val diagnostics = diagnosticsFlow?.collectAsStateWithLifecycle()?.value
     val metricsText = formatBufferingMetrics(
         bufferingPercent = diagnostics?.cacheBufferingPercent ?: 0,
         speedBytesPerSec = diagnostics?.cacheSpeedBytesPerSec ?: 0L,
     )
-    if (metricsText == null) {
+    val displayText = metricsText
+        ?: if (isNetworkSource) stringResource(R.string.player_buffering_connecting) else ""
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         CircularProgressIndicator(
             color = Color.White,
-            modifier = modifier,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(34.dp),
         )
-    } else {
-        Column(
-            modifier = modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.Black.copy(alpha = 0.68f))
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(32.dp),
-            )
-            Text(
-                text = metricsText,
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.92f),
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            )
-        }
+        Text(
+            text = displayText,
+            fontSize = 12.sp,
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+            softWrap = false,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 140.dp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = "tnum",
+                lineHeight = 16.sp,
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 4f,
+                ),
+            ),
+        )
     }
 }
 

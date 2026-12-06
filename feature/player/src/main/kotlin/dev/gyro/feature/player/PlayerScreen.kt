@@ -569,8 +569,11 @@ fun PlayerScreen(
 
         // 1c. 缓冲圈
         if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
+            val scheme = activeUri?.scheme?.lowercase()
+            val isNetwork = scheme != null && scheme != "content" && scheme != "file"
             PlayerBufferingSpinner(
                 diagnosticsFlow = viewModel.diagnostics,
+                isNetworkSource = isNetwork,
                 modifier = Modifier.align(Alignment.Center),
             )
         }
