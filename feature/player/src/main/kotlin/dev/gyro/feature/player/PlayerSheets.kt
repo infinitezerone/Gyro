@@ -69,6 +69,7 @@ internal fun PlayerSheetsHost(
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
+    val isSubtitlesFontsRoute = isSubtitlesRoute || sheetNav.current == PlayerSheetRoute.SUBTITLE_FONTS_ENCODING
     val hasMpvConfBannerRoute = isSubtitlesRoute ||
         sheetNav.current == PlayerSheetRoute.VIDEO ||
         sheetNav.current == PlayerSheetRoute.AUDIO
@@ -88,7 +89,7 @@ internal fun PlayerSheetsHost(
     } else {
         remember { mutableStateOf(OnlineSubtitleUiState()) }
     }
-    val subtitleFonts by if (isSubtitlesRoute) {
+    val subtitleFonts by if (isSubtitlesFontsRoute) {
         viewModel.subtitleFonts.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(emptyList<SubtitleFont>()) }
@@ -147,7 +148,7 @@ internal fun PlayerSheetsHost(
         if (!sheetNav.goBack()) playerState.activeSheetTab = null
     }
     LaunchedEffect(sheetNav.current, snapshot.shaderState) {
-        if (sheetNav.current == PlayerSheetRoute.VIDEO) {
+        if (sheetNav.current == PlayerSheetRoute.VIDEO || sheetNav.current == PlayerSheetRoute.VIDEO_ENHANCE) {
             viewModel.refreshCustomShaders()
         }
     }

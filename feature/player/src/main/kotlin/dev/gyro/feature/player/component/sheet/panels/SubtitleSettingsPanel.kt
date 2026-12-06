@@ -10,22 +10,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroExpandableSection
+import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
+import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
+import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.SubtitleFontPickerSheet
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
@@ -34,48 +33,64 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
-import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SubAssOverrideMode
+import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
+import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.formatDelayValue
-import dev.gyro.core.designsystem.component.GyroActionRow
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * 「字幕」领域二级页，按「选轨 → 获取 → 样式 → 延迟与兼容」四组组织：
- * 1. 字幕轨道（纯选轨）+ 条件折叠的次字幕；
- * 2. 获取字幕（本地添加、在线搜索、同目录自动匹配）；
- * 3. 样式与位置（预览 + 视觉调整）；
- * 4. 字幕延迟 + 字体与编码（编码、自定义字体、覆盖原生特效）。
+ * 「字幕」领域二级页：
+ * 1. 字幕轨道（纯选轨）
+ * 2. 获取字幕（本地添加、在线搜索、同目录自动匹配）
+ * 3. 次级入口：次字幕（有候选轨时显示）、样式与位置、字幕延迟、字体与编码。
  */
 @Composable
 internal fun SubtitleSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
+    onNavigate: (PlayerSheetRoute) -> Unit = {},
 ) {
     val primaryTrack = state.subtitleTracks.firstOrNull { it.isSelected }
     val secondaryCandidates = primaryTrack
         ?.let { primary -> state.subtitleTracks.filter { it.id != primary.id } }
         .orEmpty()
-    var secondaryExpanded by rememberSaveable { mutableStateOf(false) }
-    var styleExpanded by rememberSaveable { mutableStateOf(false) }
-    var delayExpanded by rememberSaveable { mutableStateOf(false) }
-    var fontsAndEncodingExpanded by rememberSaveable { mutableStateOf(false) }
     val activeSubtitleMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
             .map { it.trim().lowercase() }
             .filter { it in MpvConfig.SUBTITLE_UI_KEYS }
             .sorted()
     }
+
+    val activeSecondaryTrack = secondaryCandidates.firstOrNull { it.id == state.effectiveSecondarySubId }
+    val secondarySummary = activeSecondaryTrack?.let {
+        it.title ?: stringResource(R.string.track_builtin_subtitle_fmt, it.id)
+    }.orEmpty()
+
+    val styleCustomized = state.subAssOverrideMode != SubAssOverrideMode.RESPECT ||
+        abs(state.subScale - 1.0) >= 0.05 ||
+        state.subPos != 100L ||
+        !state.subColor.equals(SUBTITLE_COLOR_WHITE, ignoreCase = true) ||
+        abs(state.subBorderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05 ||
+        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true)
+
+    val delayModified = abs(state.subDelaySec) >= 0.05
+    val delaySummary = if (delayModified) formatDelayValue(state.subDelaySec) else ""
+
+    val isCodepageCustomized = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
+    val fontCodepageSummary = buildList {
+        if (state.subtitleFontFamily.isNotBlank()) add(state.subtitleFontFamily)
+        if (isCodepageCustomized) add(gyroSubtitleCodepageLabel(state.subCodepage))
+    }.joinToString(" · ")
 
     Column(
         modifier = Modifier
@@ -94,47 +109,46 @@ internal fun SubtitleSettingsPanelContent(
             SubtitleAcquireSection(state = state, callbacks = callbacks)
         } else {
             PrimarySubtitlesSection(state = state, callbacks = callbacks)
-        }
-
-        if (secondaryCandidates.isNotEmpty()) {
-            SecondarySubtitleCard(
-                secondarySubId = state.effectiveSecondarySubId,
-                secondarySubPos = state.secondarySubPos,
-                secondarySubDelaySec = state.secondarySubDelaySec,
-                candidates = secondaryCandidates,
-                onSelectSecondary = callbacks.onSelectSecondarySubtitle,
-                onPreviewSecondaryPos = callbacks.onPreviewSecondarySubPos,
-                onSetSecondaryPos = callbacks.onSetSecondarySubPos,
-                onSetSecondaryDelay = callbacks.onSetSecondarySubDelay,
-                expanded = secondaryExpanded,
-                onToggle = { secondaryExpanded = !secondaryExpanded },
-            )
-        }
-
-        if (state.subtitleTracks.isNotEmpty()) {
             SubtitleAcquireSection(state = state, callbacks = callbacks)
         }
 
-        SubtitleStyleCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = styleExpanded,
-            onToggle = { styleExpanded = !styleExpanded },
-        )
-
-        SubtitleDelayCard(
-            subDelaySec = state.subDelaySec,
-            onSetSubDelay = callbacks.onSetSubDelay,
-            expanded = delayExpanded,
-            onToggle = { delayExpanded = !delayExpanded },
-        )
-
-        SubtitleFontsAndEncodingCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = fontsAndEncodingExpanded,
-            onToggle = { fontsAndEncodingExpanded = !fontsAndEncodingExpanded },
-        )
+        GyroSettingsGroup {
+            var needsDivider = false
+            if (secondaryCandidates.isNotEmpty()) {
+                GyroNavigationRow(
+                    title = stringResource(R.string.track_secondary_subtitle),
+                    icon = GyroIcons.Subtitles,
+                    value = secondarySummary,
+                    valueHighlighted = secondarySummary.isNotBlank(),
+                    onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_SECONDARY) },
+                )
+                needsDivider = true
+            }
+            if (needsDivider) GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.sheet_section_sub_style),
+                icon = GyroIcons.Tune,
+                value = if (styleCustomized) stringResource(R.string.sheet_status_custom) else "",
+                valueHighlighted = styleCustomized,
+                onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_STYLE) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.sync_sub_delay),
+                icon = GyroIcons.Sync,
+                value = delaySummary,
+                valueHighlighted = delayModified,
+                onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_DELAY) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.sheet_section_sub_fonts_encoding),
+                icon = GyroIcons.SubtitlesOutline,
+                value = fontCodepageSummary,
+                valueHighlighted = fontCodepageSummary.isNotBlank(),
+                onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_FONTS_ENCODING) },
+            )
+        }
     }
 }
 
@@ -203,36 +217,28 @@ private fun SubtitleAcquireSection(
 }
 
 @Composable
-private fun SecondarySubtitleCard(
-    secondarySubId: Int,
-    secondarySubPos: Long,
-    secondarySubDelaySec: Double,
-    candidates: List<dev.gyro.engine.model.TrackInfo>,
-    onSelectSecondary: (Int) -> Unit,
-    onPreviewSecondaryPos: (Long) -> Unit,
-    onSetSecondaryPos: (Long) -> Unit,
-    onSetSecondaryDelay: (Double) -> Unit,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+internal fun SecondarySubtitleSubPanelContent(
+    state: PlayerSheetUiState,
+    callbacks: PlayerSheetCallbacks,
 ) {
-    val activeTrack = candidates.firstOrNull { it.id == secondarySubId }
-    val summary = activeTrack?.title
-        ?: activeTrack?.let { stringResource(R.string.track_builtin_subtitle_fmt, it.id) }
-        ?: stringResource(R.string.track_secondary_none)
+    val primaryTrack = state.subtitleTracks.firstOrNull { it.isSelected }
+    val candidates = primaryTrack
+        ?.let { primary -> state.subtitleTracks.filter { it.id != primary.id } }
+        .orEmpty()
+    val secondarySubId = state.effectiveSecondarySubId
 
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.track_secondary_subtitle),
-            icon = GyroIcons.Subtitles,
-            summary = summary,
-            summaryHighlighted = secondarySubId > 0,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             GyroRadioRow(
                 title = stringResource(R.string.track_secondary_none),
                 selected = secondarySubId <= 0,
-                onClick = { onSelectSecondary(0) },
+                onClick = { callbacks.onSelectSecondarySubtitle(0) },
             )
             candidates.forEach { track ->
                 // mpv 的次字幕只渲染文本轨，位图轨选了也不会显示，直接置灰并说明。
@@ -250,30 +256,30 @@ private fun SecondarySubtitleCard(
                     },
                     selected = secondarySubId == track.id,
                     enabled = !isBitmap,
-                    onClick = { onSelectSecondary(track.id) },
+                    onClick = { callbacks.onSelectSecondarySubtitle(track.id) },
                 )
             }
             if (secondarySubId > 0) {
                 GyroGroupDivider()
-                val posLabel = if (secondarySubPos == 0L) {
+                val posLabel = if (state.secondarySubPos == 0L) {
                     stringResource(R.string.sub_secondary_pos_top)
                 } else {
-                    stringResource(R.string.sub_secondary_pos_pct_fmt, secondarySubPos.toInt())
+                    stringResource(R.string.sub_secondary_pos_pct_fmt, state.secondarySubPos.toInt())
                 }
                 GyroFineTuneSliderRow(
                     label = stringResource(R.string.sub_secondary_pos_label),
                     valueText = posLabel,
-                    value = secondarySubPos.toFloat(),
+                    value = state.secondarySubPos.toFloat(),
                     valueRange = 0f..100f,
-                    isModified = secondarySubPos != 0L,
-                    onValueChange = { onPreviewSecondaryPos(it.roundToLong().coerceIn(0L, 100L)) },
-                    onValueChangeFinished = { onSetSecondaryPos(it.roundToLong().coerceIn(0L, 100L)) },
+                    isModified = state.secondarySubPos != 0L,
+                    onValueChange = { callbacks.onPreviewSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
+                    onValueChangeFinished = { callbacks.onSetSecondarySubPos(it.roundToLong().coerceIn(0L, 100L)) },
                 )
                 GyroGroupDivider()
                 DelayCalibrationBlock(
                     label = stringResource(R.string.sub_secondary_delay_label),
-                    currentSec = secondarySubDelaySec,
-                    onValueChange = onSetSecondaryDelay,
+                    currentSec = state.secondarySubDelaySec,
+                    onValueChange = callbacks.onSetSecondarySubDelay,
                 )
             }
         }
@@ -281,34 +287,10 @@ private fun SecondarySubtitleCard(
 }
 
 @Composable
-private fun SubtitleStyleCard(
+internal fun SubtitleStyleSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
-    val posLabel = when (state.subPos) {
-        95L -> stringResource(R.string.sub_pos_raised)
-        90L -> stringResource(R.string.sub_pos_middle)
-        else -> stringResource(R.string.sub_pos_bottom)
-    }
-    val summary = if (state.subAssOverrideMode != SubAssOverrideMode.RESPECT) {
-        val modeLabel = when (state.subAssOverrideMode) {
-            SubAssOverrideMode.SCALE_ONLY -> stringResource(R.string.sub_ass_mode_scale)
-            SubAssOverrideMode.FORCE -> stringResource(R.string.sub_ass_mode_force)
-            SubAssOverrideMode.RESPECT -> ""
-        }
-        "${String.format(Locale.US, "%.1fx", state.subScale)} · $posLabel · $modeLabel"
-    } else {
-        "${String.format(Locale.US, "%.1fx", state.subScale)} · $posLabel"
-    }
-    val highlighted = state.subAssOverrideMode != SubAssOverrideMode.RESPECT ||
-        abs(state.subScale - 1.0) >= 0.05 ||
-        state.subPos != 100L ||
-        !state.subColor.equals(SUBTITLE_COLOR_WHITE, ignoreCase = true) ||
-        abs(state.subBorderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05 ||
-        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true)
-
     // 样式可用性由「选中轨类型 × 覆盖模式」决定：位图轨永远不可调；
     // ASS 轨在尊重脚本时全部不可调，仅缩放时只有字号生效，强制时全部生效。
     val kind = state.selectedSubtitleKind
@@ -330,15 +312,14 @@ private fun SubtitleStyleCard(
         else -> null
     }
 
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.sheet_section_sub_style),
-            icon = GyroIcons.Tune,
-            summary = summary,
-            summaryHighlighted = highlighted,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             SubtitleStyleForm(
                 scaleApplies = scaleApplies,
                 styleApplies = styleApplies,
@@ -368,11 +349,9 @@ private fun SubtitleStyleCard(
 }
 
 @Composable
-private fun SubtitleFontsAndEncodingCard(
+internal fun SubtitleFontsEncodingSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
     var showFontPicker by remember { mutableStateOf(false) }
     var showCodepageSheet by remember { mutableStateOf(false) }
@@ -383,17 +362,15 @@ private fun SubtitleFontsAndEncodingCard(
     }
     val fontCount = state.subtitleFonts.size
     val isCodepageCustomized = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
-    val highlighted = state.subtitleFontFamily.isNotBlank() || isCodepageCustomized
 
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.sheet_section_sub_fonts_encoding),
-            icon = GyroIcons.SubtitlesOutline,
-            summary = "$fontLabel · $codepageLabel",
-            summaryHighlighted = highlighted,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             // 与全局设置页保持同一套交互：选择类配置一律「行 → 弹层」。
             GyroNavigationRow(
                 title = stringResource(R.string.sub_font_family_title),
@@ -462,32 +439,22 @@ private fun SubtitleFontsAndEncodingCard(
 }
 
 @Composable
-private fun SubtitleDelayCard(
-    subDelaySec: Double,
-    onSetSubDelay: (Double) -> Unit,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+internal fun SubtitleDelaySubPanelContent(
+    state: PlayerSheetUiState,
+    callbacks: PlayerSheetCallbacks,
 ) {
-    val isModified = abs(subDelaySec) >= 0.05
-    val summary = if (isModified) {
-        formatDelayValue(subDelaySec)
-    } else {
-        stringResource(R.string.delay_synced_label)
-    }
-
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.sync_sub_delay),
-            icon = GyroIcons.Sync,
-            summary = summary,
-            summaryHighlighted = isModified,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             DelayCalibrationBlock(
                 label = stringResource(R.string.sync_sub_delay),
-                currentSec = subDelaySec,
-                onValueChange = onSetSubDelay,
+                currentSec = state.subDelaySec,
+                onValueChange = callbacks.onSetSubDelay,
             )
         }
     }

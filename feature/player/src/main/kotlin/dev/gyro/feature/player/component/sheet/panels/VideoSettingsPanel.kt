@@ -20,11 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,11 +34,10 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.DebandSelectorControl
 import dev.gyro.core.designsystem.component.GyroActionRow
-import dev.gyro.core.designsystem.component.GyroChip
-import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
+import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
@@ -58,6 +53,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
+import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import java.io.File
@@ -65,23 +61,35 @@ import kotlin.math.roundToInt
 
 /**
  * 「画面」领域二级页：
- * - 首屏直控：画面比例一排快捷芯片；
- * - 渐进折叠：画质增强（着色器 + Deband）、色彩校准（预设 + 三轴微调）、解码模式（排障用）。
+ * - 首屏直控：画面比例 + 水平镜像翻转（有多个版本时展示版本选择）；
+ * - 二级入口：画质增强（着色器 + Deband）、色彩调节、解码模式。
  */
 @Composable
 internal fun VideoSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
+    onNavigate: (PlayerSheetRoute) -> Unit = {},
 ) {
-    var enhanceExpanded by rememberSaveable { mutableStateOf(false) }
-    var colorExpanded by rememberSaveable { mutableStateOf(false) }
-    var hwdecExpanded by rememberSaveable { mutableStateOf(false) }
     val activeVideoMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
             .map { it.trim().lowercase() }
             .filter { it in MpvConfig.VIDEO_UI_KEYS }
             .sorted()
     }
+
+    val activeShaders = state.shaderState.activeShaders
+    val shaderLabel = when (activeShaders.size) {
+        0 -> null
+        1 -> activeShaders.first().displayName
+        else -> stringResource(R.string.shader_active_count_fmt, activeShaders.size)
+    }
+    val debandTag = if (state.debandStrength.enabled) {
+        "${stringResource(R.string.settings_deband)}·${debandStrengthLabel(state.debandStrength)}"
+    } else {
+        null
+    }
+    val enhanceSummary = listOfNotNull(shaderLabel, debandTag).joinToString(" · ")
+    val colorModified = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
 
     Column(
         modifier = Modifier
@@ -103,20 +111,6 @@ internal fun VideoSettingsPanelContent(
             onToggleHFlip = callbacks.onToggleVideoHFlip,
         )
 
-        PictureEnhanceCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = enhanceExpanded,
-            onToggle = { enhanceExpanded = !enhanceExpanded },
-        )
-
-        ColorCalibrationCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = colorExpanded,
-            onToggle = { colorExpanded = !colorExpanded },
-        )
-
         if (state.editions.size > 1) {
             EditionSelectorCard(
                 state = state,
@@ -124,12 +118,31 @@ internal fun VideoSettingsPanelContent(
             )
         }
 
-        DecoderModeCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = hwdecExpanded,
-            onToggle = { hwdecExpanded = !hwdecExpanded },
-        )
+        GyroSettingsGroup {
+            GyroNavigationRow(
+                title = stringResource(R.string.sheet_section_picture_enhance),
+                icon = GyroIcons.AutoAwesome,
+                value = enhanceSummary,
+                valueHighlighted = enhanceSummary.isNotBlank(),
+                onClick = { onNavigate(PlayerSheetRoute.VIDEO_ENHANCE) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.settings_video_color_calibration),
+                icon = GyroIcons.ColorTone,
+                value = if (colorModified) stringResource(R.string.color_state_tuned) else "",
+                valueHighlighted = colorModified,
+                onClick = { onNavigate(PlayerSheetRoute.VIDEO_COLOR) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.settings_default_hwdec),
+                icon = GyroIcons.Memory,
+                value = hwdecShortLabel(state.hwdecMode),
+                valueHighlighted = state.hwdecMode == HwdecMode.SOFTWARE,
+                onClick = { onNavigate(PlayerSheetRoute.VIDEO_DECODER) },
+            )
+        }
     }
 }
 
@@ -183,35 +196,18 @@ private fun VideoGeometryCard(
 }
 
 @Composable
-private fun PictureEnhanceCard(
+internal fun VideoEnhanceSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
-    val activeShaders = state.shaderState.activeShaders
-    val shaderLabel = when (activeShaders.size) {
-        0 -> stringResource(R.string.shader_none)
-        1 -> activeShaders.first().displayName
-        else -> stringResource(R.string.shader_active_count_fmt, activeShaders.size)
-    }
-    val debandTag = if (state.debandStrength.enabled) {
-        "${stringResource(R.string.settings_deband)}·${debandStrengthLabel(state.debandStrength)}"
-    } else {
-        null
-    }
-    val summary = listOfNotNull(shaderLabel, debandTag).joinToString(" · ")
-    val highlighted = state.shaderState.isActive || state.debandStrength.enabled
-
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.sheet_section_picture_enhance),
-            icon = GyroIcons.AutoAwesome,
-            summary = summary,
-            summaryHighlighted = highlighted,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             if (state.customShaders.isEmpty()) {
                 Text(
                     text = stringResource(R.string.shader_empty_hint),
@@ -243,19 +239,20 @@ private fun PictureEnhanceCard(
                 icon = GyroIcons.Add,
                 onClick = callbacks.onImportCustomShader,
             )
-            GyroGroupDivider()
-            GyroSectionHeader(
-                title = stringResource(R.string.settings_deband),
-                horizontalPadding = GyroDimens.ContentInset,
-            )
-            DebandSelectorControl(
-                selectedStrength = state.debandStrength,
-                onSelectStrength = callbacks.onSetDebandStrength,
-                modifier = Modifier.padding(
-                    horizontal = GyroDimens.ContentInset,
-                    vertical = 6.dp,
-                ),
-            )
+        }
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            GyroSectionHeader(title = stringResource(R.string.settings_deband))
+            GyroSettingsGroup {
+                DebandSelectorControl(
+                    selectedStrength = state.debandStrength,
+                    onSelectStrength = callbacks.onSetDebandStrength,
+                    modifier = Modifier.padding(
+                        horizontal = GyroDimens.ContentInset,
+                        vertical = 10.dp,
+                    ),
+                )
+            }
         }
     }
 }
@@ -269,28 +266,20 @@ private fun debandStrengthLabel(strength: DebandStrength): String = when (streng
 }
 
 @Composable
-private fun ColorCalibrationCard(
+internal fun VideoColorSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
     val hasModifications = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
-    val summary = if (hasModifications) {
-        stringResource(R.string.color_state_tuned)
-    } else {
-        stringResource(R.string.color_state_standard)
-    }
 
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.settings_video_color_calibration),
-            icon = GyroIcons.ColorTone,
-            summary = summary,
-            summaryHighlighted = hasModifications,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             GyroSectionHeader(
                 title = "",
                 actionLabel = stringResource(R.string.action_reset),
@@ -338,29 +327,24 @@ private fun ColorCalibrationCard(
 }
 
 @Composable
-private fun DecoderModeCard(
+internal fun VideoDecoderSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggle: () -> Unit,
 ) {
-    val summary = hwdecShortLabel(state.hwdecMode)
-
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.settings_default_hwdec),
-            icon = GyroIcons.Memory,
-            summary = summary,
-            summaryHighlighted = state.hwdecMode == HwdecMode.SOFTWARE,
-            expanded = expanded,
-            onToggle = onToggle,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             HwdecSelectorControl(
                 selectedMode = state.hwdecMode,
                 onSelectMode = callbacks.onSetHwdec,
                 modifier = Modifier.padding(
                     horizontal = GyroDimens.ContentInset,
-                    vertical = 10.dp,
+                    vertical = 12.dp,
                 ),
             )
         }

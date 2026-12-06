@@ -14,31 +14,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroEqPresets
-import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
+import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
-import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
 import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.component.findMatchedEqPresetIndex
@@ -50,6 +45,7 @@ import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
+import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
@@ -60,12 +56,13 @@ import kotlin.math.round
 /**
  * 「声音」领域二级页：
  * - 首屏直控：音频轨道 + 音量软增益快捷分段（超 100% 时自动展开精细滑块）；
- * - 渐进折叠：音效与均衡器（响度均衡 + 预设 + 10 段竖向推子）、同步与输出（音频延迟 + 下混 + 透传）。
+ * - 二级入口：音效与均衡器、同步与输出。
  */
 @Composable
 internal fun AudioSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
+    onNavigate: (PlayerSheetRoute) -> Unit = {},
 ) {
     val eqModified = isEqualizerModified(state.eqGainsDb)
     val matchedPresetIndex = findMatchedEqPresetIndex(state.eqGainsDb)
@@ -74,14 +71,30 @@ internal fun AudioSettingsPanelContent(
     } else {
         null
     }
-    var effectsExpanded by rememberSaveable { mutableStateOf(false) }
-    var syncOutputExpanded by rememberSaveable { mutableStateOf(false) }
     val activeAudioMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
             .map { it.trim().lowercase() }
             .filter { it in MpvConfig.AUDIO_UI_KEYS }
             .sorted()
     }
+
+    val eqLabel = when {
+        matchedPreset != null -> stringResource(matchedPreset.first)
+        eqModified -> stringResource(R.string.sheet_status_custom)
+        else -> null
+    }
+    val effectsSummary = buildList {
+        if (state.nightMode) add(stringResource(R.string.audio_loudness_leveling))
+        if (eqModified && eqLabel != null) add(eqLabel)
+    }.joinToString(" · ")
+
+    val delayModified = abs(state.audioDelaySec) >= 0.05
+    val syncOutputSummary = buildList {
+        if (delayModified) add(formatDelayValue(state.audioDelaySec))
+        if (state.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
+        if (state.audioNormalizeDownmix) add(stringResource(R.string.audio_normalize_downmix))
+        if (state.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
+    }.joinToString(" · ")
 
     Column(
         modifier = Modifier
@@ -100,21 +113,23 @@ internal fun AudioSettingsPanelContent(
 
         SoftwareVolumeCard(state = state, callbacks = callbacks)
 
-        AudioEffectsCard(
-            state = state,
-            callbacks = callbacks,
-            eqModified = eqModified,
-            matchedPreset = matchedPreset,
-            expanded = effectsExpanded,
-            onToggleExpanded = { effectsExpanded = !effectsExpanded },
-        )
-
-        AudioSyncAndOutputCard(
-            state = state,
-            callbacks = callbacks,
-            expanded = syncOutputExpanded,
-            onToggleExpanded = { syncOutputExpanded = !syncOutputExpanded },
-        )
+        GyroSettingsGroup {
+            GyroNavigationRow(
+                title = stringResource(R.string.sheet_section_audio_effects),
+                icon = GyroIcons.GraphicEq,
+                value = effectsSummary,
+                valueHighlighted = effectsSummary.isNotBlank(),
+                onClick = { onNavigate(PlayerSheetRoute.AUDIO_EFFECTS) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.sheet_section_audio_sync_output),
+                icon = GyroIcons.Sync,
+                value = syncOutputSummary,
+                valueHighlighted = syncOutputSummary.isNotBlank(),
+                onClick = { onNavigate(PlayerSheetRoute.AUDIO_SYNC_OUTPUT) },
+            )
+        }
     }
 }
 
@@ -205,37 +220,18 @@ private fun SoftwareVolumeCard(
 }
 
 @Composable
-private fun AudioEffectsCard(
+internal fun AudioEffectsSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    eqModified: Boolean,
-    matchedPreset: Pair<Int, List<Double>>?,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
 ) {
-    val eqLabel = when {
-        matchedPreset != null -> stringResource(matchedPreset.first)
-        eqModified -> stringResource(R.string.sheet_status_custom)
-        else -> null
-    }
-    val summary = when {
-        state.nightMode && eqModified && eqLabel != null ->
-            "${stringResource(R.string.audio_loudness_leveling)} · $eqLabel"
-        state.nightMode -> stringResource(R.string.audio_loudness_leveling)
-        eqModified && eqLabel != null -> eqLabel
-        else -> stringResource(R.string.sheet_status_default)
-    }
-    val highlighted = state.nightMode || eqModified
-
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.sheet_section_audio_effects),
-            icon = GyroIcons.GraphicEq,
-            summary = summary,
-            summaryHighlighted = highlighted,
-            expanded = expanded,
-            onToggle = onToggleExpanded,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             LoudnessLevelingSwitchRow(
                 checked = state.nightMode,
                 onCheckedChange = callbacks.onSetNightMode,
@@ -253,35 +249,18 @@ private fun AudioEffectsCard(
 }
 
 @Composable
-private fun AudioSyncAndOutputCard(
+internal fun AudioSyncOutputSubPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
 ) {
-    val delayModified = abs(state.audioDelaySec) >= 0.05
-    val summaryParts = buildList {
-        if (delayModified) add(formatDelayValue(state.audioDelaySec))
-        if (state.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
-        if (state.audioNormalizeDownmix) add(stringResource(R.string.audio_normalize_downmix))
-        if (state.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
-    }
-    val summary = if (summaryParts.isEmpty()) {
-        stringResource(R.string.delay_synced_label)
-    } else {
-        summaryParts.joinToString(" · ")
-    }
-    val highlighted = summaryParts.isNotEmpty()
-
-    GyroSettingsGroup {
-        GyroExpandableSection(
-            title = stringResource(R.string.sheet_section_audio_sync_output),
-            icon = GyroIcons.Sync,
-            summary = summary,
-            summaryHighlighted = highlighted,
-            expanded = expanded,
-            onToggle = onToggleExpanded,
-        ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
             DelayCalibrationBlock(
                 label = stringResource(R.string.sync_audio_delay),
                 currentSec = state.audioDelaySec,

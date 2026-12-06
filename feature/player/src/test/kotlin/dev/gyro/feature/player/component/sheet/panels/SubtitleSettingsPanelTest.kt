@@ -10,8 +10,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,7 +19,9 @@ import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
+import dev.gyro.feature.player.component.sheet.PlayerSettingsSheetContent
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
+import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -62,12 +62,13 @@ class SubtitleSettingsPanelTest {
 
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
-                SubtitleSettingsPanelContent(
+                PlayerSettingsSheetContent(
                     state = PlayerSheetUiState(tracks = tracks),
                     callbacks = PlayerSheetCallbacks(
                         onSelectTrack = { type, id -> selectedTrack = type to id },
                         onSelectSecondarySubtitle = { selectedSecondaryId = it },
                     ),
+                    initialTab = PlayerSheetRoute.SUBTITLES,
                 )
             }
         }
@@ -81,7 +82,7 @@ class SubtitleSettingsPanelTest {
 
         val secondaryHeader = composeRule.activity.getString(R.string.track_secondary_subtitle)
         composeRule.onNodeWithText(secondaryHeader).performScrollTo().performClick()
-        composeRule.onAllNodesWithText("English (SRT)").onLast().performScrollTo().performClick()
+        composeRule.onNodeWithText("English (SRT)").performScrollTo().performClick()
         assertEquals(2, selectedSecondaryId)
 
         val secondaryNone = composeRule.activity.getString(R.string.track_secondary_none)
@@ -97,7 +98,7 @@ class SubtitleSettingsPanelTest {
         var pickedFamily: String? = null
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
-                SubtitleSettingsPanelContent(
+                PlayerSettingsSheetContent(
                     state = PlayerSheetUiState(
                         subtitleFonts = listOf(
                             dev.gyro.core.model.SubtitleFont("Arial.ttf", 1024L, null, "Arial"),
@@ -107,6 +108,7 @@ class SubtitleSettingsPanelTest {
                     callbacks = PlayerSheetCallbacks(
                         onSetSubtitleFontFamily = { pickedFamily = it },
                     ),
+                    initialTab = PlayerSheetRoute.SUBTITLES,
                 )
             }
         }

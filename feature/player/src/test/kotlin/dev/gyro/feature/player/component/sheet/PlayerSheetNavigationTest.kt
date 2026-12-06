@@ -24,6 +24,25 @@ class PlayerSheetNavigationTest {
         subRoutes.forEach { route ->
             assertEquals(PlayerSheetRoute.SETTINGS_HUB, route.parent)
         }
+
+        listOf(
+            PlayerSheetRoute.VIDEO_ENHANCE,
+            PlayerSheetRoute.VIDEO_COLOR,
+            PlayerSheetRoute.VIDEO_DECODER,
+        ).forEach { assertEquals(PlayerSheetRoute.VIDEO, it.parent) }
+
+        listOf(
+            PlayerSheetRoute.AUDIO_EFFECTS,
+            PlayerSheetRoute.AUDIO_SYNC_OUTPUT,
+        ).forEach { assertEquals(PlayerSheetRoute.AUDIO, it.parent) }
+
+        listOf(
+            PlayerSheetRoute.ONLINE_SUBTITLES,
+            PlayerSheetRoute.SUBTITLE_SECONDARY,
+            PlayerSheetRoute.SUBTITLE_STYLE,
+            PlayerSheetRoute.SUBTITLE_DELAY,
+            PlayerSheetRoute.SUBTITLE_FONTS_ENCODING,
+        ).forEach { assertEquals(PlayerSheetRoute.SUBTITLES, it.parent) }
     }
 
     @Test
