@@ -8,7 +8,10 @@ import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.SessionPhase
@@ -18,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Coordinates single-stream media loading, resume/header resolution, per-file state restoration,
@@ -35,6 +39,7 @@ internal class MediaLoadOrchestrator(
     private val playlistStateHolder: PlaylistStateHolder,
     private val trackPreferenceHolder: SessionTrackPreferenceHolder,
     private val scope: CoroutineScope,
+    private val browseRemoteDirectory: BrowseRemoteDirectoryUseCase? = null,
 ) {
 
     fun load(source: PlaybackSource): Job? {
@@ -185,6 +190,12 @@ internal class MediaLoadOrchestrator(
                 httpHeaders = effectiveHeaders,
             )
 
+            if (source is PlaybackSource.Single) {
+                scope.launch {
+                    hydrateSiblingPlaylist(targetUri, isCurrentLoad)
+                }
+            }
+
             progress?.perFileState?.takeIf { !it.isDefault }?.let { savedState ->
                 if (isCurrentLoad() && awaitLoadSettled(targetUri, isCurrentLoad)) {
                     engine.tuning.setSubtitleDelay(savedState.subtitleDelaySec)
@@ -300,6 +311,59 @@ internal class MediaLoadOrchestrator(
         sessionStateHolder.launchLoad(uri = reloadTarget, scope = scope) { isCurrent ->
             if (!isCurrent()) return@launchLoad
             engine.load(rawItem)
+        }
+    }
+
+    private suspend fun hydrateSiblingPlaylist(
+        targetUri: Uri,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        val uriStr = targetUri.toString()
+        when {
+            RemoteUri.isRemoteUri(uriStr) -> {
+                val sourceId = RemoteUri.sourceId(uriStr) ?: return
+                val type = RemoteUri.type(uriStr) ?: return
+                val parentPath = RemoteUri.parentPath(uriStr).orEmpty()
+                val browse = browseRemoteDirectory ?: return
+                val entries = browse.peek(sourceId, parentPath)
+                    ?: runCatching { browse(sourceId, parentPath) }.getOrNull()
+                    ?: return
+                val folderName = parentPath.substringAfterLast('/')
+                val items = entries
+                    .filter { it.isPlayableVideo }
+                    .map { entry ->
+                        VideoMediaItem(
+                            id = RemoteUri.stableItemId(sourceId, entry.path),
+                            uriString = RemoteUri.build(type, sourceId, entry.path),
+                            displayName = entry.displayTitle,
+                            durationMs = 0L,
+                            sizeBytes = entry.sizeBytes,
+                            width = 0,
+                            height = 0,
+                            dateModified = entry.lastModifiedMs,
+                            folderName = folderName,
+                        )
+                    }
+                if (isCurrentLoad() && items.size > 1) {
+                    val idx = items.indexOfFirst { it.uriString == uriStr }
+                    if (idx >= 0) {
+                        playlistStateHolder.setPlaylist(items, idx)
+                    }
+                }
+            }
+            uriStr.startsWith("content://", ignoreCase = true) ||
+                uriStr.startsWith("file://", ignoreCase = true) -> {
+                val allVideos = mediaRepository.observeVideos().value
+                    ?: runCatching { mediaRepository.getVideos() }.getOrDefault(emptyList())
+                val matched = allVideos.firstOrNull { it.uriString == uriStr } ?: return
+                val folderItems = allVideos.filter { it.folderId == matched.folderId }
+                if (isCurrentLoad() && folderItems.size > 1) {
+                    val idx = folderItems.indexOfFirst { it.uriString == uriStr }
+                    if (idx >= 0) {
+                        playlistStateHolder.setPlaylist(folderItems, idx)
+                    }
+                }
+            }
         }
     }
 }

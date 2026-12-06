@@ -115,9 +115,9 @@ fun HistoryScreen(
                 val allVideos = readyFeed?.rawVideos.orEmpty()
                 val localMatch = allVideos.firstOrNull { it.uriString == record.uriString }
                 val item = localMatch ?: record.toContinueItem()
-                val queue = localMatch?.folderName
+                val queue = localMatch?.folderId
                     ?.takeIf { it.isNotBlank() }
-                    ?.let { folder -> allVideos.filter { it.folderName == folder } }
+                    ?.let { folderId -> allVideos.filter { it.folderId == folderId } }
                     ?.takeIf { it.isNotEmpty() }
                     ?: listOf(item)
                 onPlayVideo(item, queue)

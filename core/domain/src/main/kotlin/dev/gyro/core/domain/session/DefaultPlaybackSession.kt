@@ -18,6 +18,7 @@ import dev.gyro.core.domain.model.PlaylistStep
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -76,6 +77,7 @@ class DefaultPlaybackSession internal constructor(
     private val sessionStateHolder: PlaybackSessionStateHolder = PlaybackSessionStateHolder(),
     private val playlistStateHolder: PlaylistStateHolder = PlaylistStateHolder(),
     private val skipProfileRepository: SkipProfileRepository = NoOpSkipProfileRepository,
+    private val browseRemoteDirectory: BrowseRemoteDirectoryUseCase? = null,
 ) : PlaybackSession {
 
     @Inject
@@ -90,6 +92,7 @@ class DefaultPlaybackSession internal constructor(
         serviceLauncher: PlaybackServiceLauncher,
         saveProgressUseCase: SavePlaybackProgressUseCase,
         skipProfileRepository: SkipProfileRepository,
+        browseRemoteDirectory: BrowseRemoteDirectoryUseCase,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         engine = engine,
@@ -105,6 +108,7 @@ class DefaultPlaybackSession internal constructor(
         sessionStateHolder = PlaybackSessionStateHolder(),
         playlistStateHolder = PlaylistStateHolder(),
         skipProfileRepository = skipProfileRepository,
+        browseRemoteDirectory = browseRemoteDirectory,
     )
 
     constructor(
@@ -150,6 +154,7 @@ class DefaultPlaybackSession internal constructor(
         playlistStateHolder = playlistStateHolder,
         trackPreferenceHolder = trackPreferenceHolder,
         scope = scope,
+        browseRemoteDirectory = browseRemoteDirectory,
     )
 
     private val skipCoordinator = SessionSkipCoordinator(
