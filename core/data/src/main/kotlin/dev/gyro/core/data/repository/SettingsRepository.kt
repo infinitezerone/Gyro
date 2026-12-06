@@ -82,6 +82,9 @@ interface SettingsRepository {
     suspend fun setAutoSkipIntroOutro(enabled: Boolean): UserSettings
     suspend fun setPlaylistRepeatMode(modeKey: String): UserSettings
 
+    suspend fun setRemoteBrowserViewMode(mode: String): UserSettings =
+        updateSettings { it.copy(remoteBrowserViewMode = mode) }
+
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()
 

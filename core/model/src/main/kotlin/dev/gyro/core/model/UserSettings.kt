@@ -121,6 +121,7 @@ data class UserSettings(
     val onlineSubtitleSources: Map<String, OnlineSubtitleSourceConfig> = emptyMap(),
     val customOnlineSubtitleSources: List<CustomOnlineSubtitleSource> = emptyList(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
+    val remoteBrowserViewMode: String = VIEW_MODE_LIST,
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)
@@ -148,4 +149,9 @@ data class UserSettings(
 
     val renderBackendMode: RenderBackendMode
         get() = RenderBackendMode.fromKey(renderBackend)
+
+    companion object {
+        const val VIEW_MODE_LIST = "LIST"
+        const val VIEW_MODE_GRID = "GRID"
+    }
 }

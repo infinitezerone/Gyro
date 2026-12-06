@@ -1,5 +1,6 @@
 package dev.gyro.feature.home
 
+import dev.gyro.core.model.MediaUrlTitleExtractor
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -47,6 +48,7 @@ object StreamUrlParser {
         "index.m3u8", "playlist.m3u8", "master.m3u8", "stream.m3u8", "chunklist.m3u8",
         "manifest.mpd", "index.mpd",
     )
+    private val PERCENT_ENCODED_REGEX = Regex("%[0-9A-Fa-f]{2}")
 
     fun isValidStreamUrl(url: String): Boolean {
         val trimmed = url.trim()
@@ -147,24 +149,32 @@ object StreamUrlParser {
     }
 
     fun inferTitleFromUrl(url: String): String {
-        val resolved = parseSmartInput(url)?.url ?: url.trim()
-        return runCatching {
-            val uri = URI(resolved)
-            val rawSegment = uri.rawPath
-                ?.split('/')
-                ?.lastOrNull { it.isNotBlank() }
-                .orEmpty()
-            val decoded = if (rawSegment.isNotEmpty()) {
-                URLDecoder.decode(rawSegment, StandardCharsets.UTF_8.name()).trim()
-            } else {
-                ""
-            }
-            if (decoded.isNotEmpty() && decoded.lowercase() !in GENERIC_STREAM_FILENAMES) {
-                decoded
-            } else {
-                uri.host?.takeIf { it.isNotBlank() } ?: resolved
-            }
-        }.getOrElse { resolved }
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return trimmed
+        val hasDirectScheme = SUPPORTED_SCHEMES.any { trimmed.startsWith("$it://", ignoreCase = true) }
+        val resolved = if (hasDirectScheme) trimmed else (parseSmartInput(trimmed)?.url ?: trimmed)
+        MediaUrlTitleExtractor.extractFromUrl(resolved)
+            ?.takeIf { it.lowercase() !in GENERIC_STREAM_FILENAMES }
+            ?.let { return it }
+        MediaUrlTitleExtractor.extractPathLeaf(resolved)
+            ?.takeIf { it.lowercase() !in GENERIC_STREAM_FILENAMES }
+            ?.let { return it }
+        val afterScheme = resolved.substringAfter("://", "")
+        val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        val host = authority.substringAfterLast('@').substringBefore(':')
+        return host.ifBlank { resolved }
+    }
+
+    fun cleanStoredStreamTitle(storedTitle: String, uriString: String): String {
+        val trimmed = storedTitle.trim()
+        if (trimmed.isEmpty() ||
+            trimmed.contains("://") ||
+            trimmed.contains('?') ||
+            PERCENT_ENCODED_REGEX.containsMatchIn(trimmed)
+        ) {
+            return inferTitleFromUrl(uriString)
+        }
+        return trimmed
     }
 
     private fun extractFirstUrl(text: String): String? {

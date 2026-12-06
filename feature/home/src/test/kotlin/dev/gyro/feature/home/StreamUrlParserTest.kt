@@ -65,6 +65,25 @@ class StreamUrlParserTest {
 
         assertEquals("film demo.mp4", StreamUrlParser.inferTitleFromUrl("https://example.com/v/film%20demo.mp4"))
         assertEquals("cdn.example.com", StreamUrlParser.inferTitleFromUrl("https://cdn.example.com/live/index.m3u8"))
+        assertEquals(
+            "我的视频+1 [1080p].mp4",
+            StreamUrlParser.inferTitleFromUrl("https://example.com/v/我的视频+1 [1080p].mp4?sign=xyz"),
+        )
+        assertEquals(
+            "demo movie.mkv",
+            StreamUrlParser.inferTitleFromUrl("https://cdn.example.com/dl?response-content-disposition=attachment;filename=demo+movie.mkv"),
+        )
+        assertEquals(
+            "clip.mp4",
+            StreamUrlParser.inferTitleFromUrl("https://cdn.example.com/dl?attname=clip.mp4&e=123"),
+        )
+        assertEquals(
+            "测试.mp4",
+            StreamUrlParser.cleanStoredStreamTitle(
+                "%E6%B5%8B%E8%AF%95.mp4?sign=abc",
+                "https://example.com/%E6%B5%8B%E8%AF%95.mp4?sign=abc",
+            ),
+        )
     }
 
     @Test

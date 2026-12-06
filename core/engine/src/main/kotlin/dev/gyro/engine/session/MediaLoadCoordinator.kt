@@ -443,6 +443,11 @@ class MediaLoadCoordinator(
             val urlTitle = MediaUrlTitleExtractor.extractFromUrl(target)
             val resolvedTitle = requestedTitle.ifBlank {
                 urlTitle
+                    ?: target.takeIf {
+                        it.contains("://") &&
+                            !it.startsWith("fdclose://") &&
+                            !it.startsWith("content://")
+                    }?.let { MediaUrlTitleExtractor.extractPathLeaf(it) }
                     ?: (activeUri?.lastPathSegment ?: target.substringAfterLast('/').substringAfterLast('\\'))
                         .takeIf { candidate -> candidate.isNotBlank() && !candidate.startsWith("fdclose://") }
                         .orEmpty()

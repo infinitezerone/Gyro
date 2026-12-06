@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,11 +105,6 @@ import dev.gyro.core.model.SubtitleFileTypes
 import dev.gyro.core.model.VideoMediaItem
 import java.util.Locale
 
-private enum class RemoteViewMode {
-    LIST,
-    GRID,
-}
-
 /**
  * 远程来源目录浏览页：与首页同一套骨架（[GyroFloatingPageScaffold] + [MediaFolderRow] /
  * [MediaItemCard]），顶栏与首页文件夹详情一致（返回=上一级、当前目录名 + 数量徽标）。
@@ -125,7 +121,7 @@ fun RemoteBrowserScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
-    var viewMode by rememberSaveable { mutableStateOf(RemoteViewMode.LIST) }
+    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -350,7 +346,7 @@ fun RemoteBrowserScreen(
                                         options = viewOptions,
                                         selectedValue = viewMode,
                                         onSelect = { mode ->
-                                            viewMode = mode
+                                            viewModel.setViewMode(mode)
                                             showMoreMenu = false
                                         },
                                     )
@@ -823,8 +819,14 @@ private fun RemoteGridCard(
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
             color = if (enabled) GyroColors.TextPrimary else GyroColors.TextMuted,
+            textAlign = if (entry.isDirectory) TextAlign.Center else TextAlign.Start,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (entry.isDirectory) {
+                Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+            } else {
+                Modifier.fillMaxWidth()
+            },
         )
         if (!entry.isDirectory) {
             val subtitle = when (kind) {

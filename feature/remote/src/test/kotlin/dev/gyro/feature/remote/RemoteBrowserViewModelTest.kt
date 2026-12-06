@@ -2,10 +2,12 @@ package dev.gyro.feature.remote
 
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.UserSettings
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -73,11 +75,15 @@ class RemoteBrowserViewModelTest {
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
         }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns flowOf(UserSettings())
+        }
 
         val vm = RemoteBrowserViewModel(
             browseDirectory = browseDirectory,
             remoteSourceRepository = sourceRepo,
             favoritesRepository = favoritesRepository,
+            settingsRepository = settingsRepository,
             sourceId = "nas-1",
             initialPath = null,
         )

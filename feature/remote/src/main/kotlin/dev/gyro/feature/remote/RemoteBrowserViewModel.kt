@@ -8,12 +8,14 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteOperationException
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.UserSettings
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -29,6 +31,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class RemoteViewMode {
+    LIST,
+    GRID,
+}
 
 enum class RemoteSortField {
     NAME,
@@ -128,6 +135,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     private val browseDirectory: BrowseRemoteDirectoryUseCase,
     private val remoteSourceRepository: RemoteSourceRepository,
     private val favoritesRepository: FavoritesRepository,
+    private val settingsRepository: SettingsRepository,
     @Assisted("sourceId") val sourceId: String,
     @Assisted("initialPath") initialPath: String?,
 ) : ViewModel() {
@@ -156,6 +164,29 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = emptyList(),
             )
+
+    val viewMode: StateFlow<RemoteViewMode> = settingsRepository.settings
+        .map {
+            if (it.remoteBrowserViewMode == UserSettings.VIEW_MODE_GRID) {
+                RemoteViewMode.GRID
+            } else {
+                RemoteViewMode.LIST
+            }
+        }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = RemoteViewMode.LIST,
+        )
+
+    fun setViewMode(mode: RemoteViewMode) {
+        viewModelScope.launch {
+            settingsRepository.setRemoteBrowserViewMode(
+                if (mode == RemoteViewMode.GRID) UserSettings.VIEW_MODE_GRID else UserSettings.VIEW_MODE_LIST,
+            )
+        }
+    }
 
     private var browseJob: Job? = null
 

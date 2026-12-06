@@ -15,6 +15,7 @@ object MediaUrlTitleExtractor {
 
     private val FILENAME_PARAM_PRIORITY = listOf(
         "filename",
+        "attname",
         "fn",
         "file",
         "name",
@@ -72,6 +73,21 @@ object MediaUrlTitleExtractor {
         return null
     }
 
+    fun extractPathLeaf(url: String): String? {
+        val noFragment = url.substringBefore('#')
+        val noQuery = noFragment.substringBefore('?')
+        val afterScheme = noQuery.indexOf("://").let { idx ->
+            if (idx >= 0) {
+                val pathStart = noQuery.indexOf('/', startIndex = idx + 3)
+                if (pathStart >= 0) noQuery.substring(pathStart) else ""
+            } else {
+                noQuery
+            }
+        }
+        val rawLeaf = afterScheme.split('/').lastOrNull { it.isNotBlank() } ?: return null
+        return sanitizeFilename(decodePercent(rawLeaf))
+    }
+
     private fun extractFromContentDisposition(disposition: String): String? {
         FILENAME_STAR_REGEX.find(disposition)?.groupValues?.getOrNull(1)?.let { encoded ->
             sanitizeFilename(decodePercent(encoded))?.let { return it }
@@ -99,7 +115,7 @@ object MediaUrlTitleExtractor {
             decodePercent(input)
         }
 
-    private fun decodePercent(input: String): String {
+    fun decodePercent(input: String): String {
         if ('%' !in input) return input
         val out = ByteArrayOutputStream(input.length)
         var i = 0

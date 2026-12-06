@@ -246,7 +246,7 @@ fun HomeNetworkTab(
     }
 
     streamActionTarget?.let { record ->
-        val displayTitle = record.title.ifBlank { StreamUrlParser.inferTitleFromUrl(record.uriString) }
+        val displayTitle = StreamUrlParser.cleanStoredStreamTitle(record.title, record.uriString)
         MediaActionBottomSheet(
             title = displayTitle,
             subtitle = formatStreamSubtitle(record.uriString),
@@ -712,7 +712,7 @@ private fun RecentStreamGroupRow(
     onPlay: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
-    val displayTitle = record.title.ifBlank { StreamUrlParser.inferTitleFromUrl(record.uriString) }
+    val displayTitle = StreamUrlParser.cleanStoredStreamTitle(record.title, record.uriString)
     val formatTag = remember(record.uriString) {
         StreamUrlParser.detectFormatBadge(record.uriString)
             ?.label
