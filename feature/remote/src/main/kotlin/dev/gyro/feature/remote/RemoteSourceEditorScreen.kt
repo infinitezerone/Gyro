@@ -325,7 +325,13 @@ fun RemoteSourceEditorScreen(
                                                 }
                                             },
                                             label = stringResource(R.string.remote_base_path_label),
-                                            placeholder = stringResource(R.string.remote_base_path_placeholder),
+                                            placeholder = stringResource(
+                                                if (form.type == RemoteSourceType.OPENLIST) {
+                                                    R.string.remote_base_path_placeholder_openlist
+                                                } else {
+                                                    R.string.remote_base_path_placeholder_webdav
+                                                },
+                                            ),
                                             imeAction = ImeAction.Next,
                                         )
                                     }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_base_path_placeholder_webdav">/ (optional, e.g. /dav)</string>
+    <string name="remote_base_path_placeholder_openlist">/ (optional, defaults to root)</string>
+</resources>

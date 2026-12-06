@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="remote_type_openlist" translatable="false">OpenList</string>
+    <string name="remote_base_path_placeholder_webdav">/（可选，例如 /dav）</string>
+    <string name="remote_base_path_placeholder_openlist">/（可选，留空默认根目录）</string>
 </resources>
