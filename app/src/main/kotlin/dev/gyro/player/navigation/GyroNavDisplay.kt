@@ -312,10 +312,10 @@ fun GyroNavDisplay(
                         appState.navigateToPlayer(uri)
                     },
                     onOpenFolder = { folderName ->
-                        appState.openHomeDetail(Screen.FolderDetail(folderName), isTwoPane)
+                        appState.backStack.add(Screen.FolderDetail(folderName))
                     },
                     onOpenRemoteBrowser = { sourceId, initialPath ->
-                        appState.openHomeDetail(Screen.RemoteBrowser(sourceId, initialPath), isTwoPane)
+                        appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
                     modifier = Modifier.fillMaxSize(),
                     viewModel = hiltViewModel(),
