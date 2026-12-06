@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -49,10 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,7 +198,6 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
 
     // 1f = 隐藏于屏幕底部下方，0f = 完全展开
     val hiddenFraction = remember { Animatable(1f) }
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var isDismissing by remember { mutableStateOf(false) }
 
@@ -230,14 +228,14 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
         dismissWithAnimation()
     }
 
-    val scrimAlpha = 0.42f * (1f - hiddenFraction.value).coerceIn(0f, 1f)
-    val effectiveHeight = if (sheetHeightPx > 0f) sheetHeightPx else fallbackHeightPx
-
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
+                .drawBehind {
+                    val alpha = 0.42f * (1f - hiddenFraction.value).coerceIn(0f, 1f)
+                    drawRect(Color.Black.copy(alpha = alpha))
+                }
                 .pointerInput(Unit) {
                     detectTapGestures { dismissWithAnimation() }
                 },
@@ -258,9 +256,9 @@ private fun GyroInWindowBottomSheet(entry: GyroSheetEntry) {
                         Modifier.fillMaxWidth()
                     },
                 )
-                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
                 .graphicsLayer {
-                    translationY = effectiveHeight * hiddenFraction.value + dragOffsetPx
+                    val height = if (size.height > 0f) size.height else fallbackHeightPx
+                    translationY = height * hiddenFraction.value + dragOffsetPx
                 }
                 .pointerInput(Unit) {
                     // 阻止点击面板空白处穿透到外部遮罩导致误关闭
