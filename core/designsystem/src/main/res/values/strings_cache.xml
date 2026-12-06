@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_clear_cache">清理缓存</string>
+    <string name="settings_clear_cache_dialog_title">清理缓存</string>
+    <string name="settings_clear_cache_dialog_msg">将清除缩略图、在线字幕和着色器缓存（共 %1$s），不会影响你的媒体库、合集或设置。</string>
+    <string name="settings_clear_cache_confirm">清理</string>
+    <string name="settings_clear_cache_empty">暂无可清理的缓存</string>
+    <string name="settings_clear_cache_done">已释放 %1$s 缓存空间</string>
+</resources>

@@ -4,7 +4,9 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
 import dev.gyro.core.data.repository.DefaultM3uImportRepository
@@ -128,4 +130,10 @@ interface DataModule {
     fun bindSkipProfileRepository(
         impl: DefaultSkipProfileRepository,
     ): SkipProfileRepository
+
+    @Binds
+    @Singleton
+    fun bindAppCacheRepository(
+        impl: DefaultAppCacheRepository,
+    ): AppCacheRepository
 }

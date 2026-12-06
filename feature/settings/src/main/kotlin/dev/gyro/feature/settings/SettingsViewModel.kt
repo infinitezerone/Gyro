@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
+import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.MediaRepository
@@ -31,8 +32,10 @@ import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoScale
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -47,6 +50,7 @@ class SettingsViewModel @Inject constructor(
     private val subtitleFontRepository: SubtitleFontRepository,
     mpvConfigRepository: MpvConfigRepository,
     engineCoreInfoProvider: EngineCoreInfoProvider,
+    private val appCacheRepository: AppCacheRepository,
 ) : ViewModel() {
     val engineCoreInfo: StateFlow<EngineCoreInfo> = engineCoreInfoProvider.engineCoreInfo
     val appVersionName: String = engineCoreInfoProvider.appVersionName
@@ -79,6 +83,23 @@ class SettingsViewModel @Inject constructor(
         }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val _cacheBytes = MutableStateFlow<Long?>(null)
+    val cacheBytes: StateFlow<Long?> = _cacheBytes.asStateFlow()
+
+    fun refreshCacheSize() {
+        viewModelScope.launch {
+            _cacheBytes.value = appCacheRepository.measureCacheBytes()
+        }
+    }
+
+    fun clearCache(onCleared: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val freed = appCacheRepository.clearCache()
+            _cacheBytes.value = appCacheRepository.measureCacheBytes()
+            onCleared(freed)
+        }
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {

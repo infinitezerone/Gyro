@@ -1,20 +1,26 @@
 package dev.gyro.feature.settings
 
 import android.os.Build
+import android.text.format.Formatter
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +28,7 @@ import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroDayNightIcon
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -32,6 +39,7 @@ import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
@@ -44,6 +52,7 @@ import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -62,11 +71,16 @@ fun SettingsScreen(
     val permissionSnapshot by viewModel.mediaPermissionSnapshot.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     val engineCoreInfo by viewModel.engineCoreInfo.collectAsStateWithLifecycle()
+    val cacheBytes by viewModel.cacheBytes.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        viewModel.refreshCacheSize()
+    }
     SettingsContent(
         settings = settings,
         customFolderCount = customFolderCount,
         permissionSnapshot = permissionSnapshot,
         mpvConfigOptionCount = mpvConfOverriddenKeys.size,
+        cacheBytes = cacheBytes,
         engineCoreInfo = engineCoreInfo,
         appVersionName = viewModel.appVersionName,
         onBack = onBack,
@@ -76,6 +90,7 @@ fun SettingsScreen(
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
+        onClearCache = viewModel::clearCache,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
@@ -96,6 +111,7 @@ fun SettingsContent(
     customFolderCount: Int? = 0,
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(),
     mpvConfigOptionCount: Int = 0,
+    cacheBytes: Long? = null,
     engineCoreInfo: EngineCoreInfo = EngineCoreInfo(),
     appVersionName: String = "",
     onOpenFolderManagement: () -> Unit = {},
@@ -104,6 +120,7 @@ fun SettingsContent(
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
+    onClearCache: ((Long) -> Unit) -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
@@ -118,12 +135,18 @@ fun SettingsContent(
     var dayNightIconCenter by remember { mutableStateOf(Offset.Zero) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showOrientationSheet by remember { mutableStateOf(false) }
+    var showClearCacheConfirm by remember { mutableStateOf(false) }
     var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = LocalResources.current
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.settings_title),
@@ -312,6 +335,26 @@ fun SettingsContent(
                             onClick = onOpenFolderManagement,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        val cacheSizeLabel = cacheBytes?.takeIf { it > 0L }?.let { bytes ->
+                            Formatter.formatShortFileSize(context, bytes)
+                        }.orEmpty()
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_clear_cache),
+                            icon = GyroIcons.Delete,
+                            value = cacheSizeLabel,
+                            onClick = {
+                                if ((cacheBytes ?: 0L) > 0L) {
+                                    showClearCacheConfirm = true
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            resources.getString(R.string.settings_clear_cache_empty),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_mpv_conf),
                             icon = GyroIcons.Tune,
@@ -393,6 +436,28 @@ fun SettingsContent(
                 showOrientationSheet = false
             },
             onDismiss = { showOrientationSheet = false },
+        )
+    }
+
+    if (showClearCacheConfirm) {
+        val cacheFormatted = Formatter.formatShortFileSize(context, (cacheBytes ?: 0L).coerceAtLeast(0L))
+        GyroConfirmDialog(
+            title = stringResource(R.string.settings_clear_cache_dialog_title),
+            message = stringResource(R.string.settings_clear_cache_dialog_msg, cacheFormatted),
+            confirmText = stringResource(R.string.settings_clear_cache_confirm),
+            onConfirm = {
+                showClearCacheConfirm = false
+                onClearCache { freed ->
+                    val freedText = Formatter.formatShortFileSize(context, freed.coerceAtLeast(0L))
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            resources.getString(R.string.settings_clear_cache_done, freedText),
+                        )
+                    }
+                }
+            },
+            onDismiss = { showClearCacheConfirm = false },
+            isDestructive = true,
         )
     }
 }

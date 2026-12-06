@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_clear_cache">Clear cache</string>
+    <string name="settings_clear_cache_dialog_title">Clear cache</string>
+    <string name="settings_clear_cache_dialog_msg">Removes thumbnail, online subtitle, and shader caches (%1$s). Your library, collections, and settings are kept.</string>
+    <string name="settings_clear_cache_confirm">Clear</string>
+    <string name="settings_clear_cache_empty">Cache is already empty</string>
+    <string name="settings_clear_cache_done">Freed %1$s of cache</string>
+</resources>
