@@ -64,6 +64,7 @@ fun PlayerPlaybackErrorCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     failureReason: PlaybackFailureReason? = null,
+    onRetryWithSoftware: (() -> Unit)? = null,
     onSkipNext: (() -> Unit)? = null,
 ) {
     // The cause is not rendered directly; keeping it as a parameter makes the failure identity
@@ -125,6 +126,15 @@ fun PlayerPlaybackErrorCard(
                         Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.action_retry))
+                    }
+                    if (onRetryWithSoftware != null) {
+                        OutlinedButton(
+                            onClick = onRetryWithSoftware,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        ) {
+                            Text(stringResource(R.string.hwdec_sw))
+                        }
                     }
                     if (onSkipNext != null) {
                         OutlinedButton(
@@ -233,6 +243,7 @@ fun BoxScope.PlayerErrorOverlayHost(
     onRetry: () -> Unit,
     onSkipNext: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onRetryWithSoftware: (() -> Unit)? = null,
 ) {
     if (state.isPipLayout) return
     val playbackError = state.playbackError
@@ -248,6 +259,7 @@ fun BoxScope.PlayerErrorOverlayHost(
             error = playbackError,
             onRetry = onRetry,
             failureReason = state.failureReason,
+            onRetryWithSoftware = onRetryWithSoftware,
             onSkipNext = onSkipNext,
             modifier = modifier.align(Alignment.Center),
         )

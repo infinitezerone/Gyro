@@ -40,50 +40,29 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `no picture walks zero-copy down to copy-back`() {
+    fun `no picture under hardware fails as CodecCrash without auto-downgrading hwdec`() {
         assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
+            PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.CodecCrash("mediacodec")),
             decide(noPicture("mediacodec")),
+        )
+        assertEquals(
+            PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.CodecCrash("mediacodec-copy")),
+            decide(noPicture("mediacodec-copy")),
         )
     }
 
     @Test
-    fun `the ladder ends at software and then gives up`() {
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            decide(noPicture("mediacodec")),
-        )
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE),
-            decide(noPicture("mediacodec-copy")),
-        )
-        // Software produced no picture either: nothing cheaper exists, so the source is broken.
+    fun `no picture under software fails as DemuxError`() {
         val exhausted = decide(noPicture("no"))
         assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((exhausted as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
     }
 
     @Test
-    fun `an unreported decoder falls back to the configured one`() {
-        // The engine could not say which decoder ran, but the configuration can. Treating that as
-        // "software is already in use" is what made recovery give up without trying.
+    fun `an unreported decoder falls back to the configured one for NO_PICTURE attribution`() {
         assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
+            PlaybackRecoveryPolicy.Action.Fail(PlaybackFailureReason.CodecCrash("mediacodec")),
             decide(noPicture(""), configured = "mediacodec"),
-        )
-    }
-
-    @Test
-    fun `the budget is per source and refills when the source changes`() {
-        decide(noPicture("mediacodec"))
-        decide(noPicture("mediacodec-copy"))
-        // Third attempt on the same source: the budget is spent.
-        assertTrue(decide(noPicture("no")) is PlaybackRecoveryPolicy.Action.Fail)
-
-        budget.onSourceChanged("file:///next.mp4")
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.HARDWARE_COPY),
-            decide(noPicture("mediacodec")),
         )
     }
 

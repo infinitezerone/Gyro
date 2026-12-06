@@ -651,7 +651,6 @@ class DomainUseCasesTest {
                 PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec")
             ),
             currentTimePosMs = 0L,
-            setEngineHwdec = { },
             reloadUri = { _, _, _, _, _ -> },
             reloadRawTarget = { },
         )
@@ -665,7 +664,6 @@ class DomainUseCasesTest {
                 PlaybackError.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")
             ),
             currentTimePosMs = 0L,
-            setEngineHwdec = { },
             reloadUri = { _, _, _, _, _ -> },
             reloadRawTarget = { },
         )
@@ -691,7 +689,6 @@ class DomainUseCasesTest {
                 )
             ),
             currentTimePosMs = 0L,
-            setEngineHwdec = { },
             reloadUri = { _, _, _, _, _ -> },
             reloadRawTarget = { },
         )
@@ -716,7 +713,6 @@ class DomainUseCasesTest {
                 )
             ),
             currentTimePosMs = 0L,
-            setEngineHwdec = { },
             reloadUri = { _, _, _, _, _ -> },
             reloadRawTarget = { },
         )
@@ -727,7 +723,7 @@ class DomainUseCasesTest {
     }
 
     @Test
-    fun testHwdecFallbackIsDrivenByNoPictureThenReportsCodecCrashOnExplicitRetry() = runCaseTest {
+    fun testNoPictureUnderHardwareReportsCodecCrashWithoutAutoFallback() = runCaseTest {
         val holder = PlaybackSessionStateHolder()
         holder.setSessionActive(true)
 
@@ -736,58 +732,26 @@ class DomainUseCasesTest {
         runCurrent()
 
         val uri = TestUri("content://media/external/video/media/hw_fail")
-        var appliedHwdec: HwdecMode? = null
         var reloads = 0
 
-        fun blindSnapshot(hwdec: String) = PlaybackSnapshot(
-            playbackState = PlaybackState.READY,
+        val blindSnapshot = PlaybackSnapshot(
+            playbackState = PlaybackState.ERROR,
             currentUri = uri,
-            hwdecCurrent = hwdec,
-            error = PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, hwdec),
+            hwdecCurrent = "mediacodec",
+            error = PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
         )
 
-        // Step 1: mediacodec -> mediacodec-copy
         holder.onEngineFact(
             fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
-            snapshot = blindSnapshot("mediacodec"),
+            snapshot = blindSnapshot,
             currentTimePosMs = 0L,
-            setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },
             reloadRawTarget = { },
         )
         runCurrent()
 
-        assertEquals(HwdecMode.HARDWARE_COPY, appliedHwdec)
-        assertEquals(1, reloads)
-        assertTrue(events.any { it is PlaybackSessionEvent.HwdecAutoFallback })
-        assertNull(holder.failureReason.value)
-
-        // Step 2: mediacodec-copy -> software
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec-copy"),
-            snapshot = blindSnapshot("mediacodec-copy"),
-            currentTimePosMs = 0L,
-            setEngineHwdec = { appliedHwdec = it },
-            reloadUri = { _, _, _, _, _ -> reloads++ },
-            reloadRawTarget = { },
-        )
-        runCurrent()
-        assertEquals(HwdecMode.SOFTWARE, appliedHwdec)
-        assertEquals(2, reloads)
-
-        // Switching back to hardware by hand and failing again must not loop: the ladder budget
-        // is already spent, so the failure surfaces as CodecCrash instead of falling back again.
-        holder.onExplicitHwdecSelected(HwdecMode.HARDWARE_DIRECT)
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
-            snapshot = blindSnapshot("mediacodec"),
-            currentTimePosMs = 0L,
-            setEngineHwdec = { appliedHwdec = it },
-            reloadUri = { _, _, _, _, _ -> reloads++ },
-            reloadRawTarget = { },
-        )
-
-        assertEquals(2, reloads)
+        assertEquals(0, reloads)
+        assertTrue(events.any { it is PlaybackSessionEvent.ErrorOccurred && it.reason is PlaybackFailureReason.CodecCrash })
         assertTrue(holder.failureReason.value is PlaybackFailureReason.CodecCrash)
 
         collector.cancel()
@@ -822,7 +786,6 @@ class DomainUseCasesTest {
         holder.setSessionActive(true)
 
         val uri = TestUri("file:///test/never_decoded.mkv")
-        var appliedHwdec: HwdecMode? = null
         var reloads = 0
 
         holder.onEngineFact(
@@ -836,13 +799,11 @@ class DomainUseCasesTest {
                 error = PlaybackError.PlaybackFailed("failed to decode", RuntimeException("boom")),
             ),
             currentTimePosMs = 0L,
-            setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },
             reloadRawTarget = { },
         )
         runCurrent()
 
-        assertNull(appliedHwdec)
         assertEquals(0, reloads)
         assertTrue(holder.failureReason.value is PlaybackFailureReason.DemuxError)
     }
@@ -1267,7 +1228,7 @@ class DomainUseCasesTest {
     }
 
     @Test
-    fun testHeadlessHwdecFallback_reloadsViaUseCaseAndAttachesCompanionSubtitles() = runCaseTest {
+    fun testExplicitSoftwareRetryAfterNoPictureReloadsAndAttachesCompanionSubtitles() = runCaseTest {
         val subUri = TestUri("content://subs/ep1.srt")
         val trackingSubRepo = object : SubtitleRepository {
             override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> =
@@ -1285,10 +1246,6 @@ class DomainUseCasesTest {
         )
         val session = buildSession(subRepo = trackingSubRepo, playerEngine = testEngine)
 
-        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
-        val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
-            sessionStateHolder.events.collect { emittedEvents.add(it) }
-        }
         try {
             testEngine.attachSurface(Any())
             val uri = TestUri("file:///test/ep1.mkv")
@@ -1302,16 +1259,20 @@ class DomainUseCasesTest {
             advanceTimeBy(7_000L)
             runCurrent()
 
-            assertTrue(emittedEvents.any { it is PlaybackSessionEvent.HwdecAutoFallback })
-            assertEquals("mediacodec-copy", fakeBridge.properties["hwdec"])
+            // NO_PICTURE never auto-downgrades: surfaces CodecCrash and waits for explicit user action.
+            assertTrue(sessionStateHolder.failureReason.value is PlaybackFailureReason.CodecCrash)
+            assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
-            fakeBridge.emitFileLoaded(hwdec = "mediacodec-copy")
+            session.setHwdec(HwdecMode.SOFTWARE)
+            session.load(PlaybackSource.Single(uri = uri, displayTitle = "Ep 1", skipIfAlreadyActive = false))
+            runCurrent()
+            assertEquals("no", fakeBridge.properties["hwdec"])
+
+            fakeBridge.emitFileLoaded(hwdec = "no")
             runCurrent()
 
-            assertEquals(HwdecMode.HARDWARE_COPY, testEngine.state.value.hwdecMode)
             assertTrue(fakeBridge.findCommands("sub-add").any { it.contains("fdclose://77") })
         } finally {
-            collectJob.cancel()
             testEngine.release()
         }
     }
@@ -1348,41 +1309,22 @@ class DomainUseCasesTest {
     }
 
     @Test
-    fun testSettingsUpdateDuringActiveHwdecFallback_preservesSoftwareOverrideUntilDefaultHwdecChanges() = runCaseTest {
+    fun testSettingsUpdateDuringExplicitSoftwareOverride_preservesOverrideUntilDefaultHwdecChanges() = runCaseTest {
         val sessionScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
-        val testEngine = GyroPlayerEngine(
-            context = testContext,
-            bridge = fakeBridge,
-            resolver = FakeMediaResourceResolver(),
-            ioDispatcher = testDispatcher,
-            defaultDispatcher = testDispatcher,
-        )
         try {
-            testEngine.warmUp()
-            val session = buildSession(scope = sessionScope, playerEngine = testEngine)
+            engine.warmUp()
+            val session = buildSession(scope = sessionScope)
             runCurrent()
 
-            testEngine.attachSurface(Any())
+            engine.setBackgroundPlaybackAllowed(true)
             session.load(PlaybackSource.Single(TestUri("file:///test/hw_fallback_settings.mkv"), displayTitle = "HW Test"))
             runCurrent()
 
-            // First NO_PICTURE: mediacodec -> mediacodec-copy (NO_PICTURE_TIMEOUT_MS = 6_000ms)
-            fakeBridge.emitPropertyFlag("pause", false)
-            fakeBridge.emitFileLoaded(hwdec = "mediacodec")
-            runCurrent()
-            advanceTimeBy(7_000L)
-            runCurrent()
-            assertEquals("mediacodec-copy", fakeBridge.properties["hwdec"])
-
-            // Second NO_PICTURE: mediacodec-copy -> software ("no")
-            fakeBridge.emitPropertyFlag("pause", false)
-            fakeBridge.emitFileLoaded(hwdec = "mediacodec-copy")
-            runCurrent()
-            advanceTimeBy(7_000L)
+            session.setHwdec(HwdecMode.SOFTWARE)
             runCurrent()
             assertEquals("no", fakeBridge.properties["hwdec"])
 
-            // Unrelated setting change must NOT clobber active auto-fallback software decode override
+            // Unrelated setting change must NOT clobber explicit software decode override
             settingsRepo.setSeekStepSeconds(20)
             runCurrent()
             assertEquals("no", fakeBridge.properties["hwdec"])
@@ -1396,7 +1338,6 @@ class DomainUseCasesTest {
             runCurrent()
         } finally {
             sessionScope.cancel()
-            testEngine.release()
         }
     }
 

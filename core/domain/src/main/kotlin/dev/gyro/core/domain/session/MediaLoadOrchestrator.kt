@@ -139,7 +139,6 @@ internal class MediaLoadOrchestrator(
             sessionStateHolder.prepareNewLoad(
                 preserveHwdecOverride = preserveHwdecOverride,
                 defaultHwdecMode = settings.defaultHwdecMode,
-                setEngineHwdec = engine::setHwdec,
             )
 
             val resolvedTitle = knownTitle ?: mediaRepository.getDisplayName(targetUri)

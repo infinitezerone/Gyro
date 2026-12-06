@@ -61,6 +61,7 @@ import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
@@ -192,13 +193,6 @@ fun PlayerScreen(
     LaunchedEffect(viewModel, playerState, resources) {
         viewModel.events.collect { event ->
             when (event) {
-                is PlaybackSessionEvent.HwdecAutoFallback -> {
-                    if (event.to == HwdecMode.SOFTWARE) {
-                        playerState.showNotice(
-                            resources.getString(dev.gyro.core.designsystem.R.string.player_hwdec_fallback_toast),
-                        )
-                    }
-                }
                 is PlaybackSessionEvent.AbLoopIntervalTooShort -> {
                     playerState.showNotice(
                         resources.getString(dev.gyro.core.designsystem.R.string.ab_loop_interval_too_short),
@@ -561,6 +555,14 @@ fun PlayerScreen(
             ),
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
             onRetry = { activeUri?.let { openUri(it) } },
+            onRetryWithSoftware = if (failureReason is PlaybackFailureReason.CodecCrash && activeUri != null) {
+                {
+                    viewModel.session.setHwdec(HwdecMode.SOFTWARE)
+                    openUri(activeUri)
+                }
+            } else {
+                null
+            },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
             modifier = Modifier.padding(24.dp),
         )

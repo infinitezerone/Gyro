@@ -1,7 +1,6 @@
 package dev.gyro.core.domain.model
 
 import android.net.Uri
-import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipSegmentKind
 
 /** Source of a user-initiated or feed-driven item switch within a playback session. */
@@ -40,11 +39,6 @@ sealed interface PlaybackSessionEvent {
     data class SwitchCompleted(
         val index: Int,
         val uri: Uri,
-    ) : PlaybackSessionEvent
-
-    data class HwdecAutoFallback(
-        val from: HwdecMode,
-        val to: HwdecMode,
     ) : PlaybackSessionEvent
 
     data class ErrorOccurred(

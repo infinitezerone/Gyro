@@ -282,7 +282,7 @@ class PlayerEventTest {
     }
 
     @Test
-    fun testHardwareDecodeFailureTriggersAutoFallbackAndReloadsAtCurrentPosition() = runPlayerTest {
+    fun testEndFileErrorDoesNotAutoDowngradeHwdec() = runPlayerTest {
         engine.attachSurface(Surface(SurfaceTexture(0)))
 
         val emittedEvents = mutableListOf<PlaybackSessionEvent>()
@@ -293,6 +293,7 @@ class PlayerEventTest {
 
         viewModel.openUri(TestUri("file:///hw_fail.mp4"), displayTitle = "HW Fail")
         testScheduler.runCurrent()
+        val initialHwdec = fakeBridge.properties["hwdec"]
 
         fakeBridge.emitFileLoaded(mediaTitle = "HW Fail", hwdec = "mediacodec")
         fakeBridge.emitPropertyDouble("time-pos", 42.0)
@@ -302,51 +303,36 @@ class PlayerEventTest {
         testScheduler.runCurrent()
 
         assertEquals(1, emittedEvents.size)
-        val fallback = emittedEvents.single() as PlaybackSessionEvent.HwdecAutoFallback
-        assertEquals(HwdecMode.HARDWARE_DIRECT, fallback.from)
-        assertEquals(HwdecMode.SOFTWARE, fallback.to)
-        assertEquals("no", fakeBridge.properties["hwdec"])
-        assertEquals(null, viewModel.failureReason.value)
-
-        val loadCommands = fakeBridge.findCommands("loadfile")
-        assertEquals(2, loadCommands.size)
-        assertTrue(loadCommands.last().any { it.contains("start=+42.000") })
+        val errorEvent = emittedEvents.single() as PlaybackSessionEvent.ErrorOccurred
+        assertTrue(errorEvent.reason is PlaybackFailureReason.DemuxError)
+        assertTrue(viewModel.failureReason.value is PlaybackFailureReason.DemuxError)
+        assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
+        assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
         collectorJob.cancel()
     }
 
     @Test
-    fun testSecondFailureAfterSoftwareFallbackEmitsFatalDemuxErrorWithoutLooping() = runPlayerTest {
+    fun testExplicitSoftwareRetryReloadsUnderSoftwareDecoding() = runPlayerTest {
         engine.attachSurface(Surface(SurfaceTexture(0)))
 
-        val emittedEvents = mutableListOf<PlaybackSessionEvent>()
-        val collectorJob = backgroundScope.launch {
-            viewModel.events.collect { emittedEvents.add(it) }
-        }
+        val uri = TestUri("file:///manual_sw_retry.mp4")
+        viewModel.openUri(uri, displayTitle = "Manual SW")
         testScheduler.runCurrent()
 
-        viewModel.openUri(TestUri("file:///double_fail.mp4"), displayTitle = "Double Fail")
+        fakeBridge.emitFileLoaded(mediaTitle = "Manual SW", hwdec = "mediacodec")
         testScheduler.runCurrent()
 
-        fakeBridge.emitFileLoaded(mediaTitle = "Double Fail", hwdec = "mediacodec")
-        testScheduler.runCurrent()
-
-        // 1st failure triggers software fallback
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
         testScheduler.runCurrent()
+        assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
-        // 2nd failure under software decode must NOT loop; emit fatal ErrorOccurred
-        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        viewModel.session.setHwdec(HwdecMode.SOFTWARE)
+        viewModel.openUri(uri, displayTitle = "Manual SW")
         testScheduler.runCurrent()
 
-        assertEquals(2, emittedEvents.size)
-        assertTrue(emittedEvents[0] is PlaybackSessionEvent.HwdecAutoFallback)
-        val errorEvent = emittedEvents[1] as PlaybackSessionEvent.ErrorOccurred
-        assertTrue(errorEvent.reason is PlaybackFailureReason.DemuxError)
-        assertTrue(viewModel.failureReason.value is PlaybackFailureReason.DemuxError)
+        assertEquals("no", fakeBridge.properties["hwdec"])
         assertEquals(2, fakeBridge.findCommands("loadfile").size)
-
-        collectorJob.cancel()
     }
 
     @Test
@@ -495,25 +481,28 @@ class PlayerEventTest {
     }
 
     @Test
-    fun testAutoFallbackRestoresPreferredHwdecWhenSwitchingToNextItem() = runPlayerTest {
+    fun testEndFileErrorKeepsPreferredHwdecWhenSwitchingToNextItem() = runPlayerTest {
         engine.attachSurface(Surface(SurfaceTexture(0)))
         val item0 = VideoMediaItem(1L, "file:///ep0.mp4", "Ep 0", 1000L, 100L, 0, 0, 0L, "F")
         val item1 = VideoMediaItem(2L, "file:///ep1.mp4", "Ep 1", 2000L, 200L, 0, 0, 0L, "F")
 
+        viewModel.session.setHwdec(HwdecMode.HARDWARE_DIRECT)
         viewModel.setPlaylistAndPlay(listOf(item0, item1), item0)
         testScheduler.runCurrent()
+        val initialHwdec = fakeBridge.properties["hwdec"]
+        assertEquals("mediacodec,mediacodec-copy", initialHwdec)
 
         fakeBridge.emitFileLoaded(mediaTitle = "Ep 0", hwdec = "mediacodec")
         testScheduler.runCurrent()
 
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
         testScheduler.runCurrent()
-        assertEquals("no", fakeBridge.properties["hwdec"])
+        assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
 
         assertTrue(viewModel.playNext())
         testScheduler.runCurrent()
 
-        assertEquals("mediacodec,mediacodec-copy", fakeBridge.properties["hwdec"])
+        assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
     }
 
     private class FakeMediaRepository : MediaRepository {

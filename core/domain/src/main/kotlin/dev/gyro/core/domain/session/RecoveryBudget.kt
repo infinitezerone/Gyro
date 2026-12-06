@@ -9,29 +9,18 @@ package dev.gyro.core.domain.session
  * the kind of implicit lifecycle that lets a spent budget leak onto the next file.
  */
 class RecoveryBudget(
-    /** Rungs of the decoder ladder one source may descend. */
-    private val maxLadderSteps: Int = 2,
     /** Attempts spent on transient network stream drops/stalls before failing. */
     private val maxNetworkRetries: Int = 2,
 ) {
 
     private var source: String? = null
-    private var ladderStepsUsed: Int = 0
     private var networkRetriesUsed: Int = 0
 
     /** Forgets the budget when the user moves to a different source. */
     fun onSourceChanged(uri: String?) {
         if (uri == source) return
         source = uri
-        ladderStepsUsed = 0
         networkRetriesUsed = 0
-    }
-
-    /** Spends one rung of the ladder; false when this source has none left. */
-    fun trySpendLadderStep(): Boolean {
-        if (ladderStepsUsed >= maxLadderSteps) return false
-        ladderStepsUsed += 1
-        return true
     }
 
     /** Spends one transient-network reconnect attempt; false when exhausted. */

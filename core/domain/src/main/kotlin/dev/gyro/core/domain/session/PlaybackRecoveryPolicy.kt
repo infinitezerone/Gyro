@@ -20,10 +20,7 @@ class PlaybackRecoveryPolicy {
 
     /** What the session layer should do next. */
     sealed interface Action {
-        /** Reload the same source with a cheaper decoder. */
-        data class ReloadWith(val hwdec: HwdecMode) : Action
-
-        /** Retry the same network source after a short backoff without downgrading hwdec. */
+        /** Retry the same network source after a short backoff without changing hwdec. */
         data class RetryAfterDelay(val delayMs: Long) : Action
 
         /** Stop trying: surface this reason to the user. */
@@ -89,13 +86,14 @@ class PlaybackRecoveryPolicy {
         }
 
         val running = decoderInUse.toHwdecMode(configuredHwdec)
-        val cheaper = running.nextCheaper
-        // Already at the bottom of the ladder: this source genuinely cannot be decoded.
-        if (cheaper == null) return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
-        if (!budget.trySpendLadderStep()) {
-            return Action.Fail(codecFailure(running, failedSourceLabel))
+        // Never auto-downgrade hwdec: frame-level decode errors are handled inside mpv by
+        // `hwdec-software-fallback`, while a blind hardware pipeline surfaces CodecCrash so the
+        // user can explicitly choose software decoding on the error card.
+        return if (running.isHardware) {
+            Action.Fail(PlaybackFailureReason.CodecCrash(failedSourceLabel.ifBlank { running.persistedKey }))
+        } else {
+            Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
         }
-        return Action.ReloadWith(cheaper)
     }
 
     /**
@@ -125,13 +123,6 @@ class PlaybackRecoveryPolicy {
         HwdecMode.fromRuntimeValue(this)
             ?: HwdecMode.fromRuntimeValue(configuredHwdec)
             ?: HwdecMode.HARDWARE_DIRECT
-
-    private fun codecFailure(mode: HwdecMode, label: String): PlaybackFailureReason =
-        if (mode.isHardware) {
-            PlaybackFailureReason.CodecCrash(label)
-        } else {
-            PlaybackFailureReason.DemuxError(REASON_EXHAUSTED)
-        }
 
     private companion object {
         const val NETWORK_RETRY_DELAY_MS = 1_500L

@@ -225,7 +225,6 @@ class DefaultPlaybackSession internal constructor(
                     fact = fact,
                     snapshot = engine.state.value,
                     currentTimePosMs = engine.timePosMs.value,
-                    setEngineHwdec = engine::setHwdec,
                     reloadUri = loadOrchestrator::reloadUriForRecovery,
                     reloadRawTarget = loadOrchestrator::reloadRawTargetForRecovery,
                     scope = scope,
@@ -235,7 +234,7 @@ class DefaultPlaybackSession internal constructor(
 
         scope.launch {
             engine.state.collect { snapshot ->
-                sessionStateHolder.onEngineSnapshot(snapshot, engine::setHwdec)
+                sessionStateHolder.onEngineSnapshot(snapshot)
             }
         }
 
