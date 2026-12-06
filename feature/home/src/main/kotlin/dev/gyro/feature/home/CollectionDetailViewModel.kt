@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uImportRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.FavoriteNode
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -41,11 +43,26 @@ class CollectionDetailViewModel @AssistedInject constructor(
     @Assisted("initialTitle") private val initialTitle: String,
     private val favoritesRepository: FavoritesRepository,
     private val m3uImportRepository: M3uImportRepository,
+    private val settingsRepository: SettingsRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val _events = MutableSharedFlow<CollectionDetailEvent>()
     val events: SharedFlow<CollectionDetailEvent> = _events.asSharedFlow()
+
+    val viewMode: StateFlow<PlaylistViewMode> = settingsRepository.settings
+        .map { PlaylistViewMode.fromSettingsValue(it.playlistViewMode) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlaylistViewMode.LIST,
+        )
+
+    fun setViewMode(mode: PlaylistViewMode) {
+        viewModelScope.launch {
+            settingsRepository.setPlaylistViewMode(mode.toSettingsValue())
+        }
+    }
 
     val state: StateFlow<CollectionDetailUiState> = combine(
         favoritesRepository.observeChildren(folderId),

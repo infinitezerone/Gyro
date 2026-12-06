@@ -6,9 +6,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -60,6 +65,7 @@ fun CollectionDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var addMenuExpanded by remember { mutableStateOf(false) }
@@ -187,45 +193,108 @@ fun CollectionDetailScreen(
                                 sortField = next.field
                                 sortAscending = next.isAscending
                             },
+                            viewMode = viewMode,
+                            onSelectViewMode = viewModel::setViewMode,
                             showItemCountOption = sortedChildren.any { it.isFolder },
                         )
                     }
-                    itemsIndexed(
-                        items = sortedChildren,
-                        key = { _, node -> "collection:${node.id}" },
-                    ) { index, node ->
-                        if (node.isFolder) {
-                            val childCount = state.childCounts[node.id] ?: 0
-                            MediaFolderRow(
-                                name = node.title,
-                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
-                                onClick = { onOpenCollection(node.id, node.title) },
-                                onLongClick = { actionTargetNode = node },
-                                showDivider = false,
-                                leading = {
-                                    Icon(
-                                        imageVector = GyroIcons.PlaylistPlay,
-                                        contentDescription = null,
-                                        tint = GyroColors.Primary,
-                                        modifier = Modifier.size(30.dp),
-                                    )
-                                },
-                            )
-                        } else {
-                            FavoriteItemRow(
-                                node = node,
-                                onClick = {
-                                    playFavoriteItem(
+                    if (viewMode == PlaylistViewMode.GRID) {
+                        val folderNodes = sortedChildren.filter { it.isFolder }
+                        val itemNodes = sortedChildren.filterNot { it.isFolder }
+                        items(
+                            items = folderNodes.chunked(2),
+                            key = { row -> "collection_grid_folder:${row.first().id}" },
+                        ) { rowNodes ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                rowNodes.forEach { node ->
+                                    val childCount = state.childCounts[node.id] ?: 0
+                                    FavoriteFolderGridCard(
                                         node = node,
-                                        onPlayVideo = onPlayVideo,
-                                        onOpenUri = onOpenUri,
-                                        onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                        siblings = sortedChildren,
+                                        childCount = childCount,
+                                        onClick = { onOpenCollection(node.id, node.title) },
+                                        onLongClick = { actionTargetNode = node },
+                                        modifier = Modifier.weight(1f),
                                     )
-                                },
-                                onMoreClick = { actionTargetNode = node },
-                                showDivider = false,
-                            )
+                                }
+                                if (rowNodes.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        items(
+                            items = itemNodes.chunked(2),
+                            key = { row -> "collection_grid_item:${row.first().id}" },
+                        ) { rowNodes ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                rowNodes.forEach { node ->
+                                    FavoriteItemGridCard(
+                                        node = node,
+                                        onClick = {
+                                            playFavoriteItem(
+                                                node = node,
+                                                onPlayVideo = onPlayVideo,
+                                                onOpenUri = onOpenUri,
+                                                onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                                siblings = sortedChildren,
+                                            )
+                                        },
+                                        onMoreClick = { actionTargetNode = node },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowNodes.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = sortedChildren,
+                            key = { _, node -> "collection:${node.id}" },
+                        ) { index, node ->
+                            if (node.isFolder) {
+                                val childCount = state.childCounts[node.id] ?: 0
+                                MediaFolderRow(
+                                    name = node.title,
+                                    subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                                    onClick = { onOpenCollection(node.id, node.title) },
+                                    onLongClick = { actionTargetNode = node },
+                                    showDivider = false,
+                                    leading = {
+                                        Icon(
+                                            imageVector = GyroIcons.PlaylistPlay,
+                                            contentDescription = null,
+                                            tint = GyroColors.Primary,
+                                            modifier = Modifier.size(30.dp),
+                                        )
+                                    },
+                                )
+                            } else {
+                                FavoriteItemRow(
+                                    node = node,
+                                    onClick = {
+                                        playFavoriteItem(
+                                            node = node,
+                                            onPlayVideo = onPlayVideo,
+                                            onOpenUri = onOpenUri,
+                                            onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                            siblings = sortedChildren,
+                                        )
+                                    },
+                                    onMoreClick = { actionTargetNode = node },
+                                    showDivider = false,
+                                )
+                            }
                         }
                     }
                     }

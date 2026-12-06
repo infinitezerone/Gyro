@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.FavoriteNode
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,6 +38,7 @@ data class FavoritesUiState(
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     data class StackNode(val id: String, val title: String)
@@ -63,6 +66,20 @@ class FavoritesViewModel @Inject constructor(
 
     val currentParentId: String?
         get() = stack.value.lastOrNull()?.id
+
+    val viewMode: StateFlow<PlaylistViewMode> = settingsRepository.settings
+        .map { PlaylistViewMode.fromSettingsValue(it.playlistViewMode) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlaylistViewMode.LIST,
+        )
+
+    fun setViewMode(mode: PlaylistViewMode) {
+        viewModelScope.launch {
+            settingsRepository.setPlaylistViewMode(mode.toSettingsValue())
+        }
+    }
 
     fun navigateTo(node: FavoriteNode) {
         stack.update { it + StackNode(node.id, node.title) }

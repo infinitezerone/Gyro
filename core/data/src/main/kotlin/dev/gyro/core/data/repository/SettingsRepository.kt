@@ -85,6 +85,9 @@ interface SettingsRepository {
     suspend fun setRemoteBrowserViewMode(mode: String): UserSettings =
         updateSettings { it.copy(remoteBrowserViewMode = mode) }
 
+    suspend fun setPlaylistViewMode(mode: String): UserSettings =
+        updateSettings { it.copy(playlistViewMode = mode) }
+
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()
 

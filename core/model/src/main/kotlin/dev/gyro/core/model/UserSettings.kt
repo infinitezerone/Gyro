@@ -122,6 +122,7 @@ data class UserSettings(
     val customOnlineSubtitleSources: List<CustomOnlineSubtitleSource> = emptyList(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
     val remoteBrowserViewMode: String = VIEW_MODE_LIST,
+    val playlistViewMode: String = VIEW_MODE_LIST,
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)
