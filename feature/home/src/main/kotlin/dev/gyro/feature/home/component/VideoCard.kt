@@ -352,10 +352,7 @@ internal fun VideoDetailsDialog(
     } else {
         "--"
     }
-    val localDisplayPath = item.folderKey
-        ?.takeIf { it.isNotBlank() && !it.contains("://") && !it.contains(':') }
-        ?.trimEnd('/')
-        ?: item.folderName.takeIf { it.isNotBlank() }
+    val localDisplayPath = resolveLocalDisplayPath(item)
 
     val detailRows = listOfNotNull(
         MediaDetailRow(
@@ -439,5 +436,17 @@ internal fun sortShortLabelRes(order: dev.gyro.core.domain.model.VideoSortOrder)
     dev.gyro.core.domain.model.VideoSortOrder.SIZE_ASC -> R.string.sort_short_size_desc
     dev.gyro.core.domain.model.VideoSortOrder.DURATION_DESC,
     dev.gyro.core.domain.model.VideoSortOrder.DURATION_ASC -> R.string.sort_short_duration_desc
+}
+
+private fun resolveLocalDisplayPath(item: VideoMediaItem): String? {
+    val key = item.folderKey.orEmpty()
+    val folderPath = when {
+        key.startsWith("ms:bucket:") -> null
+        key.startsWith("ms:") -> key.removePrefix("ms:").trim('/').takeIf { it.isNotBlank() }
+        key.startsWith("saf:") -> key.removePrefix("saf:").substringAfter(':', "").trim('/').takeIf { it.isNotBlank() }
+        key.isNotBlank() && !key.contains("://") -> key.trim('/').takeIf { it.isNotBlank() }
+        else -> null
+    }
+    return folderPath?.let { "/$it" } ?: item.folderName.takeIf { it.isNotBlank() }
 }
 
