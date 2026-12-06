@@ -1,15 +1,14 @@
 package dev.gyro.core.model
 
 /**
- * Per-file playback adjustments worth remembering across sessions: A/V sync calibration, playback
- * speed and track selection. mpv holds these as runtime properties; the app persists them next to
- * the resume position so every file reopens the way it was last left, not the way the previous
- * file happened to leave the engine.
+ * Per-file playback adjustments worth remembering across sessions: A/V sync calibration and track
+ * selection. mpv holds these as runtime properties; the app persists them next to the resume
+ * position so every file reopens the way it was last left, not the way the previous file happened
+ * to leave the engine.
  */
 data class PerFilePlaybackState(
     val subtitleDelaySec: Double = 0.0,
     val audioDelaySec: Double = 0.0,
-    val speed: Float = 1.0f,
     /** Selected track IDs per file (`0` = explicitly disabled, `> 0` = selected track, `null` = unset). */
     val audioTrackId: Int? = null,
     val subtitleTrackId: Int? = null,
@@ -17,7 +16,6 @@ data class PerFilePlaybackState(
     /** True when restoring this state would be a no-op; such rows need no reapply pass at all. */
     val isDefault: Boolean
         get() = subtitleDelaySec == 0.0 && audioDelaySec == 0.0 &&
-            speed == 1.0f &&
             audioTrackId == null && subtitleTrackId == null
 }
 

@@ -129,16 +129,24 @@ fun PlayerScreen(
 
     // Back committed (predictive gesture accepted or HUD back press): disable auto-PiP
     // synchronously alongside system-bar and orientation release so leaving via Home during the
-    // pop transition never pulls an already-exited player into PiP, and clear transient A-B loop.
-    val onBackCommitted = remember(playerState, componentActivity, viewModel, onBack) {
+    // pop transition never pulls an already-exited player into PiP, and reset transient A-B loop & speed.
+    val clearSessionOnlyControlsOnExit = remember(viewModel) {
+        {
+            if (viewModel.state.value.abLoopASeconds >= 0.0 || viewModel.state.value.abLoopBSeconds >= 0.0) {
+                viewModel.clearAbLoop()
+            }
+            if ("speed" !in viewModel.mpvConfOverriddenKeys.value && viewModel.state.value.speed != 1.0f) {
+                viewModel.setSpeed(1.0f)
+            }
+        }
+    }
+    val onBackCommitted = remember(playerState, componentActivity, clearSessionOnlyControlsOnExit, onBack) {
         {
             if (!isExiting) {
                 isExiting = true
                 disableAutoEnterPip(componentActivity)
                 playerState.releaseSystemUi()
-                if (viewModel.state.value.abLoopASeconds >= 0.0 || viewModel.state.value.abLoopBSeconds >= 0.0) {
-                    viewModel.clearAbLoop()
-                }
+                clearSessionOnlyControlsOnExit()
             }
             onBack()
         }
@@ -148,9 +156,7 @@ fun PlayerScreen(
             isExiting = true
             disableAutoEnterPip(componentActivity)
             playerState.releaseSystemUi()
-            if (viewModel.state.value.abLoopASeconds >= 0.0 || viewModel.state.value.abLoopBSeconds >= 0.0) {
-                viewModel.clearAbLoop()
-            }
+            clearSessionOnlyControlsOnExit()
         }
     }
 

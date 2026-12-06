@@ -444,12 +444,20 @@ class GyroPlayerEngine(
 
     override fun play() = playback.play()
     override fun pause() = playback.pause()
+    private fun sessionDefaultSpeed(): Float =
+        configurator.currentState.userOptions.entries
+            .firstOrNull { it.key.trim().equals("speed", ignoreCase = true) }
+            ?.value?.trim()?.toDoubleOrNull()?.coerceIn(0.25, 4.0)?.toFloat()
+            ?: 1.0f
+
     override fun stop() {
+        val defaultSpeed = sessionDefaultSpeed()
         playback.pause()
         playback.abandonAudioFocus()
         loadCoordinator.stop(sendStopCommand = isInitialized.get())
         if (isInitialized.get()) {
             abLoop.clearLoop()
+            playback.setSpeed(defaultSpeed)
         }
         store.batch {
             store.update {
@@ -461,6 +469,7 @@ class GyroPlayerEngine(
                     currentUri = null,
                     mediaTitle = "",
                     durationMs = 0L,
+                    speed = defaultSpeed,
                 )
             }
             subsystems.forEach { subsystem ->

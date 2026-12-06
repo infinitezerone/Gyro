@@ -201,7 +201,6 @@ internal class MediaLoadOrchestrator(
                 if (isCurrentLoad() && awaitLoadSettled(targetUri, isCurrentLoad)) {
                     engine.tuning.setSubtitleDelay(savedState.subtitleDelaySec)
                     engine.tuning.setAudioDelay(savedState.audioDelaySec)
-                    if (savedState.speed != 1.0f) engine.setSpeed(savedState.speed)
                 }
             }
 

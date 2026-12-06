@@ -175,7 +175,6 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                     isHdr = effectiveIsHdr,
                     subtitleDelaySec = perFileState?.subtitleDelaySec,
                     audioDelaySec = perFileState?.audioDelaySec,
-                    speed = perFileState?.speed,
                     audioTrackId = perFileState?.audioTrackId,
                     subtitleTrackId = perFileState?.subtitleTrackId,
                     httpHeadersRaw = effectiveHeadersRaw,

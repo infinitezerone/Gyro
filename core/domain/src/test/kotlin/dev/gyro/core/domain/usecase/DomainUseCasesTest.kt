@@ -1636,6 +1636,57 @@ class DomainUseCasesTest {
         assertEquals(-1.0, engine.state.value.abLoopASeconds, 0.001)
         assertEquals(-1.0, engine.state.value.abLoopBSeconds, 0.001)
     }
+
+    @Test
+    fun testSpeed_isSessionScopedPreservedAcrossEpisodesAndResetsOnExit() = runCaseTest {
+        val ep1 = VideoMediaItem(1L, "file:///movies/ep1.mkv", "Episode 1", 120_000L, 100L, 1920, 1080, 1L, "Movies")
+        val ep2 = VideoMediaItem(2L, "file:///movies/ep2.mkv", "Episode 2", 120_000L, 100L, 1920, 1080, 2L, "Movies")
+        val ep1Uri = TestUri(ep1.uriString)
+        val session = buildSession()
+        engine.attachSurface()
+        session.load(PlaybackSource.FromPlaylist(playlist = listOf(ep1, ep2), targetItem = ep1))
+        runCurrent()
+
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitPropertyDouble("time-pos", 30.0)
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        session.setSpeed(1.5f)
+        assertEquals(1.5, fakeBridge.getPropertyDouble("speed") ?: Double.NaN, 0.001)
+        fakeBridge.emitPropertyDouble("speed", 1.5)
+        runCurrent()
+        assertEquals(1.5f, engine.state.value.speed, 0.001f)
+        assertEquals(
+            "sub-delay,audio-delay,ab-loop-a,ab-loop-b",
+            fakeBridge.options["reset-on-next-file"],
+        )
+
+        // Switching to the next episode within the same session must preserve speed (not in reset-on-next-file).
+        assertTrue(session.navigate(PlaylistStep.Next))
+        runCurrent()
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+        assertEquals(1.5f, engine.state.value.speed, 0.001f)
+
+        // Exiting the session resets speed back to 1.0f and does not persist it per file.
+        session.endSession(SessionEndReason.USER_EXIT)
+        runCurrent()
+        assertEquals(1.0f, engine.state.value.speed, 0.001f)
+        assertEquals(1.0, fakeBridge.getPropertyDouble("speed") ?: Double.NaN, 0.001)
+        val savedState = historyRepo.getProgress(ep1Uri)?.perFileState
+        assertTrue(savedState == null || savedState.isDefault)
+
+        // Reopening Episode 1 starts at 1.0f, not 1.5f.
+        val freshSession = buildSession()
+        freshSession.load(PlaybackSource.Single(uri = ep1Uri))
+        runCurrent()
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+        assertEquals(1.0f, engine.state.value.speed, 0.001f)
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */

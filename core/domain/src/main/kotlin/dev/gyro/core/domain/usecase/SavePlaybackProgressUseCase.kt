@@ -58,7 +58,6 @@ class SavePlaybackProgressUseCase @Inject constructor(
                 perFileState = PerFilePlaybackState(
                     subtitleDelaySec = snapshot.subtitleDelaySec,
                     audioDelaySec = snapshot.audioDelaySec,
-                    speed = snapshot.speed,
                     audioTrackId = savedAudioTrackId,
                     subtitleTrackId = savedSubTrackId,
                 ),

@@ -43,7 +43,7 @@ class MpvOptionConfigurator(
             MpvOption.DEMUXER_MAX_BACK_BYTES to "${4 * 1024 * 1024}",
             MpvOption.DEMUXER_READAHEAD_SECS to "10",
             MpvOption.DEMUXER_SEEKABLE_CACHE to "yes",
-            MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,speed,ab-loop-a,ab-loop-b",
+            MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,ab-loop-a,ab-loop-b",
             MpvOption.HDR_COMPUTE_PEAK to "no",
             MpvOption.SUB_FONT_PROVIDER to "auto",
             MpvOption.BLEND_SUBTITLES to "no",

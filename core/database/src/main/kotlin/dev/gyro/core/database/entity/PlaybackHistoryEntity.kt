@@ -23,7 +23,6 @@ data class PlaybackHistoryEntity(
     // to a null PerFilePlaybackState instead of a default-valued one.
     val subtitleDelaySec: Double? = null,
     val audioDelaySec: Double? = null,
-    val speed: Float? = null,
     val audioTrackId: Int? = null,
     val subtitleTrackId: Int? = null,
     val httpHeadersRaw: String = "",
@@ -54,14 +53,13 @@ data class PlaybackHistoryEntity(
                 isHdr = progress.isHdr,
                 subtitleDelaySec = progress.perFileState?.subtitleDelaySec,
                 audioDelaySec = progress.perFileState?.audioDelaySec,
-                speed = progress.perFileState?.speed,
                 audioTrackId = progress.perFileState?.audioTrackId,
                 subtitleTrackId = progress.perFileState?.subtitleTrackId,
                 httpHeadersRaw = progress.httpHeadersRaw,
             )
 
         private fun PlaybackHistoryEntity.perFileStateOrNull(): PerFilePlaybackState? {
-            if (subtitleDelaySec == null && audioDelaySec == null && speed == null &&
+            if (subtitleDelaySec == null && audioDelaySec == null &&
                 audioTrackId == null && subtitleTrackId == null
             ) {
                 return null
@@ -69,7 +67,6 @@ data class PlaybackHistoryEntity(
             return PerFilePlaybackState(
                 subtitleDelaySec = subtitleDelaySec ?: 0.0,
                 audioDelaySec = audioDelaySec ?: 0.0,
-                speed = speed ?: 1.0f,
                 audioTrackId = audioTrackId,
                 subtitleTrackId = subtitleTrackId,
             )
