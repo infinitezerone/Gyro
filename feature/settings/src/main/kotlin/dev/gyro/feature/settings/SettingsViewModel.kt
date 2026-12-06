@@ -137,12 +137,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setScreenshotIncludeSubtitles(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setScreenshotIncludeSubtitles(enabled)
-        }
-    }
-
     fun setSeekStepSeconds(seconds: Int) {
         viewModelScope.launch {
             repository.setSeekStepSeconds(seconds)

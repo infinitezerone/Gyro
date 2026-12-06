@@ -43,7 +43,6 @@ import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
-import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -97,7 +96,6 @@ fun SettingsScreen(
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
         onUpdatePlaybackOrientation = { viewModel.setPlaybackOrientation(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
-        onUpdateScreenshotIncludeSubtitles = { viewModel.setScreenshotIncludeSubtitles(it) },
         modifier = modifier,
     )
 }
@@ -124,7 +122,6 @@ fun SettingsContent(
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
-    onUpdateScreenshotIncludeSubtitles: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
     onUpdateDynamicColor: (Boolean) -> Unit = {},
 ) {
@@ -181,11 +178,6 @@ fun SettingsContent(
                         BackgroundPlaybackSwitchRow(
                             checked = settings.backgroundAudio,
                             onCheckedChange = onUpdateBackgroundAudio,
-                        )
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        ScreenshotIncludeSubtitlesSwitchRow(
-                            checked = settings.screenshotIncludeSubtitles,
-                            onCheckedChange = onUpdateScreenshotIncludeSubtitles,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
