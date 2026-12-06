@@ -3,17 +3,16 @@ package dev.gyro.feature.home
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,7 +57,7 @@ fun HomePlaylistTab(
     onDismissCreatePlaylistDialog: () -> Unit = {},
     isSearching: Boolean = false,
     searchQuery: String = "",
-    listState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = rememberLazyGridState(),
     collapseProgressProvider: () -> Float = { 0f },
 ) {
     var createThenMoveTarget by remember { mutableStateOf<FavoriteNode?>(null) }
@@ -105,14 +105,25 @@ fun HomePlaylistTab(
         sortFavoriteNodes(base, favoritesState.childCounts, sortOrder)
     }
 
-    LazyColumn(
-        state = listState,
+    val isGrid = viewMode == PlaylistViewMode.GRID
+    val layoutDirection = LocalLayoutDirection.current
+    val resolvedPadding = PaddingValues(
+        start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
+        top = contentPadding.calculateTopPadding(),
+        end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
+        bottom = contentPadding.calculateBottomPadding(),
+    )
+
+    LazyVerticalGrid(
+        state = gridState,
+        columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
         modifier = modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        contentPadding = resolvedPadding,
+        horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
     ) {
         if (!isSearching) {
-            item(key = "playlist_large_title") {
+            item(key = "playlist_large_title", span = { GridItemSpan(maxLineSpan) }) {
                 GyroLargePageHeader(
                     title = stringResource(R.string.home_tab_playlist),
                     collapseProgressProvider = collapseProgressProvider,
@@ -121,12 +132,12 @@ fun HomePlaylistTab(
         }
         when {
             favoritesState.isLoading -> {
-                item(key = "playlist_loading") {
+                item(key = "playlist_loading", span = { GridItemSpan(maxLineSpan) }) {
                     GyroLoadingState()
                 }
             }
             favoritesState.children.isEmpty() && !(isSearching && trimmedQuery.isNotEmpty()) -> {
-                item(key = "playlist_empty") {
+                item(key = "playlist_empty", span = { GridItemSpan(maxLineSpan) }) {
                     GyroEmptyState(
                         icon = GyroIcons.PlaylistPlay,
                         title = stringResource(R.string.playlist_empty_title),
@@ -142,7 +153,7 @@ fun HomePlaylistTab(
                 }
             }
             displayedNodes.isEmpty() && isSearching && trimmedQuery.isNotEmpty() -> {
-                item(key = "playlist_search_empty") {
+                item(key = "playlist_search_empty", span = { GridItemSpan(maxLineSpan) }) {
                     GyroEmptyState(
                         icon = GyroIcons.Search,
                         title = stringResource(R.string.home_empty_search_title),
@@ -151,7 +162,7 @@ fun HomePlaylistTab(
                 }
             }
             else -> {
-                item(key = "playlist_header") {
+                item(key = "playlist_header", span = { GridItemSpan(maxLineSpan) }) {
                     PlaylistSortToolbar(
                         itemCount = displayedNodes.size,
                         sortOrder = sortOrder,
@@ -162,98 +173,22 @@ fun HomePlaylistTab(
                         viewMode = viewMode,
                         onSelectViewMode = onSelectViewMode,
                         showItemCountOption = displayedNodes.any { it.isFolder },
+                        horizontalPadding = if (isGrid) 0.dp else 16.dp,
                     )
                 }
 
-                if (viewMode == PlaylistViewMode.GRID) {
-                    val folderNodes = displayedNodes.filter { it.isFolder }
-                    val itemNodes = displayedNodes.filterNot { it.isFolder }
-                    items(
-                        items = folderNodes.chunked(2),
-                        key = { row -> "playlist_grid_folder:${row.first().id}" },
-                    ) { rowNodes ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            rowNodes.forEach { node ->
-                                val childCount = favoritesState.childCounts[node.id] ?: 0
-                                FavoriteFolderGridCard(
-                                    node = node,
-                                    childCount = childCount,
-                                    onClick = { onOpenCollection(node.id, node.title) },
-                                    onLongClick = { actionTargetNode = node },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (rowNodes.size == 1) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                    items(
-                        items = itemNodes.chunked(2),
-                        key = { row -> "playlist_grid_item:${row.first().id}" },
-                    ) { rowNodes ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            rowNodes.forEach { node ->
-                                val siblingsForNode = if (isSearching && trimmedQuery.isNotEmpty()) {
-                                    sortFavoriteNodes(
-                                        searchPool.filter { it.parentId == node.parentId },
-                                        favoritesState.childCounts,
-                                        sortOrder,
-                                    )
-                                } else {
-                                    displayedNodes
-                                }
-                                FavoriteItemGridCard(
-                                    node = node,
-                                    onClick = {
-                                        playFavoriteItem(
-                                            node = node,
-                                            onPlayVideo = onPlayVideo,
-                                            onOpenUri = onOpenUri,
-                                            onOpenRemoteBrowser = onOpenRemoteBrowser,
-                                            siblings = siblingsForNode,
-                                        )
-                                    },
-                                    onMoreClick = { actionTargetNode = node },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (rowNodes.size == 1) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                } else {
-                    itemsIndexed(
-                        items = displayedNodes,
-                        key = { _, node -> "playlist:${node.id}" },
-                    ) { index, node ->
+                items(
+                    items = displayedNodes,
+                    key = { node -> "playlist:${node.id}" },
+                ) { node ->
+                    if (isGrid) {
                         if (node.isFolder) {
                             val childCount = favoritesState.childCounts[node.id] ?: 0
-                            MediaFolderRow(
-                                name = node.title,
-                                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                            FavoriteFolderGridCard(
+                                node = node,
+                                childCount = childCount,
                                 onClick = { onOpenCollection(node.id, node.title) },
                                 onLongClick = { actionTargetNode = node },
-                                showDivider = false,
-                                leading = {
-                                    Icon(
-                                        imageVector = GyroIcons.PlaylistPlay,
-                                        contentDescription = null,
-                                        tint = GyroColors.Primary,
-                                        modifier = Modifier.size(30.dp),
-                                    )
-                                },
                             )
                         } else {
                             val siblingsForNode = if (isSearching && trimmedQuery.isNotEmpty()) {
@@ -265,7 +200,7 @@ fun HomePlaylistTab(
                             } else {
                                 displayedNodes
                             }
-                            FavoriteItemRow(
+                            FavoriteItemGridCard(
                                 node = node,
                                 onClick = {
                                     playFavoriteItem(
@@ -277,9 +212,49 @@ fun HomePlaylistTab(
                                     )
                                 },
                                 onMoreClick = { actionTargetNode = node },
-                                showDivider = false,
                             )
                         }
+                    } else if (node.isFolder) {
+                        val childCount = favoritesState.childCounts[node.id] ?: 0
+                        MediaFolderRow(
+                            name = node.title,
+                            subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                            onClick = { onOpenCollection(node.id, node.title) },
+                            onLongClick = { actionTargetNode = node },
+                            showDivider = false,
+                            leading = {
+                                Icon(
+                                    imageVector = GyroIcons.PlaylistPlay,
+                                    contentDescription = null,
+                                    tint = GyroColors.Primary,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            },
+                        )
+                    } else {
+                        val siblingsForNode = if (isSearching && trimmedQuery.isNotEmpty()) {
+                            sortFavoriteNodes(
+                                searchPool.filter { it.parentId == node.parentId },
+                                favoritesState.childCounts,
+                                sortOrder,
+                            )
+                        } else {
+                            displayedNodes
+                        }
+                        FavoriteItemRow(
+                            node = node,
+                            onClick = {
+                                playFavoriteItem(
+                                    node = node,
+                                    onPlayVideo = onPlayVideo,
+                                    onOpenUri = onOpenUri,
+                                    onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                    siblings = siblingsForNode,
+                                )
+                            },
+                            onMoreClick = { actionTargetNode = node },
+                            showDivider = false,
+                        )
                     }
                 }
             }

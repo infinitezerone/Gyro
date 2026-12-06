@@ -340,10 +340,10 @@ fun HomeContent(
 
     val localGridState = rememberLazyGridState()
     val networkListState = rememberLazyListState()
-    val playlistListState = rememberLazyListState()
+    val playlistGridState = rememberLazyGridState()
     val localCollapseState = rememberCollapseProgress(localGridState)
     val networkCollapseState = rememberCollapseProgress(networkListState)
-    val playlistCollapseState = rememberCollapseProgress(playlistListState)
+    val playlistCollapseState = rememberCollapseProgress(playlistGridState)
     val collapseProgressProvider: () -> Float = {
         when (currentTab) {
             HomeTab.LOCAL -> localCollapseState.value
@@ -558,7 +558,7 @@ fun HomeContent(
                     onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
                     isSearching = isPlaylistSearching,
                     searchQuery = playlistSearchQuery,
-                    listState = playlistListState,
+                    gridState = playlistGridState,
                     collapseProgressProvider = collapseProgressProvider,
                     contentPadding = contentPadding,
                 )

@@ -1,27 +1,18 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,21 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
-import dev.gyro.core.designsystem.component.GyroFolderIcon
 import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroNameInputDialog
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
@@ -54,8 +39,9 @@ import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroSortPill
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaFolderGridCard
 import dev.gyro.core.designsystem.component.MediaItemCard
-import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.MediaItemGridCard
 import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -173,7 +159,6 @@ internal fun FavoriteItemRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoriteFolderGridCard(
     node: FavoriteNode,
@@ -182,51 +167,15 @@ internal fun FavoriteFolderGridCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .expressivePress(interactionSource = interactionSource, pressedScale = 0.96f)
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        GyroFolderIcon(
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = node.title,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = GyroColors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-        )
-        Spacer(Modifier.height(1.dp))
-        Text(
-            text = stringResource(R.string.playlist_item_count_fmt, childCount),
-            fontSize = 11.5.sp,
-            color = GyroColors.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-    }
+    MediaFolderGridCard(
+        name = node.title,
+        subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoriteItemGridCard(
     node: FavoriteNode,
@@ -236,77 +185,23 @@ internal fun FavoriteItemGridCard(
 ) {
     val isLocalVideo = node.targetUri.startsWith("content://", ignoreCase = true) ||
         node.targetUri.startsWith("file://", ignoreCase = true)
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .expressivePress(interactionSource = interactionSource, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onMoreClick,
-            )
-            .padding(4.dp),
+    MediaItemGridCard(
+        title = node.title,
+        subtitle = favoriteItemSubtitle(node).takeIf { it.isNotBlank() },
+        onClick = onClick,
+        onMoreClick = onMoreClick,
+        modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(GyroColors.SurfaceVariant),
-        ) {
-            if (isLocalVideo) {
-                VideoThumbnail(
-                    uri = remember(node.targetUri) { node.targetUri.toUri() },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                FavoriteThumbnailBox(
-                    node = node,
-                    iconSize = 32.dp,
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = node.title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sub = favoriteItemSubtitle(node)
-                if (sub.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = sub,
-                        fontSize = 11.5.sp,
-                        color = GyroColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            IconButton(
-                onClick = onMoreClick,
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    imageVector = GyroIcons.MoreVert,
-                    contentDescription = stringResource(R.string.cd_more_options),
-                    tint = GyroColors.TextSecondary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+        if (isLocalVideo) {
+            VideoThumbnail(
+                uri = remember(node.targetUri) { node.targetUri.toUri() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            FavoriteThumbnailBox(
+                node = node,
+                iconSize = 32.dp,
+            )
         }
     }
 }
@@ -421,6 +316,7 @@ internal fun PlaylistSortToolbar(
     viewMode: PlaylistViewMode = PlaylistViewMode.LIST,
     onSelectViewMode: ((PlaylistViewMode) -> Unit)? = null,
     showItemCountOption: Boolean = true,
+    horizontalPadding: Dp = 16.dp,
     modifier: Modifier = Modifier,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
@@ -446,7 +342,7 @@ internal fun PlaylistSortToolbar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(horizontal = horizontalPadding, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {

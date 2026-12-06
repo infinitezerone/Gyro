@@ -93,8 +93,10 @@ import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.MediaFolderGridCard
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.component.MediaItemCard
+import dev.gyro.core.designsystem.component.MediaItemGridCard
 import dev.gyro.core.designsystem.component.expressivePress
 import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.component.localizedMessage
@@ -763,124 +765,67 @@ private fun RemoteGridCard(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
     val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
-    val enabled = kind == RemoteEntryKind.DIRECTORY || kind == RemoteEntryKind.VIDEO
-    val extBadge = if (!entry.isDirectory) {
-        entry.name.substringAfterLast('.', "").uppercase(Locale.US).takeIf { it.isNotBlank() && it.length <= 5 }
-    } else {
-        null
+    if (kind == RemoteEntryKind.DIRECTORY) {
+        MediaFolderGridCard(
+            name = entry.name,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = modifier,
+        )
+        return
     }
 
-    Column(
-        modifier = modifier
-            .expressivePress(
-                interactionSource = interactionSource,
-                pressedScale = 0.97f,
-            )
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
+    val enabled = kind == RemoteEntryKind.VIDEO
+    val extBadge = entry.name
+        .substringAfterLast('.', "")
+        .uppercase(Locale.US)
+        .takeIf { it.isNotBlank() && it.length <= 5 }
+    val subtitle = when (kind) {
+        RemoteEntryKind.SUBTITLE ->
+            "${stringResource(R.string.remote_file_type_subtitle)} · ${formattedSize(entry.sizeBytes)}"
+        RemoteEntryKind.AUDIO ->
+            "${stringResource(R.string.remote_file_type_audio)} · ${formattedSize(entry.sizeBytes)}"
+        else -> formattedSize(entry.sizeBytes)
+    }
+    MediaItemGridCard(
+        title = entry.displayTitle,
+        subtitle = subtitle,
+        topEndBadge = extBadge,
+        topEndBadgeColor = if (kind == RemoteEntryKind.VIDEO) GyroColors.Primary else GyroColors.TextSecondary,
+        enabled = enabled,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        thumbnailBackground = when (kind) {
+            RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
+            else -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
+        },
+        modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .then(
-                    if (kind == RemoteEntryKind.DIRECTORY) {
-                        Modifier
-                    } else {
-                        Modifier.background(
-                            when (kind) {
-                                RemoteEntryKind.VIDEO -> GyroColors.Primary.copy(alpha = 0.11f)
-                                RemoteEntryKind.SUBTITLE,
-                                RemoteEntryKind.AUDIO,
-                                RemoteEntryKind.OTHER -> GyroColors.SurfaceVariant.copy(alpha = 0.52f)
-                                RemoteEntryKind.DIRECTORY -> GyroColors.SurfaceVariant
-                            }
-                        )
-                    }
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (kind) {
-                RemoteEntryKind.VIDEO -> {
-                    RemoteVideoThumbnail(
-                        thumbnailUrl = entry.thumbnailUrl,
-                        circleBackdrop = true,
-                        iconSize = 24.dp,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                RemoteEntryKind.DIRECTORY -> {
-                    GyroFolderIcon()
-                }
-                RemoteEntryKind.SUBTITLE,
-                RemoteEntryKind.AUDIO,
-                RemoteEntryKind.OTHER -> {
-                    Icon(
-                        imageVector = when (kind) {
-                            RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
-                            RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
-                            else -> GyroIcons.Info
-                        },
-                        contentDescription = null,
-                        tint = GyroColors.TextMuted.copy(alpha = 0.72f),
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            }
-            if (extBadge != null) {
-                Text(
-                    text = extBadge,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (kind == RemoteEntryKind.VIDEO) GyroColors.Primary else GyroColors.TextSecondary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(GyroColors.Surface.copy(alpha = 0.85f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+        when (kind) {
+            RemoteEntryKind.VIDEO -> {
+                RemoteVideoThumbnail(
+                    thumbnailUrl = entry.thumbnailUrl,
+                    circleBackdrop = true,
+                    iconSize = 24.dp,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = if (entry.isDirectory) entry.name else entry.displayTitle,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (enabled) GyroColors.TextPrimary else GyroColors.TextMuted,
-            textAlign = if (entry.isDirectory) TextAlign.Center else TextAlign.Start,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (entry.isDirectory) {
-                Modifier.fillMaxWidth().padding(horizontal = 2.dp)
-            } else {
-                Modifier.fillMaxWidth()
-            },
-        )
-        if (!entry.isDirectory) {
-            val subtitle = when (kind) {
-                RemoteEntryKind.SUBTITLE ->
-                    "${stringResource(R.string.remote_file_type_subtitle)} · ${formattedSize(entry.sizeBytes)}"
-                RemoteEntryKind.AUDIO ->
-                    "${stringResource(R.string.remote_file_type_audio)} · ${formattedSize(entry.sizeBytes)}"
-                else -> formattedSize(entry.sizeBytes)
+            RemoteEntryKind.SUBTITLE,
+            RemoteEntryKind.AUDIO,
+            RemoteEntryKind.OTHER,
+            RemoteEntryKind.DIRECTORY -> {
+                Icon(
+                    imageVector = when (kind) {
+                        RemoteEntryKind.SUBTITLE -> GyroIcons.Subtitles
+                        RemoteEntryKind.AUDIO -> GyroIcons.AudioTrack
+                        else -> GyroIcons.Info
+                    },
+                    contentDescription = null,
+                    tint = GyroColors.TextMuted.copy(alpha = 0.72f),
+                    modifier = Modifier.size(28.dp),
+                )
             }
-            Text(
-                text = subtitle,
-                fontSize = 11.5.sp,
-                color = GyroColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

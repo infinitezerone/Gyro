@@ -6,15 +6,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -165,19 +166,29 @@ fun CollectionDetailScreen(
             }
         },
         content = { contentPadding ->
-            LazyColumn(
+            val isGrid = viewMode == PlaylistViewMode.GRID
+            val layoutDirection = LocalLayoutDirection.current
+            val resolvedPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
+                top = contentPadding.calculateTopPadding(),
+                end = contentPadding.calculateEndPadding(layoutDirection) + if (isGrid) 16.dp else 0.dp,
+                bottom = contentPadding.calculateBottomPadding(),
+            )
+            LazyVerticalGrid(
+                columns = if (isGrid) GridCells.Adaptive(minSize = 156.dp) else GridCells.Fixed(1),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(0.dp),
+                contentPadding = resolvedPadding,
+                horizontalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isGrid) 12.dp else 0.dp),
             ) {
                 when {
                     state.isLoading -> {
-                        item(key = "collection_loading") {
+                        item(key = "collection_loading", span = { GridItemSpan(maxLineSpan) }) {
                             GyroLoadingState()
                         }
                     }
                     state.children.isEmpty() -> {
-                        item(key = "collection_empty") {
+                        item(key = "collection_empty", span = { GridItemSpan(maxLineSpan) }) {
                             GyroEmptyState(
                                 icon = GyroIcons.FolderOpen,
                                 title = stringResource(R.string.playlist_folder_empty_title),
@@ -186,58 +197,34 @@ fun CollectionDetailScreen(
                         }
                     }
                     else -> {
-                    item(key = "collection_sort_header") {
-                        PlaylistSortToolbar(
-                            itemCount = sortedChildren.size,
-                            sortOrder = sortOrder,
-                            onSelectSortOrder = { next ->
-                                sortField = next.field
-                                sortAscending = next.isAscending
-                            },
-                            viewMode = viewMode,
-                            onSelectViewMode = viewModel::setViewMode,
-                            showItemCountOption = sortedChildren.any { it.isFolder },
-                        )
-                    }
-                    if (viewMode == PlaylistViewMode.GRID) {
-                        val folderNodes = sortedChildren.filter { it.isFolder }
-                        val itemNodes = sortedChildren.filterNot { it.isFolder }
+                        item(key = "collection_sort_header", span = { GridItemSpan(maxLineSpan) }) {
+                            PlaylistSortToolbar(
+                                itemCount = sortedChildren.size,
+                                sortOrder = sortOrder,
+                                onSelectSortOrder = { next ->
+                                    sortField = next.field
+                                    sortAscending = next.isAscending
+                                },
+                                viewMode = viewMode,
+                                onSelectViewMode = viewModel::setViewMode,
+                                showItemCountOption = sortedChildren.any { it.isFolder },
+                                horizontalPadding = if (isGrid) 0.dp else 16.dp,
+                            )
+                        }
                         items(
-                            items = folderNodes.chunked(2),
-                            key = { row -> "collection_grid_folder:${row.first().id}" },
-                        ) { rowNodes ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                rowNodes.forEach { node ->
+                            items = sortedChildren,
+                            key = { node -> "collection:${node.id}" },
+                        ) { node ->
+                            if (isGrid) {
+                                if (node.isFolder) {
                                     val childCount = state.childCounts[node.id] ?: 0
                                     FavoriteFolderGridCard(
                                         node = node,
                                         childCount = childCount,
                                         onClick = { onOpenCollection(node.id, node.title) },
                                         onLongClick = { actionTargetNode = node },
-                                        modifier = Modifier.weight(1f),
                                     )
-                                }
-                                if (rowNodes.size == 1) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        items(
-                            items = itemNodes.chunked(2),
-                            key = { row -> "collection_grid_item:${row.first().id}" },
-                        ) { rowNodes ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                rowNodes.forEach { node ->
+                                } else {
                                     FavoriteItemGridCard(
                                         node = node,
                                         onClick = {
@@ -250,20 +237,9 @@ fun CollectionDetailScreen(
                                             )
                                         },
                                         onMoreClick = { actionTargetNode = node },
-                                        modifier = Modifier.weight(1f),
                                     )
                                 }
-                                if (rowNodes.size == 1) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    } else {
-                        itemsIndexed(
-                            items = sortedChildren,
-                            key = { _, node -> "collection:${node.id}" },
-                        ) { index, node ->
-                            if (node.isFolder) {
+                            } else if (node.isFolder) {
                                 val childCount = state.childCounts[node.id] ?: 0
                                 MediaFolderRow(
                                     name = node.title,
@@ -297,7 +273,6 @@ fun CollectionDetailScreen(
                                 )
                             }
                         }
-                    }
                     }
                 }
             }
