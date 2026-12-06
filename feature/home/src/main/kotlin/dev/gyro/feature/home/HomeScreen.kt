@@ -351,9 +351,7 @@ fun HomeContent(
     }
 
     val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
-    val canSearchNetwork = remember(remoteSources, history) {
-        remoteSources.isNotEmpty() || history.any { it.isNetworkStream }
-    }
+    val canSearchNetwork = remember(remoteSources) { remoteSources.isNotEmpty() }
     val canSearchPlaylist = favoritesState.children.isNotEmpty() || favoritesState.allNodes.isNotEmpty()
     val resumeRecord = remember(history) { history.firstOrNull() }
     val isInlineSearchActive =

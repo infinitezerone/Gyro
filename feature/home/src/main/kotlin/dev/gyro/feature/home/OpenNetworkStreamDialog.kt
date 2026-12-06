@@ -57,6 +57,7 @@ import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.CustomHttpHeaders
+import dev.gyro.core.model.PlaybackProgress
 
 private val QUICK_SCHEMES = listOf("https://", "http://", "rtsp://", "rtmp://")
 private val QUICK_HEADER_TEMPLATES = listOf("Referer", "User-Agent", "Cookie")
@@ -71,6 +72,7 @@ fun OpenNetworkStreamDialog(
     initialUrl: String = "",
     initialHeaders: String = "",
     isResolving: Boolean = false,
+    recentStreams: List<PlaybackProgress> = emptyList(),
     favoriteFolders: List<FavoriteFolderOption> = emptyList(),
     onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     onAddFavorite: ((uri: String, title: String, folderId: String) -> Unit)? = null,
@@ -275,6 +277,42 @@ fun OpenNetworkStreamDialog(
                                 errorMessage = null
                             },
                         )
+                    }
+                }
+                if (recentStreams.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.network_recent_streams_section),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = GyroColors.TextSecondary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        recentStreams.take(4).forEach { record ->
+                            val rawTitle = StreamUrlParser.cleanStoredStreamTitle(record.title, record.uriString)
+                            val pillLabel = if (rawTitle.length > 24) {
+                                rawTitle.take(24) + "…"
+                            } else {
+                                rawTitle
+                            }
+                            QuickActionPill(
+                                label = pillLabel,
+                                icon = GyroIcons.Link,
+                                onClick = {
+                                    inputUrl = record.uriString
+                                    headersInput = record.httpHeadersRaw
+                                    headersExpanded = record.httpHeadersRaw.isNotBlank()
+                                    errorMessage = null
+                                },
+                            )
+                        }
                     }
                 }
             } else if (formatBadge != null || curlHeaderCount != null) {

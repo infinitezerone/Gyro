@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,9 +63,7 @@ import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
-import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroLargePageHeader
-import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroSortPill
@@ -79,7 +78,7 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
-import dev.gyro.feature.home.component.formatStreamSubtitle
+import dev.gyro.core.model.defaultPort
 
 enum class NetworkSourceViewMode {
     LIST,
@@ -134,11 +133,8 @@ fun HomeNetworkTab(
     val isLanAvailable = rememberIsLanAvailable()
     var sourceActionTarget by remember { mutableStateOf<RemoteSource?>(null) }
     var sourceDeleteTarget by remember { mutableStateOf<RemoteSource?>(null) }
-    var streamActionTarget by remember { mutableStateOf<PlaybackProgress?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var editingStreamRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
-    var showAllStreams by remember { mutableStateOf(false) }
-    var viewMode by rememberSaveable { mutableStateOf(NetworkSourceViewMode.LIST) }
+    var viewMode by rememberSaveable { mutableStateOf(NetworkSourceViewMode.GRID) }
     var sortField by rememberSaveable { mutableStateOf(NetworkSourceSortField.NAME) }
     var sortAscending by rememberSaveable { mutableStateOf(true) }
 
@@ -161,21 +157,7 @@ fun HomeNetworkTab(
         }
         sortRemoteSources(base, sortField, sortAscending, remoteConnectionStatuses)
     }
-    val allNetworkStreams = remember(history) { history.filter { it.isNetworkStream } }
-    val filteredStreams = remember(allNetworkStreams, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
-            allNetworkStreams
-        } else {
-            allNetworkStreams.filter { record ->
-                val title = record.title.ifBlank { StreamUrlParser.inferTitleFromUrl(record.uriString) }
-                title.contains(trimmedQuery, ignoreCase = true) ||
-                    record.uriString.contains(trimmedQuery, ignoreCase = true)
-            }
-        }
-    }
-    val displayedStreams = remember(filteredStreams, showAllStreams, trimmedQuery) {
-        if (trimmedQuery.isNotEmpty() || showAllStreams) filteredStreams else filteredStreams.take(6)
-    }
+    val recentNetworkStreams = remember(history) { history.filter { it.isNetworkStream }.take(5) }
 
     val favoriteFolderOptions = remember(favoriteFolders) {
         favoriteFolders.map { FavoriteFolderOption(it.id, it.title) }
@@ -245,62 +227,15 @@ fun HomeNetworkTab(
         )
     }
 
-    streamActionTarget?.let { record ->
-        val displayTitle = StreamUrlParser.cleanStoredStreamTitle(record.title, record.uriString)
-        MediaActionBottomSheet(
-            title = displayTitle,
-            subtitle = formatStreamSubtitle(record.uriString),
-            actions = listOf(
-                MediaActionItem(
-                    label = stringResource(R.string.action_play),
-                    icon = GyroIcons.Play,
-                    onClick = {
-                        streamActionTarget = null
-                        onPlayExistingStream(record.uriString.toUri())
-                    },
-                ),
-                MediaActionItem(
-                    label = stringResource(R.string.network_stream_edit_and_play),
-                    icon = GyroIcons.Edit,
-                    onClick = {
-                        streamActionTarget = null
-                        editingStreamRecord = record
-                    },
-                ),
-                MediaActionItem(
-                    label = stringResource(R.string.action_add_favorite),
-                    icon = GyroIcons.Star,
-                    onClick = {
-                        streamActionTarget = null
-                        requestFavorite(record.uriString, displayTitle)
-                    },
-                ),
-                MediaActionItem(
-                    label = stringResource(R.string.action_delete),
-                    icon = GyroIcons.Delete,
-                    isDestructive = true,
-                    onClick = {
-                        streamActionTarget = null
-                        onDeletePlaybackRecord(record.uriString)
-                    },
-                ),
-            ),
-            onDismiss = { streamActionTarget = null },
-        )
-    }
-
-    if (showStreamDialog || editingStreamRecord != null) {
-        val editing = editingStreamRecord
+    if (showStreamDialog) {
         OpenNetworkStreamDialog(
-            initialUrl = editing?.uriString.orEmpty(),
-            initialHeaders = editing?.httpHeadersRaw.orEmpty(),
             isResolving = isResolvingStream,
+            recentStreams = recentNetworkStreams,
             favoriteFolders = favoriteFolderOptions,
             onPlayStream = onPlayNetworkStream,
             onPlayStreamWithHeaders = onPlayNetworkStreamWithHeaders,
             onDismissRequest = {
                 if (!isResolvingStream) {
-                    editingStreamRecord = null
                     onDismissStreamDialog()
                 }
             },
@@ -309,7 +244,6 @@ fun HomeNetworkTab(
             onSubmitNetworkLink = onSubmitNetworkLink?.let { submit ->
                 { url, headers, folderId, newFolderName, done ->
                     submit(url, headers, folderId, newFolderName) {
-                        editingStreamRecord = null
                         done()
                     }
                 }
@@ -373,7 +307,7 @@ fun HomeNetworkTab(
             }
         }
 
-        if (remoteSources.isEmpty() && allNetworkStreams.isEmpty()) {
+        if (remoteSources.isEmpty()) {
             item(key = "network_empty") {
                 GyroEmptyState(
                     icon = GyroIcons.Globe,
@@ -393,7 +327,7 @@ fun HomeNetworkTab(
                     },
                 )
             }
-        } else if (trimmedQuery.isNotEmpty() && filteredSources.isEmpty() && displayedStreams.isEmpty()) {
+        } else if (trimmedQuery.isNotEmpty() && filteredSources.isEmpty()) {
             item(key = "network_search_empty") {
                 GyroEmptyState(
                     icon = GyroIcons.Search,
@@ -422,22 +356,18 @@ fun HomeNetworkTab(
                     )
                 }
                 if (viewMode == NetworkSourceViewMode.LIST) {
-                    item(key = "network_sources_group") {
-                        GyroSettingsGroup {
-                            filteredSources.forEachIndexed { index, source ->
-                                RemoteSourceGroupRow(
-                                    source = source,
-                                    status = remoteConnectionStatuses[source.id],
-                                    isLanAvailable = isLanAvailable,
-                                    isSelected = selectedRemoteSourceId == source.id,
-                                    onOpen = { onOpenRemoteSource(source.id) },
-                                    onLongClick = { sourceActionTarget = source },
-                                )
-                                if (index < filteredSources.lastIndex) {
-                                    GyroGroupDivider(insetStart = 68.dp)
-                                }
-                            }
-                        }
+                    items(
+                        items = filteredSources,
+                        key = { source -> "network_source_${source.id}" },
+                    ) { source ->
+                        RemoteSourceGroupRow(
+                            source = source,
+                            status = remoteConnectionStatuses[source.id],
+                            isLanAvailable = isLanAvailable,
+                            isSelected = selectedRemoteSourceId == source.id,
+                            onOpen = { onOpenRemoteSource(source.id) },
+                            onLongClick = { sourceActionTarget = source },
+                        )
                     }
                 } else {
                     val rows = filteredSources.chunked(2)
@@ -471,59 +401,12 @@ fun HomeNetworkTab(
                 }
             }
 
-            if (displayedStreams.isNotEmpty()) {
-                item(key = "network_streams_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 20.dp,
-                                end = 16.dp,
-                                top = if (filteredSources.isNotEmpty()) 18.dp else 6.dp,
-                                bottom = 6.dp,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.network_recent_streams_section),
-                            style = GyroTypography.SectionHeader,
-                            color = GyroColors.TextSecondary,
-                        )
-                        if (trimmedQuery.isEmpty() && filteredStreams.size > 6) {
-                            Text(
-                                text = if (showAllStreams) {
-                                    stringResource(R.string.network_streams_collapse)
-                                } else {
-                                    stringResource(
-                                        R.string.network_streams_expand_all_fmt,
-                                        filteredStreams.size,
-                                    )
-                                },
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = GyroColors.Primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showAllStreams = !showAllStreams }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
-                item(key = "network_streams_group") {
-                    GyroSettingsGroup {
-                        displayedStreams.forEachIndexed { index, record ->
-                            RecentStreamGroupRow(
-                                record = record,
-                                onPlay = { onPlayExistingStream(record.uriString.toUri()) },
-                                onMoreClick = { streamActionTarget = record },
-                            )
-                            if (index < displayedStreams.lastIndex) {
-                                GyroGroupDivider(insetStart = 68.dp)
-                            }
-                        }
-                    }
+            if (!isSearching && remoteSources.isNotEmpty()) {
+                item(key = "network_open_stream_entry") {
+                    OpenStreamQuickEntryCard(
+                        onClick = onOpenStreamDialog,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
                 }
             }
         }
@@ -601,7 +484,7 @@ private fun RemoteSourceGroupRow(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(46.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(GyroColors.Primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
@@ -610,7 +493,7 @@ private fun RemoteSourceGroupRow(
                 imageVector = if (source.type == RemoteSourceType.SMB) GyroIcons.FolderOpen else GyroIcons.Globe,
                 contentDescription = null,
                 tint = GyroColors.PrimaryLight,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -634,10 +517,11 @@ private fun RemoteSourceGroupRow(
                         .background(resolveStatusDotColor(status, needsLan)),
                 )
             }
-            if (source.rootLabel.isNotBlank()) {
+            val compactAddress = remember(source) { formatCompactSourceAddress(source) }
+            if (compactAddress.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = source.rootLabel,
+                    text = compactAddress,
                     style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                     maxLines = 1,
@@ -705,90 +589,63 @@ private fun RemoteSourceGroupRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentStreamGroupRow(
-    record: PlaybackProgress,
-    onPlay: () -> Unit,
-    onMoreClick: () -> Unit,
+private fun OpenStreamQuickEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val displayTitle = StreamUrlParser.cleanStoredStreamTitle(record.title, record.uriString)
-    val formatTag = remember(record.uriString) {
-        StreamUrlParser.detectFormatBadge(record.uriString)
-            ?.label
-            ?.substringBefore(" · ")
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onPlay,
-                onLongClick = onMoreClick,
-            )
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val containerColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant.copy(alpha = 0.7f) else GyroColors.Surface
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, GyroColors.TextSecondary.copy(alpha = 0.14f)),
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(GyroColors.Primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = GyroIcons.Link,
-                contentDescription = null,
-                tint = GyroColors.PrimaryLight,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = displayTitle,
-                style = GyroTypography.RowTitle,
-                color = GyroColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            val headerCount = remember(record.httpHeadersRaw) { record.httpHeaders.size }
-            val subtitle = if (headerCount > 0) {
-                "${formatStreamSubtitle(record.uriString)} · ${
-                    stringResource(R.string.network_stream_headers_count_fmt, headerCount)
-                }"
-            } else {
-                formatStreamSubtitle(record.uriString)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(GyroColors.Primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Link,
+                    contentDescription = null,
+                    tint = GyroColors.Primary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
             Text(
-                text = subtitle,
-                style = GyroTypography.Subtitle,
-                color = GyroColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                text = stringResource(R.string.action_open_network_stream),
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                modifier = Modifier.weight(1f),
             )
-        }
-        if (!formatTag.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = formatTag,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = GyroColors.Primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(GyroColors.Primary.copy(alpha = 0.12f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        IconButton(onClick = onMoreClick) {
             Icon(
-                imageVector = GyroIcons.MoreVert,
-                contentDescription = stringResource(R.string.cd_more_options),
-                tint = GyroColors.TextSecondary,
-                modifier = Modifier.size(20.dp),
+                imageVector = GyroIcons.ChevronRight,
+                contentDescription = null,
+                tint = GyroColors.TextMuted,
+                modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+private fun formatCompactSourceAddress(source: RemoteSource): String = when (source.type) {
+    RemoteSourceType.SMB -> if (source.share.isBlank()) source.host else "${source.host}/${source.share}"
+    RemoteSourceType.WEBDAV,
+    RemoteSourceType.OPENLIST -> {
+        val hostPort = if (source.port == source.type.defaultPort) source.host else "${source.host}:${source.port}"
+        val path = source.basePath.trim('/')
+        if (path.isEmpty()) hostPort else "$hostPort/$path"
     }
 }
 
@@ -925,18 +782,18 @@ private fun RemoteSourceGridCard(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 onClick = onOpen,
                 onLongClick = onLongClick,
             ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -945,7 +802,7 @@ private fun RemoteSourceGridCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(GyroColors.Primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
@@ -954,15 +811,19 @@ private fun RemoteSourceGridCard(
                         imageVector = if (source.type == RemoteSourceType.SMB) GyroIcons.FolderOpen else GyroIcons.Globe,
                         contentDescription = null,
                         tint = GyroColors.PrimaryLight,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = source.type.name,
+                        text = when (source.type) {
+                            RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
+                            RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
+                            RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = GyroColors.TextSecondary,
@@ -977,6 +838,17 @@ private fun RemoteSourceGridCard(
                             .clip(CircleShape)
                             .background(resolveStatusDotColor(status, needsLan)),
                     )
+                    IconButton(
+                        onClick = onLongClick,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more_options),
+                            tint = GyroColors.TextSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
             Text(
@@ -987,7 +859,7 @@ private fun RemoteSourceGridCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = source.rootLabel.ifBlank { source.host },
+                text = remember(source) { formatCompactSourceAddress(source) },
                 style = GyroTypography.Subtitle,
                 color = GyroColors.TextSecondary,
                 maxLines = 1,
