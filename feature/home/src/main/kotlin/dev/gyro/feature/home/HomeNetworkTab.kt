@@ -157,7 +157,6 @@ fun HomeNetworkTab(
         }
         sortRemoteSources(base, sortField, sortAscending, remoteConnectionStatuses)
     }
-    val recentNetworkStreams = remember(history) { history.filter { it.isNetworkStream }.take(5) }
 
     val favoriteFolderOptions = remember(favoriteFolders) {
         favoriteFolders.map { FavoriteFolderOption(it.id, it.title) }
@@ -230,7 +229,6 @@ fun HomeNetworkTab(
     if (showStreamDialog) {
         OpenNetworkStreamDialog(
             isResolving = isResolvingStream,
-            recentStreams = recentNetworkStreams,
             favoriteFolders = favoriteFolderOptions,
             onPlayStream = onPlayNetworkStream,
             onPlayStreamWithHeaders = onPlayNetworkStreamWithHeaders,
@@ -337,23 +335,29 @@ fun HomeNetworkTab(
             }
         } else {
             if (filteredSources.isNotEmpty()) {
-                item(key = "network_header") {
-                    NetworkSourcesToolbar(
-                        sourceCount = filteredSources.size,
-                        viewMode = viewMode,
-                        sortField = sortField,
-                        sortAscending = sortAscending,
-                        onSelectViewMode = { viewMode = it },
-                        onSelectSortField = { field ->
-                            if (sortField == field) {
-                                sortAscending = !sortAscending
-                            } else {
-                                sortField = field
-                                sortAscending = field != NetworkSourceSortField.STATUS
-                            }
-                        },
-                        onToggleDirection = { sortAscending = !sortAscending },
-                    )
+                if (filteredSources.size > 1 || viewMode == NetworkSourceViewMode.LIST) {
+                    item(key = "network_header") {
+                        NetworkSourcesToolbar(
+                            sourceCount = filteredSources.size,
+                            viewMode = viewMode,
+                            sortField = sortField,
+                            sortAscending = sortAscending,
+                            onSelectViewMode = { viewMode = it },
+                            onSelectSortField = { field ->
+                                if (sortField == field) {
+                                    sortAscending = !sortAscending
+                                } else {
+                                    sortField = field
+                                    sortAscending = field != NetworkSourceSortField.STATUS
+                                }
+                            },
+                            onToggleDirection = { sortAscending = !sortAscending },
+                        )
+                    }
+                } else {
+                    item(key = "network_header_spacer") {
+                        Spacer(Modifier.height(4.dp))
+                    }
                 }
                 if (viewMode == NetworkSourceViewMode.LIST) {
                     items(
@@ -755,52 +759,45 @@ private fun RemoteSourceGridCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                IconButton(
+                    onClick = onLongClick,
+                    modifier = Modifier.size(28.dp),
                 ) {
-                    Text(
-                        text = when (source.type) {
-                            RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
-                            RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
-                            RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = GyroColors.TextSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(GyroColors.SurfaceVariant.copy(alpha = 0.7f))
-                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    Icon(
+                        imageVector = GyroIcons.MoreVert,
+                        contentDescription = stringResource(R.string.cd_more_options),
+                        tint = GyroColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(resolveStatusDotColor(status, needsLan)),
-                    )
-                    IconButton(
-                        onClick = onLongClick,
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.MoreVert,
-                            contentDescription = stringResource(R.string.cd_more_options),
-                            tint = GyroColors.TextSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
                 }
             }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = source.name.ifBlank { source.host },
+                    style = GyroTypography.RowTitle,
+                    color = GyroColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(resolveStatusDotColor(status, needsLan)),
+                )
+            }
+            val protocolLabel = when (source.type) {
+                RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
+                RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
+                RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
+            }
+            val compactAddress = remember(source) { formatCompactSourceAddress(source) }
             Text(
-                text = source.name.ifBlank { source.host },
-                style = GyroTypography.RowTitle,
-                color = GyroColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = remember(source) { formatCompactSourceAddress(source) },
+                text = if (compactAddress.isNotBlank()) "$protocolLabel · $compactAddress" else protocolLabel,
                 style = GyroTypography.Subtitle,
                 color = GyroColors.TextSecondary,
                 maxLines = 1,

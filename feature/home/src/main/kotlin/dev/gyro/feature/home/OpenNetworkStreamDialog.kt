@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,8 +23,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,10 +53,6 @@ import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.CustomHttpHeaders
-import dev.gyro.core.model.PlaybackProgress
-
-private val QUICK_SCHEMES = listOf("https://", "http://", "rtsp://", "rtmp://")
-private val QUICK_HEADER_TEMPLATES = listOf("Referer", "User-Agent", "Cookie")
 
 fun isValidStreamUrl(url: String): Boolean = StreamUrlParser.isValidStreamUrl(url)
 
@@ -71,7 +64,6 @@ fun OpenNetworkStreamDialog(
     initialUrl: String = "",
     initialHeaders: String = "",
     isResolving: Boolean = false,
-    recentStreams: List<PlaybackProgress> = emptyList(),
     favoriteFolders: List<FavoriteFolderOption> = emptyList(),
     onPlayStreamWithHeaders: ((Uri, Map<String, String>) -> Unit)? = null,
     onAddFavorite: ((uri: String, title: String, folderId: String) -> Unit)? = null,
@@ -202,21 +194,7 @@ fun OpenNetworkStreamDialog(
                 .padding(horizontal = 20.dp),
         ) {
             val clipSuggestion = clipboardParsed
-            val showClipboardCard = clipSuggestion != null && inputUrl.trim() != clipSuggestion.url
-            if (showClipboardCard && clipSuggestion != null) {
-                ClipboardSuggestionCard(
-                    parsed = clipSuggestion,
-                    onFill = {
-                        focusManager.clearFocus()
-                        applyParsedInput(clipSuggestion)
-                    },
-                    onPlayNow = {
-                        focusManager.clearFocus()
-                        playResolved(clipSuggestion.url, clipSuggestion.headers)
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
-            }
+            val showClipboardHint = clipSuggestion != null && inputUrl.trim() != clipSuggestion.url
 
             GyroTextField(
                 value = inputUrl,
@@ -234,7 +212,7 @@ fun OpenNetworkStreamDialog(
                 placeholder = stringResource(R.string.network_stream_hint),
                 errorText = errorMessage,
                 showClearButton = true,
-                autoFocus = clipboardChecked && clipboardParsed == null,
+                autoFocus = true,
                 singleLine = false,
                 minLines = 1,
                 maxLines = 3,
@@ -248,18 +226,50 @@ fun OpenNetworkStreamDialog(
             Spacer(Modifier.height(8.dp))
 
             if (inputUrl.isBlank()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!showClipboardCard) {
+                if (showClipboardHint && clipSuggestion != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                focusManager.clearFocus()
+                                applyParsedInput(clipSuggestion)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.ContentCopy,
+                            contentDescription = null,
+                            tint = GyroColors.Primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.network_stream_action_paste),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = GyroColors.Primary,
+                        )
+                        Text(
+                            text = StreamUrlParser.inferTitleFromUrl(clipSuggestion.url),
+                            fontSize = 12.5.sp,
+                            color = GyroColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         QuickActionPill(
                             label = stringResource(R.string.network_stream_action_paste),
                             icon = GyroIcons.ContentCopy,
-                            highlighted = true,
+                            highlighted = false,
                             onClick = {
                                 val clip = clipboardManager.getText()?.text.orEmpty()
                                 val parsed = StreamUrlParser.parseSmartInput(clip)
@@ -272,53 +282,8 @@ fun OpenNetworkStreamDialog(
                             },
                         )
                     }
-                    QUICK_SCHEMES.forEach { scheme ->
-                        QuickActionPill(
-                            label = scheme,
-                            onClick = {
-                                inputUrl = scheme
-                                errorMessage = null
-                            },
-                        )
-                    }
                 }
-                if (recentStreams.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.network_recent_streams_section),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = GyroColors.TextSecondary,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        recentStreams.take(4).forEach { record ->
-                            val rawTitle = StreamUrlParser.cleanStoredStreamTitle(record.title, record.uriString)
-                            val pillLabel = if (rawTitle.length > 24) {
-                                rawTitle.take(24) + "…"
-                            } else {
-                                rawTitle
-                            }
-                            QuickActionPill(
-                                label = pillLabel,
-                                icon = GyroIcons.Link,
-                                onClick = {
-                                    inputUrl = record.uriString
-                                    headersInput = record.httpHeadersRaw
-                                    headersExpanded = record.httpHeadersRaw.isNotBlank()
-                                    errorMessage = null
-                                },
-                            )
-                        }
-                    }
-                }
-            } else if (formatBadge != null || curlHeaderCount != null) {
+            } else if (formatBadge != null || curlHeaderCount != null || liveParsed?.schemeInferred == true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -377,7 +342,9 @@ fun OpenNetworkStreamDialog(
                     append(parsedHeaderCount)
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
+            val headersHighlight = headersExpanded || parsedHeaderCount > 0
+            val headersColor = if (headersHighlight) GyroColors.Primary else GyroColors.TextSecondary
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -397,7 +364,7 @@ fun OpenNetworkStreamDialog(
                     Icon(
                         imageVector = GyroIcons.ChevronRight,
                         contentDescription = null,
-                        tint = GyroColors.Primary,
+                        tint = headersColor,
                         modifier = Modifier
                             .size(16.dp)
                             .rotate(headersChevronRotation),
@@ -405,48 +372,38 @@ fun OpenNetworkStreamDialog(
                     Text(
                         text = headersToggleTitle,
                         fontSize = 13.sp,
-                        color = GyroColors.Primary,
+                        color = headersColor,
                         fontWeight = FontWeight.Medium,
                     )
                 }
                 if (onAddFavorite != null) {
-                    QuickActionPill(
-                        label = stringResource(R.string.action_add_favorite),
-                        icon = GyroIcons.Star,
-                        highlighted = favoriteChecked,
-                        onClick = { favoriteChecked = !favoriteChecked },
-                    )
+                    val favColor = if (favoriteChecked) GyroColors.Primary else GyroColors.TextSecondary
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { favoriteChecked = !favoriteChecked }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = GyroIcons.Star,
+                            contentDescription = null,
+                            tint = favColor,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.action_add_favorite),
+                            fontSize = 13.sp,
+                            color = favColor,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
 
             AnimatedVisibility(visible = headersExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        QUICK_HEADER_TEMPLATES.forEach { headerKey ->
-                            QuickActionPill(
-                                label = "+ $headerKey",
-                                onClick = {
-                                    val prefix = "$headerKey:"
-                                    val alreadyExists = headersInput.lineSequence().any {
-                                        it.trimStart().startsWith(prefix, ignoreCase = true)
-                                    }
-                                    if (!alreadyExists) {
-                                        headersInput = if (headersInput.isBlank()) {
-                                            "$headerKey: "
-                                        } else {
-                                            headersInput.trimEnd() + "\n$headerKey: "
-                                        }
-                                        headersErrorMessage = null
-                                    }
-                                },
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.padding(top = 6.dp)) {
                     GyroTextField(
                         value = headersInput,
                         onValueChange = {
@@ -462,77 +419,17 @@ fun OpenNetworkStreamDialog(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(20.dp))
 
             GyroButton(
                 text = stringResource(if (isResolving) R.string.remote_loading else R.string.action_play),
                 icon = if (isResolving) null else GyroIcons.Play,
                 enabled = liveParsed != null && !isResolving,
                 onClick = { submitPlay() },
+                height = 48.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun ClipboardSuggestionCard(
-    parsed: ParsedStreamInput,
-    onFill: () -> Unit,
-    onPlayNow: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = GyroColors.Primary.copy(alpha = 0.08f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = GyroIcons.Link,
-                contentDescription = null,
-                tint = GyroColors.Primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (parsed.fromCurl) {
-                        stringResource(R.string.network_stream_clipboard_curl_fmt, parsed.headers.size)
-                    } else {
-                        stringResource(R.string.network_stream_clipboard_detected)
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = GyroColors.Primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = parsed.url,
-                    fontSize = 12.sp,
-                    color = GyroColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            QuickActionPill(
-                label = stringResource(R.string.network_stream_action_fill),
-                onClick = onFill,
-            )
-            Spacer(Modifier.width(6.dp))
-            QuickActionPill(
-                label = stringResource(R.string.network_stream_action_paste_play),
-                highlighted = true,
-                onClick = onPlayNow,
-            )
         }
     }
 }
