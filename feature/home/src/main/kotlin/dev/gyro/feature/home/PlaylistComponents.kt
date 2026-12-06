@@ -93,6 +93,7 @@ internal fun playFavoriteItem(
         height = 0,
         dateModified = 0,
         folderName = "",
+        folderKey = parentId?.takeIf { it.isNotBlank() }?.let { "collection:$it" },
     )
 
     val mediaItem = node.toPlayableMediaItem()
@@ -109,6 +110,7 @@ internal fun playFavoriteItem(
         }
         uri.startsWith("content://", ignoreCase = true) ||
             uri.startsWith("file://", ignoreCase = true) ||
+            node.parentId != null ||
             siblings.count { !it.isFolder && !isDirectoryShortcut(it) } > 1 -> {
             val queue = playableSiblingQueue(mediaItem, siblings) { it.toPlayableMediaItem() }
             onPlayVideo(mediaItem, queue)
