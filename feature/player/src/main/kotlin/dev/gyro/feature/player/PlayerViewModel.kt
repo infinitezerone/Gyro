@@ -10,6 +10,7 @@ import dev.gyro.core.data.repository.DefaultEngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ScreenshotRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
@@ -33,6 +34,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSearchResult
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SkipProfile
@@ -58,6 +60,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -109,7 +112,7 @@ internal fun renderBackendNoticeOf(state: RenderBackendState): RenderBackendNoti
 }
 
 @HiltViewModel
-class PlayerViewModel @Inject constructor(
+class PlayerViewModel internal constructor(
     val session: PlaybackSession,
     private val settingsRepository: SettingsRepository,
     private val thumbnailRepository: ThumbnailRepository,
@@ -120,12 +123,49 @@ class PlayerViewModel @Inject constructor(
     private val subtitleFontRepository: SubtitleFontRepository,
     private val favoritesRepository: FavoritesRepository,
     engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
+    private val playbackHistoryRepository: PlaybackHistoryRepository? = null,
 ) : ViewModel() {
+
+    @Inject
+    constructor(
+        session: PlaybackSession,
+        settingsRepository: SettingsRepository,
+        thumbnailRepository: ThumbnailRepository,
+        screenshotRepository: ScreenshotRepository,
+        subtitleRepository: SubtitleRepository,
+        onlineSubtitleRepository: OnlineSubtitleRepository,
+        customFolderRepository: CustomFolderRepository,
+        subtitleFontRepository: SubtitleFontRepository,
+        favoritesRepository: FavoritesRepository,
+        playbackHistoryRepository: PlaybackHistoryRepository,
+        engineCoreInfoProvider: EngineCoreInfoProvider,
+    ) : this(
+        session,
+        settingsRepository,
+        thumbnailRepository,
+        screenshotRepository,
+        subtitleRepository,
+        onlineSubtitleRepository,
+        customFolderRepository,
+        subtitleFontRepository,
+        favoritesRepository,
+        engineCoreInfoProvider,
+        playbackHistoryRepository,
+    )
 
     val bundledMpvVersion: String = engineCoreInfoProvider.engineCoreInfo.value.mpvVersion
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
+
+    val playlistProgress: StateFlow<Map<String, PlaybackProgress>> =
+        (playbackHistoryRepository?.recentHistory ?: flowOf(emptyList()))
+            .map { list -> list.associateBy { it.uriString } }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = emptyMap(),
+            )
 
     /**
      * 用户在失败卡片里确认：把持久化的渲染后端改成 gpu。

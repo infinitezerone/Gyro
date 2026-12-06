@@ -9,6 +9,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSourceStatus
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
 import dev.gyro.core.model.SUBTITLE_BORDER_SIZE_DEFAULT
@@ -52,6 +53,7 @@ data class PlayerSheetUiState(
     val playlist: List<VideoMediaItem> = emptyList(),
     val currentPlaylistIndex: Int = -1,
     val playlistRepeatMode: PlaylistRepeatMode = PlaylistRepeatMode.SEQUENTIAL,
+    val playlistProgress: Map<String, PlaybackProgress> = emptyMap(),
     val chapters: List<ChapterInfo> = emptyList(),
     val currentChapterIndex: Int = -1,
     val editions: List<EditionInfo> = emptyList(),

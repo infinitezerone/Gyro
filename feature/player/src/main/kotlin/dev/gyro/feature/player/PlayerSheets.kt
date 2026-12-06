@@ -154,6 +154,7 @@ internal fun PlayerSheetsHost(
 
     val fps = telemetry.fps
     val droppedFrames = telemetry.droppedFrames
+    val playlistProgress by viewModel.playlistProgress.collectAsStateWithLifecycle()
     val currentMediaInfo = mediaInfo ?: MediaInfo(
         title = mediaTitle,
         pathOrUri = activeUri?.toString() ?: "",
@@ -164,6 +165,7 @@ internal fun PlayerSheetsHost(
         playlist = playlist,
         currentPlaylistIndex = currentPlaylistIndex,
         playlistRepeatMode = playlistRepeatMode,
+        playlistProgress = playlistProgress,
         chapters = snapshot.chapters,
         currentChapterIndex = snapshot.currentChapter,
         editions = snapshot.editions,

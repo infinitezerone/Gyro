@@ -47,6 +47,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -99,11 +100,33 @@ internal fun PlaylistPanelContent(
                 val isLocalUri = item.uriString.startsWith("content://", ignoreCase = true) ||
                     item.uriString.startsWith("file://", ignoreCase = true)
                 val remoteThumb = item.thumbnailUrl?.takeIf { it.isNotBlank() }
-                val metadataLine = remember(item.resolutionBadge, item.sizeBytes) {
-                    listOfNotNull(
-                        item.resolutionBadge,
-                        item.formattedSize.takeIf { item.sizeBytes > 0L },
-                    ).joinToString(" · ")
+                val history = state.playlistProgress[item.uriString]
+                val effectiveDurationMs = if (isCurrent) {
+                    state.durationMs.takeIf { it > 0L }
+                        ?: item.durationMs.takeIf { it > 0L }
+                        ?: history?.durationMs
+                        ?: 0L
+                } else {
+                    item.durationMs.takeIf { it > 0L } ?: history?.durationMs ?: 0L
+                }
+                val effectivePositionMs = if (isCurrent) {
+                    state.currentTimePosMs
+                } else {
+                    history?.positionMs ?: 0L
+                }
+                val progressFraction = when {
+                    effectiveDurationMs <= 0L -> 0f
+                    isCurrent -> (effectivePositionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0f, 1f)
+                    history?.isCompleted == true -> 1f
+                    effectivePositionMs > 2_000L ->
+                        (effectivePositionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0f, 1f)
+                    else -> 0f
+                }
+                val subtitleText = when {
+                    effectiveDurationMs > 0L && (isCurrent || effectivePositionMs > 2_000L) ->
+                        "${formatDuration(effectivePositionMs.coerceAtMost(effectiveDurationMs))} / ${formatDuration(effectiveDurationMs)}"
+                    effectiveDurationMs > 0L -> formatDuration(effectiveDurationMs)
+                    else -> ""
                 }
 
                 Row(
@@ -114,7 +137,7 @@ internal fun PlaylistPanelContent(
                             if (isCurrent) GyroColors.Primary.copy(alpha = 0.14f) else Color.Transparent,
                         )
                         .let { base ->
-                            if (isEditing) base else base.clickable { callbacks.onSelectPlaylistItem(index) }
+                            if (isEditing || isCurrent) base else base.clickable { callbacks.onSelectPlaylistItem(index) }
                         }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -180,23 +203,10 @@ internal fun PlaylistPanelContent(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                        } else {
-                            Text(
-                                text = "${index + 1}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(4.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
                         }
-                        if (item.durationMs > 0L) {
+                        if (effectiveDurationMs > 0L) {
                             Text(
-                                text = item.formattedDuration,
+                                text = formatDuration(effectiveDurationMs),
                                 fontSize = 10.sp,
                                 color = Color.White,
                                 style = TextStyle(
@@ -205,11 +215,31 @@ internal fun PlaylistPanelContent(
                                 ),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(4.dp)
+                                    .padding(
+                                        start = 4.dp,
+                                        end = 4.dp,
+                                        bottom = if (progressFraction > 0f) 5.dp else 4.dp,
+                                    )
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(Color.Black.copy(alpha = 0.72f))
                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                             )
+                        }
+                        if (progressFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .height(2.5.dp)
+                                    .background(Color.White.copy(alpha = 0.28f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progressFraction)
+                                        .height(2.5.dp)
+                                        .background(GyroColors.Primary),
+                                )
+                            }
                         }
                     }
 
@@ -224,14 +254,18 @@ internal fun PlaylistPanelContent(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (metadataLine.isNotEmpty()) {
+                        if (subtitleText.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = metadataLine,
+                                text = subtitleText,
                                 fontSize = 11.sp,
                                 color = GyroColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontFeatureSettings = "tnum",
+                                ),
                             )
                         }
                     }
