@@ -4,4 +4,9 @@
     <string name="media_details_path">路径</string>
     <string name="media_details_modified_time">修改时间</string>
     <string name="media_details_copied">已复制</string>
+    <string name="media_details_source">来源</string>
+    <string name="media_details_link">链接</string>
+    <string name="media_details_last_played">最近观看</string>
+    <string name="media_details_created_time">创建时间</string>
+    <string name="media_details_item_count">包含项目</string>
 </resources>

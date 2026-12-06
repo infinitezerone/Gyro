@@ -4,4 +4,9 @@
     <string name="media_details_path">Path</string>
     <string name="media_details_modified_time">Modified</string>
     <string name="media_details_copied">Copied</string>
+    <string name="media_details_source">Source</string>
+    <string name="media_details_link">Link</string>
+    <string name="media_details_last_played">Last played</string>
+    <string name="media_details_created_time">Created</string>
+    <string name="media_details_item_count">Items</string>
 </resources>

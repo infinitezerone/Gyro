@@ -22,13 +22,18 @@ import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.feature.home.component.formatStreamSubtitle
+import dev.gyro.feature.home.component.resolveLocalDisplayPath
 
 /**
  * 播放历史独立浏览页。
@@ -51,6 +56,7 @@ fun HistoryScreen(
     val readyFeed = uiState.mediaFeed as? dev.gyro.core.domain.model.MediaFeedState.Ready
     var showClearConfirm by remember { mutableStateOf(false) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var detailTargetRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
@@ -185,8 +191,75 @@ fun HistoryScreen(
                         }
                     }
                 },
+                onViewDetails = { record -> detailTargetRecord = record },
                 contentPadding = contentPadding,
             )
         }
     )
+
+    detailTargetRecord?.let { record ->
+        val localMatch = readyFeed?.rawVideos?.firstOrNull { it.uriString == record.uriString }
+        val displayTitle = localMatch?.displayName
+            ?: record.title.ifBlank { record.uriString.substringAfterLast('/') }
+        val sourceLabel = when {
+            record.uriString.startsWith("gyrodav://", ignoreCase = true) ->
+                stringResource(R.string.remote_type_webdav)
+            record.uriString.startsWith("gyroopenlist://", ignoreCase = true) ->
+                stringResource(R.string.remote_type_openlist)
+            record.uriString.startsWith("gyrosmb://", ignoreCase = true) ->
+                stringResource(R.string.remote_type_smb)
+            record.isNetworkStream -> formatStreamSubtitle(record.uriString)
+            else -> stringResource(R.string.home_local_group)
+        }
+        val pathOrLinkRow = when {
+            localMatch != null -> resolveLocalDisplayPath(localMatch)?.let {
+                MediaDetailRow(stringResource(R.string.media_details_path), it, copyable = true)
+            }
+            RemoteUri.isRemoteUri(record.uriString) -> {
+                val remotePath = RemoteUri.path(record.uriString)?.ifBlank { "/" } ?: "/"
+                MediaDetailRow(stringResource(R.string.media_details_path), remotePath, copyable = true)
+            }
+            record.isNetworkStream ->
+                MediaDetailRow(stringResource(R.string.media_details_link), record.uriString, copyable = true)
+            else -> null
+        }
+        val width = localMatch?.width?.takeIf { it > 0 } ?: record.videoWidth
+        val height = localMatch?.height?.takeIf { it > 0 } ?: record.videoHeight
+        val durationMs = localMatch?.durationMs?.takeIf { it > 0L } ?: record.durationMs
+        val formatBadge = localMatch?.let {
+            it.mimeType?.substringAfterLast('/')?.uppercase()
+                ?: it.displayName.substringAfterLast('.', "").takeIf { ext -> ext.isNotBlank() }?.uppercase()
+        }
+        val detailRows = listOfNotNull(
+            MediaDetailRow(stringResource(R.string.video_details_filename), displayTitle, copyable = true),
+            pathOrLinkRow,
+            MediaDetailRow(stringResource(R.string.media_details_source), sourceLabel),
+            if (width > 0 && height > 0) {
+                MediaDetailRow(stringResource(R.string.video_details_resolution), "$width × $height")
+            } else {
+                null
+            },
+            if (durationMs > 0L) {
+                MediaDetailRow(
+                    stringResource(R.string.video_details_duration),
+                    dev.gyro.core.model.time.formatDuration(durationMs),
+                )
+            } else {
+                null
+            },
+            localMatch?.let { MediaDetailRow(stringResource(R.string.video_details_size), it.formattedSize) },
+            formatBadge?.let { MediaDetailRow(stringResource(R.string.video_details_format), it) },
+            localMatch?.let { formatMediaDateTime(it.dateModified) }?.let {
+                MediaDetailRow(stringResource(R.string.media_details_modified_time), it)
+            },
+            formatMediaDateTime(record.lastPlayedTimestamp)?.let {
+                MediaDetailRow(stringResource(R.string.media_details_last_played), it)
+            },
+        )
+        GyroMediaDetailsDialog(
+            title = stringResource(R.string.video_details_title),
+            rows = detailRows,
+            onDismiss = { detailTargetRecord = null },
+        )
+    }
 }

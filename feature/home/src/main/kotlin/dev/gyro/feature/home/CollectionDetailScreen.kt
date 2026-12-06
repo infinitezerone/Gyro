@@ -75,6 +75,7 @@ fun CollectionDetailScreen(
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var sortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
     var sortAscending by rememberSaveable { mutableStateOf(false) }
 
@@ -372,6 +373,16 @@ fun CollectionDetailScreen(
                 )
                 add(
                     MediaActionItem(
+                        label = stringResource(R.string.action_view_details),
+                        icon = GyroIcons.Info,
+                        onClick = {
+                            actionTargetNode = null
+                            detailTargetNode = node
+                        },
+                    ),
+                )
+                add(
+                    MediaActionItem(
                         label = stringResource(R.string.favorite_move_to),
                         icon = GyroIcons.FolderOpen,
                         onClick = {
@@ -453,6 +464,14 @@ fun CollectionDetailScreen(
                 viewModel.addLink(url)
             },
             onDismiss = { showAddLinkDialog = false },
+        )
+    }
+
+    detailTargetNode?.let { node ->
+        FavoriteNodeDetailsDialog(
+            node = node,
+            childCount = state.childCounts[node.id] ?: 0,
+            onDismiss = { detailTargetNode = null },
         )
     }
 }

@@ -438,7 +438,7 @@ internal fun sortShortLabelRes(order: dev.gyro.core.domain.model.VideoSortOrder)
     dev.gyro.core.domain.model.VideoSortOrder.DURATION_ASC -> R.string.sort_short_duration_desc
 }
 
-private fun resolveLocalDisplayPath(item: VideoMediaItem): String? {
+internal fun resolveLocalDisplayPath(item: VideoMediaItem): String? {
     val key = item.folderKey.orEmpty()
     val folderPath = when {
         key.startsWith("ms:bucket:") -> null

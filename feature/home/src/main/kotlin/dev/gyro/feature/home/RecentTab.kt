@@ -64,6 +64,7 @@ fun RecentTab(
     onAddFavorite: ((PlaybackProgress) -> Unit)? = null,
     canOpenFolder: (PlaybackProgress) -> Boolean = { false },
     onOpenFolder: ((PlaybackProgress) -> Unit)? = null,
+    onViewDetails: ((PlaybackProgress) -> Unit)? = null,
 ) {
     val clipboardManager = LocalClipboardManager.current
     var filter by rememberSaveable { mutableStateOf(RecentFilter.ALL) }
@@ -173,6 +174,18 @@ fun RecentTab(
                         onClick = {
                             actionTarget = null
                             clipboardManager.setText(AnnotatedString(record.uriString))
+                        },
+                    ),
+                )
+            }
+            if (onViewDetails != null) {
+                add(
+                    MediaActionItem(
+                        label = stringResource(R.string.action_view_details),
+                        icon = GyroIcons.Info,
+                        onClick = {
+                            actionTarget = null
+                            onViewDetails(record)
                         },
                     ),
                 )

@@ -65,6 +65,7 @@ fun HomePlaylistTab(
     var actionTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
+    var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var sortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
     var sortAscending by rememberSaveable { mutableStateOf(false) }
     var fallbackViewMode by rememberSaveable { mutableStateOf(PlaylistViewMode.LIST) }
@@ -354,6 +355,16 @@ fun HomePlaylistTab(
                 )
                 add(
                     MediaActionItem(
+                        label = stringResource(R.string.action_view_details),
+                        icon = GyroIcons.Info,
+                        onClick = {
+                            actionTargetNode = null
+                            detailTargetNode = node
+                        },
+                    ),
+                )
+                add(
+                    MediaActionItem(
                         label = stringResource(R.string.favorite_move_to),
                         icon = GyroIcons.FolderOpen,
                         onClick = {
@@ -423,6 +434,14 @@ fun HomePlaylistTab(
             },
             onDismiss = { deleteTargetNode = null },
             isDestructive = true,
+        )
+    }
+
+    detailTargetNode?.let { node ->
+        FavoriteNodeDetailsDialog(
+            node = node,
+            childCount = favoritesState.childCounts[node.id] ?: 0,
+            onDismiss = { detailTargetNode = null },
         )
     }
 }

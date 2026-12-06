@@ -47,13 +47,16 @@ import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewOption
 import dev.gyro.core.designsystem.component.GyroFloatingMenuViewToggleRow
 import dev.gyro.core.designsystem.component.GyroFolderIcon
+import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroNameInputDialog
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroSortPill
 import dev.gyro.core.designsystem.component.GyroTextField
+import dev.gyro.core.designsystem.component.MediaDetailRow
 import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
@@ -477,4 +480,64 @@ internal fun PlaylistSortToolbar(
             )
         }
     }
+}
+
+@Composable
+internal fun FavoriteNodeDetailsDialog(
+    node: FavoriteNode,
+    childCount: Int,
+    onDismiss: () -> Unit,
+) {
+    if (node.isFolder) {
+        val rows = listOfNotNull(
+            MediaDetailRow(stringResource(R.string.video_details_filename), node.title, copyable = true),
+            MediaDetailRow(
+                stringResource(R.string.media_details_item_count),
+                stringResource(R.string.playlist_item_count_fmt, childCount),
+            ),
+            formatMediaDateTime(node.createdAtEpochMs)?.let {
+                MediaDetailRow(stringResource(R.string.media_details_created_time), it)
+            },
+        )
+        GyroMediaDetailsDialog(
+            title = stringResource(R.string.media_details_title),
+            rows = rows,
+            onDismiss = onDismiss,
+        )
+        return
+    }
+
+    val isDirectory = isDirectoryShortcut(node)
+    val pathOrLinkRow = when {
+        RemoteUri.isRemoteUri(node.targetUri) -> {
+            val remotePath = RemoteUri.path(node.targetUri)?.ifBlank { "/" } ?: "/"
+            MediaDetailRow(stringResource(R.string.media_details_path), remotePath, copyable = true)
+        }
+        node.targetUri.startsWith("http://", ignoreCase = true) ||
+            node.targetUri.startsWith("https://", ignoreCase = true) ||
+            node.targetUri.startsWith("rtsp://", ignoreCase = true) ||
+            node.targetUri.startsWith("rtmp://", ignoreCase = true) ||
+            node.targetUri.startsWith("rtmps://", ignoreCase = true) ->
+            MediaDetailRow(stringResource(R.string.media_details_link), node.targetUri, copyable = true)
+        node.targetUri.startsWith("file://", ignoreCase = true) ->
+            node.targetUri.toUri().path?.takeIf { it.isNotBlank() }?.let {
+                MediaDetailRow(stringResource(R.string.media_details_path), it, copyable = true)
+            }
+        else -> null
+    }
+    val rows = listOfNotNull(
+        MediaDetailRow(stringResource(R.string.video_details_filename), node.title, copyable = true),
+        pathOrLinkRow,
+        MediaDetailRow(stringResource(R.string.media_details_source), favoriteItemSubtitle(node)),
+        formatMediaDateTime(node.createdAtEpochMs)?.let {
+            MediaDetailRow(stringResource(R.string.media_details_created_time), it)
+        },
+    )
+    GyroMediaDetailsDialog(
+        title = stringResource(
+            if (isDirectory) R.string.media_details_title else R.string.video_details_title,
+        ),
+        rows = rows,
+        onDismiss = onDismiss,
+    )
 }
