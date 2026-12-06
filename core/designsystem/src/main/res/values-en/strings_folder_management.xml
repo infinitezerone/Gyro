@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="folders_added_section_title">Added Folders</string>
+    <string name="folders_added_section_hint">For external storage, hidden folders, and local subtitles</string>
+    <string name="folders_added_empty_desc">Tap to choose a folder to add</string>
+    <string name="folders_action_add">Add folder</string>
+    <string name="folders_list_expand_fmt">Show all (%1$d)</string>
+    <string name="folders_list_collapse">Show less</string>
     <string name="folders_excluded_section_title">Excluded Folders</string>
     <string name="folders_excluded_empty_hint">Tap "Choose folders" or long-press any folder on Home to exclude it</string>
     <string name="folders_action_pick_hidden">Choose folders</string>

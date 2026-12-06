@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="folders_added_section_title">已添加的文件夹</string>
+    <string name="folders_added_section_hint">支持外置存储、隐藏文件夹和同目录字幕</string>
+    <string name="folders_added_empty_desc">点击选择要添加的文件夹</string>
+    <string name="folders_action_add">添加文件夹</string>
+    <string name="folders_list_expand_fmt">展开全部（共 %1$d 个）</string>
+    <string name="folders_list_collapse">收起</string>
     <string name="folders_excluded_section_title">排除的文件夹</string>
     <string name="folders_excluded_empty_hint">点击「选择文件夹」或在首页长按文件夹即可排除</string>
     <string name="folders_action_pick_hidden">选择文件夹</string>

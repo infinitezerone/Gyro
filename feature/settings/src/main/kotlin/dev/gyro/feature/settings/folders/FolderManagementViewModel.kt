@@ -128,10 +128,12 @@ class FolderManagementViewModel @Inject constructor(
         }
     }
 
-    fun loadFolders() {
+    fun loadFolders(showLoading: Boolean = true) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
+            if (showLoading) {
+                _uiState.update { it.copy(isLoading = true) }
+            }
             try {
                 val details = customFolderRepository.getFolderDetails()
                 _uiState.update { it.copy(isLoading = false, folders = details) }
@@ -145,7 +147,7 @@ class FolderManagementViewModel @Inject constructor(
 
     fun refreshMediaLibrary() {
         mediaRepository.requestRefresh()
-        loadFolders()
+        loadFolders(showLoading = false)
     }
 
     fun beginMediaPermissionRequest(
@@ -168,7 +170,7 @@ class FolderManagementViewModel @Inject constructor(
     fun addFolder(uri: Uri) {
         viewModelScope.launch {
             if (customFolderRepository.addFolder(uri)) {
-                loadFolders()
+                loadFolders(showLoading = false)
             }
         }
     }
@@ -176,7 +178,7 @@ class FolderManagementViewModel @Inject constructor(
     fun revokeFolder(uri: Uri) {
         viewModelScope.launch {
             customFolderRepository.removeFolder(uri)
-            loadFolders()
+            loadFolders(showLoading = false)
         }
     }
 
