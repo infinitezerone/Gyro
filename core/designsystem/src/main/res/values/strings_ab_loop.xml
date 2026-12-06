@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ab_loop_title">A-B 区间循环</string>
+    <string name="ab_loop_current_pos">当前进度</string>
     <string name="ab_loop_point_a">起点 A</string>
     <string name="ab_loop_point_b">终点 B</string>
     <string name="ab_loop_unset">未设置</string>
-    <string name="ab_loop_set_a_now">设当前时间为 A 点（%1$s）</string>
-    <string name="ab_loop_set_b_now">设当前时间为 B 点（%1$s）</string>
-    <string name="ab_loop_tip_filmstrip">提示：在播放器底部进度条向上滑动打开缩略图胶卷，也可以逐帧精确定界 A / B 点。</string>
+    <string name="ab_loop_mark_a">设当前为 A</string>
+    <string name="ab_loop_mark_b">设当前为 B</string>
+    <string name="ab_loop_adjust_a">微调起点 A</string>
+    <string name="ab_loop_adjust_b">微调终点 B</string>
+    <string name="ab_loop_step_minus_1s">−1s</string>
+    <string name="ab_loop_step_plus_1s">+1s</string>
+    <string name="ab_loop_open_gallery">打开缩略图画廊标注</string>
+    <string name="ab_loop_open_gallery_desc">逐帧拖动定位 A / B 点更精准</string>
 </resources>

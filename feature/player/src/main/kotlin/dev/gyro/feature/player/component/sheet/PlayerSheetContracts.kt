@@ -220,6 +220,7 @@ class PlayerSheetCallbacks(
     val onSetAbLoopA: (Long) -> Unit = {},
     val onSetAbLoopB: (Long) -> Unit = {},
     val onClearAbLoop: () -> Unit = {},
+    val onOpenPreciseSeekingGallery: () -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
     val onAddExternalAudio: () -> Unit = {},
     val onOpenOnlineSubtitleSearch: () -> Unit = {},

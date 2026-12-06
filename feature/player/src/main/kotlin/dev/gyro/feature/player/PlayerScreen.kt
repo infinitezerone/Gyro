@@ -672,6 +672,7 @@ fun PlayerScreen(
         // 7. Modal Tabbed Settings & Playlist Bottom Sheet
         PlayerSheetMountHost(
             playerState = playerState,
+            scrubState = scrubState,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             isLandscape = isLandscape,
@@ -921,6 +922,7 @@ private fun BoxScope.PlayerControlsHost(
 @Composable
 private fun PlayerSheetMountHost(
     playerState: PlayerState,
+    scrubState: PlayerScrubState,
     isPipLayout: Boolean,
     hideChrome: Boolean,
     isLandscape: Boolean,
@@ -981,6 +983,20 @@ private fun PlayerSheetMountHost(
             }
         }
     }
+    val handleOpenPreciseSeekingGallery = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
+        {
+            val currentMs = viewModel.timePosMs.value.coerceAtLeast(0L)
+            val duration = snapshot.durationMs
+            if (duration > 0L) {
+                scrubState.update((currentMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
+            }
+            scrubState.enterPreciseSeeking(currentMs, snapshot.isPlaying)
+            viewModel.pause()
+            playerState.showControls = true
+            playerState.activeSheetTab = null
+            mountedSheetTab = null
+        }
+    }
     val handleHidden = remember(isSheetVisible) {
         {
             if (!isSheetVisible) {
@@ -1013,6 +1029,7 @@ private fun PlayerSheetMountHost(
             onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
             onCast = handleCast,
             onAddToCollection = handleAddToCollection,
+            onOpenPreciseSeekingGallery = handleOpenPreciseSeekingGallery,
             onHidden = handleHidden,
         )
     }

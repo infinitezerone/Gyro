@@ -57,6 +57,7 @@ internal fun PlayerSheetsHost(
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
+    onOpenPreciseSeekingGallery: () -> Unit = {},
     onHidden: () -> Unit,
 ) {
     // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
@@ -257,6 +258,7 @@ internal fun PlayerSheetsHost(
         onEnterBackgroundPlayback,
         onCast,
         onAddToCollection,
+        onOpenPreciseSeekingGallery,
     ) {
         createPlayerSheetCallbacks(
             viewModel = viewModel,
@@ -281,6 +283,7 @@ internal fun PlayerSheetsHost(
             onEnterBackgroundPlayback = onEnterBackgroundPlayback,
             onCast = onCast,
             onAddToCollection = onAddToCollection,
+            onOpenPreciseSeekingGallery = onOpenPreciseSeekingGallery,
         )
     }
 
@@ -354,6 +357,7 @@ internal fun createPlayerSheetCallbacks(
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
+    onOpenPreciseSeekingGallery: () -> Unit = {},
 ): PlayerSheetCallbacks {
     val session = viewModel.session
     return PlayerSheetCallbacks(
@@ -447,6 +451,7 @@ internal fun createPlayerSheetCallbacks(
         onSetAbLoopA = { positionMs -> viewModel.setAbLoopA(positionMs / 1000.0) },
         onSetAbLoopB = { positionMs -> viewModel.setAbLoopB(positionMs / 1000.0) },
         onClearAbLoop = { viewModel.clearAbLoop() },
+        onOpenPreciseSeekingGallery = onOpenPreciseSeekingGallery,
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
         onAddExternalAudio = onAddExternalAudio,
         onOpenOnlineSubtitleSearch = onOpenOnlineSubtitleSearch,
