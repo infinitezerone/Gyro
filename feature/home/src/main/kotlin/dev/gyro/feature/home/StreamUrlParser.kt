@@ -154,10 +154,9 @@ object StreamUrlParser {
         val hasDirectScheme = SUPPORTED_SCHEMES.any { trimmed.startsWith("$it://", ignoreCase = true) }
         val resolved = if (hasDirectScheme) trimmed else (parseSmartInput(trimmed)?.url ?: trimmed)
         MediaUrlTitleExtractor.extractFromUrl(resolved)
-            ?.takeIf { it.lowercase() !in GENERIC_STREAM_FILENAMES }
+            ?.takeIf { !MediaUrlTitleExtractor.isGenericOrOpaqueSegment(it) }
             ?.let { return it }
-        MediaUrlTitleExtractor.extractPathLeaf(resolved)
-            ?.takeIf { it.lowercase() !in GENERIC_STREAM_FILENAMES }
+        MediaUrlTitleExtractor.extractMeaningfulPathTitle(resolved)
             ?.let { return it }
         val afterScheme = resolved.substringAfter("://", "")
         val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
@@ -170,7 +169,8 @@ object StreamUrlParser {
         if (trimmed.isEmpty() ||
             trimmed.contains("://") ||
             trimmed.contains('?') ||
-            PERCENT_ENCODED_REGEX.containsMatchIn(trimmed)
+            PERCENT_ENCODED_REGEX.containsMatchIn(trimmed) ||
+            MediaUrlTitleExtractor.isGenericOrOpaqueSegment(trimmed)
         ) {
             return inferTitleFromUrl(uriString)
         }

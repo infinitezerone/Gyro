@@ -201,13 +201,13 @@ fun CollectionDetailScreen(
                                 subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
                                 onClick = { onOpenCollection(node.id, node.title) },
                                 onLongClick = { actionTargetNode = node },
-                                showDivider = index < sortedChildren.lastIndex,
+                                showDivider = false,
                                 leading = {
                                     Icon(
                                         imageVector = GyroIcons.PlaylistPlay,
                                         contentDescription = null,
                                         tint = GyroColors.Primary,
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(30.dp),
                                     )
                                 },
                             )
@@ -224,7 +224,7 @@ fun CollectionDetailScreen(
                                     )
                                 },
                                 onMoreClick = { actionTargetNode = node },
-                                showDivider = index < sortedChildren.lastIndex,
+                                showDivider = false,
                             )
                         }
                     }

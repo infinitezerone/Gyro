@@ -37,6 +37,18 @@ object MediaUrlTitleExtractor {
         RegexOption.IGNORE_CASE,
     )
 
+    private val GENERIC_PATH_SEGMENTS = setOf(
+        "download", "dl", "file", "files", "video", "videos",
+        "stream", "play", "watch", "media", "get", "raw", "d", "p", "v",
+        "live", "hls", "dash", "vod", "api", "cdn",
+        "index.m3u8", "playlist.m3u8", "master.m3u8", "stream.m3u8", "chunklist.m3u8",
+        "manifest.mpd", "index.mpd",
+    )
+
+    private val OPAQUE_ID_REGEX = Regex(
+        "^(?:\\d+|[0-9a-fA-F]{24,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+    )
+
     fun extractFromUrl(url: String): String? {
         val queryStart = url.indexOf('?')
         if (queryStart < 0 || queryStart == url.lastIndex) return null
@@ -70,6 +82,35 @@ object MediaUrlTitleExtractor {
             sanitizeFilename(value)?.let { return it }
         }
 
+        return null
+    }
+
+    fun isGenericOrOpaqueSegment(segment: String): Boolean {
+        val trimmed = segment.trim()
+        if (trimmed.isEmpty()) return true
+        if (trimmed.lowercase() in GENERIC_PATH_SEGMENTS) return true
+        return '.' !in trimmed && OPAQUE_ID_REGEX.matches(trimmed)
+    }
+
+    fun extractMeaningfulPathTitle(url: String): String? {
+        val noFragment = url.substringBefore('#')
+        val noQuery = noFragment.substringBefore('?')
+        val afterScheme = noQuery.indexOf("://").let { idx ->
+            if (idx >= 0) {
+                val pathStart = noQuery.indexOf('/', startIndex = idx + 3)
+                if (pathStart >= 0) noQuery.substring(pathStart) else ""
+            } else {
+                noQuery
+            }
+        }
+        val segments = afterScheme.split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) return null
+        val leaf = sanitizeFilename(decodePercent(segments.last()))
+        if (leaf != null && !isGenericOrOpaqueSegment(leaf)) return leaf
+        if (segments.size >= 2) {
+            val parent = sanitizeFilename(decodePercent(segments[segments.size - 2]))
+            if (parent != null && !isGenericOrOpaqueSegment(parent)) return parent
+        }
         return null
     }
 

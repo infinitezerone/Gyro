@@ -134,7 +134,8 @@ internal fun FavoriteItemRow(
                 Icon(
                     imageVector = when {
                         node.targetUri.startsWith("gyrosmb://", ignoreCase = true) -> GyroIcons.FolderOpen
-                        node.targetUri.startsWith("gyrodav://", ignoreCase = true) -> GyroIcons.Globe
+                        node.targetUri.startsWith("gyrodav://", ignoreCase = true) ||
+                            node.targetUri.startsWith("gyroopenlist://", ignoreCase = true) -> GyroIcons.Globe
                         else -> GyroIcons.Link
                     },
                     contentDescription = null,
@@ -150,6 +151,8 @@ internal fun FavoriteItemRow(
 private fun favoriteItemSubtitle(node: FavoriteNode): String = when {
     node.targetUri.startsWith("gyrodav://", ignoreCase = true) ->
         stringResource(R.string.remote_type_webdav)
+    node.targetUri.startsWith("gyroopenlist://", ignoreCase = true) ->
+        stringResource(R.string.remote_type_openlist)
     node.targetUri.startsWith("gyrosmb://", ignoreCase = true) ->
         stringResource(R.string.remote_type_smb)
     node.targetUri.startsWith("content://", ignoreCase = true) ||

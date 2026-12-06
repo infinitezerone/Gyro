@@ -84,6 +84,21 @@ class StreamUrlParserTest {
                 "https://example.com/%E6%B5%8B%E8%AF%95.mp4?sign=abc",
             ),
         )
+        assertEquals(
+            "dl.mypikpak.com",
+            StreamUrlParser.inferTitleFromUrl("https://dl.mypikpak.com/download?fid=12345"),
+        )
+        assertEquals(
+            "Interstellar",
+            StreamUrlParser.inferTitleFromUrl("https://cdn.example.com/movies/Interstellar/index.m3u8"),
+        )
+        assertEquals(
+            "dl.mypikpak.com",
+            StreamUrlParser.cleanStoredStreamTitle(
+                "download",
+                "https://dl.mypikpak.com/download?fid=123",
+            ),
+        )
     }
 
     @Test
