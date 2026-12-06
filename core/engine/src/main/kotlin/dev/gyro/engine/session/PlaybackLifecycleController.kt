@@ -169,7 +169,7 @@ open class PlaybackLifecycleController(
                         message = "mpv failed to load or play media (reason=${event.reason}, target=$target)"
                     )
                     val error = PlaybackErrorClassifier.fromMpvEndFileError(cause)
-                    val decoderInUse = store.current.effectiveDecoderLabel()
+                    val decoderInUse = store.current.hwdecCurrent
                     store.update {
                         it.copy(
                             session = SessionPhase.Failed(target.ifBlank { null }, error),

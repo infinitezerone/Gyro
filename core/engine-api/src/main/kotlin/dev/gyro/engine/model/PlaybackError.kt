@@ -52,6 +52,7 @@ sealed class PlaybackError(
         val trigger: NoProgressCause,
         val waitedMs: Long,
         val hwdecInUse: String = "",
+        val wedgedUnderHardware: Boolean = false,
     ) : PlaybackError(
         when (trigger) {
             NoProgressCause.NO_DATA -> "Playback made no progress for ${waitedMs / 1000}s"
@@ -59,8 +60,6 @@ sealed class PlaybackError(
                 "Playback engine stopped responding after ${waitedMs / 1000}s"
             NoProgressCause.NO_PICTURE ->
                 "No picture ${waitedMs / 1000}s after the file was loaded"
-            NoProgressCause.DECODER_INTEROP ->
-                "Hardware decoder interop failed ${waitedMs / 1000}s into playback"
         }
     )
 
@@ -81,7 +80,4 @@ enum class NoProgressCause {
 
     /** The file opened and the event pump works, but not a single frame was presented. */
     NO_PICTURE,
-
-    /** A frame pipeline reported itself broken repeatedly (zero-copy interop handoff). */
-    DECODER_INTEROP,
 }

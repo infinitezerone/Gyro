@@ -23,10 +23,16 @@ sealed interface PlaybackFact {
         val cause: NoProgressCause,
         val waitedMs: Long,
         override val decoderInUse: String = "",
+        val wedgedUnderHardware: Boolean = false,
     ) : PlaybackFact
 
-    /** mpv reported a decoder or demux error for the file itself. */
-    data class DecoderFailed(
+    /**
+     * mpv reported `end-file(reason=error)` for the stream or file.
+     *
+     * This is a neutral termination signal across network timeouts, HTTP errors, demux failures,
+     * and undecodable streams — never an automatic decoder-downgrade trigger.
+     */
+    data class EndFileError(
         override val decoderInUse: String = "",
         val detail: String? = null,
     ) : PlaybackFact
@@ -54,9 +60,10 @@ fun PlaybackError.toFact(decoderInUse: String): PlaybackFact = when (this) {
         cause = trigger,
         waitedMs = waitedMs,
         decoderInUse = hwdecInUse.ifBlank { decoderInUse },
+        wedgedUnderHardware = wedgedUnderHardware,
     )
 
-    is PlaybackError.PlaybackFailed -> PlaybackFact.DecoderFailed(decoderInUse, message)
+    is PlaybackError.PlaybackFailed -> PlaybackFact.EndFileError(decoderInUse, message)
     is PlaybackError.SourcePermissionDenied -> PlaybackFact.SourceUnavailable(decoderInUse, permissionDenied = true)
     is PlaybackError.SourceUnreadable -> PlaybackFact.SourceUnavailable(decoderInUse, permissionDenied = false)
     is PlaybackError.Unknown -> PlaybackFact.Unattributed

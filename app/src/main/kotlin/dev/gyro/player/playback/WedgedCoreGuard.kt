@@ -42,16 +42,18 @@ class WedgedCoreGuard @Inject constructor(
         scope.launch {
             session.events
                 .filterIsInstance<PlaybackSessionEvent.EngineUnrecoverable>()
-                .collect { abort() }
+                .collect { event -> abort(markHardwareWedged = event.markHardwareWedged) }
         }
     }
 
-    private fun abort() {
+    private fun abort(markHardwareWedged: Boolean) {
         runCatching { saveProgress() }
-        runCatching {
-            // Blocking on purpose: the process is about to die and an async write would be lost,
-            // which is exactly the write that stops the next launch from repeating this.
-            runBlocking { settingsRepository.markHardwareDecodeWedged() }
+        if (markHardwareWedged) {
+            runCatching {
+                // Blocking on purpose: the process is about to die and an async write would be lost,
+                // which is exactly the write that stops the next launch from repeating this.
+                runBlocking { settingsRepository.markHardwareDecodeWedged() }
+            }
         }
         runCatching { Thread.sleep(PROGRESS_FLUSH_GRACE_MS) }
 
@@ -59,8 +61,8 @@ class WedgedCoreGuard @Inject constructor(
         // cancel that scope. This one reaches the default handler and records a fatal exception.
         Thread {
             throw IllegalStateException(
-                "mpv core stopped answering (fingerprint=${Build.FINGERPRINT}); " +
-                    "hardware decoding disabled for this build, restarting"
+                "mpv core stopped answering (fingerprint=${Build.FINGERPRINT}, " +
+                    "markHardwareWedged=$markHardwareWedged); restarting"
             )
         }.apply { name = "wedged-core-abort" }.start()
     }

@@ -62,5 +62,7 @@ sealed interface PlaybackSessionEvent {
     ) : PlaybackSessionEvent
 
     /** The native core stopped answering; no playback is possible in this process any more. */
-    data object EngineUnrecoverable : PlaybackSessionEvent
+    data class EngineUnrecoverable(
+        val markHardwareWedged: Boolean = true,
+    ) : PlaybackSessionEvent
 }

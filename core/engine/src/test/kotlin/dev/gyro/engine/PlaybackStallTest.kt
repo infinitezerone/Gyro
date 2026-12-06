@@ -279,4 +279,118 @@ class PlaybackStallTest {
         bridge.commandIfEpoch(epoch1, arrayOf("stop"))
         assertEquals(1, bridge.commands.count { it == listOf("stop") })
     }
+
+    @Test
+    fun `a network stream actively buffering before first frame is not judged as NO_PICTURE`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("https://cdn.example.com/slow_4k.mkv")
+            bridge.emitPropertyFlag("pause", false)
+            bridge.emitFileLoaded()
+            runCurrent()
+
+            // Simulate slow network buffering every few seconds without advancing the playback clock.
+            repeat(5) { step ->
+                advanceTimeBy(4_000L)
+                bridge.emitPropertyLong("cache-speed", 500_000L + step * 100L)
+                runCurrent()
+            }
+
+            assertNotEquals(PlaybackState.ERROR, engine.playbackState.value)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `a headless background load without a surface never triggers NO_PICTURE`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.setBackgroundPlaybackAllowed(true)
+            engine.load("file:///tmp/background.mp4")
+            bridge.emitPropertyFlag("pause", false)
+            bridge.emitFileLoaded()
+            bridge.emitPropertyDouble("time-pos", 2.0)
+            runCurrent()
+
+            advanceTimeBy(MediaLoadCoordinator.NO_PICTURE_TIMEOUT_MS + 2_000L)
+            runCurrent()
+
+            assertNotEquals(PlaybackState.ERROR, engine.playbackState.value)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `an audio-only track list never triggers NO_PICTURE`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("file:///tmp/audio.flac")
+            bridge.emitPropertyFlag("pause", false)
+            bridge.properties["track-list/count"] = 1L
+            bridge.properties["track-list/0/id"] = 1L
+            bridge.properties["track-list/0/type"] = "audio"
+            bridge.properties["track-list/0/selected"] = true
+            bridge.emitTracksChanged()
+            bridge.emitFileLoaded(hwdec = "")
+            bridge.emitPropertyDouble("time-pos", 2.0)
+            runCurrent()
+
+            advanceTimeBy(MediaLoadCoordinator.NO_PICTURE_TIMEOUT_MS + 2_000L)
+            runCurrent()
+
+            assertNotEquals(PlaybackState.ERROR, engine.playbackState.value)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `CORE_UNRESPONSIVE sets wedgedUnderHardware only when file loaded under hardware decode`() = runTest {
+        val bridgeBeforeLoad = FakeMpvNativeBridge(coreResponsive = false)
+        val engineBeforeLoad = buildEngine(bridgeBeforeLoad, StandardTestDispatcher(testScheduler))
+        try {
+            engineBeforeLoad.warmUp()
+            engineBeforeLoad.attachSurface(Any())
+            engineBeforeLoad.load("file:///tmp/pre_load.mp4")
+
+            advanceTimeBy(MediaLoadCoordinator.LOCAL_STALL_TIMEOUT_MS + 1_000L)
+            runCurrent()
+
+            val preLoadError = engineBeforeLoad.state.value.error as? PlaybackError.NoProgress
+            assertEquals(NoProgressCause.CORE_UNRESPONSIVE, preLoadError?.trigger)
+            assertEquals(false, preLoadError?.wedgedUnderHardware)
+        } finally {
+            engineBeforeLoad.release()
+        }
+
+        val bridgeDuringHw = FakeMpvNativeBridge(coreResponsive = false)
+        val engineDuringHw = buildEngine(bridgeDuringHw, StandardTestDispatcher(testScheduler))
+        try {
+            engineDuringHw.warmUp()
+            engineDuringHw.setBackgroundPlaybackAllowed(true)
+            engineDuringHw.load("file:///tmp/hw_load.mp4")
+            bridgeDuringHw.emitPropertyFlag("pause", false)
+            bridgeDuringHw.emitFileLoaded(hwdec = "mediacodec")
+            runCurrent()
+
+            advanceTimeBy(MediaLoadCoordinator.LOCAL_STALL_TIMEOUT_MS + 1_000L)
+            runCurrent()
+
+            val hwError = engineDuringHw.state.value.error as? PlaybackError.NoProgress
+            assertEquals(NoProgressCause.CORE_UNRESPONSIVE, hwError?.trigger)
+            assertEquals(true, hwError?.wedgedUnderHardware)
+        } finally {
+            engineDuringHw.release()
+        }
+    }
 }

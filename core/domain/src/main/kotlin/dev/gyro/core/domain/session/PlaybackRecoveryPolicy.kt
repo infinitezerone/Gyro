@@ -54,10 +54,9 @@ class PlaybackRecoveryPolicy {
             isNetworkSource = isNetworkSource,
         )
 
-        is PlaybackFact.DecoderFailed -> decideOnDecoderError(
-            hwdecInUse = fact.decoderInUse,
+        is PlaybackFact.EndFileError -> decideEndFileError(
+            detail = fact.detail,
             budget = budget,
-            failedSourceLabel = failedSourceLabel,
             isNetworkSource = isNetworkSource,
         )
 
@@ -100,30 +99,26 @@ class PlaybackRecoveryPolicy {
     }
 
     /**
-     * mpv reported a decoder/demux error for the file itself.
+     * mpv reported `end-file(reason=error)`.
      *
-     * A decoder that returned an error is unlikely to behave better one rung down, so the ladder
-     * skips straight past copy-back to software. No decoder ever reporting means the failure was in
-     * opening or demuxing, and blaming the decoder would be a guess.
+     * Frame-level hardware decode failures are handled inside mpv by `hwdec-software-fallback`,
+     * whereas `end-file(error)` is opaque across network timeouts, HTTP errors, demux failures, and
+     * corrupt streams. Never downgrade hwdec from here: retry transient network sources with the
+     * same configuration, otherwise surface the failure.
      */
-    private fun decideOnDecoderError(
-        hwdecInUse: String,
+    private fun decideEndFileError(
+        detail: String?,
         budget: RecoveryBudget,
-        failedSourceLabel: String,
         isNetworkSource: Boolean,
     ): Action {
-        val running = HwdecMode.fromRuntimeValue(hwdecInUse)
-        if (running == null) {
-            if (isNetworkSource && budget.trySpendNetworkRetry()) {
-                return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
-            }
-            return Action.Fail(PlaybackFailureReason.DemuxError(REASON_BEFORE_DECODE))
+        if (isNetworkSource && budget.trySpendNetworkRetry()) {
+            return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
         }
-        if (!running.isHardware) return Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
-        if (!budget.trySpendDecoderRetry()) {
-            return Action.Fail(codecFailure(running, failedSourceLabel))
-        }
-        return Action.ReloadWith(HwdecMode.SOFTWARE)
+        return Action.Fail(
+            PlaybackFailureReason.DemuxError(
+                detail?.takeIf { it.isNotBlank() } ?: REASON_PLAYBACK_FAILED
+            )
+        )
     }
 
     private fun String.toHwdecMode(configuredHwdec: String): HwdecMode =
@@ -141,7 +136,7 @@ class PlaybackRecoveryPolicy {
     private companion object {
         const val NETWORK_RETRY_DELAY_MS = 1_500L
         const val REASON_EXHAUSTED = "This source could not be decoded with any available decoder"
-        const val REASON_BEFORE_DECODE = "Playback failed before any decoder reported for this file"
+        const val REASON_PLAYBACK_FAILED = "mpv failed to load or play the media"
         const val REASON_NO_DATA = "No data arrived before the load timed out"
     }
 }

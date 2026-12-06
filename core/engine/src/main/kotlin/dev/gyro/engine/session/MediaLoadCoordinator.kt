@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
@@ -21,6 +22,7 @@ import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
+import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.toFact
 import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.trace.EngineLog
@@ -108,7 +110,7 @@ class MediaLoadCoordinator(
         private const val PROGRESS_POLL_MS = 500L
 
         /** Bound on the liveness probe used to tell a stalled source apart from a wedged core. */
-        internal const val LIVENESS_PROBE_TIMEOUT_MS = 2_000L
+        internal const val LIVENESS_PROBE_TIMEOUT_MS = 6_000L
 
         /**
          * How long a load is still watched while the user keeps it paused. A paused player
@@ -686,11 +688,12 @@ class MediaLoadCoordinator(
                 val diagnostics = store.diagnostics.value
                 val position = timeline.timePosMs.value
                 val buffered = timeline.bufferedPosMs.value
-                val moved = position != lastPosition ||
-                    buffered != lastBuffered ||
+                val clockMoved = position != lastPosition
+                val cacheMoved = buffered != lastBuffered ||
                     diagnostics.cacheSpeedBytesPerSec != lastDiagnostics.cacheSpeedBytesPerSec ||
                     diagnostics.cacheForwardBytes != lastDiagnostics.cacheForwardBytes ||
                     diagnostics.cacheDurationSec != lastDiagnostics.cacheDurationSec
+                val moved = clockMoved || cacheMoved
                 lastPosition = position
                 lastBuffered = buffered
                 lastDiagnostics = diagnostics
@@ -721,11 +724,20 @@ class MediaLoadCoordinator(
                 }
 
                 idleMs = if (moved || snapshot.firstFrameRendered) 0L else idleMs + PROGRESS_POLL_MS
-                // The clock is deliberately not part of this signal: mpv happily keeps decoding
-                // audio while its video output never presents, so a moving position is exactly
-                // what a dead decoder looks like from here.
-                val loadedButBlind = timeline.isFileLoaded && !snapshot.firstFrameRendered
-                noPictureMs = if (loadedButBlind) noPictureMs + PROGRESS_POLL_MS else 0L
+                // Require a visible surface, a non-audio-only track list, and—for network streams—
+                // no active pre-frame buffering. Audio-only files, headless background playback, and
+                // slow network buffering must never trigger a decoder downgrade.
+                val hasVideoOrUnknown = snapshot.tracks.isEmpty() ||
+                    snapshot.tracks.any { it.type == TrackType.VIDEO }
+                val loadedButBlind = timeline.isFileLoaded &&
+                    !snapshot.firstFrameRendered &&
+                    isSurfaceAttached &&
+                    hasVideoOrUnknown
+                noPictureMs = when {
+                    !loadedButBlind -> 0L
+                    isNetwork && cacheMoved && !clockMoved -> 0L
+                    else -> noPictureMs + PROGRESS_POLL_MS
+                }
                 val error = when {
                     noPictureMs > noPictureTimeout -> PlaybackError.NoProgress(
                         trigger = NoProgressCause.NO_PICTURE,
@@ -741,6 +753,10 @@ class MediaLoadCoordinator(
                             // Core is alive; abort the stalled load so it stops spinning in the background.
                             bridge.commandIfEpoch(epoch, arrayOf("stop"))
                         }
+                        val hwdecInUse = snapshot.effectiveDecoderLabel()
+                        val wedgedUnderHardware = !coreAlive &&
+                            timeline.isFileLoaded &&
+                            HwdecMode.fromRuntimeValue(hwdecInUse)?.isHardware == true
                         PlaybackError.NoProgress(
                             trigger = if (coreAlive) {
                                 NoProgressCause.NO_DATA
@@ -748,7 +764,8 @@ class MediaLoadCoordinator(
                                 NoProgressCause.CORE_UNRESPONSIVE
                             },
                             waitedMs = noSignalTimeout,
-                            hwdecInUse = snapshot.effectiveDecoderLabel(),
+                            hwdecInUse = hwdecInUse,
+                            wedgedUnderHardware = wedgedUnderHardware,
                         )
                     }
                     else -> null

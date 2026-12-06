@@ -100,30 +100,22 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `an mpv decoder error skips copy-back and goes straight to software`() {
-        assertEquals(
-            PlaybackRecoveryPolicy.Action.ReloadWith(HwdecMode.SOFTWARE),
-            decide(PlaybackFact.DecoderFailed("mediacodec")),
-        )
-    }
-
-    @Test
-    fun `repeated decoder errors are only retried once`() {
-        decide(PlaybackFact.DecoderFailed("mediacodec"))
-        val second = decide(PlaybackFact.DecoderFailed("mediacodec"))
-        assertTrue(second is PlaybackRecoveryPolicy.Action.Fail)
-    }
-
-    @Test
-    fun `a failure before any decoder reported is a source problem`() {
-        val action = decide(PlaybackFact.DecoderFailed(""))
+    fun `an mpv end-file error never downgrades hwdec on local sources`() {
+        val action = decide(PlaybackFact.EndFileError("mediacodec", "decode/demux failed"))
         assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
     }
 
     @Test
-    fun `a decoder error under software decoding is a source problem`() {
-        val action = decide(PlaybackFact.DecoderFailed("no"))
+    fun `a failure before any decoder reported is a source problem`() {
+        val action = decide(PlaybackFact.EndFileError(""))
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `an end-file error under software decoding is a source problem`() {
+        val action = decide(PlaybackFact.EndFileError("no"))
         assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
         assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
     }
@@ -139,14 +131,16 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `network source retries transient no-data and pre-decode failures up to budget then fails`() {
+    fun `network source retries transient no-data and end-file errors up to budget without downgrading hwdec`() {
         val fact = PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 40_000L, "mediacodec")
         assertTrue(
             policy.decide(fact, budget, "mediacodec", "mediacodec", isNetworkSource = true)
                 is PlaybackRecoveryPolicy.Action.RetryAfterDelay
         )
+        // Even if hwdecCurrent was already reported (e.g. mid-stream drop), EndFileError retries
+        // without downgrading hwdec.
         assertTrue(
-            policy.decide(PlaybackFact.DecoderFailed(""), budget, "mediacodec", "mediacodec", isNetworkSource = true)
+            policy.decide(PlaybackFact.EndFileError("mediacodec"), budget, "mediacodec", "mediacodec", isNetworkSource = true)
                 is PlaybackRecoveryPolicy.Action.RetryAfterDelay
         )
         val exhausted = policy.decide(fact, budget, "mediacodec", "mediacodec", isNetworkSource = true)

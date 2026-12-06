@@ -11,15 +11,12 @@ package dev.gyro.core.domain.session
 class RecoveryBudget(
     /** Rungs of the decoder ladder one source may descend. */
     private val maxLadderSteps: Int = 2,
-    /** Attempts spent on files mpv itself reported as undecodable. */
-    private val maxDecoderRetries: Int = 1,
     /** Attempts spent on transient network stream drops/stalls before failing. */
     private val maxNetworkRetries: Int = 2,
 ) {
 
     private var source: String? = null
     private var ladderStepsUsed: Int = 0
-    private var decoderRetriesUsed: Int = 0
     private var networkRetriesUsed: Int = 0
 
     /** Forgets the budget when the user moves to a different source. */
@@ -27,7 +24,6 @@ class RecoveryBudget(
         if (uri == source) return
         source = uri
         ladderStepsUsed = 0
-        decoderRetriesUsed = 0
         networkRetriesUsed = 0
     }
 
@@ -35,13 +31,6 @@ class RecoveryBudget(
     fun trySpendLadderStep(): Boolean {
         if (ladderStepsUsed >= maxLadderSteps) return false
         ladderStepsUsed += 1
-        return true
-    }
-
-    /** Spends the single decoder-error retry; false when it was already spent. */
-    fun trySpendDecoderRetry(): Boolean {
-        if (decoderRetriesUsed >= maxDecoderRetries) return false
-        decoderRetriesUsed += 1
         return true
     }
 

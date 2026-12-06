@@ -304,6 +304,7 @@ internal class PlaybackSessionStateHolder {
 
         applyRecovery(
             action = action,
+            fact = fact,
             snapshot = snapshot,
             sourceKey = currentKey,
             currentTimePosMs = currentTimePosMs,
@@ -323,6 +324,7 @@ internal class PlaybackSessionStateHolder {
      */
     private fun applyRecovery(
         action: PlaybackRecoveryPolicy.Action,
+        fact: PlaybackFact,
         snapshot: PlaybackSnapshot,
         sourceKey: String?,
         currentTimePosMs: Long,
@@ -340,7 +342,12 @@ internal class PlaybackSessionStateHolder {
                 // in this process would queue behind the same blocked call. Tell the app layer so it
                 // can end the process instead of leaving a shell that cannot play anything.
                 if (action.reason == PlaybackFailureReason.PlayerUnresponsive) {
-                    _events.tryEmit(PlaybackSessionEvent.EngineUnrecoverable)
+                    val markHardwareWedged = (fact as? PlaybackFact.NoProgress)?.wedgedUnderHardware == true
+                    _events.tryEmit(
+                        PlaybackSessionEvent.EngineUnrecoverable(
+                            markHardwareWedged = markHardwareWedged,
+                        )
+                    )
                 }
             }
 

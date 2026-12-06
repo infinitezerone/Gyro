@@ -375,8 +375,9 @@ class DomainUseCasesTest {
         subRepo: SubtitleRepository = subtitleRepo,
         settingsRepository: SettingsRepository = settingsRepo,
         scope: CoroutineScope = testScope,
+        playerEngine: GyroPlayerEngine = engine,
     ) = DefaultPlaybackSession(
-        engine = engine,
+        engine = playerEngine,
         mediaRepository = mediaRepo,
         historyRepository = historyRepo,
         settingsRepository = settingsRepository,
@@ -384,7 +385,7 @@ class DomainUseCasesTest {
         subtitleRepository = subRepo,
         thumbnailRepository = fakeThumbnailRepo,
         serviceLauncher = fakeServiceLauncher,
-        saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo),
+        saveProgressUseCase = SavePlaybackProgressUseCase(playerEngine, historyRepo),
         sessionStateHolder = sessionStateHolder,
         playlistStateHolder = playlistStateHolder,
         scope = scope,
@@ -672,11 +673,22 @@ class DomainUseCasesTest {
         assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
         assertTrue(holder.failureReason.value is PlaybackFailureReason.DemuxError)
 
-        // Core failed liveness probe: every later load would queue behind the same blocked call.
+        // Core failed liveness probe before any file loaded: abort process without poisoning
+        // device hardware-decode capability.
         holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec"),
+            fact = PlaybackFact.NoProgress(
+                NoProgressCause.CORE_UNRESPONSIVE,
+                10_000L,
+                "mediacodec",
+                wedgedUnderHardware = false,
+            ),
             snapshot = snapshot(
-                PlaybackError.NoProgress(NoProgressCause.CORE_UNRESPONSIVE, 10_000L, "mediacodec")
+                PlaybackError.NoProgress(
+                    NoProgressCause.CORE_UNRESPONSIVE,
+                    10_000L,
+                    "mediacodec",
+                    wedgedUnderHardware = false,
+                )
             ),
             currentTimePosMs = 0L,
             setEngineHwdec = { },
@@ -684,14 +696,38 @@ class DomainUseCasesTest {
             reloadRawTarget = { },
         )
         runCurrent()
-        assertTrue(events.any { it is PlaybackSessionEvent.EngineUnrecoverable })
+        assertTrue(events.contains(PlaybackSessionEvent.EngineUnrecoverable(markHardwareWedged = false)))
         assertTrue(holder.failureReason.value is PlaybackFailureReason.PlayerUnresponsive)
+
+        // Core failed liveness probe while hardware decoding an opened file: mark hardware wedged.
+        holder.onEngineFact(
+            fact = PlaybackFact.NoProgress(
+                NoProgressCause.CORE_UNRESPONSIVE,
+                10_000L,
+                "mediacodec",
+                wedgedUnderHardware = true,
+            ),
+            snapshot = snapshot(
+                PlaybackError.NoProgress(
+                    NoProgressCause.CORE_UNRESPONSIVE,
+                    10_000L,
+                    "mediacodec",
+                    wedgedUnderHardware = true,
+                )
+            ),
+            currentTimePosMs = 0L,
+            setEngineHwdec = { },
+            reloadUri = { _, _, _, _, _ -> },
+            reloadRawTarget = { },
+        )
+        runCurrent()
+        assertTrue(events.contains(PlaybackSessionEvent.EngineUnrecoverable(markHardwareWedged = true)))
 
         collector.cancel()
     }
 
     @Test
-    fun testHwdecFallbackIsDrivenByTypedPlaybackErrorThenReportsCodecCrashOnExplicitRetry() = runCaseTest {
+    fun testHwdecFallbackIsDrivenByNoPictureThenReportsCodecCrashOnExplicitRetry() = runCaseTest {
         val holder = PlaybackSessionStateHolder()
         holder.setSessionActive(true)
 
@@ -703,16 +739,17 @@ class DomainUseCasesTest {
         var appliedHwdec: HwdecMode? = null
         var reloads = 0
 
-        fun failureSnapshot() = PlaybackSnapshot(
-            playbackState = PlaybackState.ERROR,
+        fun blindSnapshot(hwdec: String) = PlaybackSnapshot(
+            playbackState = PlaybackState.READY,
             currentUri = uri,
-            hwdecCurrent = "mediacodec",
-            error = PlaybackError.PlaybackFailed("failed to decode", RuntimeException("boom")),
+            hwdecCurrent = hwdec,
+            error = PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, hwdec),
         )
 
+        // Step 1: mediacodec -> mediacodec-copy
         holder.onEngineFact(
-            fact = PlaybackFact.DecoderFailed("mediacodec"),
-            snapshot = failureSnapshot(),
+            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
+            snapshot = blindSnapshot("mediacodec"),
             currentTimePosMs = 0L,
             setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },
@@ -720,24 +757,37 @@ class DomainUseCasesTest {
         )
         runCurrent()
 
-        assertEquals(HwdecMode.SOFTWARE, appliedHwdec)
+        assertEquals(HwdecMode.HARDWARE_COPY, appliedHwdec)
         assertEquals(1, reloads)
         assertTrue(events.any { it is PlaybackSessionEvent.HwdecAutoFallback })
         assertNull(holder.failureReason.value)
 
-        // Switching back to hardware by hand and failing again must not loop: the one-shot retry is
-        // already spent, so the failure surfaces as a decoder crash instead of falling back twice.
+        // Step 2: mediacodec-copy -> software
+        holder.onEngineFact(
+            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec-copy"),
+            snapshot = blindSnapshot("mediacodec-copy"),
+            currentTimePosMs = 0L,
+            setEngineHwdec = { appliedHwdec = it },
+            reloadUri = { _, _, _, _, _ -> reloads++ },
+            reloadRawTarget = { },
+        )
+        runCurrent()
+        assertEquals(HwdecMode.SOFTWARE, appliedHwdec)
+        assertEquals(2, reloads)
+
+        // Switching back to hardware by hand and failing again must not loop: the ladder budget
+        // is already spent, so the failure surfaces as CodecCrash instead of falling back again.
         holder.onExplicitHwdecSelected(HwdecMode.HARDWARE_DIRECT)
         holder.onEngineFact(
-            fact = PlaybackFact.DecoderFailed("mediacodec"),
-            snapshot = failureSnapshot(),
+            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
+            snapshot = blindSnapshot("mediacodec"),
             currentTimePosMs = 0L,
             setEngineHwdec = { appliedHwdec = it },
             reloadUri = { _, _, _, _, _ -> reloads++ },
             reloadRawTarget = { },
         )
 
-        assertEquals(1, reloads)
+        assertEquals(2, reloads)
         assertTrue(holder.failureReason.value is PlaybackFailureReason.CodecCrash)
 
         collector.cancel()
@@ -776,7 +826,7 @@ class DomainUseCasesTest {
         var reloads = 0
 
         holder.onEngineFact(
-            fact = PlaybackFact.DecoderFailed(""),
+            fact = PlaybackFact.EndFileError(""),
             snapshot = PlaybackSnapshot(
                 playbackState = PlaybackState.ERROR,
                 currentUri = uri,
@@ -795,6 +845,41 @@ class DomainUseCasesTest {
         assertNull(appliedHwdec)
         assertEquals(0, reloads)
         assertTrue(holder.failureReason.value is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun testWebDavEndFileErrorRetriesWithoutDowngradingHwdec() = runCaseTest {
+        val sessionScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        try {
+            engine.warmUp()
+            val session = buildSession(scope = sessionScope)
+            runCurrent()
+
+            engine.setBackgroundPlaybackAllowed(true)
+            session.load(
+                PlaybackSource.Single(
+                    uri = TestUri("https://webdav.example.com/movie.mkv"),
+                    displayTitle = "WebDAV Movie",
+                )
+            )
+            runCurrent()
+            val initialHwdec = fakeBridge.properties["hwdec"]
+
+            // Simulate network/WebDAV connection timeout reported as EndFile(ERROR) before decode.
+            fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+            runCurrent()
+            advanceTimeBy(2_000L)
+            runCurrent()
+
+            assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+            assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
+            assertTrue(fakeBridge.properties["hwdec"] != "no")
+
+            session.endSession(SessionEndReason.USER_EXIT)
+            runCurrent()
+        } finally {
+            sessionScope.cancel()
+        }
     }
 
     @Test
@@ -1191,35 +1276,43 @@ class DomainUseCasesTest {
             override suspend fun openSubtitle(subtitleUri: Uri, consume: suspend (String) -> Boolean): Boolean =
                 consume("fdclose://77")
         }
-        val session = buildSession(subRepo = trackingSubRepo)
+        val testEngine = GyroPlayerEngine(
+            context = testContext,
+            bridge = fakeBridge,
+            resolver = FakeMediaResourceResolver(),
+            ioDispatcher = testDispatcher,
+            defaultDispatcher = testDispatcher,
+        )
+        val session = buildSession(subRepo = trackingSubRepo, playerEngine = testEngine)
 
         val emittedEvents = mutableListOf<PlaybackSessionEvent>()
         val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
             sessionStateHolder.events.collect { emittedEvents.add(it) }
         }
         try {
-            engine.setBackgroundPlaybackAllowed(true)
+            testEngine.attachSurface(Any())
             val uri = TestUri("file:///test/ep1.mkv")
             session.load(PlaybackSource.Single(uri = uri, displayTitle = "Ep 1"))
             runCurrent()
 
-            // Fallback is gated on the decoder mpv actually used, so the file must reach FILE_LOADED
-            // (hwdec-current) before the failure: that is the real hardware decode-crash shape.
+            fakeBridge.emitPropertyFlag("pause", false)
             fakeBridge.emitFileLoaded()
             runCurrent()
 
-            fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+            advanceTimeBy(7_000L)
             runCurrent()
 
             assertTrue(emittedEvents.any { it is PlaybackSessionEvent.HwdecAutoFallback })
-            assertEquals(HwdecMode.SOFTWARE, engine.state.value.hwdecMode)
+            assertEquals("mediacodec-copy", fakeBridge.properties["hwdec"])
 
-            fakeBridge.emitFileLoaded()
+            fakeBridge.emitFileLoaded(hwdec = "mediacodec-copy")
             runCurrent()
 
+            assertEquals(HwdecMode.HARDWARE_COPY, testEngine.state.value.hwdecMode)
             assertTrue(fakeBridge.findCommands("sub-add").any { it.contains("fdclose://77") })
         } finally {
             collectJob.cancel()
+            testEngine.release()
         }
     }
 
@@ -1257,18 +1350,35 @@ class DomainUseCasesTest {
     @Test
     fun testSettingsUpdateDuringActiveHwdecFallback_preservesSoftwareOverrideUntilDefaultHwdecChanges() = runCaseTest {
         val sessionScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        val testEngine = GyroPlayerEngine(
+            context = testContext,
+            bridge = fakeBridge,
+            resolver = FakeMediaResourceResolver(),
+            ioDispatcher = testDispatcher,
+            defaultDispatcher = testDispatcher,
+        )
         try {
-            engine.warmUp()
-            val session = buildSession(scope = sessionScope)
+            testEngine.warmUp()
+            val session = buildSession(scope = sessionScope, playerEngine = testEngine)
             runCurrent()
 
-            engine.setBackgroundPlaybackAllowed(true)
+            testEngine.attachSurface(Any())
             session.load(PlaybackSource.Single(TestUri("file:///test/hw_fallback_settings.mkv"), displayTitle = "HW Test"))
             runCurrent()
+
+            // First NO_PICTURE: mediacodec -> mediacodec-copy (NO_PICTURE_TIMEOUT_MS = 6_000ms)
+            fakeBridge.emitPropertyFlag("pause", false)
             fakeBridge.emitFileLoaded(hwdec = "mediacodec")
             runCurrent()
+            advanceTimeBy(7_000L)
+            runCurrent()
+            assertEquals("mediacodec-copy", fakeBridge.properties["hwdec"])
 
-            fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+            // Second NO_PICTURE: mediacodec-copy -> software ("no")
+            fakeBridge.emitPropertyFlag("pause", false)
+            fakeBridge.emitFileLoaded(hwdec = "mediacodec-copy")
+            runCurrent()
+            advanceTimeBy(7_000L)
             runCurrent()
             assertEquals("no", fakeBridge.properties["hwdec"])
 
@@ -1286,6 +1396,7 @@ class DomainUseCasesTest {
             runCurrent()
         } finally {
             sessionScope.cancel()
+            testEngine.release()
         }
     }
 
@@ -1373,11 +1484,20 @@ class DomainUseCasesTest {
         val initialLoadCount = fakeBridge.commands.count { it.firstOrNull() == "loadfile" }
         assertEquals(1, initialLoadCount)
 
+        // Network EndFile(ERROR) retries up to maxNetworkRetries (2) without downgrading hwdec.
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
         runCurrent()
-        // First failure under hardware decoding auto-falls back to software decoding.
+        advanceTimeBy(2_000L)
+        runCurrent()
         assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
 
+        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        runCurrent()
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+
+        // Budget exhausted: enters ERROR without further auto-retry.
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
         runCurrent()
         assertEquals(PlaybackState.ERROR, engine.playbackState.value)
@@ -1387,13 +1507,13 @@ class DomainUseCasesTest {
         val skippedJob = session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = true))
         runCurrent()
         assertNull(skippedJob)
-        assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+        assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
 
         // Explicit retry / new external intent passes skipIfAlreadyActive = false and does reload.
         val retryJob = session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
         runCurrent()
         assertNotNull(retryJob)
-        assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+        assertEquals(4, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
     }
 
     @Test
@@ -1453,11 +1573,16 @@ class DomainUseCasesTest {
         runCurrent()
         assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
 
-        // Trigger hwdec auto-fallback reload (onReloadUri passes startPositionOverrideMs != null).
+        // Trigger network retry reload (onReloadUri passes startPositionOverrideMs != null) without
+        // downgrading hwdec.
+        val initialHwdec = fakeBridge.properties["hwdec"]
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+        runCurrent()
+        advanceTimeBy(2_000L)
         runCurrent()
 
         assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+        assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
         assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
     }
 
