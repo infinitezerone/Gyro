@@ -50,9 +50,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -559,19 +564,10 @@ fun RemoteBrowserScreen(
                                                 accentBadge = entry.name.substringAfterLast('.', "").uppercase(Locale.US),
                                                 showDivider = index < displayEntries.lastIndex,
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(GyroColors.Primary.copy(alpha = 0.12f)),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        imageVector = GyroIcons.Play,
-                                                        contentDescription = null,
-                                                        tint = GyroColors.Primary,
-                                                        modifier = Modifier.size(28.dp),
-                                                    )
-                                                }
+                                                RemoteVideoThumbnail(
+                                                    thumbnailUrl = entry.thumbnailUrl,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
                                             }
 
                                             else -> {
@@ -756,20 +752,12 @@ private fun RemoteGridCard(
         ) {
             when (kind) {
                 RemoteEntryKind.VIDEO -> {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(GyroColors.Primary.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.Play,
-                            contentDescription = null,
-                            tint = GyroColors.Primary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
+                    RemoteVideoThumbnail(
+                        thumbnailUrl = entry.thumbnailUrl,
+                        circleBackdrop = true,
+                        iconSize = 24.dp,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 RemoteEntryKind.DIRECTORY -> {
                     Icon(
@@ -832,6 +820,54 @@ private fun RemoteGridCard(
                 color = GyroColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoteVideoThumbnail(
+    thumbnailUrl: String?,
+    modifier: Modifier = Modifier,
+    iconSize: androidx.compose.ui.unit.Dp = 28.dp,
+    circleBackdrop: Boolean = false,
+) {
+    Box(
+        modifier = modifier.background(GyroColors.Primary.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (circleBackdrop) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(GyroColors.Primary.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Play,
+                    contentDescription = null,
+                    tint = GyroColors.Primary,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        } else {
+            Icon(
+                imageVector = GyroIcons.Play,
+                contentDescription = null,
+                tint = GyroColors.Primary,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(thumbnailUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

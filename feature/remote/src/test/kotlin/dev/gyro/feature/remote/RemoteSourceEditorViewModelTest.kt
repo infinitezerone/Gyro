@@ -470,6 +470,25 @@ class RemoteSourceEditorViewModelTest {
         coVerify(exactly = 1) { testUseCase.invoke(any(), any()) }
     }
 
+    @Test
+    fun `selecting OpenList sets default port 5244 and pasting https url keeps OpenList type`() = runTest(testDispatcher) {
+        val vm = editorViewModel()
+        vm.updateType(RemoteSourceType.OPENLIST)
+
+        val afterSelect = vm.state.value.form
+        assertEquals(RemoteSourceType.OPENLIST, afterSelect.type)
+        assertTrue(afterSelect.params is RemoteSourceParams.OpenList)
+        assertEquals("5244", afterSelect.port)
+
+        assertTrue(vm.applyServerUrl("https://alist.example.com/Movies"))
+        val afterUrl = vm.state.value.form
+        assertEquals(RemoteSourceType.OPENLIST, afterUrl.type)
+        assertTrue(afterUrl.params is RemoteSourceParams.OpenList)
+        assertTrue(afterUrl.useTls)
+        assertEquals("443", afterUrl.port)
+        assertEquals("/Movies", afterUrl.basePath)
+    }
+
     private fun stubRepo(): RemoteSourceRepository = object : RemoteSourceRepository {
         override fun observeSources(): Flow<List<RemoteSource>> = MutableStateFlow(emptyList())
         override suspend fun getSource(id: String): RemoteSource? = null
