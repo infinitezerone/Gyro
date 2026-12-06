@@ -65,6 +65,7 @@ internal fun PlayerSheetsHost(
     val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST
     val isChaptersScene = tab == PlayerSheetRoute.CHAPTERS
     val isSkipRoute = sheetNav.current == PlayerSheetRoute.SKIP
+    val isAbLoopRoute = sheetNav.current == PlayerSheetRoute.AB_LOOP
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
@@ -74,7 +75,7 @@ internal fun PlayerSheetsHost(
         sheetNav.current == PlayerSheetRoute.VIDEO ||
         sheetNav.current == PlayerSheetRoute.AUDIO
 
-    val timePosMs by if (isPlaylistScene || isChaptersScene || isSkipRoute) {
+    val timePosMs by if (isPlaylistScene || isChaptersScene || isSkipRoute || isAbLoopRoute) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
@@ -166,6 +167,8 @@ internal fun PlayerSheetsHost(
         playlist = playlist,
         currentPlaylistIndex = currentPlaylistIndex,
         playlistRepeatMode = playlistRepeatMode,
+        abLoopASeconds = snapshot.abLoopASeconds,
+        abLoopBSeconds = snapshot.abLoopBSeconds,
         playlistProgress = playlistProgress,
         chapters = snapshot.chapters,
         currentChapterIndex = snapshot.currentChapter,
@@ -439,6 +442,9 @@ internal fun createPlayerSheetCallbacks(
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
         onSetSleepTimerEndOfEpisode = { session.setSleepTimerEndOfEpisode() },
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
+        onSetAbLoopA = { positionMs -> viewModel.setAbLoopA(positionMs / 1000.0) },
+        onSetAbLoopB = { positionMs -> viewModel.setAbLoopB(positionMs / 1000.0) },
+        onClearAbLoop = { viewModel.clearAbLoop() },
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
         onAddExternalAudio = onAddExternalAudio,
         onOpenOnlineSubtitleSearch = onOpenOnlineSubtitleSearch,

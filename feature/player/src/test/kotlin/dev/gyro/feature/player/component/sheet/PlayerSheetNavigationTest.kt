@@ -17,6 +17,7 @@ class PlayerSheetNavigationTest {
             PlayerSheetRoute.AUDIO,
             PlayerSheetRoute.SUBTITLES,
             PlayerSheetRoute.SPEED,
+            PlayerSheetRoute.AB_LOOP,
             PlayerSheetRoute.STATS_INFO,
             PlayerSheetRoute.PLAYLIST,
             PlayerSheetRoute.CHAPTERS,

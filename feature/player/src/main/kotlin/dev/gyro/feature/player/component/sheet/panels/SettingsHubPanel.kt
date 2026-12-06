@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
+import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
@@ -398,7 +399,26 @@ private fun PlaybackModesGroup(
             }
         }
 
-        // 4. 跳过片头/片尾：仅时长 >= 60s 时展示入口；过短的短视频或直播流直接隐藏。
+        // 4. A-B 区间循环：随时查看/设为当前/清除，不用盲找上滑胶卷
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        val abLoopSummary = when {
+            state.abLoopASeconds >= 0 && state.abLoopBSeconds >= 0 ->
+                "${formatDuration((state.abLoopASeconds * 1000).toLong())} → ${formatDuration((state.abLoopBSeconds * 1000).toLong())}"
+            state.abLoopASeconds >= 0 ->
+                "A ${formatDuration((state.abLoopASeconds * 1000).toLong())}"
+            state.abLoopBSeconds >= 0 ->
+                "B ${formatDuration((state.abLoopBSeconds * 1000).toLong())}"
+            else -> ""
+        }
+        GyroNavigationRow(
+            title = stringResource(R.string.ab_loop_title),
+            icon = GyroIcons.RepeatOne,
+            value = abLoopSummary,
+            valueHighlighted = abLoopSummary.isNotBlank(),
+            onClick = { onNavigate(PlayerSheetRoute.AB_LOOP) },
+        )
+
+        // 5. 跳过片头/片尾：仅时长 >= 60s 时展示入口；过短的短视频或直播流直接隐藏。
         if (SkipTimeline.supportsCalibration(state.durationMs)) {
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
@@ -772,5 +792,76 @@ private fun SleepTimerCustomDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun AbLoopSubPanelContent(
+    state: PlayerSheetUiState,
+    callbacks: PlayerSheetCallbacks,
+) {
+    val currentTimeText = formatDuration(state.currentTimePosMs.coerceAtLeast(0L))
+    val hasPointA = state.abLoopASeconds >= 0
+    val hasPointB = state.abLoopBSeconds >= 0
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GyroSettingsGroup {
+            GyroActionRow(
+                title = stringResource(R.string.ab_loop_point_a),
+                subtitle = if (hasPointA) {
+                    formatDuration((state.abLoopASeconds * 1000).toLong())
+                } else {
+                    stringResource(R.string.ab_loop_unset)
+                },
+                icon = GyroIcons.RepeatOne,
+                onClick = { callbacks.onSetAbLoopA(state.currentTimePosMs) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
+                title = stringResource(R.string.ab_loop_point_b),
+                subtitle = if (hasPointB) {
+                    formatDuration((state.abLoopBSeconds * 1000).toLong())
+                } else {
+                    stringResource(R.string.ab_loop_unset)
+                },
+                icon = GyroIcons.RepeatOne,
+                onClick = { callbacks.onSetAbLoopB(state.currentTimePosMs) },
+            )
+        }
+
+        GyroSettingsGroup {
+            GyroActionRow(
+                title = stringResource(R.string.ab_loop_set_a_now, currentTimeText),
+                icon = GyroIcons.Add,
+                onClick = { callbacks.onSetAbLoopA(state.currentTimePosMs) },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
+                title = stringResource(R.string.ab_loop_set_b_now, currentTimeText),
+                icon = GyroIcons.Add,
+                onClick = { callbacks.onSetAbLoopB(state.currentTimePosMs) },
+            )
+            if (hasPointA || hasPointB) {
+                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                GyroActionRow(
+                    title = stringResource(R.string.ab_loop_clear),
+                    icon = GyroIcons.Close,
+                    onClick = callbacks.onClearAbLoop,
+                )
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.ab_loop_tip_filmstrip),
+            fontSize = 12.sp,
+            color = GyroColors.TextMuted,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
     }
 }

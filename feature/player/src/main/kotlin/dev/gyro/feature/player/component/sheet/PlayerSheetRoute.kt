@@ -29,6 +29,7 @@ sealed class PlayerSheetRoute(
     data object SUBTITLE_FONTS_ENCODING : PlayerSheetRoute(R.string.sheet_section_sub_fonts_encoding, SUBTITLES, "subtitle_fonts_encoding")
     data object ONLINE_SUBTITLES : PlayerSheetRoute(R.string.sub_online_search_title, SUBTITLES, "online_subtitles")
     data object SPEED : PlayerSheetRoute(R.string.settings_playback_speed, SETTINGS_HUB, "speed")
+    data object AB_LOOP : PlayerSheetRoute(R.string.ab_loop_title, SETTINGS_HUB, "ab_loop")
     data object SKIP : PlayerSheetRoute(R.string.skip_intro_outro_title, SETTINGS_HUB, "skip")
     data object STATS_INFO : PlayerSheetRoute(R.string.page_stats_info, SETTINGS_HUB, "stats_info")
     data object PLAYLIST : PlayerSheetRoute(R.string.page_playlist, SETTINGS_HUB, "playlist")

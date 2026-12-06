@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.feature.player.component.sheet.panels.AbLoopSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.AudioEffectsSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.AudioSyncOutputSubPanelContent
@@ -136,6 +137,7 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.SUBTITLE_FONTS_ENCODING -> SubtitleFontsEncodingSubPanelContent(state, callbacks)
                 PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
                 PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
+                PlayerSheetRoute.AB_LOOP -> AbLoopSubPanelContent(state, callbacks)
                 PlayerSheetRoute.SKIP -> SkipCalibrationPanelContent(state, callbacks, onDismiss)
                 PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)
                 PlayerSheetRoute.PLAYLIST -> PlaylistPanelContent(state, callbacks)

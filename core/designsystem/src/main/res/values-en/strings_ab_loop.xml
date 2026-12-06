@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ab_loop_title">A-B Loop</string>
+    <string name="ab_loop_point_a">Point A</string>
+    <string name="ab_loop_point_b">Point B</string>
+    <string name="ab_loop_unset">Not set</string>
+    <string name="ab_loop_set_a_now">Set A to current (%1$s)</string>
+    <string name="ab_loop_set_b_now">Set B to current (%1$s)</string>
+    <string name="ab_loop_tip_filmstrip">Tip: Swipe up on the scrub bar to open the filmstrip gallery for frame-accurate A-B marking.</string>
+</resources>
