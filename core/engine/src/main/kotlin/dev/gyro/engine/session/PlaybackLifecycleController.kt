@@ -411,6 +411,12 @@ open class PlaybackLifecycleController(
             seekBufferingJob?.cancel()
             seekBufferingJob = null
         }
+        store.updateDiagnostics {
+            it.copy(
+                cacheSpeedBytesPerSec = 0L,
+                cacheBufferingPercent = 0,
+            )
+        }
     }
 
     private fun applyBufferingState(buffering: Boolean) {

@@ -430,6 +430,12 @@ class MediaLoadCoordinator(
             geometry.onSwitchStarted(target, startPositionMs, initialWidth, initialHeight)
             audio.reset()
             tuning.reset()
+            store.updateDiagnostics {
+                it.copy(
+                    cacheSpeedBytesPerSec = 0L,
+                    cacheBufferingPercent = 0,
+                )
+            }
             store.update { it.copy(playbackState = PlaybackState.BUFFERING) }
             timeline.onLoadStarted(startPositionMs, initialDurationMs)
 

@@ -655,6 +655,8 @@ fun PlayerScreen(
                 framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
                 hwdecMode = hwdecMode,
+                showDecoderBadge = snapshot.session is dev.gyro.engine.model.SessionPhase.Loaded &&
+                    snapshot.hwdecCurrent.isNotBlank(),
                 skipIntroRange = skipPlan.intro?.range,
                 skipOutroRange = skipPlan.outro?.range,
             )
@@ -856,6 +858,7 @@ private fun BoxScope.PlayerControlsHost(
     framePreviewAvailable: Boolean,
     videoAspectRatio: Float,
     hwdecMode: dev.gyro.core.model.HwdecMode,
+    showDecoderBadge: Boolean,
     skipIntroRange: SkipRange?,
     skipOutroRange: SkipRange?,
 ) {
@@ -900,6 +903,7 @@ private fun BoxScope.PlayerControlsHost(
         framePreviewAvailable = framePreviewAvailable,
         videoAspectRatio = videoAspectRatio,
         hwdecMode = hwdecMode,
+        showDecoderBadge = showDecoderBadge,
         skipIntroRange = skipIntroRange,
         skipOutroRange = skipOutroRange,
         isScreenTransformed = zoomState.isTransformed,

@@ -110,6 +110,7 @@ fun BoxScope.PlayerControlsOverlay(
     framePreviewAvailable: Boolean = true,
     videoAspectRatio: Float = 16f / 9f,
     hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
+    showDecoderBadge: Boolean = true,
     skipIntroRange: SkipRange? = null,
     skipOutroRange: SkipRange? = null,
     isScreenTransformed: Boolean = false,
@@ -273,6 +274,7 @@ fun BoxScope.PlayerControlsOverlay(
                     onOpenSheetTab = onOpenSheetTab,
                     hdrFormat = hdrFormat,
                     hwdecMode = hwdecMode,
+                    showDecoderBadge = showDecoderBadge,
                     onSelectHwdec = actions.onSelectHwdec,
                     onCast = actions.onCast,
                 )

@@ -86,6 +86,7 @@ fun PlayerTopBar(
     modifier: Modifier = Modifier,
     hdrFormat: String = "",
     hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
+    showDecoderBadge: Boolean = true,
     onSelectHwdec: (HwdecMode) -> Unit = {},
     onCast: () -> Unit = {},
 ) {
@@ -167,11 +168,13 @@ fun PlayerTopBar(
 
             if (isLandscape) {
                 // 横屏：解码模式胶囊 + 系统状态 + 画中画 + 横三点更多菜单。
-                DecoderModePill(
-                    hwdecMode = hwdecMode,
-                    onSelectHwdec = onSelectHwdec,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                if (showDecoderBadge) {
+                    DecoderModePill(
+                        hwdecMode = hwdecMode,
+                        onSelectHwdec = onSelectHwdec,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 SystemStatusIndicator()
                 Spacer(modifier = Modifier.width(8.dp))
 
