@@ -7,7 +7,7 @@ import org.junit.Test
 class PlayerSystemEffectsTest {
 
     @Test
-    fun `selectHighRefreshMode picks 120Hz at current resolution on PLK110 table`() {
+    fun `selectHighRefreshMode picks 120Hz at current resolution on multi-mode display table`() {
         val candidates = listOf(
             DisplayModeCandidate(modeId = 1, width = 1272, height = 2772, refreshRate = 120.00001f),
             DisplayModeCandidate(modeId = 2, width = 1272, height = 2772, refreshRate = 60.000004f),

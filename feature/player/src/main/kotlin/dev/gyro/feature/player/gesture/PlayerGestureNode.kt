@@ -74,7 +74,7 @@ private sealed interface Phase {
 /**
  * Modern Modifier.Node implementation for player gestures.
  * Provides high-performance gesture discrimination without lambda recomposition churn,
- * supporting MX Player style customization (configurable sensitivity, swapping, toggles).
+ * supporting customizable sensitivity, side swapping, and individual toggles.
  */
 class PlayerGestureNode(
     var config: PlayerGestureConfig,

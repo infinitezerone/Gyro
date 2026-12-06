@@ -50,7 +50,7 @@ sealed class GestureHudState {
  * 8. Single-finger drag when zoomed: Pans the zoomed video content smoothly
  * 9. Edge dead zone derived from the platform system gesture insets
  * 10. Touch lock support
- * 11. Custom MX Player configurations (sensitivity, swapping sides, disabling individual gestures)
+ * 11. Customizable gesture configurations (sensitivity, swapping sides, disabling individual gestures)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

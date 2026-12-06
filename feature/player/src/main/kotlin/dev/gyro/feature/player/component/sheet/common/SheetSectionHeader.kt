@@ -37,7 +37,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 
-/** 播中抽屉分块之间的呼吸间距，对齐参考播放器舒展节奏。 */
+/** 播中抽屉分块间距。 */
 internal val SheetSectionSpacing = 18.dp
 
 /**
@@ -184,8 +184,7 @@ internal fun SheetSectionHeader(
 }
 
 /**
- * 52dp 单行内联直选行（借鉴 B 站播中抽屉）：
- * 左侧图标与标题（支持点击跳转微调页），右侧横向滚动文字选项并以细竖线分隔。
+ * 52dp 单行内联直选行：左侧图标与标题（支持点击跳转微调页），右侧横向滚动文字选项并以细竖线分隔。
  */
 @Composable
 internal fun SheetInlineSelectRow(

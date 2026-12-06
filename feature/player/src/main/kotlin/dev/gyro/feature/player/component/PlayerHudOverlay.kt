@@ -440,10 +440,7 @@ private fun ScrubTimePreview(
  * 控制层隐藏时常驻画面左上角，替代 mpv stats 页 1 的核心读数。
  * 需要遮蔽系统状态栏/刘海场景由调用方负责 insets。
  */
-/**
- * 紧凑诊断浮层 (StatsDiagnosticOverlay)：
- * 参考 mpv stats.lua / IINA / PotPlayer 的只读遥测布局，展示片源、解码渲染、音频同步与缓冲状态。
- */
+/** 紧凑诊断浮层 (StatsDiagnosticOverlay)：只读展示片源、解码渲染、音频同步与缓冲状态。 */
 @Composable
 fun StatsDiagnosticOverlay(
     fps: Double,

@@ -9,7 +9,7 @@ enum class VerticalSwipeMode {
 }
 
 /**
- * Configuration for player gestures aligning with MX Player customizable gesture model:
+ * Configuration for customizable player gestures:
  *
  * @property isLocked When true, locks all gestures except single tap (for HUD/unlock).
  * @property isPlaybackReadyForGestures When false, only single tap (controls) is handled here.

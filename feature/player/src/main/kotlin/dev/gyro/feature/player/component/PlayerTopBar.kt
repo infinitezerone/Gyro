@@ -355,11 +355,8 @@ private fun DecoderModePill(
 }
 
 /**
- * 横屏专属系统状态组件 (SystemStatusIndicator)
- *
- * 参照 MX Player / Infuse / VLC 设计：
- * 全屏横屏播放时系统状态栏被隐藏，控件层唤起时直接在顶栏展示当前真实时间与电池电量，
- * 避免用户下拉通知栏破坏播放沉浸体验或触发误触。
+ * 横屏专属系统状态组件 (SystemStatusIndicator)：
+ * 全屏横屏隐藏系统状态栏时，在顶栏展示当前时间与电池电量，避免下拉通知栏中断观看。
  */
 @Composable
 private fun SystemStatusIndicator(modifier: Modifier = Modifier) {

@@ -3,7 +3,7 @@ package dev.gyro.core.domain.model
 import android.net.Uri
 import dev.gyro.core.model.VideoMediaItem
 
-/** External subtitle attachment carried by a playback launch (e.g. MX Player `subs`). */
+/** External subtitle attachment carried by a playback launch (e.g. intent `subs` extras). */
 data class ExternalSubtitle(
     val uri: Uri,
     val title: String? = null,

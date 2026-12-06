@@ -86,7 +86,7 @@ way to tell the two failure modes apart are not recoverable from the fix itself.
 ### High-frame-rate sources judder
 
 Status: resolved. A 93fps clip kept juddering until two things were corrected; both were measured on
-device (PLK110, Adreno 840, Android 17).
+reference test device (Adreno 840, Android 17).
 
 Root causes:
 - The platform reports 120Hz - `Display.mode.refreshRate` and `Display.refreshRate` agree - while

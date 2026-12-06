@@ -68,7 +68,7 @@ impl FirstFrameGate {
 /// All four facts must hold to re-arm: the file finished loading, a render context is now
 /// available, mpv disabled the video output (`video == "no"`), and the file actually carries a
 /// video track (a genuine audio-only file must never be re-armed). CI-pinned here; the device
-/// race this encodes was found on PLK110 on 2026-11-08.
+/// race this encodes was reproduced on a physical device.
 #[derive(Debug, Default)]
 pub struct VideoOutputRecoveryGate;
 
