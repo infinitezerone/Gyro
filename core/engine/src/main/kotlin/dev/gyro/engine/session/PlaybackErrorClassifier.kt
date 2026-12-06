@@ -38,8 +38,17 @@ internal object PlaybackErrorClassifier {
     }
 
     /** mpv terminated the file with `reason=error`. */
-    fun fromMpvEndFileError(cause: Throwable): PlaybackError =
-        PlaybackError.PlaybackFailed(cause.message ?: "mpv failed to decode or demux the media", cause)
+    fun fromMpvEndFileError(
+        cause: Throwable,
+        afterFileLoaded: Boolean = false,
+        mpvErrorCode: Int = 0,
+    ): PlaybackError =
+        PlaybackError.PlaybackFailed(
+            message = cause.message ?: "mpv failed to decode or demux the media",
+            cause = cause,
+            afterFileLoaded = afterFileLoaded,
+            mpvErrorCode = mpvErrorCode,
+        )
 
     private fun Throwable.causeChain(): List<Throwable> =
         generateSequence(this) { current ->

@@ -53,6 +53,8 @@ class PlaybackRecoveryPolicy {
 
         is PlaybackFact.EndFileError -> decideEndFileError(
             detail = fact.detail,
+            afterFileLoaded = fact.afterFileLoaded,
+            mpvErrorCode = fact.mpvErrorCode,
             budget = budget,
             isNetworkSource = isNetworkSource,
         )
@@ -101,15 +103,21 @@ class PlaybackRecoveryPolicy {
      *
      * Frame-level hardware decode failures are handled inside mpv by `hwdec-software-fallback`,
      * whereas `end-file(error)` is opaque across network timeouts, HTTP errors, demux failures, and
-     * corrupt streams. Never downgrade hwdec from here: retry transient network sources with the
-     * same configuration, otherwise surface the failure.
+     * corrupt streams. Never downgrade hwdec from here: only mid-stream drops after the file
+     * already opened (`afterFileLoaded`) and without an unretryable format error (`-12`/`-17`)
+     * warrant a network reconnect; pre-open failures (401/403/404/connect timeout) fail at once.
      */
     private fun decideEndFileError(
         detail: String?,
+        afterFileLoaded: Boolean,
+        mpvErrorCode: Int,
         budget: RecoveryBudget,
         isNetworkSource: Boolean,
     ): Action {
-        if (isNetworkSource && budget.trySpendNetworkRetry()) {
+        val retryable = isNetworkSource &&
+            afterFileLoaded &&
+            mpvErrorCode !in UNRETRYABLE_MPV_ERRORS
+        if (retryable && budget.trySpendNetworkRetry()) {
             return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
         }
         return Action.Fail(
@@ -126,6 +134,9 @@ class PlaybackRecoveryPolicy {
 
     private companion object {
         const val NETWORK_RETRY_DELAY_MS = 1_500L
+        const val MPV_ERROR_UNKNOWN_FORMAT = -12
+        const val MPV_ERROR_UNSUPPORTED = -17
+        val UNRETRYABLE_MPV_ERRORS = setOf(MPV_ERROR_UNKNOWN_FORMAT, MPV_ERROR_UNSUPPORTED)
         const val REASON_EXHAUSTED = "This source could not be decoded with any available decoder"
         const val REASON_PLAYBACK_FAILED = "mpv failed to load or play the media"
         const val REASON_NO_DATA = "No data arrived before the load timed out"

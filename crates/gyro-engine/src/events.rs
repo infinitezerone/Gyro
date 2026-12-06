@@ -114,7 +114,7 @@ pub fn cache_class(env: &mut JNIEnv) {
                 Ok(on_str),
             ) = (
                 env.get_static_method_id(&class, "onEvent", "(IJ)V"),
-                env.get_static_method_id(&class, "onEndFile", "(IJ)V"),
+                env.get_static_method_id(&class, "onEndFile", "(IIJ)V"),
                 env.get_static_method_id(&class, "onPropertyNone", "(Ljava/lang/String;J)V"),
                 env.get_static_method_id(&class, "onPropertyFlag", "(Ljava/lang/String;ZJ)V"),
                 env.get_static_method_id(&class, "onPropertyLong", "(Ljava/lang/String;JJ)V"),
@@ -291,9 +291,9 @@ pub fn emit_event(env: &mut JNIEnv, event_id: i32, epoch: i64) {
 }
 
 #[inline]
-pub fn emit_end_file(env: &mut JNIEnv, reason: i32, epoch: i64) {
+pub fn emit_end_file(env: &mut JNIEnv, reason: i32, error: i32, epoch: i64) {
     if let Some(cb) = G_CALLBACKS.get() {
-        let args = [jvalue { i: reason }, jvalue { j: epoch }];
+        let args = [jvalue { i: reason }, jvalue { i: error }, jvalue { j: epoch }];
         call_cached(env, cb.on_end_file, &args);
     }
 }
@@ -725,18 +725,18 @@ pub fn event_thread() {
                     emit_event(env, event_id, epoch);
                 }
                 MPV_EVENT_END_FILE => {
-                    let reason = if !(*ev).data.is_null() {
+                    let (reason, error) = if !(*ev).data.is_null() {
                         let end_data = &*((*ev).data as *const MpvEventEndFile);
-                        end_data.reason
+                        (end_data.reason, end_data.error)
                     } else {
-                        MPV_END_FILE_REASON_EOF
+                        (MPV_END_FILE_REASON_EOF, 0)
                     };
                     nlog(&format!(
-                        "event_thread: 收到 MPV_EVENT_END_FILE, reason={reason}"
+                        "event_thread: 收到 MPV_EVENT_END_FILE, reason={reason}, error={error}"
                     ));
                     let epoch = current_epoch() as i64;
                     // Reason-bearing delivery for every END_FILE (EOF, STOP, ERROR, QUIT).
-                    emit_end_file(env, reason, epoch);
+                    emit_end_file(env, reason, error, epoch);
                 }
                 MPV_EVENT_PLAYBACK_RESTART => {
                     nlog(&format!("event_thread: 收到事件 event_id={event_id}"));

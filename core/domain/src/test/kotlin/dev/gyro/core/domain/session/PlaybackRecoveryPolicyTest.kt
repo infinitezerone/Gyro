@@ -110,17 +110,49 @@ class PlaybackRecoveryPolicyTest {
     }
 
     @Test
-    fun `network source retries transient no-data and end-file errors up to budget without downgrading hwdec`() {
+    fun `network source fails immediately on pre-open end-file error without retrying`() {
+        val preOpen = PlaybackFact.EndFileError(
+            decoderInUse = "",
+            detail = "HTTP 403",
+            afterFileLoaded = false,
+            mpvErrorCode = -13,
+        )
+        val action = policy.decide(preOpen, budget, "mediacodec", "mediacodec", isNetworkSource = true)
+        assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+        assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+    }
+
+    @Test
+    fun `network source fails immediately on unretryable format end-file error`() {
+        listOf(-12, -17).forEach { code ->
+            val freshBudget = RecoveryBudget()
+            val unsupported = PlaybackFact.EndFileError(
+                decoderInUse = "mediacodec",
+                detail = "unsupported",
+                afterFileLoaded = true,
+                mpvErrorCode = code,
+            )
+            val action = policy.decide(unsupported, freshBudget, "mediacodec", "mediacodec", isNetworkSource = true)
+            assertTrue(action is PlaybackRecoveryPolicy.Action.Fail)
+            assertTrue((action as PlaybackRecoveryPolicy.Action.Fail).reason is PlaybackFailureReason.DemuxError)
+        }
+    }
+
+    @Test
+    fun `network source retries transient no-data and mid-stream end-file errors up to budget then fails`() {
         val fact = PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 40_000L, "mediacodec")
         assertTrue(
             policy.decide(fact, budget, "mediacodec", "mediacodec", isNetworkSource = true)
                 is PlaybackRecoveryPolicy.Action.RetryAfterDelay
         )
-        // Even if hwdecCurrent was already reported (e.g. mid-stream drop), EndFileError retries
-        // without downgrading hwdec.
         assertTrue(
-            policy.decide(PlaybackFact.EndFileError("mediacodec"), budget, "mediacodec", "mediacodec", isNetworkSource = true)
-                is PlaybackRecoveryPolicy.Action.RetryAfterDelay
+            policy.decide(
+                PlaybackFact.EndFileError("mediacodec", afterFileLoaded = true, mpvErrorCode = -13),
+                budget,
+                "mediacodec",
+                "mediacodec",
+                isNetworkSource = true,
+            ) is PlaybackRecoveryPolicy.Action.RetryAfterDelay
         )
         val exhausted = policy.decide(fact, budget, "mediacodec", "mediacodec", isNetworkSource = true)
         assertTrue(exhausted is PlaybackRecoveryPolicy.Action.Fail)

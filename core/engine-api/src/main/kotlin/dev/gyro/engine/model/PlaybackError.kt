@@ -35,6 +35,8 @@ sealed class PlaybackError(
     class PlaybackFailed(
         message: String?,
         cause: Throwable? = null,
+        val afterFileLoaded: Boolean = false,
+        val mpvErrorCode: Int = 0,
     ) : PlaybackError(message, cause)
 
     /**

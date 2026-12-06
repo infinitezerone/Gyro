@@ -266,6 +266,13 @@ interface MpvNativeBridge {
         const val ERROR: Int = 4
         const val REDIRECT: Int = 5
     }
+
+    object MpvError {
+        const val SUCCESS: Int = 0
+        const val UNKNOWN_FORMAT: Int = -12
+        const val LOADING_FAILED: Int = -13
+        const val UNSUPPORTED: Int = -17
+    }
 }
 
 /**

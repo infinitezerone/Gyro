@@ -118,8 +118,8 @@ internal object GyroNative {
 
     @JvmStatic
     @JvmOverloads
-    fun onEndFile(reason: Int, epoch: Long = 0L) {
-        eventPipeline.publish(MpvEvent.EndFile(reason, epoch))
+    fun onEndFile(reason: Int, error: Int = 0, epoch: Long = 0L) {
+        eventPipeline.publish(MpvEvent.EndFile(reason = reason, epoch = epoch, error = error))
     }
 
     @JvmStatic

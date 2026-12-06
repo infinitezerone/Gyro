@@ -826,13 +826,33 @@ class DomainUseCasesTest {
             runCurrent()
             val initialHwdec = fakeBridge.properties["hwdec"]
 
-            // Simulate network/WebDAV connection timeout reported as EndFile(ERROR) before decode.
-            fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
+            // Pre-open WebDAV EndFile(ERROR) (e.g. 401/403/404/connect timeout) must fail at once
+            // without blind retries or downgrading hwdec.
+            fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR, error = MpvNativeBridge.MpvError.LOADING_FAILED)
+            runCurrent()
+            advanceTimeBy(2_000L)
+            runCurrent()
+            assertEquals(1, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+            assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+            assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
+
+            // Mid-stream WebDAV drop (after FILE_LOADED) retries with original hwdec.
+            session.load(
+                PlaybackSource.Single(
+                    uri = TestUri("https://webdav.example.com/movie.mkv"),
+                    displayTitle = "WebDAV Movie",
+                    skipIfAlreadyActive = false,
+                )
+            )
+            runCurrent()
+            fakeBridge.emitFileLoaded(hwdec = "mediacodec")
+            runCurrent()
+            fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR, error = MpvNativeBridge.MpvError.LOADING_FAILED)
             runCurrent()
             advanceTimeBy(2_000L)
             runCurrent()
 
-            assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+            assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
             assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
             assertTrue(fakeBridge.properties["hwdec"] != "no")
 
@@ -1425,36 +1445,24 @@ class DomainUseCasesTest {
         val initialLoadCount = fakeBridge.commands.count { it.firstOrNull() == "loadfile" }
         assertEquals(1, initialLoadCount)
 
-        // Network EndFile(ERROR) retries up to maxNetworkRetries (2) without downgrading hwdec.
-        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
-        runCurrent()
-        advanceTimeBy(2_000L)
-        runCurrent()
-        assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
-
-        fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
-        runCurrent()
-        advanceTimeBy(2_000L)
-        runCurrent()
-        assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
-
-        // Budget exhausted: enters ERROR without further auto-retry.
+        // Pre-open EndFile(ERROR) enters ERROR immediately without blind auto-retry.
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
         runCurrent()
         assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+        assertEquals(1, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
 
         // PlayerScreen initialization passes skipIfAlreadyActive = true; it must not re-fire
         // loadfile for an already-failed active URI.
         val skippedJob = session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = true))
         runCurrent()
         assertNull(skippedJob)
-        assertEquals(3, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+        assertEquals(1, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
 
         // Explicit retry / new external intent passes skipIfAlreadyActive = false and does reload.
         val retryJob = session.load(PlaybackSource.Single(uri = videoUri, skipIfAlreadyActive = false))
         runCurrent()
         assertNotNull(retryJob)
-        assertEquals(4, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
+        assertEquals(2, fakeBridge.commands.count { it.firstOrNull() == "loadfile" })
     }
 
     @Test
@@ -1514,9 +1522,11 @@ class DomainUseCasesTest {
         runCurrent()
         assertEquals("%34%Authorization: Bearer from-history", fakeBridge.properties["http-header-fields"])
 
-        // Trigger network retry reload (onReloadUri passes startPositionOverrideMs != null) without
-        // downgrading hwdec.
+        // Trigger mid-stream network retry reload (onReloadUri passes startPositionOverrideMs != null)
+        // without downgrading hwdec.
         val initialHwdec = fakeBridge.properties["hwdec"]
+        fakeBridge.emitFileLoaded()
+        runCurrent()
         fakeBridge.emitEndFile(MpvNativeBridge.EndReason.ERROR)
         runCurrent()
         advanceTimeBy(2_000L)

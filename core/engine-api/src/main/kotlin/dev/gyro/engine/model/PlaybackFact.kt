@@ -35,6 +35,8 @@ sealed interface PlaybackFact {
     data class EndFileError(
         override val decoderInUse: String = "",
         val detail: String? = null,
+        val afterFileLoaded: Boolean = false,
+        val mpvErrorCode: Int = 0,
     ) : PlaybackFact
 
     /** The source itself could not be opened at all. */
@@ -63,7 +65,12 @@ fun PlaybackError.toFact(decoderInUse: String): PlaybackFact = when (this) {
         wedgedUnderHardware = wedgedUnderHardware,
     )
 
-    is PlaybackError.PlaybackFailed -> PlaybackFact.EndFileError(decoderInUse, message)
+    is PlaybackError.PlaybackFailed -> PlaybackFact.EndFileError(
+        decoderInUse = decoderInUse,
+        detail = message,
+        afterFileLoaded = afterFileLoaded,
+        mpvErrorCode = mpvErrorCode,
+    )
     is PlaybackError.SourcePermissionDenied -> PlaybackFact.SourceUnavailable(decoderInUse, permissionDenied = true)
     is PlaybackError.SourceUnreadable -> PlaybackFact.SourceUnavailable(decoderInUse, permissionDenied = false)
     is PlaybackError.Unknown -> PlaybackFact.Unattributed

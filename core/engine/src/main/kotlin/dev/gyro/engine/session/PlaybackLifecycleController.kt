@@ -163,12 +163,17 @@ open class PlaybackLifecycleController(
                     }
                 }
                 MpvNativeBridge.EndReason.ERROR -> {
+                    val wasLoaded = store.current.session is SessionPhase.Loaded
                     val target = currentSessionTarget(store.current.session)
                     val cause = MpvLoadException(
                         reason = event.reason,
-                        message = "mpv failed to load or play media (reason=${event.reason}, target=$target)"
+                        message = "mpv failed to load or play media (reason=${event.reason}, error=${event.error}, target=$target)"
                     )
-                    val error = PlaybackErrorClassifier.fromMpvEndFileError(cause)
+                    val error = PlaybackErrorClassifier.fromMpvEndFileError(
+                        cause = cause,
+                        afterFileLoaded = wasLoaded,
+                        mpvErrorCode = event.error,
+                    )
                     val decoderInUse = store.current.hwdecCurrent
                     store.update {
                         it.copy(

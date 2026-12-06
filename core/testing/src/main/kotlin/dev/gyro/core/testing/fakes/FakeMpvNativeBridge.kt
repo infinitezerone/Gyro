@@ -294,8 +294,8 @@ class FakeMpvNativeBridge(
     /**
      * Simulates reason-bearing END_FILE event (`MpvEvent.EndFile(reason)`).
      */
-    fun emitEndFile(reason: Int, epoch: Long = currentEpoch()) {
-        mutableEvents.tryEmit(MpvEvent.EndFile(reason, epoch))
+    fun emitEndFile(reason: Int, epoch: Long = currentEpoch(), error: Int = 0) {
+        mutableEvents.tryEmit(MpvEvent.EndFile(reason, epoch, error))
     }
 
     /**
