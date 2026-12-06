@@ -9,7 +9,7 @@
 <h1 align="center">Gyro</h1>
 
 <p align="center">
-  A clean, modern Android video player powered by <strong>mpv</strong> and <strong>Jetpack Compose</strong>.
+  A clean, modern Android video player powered by <strong>mpv</strong> and <strong>Jetpack Compose</strong> — with <code>libplacebo</code> rendering, SMB / WebDAV / OpenList streaming, and refined gesture controls.
 </p>
 
 <p align="center">
@@ -43,25 +43,23 @@
 
 ## Features
 
-- **Smooth Playback & Precision Controls**
-  - **Free Transform**: Pinch to zoom, pan, and freely rotate the video directly inside the player.
-  - **Adaptive Sync**: High-refresh-rate playback, configurable orientation policy (system, match video, auto landscape), and Bluetooth-friendly A/V sync across speed changes.
-  - **Custom Gestures**: Configurable swipe gestures for brightness, volume, seeking, and hold-to-speed.
-  - **A-B Loop**: Draggable full-timeline calibration bar with filmstrip frame-by-frame marking.
-  - **Skip Intro & Outro**: Scoped per folder or collection, with auto-pause and release-to-seek calibration.
-  - **Sleep Timer**: Dual-column wheel duration picker for hands-off bedtime playback.
-- **HDR & Visual Tuning**
-  - **HDR Tone Mapping**: HDR10 / HLG playback with automatic tone mapping on standard SDR displays.
-  - **Render Pipeline**: Switchable `gpu-next` (`libplacebo`) and `gpu` backends, deinterlacing, debanding, and color calibration.
-  - **Shaders & Config**: Built-in **Anime4K** and **AMD CAS** shaders, custom `.glsl` shader hot-switching, and a built-in `mpv.conf` editor.
-- **Audio & Subtitles**
-  - **Audio Processing**: Multi-band equalizer, Night Mode dialogue clarity, stereo downmixing, audio passthrough, and up to 200% volume boost with clipping protection.
-  - **Dual Subtitles**: Primary and secondary subtitles, customizable styles & presets, online search, and automatic local subtitle matching.
-  - **Frame Capture**: One-tap screenshots with an option to include or hide subtitles.
-- **Library & Network Streaming**
-  - **Local Library**: Granted custom folders, folder exclusion, M3U playlists, and one-tap cache cleanup.
-  - **Network Protocols**: **SMB**, **WebDAV**, **OpenList**, and direct URL streaming with remote thumbnails and buffered speed readout.
-  - **System Integration**: PiP, background playback with lock-screen & headset controls, chapter navigation, playback history, and English / Simplified Chinese UI.
+- **Rendering & Picture Quality**
+  - **Dual Render Backends**: Switchable `gpu-next` (`libplacebo`), classic `gpu`, and Auto fallback, with zero-copy hardware, copy-back, and software decoding.
+  - **HDR & Color Pipeline**: HDR10 / HLG playback, selectable tone-mapping curves (`Spline`, `BT.2390`, `BT.2446a`), inverse tone mapping (`gpu-next`), interpolation, 4-level debanding, deinterlacing, and brightness/contrast/saturation calibration.
+  - **Custom Shaders & `mpv.conf`**: Import and stack custom `.glsl` shaders in order with live hot-switching (and automatic copy-back handling), plus a built-in `mpv.conf` editor that highlights UI keys overridden by your config.
+  - **Display & Geometry**: Seamless content refresh-rate matching (Android 11+), horizontal mirror flip, 5 aspect modes (`Fit`, `Crop`, `Stretch`, `16:9`, `4:3`), and multi-edition / program switching.
+- **Network Streaming & Media Library**
+  - **SMB, WebDAV & OpenList**: Browse and stream over SMB2/3 (with LAN auto-discovery), WebDAV (HTTPS, self-signed TLS, custom headers), OpenList / Alist v3, and direct URLs — with remote video thumbnails, live buffering speed, and Keystore-encrypted credentials.
+  - **Local Library & Collections**: Folder browsing, custom folder grants, folder hiding, favorites & collections, M3U playlist import, local search, playback history, and one-tap cache cleanup.
+- **Playback Controls & Viewing Tools**
+  - **Customizable Gestures**: Two-finger zoom, pan, and 90°-snap rotation; switchable vertical swipe mode (brightness/volume or swipe up/down to switch videos); configurable double-tap seek, hold-to-speed, sensitivity, and edge exclusion.
+  - **A-B Loop & Frame Seeking**: Draggable timeline bar with live marking, ±1s nudging, and a thumbnail filmstrip gallery for frame-accurate seeking.
+  - **Skip Intro & Outro**: Scoped per folder or collection, supporting cold-open intros and post-credits outros with timeline fine-tuning.
+  - **Everyday Utilities**: Sleep timer (presets + wheel picker), chapters, PiP, background audio with lock-screen & headset controls, real-time stats overlay & media info, screenshots (with or without subtitles), and English / Simplified Chinese UI.
+- **Subtitles & Audio**
+  - **Dual Subtitles & Deep Styling**: Primary and secondary subtitles (with independent position & delay), ASS/SSA override modes, style presets, custom `.ttf`/`.otf` font import, and character encoding selection.
+  - **Subtitle Discovery**: Automatic local subtitle matching, external subtitle loading, and online search via Thunder, OpenSubtitles, ASSRT, or custom JSON sources.
+  - **Audio Enhancement**: External audio tracks, 10-band graphical equalizer (31 Hz – 16 kHz), Night Mode loudness leveling, stereo downmix with normalization, audio passthrough, delay calibration, and up to 200% software volume boost.
 
 ## Building from Source
 
