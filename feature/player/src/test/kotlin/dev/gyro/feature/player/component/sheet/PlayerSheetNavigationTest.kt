@@ -14,16 +14,8 @@ class PlayerSheetNavigationTest {
         assertNull(PlayerSheetRoute.SETTINGS_HUB.parent)
         val subRoutes = listOf(
             PlayerSheetRoute.VIDEO,
-            PlayerSheetRoute.VIDEO_ENHANCE,
-            PlayerSheetRoute.VIDEO_COLOR,
             PlayerSheetRoute.AUDIO,
-            PlayerSheetRoute.AUDIO_EFFECTS,
-            PlayerSheetRoute.AUDIO_SYNC_OUTPUT,
             PlayerSheetRoute.SUBTITLES,
-            PlayerSheetRoute.ONLINE_SUBTITLES,
-            PlayerSheetRoute.SUBTITLE_SECONDARY,
-            PlayerSheetRoute.SUBTITLE_STYLE,
-            PlayerSheetRoute.SUBTITLE_FONTS_ENCODING,
             PlayerSheetRoute.SPEED,
             PlayerSheetRoute.AB_LOOP,
             PlayerSheetRoute.SKIP,
@@ -34,6 +26,7 @@ class PlayerSheetNavigationTest {
         subRoutes.forEach { route ->
             assertEquals(PlayerSheetRoute.SETTINGS_HUB, route.parent)
         }
+        assertEquals(PlayerSheetRoute.SUBTITLES, PlayerSheetRoute.ONLINE_SUBTITLES.parent)
     }
 
     @Test

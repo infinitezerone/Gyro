@@ -60,16 +60,10 @@ import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroQuickTile
-import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSwitchRow
-import dev.gyro.core.designsystem.component.HwdecSelectorControl
-import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
 import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
-import dev.gyro.core.designsystem.component.findMatchedEqPresetIndex
-import dev.gyro.core.designsystem.component.GyroEqPresets
-import dev.gyro.core.designsystem.component.isEqualizerModified
+import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -97,13 +91,11 @@ import kotlin.math.round
 /**
  * 播放页抽屉首页 (SettingsHubPanel)。
  *
- * 按“一级陈列平铺直观、二级直达聚焦精准、最多 2 层无返回键”原则组织：
+ * 保持极简两层结构（首页 <-> 各专注领域页，无三级页、无返回键）：
  * 1. 顶部纯动作磁贴：画中画、后台听视频、投屏、加入合集；
- * 2. 倍速 + 播放控制：倍速芯片、循环模式、定时关闭芯片（直接平铺）、后台/截图开关、A-B 循环、跳过片头尾；
- * 3. 画面：画面比例分段 + 水平镜像 + 解码方式直接平铺，下方直达「画质增强」「色彩校准」；
- * 4. 声音：响度均衡直接开关，下方直达「音频轨道」「音效与均衡器」「同步与输出」；
- * 5. 字幕：直达「字幕轨道」「在线搜索字幕」「次字幕」「样式与位置」「字体与编码」；
- * 6. 其他：实时统计、媒体信息、应用设置。
+ * 2. 倍速卡片 + 播放控制（循环、定时关闭平铺 Chips、后台/截图开关、A-B 循环、跳过片头尾）；
+ * 3. 三大核心领域（画面 / 声音 / 字幕）：点进后在单一页面内按分块标题直接平铺所有配置；
+ * 4. 实时统计开关 + 媒体信息 + 应用设置。
  */
 @Composable
 internal fun SettingsHubPanelContent(
@@ -132,19 +124,7 @@ internal fun SettingsHubPanelContent(
             onNavigate = onNavigate,
         )
 
-        VideoHubSection(
-            state = state,
-            callbacks = callbacks,
-            onNavigate = onNavigate,
-        )
-
-        AudioHubSection(
-            state = state,
-            callbacks = callbacks,
-            onNavigate = onNavigate,
-        )
-
-        SubtitleHubSection(
+        CoreDomainsCard(
             state = state,
             onNavigate = onNavigate,
         )
@@ -551,227 +531,89 @@ private fun SpeedQuickCard(
 }
 
 @Composable
-private fun VideoHubSection(
+private fun CoreDomainsCard(
     state: PlayerSheetUiState,
-    callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
-    val resizeOptions = listOf(
-        ResizeMode.FIT,
-        ResizeMode.CROP,
-        ResizeMode.STRETCH,
-        ResizeMode.ASPECT_16_9,
-        ResizeMode.ASPECT_4_3,
-    )
+    val aspectLabel = state.currentResizeMode.displayLabel()
     val shaderLabel = when (val count = state.shaderState.activeShaders.size) {
         0 -> null
         1 -> state.shaderState.activeShaders.first().displayName
         else -> stringResource(R.string.shader_active_count_fmt, count)
     }
-    val debandTag = if (state.debandStrength.enabled) stringResource(R.string.settings_deband) else null
-    val deinterlaceTag = if (state.deinterlace) stringResource(R.string.settings_deinterlace) else null
-    val enhanceSummary = listOfNotNull(shaderLabel, debandTag, deinterlaceTag).joinToString(" · ")
     val hasColorMod = state.brightness != 0 || state.contrast != 0 || state.saturation != 0
+    val colorTag = if (hasColorMod) stringResource(R.string.color_state_tuned) else null
+    val videoModified = state.currentResizeMode != ResizeMode.FIT ||
+        shaderLabel != null ||
+        state.debandStrength.enabled ||
+        state.deinterlace ||
+        hasColorMod
+    val videoSummary = listOfNotNull(aspectLabel, shaderLabel, colorTag).joinToString(" · ")
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.hub_group_video))
-        GyroSettingsGroup {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.aspect_title),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                GyroSegmentedControl(
-                    options = resizeOptions.map { it.displayLabel() },
-                    selectedIndex = resizeOptions.indexOf(state.currentResizeMode).coerceAtLeast(0),
-                    onSelect = { idx -> callbacks.onSelectResizeMode(resizeOptions[idx]) },
-                    modifier = Modifier.padding(horizontal = GyroDimens.ContentInset),
-                )
-            }
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroSwitchRow(
-                title = stringResource(R.string.video_mirror_flip),
-                icon = GyroIcons.Flip,
-                checked = state.videoHFlip,
-                onCheckedChange = { callbacks.onToggleVideoHFlip() },
-            )
-            GyroGroupDivider()
-            HwdecSelectorControl(
-                selectedMode = state.hwdecMode,
-                onSelectMode = callbacks.onSetHwdec,
-                modifier = Modifier.padding(
-                    horizontal = GyroDimens.ContentInset,
-                    vertical = 10.dp,
-                ),
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_picture_enhance),
-                icon = GyroIcons.AutoAwesome,
-                value = enhanceSummary,
-                valueHighlighted = enhanceSummary.isNotBlank(),
-                onClick = { onNavigate(PlayerSheetRoute.VIDEO_ENHANCE) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.settings_video_color_calibration),
-                icon = GyroIcons.ColorTone,
-                value = if (hasColorMod) stringResource(R.string.color_state_tuned) else "",
-                valueHighlighted = hasColorMod,
-                onClick = { onNavigate(PlayerSheetRoute.VIDEO_COLOR) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun AudioHubSection(
-    state: PlayerSheetUiState,
-    callbacks: PlayerSheetCallbacks,
-    onNavigate: (PlayerSheetRoute) -> Unit,
-) {
     val audioTrackName = state.audioTracks.firstOrNull { it.isSelected }?.title
         ?: stringResource(R.string.track_none_audio)
     val roundedVol = round(state.softwareVolume).toInt()
     val volTag = if (roundedVol != 100) "$roundedVol%" else null
-    val trackSummary = listOfNotNull(audioTrackName, volTag).joinToString(" · ")
+    val eqMod = state.eqGainsDb.any { abs(it) >= 0.05 }
+    val audioDelayTag = if (abs(state.audioDelaySec) >= 0.05) formatDelayTag(state.audioDelaySec) else null
+    val audioModified = volTag != null ||
+        state.nightMode ||
+        eqMod ||
+        audioDelayTag != null ||
+        state.stereoDownmix ||
+        state.audioNormalizeDownmix ||
+        state.audioPassthrough
+    val audioSummary = listOfNotNull(audioTrackName, volTag, audioDelayTag).joinToString(" · ")
 
-    val eqMod = isEqualizerModified(state.eqGainsDb)
-    val matchedPresetIndex = findMatchedEqPresetIndex(state.eqGainsDb)
-    val matchedPreset = if (matchedPresetIndex in GyroEqPresets.indices) GyroEqPresets[matchedPresetIndex] else null
-    val eqLabel = when {
-        matchedPreset != null -> stringResource(matchedPreset.first)
-        eqMod -> stringResource(R.string.sheet_status_custom)
-        else -> null
-    }
-
-    val audioDelayModified = abs(state.audioDelaySec) >= 0.05
-    val syncOutputSummary = buildList {
-        if (audioDelayModified) add(formatDelayTag(state.audioDelaySec))
-        if (state.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
-        if (state.audioNormalizeDownmix) add(stringResource(R.string.audio_normalize_downmix))
-        if (state.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
-    }.joinToString(" · ")
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.hub_group_audio))
-        GyroSettingsGroup {
-            LoudnessLevelingSwitchRow(
-                checked = state.nightMode,
-                onCheckedChange = callbacks.onSetNightMode,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.settings_audio_track),
-                icon = GyroIcons.AudioTrack,
-                value = trackSummary,
-                valueHighlighted = volTag != null,
-                onClick = { onNavigate(PlayerSheetRoute.AUDIO) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_audio_effects),
-                icon = GyroIcons.GraphicEq,
-                value = eqLabel.orEmpty(),
-                valueHighlighted = eqMod,
-                onClick = { onNavigate(PlayerSheetRoute.AUDIO_EFFECTS) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_audio_sync_output),
-                icon = GyroIcons.Sync,
-                value = syncOutputSummary,
-                valueHighlighted = syncOutputSummary.isNotBlank(),
-                onClick = { onNavigate(PlayerSheetRoute.AUDIO_SYNC_OUTPUT) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SubtitleHubSection(
-    state: PlayerSheetUiState,
-    onNavigate: (PlayerSheetRoute) -> Unit,
-) {
-    val primaryTrack = state.subtitleTracks.firstOrNull { it.isSelected }
-    val secondaryCandidates = primaryTrack
-        ?.let { primary -> state.subtitleTracks.filter { it.id != primary.id } }
-        .orEmpty()
-    val subDelayTag = if (abs(state.subDelaySec) >= 0.05) formatDelayTag(state.subDelaySec) else null
-    val trackSummary = listOfNotNull(
-        primaryTrack?.title ?: stringResource(R.string.common_off),
-        subDelayTag,
-    ).joinToString(" · ")
-
+    val primarySub = state.subtitleTracks.firstOrNull { it.isSelected }?.title
     val secondarySubId = state.effectiveSecondarySubId
-    val secondarySummary = secondaryCandidates.firstOrNull { it.id == secondarySubId }?.let {
-        it.title ?: stringResource(R.string.track_builtin_subtitle_fmt, it.id)
-    }.orEmpty()
-
-    val styleCustomized = state.subAssOverrideMode != SubAssOverrideMode.RESPECT ||
+    val subBase = when {
+        primarySub != null && secondarySubId > 0 -> {
+            val sec = state.subtitleTracks.firstOrNull { it.id == secondarySubId }?.title
+                ?: stringResource(R.string.track_secondary_subtitle)
+            "$primarySub + $sec"
+        }
+        primarySub != null -> primarySub
+        else -> stringResource(R.string.common_off)
+    }
+    val subDelayTag = if (abs(state.subDelaySec) >= 0.05) formatDelayTag(state.subDelaySec) else null
+    val subModified = primarySub != null ||
+        secondarySubId > 0 ||
+        subDelayTag != null ||
         abs(state.subScale - 1.0) >= 0.05 ||
         state.subPos != 100L ||
+        state.subAssOverrideMode != SubAssOverrideMode.RESPECT ||
         !state.subColor.equals(SUBTITLE_COLOR_WHITE, ignoreCase = true) ||
         abs(state.subBorderSize - SUBTITLE_BORDER_SIZE_DEFAULT) >= 0.05 ||
-        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true)
+        !state.subBackColor.equals(SUBTITLE_BACK_COLOR_TRANSPARENT, ignoreCase = true) ||
+        !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true) ||
+        state.subtitleFontFamily.isNotBlank()
+    val subSummary = listOfNotNull(subBase, subDelayTag).joinToString(" · ")
 
-    val isCodepageCustomized = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
-    val fontCodepageSummary = buildList {
-        if (state.subtitleFontFamily.isNotBlank()) add(state.subtitleFontFamily)
-        if (isCodepageCustomized) add(state.subCodepage.uppercase(Locale.US))
-    }.joinToString(" · ")
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.hub_group_subtitles))
-        GyroSettingsGroup {
-            GyroNavigationRow(
-                title = stringResource(R.string.settings_subtitle_track),
-                icon = GyroIcons.Subtitles,
-                value = trackSummary,
-                valueHighlighted = primaryTrack != null || subDelayTag != null,
-                onClick = { onNavigate(PlayerSheetRoute.SUBTITLES) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sub_online_search_title),
-                icon = GyroIcons.Search,
-                onClick = { onNavigate(PlayerSheetRoute.ONLINE_SUBTITLES) },
-            )
-            if (secondaryCandidates.isNotEmpty()) {
-                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                GyroNavigationRow(
-                    title = stringResource(R.string.track_secondary_subtitle),
-                    icon = GyroIcons.Subtitles,
-                    value = secondarySummary,
-                    valueHighlighted = secondarySummary.isNotBlank(),
-                    onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_SECONDARY) },
-                )
-            }
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_sub_style),
-                icon = GyroIcons.Tune,
-                value = if (styleCustomized) stringResource(R.string.sheet_status_custom) else "",
-                valueHighlighted = styleCustomized,
-                onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_STYLE) },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.sheet_section_sub_fonts_encoding),
-                icon = GyroIcons.SubtitlesOutline,
-                value = fontCodepageSummary,
-                valueHighlighted = fontCodepageSummary.isNotBlank(),
-                onClick = { onNavigate(PlayerSheetRoute.SUBTITLE_FONTS_ENCODING) },
-            )
-        }
+    GyroSettingsGroup {
+        GyroNavigationRow(
+            title = stringResource(R.string.hub_group_video),
+            icon = GyroIcons.FitScreen,
+            value = videoSummary,
+            valueHighlighted = videoModified,
+            onClick = { onNavigate(PlayerSheetRoute.VIDEO) },
+        )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        GyroNavigationRow(
+            title = stringResource(R.string.hub_group_audio),
+            icon = GyroIcons.AudioTrack,
+            value = audioSummary,
+            valueHighlighted = audioModified,
+            onClick = { onNavigate(PlayerSheetRoute.AUDIO) },
+        )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        GyroNavigationRow(
+            title = stringResource(R.string.hub_group_subtitles),
+            icon = GyroIcons.Subtitles,
+            value = subSummary,
+            valueHighlighted = subModified,
+            onClick = { onNavigate(PlayerSheetRoute.SUBTITLES) },
+        )
     }
 }
 

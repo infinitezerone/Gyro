@@ -54,13 +54,12 @@ import kotlin.math.abs
 import kotlin.math.round
 
 /**
- * 「声音」聚焦页：音频轨道管理 + 音量软增益快捷分段（超 100% 时展开精细滑块）。
+ * 「声音」二级页：按分块标题（音频轨道、音量增强、音效与均衡器、同步与输出）直接平铺全部音频设置。
  */
 @Composable
 internal fun AudioSettingsPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
-    @Suppress("UNUSED_PARAMETER") onNavigate: (PlayerSheetRoute) -> Unit = {},
 ) {
     val activeAudioMpvKeys = remember(state.mpvConfOverriddenKeys) {
         state.mpvConfOverriddenKeys
@@ -85,6 +84,50 @@ internal fun AudioSettingsPanelContent(
         AudioTracksSection(state = state, callbacks = callbacks)
 
         SoftwareVolumeCard(state = state, callbacks = callbacks)
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            GyroSectionHeader(title = stringResource(R.string.sheet_section_audio_effects))
+            GyroSettingsGroup {
+                LoudnessLevelingSwitchRow(
+                    checked = state.nightMode,
+                    onCheckedChange = callbacks.onSetNightMode,
+                )
+
+                GyroGroupDivider()
+
+                EqualizerControlSection(
+                    gainsDb = state.eqGainsDb,
+                    onPreviewGains = callbacks.onPreviewEqualizerGains,
+                    onCommitGains = callbacks.onSetEqualizerGains,
+                )
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            GyroSectionHeader(title = stringResource(R.string.sheet_section_audio_sync_output))
+            GyroSettingsGroup {
+                DelayCalibrationBlock(
+                    label = stringResource(R.string.sync_audio_delay),
+                    currentSec = state.audioDelaySec,
+                    onValueChange = callbacks.onSetAudioDelay,
+                )
+                GyroGroupDivider()
+                StereoDownmixSwitchRow(
+                    checked = state.stereoDownmix,
+                    onCheckedChange = callbacks.onSetStereoDownmix,
+                )
+                GyroGroupDivider()
+                AudioNormalizeDownmixSwitchRow(
+                    checked = state.audioNormalizeDownmix,
+                    onCheckedChange = callbacks.onSetAudioNormalizeDownmix,
+                )
+                GyroGroupDivider()
+                AudioPassthroughSwitchRow(
+                    checked = state.audioPassthrough,
+                    onCheckedChange = callbacks.onToggleAudioPassthrough,
+                )
+            }
+        }
     }
 }
 
@@ -169,72 +212,6 @@ private fun SoftwareVolumeCard(
                     callbacks.onSetSoftwareVolume(round(raw).toDouble().coerceIn(100.0, 200.0))
                 },
                 modifier = Modifier.padding(bottom = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun AudioEffectsSubPanelContent(
-    state: PlayerSheetUiState,
-    callbacks: PlayerSheetCallbacks,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GyroSettingsGroup {
-            LoudnessLevelingSwitchRow(
-                checked = state.nightMode,
-                onCheckedChange = callbacks.onSetNightMode,
-            )
-
-            GyroGroupDivider()
-
-            EqualizerControlSection(
-                gainsDb = state.eqGainsDb,
-                onPreviewGains = callbacks.onPreviewEqualizerGains,
-                onCommitGains = callbacks.onSetEqualizerGains,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun AudioSyncOutputSubPanelContent(
-    state: PlayerSheetUiState,
-    callbacks: PlayerSheetCallbacks,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GyroSettingsGroup {
-            DelayCalibrationBlock(
-                label = stringResource(R.string.sync_audio_delay),
-                currentSec = state.audioDelaySec,
-                onValueChange = callbacks.onSetAudioDelay,
-            )
-            GyroGroupDivider()
-            StereoDownmixSwitchRow(
-                checked = state.stereoDownmix,
-                onCheckedChange = callbacks.onSetStereoDownmix,
-            )
-            GyroGroupDivider()
-            AudioNormalizeDownmixSwitchRow(
-                checked = state.audioNormalizeDownmix,
-                onCheckedChange = callbacks.onSetAudioNormalizeDownmix,
-            )
-            GyroGroupDivider()
-            AudioPassthroughSwitchRow(
-                checked = state.audioPassthrough,
-                onCheckedChange = callbacks.onToggleAudioPassthrough,
             )
         }
     }
