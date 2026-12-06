@@ -38,21 +38,23 @@
 
 ## Features
 
-- **Smooth Playback & Gestures**
+- **Smooth Playback & Precision Controls**
   - Pinch to zoom, pan, and freely rotate the video directly inside the player.
-  - Smooth high-refresh-rate playback and stable A/V sync when toggling speed (including over Bluetooth headphones).
+  - High-refresh-rate playback, configurable orientation policy (system, match video, auto landscape), and Bluetooth-friendly A/V sync across speed changes.
   - Customizable swipe gestures for brightness, volume, seeking, and hold-to-speed.
+  - **A-B Loop** with draggable timeline & filmstrip frame-by-frame marking, **Skip Intro & Outro** scoped per folder/collection (auto-pause & release-to-seek calibration), and a **Sleep Timer** with a wheel duration picker.
 - **HDR & Visual Tuning**
-  - HDR10 / HLG playback with automatic tone mapping on standard screens.
-  - Built-in **Anime4K** and **AMD CAS** shaders, plus custom `.glsl` shader import and live switching.
-  - Debanding, brightness/contrast/saturation controls, and a built-in `mpv.conf` editor for advanced tuning.
+  - HDR10 / HLG playback with automatic tone mapping on standard displays.
+  - Switchable `gpu-next` (`libplacebo`) and `gpu` render backends, deinterlacing, debanding, and color calibration.
+  - Built-in **Anime4K** and **AMD CAS** shaders, custom `.glsl` shader import with live hot-switching, and a built-in `mpv.conf` editor.
 - **Audio & Subtitles**
-  - Multi-band equalizer, Night Mode dialogue clarity, stereo downmixing, and up to 200% volume boost with clipping protection.
-  - Primary and secondary dual subtitles, customizable styles & presets, and automatic local subtitle matching.
+  - Multi-band equalizer, Night Mode dialogue clarity, stereo downmixing, audio passthrough, and up to 200% volume boost with clipping protection.
+  - Primary and secondary dual subtitles, customizable styles & presets, online subtitle search, and automatic local subtitle matching.
   - One-tap frame screenshots with an option to include or hide subtitles.
-- **Library & Playback Continuity**
-  - Local video library, custom folder access, M3U playlist import, and SMB network share browsing.
-  - Background playback with lock-screen & headset media controls, chapter navigation, and playback history.
+- **Library & Network Streaming**
+  - Local video library, granted custom folders, folder exclusion, M3U playlists, and one-tap cache cleanup.
+  - **SMB**, **WebDAV**, **OpenList**, and direct network stream playback with remote video thumbnails and buffered speed readout.
+  - PiP, background playback with lock-screen & headset controls, chapter navigation, and playback history.
   - Native English and Simplified Chinese interface.
 
 ## Building from Source
@@ -60,7 +62,7 @@
 <details>
 <summary>Expand build instructions (for developers)</summary>
 
-> Looking for module boundaries and architecture notes? See [PROJECT.md](PROJECT.md) and [docs/](docs/).
+> Looking for module boundaries, design evolution notes, and architecture constraints? See [PROJECT.md](PROJECT.md) and [docs/](docs/).
 
 1. Prepare Android SDK/NDK, JDK, Rust (`rustup`), and `cargo-ndk`.
 2. Download the prebuilt native `mpv` libraries:
@@ -71,6 +73,9 @@
    ```bash
    ./gradlew assembleDebug
    ```
+4. **Release Signing** (`app/build.gradle.kts` & `.github/workflows/release.yml`):
+   - Local release builds read `GYRO_KEYSTORE_PATH`, `GYRO_KEYSTORE_PASSWORD`, `GYRO_KEY_ALIAS`, and `GYRO_KEY_PASSWORD` from environment variables (falling back to debug signing if unset).
+   - GitHub Actions release builds triggered by `v*` tags read `GYRO_KEYSTORE_BASE64`, `GYRO_KEYSTORE_PASSWORD`, `GYRO_KEY_ALIAS`, and `GYRO_KEY_PASSWORD` from repository secrets.
 
 </details>
 
