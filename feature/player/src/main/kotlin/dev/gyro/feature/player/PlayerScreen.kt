@@ -693,7 +693,7 @@ fun PlayerScreen(
             scrubState = scrubState,
             viewModel = viewModel,
             skipPlan = skipPlan,
-            autoSkipEnabled = liveSettings.autoSkipIntroOutro,
+            autoSkipEnabled = true,
             pendingAutoSkipUndo = pendingAutoSkipUndo,
             onClearAutoSkipUndo = { pendingAutoSkipUndo = null },
             isPipLayout = isPipLayout,

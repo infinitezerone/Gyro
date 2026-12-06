@@ -120,14 +120,6 @@ internal fun SkipCalibrationPanelContent(
         verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
     ) {
         GyroSettingsGroup {
-            GyroSwitchRow(
-                title = stringResource(R.string.skip_auto_title),
-                checked = state.autoSkipIntroOutro,
-                onCheckedChange = callbacks.onSetAutoSkipIntroOutro,
-            )
-        }
-
-        GyroSettingsGroup {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SegmentRangeSection(
                     title = stringResource(R.string.skip_intro_title),

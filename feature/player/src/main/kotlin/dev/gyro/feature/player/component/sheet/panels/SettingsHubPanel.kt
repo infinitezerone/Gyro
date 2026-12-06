@@ -408,14 +408,13 @@ private fun PlaybackModesGroup(
                     skipProfile.intro?.let { "${stringResource(R.string.skip_intro_title)} ${formatSkipRange(it)}" },
                     skipProfile.outro?.let { "${stringResource(R.string.skip_outro_title)} ${formatSkipRange(it)}" },
                 ).joinToString(" · ")
-                state.autoSkipIntroOutro -> stringResource(R.string.skip_intro_outro_auto_only)
                 else -> stringResource(R.string.skip_intro_outro_off)
             }
             GyroNavigationRow(
                 title = stringResource(R.string.skip_intro_outro_title),
                 icon = GyroIcons.FastForward,
                 value = skipSummary,
-                valueHighlighted = skipProfile != null || state.autoSkipIntroOutro,
+                valueHighlighted = skipProfile != null,
                 onClick = { onNavigate(PlayerSheetRoute.SKIP) },
             )
         }
