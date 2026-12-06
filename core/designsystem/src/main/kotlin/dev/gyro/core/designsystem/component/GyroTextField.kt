@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -294,6 +296,7 @@ fun GyroSearchBar(
     focusRequester: FocusRequester? = null,
 ) {
     val pillColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White
+    val effectiveFocusRequester = focusRequester ?: remember { FocusRequester() }
 
     Row(
         modifier = modifier
@@ -301,6 +304,12 @@ fun GyroSearchBar(
             .aquamorphicShadow(CircleShape, isDark = GyroColors.IsDark)
             .clip(CircleShape)
             .background(pillColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                effectiveFocusRequester.requestFocus()
+            }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -320,6 +329,8 @@ fun GyroSearchBar(
                     text = placeholder,
                     color = GyroColors.TextMuted,
                     fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             BasicTextField(
@@ -335,13 +346,7 @@ fun GyroSearchBar(
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (focusRequester != null) {
-                            Modifier.focusRequester(focusRequester)
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    .focusRequester(effectiveFocusRequester),
             )
         }
         if (query.isNotEmpty()) {

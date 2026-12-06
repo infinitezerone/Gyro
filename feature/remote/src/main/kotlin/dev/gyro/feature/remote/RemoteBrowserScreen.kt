@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -54,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import coil3.compose.AsyncImage
@@ -126,9 +128,16 @@ fun RemoteBrowserScreen(
     var viewMode by rememberSaveable { mutableStateOf(RemoteViewMode.LIST) }
     val gridState = rememberLazyGridState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
+        if (gridState.isScrollInProgress && state.isSearching) {
+            keyboardController?.hide()
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -243,7 +252,7 @@ fun RemoteBrowserScreen(
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
-        topBarMode = if (state.isSearching) GyroTopBarMode.Solid else GyroTopBarMode.Immersive,
+        topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = if (viewMode == RemoteViewMode.GRID) {
             GyroAdaptiveWidthDefaults.VideoGridMaxWidth
         } else {
@@ -274,6 +283,7 @@ fun RemoteBrowserScreen(
                         query = state.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
                         placeholder = stringResource(R.string.remote_search_current_dir_hint),
+                        onSubmit = { keyboardController?.hide() },
                         focusRequester = searchFocusRequester,
                         modifier = Modifier.weight(1f),
                     )
@@ -393,7 +403,11 @@ fun RemoteBrowserScreen(
                 contentPadding
             }
 
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (state.isSearching) Modifier.imePadding() else Modifier),
+            ) {
                 if (showBreadcrumbs) {
                     RemoteBreadcrumbBar(
                         rootLabel = state.source?.name?.ifBlank { null }
