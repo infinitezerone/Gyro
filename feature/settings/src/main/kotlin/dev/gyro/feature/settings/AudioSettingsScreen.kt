@@ -1,6 +1,7 @@
 package dev.gyro.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
+import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
@@ -102,34 +104,43 @@ fun AudioSettingsContent(
                 }
             }
             item {
-                GyroSettingsGroup {
-                    GyroNavigationRow(
-                        title = stringResource(R.string.settings_preferred_audio_lang),
-                        value = languageDisplayLabel(settings.preferredAudioLanguages),
-                        valueHighlighted = settings.preferredAudioLanguages.isNotBlank(),
-                        icon = GyroIcons.AudioTrack,
-                        onClick = { showCustomDialog = true },
-                    )
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    LoudnessLevelingSwitchRow(
-                        checked = settings.nightMode,
-                        onCheckedChange = onUpdateNightMode,
-                    )
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    StereoDownmixSwitchRow(
-                        checked = settings.stereoDownmix,
-                        onCheckedChange = onUpdateStereoDownmix,
-                    )
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    AudioNormalizeDownmixSwitchRow(
-                        checked = settings.audioNormalizeDownmix,
-                        onCheckedChange = onUpdateAudioNormalizeDownmix,
-                    )
-                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                    AudioPassthroughSwitchRow(
-                        checked = settings.audioPassthrough,
-                        onCheckedChange = onUpdateAudioPassthrough,
-                    )
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_audio_preferences))
+                    GyroSettingsGroup {
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_preferred_audio_lang),
+                            value = languageDisplayLabel(settings.preferredAudioLanguages),
+                            valueHighlighted = settings.preferredAudioLanguages.isNotBlank(),
+                            icon = GyroIcons.AudioTrack,
+                            onClick = { showCustomDialog = true },
+                        )
+                    }
+                }
+            }
+            item {
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_audio_processing))
+                    GyroSettingsGroup {
+                        LoudnessLevelingSwitchRow(
+                            checked = settings.nightMode,
+                            onCheckedChange = onUpdateNightMode,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        StereoDownmixSwitchRow(
+                            checked = settings.stereoDownmix,
+                            onCheckedChange = onUpdateStereoDownmix,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        AudioNormalizeDownmixSwitchRow(
+                            checked = settings.audioNormalizeDownmix,
+                            onCheckedChange = onUpdateAudioNormalizeDownmix,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        AudioPassthroughSwitchRow(
+                            checked = settings.audioPassthrough,
+                            onCheckedChange = onUpdateAudioPassthrough,
+                        )
+                    }
                 }
             }
             item {

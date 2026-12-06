@@ -11,10 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -24,7 +21,6 @@ import dev.gyro.core.designsystem.component.DebandSelectorControl
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
-import dev.gyro.core.designsystem.component.GyroExpandableSection
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -35,7 +31,6 @@ import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.HwdecSelectorControl
-import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
@@ -100,7 +95,6 @@ fun VideoRenderingSettingsContent(
     onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     val activeVideoMpvKeys = remember(mpvConfOverriddenKeys) {
         mpvConfOverriddenKeys.filter { it in MpvConfig.VIDEO_UI_KEYS }.sorted()
     }
@@ -264,45 +258,22 @@ fun VideoRenderingSettingsContent(
                 }
             }
 
-            // 3. 画质渲染（高质量渲染开关 + 高级渲染折叠组）
+            // 3. 画质渲染（高质量渲染开关）
             item {
-                val scaleShort = videoScaleShortLabel(settings.videoScalePreset)
-                val toneShort = toneMappingShortLabel(settings.toneMapping)
-                val gamutShort = gamutMappingShortLabel(settings.gamutMapping)
-                val advancedModified = settings.videoScalePreset != VideoScale.BILINEAR ||
-                    settings.toneMapping != ToneMappingAlgorithm.AUTO ||
-                    settings.gamutMapping != GamutMappingMode.AUTO ||
-                    settings.inverseToneMapping ||
-                    settings.interpolation ||
-                    settings.deband
-                val advancedSummary = if (!advancedModified) {
-                    stringResource(R.string.sheet_status_default)
-                } else {
-                    buildList {
-                        if (settings.videoScalePreset != VideoScale.BILINEAR) add(scaleShort)
-                        if (settings.toneMapping != ToneMappingAlgorithm.AUTO) add(toneShort)
-                        if (settings.gamutMapping != GamutMappingMode.AUTO) add(gamutShort)
-                        if (settings.inverseToneMapping) add("ITM")
-                        if (settings.interpolation) add(stringResource(R.string.settings_interpolation))
-                        if (settings.debandStrengthLevel.enabled) add(stringResource(R.string.settings_deband))
-                    }.joinToString(" · ")
-                }
-
                 GyroSettingsGroup {
                     GyroSwitchRow(
                         title = stringResource(R.string.settings_high_quality_rendering),
                         checked = settings.highQualityRendering,
                         onCheckedChange = onUpdateHighQuality,
                     )
-                    GyroGroupDivider()
-                    GyroExpandableSection(
-                        title = stringResource(R.string.settings_advanced_rendering),
-                        icon = GyroIcons.AutoAwesome,
-                        summary = advancedSummary,
-                        summaryHighlighted = advancedModified,
-                        expanded = advancedExpanded,
-                        onToggle = { advancedExpanded = !advancedExpanded },
-                    ) {
+                }
+            }
+
+            // 4. 高级渲染（平铺分组）
+            item {
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_advanced_rendering))
+                    GyroSettingsGroup {
                         GyroSectionHeader(
                             title = stringResource(R.string.settings_video_scale),
                             horizontalPadding = GyroDimens.ContentInset,
@@ -391,26 +362,4 @@ fun VideoRenderingSettingsContent(
             }
         }
     }
-}
-
-private fun videoScaleShortLabel(scale: VideoScale): String = when (scale) {
-    VideoScale.BILINEAR -> "Bilinear"
-    VideoScale.LANCZOS -> "Lanczos"
-    VideoScale.SPLINE36 -> "Spline36"
-}
-
-@Composable
-private fun toneMappingShortLabel(algorithm: ToneMappingAlgorithm): String = when (algorithm) {
-    ToneMappingAlgorithm.AUTO -> stringResource(R.string.tone_map_auto)
-    ToneMappingAlgorithm.SPLINE -> stringResource(R.string.tone_map_spline)
-    ToneMappingAlgorithm.BT_2390 -> stringResource(R.string.tone_map_bt2390)
-    ToneMappingAlgorithm.BT_2446A -> stringResource(R.string.tone_map_bt2446a)
-}
-
-@Composable
-private fun gamutMappingShortLabel(mode: GamutMappingMode): String = when (mode) {
-    GamutMappingMode.AUTO -> stringResource(R.string.gamut_map_auto)
-    GamutMappingMode.PERCEPTUAL -> stringResource(R.string.gamut_map_perceptual)
-    GamutMappingMode.RELATIVE -> stringResource(R.string.gamut_map_relative)
-    GamutMappingMode.CLIP -> stringResource(R.string.gamut_map_clip)
 }

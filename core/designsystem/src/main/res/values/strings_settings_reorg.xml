@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_appearance_language">外观与语言</string>
+    <string name="settings_group_storage_advanced">存储与高级</string>
+    <string name="settings_group_audio_preferences">音轨偏好</string>
+    <string name="settings_group_audio_processing">音频处理</string>
+</resources>

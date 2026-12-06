@@ -36,24 +36,13 @@ import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
 import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
-import dev.gyro.core.designsystem.component.hwdecShortLabel
-import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.EngineCoreInfo
-import dev.gyro.core.model.GamutMappingMode
-import dev.gyro.core.model.HdrOutputMode
-import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.RenderBackendMode
-import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
-import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.ThemeMode
-import dev.gyro.core.model.ToneMappingAlgorithm
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoScale
-import java.util.Locale
-import kotlin.math.abs
 
 @Composable
 fun SettingsScreen(
@@ -175,146 +164,42 @@ fun SettingsContent(
                 }
             }
 
-            // 2. 音画与操控（四大核心子页统一收纳）
+            // 2. 音画与操控（四大核心子页统一收纳，入口保持干净不堆叠摘要）
             item {
-                val hwShort = hwdecShortLabel(settings.defaultHwdecMode)
-                val hdrShort = when (settings.hdrOutput) {
-                    HdrOutputMode.SDR -> stringResource(R.string.settings_hdr_active_sdr)
-                    else -> stringResource(R.string.settings_hdr_active_auto)
-                }
-                val backendMode = settings.renderBackendMode
-                val isRenderingCustomized = settings.defaultHwdecMode != HwdecMode.HARDWARE_DIRECT ||
-                    settings.hdrOutput == HdrOutputMode.SDR ||
-                    backendMode != RenderBackendMode.GPU ||
-                    settings.highQualityRendering ||
-                    settings.videoScalePreset != VideoScale.BILINEAR ||
-                    settings.toneMapping != ToneMappingAlgorithm.AUTO ||
-                    settings.gamutMapping != GamutMappingMode.AUTO ||
-                    settings.inverseToneMapping ||
-                    settings.interpolation ||
-                    settings.deband
-                val renderingSummary = if (backendMode != RenderBackendMode.GPU) {
-                    "$hwShort · $hdrShort · ${backendMode.persistedKey}"
-                } else {
-                    "$hwShort · $hdrShort"
-                }
-
-                val eqModified = isEqualizerModified(settings.equalizerGains)
-                val isAudioCustomized = settings.preferredAudioLanguages.isNotBlank() ||
-                    settings.nightMode ||
-                    settings.stereoDownmix ||
-                    settings.audioNormalizeDownmix ||
-                    settings.audioPassthrough ||
-                    eqModified
-                val audioSummary = if (!isAudioCustomized) {
-                    stringResource(R.string.sheet_status_default)
-                } else {
-                    buildList {
-                        if (settings.preferredAudioLanguages.isNotBlank()) {
-                            add(languageDisplayLabel(settings.preferredAudioLanguages))
-                        }
-                        if (settings.stereoDownmix) add(stringResource(R.string.hub_stereo_downmix))
-                        if (settings.audioNormalizeDownmix) add(stringResource(R.string.audio_normalize_downmix))
-                        if (settings.audioPassthrough) add(stringResource(R.string.hub_audio_passthrough))
-                        if (settings.nightMode) add(stringResource(R.string.audio_loudness_leveling))
-                        if (eqModified) add(stringResource(R.string.audio_equalizer))
-                    }.take(2).joinToString(" · ")
-                }
-
-                val isSubtitleCustomized = !settings.subAutoLoad ||
-                    settings.preferredSubtitleLanguages.isNotBlank() ||
-                    !settings.subtitleCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true) ||
-                    abs(settings.subtitleScale - 1.0) >= 0.05 ||
-                    settings.subtitlePositionPercent != 100L ||
-                    settings.subAssOverrideLevel != SubAssOverrideMode.RESPECT
-                val subtitleSummary = if (!isSubtitleCustomized) {
-                    stringResource(R.string.sheet_status_default)
-                } else {
-                    buildList {
-                        if (settings.preferredSubtitleLanguages.isNotBlank()) {
-                            add(languageDisplayLabel(settings.preferredSubtitleLanguages))
-                        }
-                        if (abs(settings.subtitleScale - 1.0) >= 0.05) {
-                            add(String.format(Locale.US, "%.1fx", settings.subtitleScale))
-                        }
-                        if (!settings.subAutoLoad) add(stringResource(R.string.common_off))
-                    }.ifEmpty {
-                        listOf(stringResource(R.string.sheet_status_custom))
-                    }.take(2).joinToString(" · ")
-                }
-
                 Column {
                     GyroSectionHeader(title = stringResource(R.string.settings_group_av_subtitles))
                     GyroSettingsGroup {
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_rendering_entry_title),
                             icon = GyroIcons.FitScreen,
-                            value = renderingSummary,
-                            valueHighlighted = isRenderingCustomized,
                             onClick = onNavigateToVideoRendering,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_audio_title),
                             icon = GyroIcons.AudioTrack,
-                            value = audioSummary,
-                            valueHighlighted = isAudioCustomized,
                             onClick = onNavigateToAudio,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_subtitle_title),
                             icon = GyroIcons.Subtitles,
-                            value = subtitleSummary,
-                            valueHighlighted = isSubtitleCustomized,
                             onClick = onNavigateToSubtitle,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_group_gestures_detail),
                             icon = GyroIcons.Tune,
-                            value = if (!settings.gesturesEnabled) {
-                                stringResource(R.string.common_off)
-                            } else {
-                                stringResource(
-                                    R.string.settings_gesture_summary_fmt,
-                                    settings.gestureConfig.doubleTapSeekSeconds,
-                                    settings.gestureConfig.longPressSpeed,
-                                )
-                            },
-                            valueHighlighted = !settings.gesturesEnabled,
                             onClick = onNavigateToGestures,
                         )
                     }
                 }
             }
 
-            // 3. 通用（外观主题 + 本地来源管理）
+            // 3. 外观与语言
             item {
-                val localSourcesSummary = when {
-                    customFolderCount == null -> when {
-                        permissionSnapshot.isPartial ->
-                            stringResource(R.string.settings_sources_partial_only)
-                        permissionSnapshot.granted ->
-                            stringResource(R.string.settings_sources_mediastore_only)
-                        else -> ""
-                    }
-                    permissionSnapshot.isPartial && customFolderCount > 0 ->
-                        stringResource(R.string.settings_sources_partial_and_saf_fmt, customFolderCount)
-                    permissionSnapshot.isPartial ->
-                        stringResource(R.string.settings_sources_partial_only)
-                    permissionSnapshot.granted && customFolderCount > 0 ->
-                        stringResource(R.string.settings_sources_mediastore_and_saf_fmt, customFolderCount)
-                    permissionSnapshot.granted ->
-                        stringResource(R.string.settings_sources_mediastore_only)
-                    customFolderCount > 0 ->
-                        stringResource(R.string.settings_sources_saf_only_fmt, customFolderCount)
-                    else ->
-                        stringResource(R.string.settings_sources_none)
-                }
-
                 Column {
-                    GyroSectionHeader(title = stringResource(R.string.settings_group_general))
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_appearance_language))
                     GyroSettingsGroup {
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_language),
@@ -385,21 +270,36 @@ fun SettingsContent(
                                 onCheckedChange = onUpdateDynamicColor,
                             )
                         }
-                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    }
+                }
+            }
+
+            // 4. 存储与高级
+            item {
+                val localSourcesWarning = when {
+                    permissionSnapshot.isPartial ->
+                        stringResource(R.string.settings_sources_partial_only)
+                    !permissionSnapshot.granted && customFolderCount == 0 ->
+                        stringResource(R.string.settings_sources_none)
+                    else -> ""
+                }
+                val mpvConfSummary = if (mpvConfigOptionCount > 0) {
+                    stringResource(R.string.settings_mpv_conf_active_fmt, mpvConfigOptionCount)
+                } else {
+                    ""
+                }
+
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.settings_group_storage_advanced))
+                    GyroSettingsGroup {
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_folders_manage),
                             icon = GyroIcons.Folder,
-                            value = localSourcesSummary,
-                            valueHighlighted = permissionSnapshot.isPartial ||
-                                (!permissionSnapshot.granted && customFolderCount == 0),
+                            value = localSourcesWarning,
+                            valueHighlighted = localSourcesWarning.isNotBlank(),
                             onClick = onOpenFolderManagement,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                        val mpvConfSummary = if (mpvConfigOptionCount > 0) {
-                            stringResource(R.string.settings_mpv_conf_active_fmt, mpvConfigOptionCount)
-                        } else {
-                            stringResource(R.string.settings_mpv_conf_default)
-                        }
                         GyroNavigationRow(
                             title = stringResource(R.string.settings_mpv_conf),
                             icon = GyroIcons.Tune,
