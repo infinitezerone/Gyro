@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_action_pick_hidden">选择文件夹</string>
+    <string name="folders_pick_hidden_title">选择要隐藏的文件夹</string>
+    <string name="folders_pick_hidden_empty">暂无可隐藏的本地文件夹</string>
+</resources>

@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +17,15 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +51,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroCard
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
@@ -95,6 +100,7 @@ fun FolderManagementScreen(
         onManageMediaPermission = { permissionController.requestOrManage(openSettingsWhenGranted = true) },
         onUnhideFolder = viewModel::unhideFolder,
         onClearHiddenFolders = viewModel::clearHiddenFolders,
+        onToggleFolderHidden = viewModel::setFolderHidden,
         modifier = modifier
     )
 }
@@ -112,8 +118,10 @@ fun FolderManagementContent(
     onManageMediaPermission: () -> Unit = {},
     onUnhideFolder: (String) -> Unit = {},
     onClearHiddenFolders: () -> Unit = {},
+    onToggleFolderHidden: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     var pendingRevokeFolder by remember { mutableStateOf<CustomFolderDetail?>(null) }
+    var showHidePickerSheet by remember { mutableStateOf(false) }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -221,14 +229,26 @@ fun FolderManagementContent(
                                 style = GyroTypography.SectionHeader,
                                 color = GyroColors.TextSecondary,
                             )
-                            if (uiState.hiddenFolders.isNotEmpty()) {
-                                TextButton(onClick = onClearHiddenFolders) {
-                                    Text(
-                                        text = stringResource(R.string.folders_action_restore_all),
-                                        color = GyroColors.PrimaryLight,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (uiState.manageableFolders.isNotEmpty()) {
+                                    TextButton(onClick = { showHidePickerSheet = true }) {
+                                        Text(
+                                            text = stringResource(R.string.folders_action_pick_hidden),
+                                            color = GyroColors.PrimaryLight,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                }
+                                if (uiState.hiddenFolders.isNotEmpty()) {
+                                    TextButton(onClick = onClearHiddenFolders) {
+                                        Text(
+                                            text = stringResource(R.string.folders_action_restore_all),
+                                            color = GyroColors.PrimaryLight,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -273,6 +293,85 @@ fun FolderManagementContent(
             onDismiss = { pendingRevokeFolder = null },
             isDestructive = true,
         )
+    }
+
+    if (showHidePickerSheet) {
+        GyroBottomSheet(
+            title = stringResource(R.string.folders_pick_hidden_title),
+            onDismissRequest = { showHidePickerSheet = false },
+        ) {
+            if (uiState.manageableFolders.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.folders_pick_hidden_empty),
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.TextSecondary,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    items(uiState.manageableFolders, key = { it.folderId }) { entry ->
+                        val countText = pluralStringResource(
+                            R.plurals.folders_item_videos,
+                            entry.videoCount,
+                            entry.videoCount,
+                        )
+                        val subtitle = listOfNotNull(entry.pathHint, countText).joinToString(" · ")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onToggleFolderHidden(entry.folderId, !entry.isHidden) }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = GyroIcons.FolderOpen,
+                                contentDescription = null,
+                                tint = if (entry.isHidden) GyroColors.TextMuted else GyroColors.Primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.name,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (entry.isHidden) GyroColors.TextSecondary else GyroColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    fontSize = 12.sp,
+                                    color = GyroColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Checkbox(
+                                checked = entry.isHidden,
+                                onCheckedChange = { checked -> onToggleFolderHidden(entry.folderId, checked) },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = GyroColors.Primary,
+                                    checkmarkColor = GyroColors.OnPrimary,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

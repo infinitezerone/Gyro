@@ -51,10 +51,28 @@ data class HiddenFolderEntry(
     val label: String,
 )
 
+data class ManageableFolderEntry(
+    val folderId: String,
+    val name: String,
+    val pathHint: String?,
+    val videoCount: Int,
+    val isHidden: Boolean,
+)
+
+internal fun folderPathHint(folderId: String): String? = when {
+    folderId.startsWith("ms:bucket:") -> null
+    folderId.startsWith("ms:") ->
+        folderId.removePrefix("ms:").trim('/').takeIf { it.isNotBlank() }?.let { "/$it" }
+    folderId.startsWith("saf:") ->
+        folderId.removePrefix("saf:").substringAfter(':', "").trim('/').takeIf { it.isNotBlank() }?.let { "/$it" }
+    else -> null
+}
+
 data class FolderManagementUiState(
     val isLoading: Boolean = false,
     val folders: List<CustomFolderDetail> = emptyList(),
     val hiddenFolders: List<HiddenFolderEntry> = emptyList(),
+    val manageableFolders: List<ManageableFolderEntry> = emptyList(),
     val permissionState: MediaPermissionState = MediaPermissionState(),
 )
 
@@ -89,10 +107,23 @@ class FolderManagementViewModel @Inject constructor(
                 mediaRepository.observeFolderSummaries(),
             ) { hidden, summaries ->
                 val names = summaries.associate { it.folderId to it.folderName }
-                hidden.map { id -> HiddenFolderEntry(folderId = id, label = hiddenFolderLabel(id, names)) }
+                val hiddenEntries = hidden
+                    .map { id -> HiddenFolderEntry(folderId = id, label = hiddenFolderLabel(id, names)) }
                     .sortedBy { it.label.lowercase() }
-            }.collect { entries ->
-                _uiState.update { it.copy(hiddenFolders = entries) }
+                val manageable = summaries
+                    .map { s ->
+                        ManageableFolderEntry(
+                            folderId = s.folderId,
+                            name = s.folderName,
+                            pathHint = folderPathHint(s.folderId),
+                            videoCount = s.videoCount,
+                            isHidden = s.folderId in hidden,
+                        )
+                    }
+                    .sortedBy { it.name.lowercase() }
+                hiddenEntries to manageable
+            }.collect { (entries, manageable) ->
+                _uiState.update { it.copy(hiddenFolders = entries, manageableFolders = manageable) }
             }
         }
     }
@@ -152,6 +183,16 @@ class FolderManagementViewModel @Inject constructor(
     fun unhideFolder(folderId: String) {
         viewModelScope.launch {
             settingsRepository.unhideFolder(folderId)
+        }
+    }
+
+    fun setFolderHidden(folderId: String, hidden: Boolean) {
+        viewModelScope.launch {
+            if (hidden) {
+                settingsRepository.hideFolder(folderId)
+            } else {
+                settingsRepository.unhideFolder(folderId)
+            }
         }
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_action_pick_hidden">Choose folders</string>
+    <string name="folders_pick_hidden_title">Choose folders to hide</string>
+    <string name="folders_pick_hidden_empty">No local folders available</string>
+</resources>
