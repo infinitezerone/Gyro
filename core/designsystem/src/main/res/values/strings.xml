@@ -246,12 +246,12 @@
     <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
     <string name="settings_engine_core_fallback">mpv · %1$s</string>
     <string name="settings_engine_render_backend">渲染后端</string>
-    <string name="settings_engine_render_backend_gpu">OpenGL ES (gpu)</string>
-    <string name="settings_engine_render_backend_gpu_desc">经典 1-Pass 直出主缓冲，功耗更低（Android 10 默认）</string>
-    <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
+    <string name="settings_engine_render_backend_gpu">gpu（经典）</string>
+    <string name="settings_engine_render_backend_gpu_desc">直出渲染管线，功耗更低（Android 10 默认）</string>
+    <string name="settings_engine_render_backend_gpu_next">gpu-next</string>
     <string name="settings_engine_render_backend_auto">自动</string>
-    <string name="settings_engine_render_backend_auto_desc">优先 gpu-next，建不出来时本次使用 gpu（不改配置）</string>
-    <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩与缩放管线，变换时按需离屏无缝合成</string>
+    <string name="settings_engine_render_backend_auto_desc">优先 gpu-next，失败时本次使用 gpu（不改配置）</string>
+    <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩管线，HDR 与缩放画质更强</string>
     <string name="player_editions_title">版本 / 节目流</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next 渲染上下文创建失败（错误码 %1$d）。</string>
     <string name="player_render_backend_failed_switch">切换到 gpu</string>

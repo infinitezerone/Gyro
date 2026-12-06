@@ -236,12 +236,12 @@
     <string name="settings_engine_core_fmt">mpv %1$s · %2$s</string>
     <string name="settings_engine_core_fallback">mpv · %1$s</string>
     <string name="settings_engine_render_backend">Render Backend</string>
-    <string name="settings_engine_render_backend_gpu">OpenGL ES (gpu)</string>
-    <string name="settings_engine_render_backend_gpu_desc">Classic 1-pass direct output, lower power (Android 10 default)</string>
-    <string name="settings_engine_render_backend_gpu_next">gpu-next (libplacebo)</string>
+    <string name="settings_engine_render_backend_gpu">gpu (classic)</string>
+    <string name="settings_engine_render_backend_gpu_desc">Direct output pipeline, lower power (Android 10 default)</string>
+    <string name="settings_engine_render_backend_gpu_next">gpu-next</string>
     <string name="settings_engine_render_backend_auto">Auto</string>
-    <string name="settings_engine_render_backend_auto_desc">Prefer gpu-next; use gpu for this session if it cannot be created (config unchanged)</string>
-    <string name="settings_engine_render_backend_gpu_next_desc">libplacebo color &amp; scaling pipeline with seamless transform blit</string>
+    <string name="settings_engine_render_backend_auto_desc">Prefer gpu-next; use gpu for this session if creation fails (config unchanged)</string>
+    <string name="settings_engine_render_backend_gpu_next_desc">libplacebo pipeline, stronger HDR and scaling</string>
     <string name="player_editions_title">Editions / Programs</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next failed to create the render context (error %1$d).</string>
     <string name="player_render_backend_failed_switch">Switch to gpu</string>
