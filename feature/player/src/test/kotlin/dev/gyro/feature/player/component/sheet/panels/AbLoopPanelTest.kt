@@ -1,9 +1,12 @@
 package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
@@ -12,7 +15,9 @@ import dev.gyro.feature.player.component.sheet.PlayerSettingsSheetContent
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.component.sheet.common.VIDEO_RANGE_SLIDER_TEST_TAG
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +56,35 @@ class AbLoopPanelTest {
 
         assertEquals(25_000L, pointA)
         assertEquals(25_000L, pointB)
+    }
+
+    @Test
+    fun timelineSlider_supportsDirectSeekAndUpdateOnClick() {
+        var pointA: Long? = null
+        val seeks = mutableListOf<Long>()
+
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                PlayerSettingsSheetContent(
+                    state = PlayerSheetUiState(
+                        durationMs = 100_000L,
+                        currentTimePosMs = 20_000L,
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onSetAbLoopA = { pointA = it },
+                        onSeekToMs = { seeks.add(it) },
+                    ),
+                    initialTab = PlayerSheetRoute.AB_LOOP,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(VIDEO_RANGE_SLIDER_TEST_TAG).performTouchInput {
+            click(center)
+        }
+
+        assertTrue((pointA ?: -1L) in 45_000L..55_000L)
+        assertEquals(listOf(pointA), seeks)
     }
 
     @Test

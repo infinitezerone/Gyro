@@ -1,23 +1,12 @@
 package dev.gyro.feature.player.component.sheet.panels
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,13 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -49,19 +33,22 @@ import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.component.sheet.common.RangeEndpoint
+import dev.gyro.feature.player.component.sheet.common.RangeEndpointCard
+import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
+import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
+import dev.gyro.feature.player.component.sheet.common.VideoRangeSlider
 
 private const val DEFAULT_SLIDER_WINDOW_MS = 300_000L
 private const val WINDOW_EXPAND_PADDING_MS = 30_000L
 private const val FALLBACK_SPAN_MS = 90_000L
 private const val STEP_MS = 1_000L
 
-private enum class RangeBarHandle { START, END }
-
 /**
  * 「跳过片头/片尾」设定页：
  * - 进入自动暂停、退出恢复；即改即生效，顶部「清除」一键重置；
- * - 支持冷开场（片头起点 > 0）与片尾后预告（片尾终点 < 总时长）：通过上方焦点卡切换精调起点或终点；
- * - 单手柄滑条拖动时仅实时刷新时间读数，松手才触发 seek 对齐画面。
+ * - 复用 [VideoRangeSlider] 与 [RangeEndpointCard]，支持冷开场（起点 > 0）与片尾预告（终点 < 总时长）；
+ * - 拖动中仅平滑更新读数，松手后才触发 seek 并提交保存。
  */
 @Composable
 internal fun SkipCalibrationPanelContent(
@@ -87,7 +74,7 @@ internal fun SkipCalibrationPanelContent(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
     ) {
         SkipSegmentSection(
             title = stringResource(R.string.skip_intro_title),
@@ -97,7 +84,7 @@ internal fun SkipCalibrationPanelContent(
             durationMs = durationMs,
             currentTimePosMs = state.currentTimePosMs.coerceAtLeast(0L),
             padHours = padHours,
-            defaultFocus = RangeBarHandle.END,
+            defaultFocus = RangeEndpoint.END,
             enabled = state.skipCalibrationAvailable && durationMs > 0L,
             onCommitRange = { nextIntro -> commitRanges(nextIntro, outro) },
             onSeekToMs = callbacks.onSeekToMs,
@@ -111,7 +98,7 @@ internal fun SkipCalibrationPanelContent(
             durationMs = durationMs,
             currentTimePosMs = state.currentTimePosMs.coerceAtLeast(0L),
             padHours = padHours,
-            defaultFocus = RangeBarHandle.START,
+            defaultFocus = RangeEndpoint.START,
             enabled = state.skipCalibrationAvailable && durationMs > 0L,
             onCommitRange = { nextOutro -> commitRanges(intro, nextOutro) },
             onSeekToMs = callbacks.onSeekToMs,
@@ -128,7 +115,6 @@ internal fun SkipCalibrationPanelContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SkipSegmentSection(
     title: String,
@@ -138,40 +124,37 @@ private fun SkipSegmentSection(
     durationMs: Long,
     currentTimePosMs: Long,
     padHours: Boolean,
-    defaultFocus: RangeBarHandle,
+    defaultFocus: RangeEndpoint,
     enabled: Boolean,
     onCommitRange: (SkipRange?) -> Unit,
     onSeekToMs: (Long) -> Unit,
 ) {
     var focusedHandle by rememberSaveable(kind) { mutableStateOf(defaultFocus) }
-    var dragPreviewMs by remember(kind, range) { mutableStateOf<Long?>(null) }
-
-    val statusText = if (range != null) {
-        "${formatDuration(range.startMs, padHours = padHours)} – ${formatDuration(range.endMs, padHours = padHours)}"
-    } else {
-        stringResource(R.string.skip_intro_outro_off)
-    }
+    var dragPreviewMs by remember { mutableStateOf<Long?>(null) }
 
     val window = remember(kind, durationMs, range) {
         computeCompactWindow(kind = kind, durationMs = durationMs, currentRange = range)
     }
 
-    val effectiveStartMs = if (focusedHandle == RangeBarHandle.START && dragPreviewMs != null) {
-        dragPreviewMs!!
+    val effectiveStartMs = if (focusedHandle == RangeEndpoint.START && dragPreviewMs != null) {
+        dragPreviewMs
     } else {
         range?.startMs
     }
-    val effectiveEndMs = if (focusedHandle == RangeBarHandle.END && dragPreviewMs != null) {
-        dragPreviewMs!!
+    val effectiveEndMs = if (focusedHandle == RangeEndpoint.END && dragPreviewMs != null) {
+        dragPreviewMs
     } else {
         range?.endMs
     }
 
-    val sliderFallbackMs = when (focusedHandle) {
-        RangeBarHandle.START -> if (kind == SkipSegmentKind.INTRO) window.startMs else window.endMs
-        RangeBarHandle.END -> if (kind == SkipSegmentKind.INTRO) window.startMs else window.endMs
+    val statusText = if (effectiveStartMs != null && effectiveEndMs != null) {
+        "${formatDuration(effectiveStartMs, padHours = padHours)} – ${formatDuration(effectiveEndMs, padHours = padHours)}"
+    } else {
+        stringResource(R.string.skip_intro_outro_off)
     }
-    val focusedValueMs = (if (focusedHandle == RangeBarHandle.START) effectiveStartMs else effectiveEndMs)
+
+    val sliderFallbackMs = if (kind == SkipSegmentKind.INTRO) window.startMs else window.endMs
+    val focusedValueMs = (if (focusedHandle == RangeEndpoint.START) range?.startMs else range?.endMs)
         ?: sliderFallbackMs
 
     fun applyEndpoint(targetMs: Long, seekAfterCommit: Boolean) {
@@ -186,105 +169,71 @@ private fun SkipSegmentSection(
             kind = kind,
             candidateStartMs = candStart,
             candidateEndMs = candEnd,
-            adjustStart = focusedHandle == RangeBarHandle.START,
+            adjustStart = focusedHandle == RangeEndpoint.START,
             durationMs = durationMs,
             siblingRange = siblingRange,
         )
         onCommitRange(clamped)
         if (seekAfterCommit && clamped != null) {
-            val seekTarget = if (focusedHandle == RangeBarHandle.START) clamped.startMs else clamped.endMs
+            val seekTarget = if (focusedHandle == RangeEndpoint.START) clamped.startMs else clamped.endMs
             onSeekToMs(seekTarget)
         }
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        dev.gyro.feature.player.component.sheet.common.SheetSectionHeader(
+        SheetSectionHeader(
             title = title,
             statusText = statusText,
         )
 
         GyroSettingsGroup {
-            // 1. 起点 / 终点焦点卡
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = GyroDimens.ContentInset, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                EndpointFocusCard(
+                RangeEndpointCard(
                     label = stringResource(PlayerR.string.skip_point_start),
                     timeText = effectiveStartMs?.let { formatDuration(it, padHours = padHours) }
                         ?: stringResource(R.string.ab_loop_unset),
-                    focused = focusedHandle == RangeBarHandle.START,
+                    focused = focusedHandle == RangeEndpoint.START,
                     hasValue = effectiveStartMs != null,
                     onClick = {
-                        focusedHandle = RangeBarHandle.START
-                        effectiveStartMs?.let(onSeekToMs)
+                        focusedHandle = RangeEndpoint.START
+                        range?.startMs?.let(onSeekToMs)
                     },
                     modifier = Modifier.weight(1f),
                 )
-                EndpointFocusCard(
+                RangeEndpointCard(
                     label = stringResource(PlayerR.string.skip_point_end),
                     timeText = effectiveEndMs?.let { formatDuration(it, padHours = padHours) }
                         ?: stringResource(R.string.ab_loop_unset),
-                    focused = focusedHandle == RangeBarHandle.END,
+                    focused = focusedHandle == RangeEndpoint.END,
                     hasValue = effectiveEndMs != null,
                     onClick = {
-                        focusedHandle = RangeBarHandle.END
-                        effectiveEndMs?.let(onSeekToMs)
+                        focusedHandle = RangeEndpoint.END
+                        range?.endMs?.let(onSeekToMs)
                     },
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            // 2. 单手柄大热区滑条：拖动仅更新读数，松手才 seek 画面并提交
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = GyroDimens.ContentInset),
-            ) {
-                Slider(
-                    value = focusedValueMs.coerceIn(window.startMs, window.endMs).toFloat(),
-                    onValueChange = { raw ->
-                        dragPreviewMs = raw.toLong().coerceIn(window.startMs, window.endMs)
-                    },
-                    onValueChangeFinished = {
-                        val releasedMs = dragPreviewMs ?: focusedValueMs
-                        dragPreviewMs = null
-                        applyEndpoint(targetMs = releasedMs, seekAfterCommit = true)
-                    },
-                    valueRange = window.startMs.toFloat()..window.endMs.coerceAtLeast(window.startMs + 1L).toFloat(),
-                    enabled = enabled && window.endMs > window.startMs,
-                    colors = SliderDefaults.colors(
-                        thumbColor = GyroColors.PrimaryLight,
-                        activeTrackColor = GyroColors.Primary,
-                        inactiveTrackColor = GyroColors.PanelTrack,
-                    ),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatDuration(window.startMs, padHours = padHours),
-                        fontSize = 11.sp,
-                        color = GyroColors.TextMuted,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                    Text(
-                        text = formatDuration(window.endMs, padHours = padHours),
-                        fontSize = 11.sp,
-                        color = GyroColors.TextMuted,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                    )
-                }
-            }
+            VideoRangeSlider(
+                windowStartMs = window.startMs,
+                windowEndMs = window.endMs,
+                rangeStartMs = range?.startMs,
+                rangeEndMs = range?.endMs,
+                focusedEndpoint = focusedHandle,
+                focusedValueMs = focusedValueMs,
+                padHours = padHours,
+                enabled = enabled && window.endMs > window.startMs,
+                onDragPreviewMs = { dragPreviewMs = it },
+                onCommitMs = { releasedMs -> applyEndpoint(targetMs = releasedMs, seekAfterCommit = true) },
+            )
 
             GyroGroupDivider(insetStart = GyroDimens.ContentInset, insetEnd = GyroDimens.ContentInset)
 
-            // 3. 一键设为当前 + ±1s 逐帧步进
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,7 +253,7 @@ private fun SkipSegmentSection(
                     selected = false,
                     enabled = enabled && range != null,
                     onClick = {
-                        val base = (if (focusedHandle == RangeBarHandle.START) range?.startMs else range?.endMs)
+                        val base = (if (focusedHandle == RangeEndpoint.START) range?.startMs else range?.endMs)
                             ?: return@GyroChip
                         applyEndpoint(targetMs = (base - STEP_MS).coerceAtLeast(0L), seekAfterCommit = true)
                     },
@@ -314,49 +263,12 @@ private fun SkipSegmentSection(
                     selected = false,
                     enabled = enabled && range != null,
                     onClick = {
-                        val base = (if (focusedHandle == RangeBarHandle.START) range?.startMs else range?.endMs)
+                        val base = (if (focusedHandle == RangeEndpoint.START) range?.startMs else range?.endMs)
                             ?: return@GyroChip
                         applyEndpoint(targetMs = (base + STEP_MS).coerceAtMost(durationMs), seekAfterCommit = true)
                     },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun EndpointFocusCard(
-    label: String,
-    timeText: String,
-    focused: Boolean,
-    hasValue: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (focused) GyroColors.Primary.copy(alpha = 0.14f) else GyroColors.SurfaceVariant,
-        border = if (focused) BorderStroke(1.dp, GyroColors.PrimaryLight) else null,
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                color = if (focused) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-            )
-            Text(
-                text = timeText,
-                fontSize = 14.sp,
-                fontWeight = if (hasValue || focused) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (hasValue) GyroColors.TextPrimary else GyroColors.TextMuted,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-            )
         }
     }
 }
@@ -384,25 +296,25 @@ private fun computeCompactWindow(
 
 private fun resolveCandidateBounds(
     kind: SkipSegmentKind,
-    handle: RangeBarHandle,
+    handle: RangeEndpoint,
     targetMs: Long,
     existing: SkipRange?,
     durationMs: Long,
 ): Pair<Long, Long> {
     if (existing != null) {
         return when (handle) {
-            RangeBarHandle.START -> targetMs to existing.endMs
-            RangeBarHandle.END -> existing.startMs to targetMs
+            RangeEndpoint.START -> targetMs to existing.endMs
+            RangeEndpoint.END -> existing.startMs to targetMs
         }
     }
     return when (kind) {
         SkipSegmentKind.INTRO -> when (handle) {
-            RangeBarHandle.START -> targetMs to minOf(durationMs, targetMs + FALLBACK_SPAN_MS)
-            RangeBarHandle.END -> 0L to targetMs
+            RangeEndpoint.START -> targetMs to minOf(durationMs, targetMs + FALLBACK_SPAN_MS)
+            RangeEndpoint.END -> 0L to targetMs
         }
         SkipSegmentKind.OUTRO -> when (handle) {
-            RangeBarHandle.START -> targetMs to durationMs
-            RangeBarHandle.END -> maxOf(0L, targetMs - FALLBACK_SPAN_MS) to targetMs
+            RangeEndpoint.START -> targetMs to durationMs
+            RangeEndpoint.END -> maxOf(0L, targetMs - FALLBACK_SPAN_MS) to targetMs
         }
     }
 }
