@@ -1,0 +1,5 @@
+Initial open-source release (v1.0.0):
+- mpv + libplacebo (gpu-next / gpu) rendering, HDR tone mapping, and custom .glsl shader stacking
+- SMB2/3, WebDAV, OpenList / Alist v3, and direct URL streaming with remote thumbnails
+- Customizable gestures, A-B Loop with filmstrip gallery, per-folder Skip Intro & Outro, and Sleep Timer
+- Dual subtitles, online subtitle search, 10-band equalizer, and 200% volume boost

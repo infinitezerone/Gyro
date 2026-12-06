@@ -1,0 +1,1 @@
+Modern Android video player powered by mpv, libplacebo, and Jetpack Compose

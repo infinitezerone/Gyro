@@ -1,0 +1,22 @@
+Gyro is a clean, modern Android video player powered by mpv, libplacebo, and Jetpack Compose.
+
+Rendering & Picture Quality
+- Switchable gpu-next (libplacebo), classic gpu, and Auto fallback, with zero-copy hardware, copy-back, and software decoding.
+- HDR10 / HLG playback with selectable tone-mapping curves (Spline, BT.2390, BT.2446a), inverse tone mapping (gpu-next), interpolation, 4-level debanding, deinterlacing, and color calibration.
+- Import and stack custom .glsl shaders in order with live hot-switching, plus a built-in mpv.conf editor.
+- Seamless content refresh-rate matching (Android 11+), horizontal mirror flip, 5 aspect modes (Fit, Crop, Stretch, 16:9, 4:3), and multi-edition switching.
+
+Network Streaming & Media Library
+- Browse and stream over SMB2/3 (with LAN auto-discovery), WebDAV (HTTPS, self-signed TLS, custom headers), OpenList / Alist v3, and direct URLs with remote thumbnails, live buffering speed, and Keystore-encrypted credentials.
+- Local folder browsing, custom folder grants, folder hiding, favorites & collections, M3U playlist import, local search, playback history, and one-tap cache cleanup.
+
+Playback Controls & Viewing Tools
+- Customizable gestures: two-finger zoom, pan, and 90-degree-snap rotation; switchable vertical swipe mode (brightness/volume or swipe up/down to switch videos); configurable double-tap seek, hold-to-speed, sensitivity, and edge exclusion.
+- A-B Loop with draggable timeline bar, +/-1s nudging, and thumbnail filmstrip gallery for frame-accurate seeking.
+- Per-folder/collection Skip Intro & Outro with cold-open and post-credits support.
+- Sleep timer (presets + wheel picker), chapters, PiP, background playback with lock-screen & headset controls, real-time stats overlay, and screenshots.
+
+Subtitles & Audio
+- Primary and secondary dual subtitles with independent position & delay, ASS/SSA override modes, style presets, custom .ttf/.otf font import, and character encoding selection.
+- Automatic local subtitle matching, external subtitle loading, and online search via Thunder, OpenSubtitles, ASSRT, or custom JSON sources.
+- External audio tracks, 10-band equalizer (31 Hz - 16 kHz), Night Mode loudness leveling, stereo downmix with normalization, audio passthrough, delay calibration, and up to 200% software volume boost.
