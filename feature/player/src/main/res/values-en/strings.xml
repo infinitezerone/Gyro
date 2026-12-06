@@ -2,4 +2,5 @@
 <resources>
     <string name="sleep_timer_presets_section">Presets</string>
     <string name="sleep_timer_hours_unit">hr</string>
+    <string name="sheet_action_clear">Clear</string>
 </resources>

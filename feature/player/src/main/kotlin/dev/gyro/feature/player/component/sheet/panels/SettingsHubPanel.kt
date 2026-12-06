@@ -2,28 +2,19 @@ package dev.gyro.feature.player.component.sheet.panels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +27,6 @@ import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroQuickTile
-import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.ScreenshotIncludeSubtitlesSwitchRow
@@ -58,6 +48,7 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.component.sheet.common.SheetInlineSelectRow
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
@@ -67,11 +58,11 @@ import kotlin.math.round
 /**
  * 播放页抽屉首页 (SettingsHubPanel)。
  *
- * 保持极简两层结构（首页 <-> 各专注领域页，无三级页、无返回键）：
+ * 借鉴 B 站播中抽屉高密度单行直选设计，全部操作一屏可达：
  * 1. 顶部纯动作磁贴：画中画、后台听视频、投屏、加入合集；
- * 2. 倍速卡片 + 播放控制（循环、后台/截图开关、定时关闭、A-B 循环、跳过片头尾）；
- * 3. 三大核心领域（画面 / 声音 / 字幕）：点进后在单一页面内按分块标题直接平铺所有配置；
- * 4. 实时统计开关 + 媒体信息 + 应用设置。
+ * 2. 三大核心领域（画面 / 声音 / 字幕）：优先置前；
+ * 3. 播放控制卡（52dp 统一行高：倍速单行直选、循环模式单行直选、定时关闭、A-B 循环、跳过片头尾）；
+ * 4. 更多开关与信息（后台播放、截图含字幕、实时统计、媒体信息、应用设置）。
  */
 @Composable
 internal fun SettingsHubPanelContent(
@@ -83,25 +74,19 @@ internal fun SettingsHubPanelContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(top = 6.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
+            .padding(top = 6.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         HubQuickActionRow(callbacks = callbacks)
 
-        SpeedQuickCard(
-            currentSpeed = state.currentSpeed,
-            onSelectSpeed = callbacks.onSelectSpeed,
-            onOpenFineTune = { onNavigate(PlayerSheetRoute.SPEED) },
+        CoreDomainsCard(
+            state = state,
+            onNavigate = onNavigate,
         )
 
         PlaybackModesGroup(
             state = state,
             callbacks = callbacks,
-            onNavigate = onNavigate,
-        )
-
-        CoreDomainsCard(
-            state = state,
             onNavigate = onNavigate,
         )
 
@@ -162,113 +147,46 @@ private fun PlaybackModesGroup(
 ) {
     val timerBadge = formatSleepTimerBadge(state)
     val timerActive = state.sleepTimerMode !is SleepTimerMode.Off
+    val speedModified = abs(state.currentSpeed - 1.0f) >= 0.01f
+    val repeatModes = listOf(
+        PlaylistRepeatMode.STOP to R.string.loop_mode_stop,
+        PlaylistRepeatMode.SEQUENTIAL to R.string.loop_mode_none,
+        PlaylistRepeatMode.LOOP_ALL to R.string.loop_mode_all,
+        PlaylistRepeatMode.LOOP_ONE to R.string.loop_mode_single,
+    )
 
     GyroSettingsGroup {
-        // 1. 循环模式：三态平铺直选，消除连点盲盒
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 10.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = when (state.playlistRepeatMode) {
-                        PlaylistRepeatMode.STOP -> GyroIcons.Pause
-                        PlaylistRepeatMode.SEQUENTIAL -> GyroIcons.PlaylistPlay
-                        PlaylistRepeatMode.LOOP_ALL -> GyroIcons.Repeat
-                        PlaylistRepeatMode.LOOP_ONE -> GyroIcons.RepeatOne
-                    },
-                    contentDescription = null,
-                    tint = if (state.playlistRepeatMode != PlaylistRepeatMode.SEQUENTIAL) {
-                        GyroColors.PrimaryLight
-                    } else {
-                        GyroColors.TextSecondary
-                    },
-                    modifier = Modifier.size(GyroDimens.IconLeading),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.loop_mode_title),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = GyroColors.TextPrimary,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            val loopScrollState = rememberScrollState()
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(loopScrollState)
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        PlaylistRepeatMode.STOP to R.string.loop_mode_stop,
-                        PlaylistRepeatMode.SEQUENTIAL to R.string.loop_mode_none,
-                        PlaylistRepeatMode.LOOP_ALL to R.string.loop_mode_all,
-                        PlaylistRepeatMode.LOOP_ONE to R.string.loop_mode_single,
-                    ).forEach { (mode, labelRes) ->
-                        GyroChip(
-                            label = stringResource(labelRes),
-                            selected = state.playlistRepeatMode == mode,
-                            onClick = { callbacks.onSetPlaylistRepeatMode(mode) },
-                        )
-                    }
-                }
-                if (loopScrollState.canScrollBackward) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .width(28.dp)
-                            .height(34.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(GyroColors.PanelCard.copy(alpha = 0.95f), Color.Transparent),
-                                ),
-                            ),
-                    )
-                }
-                if (loopScrollState.canScrollForward) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(28.dp)
-                            .height(34.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, GyroColors.PanelCard.copy(alpha = 0.95f)),
-                                ),
-                            ),
-                    )
-                }
-            }
-        }
-
-        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-
-        // 2. 后台播放：全局设置与抽屉共用开关行
-        BackgroundPlaybackSwitchRow(
-            checked = state.backgroundAudio,
-            onCheckedChange = callbacks.onToggleBackgroundAudio,
+        // 1. 倍速：52dp 单行直选，点左侧标题进完整微调页
+        SheetInlineSelectRow(
+            title = stringResource(R.string.settings_playback_speed),
+            icon = GyroIcons.Speed,
+            options = PlaybackSpeed.shortcuts.map { "${PlaybackSpeed.format(it)}x" },
+            selectedIndex = PlaybackSpeed.shortcuts.indexOfFirst { abs(state.currentSpeed - it) < 0.01f },
+            onSelect = { idx -> callbacks.onSelectSpeed(PlaybackSpeed.shortcuts[idx]) },
+            titleHighlighted = speedModified,
+            onTitleClick = { onNavigate(PlayerSheetRoute.SPEED) },
         )
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        ScreenshotIncludeSubtitlesSwitchRow(
-            checked = state.screenshotIncludeSubtitles,
-            onCheckedChange = callbacks.onToggleScreenshotIncludeSubtitles,
+        // 2. 循环模式：52dp 单行直选
+        SheetInlineSelectRow(
+            title = stringResource(R.string.loop_mode_title),
+            icon = when (state.playlistRepeatMode) {
+                PlaylistRepeatMode.STOP -> GyroIcons.Pause
+                PlaylistRepeatMode.SEQUENTIAL -> GyroIcons.PlaylistPlay
+                PlaylistRepeatMode.LOOP_ALL -> GyroIcons.Repeat
+                PlaylistRepeatMode.LOOP_ONE -> GyroIcons.RepeatOne
+            },
+            options = repeatModes.map { (_, labelRes) -> stringResource(labelRes) },
+            selectedIndex = repeatModes.indexOfFirst { (mode, _) -> state.playlistRepeatMode == mode },
+            onSelect = { idx -> callbacks.onSetPlaylistRepeatMode(repeatModes[idx].first) },
+            titleHighlighted = state.playlistRepeatMode != PlaylistRepeatMode.SEQUENTIAL,
         )
 
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
-        // 3. 定时关闭：二级页（快捷预设 + 自定义滚轮时间选择器）
+        // 3. 定时关闭：二级页（预设列表 + 底部自定义滚轮）
         GyroNavigationRow(
             title = stringResource(R.string.sleep_timer_title),
             icon = GyroIcons.SleepTimer,
@@ -277,7 +195,7 @@ private fun PlaybackModesGroup(
             onClick = { onNavigate(PlayerSheetRoute.SLEEP_TIMER) },
         )
 
-        // 4. A-B 区间循环：随时查看/设为当前/清除，不用盲找上滑胶卷
+        // 4. A-B 区间循环
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         val abLoopSummary = when {
             state.abLoopASeconds >= 0 && state.abLoopBSeconds >= 0 ->
@@ -316,64 +234,6 @@ private fun PlaybackModesGroup(
                 onClick = { onNavigate(PlayerSheetRoute.SKIP) },
             )
         }
-    }
-}
-
-@Composable
-private fun SpeedQuickCard(
-    currentSpeed: Float,
-    onSelectSpeed: (Float) -> Unit,
-    onOpenFineTune: () -> Unit,
-) {
-    val speedModified = abs(currentSpeed - 1.0f) >= 0.01f
-
-    GyroSettingsGroup {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenFineTune)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = GyroIcons.Speed,
-                contentDescription = null,
-                tint = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                modifier = Modifier.size(GyroDimens.IconLeading),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.settings_playback_speed),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = GyroColors.TextPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "${PlaybackSpeed.format(currentSpeed)}x",
-                fontSize = 13.sp,
-                fontWeight = if (speedModified) FontWeight.Medium else FontWeight.Normal,
-                color = if (speedModified) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = GyroIcons.ChevronRight,
-                contentDescription = null,
-                tint = GyroColors.TextSecondary.copy(alpha = 0.55f),
-                modifier = Modifier.size(GyroDimens.Chevron),
-            )
-        }
-
-        GyroSegmentedControl(
-            options = PlaybackSpeed.shortcuts.map { "${PlaybackSpeed.format(it)}x" },
-            selectedIndex = PlaybackSpeed.shortcuts.indexOfFirst { abs(currentSpeed - it) < 0.01f },
-            onSelect = { idx -> onSelectSpeed(PlaybackSpeed.shortcuts[idx]) },
-            modifier = Modifier.padding(
-                start = GyroDimens.ContentInset,
-                end = GyroDimens.ContentInset,
-                bottom = 12.dp,
-            ),
-        )
     }
 }
 
@@ -475,6 +335,16 @@ private fun FooterActionsCard(
     val mediaSummary = listOfNotNull(resolutionText, codecText).joinToString(" · ")
 
     GyroSettingsGroup {
+        BackgroundPlaybackSwitchRow(
+            checked = state.backgroundAudio,
+            onCheckedChange = callbacks.onToggleBackgroundAudio,
+        )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        ScreenshotIncludeSubtitlesSwitchRow(
+            checked = state.screenshotIncludeSubtitles,
+            onCheckedChange = callbacks.onToggleScreenshotIncludeSubtitles,
+        )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
         GyroSwitchRow(
             title = stringResource(R.string.stats_overlay_screen_title),
             icon = GyroIcons.Monitoring,

@@ -7,26 +7,30 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.panels.AbLoopSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
@@ -39,6 +43,8 @@ import dev.gyro.feature.player.component.sheet.panels.SleepTimerPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SubtitleSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.VideoSettingsPanelContent
+import dev.gyro.feature.player.component.sheet.panels.formatSleepTimerBadge
+import kotlin.math.abs
 
 private data class SheetNavFrame(
     val route: PlayerSheetRoute,
@@ -79,17 +85,21 @@ fun PlayerSettingsSheetContent(
     canNavigateBack: Boolean = backStackDepth > 1,
     onDismiss: () -> Unit = {},
 ) {
-    val isRootSettings = selectedTab == PlayerSheetRoute.SETTINGS_HUB
+    val usesBiliZeroHeader = selectedTab == PlayerSheetRoute.SETTINGS_HUB ||
+        selectedTab == PlayerSheetRoute.VIDEO ||
+        selectedTab == PlayerSheetRoute.AUDIO ||
+        selectedTab == PlayerSheetRoute.SUBTITLES
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp),
     ) {
-        if (!isRootSettings) {
-            SheetSubPageHeader(
-                title = stringResource(selectedTab.titleRes),
-                onDismiss = onDismiss,
+        if (!usesBiliZeroHeader) {
+            SheetToolHeader(
+                route = selectedTab,
+                state = state,
+                callbacks = callbacks,
             )
             Spacer(modifier = Modifier.height(4.dp))
         }
@@ -129,39 +139,88 @@ fun PlayerSettingsSheetContent(
     }
 }
 
+/**
+ * 单一工具页轻量顶栏：居中标题 + 右侧情境操作或实时状态，无返回键、无冗余 × 关闭键。
+ */
 @Composable
-private fun SheetSubPageHeader(
-    title: String,
-    onDismiss: () -> Unit,
+private fun SheetToolHeader(
+    route: PlayerSheetRoute,
+    state: PlayerSheetUiState,
+    callbacks: PlayerSheetCallbacks,
 ) {
-    Row(
+    val actionLabel: String?
+    val onActionClick: (() -> Unit)?
+    val statusText: String?
+
+    when (route) {
+        PlayerSheetRoute.SPEED -> {
+            val modified = abs(state.currentSpeed - 1.0f) >= 0.01f
+            actionLabel = if (modified) stringResource(R.string.speed_reset) else null
+            onActionClick = if (modified) { { callbacks.onSelectSpeed(1.0f) } } else null
+            statusText = null
+        }
+        PlayerSheetRoute.AB_LOOP -> {
+            val hasPoints = state.abLoopASeconds >= 0 || state.abLoopBSeconds >= 0
+            actionLabel = if (hasPoints) stringResource(PlayerR.string.sheet_action_clear) else null
+            onActionClick = if (hasPoints) callbacks.onClearAbLoop else null
+            statusText = null
+        }
+        PlayerSheetRoute.SKIP -> {
+            val hasSkip = state.skipProfile != null
+            actionLabel = if (hasSkip) stringResource(PlayerR.string.sheet_action_clear) else null
+            onActionClick = if (hasSkip) callbacks.onClearSkipCalibration else null
+            statusText = null
+        }
+        PlayerSheetRoute.SLEEP_TIMER -> {
+            actionLabel = null
+            onActionClick = null
+            statusText = if (state.sleepTimerMode !is SleepTimerMode.Off) {
+                formatSleepTimerBadge(state)
+            } else {
+                null
+            }
+        }
+        else -> {
+            actionLabel = null
+            onActionClick = null
+            statusText = null
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                start = 16.dp,
-                end = 8.dp,
-                top = 6.dp,
-                bottom = 4.dp,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(46.dp)
+            .padding(horizontal = GyroDimens.ContentInset),
     ) {
         Text(
-            text = title,
+            text = stringResource(route.titleRes),
             fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = GyroColors.TextPrimary,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.align(Alignment.Center),
         )
 
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                imageVector = GyroIcons.Close,
-                contentDescription = stringResource(R.string.action_cancel),
-                tint = GyroColors.TextSecondary,
-                modifier = Modifier.size(20.dp),
+        if (actionLabel != null && onActionClick != null) {
+            Text(
+                text = actionLabel,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.PrimaryLight,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button, onClick = onActionClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        } else if (!statusText.isNullOrBlank()) {
+            Text(
+                text = statusText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.PrimaryLight,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
     }

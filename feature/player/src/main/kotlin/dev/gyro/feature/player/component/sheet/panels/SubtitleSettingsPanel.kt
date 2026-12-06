@@ -23,7 +23,6 @@ import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroRadioRow
-import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.SubtitleFontPickerSheet
@@ -41,6 +40,8 @@ import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
+import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
+import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import kotlin.math.roundToLong
 
 /**
@@ -68,8 +69,8 @@ internal fun SubtitleSettingsPanelContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(top = 6.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
     ) {
         if (activeSubtitleMpvKeys.isNotEmpty()) {
             GyroMpvConfBanner(
@@ -93,7 +94,7 @@ internal fun SubtitleSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.sync_sub_delay))
+            SheetSectionHeader(title = stringResource(R.string.sync_sub_delay))
             GyroSettingsGroup {
                 DelayCalibrationBlock(
                     label = stringResource(R.string.sync_sub_delay),
@@ -117,7 +118,7 @@ private fun SecondarySubtitleSection(
     val secondarySubId = state.effectiveSecondarySubId
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.track_secondary_subtitle))
+        SheetSectionHeader(title = stringResource(R.string.track_secondary_subtitle))
         GyroSettingsGroup {
             GyroRadioRow(
                 title = stringResource(R.string.track_secondary_none),
@@ -176,7 +177,7 @@ private fun PrimarySubtitlesSection(
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.settings_subtitle_track))
+        SheetSectionHeader(title = stringResource(R.string.settings_subtitle_track))
         GyroSettingsGroup {
             GyroRadioRow(
                 title = stringResource(R.string.track_none_subtitle),
@@ -207,7 +208,7 @@ private fun SubtitleAcquireSection(
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.sheet_section_sub_acquire))
+        SheetSectionHeader(title = stringResource(R.string.sheet_section_sub_acquire))
         GyroSettingsGroup {
             GyroActionRow(
                 title = stringResource(R.string.track_add_external_sub),
@@ -261,7 +262,7 @@ private fun SubtitleStyleSection(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.sheet_section_sub_style))
+        SheetSectionHeader(title = stringResource(R.string.sheet_section_sub_style))
         GyroSettingsGroup {
             SubtitleStyleForm(
                 scaleApplies = scaleApplies,
@@ -307,7 +308,7 @@ private fun SubtitleFontsEncodingSection(
     val isCodepageCustomized = !state.subCodepage.equals(SUBTITLE_CODEPAGE_AUTO, ignoreCase = true)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.sheet_section_sub_fonts_encoding))
+        SheetSectionHeader(title = stringResource(R.string.sheet_section_sub_fonts_encoding))
         GyroSettingsGroup {
             // 与全局设置页保持同一套交互：选择类配置一律「行 → 弹层」。
             GyroNavigationRow(

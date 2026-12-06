@@ -25,31 +25,26 @@ import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroActionRow
-import dev.gyro.core.designsystem.component.GyroEqPresets
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
-import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
 import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
-import dev.gyro.core.designsystem.component.findMatchedEqPresetIndex
-import dev.gyro.core.designsystem.component.isEqualizerModified
 import dev.gyro.core.designsystem.icon.GyroIcons
-import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
-import dev.gyro.feature.player.component.sheet.common.formatDelayValue
+import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
+import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -72,8 +67,8 @@ internal fun AudioSettingsPanelContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(top = 6.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
     ) {
         if (activeAudioMpvKeys.isNotEmpty()) {
             GyroMpvConfBanner(
@@ -86,7 +81,7 @@ internal fun AudioSettingsPanelContent(
         SoftwareVolumeCard(state = state, callbacks = callbacks)
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.sheet_section_audio_effects))
+            SheetSectionHeader(title = stringResource(R.string.sheet_section_audio_effects))
             GyroSettingsGroup {
                 LoudnessLevelingSwitchRow(
                     checked = state.nightMode,
@@ -104,7 +99,7 @@ internal fun AudioSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.sheet_section_audio_sync_output))
+            SheetSectionHeader(title = stringResource(R.string.sheet_section_audio_sync_output))
             GyroSettingsGroup {
                 DelayCalibrationBlock(
                     label = stringResource(R.string.sync_audio_delay),
@@ -137,7 +132,7 @@ private fun AudioTracksSection(
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.settings_audio_track))
+        SheetSectionHeader(title = stringResource(R.string.settings_audio_track))
         GyroSettingsGroup {
             GyroActionRow(
                 title = stringResource(R.string.track_add_external_audio),

@@ -1,10 +1,5 @@
 package dev.gyro.feature.player.component.sheet.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +37,7 @@ import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
-import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroRadioRow
-import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
@@ -52,12 +45,12 @@ import dev.gyro.core.designsystem.component.HwdecSelectorControl
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
-import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
+import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import java.io.File
 import kotlin.math.roundToInt
@@ -82,8 +75,8 @@ internal fun VideoSettingsPanelContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(top = 6.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
     ) {
         if (activeVideoMpvKeys.isNotEmpty()) {
             GyroMpvConfBanner(
@@ -93,7 +86,7 @@ internal fun VideoSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.aspect_title))
+            SheetSectionHeader(title = stringResource(R.string.aspect_title))
             VideoGeometryCard(
                 currentMode = state.currentResizeMode,
                 onSelectMode = callbacks.onSelectResizeMode,
@@ -110,7 +103,7 @@ internal fun VideoSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.settings_default_hwdec))
+            SheetSectionHeader(title = stringResource(R.string.settings_default_hwdec))
             GyroSettingsGroup {
                 HwdecSelectorControl(
                     selectedMode = state.hwdecMode,
@@ -124,16 +117,20 @@ internal fun VideoSettingsPanelContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.settings_video_color_calibration))
+            SheetSectionHeader(
+                title = stringResource(R.string.settings_video_color_calibration),
+                actionLabel = stringResource(R.string.action_reset),
+                onActionClick = callbacks.onResetColors,
+                actionEnabled = hasColorModifications,
+            )
             VideoColorCard(
                 state = state,
-                hasModifications = hasColorModifications,
                 callbacks = callbacks,
             )
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            GyroSectionHeader(title = stringResource(R.string.sheet_section_picture_enhance))
+            SheetSectionHeader(title = stringResource(R.string.sheet_section_picture_enhance))
             VideoEnhanceSection(
                 state = state,
                 callbacks = callbacks,
@@ -262,14 +259,13 @@ private fun VideoEnhanceSection(
 @Composable
 private fun VideoColorCard(
     state: PlayerSheetUiState,
-    hasModifications: Boolean,
     callbacks: PlayerSheetCallbacks,
 ) {
     GyroSettingsGroup {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 4.dp),
+                .padding(top = 6.dp, bottom = 6.dp),
         ) {
             GyroFineTuneSliderRow(
                 label = stringResource(R.string.color_label_brightness),
@@ -305,20 +301,6 @@ private fun VideoColorCard(
                 onValueChange = { callbacks.onSetSaturation(it.roundToInt()) },
             )
         }
-        AnimatedVisibility(
-            visible = hasModifications,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                GyroActionRow(
-                    title = stringResource(R.string.action_reset),
-                    icon = GyroIcons.RestartAlt,
-                    onClick = callbacks.onResetColors,
-                )
-            }
-        }
     }
 }
 
@@ -328,7 +310,7 @@ private fun EditionSelectorCard(
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.player_editions_title))
+        SheetSectionHeader(title = stringResource(R.string.player_editions_title))
         GyroSettingsGroup {
             state.editions.forEachIndexed { index, edition ->
                 if (index > 0) GyroGroupDivider()

@@ -13,7 +13,6 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -36,19 +35,10 @@ internal fun SpeedSettingsPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
     ) {
         GyroSettingsGroup {
-            GyroSectionHeader(
-                title = stringResource(R.string.speed_presets),
-                actionLabel = stringResource(R.string.speed_reset),
-                onActionClick = { callbacks.onSelectSpeed(1.0f) },
-                actionEnabled = isModified,
-                horizontalPadding = 16.dp,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PlaybackSpeed.rows.forEach { rowValues ->

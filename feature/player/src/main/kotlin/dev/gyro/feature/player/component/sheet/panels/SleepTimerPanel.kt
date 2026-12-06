@@ -41,7 +41,6 @@ import dev.gyro.core.designsystem.component.GyroWheelPicker
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroShapes
-import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -64,14 +63,13 @@ internal fun SleepTimerPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
-    val timerActive = state.sleepTimerMode !is SleepTimerMode.Off
-    val timerStatusText = formatSleepTimerBadge(state)
     val matchesPreset = PRESET_MINUTES.any { minutes ->
         state.sleepTimerMode is SleepTimerMode.AfterDuration &&
             state.sleepTimerSecondsRemaining in (minutes * 60 - 5L)..(minutes * 60L)
     }
     val isCustomTimer = state.sleepTimerMode is SleepTimerMode.AfterDuration &&
         state.sleepTimerSecondsRemaining > 0L && !matchesPreset
+    val timerStatusText = formatSleepTimerBadge(state)
 
     Column(
         modifier = Modifier
@@ -80,32 +78,6 @@ internal fun SleepTimerPanelContent(
             .padding(top = 4.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
     ) {
-        if (timerActive) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(PlayerR.string.sleep_timer_presets_section),
-                    style = GyroTypography.SectionHeader,
-                    color = GyroColors.TextSecondary,
-                )
-                Text(
-                    text = timerStatusText,
-                    style = GyroTypography.SectionHeader.merge(
-                        TextStyle(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    ),
-                    color = GyroColors.PrimaryLight,
-                )
-            }
-        }
-
         GyroSettingsGroup {
             GyroRadioRow(
                 title = stringResource(R.string.sleep_timer_off),
