@@ -65,6 +65,7 @@ import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
+import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipPlan
@@ -98,6 +99,8 @@ import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
+import dev.gyro.feature.player.component.sheet.panels.SleepTimerCustomWheelSheet
+import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerInitialMinutes
 import dev.gyro.feature.player.gesture.PlayerZoomState
 
 /**
@@ -960,11 +963,13 @@ private fun PlayerSheetMountHost(
     val isSheetVisible = openSheetTab != null && !isPipLayout && !hideChrome
     var mountedSheetTab by remember { mutableStateOf<PlayerSheetRoute?>(null) }
     var showFavoritePicker by remember { mutableStateOf(false) }
+    var showCustomSleepTimerSheet by remember { mutableStateOf(false) }
     if (isSheetVisible) {
         mountedSheetTab = openSheetTab
     } else if (isPipLayout || hideChrome) {
         mountedSheetTab = null
         showFavoritePicker = false
+        showCustomSleepTimerSheet = false
     }
 
     val handleEnterPip = remember(playerState, onEnterPip) {
@@ -995,6 +1000,13 @@ private fun PlayerSheetMountHost(
                 mountedSheetTab = null
                 showFavoritePicker = true
             }
+        }
+    }
+    val handleOpenCustomSleepTimer = remember(playerState) {
+        {
+            playerState.activeSheetTab = null
+            mountedSheetTab = null
+            showCustomSleepTimerSheet = true
         }
     }
     val handleOpenPreciseSeekingGallery = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
@@ -1043,6 +1055,7 @@ private fun PlayerSheetMountHost(
             onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
             onCast = handleCast,
             onAddToCollection = handleAddToCollection,
+            onOpenCustomSleepTimer = handleOpenCustomSleepTimer,
             onOpenPreciseSeekingGallery = handleOpenPreciseSeekingGallery,
             onHidden = handleHidden,
         )
@@ -1077,6 +1090,19 @@ private fun PlayerSheetMountHost(
                 }
             },
             onDismiss = { showFavoritePicker = false },
+        )
+    }
+
+    if (showCustomSleepTimerSheet) {
+        val sleepTimerMode by viewModel.sleepTimerMode.collectAsStateWithLifecycle()
+        val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
+        SleepTimerCustomWheelSheet(
+            initialMinutes = resolveCustomSleepTimerInitialMinutes(sleepTimerMode, sleepTimerSec),
+            onDismiss = { showCustomSleepTimerSheet = false },
+            onConfirm = { minutes ->
+                showCustomSleepTimerSheet = false
+                viewModel.session.setSleepTimer(minutes)
+            },
         )
     }
 }

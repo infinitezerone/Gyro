@@ -57,6 +57,7 @@ internal fun PlayerSheetsHost(
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
+    onOpenCustomSleepTimer: () -> Unit = {},
     onOpenPreciseSeekingGallery: () -> Unit = {},
     onHidden: () -> Unit,
 ) {
@@ -71,6 +72,7 @@ internal fun PlayerSheetsHost(
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
+    val isSleepTimerRoute = sheetNav.current == PlayerSheetRoute.SLEEP_TIMER
     val isSubtitlesFontsRoute = isSubtitlesRoute
     val hasMpvConfBannerRoute = isSubtitlesRoute ||
         sheetNav.current == PlayerSheetRoute.VIDEO ||
@@ -101,12 +103,12 @@ internal fun PlayerSheetsHost(
     } else {
         remember { mutableStateOf(emptySet<String>()) }
     }
-    val sleepTimerSec by if (isSettingsHubRoute) {
+    val sleepTimerSec by if (isSettingsHubRoute || isSleepTimerRoute) {
         viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
     }
-    val sleepTimerMode by if (isSettingsHubRoute) {
+    val sleepTimerMode by if (isSettingsHubRoute || isSleepTimerRoute) {
         viewModel.sleepTimerMode.collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf<SleepTimerMode>(SleepTimerMode.Off) }
@@ -258,6 +260,7 @@ internal fun PlayerSheetsHost(
         onEnterBackgroundPlayback,
         onCast,
         onAddToCollection,
+        onOpenCustomSleepTimer,
         onOpenPreciseSeekingGallery,
     ) {
         createPlayerSheetCallbacks(
@@ -283,6 +286,7 @@ internal fun PlayerSheetsHost(
             onEnterBackgroundPlayback = onEnterBackgroundPlayback,
             onCast = onCast,
             onAddToCollection = onAddToCollection,
+            onOpenCustomSleepTimer = onOpenCustomSleepTimer,
             onOpenPreciseSeekingGallery = onOpenPreciseSeekingGallery,
         )
     }
@@ -357,6 +361,7 @@ internal fun createPlayerSheetCallbacks(
     onEnterBackgroundPlayback: () -> Unit = {},
     onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
+    onOpenCustomSleepTimer: () -> Unit = {},
     onOpenPreciseSeekingGallery: () -> Unit = {},
 ): PlayerSheetCallbacks {
     val session = viewModel.session
@@ -447,6 +452,7 @@ internal fun createPlayerSheetCallbacks(
         onDeleteSubtitleStylePreset = viewModel::deleteSubtitleStylePreset,
         onSetSleepTimer = { minutes -> session.setSleepTimer(minutes) },
         onSetSleepTimerEndOfEpisode = { session.setSleepTimerEndOfEpisode() },
+        onOpenCustomSleepTimer = onOpenCustomSleepTimer,
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
         onSetAbLoopA = { positionMs -> viewModel.setAbLoopA(positionMs / 1000.0) },
         onSetAbLoopB = { positionMs -> viewModel.setAbLoopB(positionMs / 1000.0) },

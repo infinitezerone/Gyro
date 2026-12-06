@@ -216,6 +216,7 @@ class PlayerSheetCallbacks(
     val onDeleteSubtitleStylePreset: (String) -> Unit = {},
     val onSetSleepTimer: (Int) -> Unit = {},
     val onSetSleepTimerEndOfEpisode: () -> Unit = {},
+    val onOpenCustomSleepTimer: () -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
     val onSetAbLoopA: (Long) -> Unit = {},
     val onSetAbLoopB: (Long) -> Unit = {},

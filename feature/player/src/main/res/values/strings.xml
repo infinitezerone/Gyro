@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sleep_timer_presets_section">快捷预设</string>
+    <string name="sleep_timer_hours_unit">小时</string>
+</resources>

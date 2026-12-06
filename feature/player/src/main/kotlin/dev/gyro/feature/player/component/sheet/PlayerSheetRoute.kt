@@ -20,6 +20,7 @@ sealed class PlayerSheetRoute(
     data object SUBTITLES : PlayerSheetRoute(R.string.hub_group_subtitles, SETTINGS_HUB, "subtitles")
     data object ONLINE_SUBTITLES : PlayerSheetRoute(R.string.sub_online_search_title, SUBTITLES, "online_subtitles")
     data object SPEED : PlayerSheetRoute(R.string.settings_playback_speed, SETTINGS_HUB, "speed")
+    data object SLEEP_TIMER : PlayerSheetRoute(R.string.sleep_timer_title, SETTINGS_HUB, "sleep_timer")
     data object AB_LOOP : PlayerSheetRoute(R.string.ab_loop_title, SETTINGS_HUB, "ab_loop")
     data object SKIP : PlayerSheetRoute(R.string.skip_intro_outro_title, SETTINGS_HUB, "skip")
     data object STATS_INFO : PlayerSheetRoute(R.string.page_stats_info, SETTINGS_HUB, "stats_info")
