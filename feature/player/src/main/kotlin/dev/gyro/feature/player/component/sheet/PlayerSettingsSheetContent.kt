@@ -35,16 +35,13 @@ import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
-import dev.gyro.feature.player.component.sheet.panels.SecondarySubtitleSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SkipCalibrationPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
-import dev.gyro.feature.player.component.sheet.panels.SubtitleDelaySubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SubtitleFontsEncodingSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SubtitleSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SubtitleStyleSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.VideoColorSubPanelContent
-import dev.gyro.feature.player.component.sheet.panels.VideoDecoderSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.VideoEnhanceSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.VideoSettingsPanelContent
 
@@ -126,14 +123,11 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.VIDEO -> VideoSettingsPanelContent(state, callbacks, onSelectTab)
                 PlayerSheetRoute.VIDEO_ENHANCE -> VideoEnhanceSubPanelContent(state, callbacks)
                 PlayerSheetRoute.VIDEO_COLOR -> VideoColorSubPanelContent(state, callbacks)
-                PlayerSheetRoute.VIDEO_DECODER -> VideoDecoderSubPanelContent(state, callbacks)
                 PlayerSheetRoute.AUDIO -> AudioSettingsPanelContent(state, callbacks, onSelectTab)
                 PlayerSheetRoute.AUDIO_EFFECTS -> AudioEffectsSubPanelContent(state, callbacks)
                 PlayerSheetRoute.AUDIO_SYNC_OUTPUT -> AudioSyncOutputSubPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks, onSelectTab)
-                PlayerSheetRoute.SUBTITLE_SECONDARY -> SecondarySubtitleSubPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLE_STYLE -> SubtitleStyleSubPanelContent(state, callbacks)
-                PlayerSheetRoute.SUBTITLE_DELAY -> SubtitleDelaySubPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLE_FONTS_ENCODING -> SubtitleFontsEncodingSubPanelContent(state, callbacks)
                 PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
                 PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)

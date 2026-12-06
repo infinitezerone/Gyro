@@ -1,5 +1,10 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,12 +49,10 @@ import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.HwdecSelectorControl
-import dev.gyro.core.designsystem.component.hwdecShortLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.DebandStrength
-import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
@@ -61,8 +64,8 @@ import kotlin.math.roundToInt
 
 /**
  * 「画面」领域二级页：
- * - 首屏直控：画面比例 + 水平镜像翻转（有多个版本时展示版本选择）；
- * - 二级入口：画质增强（着色器 + Deband）、色彩调节、解码模式。
+ * - 首屏直控：画面比例 + 水平镜像翻转、解码模式（有多个版本时展示版本选择）；
+ * - 二级入口：画质增强（着色器 + Deband + 反交错）、色彩调节。
  */
 @Composable
 internal fun VideoSettingsPanelContent(
@@ -139,14 +142,20 @@ internal fun VideoSettingsPanelContent(
                 valueHighlighted = colorModified,
                 onClick = { onNavigate(PlayerSheetRoute.VIDEO_COLOR) },
             )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-            GyroNavigationRow(
-                title = stringResource(R.string.settings_default_hwdec),
-                icon = GyroIcons.Memory,
-                value = hwdecShortLabel(state.hwdecMode),
-                valueHighlighted = state.hwdecMode == HwdecMode.SOFTWARE,
-                onClick = { onNavigate(PlayerSheetRoute.VIDEO_DECODER) },
-            )
+        }
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            GyroSectionHeader(title = stringResource(R.string.settings_default_hwdec))
+            GyroSettingsGroup {
+                HwdecSelectorControl(
+                    selectedMode = state.hwdecMode,
+                    onSelectMode = callbacks.onSetHwdec,
+                    modifier = Modifier.padding(
+                        horizontal = GyroDimens.ContentInset,
+                        vertical = 12.dp,
+                    ),
+                )
+            }
         }
     }
 }
@@ -294,73 +303,59 @@ internal fun VideoColorSubPanelContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GyroSettingsGroup {
-            GyroSectionHeader(
-                title = "",
-                actionLabel = stringResource(R.string.action_reset),
-                onActionClick = callbacks.onResetColors,
-                actionEnabled = hasModifications,
-                horizontalPadding = 16.dp,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-
-            GyroFineTuneSliderRow(
-                label = stringResource(R.string.color_label_brightness),
-                valueText = formatSignedInt(state.brightness),
-                value = state.brightness.toFloat(),
-                valueRange = -100f..100f,
-                snapValue = 0f,
-                snapThreshold = 2.5f,
-                isModified = state.brightness != 0,
-                centeredZero = true,
-                onValueChange = { callbacks.onSetBrightness(it.roundToInt()) },
-            )
-            GyroFineTuneSliderRow(
-                label = stringResource(R.string.color_label_contrast),
-                valueText = formatSignedInt(state.contrast),
-                value = state.contrast.toFloat(),
-                valueRange = -100f..100f,
-                snapValue = 0f,
-                snapThreshold = 2.5f,
-                isModified = state.contrast != 0,
-                centeredZero = true,
-                onValueChange = { callbacks.onSetContrast(it.roundToInt()) },
-            )
-            GyroFineTuneSliderRow(
-                label = stringResource(R.string.color_label_saturation),
-                valueText = formatSignedInt(state.saturation),
-                value = state.saturation.toFloat(),
-                valueRange = -100f..100f,
-                snapValue = 0f,
-                snapThreshold = 2.5f,
-                isModified = state.saturation != 0,
-                centeredZero = true,
-                onValueChange = { callbacks.onSetSaturation(it.roundToInt()) },
-            )
-        }
-    }
-}
-
-@Composable
-internal fun VideoDecoderSubPanelContent(
-    state: PlayerSheetUiState,
-    callbacks: PlayerSheetCallbacks,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GyroSettingsGroup {
-            HwdecSelectorControl(
-                selectedMode = state.hwdecMode,
-                onSelectMode = callbacks.onSetHwdec,
-                modifier = Modifier.padding(
-                    horizontal = GyroDimens.ContentInset,
-                    vertical = 12.dp,
-                ),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 4.dp),
+            ) {
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.color_label_brightness),
+                    valueText = formatSignedInt(state.brightness),
+                    value = state.brightness.toFloat(),
+                    valueRange = -100f..100f,
+                    snapValue = 0f,
+                    snapThreshold = 2.5f,
+                    isModified = state.brightness != 0,
+                    centeredZero = true,
+                    onValueChange = { callbacks.onSetBrightness(it.roundToInt()) },
+                )
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.color_label_contrast),
+                    valueText = formatSignedInt(state.contrast),
+                    value = state.contrast.toFloat(),
+                    valueRange = -100f..100f,
+                    snapValue = 0f,
+                    snapThreshold = 2.5f,
+                    isModified = state.contrast != 0,
+                    centeredZero = true,
+                    onValueChange = { callbacks.onSetContrast(it.roundToInt()) },
+                )
+                GyroFineTuneSliderRow(
+                    label = stringResource(R.string.color_label_saturation),
+                    valueText = formatSignedInt(state.saturation),
+                    value = state.saturation.toFloat(),
+                    valueRange = -100f..100f,
+                    snapValue = 0f,
+                    snapThreshold = 2.5f,
+                    isModified = state.saturation != 0,
+                    centeredZero = true,
+                    onValueChange = { callbacks.onSetSaturation(it.roundToInt()) },
+                )
+            }
+            AnimatedVisibility(
+                visible = hasModifications,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    GyroActionRow(
+                        title = stringResource(R.string.action_reset),
+                        icon = GyroIcons.RestartAlt,
+                        onClick = callbacks.onResetColors,
+                    )
+                }
+            }
         }
     }
 }

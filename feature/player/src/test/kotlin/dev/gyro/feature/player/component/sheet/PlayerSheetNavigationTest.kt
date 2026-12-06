@@ -29,7 +29,6 @@ class PlayerSheetNavigationTest {
         listOf(
             PlayerSheetRoute.VIDEO_ENHANCE,
             PlayerSheetRoute.VIDEO_COLOR,
-            PlayerSheetRoute.VIDEO_DECODER,
         ).forEach { assertEquals(PlayerSheetRoute.VIDEO, it.parent) }
 
         listOf(
@@ -39,9 +38,7 @@ class PlayerSheetNavigationTest {
 
         listOf(
             PlayerSheetRoute.ONLINE_SUBTITLES,
-            PlayerSheetRoute.SUBTITLE_SECONDARY,
             PlayerSheetRoute.SUBTITLE_STYLE,
-            PlayerSheetRoute.SUBTITLE_DELAY,
             PlayerSheetRoute.SUBTITLE_FONTS_ENCODING,
         ).forEach { assertEquals(PlayerSheetRoute.SUBTITLES, it.parent) }
     }
