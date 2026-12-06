@@ -40,6 +40,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.EngineCoreInfo
+import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
@@ -79,6 +80,7 @@ fun SettingsScreen(
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
         onUpdateAutoPip = { viewModel.setAutoPip(it) },
+        onUpdatePlaybackOrientation = { viewModel.setPlaybackOrientation(it) },
         onUpdateBackgroundAudio = { viewModel.setBackgroundAudio(it) },
         onUpdateScreenshotIncludeSubtitles = { viewModel.setScreenshotIncludeSubtitles(it) },
         modifier = modifier,
@@ -103,6 +105,7 @@ fun SettingsContent(
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
+    onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
     onUpdateScreenshotIncludeSubtitles: (Boolean) -> Unit = {},
     onUpdateThemeMode: (ThemeMode) -> Unit = {},
@@ -114,6 +117,7 @@ fun SettingsContent(
     val revealController = LocalThemeRevealController.current
     var dayNightIconCenter by remember { mutableStateOf(Offset.Zero) }
     var showLanguageSheet by remember { mutableStateOf(false) }
+    var showOrientationSheet by remember { mutableStateOf(false) }
     var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
 
     GyroFloatingPageScaffold(
@@ -159,6 +163,14 @@ fun SettingsContent(
                         ScreenshotIncludeSubtitlesSwitchRow(
                             checked = settings.screenshotIncludeSubtitles,
                             onCheckedChange = onUpdateScreenshotIncludeSubtitles,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_playback_orientation),
+                            value = playbackOrientationLabel(settings.playbackOrientationMode),
+                            valueHighlighted = settings.playbackOrientationMode != PlaybackOrientation.SYSTEM,
+                            icon = GyroIcons.ScreenRotation,
+                            onClick = { showOrientationSheet = true },
                         )
                     }
                 }
@@ -366,4 +378,28 @@ fun SettingsContent(
             onDismiss = { showLanguageSheet = false },
         )
     }
+
+    if (showOrientationSheet) {
+        GyroOptionBottomSheet(
+            title = stringResource(R.string.settings_playback_orientation),
+            options = PlaybackOrientation.entries.map { mode ->
+                GyroOptionItem(
+                    title = playbackOrientationLabel(mode),
+                    selected = mode == settings.playbackOrientationMode,
+                )
+            },
+            onSelect = { index ->
+                PlaybackOrientation.entries.getOrNull(index)?.let(onUpdatePlaybackOrientation)
+                showOrientationSheet = false
+            },
+            onDismiss = { showOrientationSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun playbackOrientationLabel(mode: PlaybackOrientation): String = when (mode) {
+    PlaybackOrientation.SYSTEM -> stringResource(R.string.orientation_system)
+    PlaybackOrientation.BY_VIDEO -> stringResource(R.string.orientation_by_video)
+    PlaybackOrientation.LANDSCAPE -> stringResource(R.string.orientation_landscape)
 }

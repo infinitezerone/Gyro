@@ -66,6 +66,7 @@ data class UserSettings(
     val dynamicColor: Boolean = false,
     val autoResume: Boolean = true,
     val autoPip: Boolean = true,
+    val playbackOrientation: String = "system",
     val backgroundAudio: Boolean = false,
     val screenshotIncludeSubtitles: Boolean = true,
     val seekStepSeconds: Int = 10, // 5, 10, 15, 30
@@ -150,6 +151,9 @@ data class UserSettings(
 
     val renderBackendMode: RenderBackendMode
         get() = RenderBackendMode.fromKey(renderBackend)
+
+    val playbackOrientationMode: PlaybackOrientation
+        get() = PlaybackOrientation.fromKey(playbackOrientation)
 
     companion object {
         const val VIEW_MODE_LIST = "LIST"

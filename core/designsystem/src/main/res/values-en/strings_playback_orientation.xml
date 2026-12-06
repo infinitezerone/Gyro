@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_orientation">Playback orientation</string>
+    <string name="orientation_system">Follow system</string>
+    <string name="orientation_by_video">Match video aspect</string>
+    <string name="orientation_landscape">Auto landscape</string>
+</resources>

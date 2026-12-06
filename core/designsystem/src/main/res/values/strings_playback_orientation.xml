@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_orientation">播放方向</string>
+    <string name="orientation_system">跟随系统</string>
+    <string name="orientation_by_video">按视频比例</string>
+    <string name="orientation_landscape">自动横屏</string>
+</resources>

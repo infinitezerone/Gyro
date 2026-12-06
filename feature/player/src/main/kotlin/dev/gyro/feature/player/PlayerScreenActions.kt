@@ -126,6 +126,7 @@ fun createPlayerOverlayActions(
         },
         onToggleOrientation = {
             onResetControlsTimeout()
+            playerState.hasManualOrientationOverride = true
             activity?.let { act ->
                 val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                 act.requestedOrientation = if (isLandscape) {

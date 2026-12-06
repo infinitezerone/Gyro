@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerState
 import kotlin.math.abs
@@ -41,6 +42,10 @@ internal fun PlayerSystemEffects(
     isPipLayout: Boolean,
     isLandscape: Boolean,
     isHdr: Boolean,
+    orientationPolicy: PlaybackOrientation = PlaybackOrientation.SYSTEM,
+    videoWidth: Int = 0,
+    videoHeight: Int = 0,
+    geometryReady: Boolean = false,
     scrubState: PlayerScrubState,
     onResetAudioGain: () -> Unit,
     onHdrHeadroomChanged: (Float) -> Unit = {},
@@ -208,7 +213,32 @@ internal fun PlayerSystemEffects(
         }
     }
 
-    // 7. Restore default screen orientation when PlayerScreen leaves composition (unless rotating)
+    // 7. Apply playback orientation policy automatically (unless manually overridden or in PiP)
+    LaunchedEffect(
+        activity,
+        orientationPolicy,
+        videoWidth,
+        videoHeight,
+        geometryReady,
+        isPipLayout,
+        playerState.hasManualOrientationOverride,
+    ) {
+        val act = activity ?: return@LaunchedEffect
+        if (isPipLayout || act.isChangingConfigurations || playerState.hasManualOrientationOverride) {
+            return@LaunchedEffect
+        }
+        val targetOrientation = resolveRequestedOrientation(
+            policy = orientationPolicy,
+            videoWidth = videoWidth,
+            videoHeight = videoHeight,
+            geometryReady = geometryReady,
+        ) ?: return@LaunchedEffect
+        if (act.requestedOrientation != targetOrientation) {
+            act.requestedOrientation = targetOrientation
+        }
+    }
+
+    // 8. Restore default screen orientation when PlayerScreen leaves composition (unless rotating)
     DisposableEffect(activity) {
         onDispose {
             val act = activity ?: return@onDispose
@@ -298,5 +328,24 @@ private fun applyWindowRefreshRequest(
         params.preferredDisplayModeId = modeId
         params.preferredRefreshRate = refreshRate
         window.attributes = params
+    }
+}
+
+internal fun resolveRequestedOrientation(
+    policy: PlaybackOrientation,
+    videoWidth: Int,
+    videoHeight: Int,
+    geometryReady: Boolean,
+): Int? = when (policy) {
+    PlaybackOrientation.SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    PlaybackOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    PlaybackOrientation.BY_VIDEO -> {
+        if (!geometryReady || videoWidth <= 0 || videoHeight <= 0) {
+            null
+        } else if (videoWidth >= videoHeight) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        }
     }
 }

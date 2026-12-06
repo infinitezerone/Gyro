@@ -6,6 +6,7 @@ import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
+import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SubtitleStylePreset
@@ -34,6 +35,8 @@ interface SettingsRepository {
         updateSettings { it.copy(dynamicColor = enabled) }
     suspend fun setAutoResume(enabled: Boolean): UserSettings
     suspend fun setAutoPip(enabled: Boolean): UserSettings
+    suspend fun setPlaybackOrientation(mode: PlaybackOrientation): UserSettings =
+        updateSettings { it.copy(playbackOrientation = mode.persistedKey) }
     suspend fun setBackgroundAudio(enabled: Boolean): UserSettings
     suspend fun setScreenshotIncludeSubtitles(enabled: Boolean): UserSettings =
         updateSettings { it.copy(screenshotIncludeSubtitles = enabled) }

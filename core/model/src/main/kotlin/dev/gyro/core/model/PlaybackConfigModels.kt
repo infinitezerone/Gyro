@@ -228,6 +228,23 @@ const val RENDER_BACKEND_GPU_NEXT = "gpu-next"
 const val RENDER_BACKEND_AUTO = "auto"
 
 /**
+ * 播放器进入及播放时的屏幕方向策略：
+ * - [SYSTEM]: 跟随系统（默认，竖屏进入，随系统重力/锁方向控制）
+ * - [BY_VIDEO]: 按视频宽高比自动匹配（横屏视频自动横屏，竖屏视频竖屏）
+ * - [LANDSCAPE]: 始终以传感横屏播放（支持正反横屏自动翻转）
+ */
+enum class PlaybackOrientation(val persistedKey: String) {
+    SYSTEM("system"),
+    BY_VIDEO("by_video"),
+    LANDSCAPE("landscape");
+
+    companion object {
+        fun fromKey(raw: String): PlaybackOrientation =
+            entries.firstOrNull { it.persistedKey == raw.trim().lowercase() } ?: SYSTEM
+    }
+}
+
+/**
  * libmpv VO rendering backend exposed by vo_libmpv.
  *
  * - [GPU]: classic OpenGL ES backend (default for Android 10 minSdk power/compatibility).

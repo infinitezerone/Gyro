@@ -240,6 +240,9 @@ fun PlayerScreen(
     val currentPlaylistIndex by playlistMgr.currentIndex.collectAsStateWithLifecycle()
     LaunchedEffect(activeUri) {
         pendingAutoSkipUndo = null
+        if (liveSettings.playbackOrientationMode == dev.gyro.core.model.PlaybackOrientation.BY_VIDEO) {
+            playerState.hasManualOrientationOverride = false
+        }
     }
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
     val skipPlan = remember(
@@ -472,6 +475,10 @@ fun PlayerScreen(
         isPipLayout = isPipLayout,
         isLandscape = isLandscape,
         isHdr = snapshot.isHdr,
+        orientationPolicy = liveSettings.playbackOrientationMode,
+        videoWidth = videoDimensions.width,
+        videoHeight = videoDimensions.height,
+        geometryReady = snapshot.geometryReady,
         scrubState = scrubState,
         onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() },
         onHdrHeadroomChanged = { surfaceViewRef?.applyHdrHeadroom(it) },

@@ -19,6 +19,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
+import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
@@ -100,6 +101,12 @@ class SettingsViewModel @Inject constructor(
     fun setAutoPip(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoPip(enabled)
+        }
+    }
+
+    fun setPlaybackOrientation(mode: PlaybackOrientation) {
+        viewModelScope.launch {
+            repository.setPlaybackOrientation(mode)
         }
     }
 
