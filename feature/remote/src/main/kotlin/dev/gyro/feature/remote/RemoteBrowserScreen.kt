@@ -157,10 +157,8 @@ fun RemoteBrowserScreen(
         }
     }
 
-    // 顶栏返回与系统返回一致：目录内先回上一级，到根才退出页面。
-    val onHeaderBack: () -> Unit = {
-        if (state.pathStack.isNotEmpty()) viewModel.goUp() else onBack()
-    }
+    // 顶栏返回直接退出目录浏览页；逐级回退交给系统返回手势与面包屑栏。
+    val onHeaderBack: () -> Unit = onBack
     val headerTitle = state.source?.let { source ->
         state.currentFolderName.ifEmpty { source.name }
     } ?: stringResource(R.string.remote_browser_title)
