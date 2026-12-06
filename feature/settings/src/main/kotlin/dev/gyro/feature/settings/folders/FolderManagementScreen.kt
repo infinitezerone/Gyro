@@ -225,7 +225,7 @@ fun FolderManagementContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = stringResource(R.string.folders_hidden_section_title),
+                                text = stringResource(R.string.folders_excluded_section_title),
                                 style = GyroTypography.SectionHeader,
                                 color = GyroColors.TextSecondary,
                             )
@@ -262,7 +262,7 @@ fun FolderManagementContent(
                                 contentPadding = PaddingValues(16.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.folders_hidden_empty_hint),
+                                    text = stringResource(R.string.folders_excluded_empty_hint),
                                     style = GyroTypography.Subtitle,
                                     color = GyroColors.TextSecondary,
                                 )

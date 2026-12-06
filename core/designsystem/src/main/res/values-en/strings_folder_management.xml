@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="folders_excluded_section_title">Excluded Folders</string>
+    <string name="folders_excluded_empty_hint">Tap "Choose folders" or long-press any folder on Home to exclude it</string>
     <string name="folders_action_pick_hidden">Choose folders</string>
-    <string name="folders_pick_hidden_title">Choose folders to hide</string>
+    <string name="folders_pick_hidden_title">Choose folders to exclude</string>
     <string name="folders_pick_hidden_empty">No local folders available</string>
 </resources>
