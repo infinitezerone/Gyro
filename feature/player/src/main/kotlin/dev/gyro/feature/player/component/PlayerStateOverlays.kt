@@ -39,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -348,12 +350,61 @@ fun BoxScope.PlayerBackendFallbackSnackbar(
     }
 }
 
+internal fun formatBufferingMetrics(
+    bufferingPercent: Int,
+    speedBytesPerSec: Long,
+): String? {
+    val percentPart = if (bufferingPercent in 1..99) "${bufferingPercent}%" else null
+    val speedPart = when {
+        speedBytesPerSec >= 1024L * 1024L ->
+            String.format(Locale.US, "%.1f MB/s", speedBytesPerSec / (1024.0 * 1024.0))
+        speedBytesPerSec >= 1024L ->
+            String.format(Locale.US, "%.0f KB/s", speedBytesPerSec / 1024.0)
+        speedBytesPerSec > 0L -> "${speedBytesPerSec} B/s"
+        else -> null
+    }
+    return listOfNotNull(percentPart, speedPart)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" · ")
+}
+
 @Composable
-fun PlayerBufferingSpinner(modifier: Modifier = Modifier) {
-    CircularProgressIndicator(
-        color = Color.White,
-        modifier = modifier
+fun PlayerBufferingSpinner(
+    modifier: Modifier = Modifier,
+    diagnosticsFlow: StateFlow<PlaybackDiagnostics>? = null,
+) {
+    val diagnostics = diagnosticsFlow?.collectAsStateWithLifecycle()?.value
+    val metricsText = formatBufferingMetrics(
+        bufferingPercent = diagnostics?.cacheBufferingPercent ?: 0,
+        speedBytesPerSec = diagnostics?.cacheSpeedBytesPerSec ?: 0L,
     )
+    if (metricsText == null) {
+        CircularProgressIndicator(
+            color = Color.White,
+            modifier = modifier,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.Black.copy(alpha = 0.68f))
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(32.dp),
+            )
+            Text(
+                text = metricsText,
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.92f),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            )
+        }
+    }
 }
 
 @Composable

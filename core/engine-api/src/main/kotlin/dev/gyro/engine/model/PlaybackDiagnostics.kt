@@ -33,4 +33,5 @@ data class PlaybackDiagnostics(
     val cacheForwardBytes: Long = 0L,
     val cacheTotalBytes: Long = 0L,
     val cacheSpeedBytesPerSec: Long = 0L,
+    val cacheBufferingPercent: Int = 0,
 )

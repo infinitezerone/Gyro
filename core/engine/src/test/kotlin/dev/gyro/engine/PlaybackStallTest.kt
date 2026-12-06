@@ -393,4 +393,30 @@ class PlaybackStallTest {
             engineDuringHw.release()
         }
     }
+
+    @Test
+    fun `cache-buffering-state updates diagnostics percentage clamped and resets on FILE_LOADED`() = runTest {
+        val bridge = FakeMpvNativeBridge()
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("https://cdn.example.com/stream.mkv")
+            runCurrent()
+
+            bridge.emitPropertyLong("cache-buffering-state", 68L)
+            runCurrent()
+            assertEquals(68, engine.diagnostics.value.cacheBufferingPercent)
+
+            bridge.emitPropertyLong("cache-buffering-state", 140L)
+            runCurrent()
+            assertEquals(100, engine.diagnostics.value.cacheBufferingPercent)
+
+            bridge.emitFileLoaded()
+            runCurrent()
+            assertEquals(0, engine.diagnostics.value.cacheBufferingPercent)
+        } finally {
+            engine.release()
+        }
+    }
 }

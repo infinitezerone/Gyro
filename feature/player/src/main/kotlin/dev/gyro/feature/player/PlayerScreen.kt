@@ -569,7 +569,10 @@ fun PlayerScreen(
 
         // 1c. 缓冲圈
         if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
-            PlayerBufferingSpinner(modifier = Modifier.align(Alignment.Center))
+            PlayerBufferingSpinner(
+                diagnosticsFlow = viewModel.diagnostics,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
 
         // 1d. 空态浮层

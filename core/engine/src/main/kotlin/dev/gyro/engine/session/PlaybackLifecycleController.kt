@@ -84,6 +84,7 @@ open class PlaybackLifecycleController(
         bridge.observeProperty("container-fps", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("demuxer-cache-duration", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("cache-speed", MpvNativeBridge.Format.INT64)
+        bridge.observeProperty("cache-buffering-state", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("media-title", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("video-bitrate", MpvNativeBridge.Format.INT64)
         bridge.observeProperty("packet-video-bitrate", MpvNativeBridge.Format.INT64)
@@ -117,6 +118,7 @@ open class PlaybackLifecycleController(
                             cacheForwardBytes = 0L,
                             cacheTotalBytes = 0L,
                             cacheSpeedBytesPerSec = 0L,
+                            cacheBufferingPercent = 0,
                         )
                     }
                     val hwdec = bridge.getPropertyString("hwdec-current") ?: "none"
@@ -235,6 +237,9 @@ open class PlaybackLifecycleController(
                 "mistimed-frame-count" -> store.updateDiagnostics { it.copy(mistimedFrames = event.value) }
                 "vo-delayed-frame-count" -> store.updateDiagnostics { it.copy(voDelayedFrames = event.value) }
                 "cache-speed" -> store.updateDiagnostics { it.copy(cacheSpeedBytesPerSec = event.value) }
+                "cache-buffering-state" -> store.updateDiagnostics {
+                    it.copy(cacheBufferingPercent = event.value.toInt().coerceIn(0, 100))
+                }
                 "video-bitrate" -> store.updateDiagnostics { it.copy(videoBitrate = event.value) }
                 "packet-video-bitrate" -> store.updateDiagnostics {
                     if (event.value > 0L && it.videoBitrate <= 0L) it.copy(videoBitrate = event.value) else it
@@ -288,6 +293,9 @@ open class PlaybackLifecycleController(
                         }
                     }
                     "paused-for-cache" -> {
+                        if (!event.value) {
+                            store.updateDiagnostics { it.copy(cacheBufferingPercent = 0) }
+                        }
                         store.update {
                             when (it.playbackState) {
                                 PlaybackState.ENDED,
