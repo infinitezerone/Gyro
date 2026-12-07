@@ -11,6 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
 internal object SubtitleDownloadHelper {
@@ -97,11 +98,34 @@ internal object SubtitleDownloadHelper {
     }
 
     private fun extractBestSubtitleFromZip(zipBytes: ByteArray, episodeHint: Int?): ByteArray? {
+        val candidates = buildList {
+            add(Charsets.UTF_8)
+            runCatching { Charset.forName("GB18030") }.getOrNull()?.let { add(it) }
+            add(Charsets.ISO_8859_1)
+        }
+        for (charset in candidates) {
+            try {
+                return extractBestSubtitleFromZipWithCharset(zipBytes, episodeHint, charset)
+            } catch (_: IllegalArgumentException) {
+                // Windows / legacy Chinese ZIP entries often omit the UTF-8 flag (CP936/GBK)
+                // and cause ZipInputStream(UTF-8) to throw IllegalArgumentException("MALFORMED").
+            } catch (_: ZipException) {
+                // Newer JDK/Android runtimes wrap charset IllegalArgumentException in ZipException.
+            }
+        }
+        return null
+    }
+
+    private fun extractBestSubtitleFromZipWithCharset(
+        zipBytes: ByteArray,
+        episodeHint: Int?,
+        charset: Charset,
+    ): ByteArray? {
         var bestScore = Int.MIN_VALUE
         var bestBytes: ByteArray? = null
         var totalExtracted = 0L
 
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        ZipInputStream(ByteArrayInputStream(zipBytes), charset).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
                 val name = entry.name

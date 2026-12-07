@@ -113,6 +113,41 @@ class SubtitleProvidersTest {
             }
         """.trimIndent()
         assertNull(provider.extractDownloadUrlFromDetail(archiveOnlyJson))
+
+        val zipTopOnlyJson = """
+            {
+              "status": 0,
+              "sub": {
+                "subs": [
+                  {
+                    "filename": "archive.zip",
+                    "url": "https://example.com/archive.zip"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        assertEquals("https://example.com/archive.zip", provider.extractDownloadUrlFromDetail(zipTopOnlyJson))
+
+        val seasonPackJson = """
+            {
+              "status": 0,
+              "sub": {
+                "subs": [
+                  {
+                    "filelist": [
+                      { "f": "Show.E01.ass", "url": "https://example.com/e01.ass" },
+                      { "f": "Show.E05.ass", "url": "https://example.com/e05.ass" }
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        assertEquals(
+            "https://example.com/e05.ass",
+            provider.extractDownloadUrlFromDetail(seasonPackJson, episodeHint = 5),
+        )
     }
 
     @Test

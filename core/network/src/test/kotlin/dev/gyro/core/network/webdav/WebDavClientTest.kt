@@ -78,4 +78,79 @@ class WebDavClientTest {
             assertEquals(RemoteError.NotFound, (notFoundErr as RemoteOperationException).error)
         }
     }
+
+    @Test
+    fun `parseMultistatus handles 404 propstat before 200 propstat`() {
+        val xml = """
+            <D:multistatus xmlns:D="DAV:">
+              <D:response>
+                <D:href>/dav/Anime/</D:href>
+                <D:propstat>
+                  <D:prop><D:getcontentlength/></D:prop>
+                  <D:status>HTTP/1.1 404 Not Found</D:status>
+                </D:propstat>
+                <D:propstat>
+                  <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                  <D:status>HTTP/1.1 200 OK</D:status>
+                </D:propstat>
+              </D:response>
+              <D:response>
+                <D:href>/dav/Anime/SubDir/</D:href>
+                <D:propstat>
+                  <D:prop><D:getcontentlength/></D:prop>
+                  <D:status>HTTP/1.1 404 Not Found</D:status>
+                </D:propstat>
+                <D:propstat>
+                  <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                  <D:status>HTTP/1.1 200 OK</D:status>
+                </D:propstat>
+              </D:response>
+            </D:multistatus>
+        """.trimIndent()
+
+        val entries = WebDavClient().parseMultistatus(xml, "/dav/Anime/")
+        assertEquals(1, entries.size)
+        assertEquals("SubDir", entries[0].name)
+        assertTrue(entries[0].isDirectory)
+    }
+
+    @Test
+    fun `list strips self entry after HTTP redirect`() {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(301)
+                    .addHeader("Location", "/webdav/dav/")
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(207)
+                    .setBody(
+                        """
+                        <D:multistatus xmlns:D="DAV:">
+                          <D:response>
+                            <D:href>/webdav/dav/</D:href>
+                            <D:propstat>
+                              <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                              <D:status>HTTP/1.1 200 OK</D:status>
+                            </D:propstat>
+                          </D:response>
+                          <D:response>
+                            <D:href>/webdav/dav/video.mkv</D:href>
+                            <D:propstat>
+                              <D:prop><D:resourcetype/><D:getcontentlength>512</D:getcontentlength></D:prop>
+                              <D:status>HTTP/1.1 200 OK</D:status>
+                            </D:propstat>
+                          </D:response>
+                        </D:multistatus>
+                        """.trimIndent()
+                    )
+            )
+            server.start()
+
+            val entries = WebDavClient().list(OkHttpClient(), server.url("/dav/"))
+            assertEquals(1, entries.size)
+            assertEquals("video.mkv", entries[0].name)
+        }
+    }
 }

@@ -65,4 +65,19 @@ class SubtitleDownloadHelperTest {
         assertNotNull(result)
         assertEquals(text, result!!.toString(Charsets.UTF_8))
     }
+
+    @Test
+    fun finalizeSubtitleBytes_extractsGbkEncodedChineseZipEntry() {
+        val gbk = Charset.forName("GB18030")
+        val zipOut = ByteArrayOutputStream()
+        ZipOutputStream(zipOut, gbk).use { zos ->
+            zos.putNextEntry(ZipEntry("葬送的芙莉莲.E05.简体.ass"))
+            zos.write("gbk-zip-chs".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+
+        val result = SubtitleDownloadHelper.finalizeSubtitleBytes(zipOut.toByteArray(), episodeHint = 5)
+        assertNotNull(result)
+        assertEquals("gbk-zip-chs", result!!.toString(Charsets.UTF_8))
+    }
 }

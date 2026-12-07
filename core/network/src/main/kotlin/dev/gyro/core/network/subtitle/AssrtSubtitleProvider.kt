@@ -2,6 +2,7 @@ package dev.gyro.core.network.subtitle
 
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.subtitle.SubtitleQueryParser
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.SubtitleFileTypes
@@ -118,7 +119,7 @@ class AssrtSubtitleProvider internal constructor(
             return@withContext false
         }
 
-        val directUrl = extractDownloadUrlFromDetail(detailBody) ?: return@withContext false
+        val directUrl = extractDownloadUrlFromDetail(detailBody, episodeHint) ?: return@withContext false
         SubtitleDownloadHelper.downloadUrlToFile(httpClient, directUrl, targetFile, episodeHint)
     }
 
@@ -161,7 +162,10 @@ class AssrtSubtitleProvider internal constructor(
         }
     }
 
-    internal fun extractDownloadUrlFromDetail(bodyText: String): String? {
+    internal fun extractDownloadUrlFromDetail(
+        bodyText: String,
+        episodeHint: Int? = null,
+    ): String? {
         if (bodyText.isBlank()) return null
         val root = runCatching { json.parseToJsonElement(bodyText).jsonObject }.getOrNull()
             ?: return null
@@ -171,20 +175,36 @@ class AssrtSubtitleProvider internal constructor(
 
         val fileList = sub["filelist"]?.jsonArray
         if (fileList != null) {
-            val preferred = fileList.mapNotNull { it as? JsonObject }
-                .firstOrNull { fileObj ->
+            val validEntries = fileList.mapNotNull { it as? JsonObject }
+                .mapNotNull { fileObj ->
                     val name = fileObj["f"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val fileUrl = fileObj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    fileUrl.isNotBlank() && SubtitleFileTypes.isSubtitleFile(name)
+                    if (fileUrl.isNotBlank() && SubtitleFileTypes.isSubtitleFile(name)) {
+                        name to fileUrl
+                    } else {
+                        null
+                    }
                 }
-            if (preferred != null) {
-                return preferred["url"]?.jsonPrimitive?.contentOrNull
+            if (validEntries.isNotEmpty()) {
+                val matched = if (episodeHint != null) {
+                    validEntries.firstOrNull { (name, _) ->
+                        SubtitleQueryParser.extractEpisodeNumber(name) == episodeHint
+                    }
+                } else {
+                    null
+                }
+                return (matched ?: validEntries.first()).second
             }
         }
 
         val topUrl = sub["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val topName = sub["filename"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        return if (topUrl != null && SubtitleFileTypes.isSubtitleFile(topName)) topUrl else null
+        val isZipArchive = topName.substringAfterLast('.', "").lowercase() == "zip"
+        return if (topUrl != null && (SubtitleFileTypes.isSubtitleFile(topName) || isZipArchive)) {
+            topUrl
+        } else {
+            null
+        }
     }
 
     private companion object {

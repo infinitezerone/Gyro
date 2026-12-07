@@ -93,9 +93,13 @@ object NetworkProviders {
             )
         )
         .addInterceptor { chain ->
-            chain.proceed(
-                chain.request().newBuilder().header("User-Agent", "Gyro-android").build()
-            )
+            val request = chain.request()
+            val updated = if (request.header("User-Agent") == null) {
+                request.newBuilder().header("User-Agent", "Gyro-android").build()
+            } else {
+                request
+            }
+            chain.proceed(updated)
         }
         .build()
 
