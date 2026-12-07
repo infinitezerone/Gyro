@@ -318,7 +318,11 @@ pub fn emit_event(env: &mut JNIEnv, event_id: i32, epoch: i64) {
 #[inline]
 pub fn emit_end_file(env: &mut JNIEnv, reason: i32, error: i32, epoch: i64) {
     if let Some(cb) = G_CALLBACKS.get() {
-        let args = [jvalue { i: reason }, jvalue { i: error }, jvalue { j: epoch }];
+        let args = [
+            jvalue { i: reason },
+            jvalue { i: error },
+            jvalue { j: epoch },
+        ];
         call_cached(env, cb.on_end_file, &args);
     }
 }

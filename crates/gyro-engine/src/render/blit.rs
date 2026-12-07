@@ -753,7 +753,10 @@ mod tests {
             (1272, 1272)
         );
         // Unknown geometry falls back to surface dimensions.
-        assert_eq!(compute_offscreen_dimensions(1272, 2772, 0, 0, 0), (1272, 2772));
+        assert_eq!(
+            compute_offscreen_dimensions(1272, 2772, 0, 0, 0),
+            (1272, 2772)
+        );
     }
 
     #[test]
