@@ -26,7 +26,7 @@ object RemoteUri {
         val encodedPath = path.trim('/')
             .split('/')
             .filter { it.isNotEmpty() }
-            .joinToString("/") { segment -> URLEncoder.encode(segment, Charsets.UTF_8) }
+            .joinToString("/") { segment -> URLEncoder.encode(segment, "UTF-8") }
         return if (encodedPath.isEmpty()) {
             "$scheme://$sourceId"
         } else {
@@ -77,7 +77,7 @@ object RemoteUri {
         val encodedPath = rest.substringAfter('/', missingDelimiterValue = "")
         val decoded = encodedPath.split('/')
             .filter { it.isNotEmpty() }
-            .joinToString("/") { segment -> URLDecoder.decode(segment, Charsets.UTF_8) }
+            .joinToString("/") { segment -> URLDecoder.decode(segment, "UTF-8") }
         return sourceId to "/$decoded".let { if (decoded.isEmpty()) "" else it }
     }
 }
