@@ -749,39 +749,14 @@ class MediaLoadCoordinator(
                     isNetwork && cacheMoved && !clockMoved -> 0L
                     else -> noPictureMs + PROGRESS_POLL_MS
                 }
-                val error = when {
-                    noPictureMs > noPictureTimeout -> PlaybackError.NoProgress(
-                        trigger = NoProgressCause.NO_PICTURE,
-                        waitedMs = noPictureTimeout,
-                        hwdecInUse = snapshot.effectiveDecoderLabel(),
-                    )
-                    idleMs > noSignalTimeout -> {
-                        val coreAlive = withContext(ioDispatcher) {
-                            bridge.probeCoreResponsive(LIVENESS_PROBE_TIMEOUT_MS)
-                        }
-                        if (epoch != bridge.currentEpoch()) return@launch
-                        if (coreAlive) {
-                            // Core is alive; abort the stalled load so it stops spinning in the background.
-                            bridge.commandIfEpoch(epoch, arrayOf("stop"))
-                        }
-                        val hwdecInUse = snapshot.effectiveDecoderLabel()
-                        val wedgedUnderHardware = !coreAlive &&
-                            timeline.isFileLoaded &&
-                            HwdecMode.fromRuntimeValue(hwdecInUse)?.isHardware == true
-                        PlaybackError.NoProgress(
-                            trigger = if (coreAlive) {
-                                NoProgressCause.NO_DATA
-                            } else {
-                                NoProgressCause.CORE_UNRESPONSIVE
-                            },
-                            waitedMs = noSignalTimeout,
-                            hwdecInUse = hwdecInUse,
-                            wedgedUnderHardware = wedgedUnderHardware,
-                        )
-                    }
-                    else -> null
-                }
-                if (error == null) continue
+                val error = evaluateLoadTimeoutError(
+                    epoch = epoch,
+                    snapshot = snapshot,
+                    noPictureMs = noPictureMs,
+                    idleMs = idleMs,
+                    noPictureTimeout = noPictureTimeout,
+                    noSignalTimeout = noSignalTimeout,
+                ) ?: continue
 
                 EngineLog.w(
                     TAG,
@@ -801,6 +776,42 @@ class MediaLoadCoordinator(
                 return@launch
             }
         }
+    }
+
+    private suspend fun evaluateLoadTimeoutError(
+        epoch: Long,
+        snapshot: PlaybackSnapshot,
+        noPictureMs: Long,
+        idleMs: Long,
+        noPictureTimeout: Long,
+        noSignalTimeout: Long,
+    ): PlaybackError.NoProgress? = when {
+        noPictureMs > noPictureTimeout -> PlaybackError.NoProgress(
+            trigger = NoProgressCause.NO_PICTURE,
+            waitedMs = noPictureTimeout,
+            hwdecInUse = snapshot.effectiveDecoderLabel(),
+        )
+        idleMs > noSignalTimeout -> {
+            val coreAlive = withContext(ioDispatcher) {
+                bridge.probeCoreResponsive(LIVENESS_PROBE_TIMEOUT_MS)
+            }
+            if (epoch != bridge.currentEpoch()) return null
+            if (coreAlive) {
+                // Core is alive; abort the stalled load so it stops spinning in the background.
+                bridge.commandIfEpoch(epoch, arrayOf("stop"))
+            }
+            val hwdecInUse = snapshot.effectiveDecoderLabel()
+            val wedgedUnderHardware = !coreAlive &&
+                timeline.isFileLoaded &&
+                HwdecMode.fromRuntimeValue(hwdecInUse)?.isHardware == true
+            PlaybackError.NoProgress(
+                trigger = if (coreAlive) NoProgressCause.NO_DATA else NoProgressCause.CORE_UNRESPONSIVE,
+                waitedMs = noSignalTimeout,
+                hwdecInUse = hwdecInUse,
+                wedgedUnderHardware = wedgedUnderHardware,
+            )
+        }
+        else -> null
     }
 
     /**
