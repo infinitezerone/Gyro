@@ -194,6 +194,6 @@ class DefaultSettingsRepository @Inject constructor(
     override suspend fun setGestureConfig(config: PlayerGestureConfig) = updateGestureConfig { config }
 
     override suspend fun resetGestureConfigToDefault() {
-        updateGestureConfig { PlayerGestureConfig() }
+        updateSettings { it.copy(gesturesEnabled = true, gestureConfig = PlayerGestureConfig()) }
     }
 }

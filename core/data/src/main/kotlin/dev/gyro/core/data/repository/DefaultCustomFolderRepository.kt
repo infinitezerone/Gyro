@@ -51,7 +51,11 @@ class DefaultCustomFolderRepository @Inject constructor(
         .map { stored -> stored.mapNotNull(::parseUri).toSet() }
 
     override suspend fun addFolder(treeUri: Uri): Boolean {
+        val readWriteFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val granted = runCatching {
+            context.contentResolver.takePersistableUriPermission(treeUri, readWriteFlags)
+        }.recoverCatching {
             context.contentResolver.takePersistableUriPermission(
                 treeUri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
@@ -71,7 +75,11 @@ class DefaultCustomFolderRepository @Inject constructor(
 
     override suspend fun removeFolder(treeUri: Uri) {
         detailCache.remove(treeUri.toString())
+        val readWriteFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching {
+            context.contentResolver.releasePersistableUriPermission(treeUri, readWriteFlags)
+        }.recoverCatching {
             context.contentResolver.releasePersistableUriPermission(
                 treeUri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
