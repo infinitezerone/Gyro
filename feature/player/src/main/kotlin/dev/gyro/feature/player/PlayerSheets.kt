@@ -377,17 +377,20 @@ internal fun createPlayerSheetCallbacks(
     onOpenPreciseSeekingGallery: () -> Unit = {},
 ): PlayerSheetCallbacks {
     val session = viewModel.session
+    fun closeAndRun(action: () -> Unit): () -> Unit = {
+        playerState.activeSheetTab = null
+        action()
+    }
+    fun pauseCloseAndRun(action: () -> Unit): () -> Unit = {
+        session.pause()
+        playerState.activeSheetTab = null
+        action()
+    }
     return PlayerSheetCallbacks(
-        onSelectPlaylistItem = { idx ->
-            viewModel.playAtIndex(idx)
-            playerState.activeSheetTab = null
-        },
+        onSelectPlaylistItem = { idx -> closeAndRun { viewModel.playAtIndex(idx) }() },
         onMovePlaylistItem = { from, to -> viewModel.movePlaylistItem(from, to) },
         onRemovePlaylistItem = { idx -> viewModel.removePlaylistItem(idx) },
-        onSelectChapter = { idx ->
-            session.seekToChapter(idx)
-            playerState.activeSheetTab = null
-        },
+        onSelectChapter = { idx -> closeAndRun { session.seekToChapter(idx) }() },
         onToggleCustomShaderFile = { file -> viewModel.toggleCustomShaderFile(file, onAutoSwitchedToHwPlus) },
         onClearShaders = { session.clearShaders() },
         onDeleteCustomShaderFile = viewModel::deleteCustomShaderFile,
@@ -422,31 +425,14 @@ internal fun createPlayerSheetCallbacks(
         onImportSubtitleFonts = onImportSubtitleFonts,
         onGrantSubtitleFolder = onGrantSubtitleFolder,
         onToggleAudioPassthrough = viewModel::setAudioPassthrough,
-        onOpenFullSettings = {
-            // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
-            session.pause()
-            playerState.activeSheetTab = null
-            onOpenFullSettings()
-        },
-        onOpenOnlineSubtitleSources = {
-            session.pause()
-            playerState.activeSheetTab = null
-            onOpenOnlineSubtitleSources()
-        },
+        // 离开播放器前往设置页：先暂停，避免人不在播放语境里还在放声/耗电。
+        onOpenFullSettings = pauseCloseAndRun(onOpenFullSettings),
+        onOpenOnlineSubtitleSources = pauseCloseAndRun(onOpenOnlineSubtitleSources),
         // Close the sheet first: otherwise it is still open inside the floating window, which
         // makes the PiP preview a picture of the settings panel.
-        onEnterPip = {
-            playerState.activeSheetTab = null
-            onEnterPip()
-        },
-        onEnterBackgroundPlayback = {
-            playerState.activeSheetTab = null
-            onEnterBackgroundPlayback()
-        },
-        onCast = {
-            playerState.activeSheetTab = null
-            onCast()
-        },
+        onEnterPip = closeAndRun(onEnterPip),
+        onEnterBackgroundPlayback = closeAndRun(onEnterBackgroundPlayback),
+        onCast = closeAndRun(onCast),
         onAddToCollection = onAddToCollection,
         onSelectSecondarySubtitle = { id -> session.selectSecondarySubtitle(id) },
         onSetSecondarySubDelay = { delay -> session.tuning.setSecondarySubDelay(delay) },
