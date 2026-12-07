@@ -130,12 +130,60 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             }
         }
 
+        // Pure-JVM modules (e.g. :core:model) bypass Android Lint NewApi checks, even though their
+        // bytecode runs on minSdk = 29. Catch known API 30+/33+ JDK overloads at build time.
+        val verifyPureJvmMinSdkApi = tasks.register("verifyPureJvmMinSdkApi") {
+            group = "verification"
+            description = "Checks that pure-JVM modules avoid JDK APIs unavailable on Android minSdk 29."
+            val pureJvmModules = listOf(":core:model")
+            val forbiddenPatterns = listOf(
+                Regex("""URL(?:Encoder|Decoder)\.(?:encode|decode)\([^;\n]*Charsets\.[A-Za-z0-9_]+\s*\)""") to
+                    "URLEncoder/URLDecoder(String, Charset) requires Android API 33 (minSdk is 29); use \"UTF-8\" string overload.",
+                Regex("""Files\.(?:readString|writeString|mismatch)\(""") to
+                    "Files.readString/writeString/mismatch requires Android API 34+ (minSdk is 29).",
+            )
+            val sourceRoots = target.subprojects
+                .filter { it.path in pureJvmModules }
+                .map { it.path to it.file("src/main/kotlin") }
+                .filter { it.second.isDirectory }
+            inputs.files(sourceRoots.map { (_, dir) -> fileTree(dir) { include("**/*.kt") } })
+
+            doLast {
+                val violations = mutableListOf<String>()
+                sourceRoots.forEach { (modulePath, dir) ->
+                    dir.walkTopDown()
+                        .filter { it.isFile && it.extension == "kt" }
+                        .sortedBy { it.absolutePath }
+                        .forEach { file ->
+                            val relative = file.relativeTo(target.projectDir).path
+                            val stripped = stripCommentsAndStringsPreservingLines(file.readText())
+                            stripped.lines().forEachIndexed { index, line ->
+                                forbiddenPatterns.forEach { (regex, message) ->
+                                    if (regex.containsMatchIn(line)) {
+                                        violations += "$relative:${index + 1}: $modulePath — $message"
+                                    }
+                                }
+                            }
+                        }
+                }
+                if (violations.isNotEmpty()) {
+                    throw IllegalStateException(
+                        buildString {
+                            appendLine("Pure-JVM minSdk API violations (${violations.size}):")
+                            violations.forEach { appendLine("  $it") }
+                        }
+                    )
+                }
+            }
+        }
+
         // Root `check` is the developer-facing entry point; :app:preBuild guarantees lightweight
         // architectural invariants also run on `assembleDebug`/`build`, which CI calls.
         pluginManager.apply("base")
         tasks.named("check") { dependsOn(verify) }
         tasks.named("check") { dependsOn(verifyUiTokens) }
         tasks.named("check") { dependsOn(verifyJniContract) }
+        tasks.named("check") { dependsOn(verifyPureJvmMinSdkApi) }
         target.subprojects {
             tasks.matching { it.name == "detekt" }.configureEach {
                 target.tasks.named("check").configure { dependsOn(this@configureEach) }
@@ -149,6 +197,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verify) }
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyUiTokens) }
                 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyJniContract) }
+                tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyPureJvmMinSdkApi) }
             }
         }
     }
