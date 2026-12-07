@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup-android-env
         with:
@@ -96,8 +98,44 @@ jobs:
             "app/build/outputs/mapping/release/mapping.txt"
           )
 
+          VERSION_CODE=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
+          ZH_NOTES="fastlane/metadata/android/zh-CN/changelogs/${VERSION_CODE}.txt"
+          EN_NOTES="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+          NOTES_FILE=""
+          if [[ "$TAG" != preview-* ]] && [ -n "$VERSION_CODE" ] && { [ -s "$EN_NOTES" ] || [ -s "$ZH_NOTES" ]; }; then
+            NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+            : > "$NOTES_FILE"
+            if [ -s "$EN_NOTES" ]; then
+              printf "### What's New\n\n" >> "$NOTES_FILE"
+              cat "$EN_NOTES" >> "$NOTES_FILE"
+              printf "\n" >> "$NOTES_FILE"
+            fi
+            if [ -s "$ZH_NOTES" ]; then
+              if [ -s "$NOTES_FILE" ]; then
+                printf "\n" >> "$NOTES_FILE"
+              fi
+              printf "### 更新内容\n\n" >> "$NOTES_FILE"
+              cat "$ZH_NOTES" >> "$NOTES_FILE"
+              printf "\n" >> "$NOTES_FILE"
+            fi
+            PREV_TAG=$(git describe --tags --abbrev=0 "HEAD^" 2>/dev/null || true)
+            if [ -n "$PREV_TAG" ]; then
+              printf "\n**Full Changelog**: %s/%s/compare/%s...%s\n" \
+                "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$PREV_TAG" "$TAG" >> "$NOTES_FILE"
+            fi
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber
+            if [ -n "$NOTES_FILE" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES_FILE"
+            fi
+          elif [ -n "$NOTES_FILE" ]; then
+            gh release create "$TAG" "${assets[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "$TAG" \
+              --notes-file "$NOTES_FILE" \
+              "${extra_args[@]}"
           else
             gh release create "$TAG" "${assets[@]}" \
               --target "$GITHUB_SHA" \
