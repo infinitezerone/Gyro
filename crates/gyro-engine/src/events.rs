@@ -219,15 +219,40 @@ fn is_throttled_property(name: &str) -> bool {
     matches!(name, "time-pos" | "demuxer-cache-time")
 }
 
-fn throttle_allows(name: &str) -> bool {
+fn throttle_allows(name: &str, format: c_int, data: *mut c_void) -> bool {
     let throttle = match name {
         "time-pos" => &G_EVENT_PUMP.time_pos_throttle,
         _ => &G_EVENT_PUMP.cache_time_throttle,
     };
     let now_ms = monotonic_ms();
     match throttle.lock() {
-        Ok(mut throttle) => throttle.should_emit(now_ms),
+        Ok(mut throttle) => {
+            if throttle.should_emit(now_ms) {
+                true
+            } else {
+                if name == "time-pos" && format == MPV_FORMAT_DOUBLE && !data.is_null() {
+                    let v = unsafe { *(data as *const f64) };
+                    throttle.defer_double(v);
+                }
+                false
+            }
+        }
         Err(_) => true,
+    }
+}
+
+fn take_pending_time_pos() -> Option<f64> {
+    let now_ms = monotonic_ms();
+    G_EVENT_PUMP
+        .time_pos_throttle
+        .lock()
+        .ok()
+        .and_then(|mut throttle| throttle.take_pending_double(now_ms))
+}
+
+fn reset_time_pos_throttle() {
+    if let Ok(mut throttle) = G_EVENT_PUMP.time_pos_throttle.lock() {
+        *throttle = SampleThrottle::with_defaults();
     }
 }
 
@@ -399,11 +424,28 @@ fn dispatch_property_to_jni(
 fn dispatch_property(env: &mut JNIEnv, name: &str, format: c_int, data: *mut c_void) {
     intercept_internal_properties(name, format, data);
 
-    if is_throttled_property(name) && !throttle_allows(name) {
+    if is_throttled_property(name) && !throttle_allows(name, format, data) {
         return;
     }
 
     let epoch = current_epoch() as i64;
+    // Flush any throttled trailing time-pos sample before delivering pause=true / eof-reached=true
+    // so the UI lands on the exact stopped frame rather than up to 100ms earlier.
+    if matches!(name, "pause" | "eof-reached") && format == MPV_FORMAT_FLAG && !data.is_null() {
+        let flag = unsafe { *(data as *const c_int) != 0 };
+        if flag {
+            if let Some(mut pending_pos) = take_pending_time_pos() {
+                dispatch_property_to_jni(
+                    env,
+                    "time-pos",
+                    MPV_FORMAT_DOUBLE,
+                    std::ptr::from_mut(&mut pending_pos).cast::<c_void>(),
+                    epoch,
+                );
+            }
+        }
+    }
+
     dispatch_property_to_jni(env, name, format, data, epoch);
 }
 
@@ -695,6 +737,7 @@ pub fn event_thread() {
                 }
                 MPV_EVENT_START_FILE => {
                     crate::tracelog("NATIVE_MPV_START_FILE", "");
+                    reset_time_pos_throttle();
                     let epoch = current_epoch();
                     G_SESSION
                         .load_started_ms
@@ -725,6 +768,7 @@ pub fn event_thread() {
                     emit_event(env, event_id, epoch);
                 }
                 MPV_EVENT_END_FILE => {
+                    reset_time_pos_throttle();
                     let (reason, error) = if !(*ev).data.is_null() {
                         let end_data = &*((*ev).data as *const MpvEventEndFile);
                         (end_data.reason, end_data.error)

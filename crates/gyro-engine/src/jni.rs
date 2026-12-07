@@ -73,6 +73,7 @@ pub(crate) fn match_static_property(name: &str) -> Option<&'static CStr> {
         "duration" => Some(c"duration"),
         "pause" => Some(c"pause"),
         "paused-for-cache" => Some(c"paused-for-cache"),
+        "eof-reached" => Some(c"eof-reached"),
         "demuxer-cache-time" => Some(c"demuxer-cache-time"),
         "speed" => Some(c"speed"),
         "dwidth" => Some(c"dwidth"),

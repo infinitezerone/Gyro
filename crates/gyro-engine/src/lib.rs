@@ -517,6 +517,7 @@ mod tests {
             ("duration", c"duration"),
             ("pause", c"pause"),
             ("paused-for-cache", c"paused-for-cache"),
+            ("eof-reached", c"eof-reached"),
             ("demuxer-cache-time", c"demuxer-cache-time"),
             ("speed", c"speed"),
             ("dwidth", c"dwidth"),

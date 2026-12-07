@@ -510,6 +510,7 @@ impl ThreadAffinity {
 pub struct SampleThrottle {
     interval_ms: u128,
     last_emit_ms: Option<u128>,
+    pending_double: Option<f64>,
 }
 
 impl SampleThrottle {
@@ -517,6 +518,7 @@ impl SampleThrottle {
         Self {
             interval_ms,
             last_emit_ms: None,
+            pending_double: None,
         }
     }
 
@@ -533,9 +535,27 @@ impl SampleThrottle {
             Some(last) if now_ms >= last && now_ms - last < self.interval_ms => false,
             _ => {
                 self.last_emit_ms = Some(now_ms);
+                self.pending_double = None;
                 true
             }
         }
+    }
+
+    /// Records a suppressed double sample so a subsequent pause or EOF can flush the latest value.
+    pub fn defer_double(&mut self, value: f64) {
+        self.pending_double = Some(value);
+    }
+
+    /// Takes the latest suppressed double sample, advancing the throttle baseline when present.
+    pub fn take_pending_double(&mut self, now_ms: u128) -> Option<f64> {
+        let value = self.pending_double.take()?;
+        self.last_emit_ms = Some(now_ms);
+        Some(value)
+    }
+
+    /// Discards any deferred sample without touching the emission baseline.
+    pub fn clear_pending(&mut self) {
+        self.pending_double = None;
     }
 }
 
@@ -1109,6 +1129,26 @@ mod tests {
             "sixty times a second is what this exists to stop"
         );
         assert!(throttle.should_emit(100));
+    }
+
+    #[test]
+    fn throttle_flushes_latest_suppressed_double_and_clears_on_emit() {
+        let mut throttle = SampleThrottle::new(100);
+        assert!(throttle.should_emit(0));
+        assert_eq!(None, throttle.take_pending_double(10));
+
+        assert!(!throttle.should_emit(40));
+        throttle.defer_double(12.34);
+        assert!(!throttle.should_emit(80));
+        throttle.defer_double(12.78);
+
+        assert_eq!(Some(12.78), throttle.take_pending_double(85));
+        assert_eq!(None, throttle.take_pending_double(90));
+        assert!(!throttle.should_emit(120));
+
+        throttle.defer_double(13.0);
+        assert!(throttle.should_emit(200));
+        assert_eq!(None, throttle.take_pending_double(210));
     }
 
     // ---------- EGL bootstrap ----------
