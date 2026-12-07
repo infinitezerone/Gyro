@@ -57,7 +57,7 @@ internal fun effectiveGestureConfig(
 @Composable
 internal fun rememberPlayerGestureModifier(
     context: Context,
-    isLandscape: Boolean,
+    windowLayout: PlayerWindowLayout,
     isPipActive: Boolean = false,
     activeUri: android.net.Uri?,
     playerState: PlayerState,
@@ -78,7 +78,7 @@ internal fun rememberPlayerGestureModifier(
 
     // Reset zoom state on orientation change and when returning from PiP so portrait pan offsets
     // don't displace video in landscape and exited PiP returns to the default resting view.
-    LaunchedEffect(isLandscape, isPipActive) {
+    LaunchedEffect(windowLayout.isLandscape, isPipActive) {
         if (!isPipActive) {
             resetJob?.cancel()
             resetJob = null
@@ -194,7 +194,7 @@ internal fun rememberPlayerGestureModifier(
         videoBounds = { composeVideoBounds },
         controlsVisible = { playerState.showControls },
         isPanningEnabled = { zoomState.isZoomedBeyondFit(containerSize.toSize(), composeVideoBounds) },
-        isLandscapeLayout = isLandscape,
+        windowLayout = windowLayout,
         config = gestureConfig
     )
 }

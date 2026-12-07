@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
@@ -86,6 +87,7 @@ fun PlayerTopBar(
     onEnterPiP: () -> Unit,
     onOpenSheetTab: (PlayerSheetRoute) -> Unit,
     modifier: Modifier = Modifier,
+    landscapeHorizontalInset: Dp = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp,
     hdrFormat: String = "",
     hwdecMode: HwdecMode = HwdecMode.HARDWARE_DIRECT,
     showDecoderBadge: Boolean = true,
@@ -94,7 +96,6 @@ fun PlayerTopBar(
 ) {
     val rowHeight = if (isLandscape) 44.dp else 48.dp
     val buttonSize = if (isLandscape) LandscapeActionButtonSize else 44.dp
-    val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
 
     Box(
         modifier = modifier

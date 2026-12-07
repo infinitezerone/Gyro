@@ -2,13 +2,14 @@ package dev.gyro.feature.player.component
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.res.Configuration
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint as AndroidPaint
 import android.os.SystemClock
 import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.gesture.DoubleTapSide
 import dev.gyro.feature.player.gesture.GestureHudState
+import dev.gyro.feature.player.rememberPlayerWindowLayout
 import dev.gyro.core.model.HwdecMode
 
 import androidx.compose.runtime.mutableLongStateOf
@@ -77,7 +78,6 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -146,11 +146,10 @@ fun BoxScope.PlayerHudOverlay(
     scrubState: PlayerScrubState,
     durationMs: () -> Long,
     modifier: Modifier = Modifier,
-    isLandscape: Boolean? = null,
+    windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
-    val configuration = LocalConfiguration.current
-    val effectiveIsLandscape = isLandscape ?: (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-    val landscapeHorizontalInset = if (effectiveIsLandscape) rememberLandscapeHorizontalInset() else 0.dp
+    val effectiveIsLandscape = windowLayout.isLandscape
+    val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
     Box(modifier = modifier.fillMaxSize()) {
         // 0. Top-Center Scrub & Gesture Seek Time Preview（拖拽进度条或屏幕水平滑动快进/快退，屏幕正上方显示目标时间与偏差）

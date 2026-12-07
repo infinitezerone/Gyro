@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.gesture
 
 import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 import android.content.Context
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -80,7 +81,7 @@ fun Modifier.playerGestures(
     onVerticalSwitchDragEnd: ((Float) -> Unit)? = null,
     controlsVisible: () -> Boolean = { false },
     isPanningEnabled: (() -> Boolean)? = null,
-    isLandscapeLayout: Boolean? = null,
+    windowLayout: PlayerWindowLayout? = null,
     config: PlayerGestureConfig = PlayerGestureConfig()
 ): Modifier {
     val density = LocalDensity.current
@@ -98,7 +99,7 @@ fun Modifier.playerGestures(
     val statusBarInsets = WindowInsets.statusBars
     val cutoutInsets = WindowInsets.displayCutout
     val navBarInsets = WindowInsets.navigationBarsIgnoringVisibility
-    val landscapeHorizontalInset = rememberLandscapeHorizontalInset()
+    val landscapeHorizontalInset = windowLayout?.landscapeHorizontalInset ?: rememberLandscapeHorizontalInset()
     val controlsGuardMetrics = computeControlsGestureGuardMetrics(
         density = density.density,
         statusBarTopPx = statusBarInsets.getTop(density),
@@ -107,7 +108,7 @@ fun Modifier.playerGestures(
         cutoutRightPx = cutoutInsets.getRight(density, layoutDirection),
         navBarBottomPx = navBarInsets.getBottom(density),
         landscapeHorizontalInsetDp = landscapeHorizontalInset.value,
-        isLandscapeLayout = isLandscapeLayout,
+        isLandscapeLayout = windowLayout?.isLandscape,
     )
 
     val effectiveConfig = remember(config, isLocked, edgeThresholdPx) {

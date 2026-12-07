@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,6 +100,7 @@ fun PlayerBottomBar(
     onToggleOrientation: () -> Unit,
     modifier: Modifier = Modifier,
     isLandscape: Boolean = false,
+    landscapeHorizontalInset: Dp = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp,
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     onToggleSubtitle: () -> Unit = {},
@@ -115,7 +117,6 @@ fun PlayerBottomBar(
     showOrientationToggle: Boolean = true,
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
-    val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
     val barBottomPadding = if (isLandscape) LandscapeBottomBarBottomPadding else PortraitBarBottomPadding
     val controlRowHeight = if (isLandscape) 48.dp else PortraitControlRowHeight
     val actionSize = if (isLandscape) LandscapeActionButtonSize else PortraitActionButtonSize

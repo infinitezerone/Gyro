@@ -1,6 +1,5 @@
 package dev.gyro.feature.player.component
 
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -58,7 +57,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -71,6 +69,8 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.PlayerWindowLayout
+import dev.gyro.feature.player.rememberPlayerWindowLayout
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -165,7 +165,7 @@ fun PreciseSeekingPanel(
     onSetAbLoopA: (Long) -> Unit = {},
     onSetAbLoopB: (Long) -> Unit = {},
     onClearAbLoop: () -> Unit = {},
-    isLandscape: Boolean? = null,
+    windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
     // same instead of leaving the player.
@@ -191,9 +191,8 @@ fun PreciseSeekingPanel(
         val coroutineScope = rememberCoroutineScope()
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         val pullDownThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
-        val configuration = LocalConfiguration.current
-        val effectiveIsLandscape = isLandscape ?: (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-        val landscapeHorizontalInset = if (effectiveIsLandscape) rememberLandscapeHorizontalInset() else 0.dp
+        val effectiveIsLandscape = windowLayout.isLandscape
+        val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
         // 关键帧自适应分档：契合常规视频 3~5s 关键帧间隔，大幅减少相同重复帧并实现极速渲染
         val stepMs = remember(durationMs) { filmstripStepMs(durationMs) }

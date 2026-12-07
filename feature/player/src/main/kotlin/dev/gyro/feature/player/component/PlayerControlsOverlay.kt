@@ -1,8 +1,9 @@
 package dev.gyro.feature.player.component
 
 import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.PlayerWindowLayout
+import dev.gyro.feature.player.rememberPlayerWindowLayout
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -28,8 +28,6 @@ import dev.gyro.core.designsystem.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
-import dev.gyro.core.designsystem.component.GyroWindowWidthClass
-import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
@@ -115,7 +113,7 @@ fun BoxScope.PlayerControlsOverlay(
     skipOutroRange: SkipRange? = null,
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {},
-    showOrientationToggle: Boolean = true,
+    windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
     // into [PlayerOverlayActions].
@@ -134,11 +132,9 @@ fun BoxScope.PlayerControlsOverlay(
     val onPausePlayback = actions.onPausePlayback
     val onResumePlayback = actions.onResumePlayback
 
-    val configuration = LocalConfiguration.current
-    val windowMetrics = rememberGyroWindowMetrics()
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
-        windowMetrics.widthClass != GyroWindowWidthClass.Compact
-    val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
+    val isLandscape = windowLayout.isLandscape
+    val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
+    val showOrientationToggle = windowLayout.showOrientationToggle
     val isScrubbing = scrubState.isActive
     val isPreciseSeeking = scrubState.isPreciseSeeking
     val showOtherControls = isVisible && !isScrubbing && !isPreciseSeeking
@@ -271,6 +267,7 @@ fun BoxScope.PlayerControlsOverlay(
                 PlayerTopBar(
                     title = title,
                     isLandscape = isLandscape,
+                    landscapeHorizontalInset = landscapeHorizontalInset,
                     onBack = onBack,
                     onEnterPiP = onEnterPiP,
                     onOpenSheetTab = onOpenSheetTab,
@@ -293,6 +290,7 @@ fun BoxScope.PlayerControlsOverlay(
                     // already hidden) showed the progress row on its own.
                     isVisible = isVisible && !isScrubbing,
                     isLandscape = isLandscape,
+                    landscapeHorizontalInset = landscapeHorizontalInset,
                     isPlaying = isPlaying,
                     isEnded = isEnded,
                     timePosMs = timePosMs,
@@ -349,7 +347,7 @@ fun BoxScope.PlayerControlsOverlay(
             onSetAbLoopA = onSetAbLoopA,
             onSetAbLoopB = onSetAbLoopB,
             onClearAbLoop = onClearAbLoop,
-            isLandscape = isLandscape,
+            windowLayout = windowLayout,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

@@ -59,8 +59,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.GyroWindowWidthClass
-import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
@@ -100,7 +98,6 @@ import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
 import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
-import dev.gyro.feature.player.component.rememberLandscapeHorizontalInset
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.panels.SleepTimerCustomWheelSheet
 import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerInitialMinutes
@@ -370,12 +367,9 @@ fun PlayerScreen(
         }
     }
 
-    val windowMetrics = rememberGyroWindowMetrics()
-    val isLargeScreen = windowMetrics.isLargeScreen
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
-        windowMetrics.widthClass != GyroWindowWidthClass.Compact
-    val showOrientationToggle = !isLargeScreen
-    val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
+    val windowLayout = rememberPlayerWindowLayout(configuration)
+    val isLargeScreen = windowLayout.isLargeScreen
+    val isLandscape = windowLayout.isLandscape
     val handleCast: () -> Unit = {
         val started = runCatching {
             context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
@@ -452,7 +446,7 @@ fun PlayerScreen(
 
     val rawGestureModifier = rememberPlayerGestureModifier(
         context = context,
-        isLandscape = isLandscape,
+        windowLayout = windowLayout,
         isPipActive = isPipLayout || hideChrome,
         activeUri = activeUri,
         playerState = playerState,
@@ -626,7 +620,7 @@ fun PlayerScreen(
             scrubState = scrubState,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
-            isLandscape = isLandscape,
+            windowLayout = windowLayout,
             durationMs = { durationMs },
         )
 
@@ -639,8 +633,7 @@ fun PlayerScreen(
             isLifecycleStarted = isLifecycleStarted,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
-            isLandscape = isLandscape,
-            landscapeHorizontalInset = landscapeHorizontalInset,
+            windowLayout = windowLayout,
             diagnosticsFlow = viewModel.diagnostics,
             videoDimensions = videoDimensions,
             videoFrameRate = snapshot.videoFrameRate,
@@ -692,7 +685,7 @@ fun PlayerScreen(
                     snapshot.hwdecCurrent.isNotBlank(),
                 skipIntroRange = skipPlan.intro?.range,
                 skipOutroRange = skipPlan.outro?.range,
-                showOrientationToggle = showOrientationToggle,
+                windowLayout = windowLayout,
             )
         }
 
@@ -734,7 +727,7 @@ fun PlayerScreen(
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             isLandscape = isLandscape,
-            landscapeHorizontalInset = landscapeHorizontalInset,
+            landscapeHorizontalInset = windowLayout.landscapeHorizontalInset,
             durationMs = durationMs,
             activeUri = activeUri,
             playlist = playlist,
@@ -750,7 +743,7 @@ fun PlayerScreen(
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             isLandscape = isLandscape,
-            landscapeHorizontalInset = landscapeHorizontalInset,
+            landscapeHorizontalInset = windowLayout.landscapeHorizontalInset,
         )
 
         // 8. Instant camera shutter white flash feedback
@@ -771,7 +764,7 @@ private fun BoxScope.PlayerHudHost(
     scrubState: PlayerScrubState,
     isPipLayout: Boolean,
     hideChrome: Boolean,
-    isLandscape: Boolean,
+    windowLayout: PlayerWindowLayout,
     durationMs: () -> Long,
 ) {
     if (!isPipLayout && !hideChrome) {
@@ -779,7 +772,7 @@ private fun BoxScope.PlayerHudHost(
             hudState = playerState.gestureHudState,
             scrubState = scrubState,
             durationMs = durationMs,
-            isLandscape = isLandscape,
+            windowLayout = windowLayout,
         )
     }
 }
@@ -792,8 +785,7 @@ private fun BoxScope.PlayerStatsHost(
     isLifecycleStarted: Boolean,
     isPipLayout: Boolean,
     hideChrome: Boolean,
-    isLandscape: Boolean,
-    landscapeHorizontalInset: Dp,
+    windowLayout: PlayerWindowLayout,
     diagnosticsFlow: kotlinx.coroutines.flow.StateFlow<dev.gyro.engine.model.PlaybackDiagnostics>,
     videoDimensions: VideoDimensions,
     videoFrameRate: Float,
@@ -833,6 +825,8 @@ private fun BoxScope.PlayerStatsHost(
             null -> ""
             else -> "LOCAL"
         }
+        val isLandscape = windowLayout.isLandscape
+        val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
         val horizontalSidePadding = if (isLandscape) landscapeHorizontalInset + 8.dp else 12.dp
         val insetModifier = if (isLandscape) {
             Modifier.windowInsetsPadding(
@@ -902,7 +896,7 @@ private fun BoxScope.PlayerControlsHost(
     showDecoderBadge: Boolean,
     skipIntroRange: SkipRange?,
     skipOutroRange: SkipRange?,
-    showOrientationToggle: Boolean = true,
+    windowLayout: PlayerWindowLayout,
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -950,7 +944,7 @@ private fun BoxScope.PlayerControlsHost(
         skipOutroRange = skipOutroRange,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
-        showOrientationToggle = showOrientationToggle,
+        windowLayout = windowLayout,
     )
 }
 
