@@ -1,0 +1,148 @@
+# Data Persistence, Local Sync & Network Relay
+
+## Module Ego Graph
+
+<!-- GENERATED:EGO_DATA_NETWORK:START -->
+```mermaid
+flowchart LR
+  subgraph sg_focus["Subsystem Focus"]
+    mod_core_data[":core:data"]
+    mod_core_database[":core:database"]
+    mod_core_datastore[":core:datastore"]
+    mod_core_network[":core:network"]
+  end
+  mod_app[":app"]
+  mod_core_common[":core:common"]
+  mod_core_domain[":core:domain"]
+  mod_core_model[":core:model"]
+  mod_feature_home[":feature:home"]
+  mod_feature_player[":feature:player"]
+  mod_feature_remote[":feature:remote"]
+  mod_feature_settings[":feature:settings"]
+  mod_app --> mod_core_data
+  mod_app --> mod_core_database
+  mod_app --> mod_core_datastore
+  mod_core_data -. api .-> mod_core_common
+  mod_core_data --> mod_core_database
+  mod_core_data --> mod_core_datastore
+  mod_core_data -. api .-> mod_core_model
+  mod_core_data --> mod_core_network
+  mod_core_database --> mod_core_common
+  mod_core_database --> mod_core_model
+  mod_core_datastore --> mod_core_common
+  mod_core_datastore --> mod_core_model
+  mod_core_domain --> mod_core_data
+  mod_core_domain --> mod_core_network
+  mod_core_network --> mod_core_common
+  mod_core_network -. api .-> mod_core_model
+  mod_feature_home --> mod_core_data
+  mod_feature_player --> mod_core_data
+  mod_feature_remote --> mod_core_data
+  mod_feature_settings --> mod_core_data
+```
+<!-- GENERATED:EGO_DATA_NETWORK:END -->
+
+## Room Database Schema
+
+<!-- GENERATED:ROOM_SCHEMA:START -->
+> Extracted from `GyroDatabase` **v3** (`6` tables).
+
+```mermaid
+erDiagram
+  favorite_nodes {
+    String id PK
+    String parentId
+    Boolean isFolder
+    String title
+    String targetUri
+    Long createdAtEpochMs
+  }
+  media_item {
+    String uri PK
+    String source
+    Long mediaId
+    String displayName
+    Long durationMs
+    Long sizeBytes
+    Int width
+    Int height
+    Long dateModified
+    String folderName
+    String folderKey
+    String mimeType
+    Boolean isVisible
+    Long metadataUpdatedAt
+  }
+  media_sync_state {
+    String source PK
+    Long lastSyncedAt
+    Long lastGeneration
+  }
+  playback_history {
+    String uriString PK
+    Long positionMs
+    Long durationMs
+    Long updatedAt
+    String title
+    Int videoWidth
+    Int videoHeight
+    Boolean isHdr
+    Double subtitleDelaySec
+    Double audioDelaySec
+    Int audioTrackId
+    Int subtitleTrackId
+    String httpHeadersRaw
+  }
+  remote_sources {
+    String id PK
+    String type
+    String name
+    String host
+    Int port
+    String paramsJson
+    String username
+    String passwordCipher
+    Boolean isAnonymous
+    String customHeaders
+    Long createdAtEpochMs
+  }
+  skip_profile {
+    String scopeKey PK
+    Long introStartMs
+    Long introEndMs
+    Long outroStartMs
+    Long outroEndMs
+    String source
+    Long updatedAt
+  }
+  favorite_nodes ||--o{ favorite_nodes : "parentId CASCADE"
+```
+<!-- GENERATED:ROOM_SCHEMA:END -->
+
+## Local MediaStore/SAF Sync & Remote Streaming Topology
+
+<!-- SYMBOLS: core/common/src/main/kotlin/dev/gyro/core/common/time/GyroClock.kt::GyroClock,nowEpochMs,uptimeMs -->
+<!-- SYMBOLS: core/data/src/main/kotlin/dev/gyro/core/data/repository/DefaultMediaRepository.kt::DefaultMediaRepository,ensureLoaded -->
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/RemoteRelayServer.kt::RemoteRelayServer,ensureStarted -->
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/RemoteListingCache.kt::RemoteListingCache -->
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/openlist/OpenListRangeReader.kt::OpenListRangeReader,streamRange -->
+```mermaid
+flowchart LR
+  Clock["GyroClock (:core:common)"]
+  Clock -. "epoch timestamps & TTL" .-> MediaRepo["DefaultMediaRepository"]
+  Clock -. "idle timeout" .-> Relay["RemoteRelayServer (127.0.0.1:<port>)"]
+  Clock -. "file metadata TTL" .-> OLReader["OpenListRangeReader"]
+  Clock -. "directory LRU TTL" .-> Cache["RemoteListingCache"]
+
+  subgraph Local["Local Library SSOT"]
+    MediaStore["MediaStore + SAF Providers"] --> MediaRepo --> Room["GyroDatabase (Room v3)"]
+    DS["UserSettingsDataStore (JSON, FolderId)"]
+  end
+
+  subgraph Remote["Remote Sources (SMB / WebDAV / OpenList)"]
+    OLReader --> Relay
+    SMB["SmbRangeReader"] --> Relay
+    DAV["WebDavRangeReader"] --> Relay
+    Relay -->|"http://127.0.0.1/<token>/<path>"| MPV["GyroPlayerEngine (mpv demuxer)"]
+  end
+```

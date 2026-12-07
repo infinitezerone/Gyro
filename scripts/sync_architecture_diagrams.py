@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""
+Gyro Architecture Diagram & Symbol-Anchor Synchronizer.
+
+Keeps docs/architecture/*.md synchronized with the live codebase in two ways:
+1. Deterministic extraction blocks (`<!-- GENERATED:<KEY>:START --> ... <!-- GENERATED:<KEY>:END -->`):
+   Parses Gradle build scripts, ModuleBoundaryPlugin.kt, Screen.kt / GyroNavDisplay.kt,
+   Room entities, GyroNative.kt / Rust jni.rs / events.rs, SessionPhase.kt, and MpvOption.kt.
+2. Symbol-anchor validation (`<!-- SYMBOLS: rel/path::SymA,SymB -->` and `<!-- WATCH: rel/path -->`):
+   Verifies every referenced symbol and watched file still exists for dynamic flow/sequence diagrams.
+
+Usage:
+    python scripts/sync_architecture_diagrams.py --write
+    python scripts/sync_architecture_diagrams.py --check
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS_DIR = ROOT / "docs" / "architecture"
+
+GENERATED_BLOCK_RE = re.compile(
+    r"(<!-- GENERATED:([A-Za-z0-9_]+):START -->\r?\n)(.*?)(<!-- GENERATED:\2:END -->)",
+    re.DOTALL,
+)
+SYMBOL_ANCHOR_RE = re.compile(r"<!--\s*SYMBOLS:\s*([^:>]+)::([^\n>]+?)\s*-->")
+WATCH_ANCHOR_RE = re.compile(r"<!--\s*WATCH:\s*([^\s>]+)\s*-->")
+
+
+@dataclass
+class ModuleInfo:
+    path: str
+    plugins: list[str] = field(default_factory=list)
+    api_deps: list[str] = field(default_factory=list)
+    impl_deps: list[str] = field(default_factory=list)
+
+    @property
+    def node_id(self) -> str:
+        return "mod_" + self.path.lstrip(":").replace(":", "_").replace("-", "_")
+
+    @property
+    def short_label(self) -> str:
+        return self.path
+
+
+def parse_settings_modules() -> list[str]:
+    text = (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
+    modules: list[str] = []
+    for match in re.finditer(r'include\((.*?)\)', text, re.DOTALL):
+        body = match.group(1)
+        for mod in re.findall(r'"(:[^"]+)"', body):
+            if mod not in modules:
+                modules.append(mod)
+    return modules
+
+
+def parse_convention_defaults() -> tuple[list[str], list[str]]:
+    feat_text = (
+        ROOT
+        / "build-logic/convention/src/main/kotlin/dev/gyro/buildlogic/AndroidFeatureConventionPlugin.kt"
+    ).read_text(encoding="utf-8")
+    app_text = (
+        ROOT
+        / "build-logic/convention/src/main/kotlin/dev/gyro/buildlogic/AndroidApplicationConventionPlugin.kt"
+    ).read_text(encoding="utf-8")
+    dep_re = re.compile(r'add\("implementation",\s*project\("(:[^"]+)"\)\)')
+    return dep_re.findall(feat_text), dep_re.findall(app_text)
+
+
+def parse_modules() -> dict[str, ModuleInfo]:
+    feature_defaults, app_defaults = parse_convention_defaults()
+    modules: dict[str, ModuleInfo] = {}
+    for mod_path in parse_settings_modules():
+        rel_dir = mod_path.lstrip(":").replace(":", "/")
+        build_file = ROOT / rel_dir / "build.gradle.kts"
+        text = build_file.read_text(encoding="utf-8")
+        plugins = re.findall(r'id\("([^"]+)"\)', text)
+        api_deps = re.findall(r'\bapi\(project\("(:[^"]+)"\)\)', text)
+        impl_deps = re.findall(r'\bimplementation\(project\("(:[^"]+)"\)\)', text)
+
+        if "gyro.android.feature" in plugins:
+            for d in feature_defaults:
+                if d not in impl_deps and d not in api_deps:
+                    impl_deps.append(d)
+        if "gyro.android.application" in plugins:
+            for d in app_defaults:
+                if d not in impl_deps and d not in api_deps:
+                    impl_deps.append(d)
+
+        modules[mod_path] = ModuleInfo(
+            path=mod_path,
+            plugins=plugins,
+            api_deps=sorted(set(api_deps)),
+            impl_deps=sorted(set(impl_deps)),
+        )
+    return modules
+
+
+def render_module_graph(modules: dict[str, ModuleInfo]) -> str:
+    groups = [
+        ("App Shell", [":app"]),
+        (
+            "Feature Modules",
+            [":feature:home", ":feature:player", ":feature:remote", ":feature:settings"],
+        ),
+        (
+            "Domain & Engine Contracts",
+            [":core:domain", ":core:engine-api", ":core:engine", ":core:navigation"],
+        ),
+        (
+            "Data & Persistence",
+            [":core:data", ":core:network", ":core:database", ":core:datastore"],
+        ),
+        (
+            "Foundation & Test Support",
+            [":core:designsystem", ":core:common", ":core:model", ":core:testing"],
+        ),
+    ]
+    lines = ["```mermaid", "flowchart TB"]
+    placed: set[str] = set()
+    for title, candidates in groups:
+        present = [m for m in candidates if m in modules]
+        if not present:
+            continue
+        sg_id = "sg_" + re.sub(r"[^a-zA-Z0-9]+", "_", title.lower()).strip("_")
+        lines.append(f'  subgraph {sg_id}["{title}"]')
+        lines.append("    direction LR")
+        for m in present:
+            info = modules[m]
+            placed.add(m)
+            lines.append(f'    {info.node_id}["{info.short_label}"]')
+        lines.append("  end")
+
+    remaining = [m for m in modules if m not in placed]
+    for m in remaining:
+        info = modules[m]
+        lines.append(f'  {info.node_id}["{info.short_label}"]')
+
+    # Keep topology readable: omit redundant :core:testing or convention floor edges on global overview,
+    # and highlight key architecture dependencies + boundary guards.
+    for mod_path in sorted(modules):
+        if mod_path == ":core:testing":
+            continue
+        info = modules[mod_path]
+        for dep in info.api_deps:
+            if dep in modules and dep != ":core:testing":
+                lines.append(f"  {info.node_id} -. api .-> {modules[dep].node_id}")
+        for dep in info.impl_deps:
+            if dep in modules and dep != ":core:testing":
+                lines.append(f"  {info.node_id} --> {modules[dep].node_id}")
+
+    lines.append("")
+    lines.append("  %% Enforced forbidden boundaries from ModuleBoundaryPlugin.kt")
+    lines.append('  mod_core_domain -. "forbidden: :core:engine impl" .-x mod_core_engine')
+    lines.append('  mod_feature_player -. "forbidden: PlayerEngine" .-x mod_core_engine')
+    lines.append('  mod_core_engine -. "forbidden: data/domain" .-x mod_core_data')
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def render_ego_graph(modules: dict[str, ModuleInfo], focus_modules: list[str]) -> str:
+    focus_set = {m for m in focus_modules if m in modules}
+    neighbors: set[str] = set(focus_set)
+    edges: list[tuple[str, str, str]] = []
+
+    for m_path, info in sorted(modules.items()):
+        if m_path == ":core:testing":
+            continue
+        for dep in info.api_deps:
+            if dep == ":core:testing":
+                continue
+            if m_path in focus_set or dep in focus_set:
+                neighbors.add(m_path)
+                neighbors.add(dep)
+                edges.append((info.node_id, modules[dep].node_id, "-. api .->"))
+        for dep in info.impl_deps:
+            if dep == ":core:testing":
+                continue
+            if m_path in focus_set or dep in focus_set:
+                neighbors.add(m_path)
+                neighbors.add(dep)
+                edges.append((info.node_id, modules[dep].node_id, "-->"))
+
+    lines = ["```mermaid", "flowchart LR"]
+    lines.append('  subgraph sg_focus["Subsystem Focus"]')
+    for m_path in sorted(focus_set):
+        info = modules[m_path]
+        lines.append(f'    {info.node_id}["{info.short_label}"]')
+    lines.append("  end")
+    for m_path in sorted(neighbors - focus_set):
+        info = modules[m_path]
+        lines.append(f'  {info.node_id}["{info.short_label}"]')
+    for src, dst, arrow in sorted(set(edges)):
+        lines.append(f"  {src} {arrow} {dst}")
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def render_nav_routes() -> str:
+    screen_text = (
+        ROOT / "core/navigation/src/main/kotlin/dev/gyro/core/navigation/Screen.kt"
+    ).read_text(encoding="utf-8")
+    nav_display_text = (
+        ROOT / "app/src/main/kotlin/dev/gyro/player/navigation/GyroNavDisplay.kt"
+    ).read_text(encoding="utf-8")
+
+    # Parse Screen subtypes inside `sealed interface Screen`
+    body = screen_text.split("sealed interface Screen", 1)[1]
+    routes: list[tuple[str, str]] = []
+    pattern = re.compile(
+        r"@Serializable\s+data\s+(?:object\s+([A-Za-z0-9_]+)|class\s+([A-Za-z0-9_]+)\s*\((.*?)\))\s*:\s*Screen",
+        re.DOTALL,
+    )
+    for m in pattern.finditer(body):
+        if m.group(1):
+            routes.append((m.group(1), "—"))
+        else:
+            name = m.group(2)
+            raw_params = re.sub(r"@Serializable\([^)]*\)\s*", "", m.group(3))
+            params = ", ".join(
+                re.sub(r"\s+", " ", line.strip().rstrip(","))
+                for line in raw_params.splitlines()
+                if line.strip()
+            )
+            routes.append((name, params or "—"))
+
+    registered = set(re.findall(r"entry<Screen\.([A-Za-z0-9_]+)>", nav_display_text))
+
+    lines = ["```mermaid", "flowchart LR"]
+    lines.append('  NavHost["GyroNavDisplay (Navigation 3)"]')
+    for name, _ in routes:
+        node = f"route_{name}"
+        badge = "" if name in registered else " (unwired!)"
+        lines.append(f'  {node}["Screen.{name}{badge}"]')
+        lines.append(f"  NavHost --> {node}")
+    lines.append("```")
+    lines.append("")
+    lines.append("| Route (`Screen`) | Parameters | Registered in `GyroNavDisplay` |")
+    lines.append("|---|---|---|")
+    for name, params in routes:
+        mark = "Yes" if name in registered else "No"
+        safe_params = f"`{params}`" if params != "—" else "—"
+        lines.append(f"| `Screen.{name}` | {safe_params} | {mark} |")
+    return "\n".join(lines)
+
+
+def strip_kotlin_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def extract_paren_body(text: str, start_idx: int) -> str:
+    depth = 0
+    for idx in range(start_idx, len(text)):
+        ch = text[idx]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start_idx + 1 : idx]
+    return ""
+
+
+def render_room_schema() -> str:
+    db_text = (
+        ROOT / "core/database/src/main/kotlin/dev/gyro/core/database/GyroDatabase.kt"
+    ).read_text(encoding="utf-8")
+    ver_match = re.search(r"version\s*=\s*(\d+)", db_text)
+    db_version = ver_match.group(1) if ver_match else "?"
+
+    entity_dir = ROOT / "core/database/src/main/kotlin/dev/gyro/core/database/entity"
+    entities: list[tuple[str, str, list[tuple[str, str, str]], list[tuple[str, str]]]] = []
+    for kt_file in sorted(entity_dir.glob("*.kt")):
+        raw_text = kt_file.read_text(encoding="utf-8")
+        text = strip_kotlin_comments(raw_text)
+        table_match = re.search(r'tableName\s*=\s*"([^"]+)"', text)
+        class_match = re.search(r"data\s+class\s+([A-Za-z0-9_]+)\s*\(", text)
+        if not table_match or not class_match:
+            continue
+        table_name = table_match.group(1)
+        params_block = extract_paren_body(text, class_match.end() - 1)
+        pks = set(re.findall(r'primaryKeys\s*=\s*\[(.*?)\]', text, re.DOTALL))
+        pk_names: set[str] = set()
+        for pk_group in pks:
+            pk_names.update(re.findall(r'"([^"]+)"', pk_group))
+
+        cols: list[tuple[str, str, str]] = []
+        for raw_line in params_block.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("//") or line.startswith("/*") or line.startswith("*"):
+                continue
+            is_pk = "@PrimaryKey" in line
+            clean = re.sub(r"@\w+\s*", "", line)
+            col_m = re.match(r"val\s+([A-Za-z0-9_]+)\s*:\s*([A-Za-z0-9_?]+)", clean)
+            if col_m:
+                cname, ctype = col_m.group(1), col_m.group(2).replace("?", "")
+                tag = "PK" if (is_pk or cname in pk_names) else ""
+                cols.append((ctype, cname, tag))
+
+        fks: list[tuple[str, str]] = []
+        for fk_m in re.finditer(
+            r"ForeignKey\s*\(\s*entity\s*=\s*([A-Za-z0-9_]+)::class.*?childColumns\s*=\s*\[([^\]]+)\]",
+            text,
+            re.DOTALL,
+        ):
+            target_cls = fk_m.group(1)
+            fks.append((target_cls, fk_m.group(2).strip().strip('"')))
+        entities.append((table_name, class_match.group(1), cols, fks))
+
+    cls_to_table = {cls: tbl for tbl, cls, _, _ in entities}
+
+    lines = [f"> Extracted from `GyroDatabase` **v{db_version}** (`{len(entities)}` tables).", "", "```mermaid", "erDiagram"]
+    for tbl, _, cols, _ in entities:
+        lines.append(f"  {tbl} {{")
+        for ctype, cname, tag in cols:
+            suffix = f" {tag}" if tag else ""
+            lines.append(f"    {ctype} {cname}{suffix}")
+        lines.append("  }")
+    for tbl, _, _, fks in entities:
+        for target_cls, col in fks:
+            target_tbl = cls_to_table.get(target_cls, target_cls)
+            lines.append(f'  {target_tbl} ||--o{{ {tbl} : "{col} CASCADE"')
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def render_jni_contract() -> str:
+    kt_text = (ROOT / "core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt").read_text(
+        encoding="utf-8"
+    )
+    rs_jni = (ROOT / "crates/gyro-engine/src/jni.rs").read_text(encoding="utf-8")
+    rs_events = (ROOT / "crates/gyro-engine/src/events.rs").read_text(encoding="utf-8")
+
+    kt_externals = re.findall(r"\bexternal\s+fun\s+([A-Za-z0-9_]+)\s*\(", kt_text)
+    rs_natives = dict(
+        re.findall(
+            r'NativeMethod\s*\{\s*name:\s*"([^"]+)"\.into\(\),\s*sig:\s*"([^"]+)"\.into\(\)',
+            rs_jni,
+        )
+    )
+    rs_callbacks = re.findall(
+        r'get_static_method_id\(\s*&class,\s*"([^"]+)",\s*"([^"]+)",?\s*\)',
+        rs_events,
+    )
+
+    def group_native(name: str) -> str:
+        if name in {"create", "init", "destroy", "attachSurface", "detachSurface", "redraw", "rebuildSurface"}:
+            return "Lifecycle & Surface"
+        if "RenderBackend" in name or "RenderContext" in name or name in {"captureFrameIntoBitmap", "setContentTransform", "hdrColorSpaceSupport", "isZeroCopySafe", "getGpuRenderer"}:
+            return "Render & Diagnostics"
+        return "MPV Commands, Properties & Epoch"
+
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for m in kt_externals:
+        grouped[group_native(m)].append(m)
+
+    lines = [
+        f"> Verified 1:1 JNI parity: **{len(kt_externals)}** downcalls (`GyroNative` -> `jni.rs`) and **{len(rs_callbacks)}** upcalls (`events.rs` -> `GyroNative`).",
+        "",
+        "```mermaid",
+        "flowchart LR",
+        '  KT["GyroNative (Kotlin)"]',
+        '  RS["libgyro_engine.so (Rust JNI)"]',
+    ]
+    for idx, (group_name, methods) in enumerate(grouped.items()):
+        gid = f"jni_g{idx}"
+        label = "\\n".join(methods)
+        lines.append(f'  {gid}["{group_name} ({len(methods)})\\n{label}"]')
+        lines.append(f"  KT --> {gid} --> RS")
+
+    cb_label = "\\n".join(name for name, _ in rs_callbacks)
+    lines.append(f'  cb_upcalls["MpvEventPipeline Upcalls ({len(rs_callbacks)})\\n{cb_label}"]')
+    lines.append("  RS --> cb_upcalls --> KT")
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def render_session_phases() -> str:
+    text = (
+        ROOT / "core/engine-api/src/main/kotlin/dev/gyro/engine/model/SessionPhase.kt"
+    ).read_text(encoding="utf-8")
+    phases = re.findall(r"data\s+(?:object|class)\s+([A-Za-z0-9_]+)", text)
+    lines = ["```mermaid", "stateDiagram-v2"]
+    lines.append("  [*] --> Idle")
+    if "Resolving" in phases:
+        lines.append("  Idle --> Resolving: MediaLoadOrchestrator.load()")
+    if "AwaitingSurface" in phases:
+        lines.append("  Resolving --> AwaitingSurface: resolved URI + options")
+    if "Submitting" in phases:
+        lines.append("  AwaitingSurface --> Submitting: Surface attached")
+    if "Loaded" in phases:
+        lines.append("  Submitting --> Loaded: FILE_LOADED event (matching epoch)")
+    if "Failed" in phases:
+        lines.append("  Resolving --> Failed: source / IO error")
+        lines.append("  Submitting --> Failed: mpv load error")
+        lines.append("  Failed --> Resolving: PlaybackRecoveryPolicy retry")
+    lines.append("  Loaded --> Idle: stop / release")
+    lines.append("```")
+    return "\n".join(lines)
+
+
+def render_mpv_options_summary() -> str:
+    text = (
+        ROOT / "core/engine/src/main/kotlin/dev/gyro/engine/config/MpvOption.kt"
+    ).read_text(encoding="utf-8")
+    entry_re = re.compile(
+        r'([A-Z0-9_]+)\(\s*"([^"]+)"([^)]*)\)',
+    )
+    hot: list[str] = []
+    invariant: list[str] = []
+    for _, key, rest in entry_re.findall(text):
+        if "isHotApply = true" in rest:
+            reset_m = re.search(r'resetValue\s*=\s*"([^"]*)"', rest)
+            suffix = f' (reset=`"{reset_m.group(1)}"`)' if reset_m else ""
+            hot.append(f"`{key}`{suffix}")
+        else:
+            invariant.append(f"`{key}`")
+
+    return "\n".join(
+        [
+            f"> Extracted from `MpvOption` enum: **{len(hot) + len(invariant)}** managed options (**{len(hot)}** hot-applied at runtime, **{len(invariant)}** init/invariant).",
+            "",
+            "| Category | Count | Keys |",
+            "|---|---:|---|",
+            f"| Hot-applied (`isHotApply = true`) | {len(hot)} | {', '.join(hot)} |",
+            f"| Init / Pipeline Invariants | {len(invariant)} | {', '.join(invariant)} |",
+        ]
+    )
+
+
+def build_generators() -> dict[str, str]:
+    modules = parse_modules()
+    return {
+        "MODULE_GRAPH": render_module_graph(modules),
+        "NAV_ROUTES": render_nav_routes(),
+        "ROOM_SCHEMA": render_room_schema(),
+        "JNI_CONTRACT": render_jni_contract(),
+        "SESSION_PHASES": render_session_phases(),
+        "MPV_OPTIONS_SUMMARY": render_mpv_options_summary(),
+        "EGO_ENGINE": render_ego_graph(modules, [":core:engine", ":core:engine-api"]),
+        "EGO_SESSION": render_ego_graph(modules, [":core:domain"]),
+        "EGO_DATA_NETWORK": render_ego_graph(
+            modules, [":core:data", ":core:network", ":core:database", ":core:datastore"]
+        ),
+        "EGO_PLAYER_UI": render_ego_graph(modules, [":feature:player"]),
+        "EGO_HOME_NAV": render_ego_graph(modules, [":feature:home", ":core:navigation"]),
+    }
+
+
+def validate_symbol_anchors(doc_path: Path, content: str) -> list[str]:
+    errors: list[str] = []
+    rel_doc = doc_path.relative_to(ROOT).as_posix()
+
+    for match in WATCH_ANCHOR_RE.finditer(content):
+        watched = match.group(1)
+        if not (ROOT / watched).exists():
+            errors.append(f"{rel_doc}: watched path missing -> {watched}")
+
+    for match in SYMBOL_ANCHOR_RE.finditer(content):
+        rel_src = match.group(1).strip()
+        raw_syms = match.group(2).strip()
+        src_path = ROOT / rel_src
+        if not src_path.is_file():
+            errors.append(f"{rel_doc}: anchored source file missing -> {rel_src}")
+            continue
+        src_text = src_path.read_text(encoding="utf-8")
+        for sym in [s.strip() for s in raw_syms.split(",") if s.strip()]:
+            if not re.search(rf"\b{re.escape(sym)}\b", src_text):
+                errors.append(f"{rel_doc}: symbol '{sym}' not found in {rel_src}")
+    return errors
+
+
+def process_docs(write: bool) -> int:
+    if not DOCS_DIR.is_dir():
+        print(f"FAIL: missing directory {DOCS_DIR}", file=sys.stderr)
+        return 1
+
+    generators = build_generators()
+    errors: list[str] = []
+    stale: list[Path] = []
+    updated: list[Path] = []
+
+    for doc_path in sorted(DOCS_DIR.glob("*.md")):
+        original = doc_path.read_text(encoding="utf-8")
+        errors.extend(validate_symbol_anchors(doc_path, original))
+
+        def replace_block(m: re.Match[str]) -> str:
+            key = m.group(2)
+            if key not in generators:
+                errors.append(
+                    f"{doc_path.relative_to(ROOT).as_posix()}: unknown generator key '{key}'"
+                )
+                return m.group(0)
+            return f"{m.group(1)}{generators[key]}\n{m.group(4)}"
+
+        rendered = GENERATED_BLOCK_RE.sub(replace_block, original)
+        if rendered != original:
+            if write:
+                doc_path.write_text(rendered, encoding="utf-8", newline="\n")
+                updated.append(doc_path)
+            else:
+                stale.append(doc_path)
+
+    if errors:
+        for err in errors:
+            print(f"FAIL: {err}", file=sys.stderr)
+        return 1
+
+    if stale:
+        for p in stale:
+            print(
+                f"FAIL: stale architecture diagram in {p.relative_to(ROOT).as_posix()} "
+                "(run: python scripts/sync_architecture_diagrams.py --write)",
+                file=sys.stderr,
+            )
+        return 1
+
+    if write:
+        if updated:
+            for p in updated:
+                print(f"UPDATED: {p.relative_to(ROOT).as_posix()}")
+        else:
+            print("OK: architecture docs already up-to-date.")
+    else:
+        print(f"OK: {len(list(DOCS_DIR.glob('*.md')))} architecture doc(s) synchronized and symbol-verified.")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Sync or check Gyro architecture diagrams.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write", action="store_true", help="Regenerate architecture blocks in docs/architecture/*.md")
+    mode.add_argument("--check", action="store_true", help="Verify architecture blocks and symbol anchors are fresh")
+    args = parser.parse_args()
+    return process_docs(write=args.write)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

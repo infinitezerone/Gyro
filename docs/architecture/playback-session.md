@@ -1,0 +1,77 @@
+# Playback Session, Recovery & Queue
+
+## Module Ego Graph
+
+<!-- GENERATED:EGO_SESSION:START -->
+```mermaid
+flowchart LR
+  subgraph sg_focus["Subsystem Focus"]
+    mod_core_domain[":core:domain"]
+  end
+  mod_app[":app"]
+  mod_core_common[":core:common"]
+  mod_core_data[":core:data"]
+  mod_core_engine_api[":core:engine-api"]
+  mod_core_network[":core:network"]
+  mod_feature_home[":feature:home"]
+  mod_feature_player[":feature:player"]
+  mod_feature_remote[":feature:remote"]
+  mod_app --> mod_core_domain
+  mod_core_domain --> mod_core_common
+  mod_core_domain --> mod_core_data
+  mod_core_domain -. api .-> mod_core_engine_api
+  mod_core_domain --> mod_core_network
+  mod_feature_home --> mod_core_domain
+  mod_feature_player --> mod_core_domain
+  mod_feature_remote --> mod_core_domain
+```
+<!-- GENERATED:EGO_SESSION:END -->
+
+## `SessionPhase` State Machine
+
+<!-- GENERATED:SESSION_PHASES:START -->
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Resolving: MediaLoadOrchestrator.load()
+  Resolving --> AwaitingSurface: resolved URI + options
+  AwaitingSurface --> Submitting: Surface attached
+  Submitting --> Loaded: FILE_LOADED event (matching epoch)
+  Resolving --> Failed: source / IO error
+  Submitting --> Failed: mpv load error
+  Failed --> Resolving: PlaybackRecoveryPolicy retry
+  Loaded --> Idle: stop / release
+```
+<!-- GENERATED:SESSION_PHASES:END -->
+
+## Session Orchestration & Recovery Flow
+
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/DefaultPlaybackSession.kt::DefaultPlaybackSession -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/MediaLoadOrchestrator.kt::MediaLoadOrchestrator,load -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaybackRecoveryPolicy.kt::PlaybackRecoveryPolicy,decide,RetryAfterDelay -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaylistStateHolder.kt::PlaylistStateHolder -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/SessionSkipCoordinator.kt::SessionSkipCoordinator -->
+```mermaid
+sequenceDiagram
+  participant Caller as PlayerViewModel / UI
+  participant Session as DefaultPlaybackSession
+  participant Load as MediaLoadOrchestrator
+  participant Queue as PlaylistStateHolder
+  participant Recovery as PlaybackRecoveryPolicy
+  participant Skip as SessionSkipCoordinator
+  participant Engine as PlayerEngine (:core:engine-api)
+
+  Caller->>Session: play(PlaybackSource)
+  Session->>Queue: resolve active playlist & item
+  Session->>Load: load(PlaybackSource)
+  Load->>Engine: prepare / load(MediaItem, startPositionMs)
+  Engine-->>Session: PlaybackFact (NoProgress / EndFileError)
+  Session->>Recovery: decide(fact, budget, configuredHwdec)
+  alt RetryAfterDelay (network transient or cheaper HwdecMode)
+    Recovery-->>Session: RetryAfterDelay(delayMs)
+    Session->>Load: reload at last known position
+  else Playback active
+    Engine-->>Session: position & chapter updates
+    Session->>Skip: evaluate intro / outro auto-skip
+  end
+```

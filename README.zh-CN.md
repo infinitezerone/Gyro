@@ -65,7 +65,7 @@
 <details>
 <summary>展开源码构建步骤（面向开发者）</summary>
 
-> 如需了解工程模块划分、演进记录与架构约束，可参阅 [PROJECT.md](PROJECT.md) 和 [docs/](docs/)。
+> 如需了解工程模块划分、演进记录与架构约束，可参阅 [架构文档](docs/architecture/README.md)、[PROJECT.md](PROJECT.md) 和 [docs/](docs/)。
 
 1. 准备 Android SDK / NDK、JDK、Rust（`rustup`）与 `cargo-ndk`。
 2. 拉取预编译的 `mpv` 原生库：

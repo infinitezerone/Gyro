@@ -49,6 +49,9 @@ jobs:
             python3 scripts/check_encoding.py "${text_files[@]}"
           fi
 
+      - name: Check architecture diagrams and symbol anchors
+        run: python3 scripts/sync_architecture_diagrams.py --check
+
       - name: Check for forbidden binaries or build artifacts
         run: |
           offending=$(git ls-files | grep -E '\.(apk|dex|hprof|so)$|(^|/)target/|(^|/)build/' || true)

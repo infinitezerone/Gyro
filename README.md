@@ -65,7 +65,7 @@
 <details>
 <summary>Expand build instructions (for developers)</summary>
 
-> Looking for module boundaries, design evolution notes, and architecture constraints? See [PROJECT.md](PROJECT.md) and [docs/](docs/).
+> Looking for module boundaries, design evolution notes, and architecture constraints? See [docs/architecture/](docs/architecture/README.md), [PROJECT.md](PROJECT.md), and [docs/](docs/).
 
 1. Prepare Android SDK/NDK, JDK, Rust (`rustup`), and `cargo-ndk`.
 2. Download the prebuilt native `mpv` libraries:
