@@ -2,18 +2,15 @@ package dev.gyro.core.network.openlist
 
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.network.applyTrustAllTlsIfNeeded
 import dev.gyro.core.network.di.BaseHttpClient
 import java.io.IOException
 import java.net.URLEncoder
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -85,20 +82,7 @@ class OpenListClient @Inject constructor(
             val built = base.newBuilder()
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
-                .apply {
-                    if (source.useTls && source.allowSelfSignedTls) {
-                        val trustAll = object : X509TrustManager {
-                            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-                            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-                            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-                        }
-                        val sslContext = SSLContext.getInstance("TLS").apply {
-                            init(null, arrayOf(trustAll), SecureRandom())
-                        }
-                        sslSocketFactory(sslContext.socketFactory, trustAll)
-                        hostnameVerifier { _, _ -> true }
-                    }
-                }
+                .applyTrustAllTlsIfNeeded(source)
                 .build()
             clientCache[key] = built
             return built

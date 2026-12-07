@@ -2,14 +2,11 @@ package dev.gyro.core.network.webdav
 
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceHeaders
+import dev.gyro.core.network.applyTrustAllTlsIfNeeded
 import dev.gyro.core.network.di.BaseHttpClient
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
 
 /**
@@ -84,18 +81,7 @@ class WebDavClientFactory @Inject constructor(
                     )
                 )
             }
-            if (source.useTls && source.allowSelfSignedTls) {
-                val trustAll = object : X509TrustManager {
-                    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-                    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
-                    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-                }
-                val sslContext = SSLContext.getInstance("TLS").apply {
-                    init(null, arrayOf(trustAll), SecureRandom())
-                }
-                sslSocketFactory(sslContext.socketFactory, trustAll)
-                hostnameVerifier { _, _ -> true }
-            }
+            applyTrustAllTlsIfNeeded(source)
         }
         .build()
 
