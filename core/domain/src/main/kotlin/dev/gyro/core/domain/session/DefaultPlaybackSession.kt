@@ -267,12 +267,16 @@ class DefaultPlaybackSession internal constructor(
                                 return@launch
                             }
                             val next = playlistStateHolder.autoAdvance() ?: return@launch
+                            val isRepeatingSameItem =
+                                playlistStateHolder.repeatMode.value == PlaylistRepeatMode.LOOP_ONE ||
+                                    next.contentUri == engine.currentUri.value
                             load(
                                 PlaybackSource.UriItem(
                                     uri = next.contentUri,
                                     displayTitle = next.displayName,
                                     initialWidth = next.width,
                                     initialHeight = next.height,
+                                    startPositionOverrideMs = if (isRepeatingSameItem) 0L else null,
                                 )
                             )
                         }

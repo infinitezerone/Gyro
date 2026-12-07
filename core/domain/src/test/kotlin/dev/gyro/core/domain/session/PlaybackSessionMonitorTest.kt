@@ -443,4 +443,41 @@ class PlaybackSessionMonitorTest {
         assertEquals(2, fakeBridge.findCommands("loadfile").size)
         assertEquals(1, playlistStateHolder.currentIndex.value)
     }
+
+    @Test
+    fun testLoopOneAutoAdvance_restartsFromZeroEvenWithStaleHistoryCheckpoint() = runMonitorTest {
+        val uri = TestUri("file:///tmp/loop_one.mp4")
+        val item = VideoMediaItem(1L, uri.toString(), "LoopOne", 60_000L, 100L, 0, 0, 0L, "F")
+        // Simulate an unflushed/stale mid-playback checkpoint still visible via getProgress().
+        val staleCheckpoint = PlaybackProgress(
+            uriString = uri.toString(),
+            positionMs = 15_000L,
+            durationMs = 60_000L,
+            lastPlayedTimestamp = 1_000L,
+        )
+        historyLookup = { target -> if (target == uri) staleCheckpoint else null }
+
+        engine.attachSurface()
+        session.setPlaylistRepeatMode(PlaylistRepeatMode.LOOP_ONE)
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item, startPositionOverrideMs = 0L))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 60.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        runCurrent()
+
+        fakeBridge.emitPropertyFlag("pause", true)
+        fakeBridge.emitPropertyFlag("eof-reached", true)
+        runCurrent()
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        val loadCommands = fakeBridge.findCommands("loadfile")
+        assertEquals(2, loadCommands.size)
+        val replayOptions = loadCommands.last().getOrNull(4).orEmpty()
+        assertFalse(
+            "LOOP_ONE replay must start at 0 instead of resuming stale checkpoint: $replayOptions",
+            replayOptions.contains("start=+"),
+        )
+    }
 }
