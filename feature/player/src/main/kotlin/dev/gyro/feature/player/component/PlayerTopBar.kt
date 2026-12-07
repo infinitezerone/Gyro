@@ -60,6 +60,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCapsuleContainer
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import kotlinx.coroutines.delay
@@ -301,8 +302,8 @@ private fun DecoderModePill(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            containerColor = Color(0xF2181B22),
-            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+            containerColor = GyroPlayer.Tokens.sheetBackgroundTranslucent,
+            border = BorderStroke(0.5.dp, GyroColors.OverlayStroke),
             modifier = Modifier.widthIn(min = 216.dp, max = 272.dp),
         ) {
             val options = listOf(
