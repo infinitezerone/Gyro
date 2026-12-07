@@ -1,5 +1,6 @@
 package dev.gyro.core.network
 
+import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.model.RemoteFileEntry
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,12 +12,17 @@ import javax.inject.Singleton
  * 避免频繁请求远端 NAS，同时防止脱机/过期数据长期残留。
  */
 @Singleton
-class RemoteListingCache internal constructor(
-    private val clock: () -> Long,
+class RemoteListingCache @Inject constructor(
+    private val clock: GyroClock,
 ) {
-    /** 辅助构造函数，默认使用系统时间。 */
-    @Inject
-    constructor() : this(System::currentTimeMillis)
+    internal constructor(clock: () -> Long) : this(
+        object : GyroClock {
+            override fun nowEpochMs(): Long = clock()
+            override fun uptimeMs(): Long = clock()
+        }
+    )
+
+    constructor() : this(GyroClock.System)
 
     companion object {
         const val DEFAULT_MAX_ENTRIES = 64
@@ -44,7 +50,7 @@ class RemoteListingCache internal constructor(
     ): List<RemoteFileEntry>? = synchronized(lock) {
         val key = cacheKey(sourceId, path)
         val entry = map[key] ?: return null
-        if (clock() - entry.timestampMs > ttlMs) {
+        if (clock.nowEpochMs() - entry.timestampMs > ttlMs) {
             map.remove(key)
             null
         } else {
@@ -57,7 +63,7 @@ class RemoteListingCache internal constructor(
         synchronized(lock) {
             map[cacheKey(sourceId, path)] = CacheEntry(
                 entries = entries,
-                timestampMs = clock(),
+                timestampMs = clock.nowEpochMs(),
             )
         }
     }

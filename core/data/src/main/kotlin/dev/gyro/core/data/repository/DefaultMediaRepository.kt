@@ -25,6 +25,7 @@ import dev.gyro.core.common.permission.PermissionRequestAttempt
 import dev.gyro.core.common.permission.PermissionRequestOutcome
 import dev.gyro.core.common.permission.SharedPrefsMediaPermissionStorage
 import dev.gyro.core.common.permission.readMediaPermission
+import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
@@ -80,6 +81,7 @@ class DefaultMediaRepository @Inject constructor(
     private val customFolderRepository: CustomFolderRepository,
     private val mediaItemDao: MediaItemDao,
     private val syncStateDao: MediaSyncStateDao,
+    private val clock: GyroClock = GyroClock.System,
 ) : MediaRepository {
 
     private val refreshSignals = Channel<Unit>(Channel.CONFLATED)
@@ -324,7 +326,7 @@ class DefaultMediaRepository @Inject constructor(
     }
 
     private suspend fun computeStaleFlags(): Int {
-        val now = System.currentTimeMillis()
+        val now = clock.nowEpochMs()
         var flags = 0
 
         val store = syncStateDao.get(MediaSource.MEDIASTORE)
@@ -383,7 +385,7 @@ class DefaultMediaRepository @Inject constructor(
         syncMutex.withLock {
             _isSyncing.value = true
             try {
-                val now = System.currentTimeMillis()
+                val now = clock.nowEpochMs()
                 val hasCustomFolders = customFolderRepository.savedFolderUris.first().isNotEmpty()
 
                 val fromStore = if (syncMediaStore) {

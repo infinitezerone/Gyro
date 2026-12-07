@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint as AndroidPaint
-import android.os.SystemClock
+import dev.gyro.core.common.time.GyroClock
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.gesture.DoubleTapSide
@@ -147,6 +147,7 @@ fun BoxScope.PlayerHudOverlay(
     durationMs: () -> Long,
     modifier: Modifier = Modifier,
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
+    clock: GyroClock = GyroClock.System,
 ) {
     val effectiveIsLandscape = windowLayout.isLandscape
     val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
@@ -197,7 +198,7 @@ fun BoxScope.PlayerHudOverlay(
         SideEffect {
             val next = levelMorphState.onHudUpdate(
                 kind = currentLevelKind,
-                nowMs = SystemClock.uptimeMillis()
+                nowMs = clock.uptimeMs()
             )
             if (next != levelMorphState) {
                 levelMorphState = next
@@ -208,7 +209,7 @@ fun BoxScope.PlayerHudOverlay(
                 delay(LEVEL_HUD_COLLAPSE_DELAY_MS)
                 val next = levelMorphState.onHudUpdate(
                     kind = currentLevelKind,
-                    nowMs = SystemClock.uptimeMillis()
+                    nowMs = clock.uptimeMs()
                 )
                 if (next != levelMorphState) {
                     levelMorphState = next

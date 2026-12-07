@@ -28,4 +28,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.mockwebserver)
+    testImplementation(project(":core:testing"))
 }

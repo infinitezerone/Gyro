@@ -1,5 +1,6 @@
 package dev.gyro.core.network.openlist
 
+import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.network.ClientWriteAbortedException
 import dev.gyro.core.network.RemoteRangeReader
@@ -19,6 +20,7 @@ import okhttp3.Request
 @Singleton
 class OpenListRangeReader @Inject constructor(
     private val openListClient: OpenListClient,
+    private val clock: GyroClock = GyroClock.System,
 ) : RemoteRangeReader {
 
     private data class CachedInfo(
@@ -76,7 +78,7 @@ class OpenListRangeReader @Inject constructor(
         forceRefresh: Boolean,
     ): OpenListClient.OpenListFileInfo {
         val key = cacheKey(source.id, path)
-        val now = System.currentTimeMillis()
+        val now = clock.nowEpochMs()
         if (!forceRefresh) {
             val cached = infoCache[key]
             if (cached != null && now - cached.cachedAtMs < INFO_TTL_MS) {

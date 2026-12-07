@@ -4,6 +4,7 @@ import android.util.Log
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.model.RemoteSource
 import java.io.BufferedInputStream
 import java.io.IOException
@@ -40,6 +41,7 @@ import kotlinx.coroutines.sync.withPermit
 class RemoteRelayServer @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val clock: GyroClock = GyroClock.System,
 ) {
 
     private data class RelaySession(
@@ -66,7 +68,7 @@ class RemoteRelayServer @Inject constructor(
     /** 确保中继已为 [source]（以 [reader] 读取）运行，返回基址 `http://127.0.0.1:<port>/<token>`。 */
     fun ensureStarted(source: RemoteSource, reader: RemoteRangeReader): String =
         synchronized(lock) {
-            lastUsedMs.set(System.currentTimeMillis())
+            lastUsedMs.set(clock.nowEpochMs())
             val current = activeSession
             if (serverSocket?.isClosed == false &&
                 current != null &&
@@ -146,7 +148,7 @@ class RemoteRelayServer @Inject constructor(
                 val stopped = synchronized(lock) {
                     if (sessionGeneration == expectedGen &&
                         activeStreams.get() == 0 &&
-                        System.currentTimeMillis() - lastUsedMs.get() >= IDLE_TIMEOUT_MS
+                        clock.nowEpochMs() - lastUsedMs.get() >= IDLE_TIMEOUT_MS
                     ) {
                         stopLocked()
                         true
@@ -170,7 +172,7 @@ class RemoteRelayServer @Inject constructor(
             }
             // 有连接进来就是活跃（mpv 在请求），空闲计时从此刻重新起算——
             // 否则长时间暂停播放（无 Range 请求）会让空闲计时器关掉还活着的中继。
-            lastUsedMs.set(System.currentTimeMillis())
+            lastUsedMs.set(clock.nowEpochMs())
             Log.i(TAG, "accepted connection from ${client.remoteSocketAddress}")
             appScope.launch(ioDispatcher + session.sessionJob) {
                 connectionSemaphore.withPermit {
@@ -290,7 +292,7 @@ class RemoteRelayServer @Inject constructor(
         socket.getOutputStream().flush()
         if (method == "HEAD") return
 
-        lastUsedMs.set(System.currentTimeMillis())
+        lastUsedMs.set(clock.nowEpochMs())
         activeStreams.incrementAndGet()
         try {
             session.reader.streamRange(session.source, relPath, start, contentLength, socket.getOutputStream())
@@ -301,7 +303,7 @@ class RemoteRelayServer @Inject constructor(
             // 远端读取失败：使该路径大小缓存失效，连接随 use{} 关闭由 mpv 重试。
             session.fileSizeCache.remove(relPath)
         } finally {
-            lastUsedMs.set(System.currentTimeMillis())
+            lastUsedMs.set(clock.nowEpochMs())
             activeStreams.decrementAndGet()
         }
     }

@@ -13,6 +13,7 @@ import dev.gyro.core.database.entity.MediaSyncStateEntity
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.testing.time.FakeGyroClock
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -261,10 +262,32 @@ class MediaLibraryPersistenceTest {
         assertEquals(listOf("video-10.mkv"), repo.observeVideos().value?.map { it.displayName })
     }
 
+    @Test
+    fun ensureLoaded_usesInjectedClockForFallbackStalenessWindowWhenGenerationUnavailable() = runTest(dispatcher) {
+        val clock = FakeGyroClock(initialEpochMs = 10_000_000L)
+        val fixture = Fixture(scope = this, dispatcher = dispatcher, clock = clock)
+        fixture.markSyncedAt(10_000_000L)
+        fixture.providerReturns(listOf(42L))
+        val repo = fixture.repository(generationValue = null)
+
+        // Within 30-minute fallback window: ensureLoaded skips querying MediaStore.
+        clock.advanceBy(29 * 60 * 1_000L)
+        repo.ensureLoaded()
+        fixture.settle()
+        assertEquals(0, fixture.queryCount)
+
+        // Past 30-minute fallback window: FakeGyroClock triggers rescan without sleeping.
+        clock.advanceBy(2 * 60 * 1_000L)
+        repo.ensureLoaded()
+        fixture.settle()
+        assertEquals(1, fixture.queryCount)
+    }
+
     private class Fixture(
         private val scope: TestScope,
         private val dispatcher: CoroutineDispatcher,
         private var permissionGranted: Boolean = true,
+        private val clock: FakeGyroClock = FakeGyroClock(),
     ) {
         var queryCount = 0
             private set
@@ -342,11 +365,13 @@ class MediaLibraryPersistenceTest {
             this.nameOverrides = nameOverrides
         }
 
-        fun repository(): DefaultMediaRepository {
+        fun repository(generationValue: Long? = 1L): DefaultMediaRepository {
             mockkStatic(MediaStore::class)
             mockkStatic(MediaStore.Video.Media::class)
             every { MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) } returns collectionUri
-            every { MediaStore.getGeneration(any(), any()) } returns 1L
+            every { MediaStore.getGeneration(any(), any()) } answers {
+                generationValue ?: throw UnsupportedOperationException("no generation")
+            }
             // android.jar stubs return null from static helpers in JVM tests.
             mockkStatic(ContentUris::class)
             every { ContentUris.withAppendedId(any(), any()) } answers {
@@ -376,6 +401,7 @@ class MediaLibraryPersistenceTest {
                 customFolderRepository = customFolderRepo,
                 mediaItemDao = items,
                 syncStateDao = syncState,
+                clock = clock,
             )
         }
 
