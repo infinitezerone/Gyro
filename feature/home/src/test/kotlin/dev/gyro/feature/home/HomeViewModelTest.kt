@@ -1,7 +1,10 @@
 package dev.gyro.feature.home
 
-import android.net.Uri
 import android.net.TestUri
+import android.net.Uri
+import dev.gyro.core.common.permission.MediaPermissionSnapshot
+import dev.gyro.core.common.permission.MediaPermissionState
+import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.M3uDocument
@@ -10,13 +13,12 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.common.permission.MediaPermissionSnapshot
-import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
-import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.M3uPlaylistParser
@@ -24,6 +26,8 @@ import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -57,6 +61,7 @@ class HomeViewModelTest {
     private lateinit var mediaRepo: MediaRepository
     private lateinit var customFolderRepo: CustomFolderRepository
     private lateinit var observeMediaFeedUseCase: ObserveMediaFeedUseCase
+    private lateinit var defaultSettingsRepo: SettingsRepository
     private lateinit var viewModel: HomeViewModel
 
     private class FakePlaybackHistoryRepository : PlaybackHistoryRepository {
@@ -110,6 +115,46 @@ class HomeViewModelTest {
         }
     }
 
+    private fun createViewModel(
+        feedUseCase: ObserveMediaFeedUseCase = observeMediaFeedUseCase,
+        mediaRepository: MediaRepository = mediaRepo,
+        settingsRepository: SettingsRepository = defaultSettingsRepo,
+        favoritesRepository: FavoritesRepository = mockk(relaxed = true) {
+            every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+            every { observeAll() } returns flowOf(emptyList())
+        },
+        m3uImportRepository: M3uImportRepository = mockk(relaxed = true),
+    ): HomeViewModel {
+        val library = HomeLibraryCoordinator(
+            observeMediaFeedUseCase = feedUseCase,
+            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepository, settingsRepository),
+            mediaRepository = mediaRepository,
+            customFolderRepository = customFolderRepo,
+            settingsRepository = settingsRepository,
+        )
+        val history = HomeHistoryCoordinator(
+            playbackHistoryRepository = historyRepo,
+            mediaRepository = mediaRepository,
+            customFolderRepository = customFolderRepo,
+        )
+        val network = HomeNetworkCoordinator(
+            remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
+                every { observeSources() } returns flowOf(emptyList())
+            },
+            deleteRemoteSourceUseCase = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
+            testRemoteSourceUseCase = mockk<TestRemoteSourceUseCase>(relaxed = true),
+            m3uImportRepository = m3uImportRepository,
+            remoteConnectionStatusStore = RemoteConnectionStatusStore(),
+        )
+        return HomeViewModel(
+            library = library,
+            history = history,
+            network = network,
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepository, favoritesRepository),
+            favoritesRepository = favoritesRepository,
+        )
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -125,33 +170,10 @@ class HomeViewModelTest {
         observeMediaFeedUseCase = mockk(relaxed = true) {
             every { this@mockk.invoke(any()) } returns flowOf(MediaFeedState.Loading)
         }
-
-        val defaultSettingsRepo = mockk<SettingsRepository>(relaxed = true) {
+        defaultSettingsRepo = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns flowOf(UserSettings())
         }
-        val defaultFavoritesRepo = mockk<FavoritesRepository>(relaxed = true) {
-            every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-            every { observeAll() } returns flowOf(emptyList())
-        }
-        viewModel = HomeViewModel(
-            observeMediaFeedUseCase = observeMediaFeedUseCase,
-            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, defaultSettingsRepo),
-            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, defaultFavoritesRepo),
-            mediaRepository = mediaRepo,
-            customFolderRepository = customFolderRepo,
-            playbackHistoryRepository = historyRepo,
-            remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
-                every { observeSources() } returns flowOf(emptyList())
-            },
-            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
-                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-                every { observeAll() } returns flowOf(emptyList())
-            },
-            deleteRemoteSourceUseCase = mockk(relaxed = true),
-            testRemoteSourceUseCase = mockk(relaxed = true),
-            settingsRepository = defaultSettingsRepo,
-            m3uImportRepository = mockk(relaxed = true),
-        )
+        viewModel = createViewModel()
     }
 
     @After
@@ -238,34 +260,7 @@ class HomeViewModelTest {
             every { observeIsSyncing() } returns MutableStateFlow(false)
             every { observeVideos() } returns MutableStateFlow(null)
         }
-        val grantedSettings = mockk<SettingsRepository>(relaxed = true) {
-            every { settings } returns flowOf(UserSettings())
-        }
-        val grantedFavorites = mockk<FavoritesRepository>(relaxed = true) {
-            every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-            every { observeAll() } returns flowOf(emptyList())
-        }
-        val vm = HomeViewModel(
-            observeMediaFeedUseCase = observeMediaFeedUseCase,
-            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(grantedRepo, grantedSettings),
-            mediaItemActions = ManageMediaItemActionsUseCase(grantedRepo, grantedFavorites),
-            mediaRepository = grantedRepo,
-            customFolderRepository = customFolderRepo,
-            playbackHistoryRepository = historyRepo,
-            remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
-                every { observeSources() } returns flowOf(emptyList())
-            },
-            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
-                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-                every { observeAll() } returns flowOf(emptyList())
-            },
-            deleteRemoteSourceUseCase = mockk(relaxed = true),
-            testRemoteSourceUseCase = mockk(relaxed = true),
-            settingsRepository = mockk(relaxed = true) {
-                every { settings } returns flowOf(UserSettings())
-            },
-            m3uImportRepository = mockk(relaxed = true),
-        )
+        val vm = createViewModel(mediaRepository = grantedRepo)
 
         assertTrue(vm.uiState.value.hasPermission)
         assertFalse(vm.uiState.value.isLocalAccessResolved)
@@ -296,21 +291,7 @@ class HomeViewModelTest {
             every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
             every { observeAll() } returns flowOf(emptyList())
         }
-        val m3uSettings = mockk<SettingsRepository>(relaxed = true) { every { settings } returns flowOf(UserSettings()) }
-        val vm = HomeViewModel(
-            observeMediaFeedUseCase = observeMediaFeedUseCase,
-            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, m3uSettings),
-            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, favoritesRepo),
-            mediaRepository = mediaRepo,
-            customFolderRepository = customFolderRepo,
-            playbackHistoryRepository = historyRepo,
-            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
-            favoritesRepository = favoritesRepo,
-            deleteRemoteSourceUseCase = mockk(relaxed = true),
-            testRemoteSourceUseCase = mockk(relaxed = true),
-            settingsRepository = m3uSettings,
-            m3uImportRepository = m3uRepo,
-        )
+        val vm = createViewModel(favoritesRepository = favoritesRepo, m3uImportRepository = m3uRepo)
 
         var playedItem: VideoMediaItem? = null
         var playedQueue: List<VideoMediaItem> = emptyList()
@@ -329,8 +310,8 @@ class HomeViewModelTest {
         assertTrue(doneCalled)
         assertEquals("CCTV 1", playedItem?.displayName)
         assertEquals(listOf("CCTV 1", "CCTV 2"), playedQueue.map { it.displayName })
-        io.mockk.coVerify(exactly = 0) { favoritesRepo.createFolder(any(), any()) }
-        io.mockk.coVerify(exactly = 0) { favoritesRepo.addItems(any(), any()) }
+        coVerify(exactly = 0) { favoritesRepo.createFolder(any(), any()) }
+        coVerify(exactly = 0) { favoritesRepo.addItems(any(), any()) }
     }
 
     @Test
@@ -346,24 +327,7 @@ class HomeViewModelTest {
             override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
                 M3uDocument("live", M3uPlaylistParser.parse(hlsBody, url), url)
         }
-        val hlsSettings = mockk<SettingsRepository>(relaxed = true) { every { settings } returns flowOf(UserSettings()) }
-        val vm = HomeViewModel(
-            observeMediaFeedUseCase = observeMediaFeedUseCase,
-            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, hlsSettings),
-            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, mockk(relaxed = true)),
-            mediaRepository = mediaRepo,
-            customFolderRepository = customFolderRepo,
-            playbackHistoryRepository = historyRepo,
-            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
-            favoritesRepository = mockk(relaxed = true) {
-                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-                every { observeAll() } returns flowOf(emptyList())
-            },
-            deleteRemoteSourceUseCase = mockk(relaxed = true),
-            testRemoteSourceUseCase = mockk(relaxed = true),
-            settingsRepository = hlsSettings,
-            m3uImportRepository = m3uRepo,
-        )
+        val vm = createViewModel(m3uImportRepository = m3uRepo)
 
         var singleUri: Uri? = null
         var playlistCalled = false
@@ -385,40 +349,24 @@ class HomeViewModelTest {
         val settingsState = MutableStateFlow(UserSettings())
         val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns settingsState
-            io.mockk.coEvery { setLocalFolderViewMode(any()) } coAnswers {
+            coEvery { setLocalFolderViewMode(any()) } coAnswers {
                 settingsState.value = settingsState.value.copy(localFolderViewMode = firstArg())
                 settingsState.value
             }
-            io.mockk.coEvery { setLocalFolderSortOrder(any()) } coAnswers {
+            coEvery { setLocalFolderSortOrder(any()) } coAnswers {
                 settingsState.value = settingsState.value.copy(localFolderSortOrder = firstArg())
                 settingsState.value
             }
-            io.mockk.coEvery { setNetworkSourceViewMode(any()) } coAnswers {
+            coEvery { setNetworkSourceViewMode(any()) } coAnswers {
                 settingsState.value = settingsState.value.copy(networkSourceViewMode = firstArg())
                 settingsState.value
             }
-            io.mockk.coEvery { setNetworkSourceSortOrder(any()) } coAnswers {
+            coEvery { setNetworkSourceSortOrder(any()) } coAnswers {
                 settingsState.value = settingsState.value.copy(networkSourceSortOrder = firstArg())
                 settingsState.value
             }
         }
-        val vm = HomeViewModel(
-            observeMediaFeedUseCase = observeMediaFeedUseCase,
-            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, settingsRepo),
-            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, mockk(relaxed = true)),
-            mediaRepository = mediaRepo,
-            customFolderRepository = customFolderRepo,
-            playbackHistoryRepository = historyRepo,
-            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
-            favoritesRepository = mockk(relaxed = true) {
-                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-                every { observeAll() } returns flowOf(emptyList())
-            },
-            deleteRemoteSourceUseCase = mockk(relaxed = true),
-            testRemoteSourceUseCase = mockk(relaxed = true),
-            settingsRepository = settingsRepo,
-            m3uImportRepository = mockk(relaxed = true),
-        )
+        val vm = createViewModel(settingsRepository = settingsRepo)
 
         var latestState: HomeUiState? = null
         val job = launch { vm.uiState.collect { latestState = it } }
@@ -478,7 +426,7 @@ class HomeViewModelTest {
             every { mediaPermission } returns MutableStateFlow(MediaPermissionState())
             every { observeIsSyncing() } returns MutableStateFlow(false)
             every { observeVideos() } returns MutableStateFlow(listOf(show1Ep1, show2Ep1))
-            io.mockk.coEvery {
+            coEvery {
                 getFiltered(
                     folder = FolderId("ms:Show1/S1"),
                     search = any(),
@@ -491,32 +439,65 @@ class HomeViewModelTest {
         val feedUseCase = mockk<ObserveMediaFeedUseCase> {
             every { this@mockk.invoke(any()) } returns flowOf(allReady)
         }
-        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
-            every { settings } returns flowOf(UserSettings())
-        }
-        val vm = HomeViewModel(
-            observeMediaFeedUseCase = feedUseCase,
-            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(folderMediaRepo, settingsRepo),
-            mediaItemActions = ManageMediaItemActionsUseCase(folderMediaRepo, mockk(relaxed = true)),
-            mediaRepository = folderMediaRepo,
-            customFolderRepository = customFolderRepo,
-            playbackHistoryRepository = historyRepo,
-            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
-            favoritesRepository = mockk(relaxed = true) {
-                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
-                every { observeAll() } returns flowOf(emptyList())
-            },
-            deleteRemoteSourceUseCase = mockk(relaxed = true),
-            testRemoteSourceUseCase = mockk(relaxed = true),
-            settingsRepository = settingsRepo,
-            m3uImportRepository = mockk(relaxed = true),
-        )
+        val vm = createViewModel(feedUseCase = feedUseCase, mediaRepository = folderMediaRepo)
 
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
-        val queue = vm.playbackQueueFor(dev.gyro.core.model.FolderId("ms:Show1/S1"))
+        val queue = vm.playbackQueueFor(FolderId("ms:Show1/S1"))
         assertEquals(listOf("s1e1.mkv"), queue.map { it.displayName })
         collectJob.cancel()
+    }
+
+    @Test
+    fun networkCoordinator_resolvesDirectStreamWithoutNetworkFetch() = runTest(testDispatcher) {
+        var fetchCalls = 0
+        val countingM3u = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) = error("unused")
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>): M3uDocument {
+                fetchCalls++
+                error("should not probe mp4")
+            }
+        }
+        val coordinator = HomeNetworkCoordinator(
+            remoteSourceRepository = mockk(relaxed = true),
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
+            m3uImportRepository = countingM3u,
+        )
+
+        val resolved = coordinator.resolveNetworkLink(
+            url = "https://cdn.example.com/movie.mp4",
+            headers = mapOf("Referer" to "https://cdn.example.com"),
+        )
+        assertTrue(resolved is ResolvedStreamMedia.Single)
+        assertEquals(0, fetchCalls)
+    }
+
+    @Test
+    fun historyCoordinator_filtersRevokedMediaStoreEntries() = runTest(testDispatcher) {
+        val streamUri = TestUri("https://example.com/live.m3u8")
+        val mediaStoreUri = TestUri("content://media/external/video/media/7")
+        historyRepo.saveProgress(streamUri, positionMs = 0L, durationMs = 0L, title = "Live")
+        historyRepo.saveProgress(mediaStoreUri, positionMs = 5_000L, durationMs = 20_000L, title = "Movie")
+
+        val deniedRepo = mockk<MediaRepository>(relaxed = true) {
+            every { mediaPermission } returns MutableStateFlow(MediaPermissionState())
+            every { observeVideos() } returns MutableStateFlow(emptyList())
+        }
+        val coordinator = HomeHistoryCoordinator(
+            playbackHistoryRepository = historyRepo,
+            mediaRepository = deniedRepo,
+            customFolderRepository = customFolderRepo,
+        )
+
+        val visible = mutableListOf<List<PlaybackProgress>>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            coordinator.accessibleHistory(this).collect { visible.add(it) }
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(streamUri.toString()), visible.last().map { it.uriString })
+        job.cancel()
     }
 }

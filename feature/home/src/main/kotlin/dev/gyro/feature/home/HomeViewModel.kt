@@ -8,47 +8,27 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.PermissionRequestAttempt
 import dev.gyro.core.common.permission.PermissionRequestOutcome
 import dev.gyro.core.data.remote.RemoteConnectionStatus
-import dev.gyro.core.data.remote.RemoteConnectionStatusStore
-import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.FavoritesRepository
-import dev.gyro.core.data.repository.M3uImportRepository
-import dev.gyro.core.data.repository.MediaRepository
-import dev.gyro.core.data.repository.PlaybackHistoryRepository
-import dev.gyro.core.data.repository.RemoteSourceRepository
-import dev.gyro.core.data.repository.SettingsRepository
-import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
-import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.MediaItemActionOutcome
-import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
-import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.M3uEntry
-import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.feature.home.component.FolderSortOrder
 import dev.gyro.feature.home.component.FolderViewMode
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 import javax.inject.Inject
 
 sealed interface HomeUiEvent {
@@ -57,8 +37,9 @@ sealed interface HomeUiEvent {
 }
 
 data class HomeUiState(
-    /** Starts as [MediaFeedState.Loading]: the library is unknown until the first snapshot. */
-    val mediaFeed: MediaFeedState = MediaFeedState.Loading,
+    /** Starts as [dev.gyro.core.domain.model.MediaFeedState.Loading]: the library is unknown until the first snapshot. */
+    val mediaFeed: dev.gyro.core.domain.model.MediaFeedState =
+        dev.gyro.core.domain.model.MediaFeedState.Loading,
     val hasPermission: Boolean = false,
     val isPartialPermission: Boolean = false,
     val isPermissionPermanentlyDenied: Boolean = false,
@@ -74,82 +55,38 @@ data class HomeUiState(
     val networkSourceSortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
 )
 
+/**
+ * 首页协调 ViewModel：把本地片库、播放历史、远程流解析分别委托给专用 Coordinator，
+ * 自身只负责整合导航作用域状态与跨区事件分发。
+ */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    observeMediaFeedUseCase: ObserveMediaFeedUseCase,
-    private val getPlaybackQueueUseCase: GetPlaybackQueueUseCase,
+    private val library: HomeLibraryCoordinator,
+    private val history: HomeHistoryCoordinator,
+    private val network: HomeNetworkCoordinator,
     private val mediaItemActions: ManageMediaItemActionsUseCase,
-    private val mediaRepository: MediaRepository,
-    private val customFolderRepository: CustomFolderRepository,
-    private val playbackHistoryRepository: PlaybackHistoryRepository,
-    remoteSourceRepository: RemoteSourceRepository,
     private val favoritesRepository: FavoritesRepository,
-    private val deleteRemoteSourceUseCase: DeleteRemoteSourceUseCase,
-    private val testRemoteSourceUseCase: TestRemoteSourceUseCase,
-    private val settingsRepository: SettingsRepository,
-    private val m3uImportRepository: M3uImportRepository,
-    remoteConnectionStatusStore: RemoteConnectionStatusStore = RemoteConnectionStatusStore(),
 ) : ViewModel() {
 
-    val remoteConnectionStatuses: StateFlow<Map<String, RemoteConnectionStatus>> =
-        remoteConnectionStatusStore.statuses
-
-    private val _isRefreshingRemoteSources = MutableStateFlow(false)
-    val isRefreshingRemoteSources: StateFlow<Boolean> = _isRefreshingRemoteSources.asStateFlow()
-
-    private val _isResolvingStream = MutableStateFlow(false)
-    val isResolvingStream: StateFlow<Boolean> = _isResolvingStream.asStateFlow()
-
-    private val queryState = MediaFeedQueryState(
-        scope = viewModelScope,
-        settingsRepository = settingsRepository,
-        mediaPermission = mediaRepository.mediaPermission,
-        started = SharingStarted.WhileSubscribed(5_000),
-    )
-    private val _isSearching = MutableStateFlow(false)
+    private val librarySession = library.bind(viewModelScope)
     private val _events = MutableSharedFlow<HomeUiEvent>()
 
     val events: SharedFlow<HomeUiEvent> = _events.asSharedFlow()
 
+    val uiState: StateFlow<HomeUiState> = librarySession.uiState
+
+    val remoteConnectionStatuses: StateFlow<Map<String, RemoteConnectionStatus>> =
+        network.remoteConnectionStatuses
+    val isRefreshingRemoteSources: StateFlow<Boolean> = network.isRefreshingRemoteSources
+    val isResolvingStream: StateFlow<Boolean> = network.isResolvingStream
+    val remoteSources: StateFlow<List<RemoteSource>> = network.remoteSources(viewModelScope)
+
     val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
-        playbackHistoryRepository.recentHistory
-            .map { list -> list.filter { it.isNetworkStream } }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
-            )
-
-    /**
-     * 全量播放历史（本地 + 远程 + 网络流），按最近观看排序。
-     * 「最近」Tab 的列表，与「继续观看」合并流的远程部分都来自这里。
-     */
+        history.recentNetworkStreams(viewModelScope)
     val recentHistory: StateFlow<List<PlaybackProgress>> =
-        playbackHistoryRepository.recentHistory
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
-            )
-
-    /** 按当前本地访问权限与可见片库过滤后的播放历史（不删库，重新授权后自动恢复）。 */
-    val accessibleHistory: StateFlow<List<PlaybackProgress>> = combine(
-        playbackHistoryRepository.recentHistory,
-        mediaRepository.mediaPermission.map { it.snapshot.granted }.distinctUntilChanged(),
-        customFolderRepository.savedFolderUris.map { it.isNotEmpty() }.distinctUntilChanged(),
-        mediaRepository.observeVideos(),
-    ) { history, hasPermission, hasCustomFolders, visibleVideos ->
-        filterAccessibleHistory(
-            history = history,
-            hasMediaPermission = hasPermission,
-            hasCustomFolders = hasCustomFolders,
-            visibleLibraryUris = visibleVideos?.mapTo(HashSet(visibleVideos.size)) { it.uriString },
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = emptyList(),
-    )
+        history.recentHistory(viewModelScope)
+    val accessibleHistory: StateFlow<List<PlaybackProgress>> =
+        history.accessibleHistory(viewModelScope)
 
     /** 收藏夹概览（首页入口卡的「N 个文件夹 · M 项」）。 */
     val favoritesOverview: StateFlow<FavoritesOverview> =
@@ -170,169 +107,60 @@ class HomeViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
-    /** 远程来源（SMB / WebDAV）列表，「网络位置」分组的数据源。 */
-    val remoteSources: StateFlow<List<RemoteSource>> =
-        remoteSourceRepository.observeSources()
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
-            )
-
-    private data class HomeTabDisplayPrefs(
-        val localFolderViewMode: FolderViewMode = FolderViewMode.GRID,
-        val localFolderSortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
-        val networkSourceViewMode: NetworkSourceViewMode = NetworkSourceViewMode.GRID,
-        val networkSourceSortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
-    )
-
-    private fun dev.gyro.core.model.UserSettings?.toTabDisplayPrefs(): HomeTabDisplayPrefs =
-        HomeTabDisplayPrefs(
-            localFolderViewMode = FolderViewMode.fromSettingsValue(
-                this?.localFolderViewMode.orEmpty(),
-                FolderViewMode.GRID,
-            ),
-            localFolderSortOrder = FolderSortOrder.fromSettingsValue(this?.localFolderSortOrder.orEmpty()),
-            networkSourceViewMode = NetworkSourceViewMode.fromSettingsValue(this?.networkSourceViewMode.orEmpty()),
-            networkSourceSortOrder = NetworkSourceSortOrder.fromSettingsValue(this?.networkSourceSortOrder.orEmpty()),
-        )
-
-    private val tabDisplayPrefs = settingsRepository.settings
-        .map { it.toTabDisplayPrefs() }
-        .distinctUntilChanged()
-
-    val uiState: StateFlow<HomeUiState> = combine(
-        combine(
-            observeMediaFeedUseCase(queryState.flow),
-            queryState.flow,
-            _isSearching,
-            customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
-        ) { feed, query, isSearching, hasCustomFolders ->
-            HomeUiState(
-                mediaFeed = feed,
-                hasCustomFolders = hasCustomFolders,
-                searchQuery = query.searchQuery,
-                isSearching = isSearching,
-                sortOrder = query.sortOrder,
-            )
-        },
-        // 权限是 repo 层的应用级状态（SSOT），这里直接投影到 UI 状态
-        mediaRepository.mediaPermission,
-        mediaRepository.observeIsSyncing(),
-        tabDisplayPrefs,
-    ) { state, permission, isSyncing, displayPrefs ->
-        state.copy(
-            hasPermission = permission.snapshot.granted,
-            isPartialPermission = permission.snapshot.isPartial,
-            isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
-            isLocalAccessResolved = true,
-            isRefreshing = isSyncing,
-            localFolderViewMode = displayPrefs.localFolderViewMode,
-            localFolderSortOrder = displayPrefs.localFolderSortOrder,
-            networkSourceViewMode = displayPrefs.networkSourceViewMode,
-            networkSourceSortOrder = displayPrefs.networkSourceSortOrder,
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = mediaRepository.mediaPermission.value.let { initialPermission ->
-            val initialPrefs = settingsRepository.currentSettings.toTabDisplayPrefs()
-            HomeUiState(
-                hasPermission = initialPermission.snapshot.granted,
-                isPartialPermission = initialPermission.snapshot.isPartial,
-                isPermissionPermanentlyDenied = initialPermission.isPermanentlyDenied,
-                isLocalAccessResolved = false,
-                localFolderViewMode = initialPrefs.localFolderViewMode,
-                localFolderSortOrder = initialPrefs.localFolderSortOrder,
-                networkSourceViewMode = initialPrefs.networkSourceViewMode,
-                networkSourceSortOrder = initialPrefs.networkSourceSortOrder,
-            )
-        },
-    )
-
     fun beginMediaPermissionRequest(
         shouldShowRationale: Boolean,
         nowElapsedMs: Long,
     ): PermissionRequestAttempt =
-        mediaRepository.beginMediaPermissionRequest(shouldShowRationale, nowElapsedMs)
+        library.beginMediaPermissionRequest(shouldShowRationale, nowElapsedMs)
 
     fun resolveMediaPermissionRequest(
         attempt: PermissionRequestAttempt,
         rationaleAfter: Boolean,
         nowElapsedMs: Long,
     ): PermissionRequestOutcome =
-        mediaRepository.resolveMediaPermissionRequest(attempt, rationaleAfter, nowElapsedMs)
+        library.resolveMediaPermissionRequest(attempt, rationaleAfter, nowElapsedMs)
 
-    fun onReturnedFromMediaSettings() {
-        mediaRepository.refreshMediaPermission(forceRescanIfGranted = true)
-    }
+    fun onReturnedFromMediaSettings() = library.onReturnedFromMediaSettings()
 
-    fun refreshVideos() {
-        queryState.refresh()
-    }
+    fun refreshVideos() = librarySession.refreshVideos()
 
-    fun selectFolder(folder: dev.gyro.core.model.FolderId?) {
-        // A different filter means a different result set: start again from the first page.
-        queryState.selectFolder(folder)
-    }
+    fun selectFolder(folder: FolderId?) = librarySession.selectFolder(folder)
 
-    fun setSortOrder(order: VideoSortOrder) {
-        queryState.setSortOrder(order)
-    }
+    fun setSortOrder(order: VideoSortOrder) = librarySession.setSortOrder(order)
 
     fun setLocalFolderViewMode(mode: FolderViewMode) {
-        viewModelScope.launch {
-            settingsRepository.setLocalFolderViewMode(mode.toSettingsValue())
-        }
+        viewModelScope.launch { library.setLocalFolderViewMode(mode) }
     }
 
     fun setLocalFolderSortOrder(order: FolderSortOrder) {
-        viewModelScope.launch {
-            settingsRepository.setLocalFolderSortOrder(order.toSettingsValue())
-        }
+        viewModelScope.launch { library.setLocalFolderSortOrder(order) }
     }
 
     fun setNetworkSourceViewMode(mode: NetworkSourceViewMode) {
-        viewModelScope.launch {
-            settingsRepository.setNetworkSourceViewMode(mode.toSettingsValue())
-        }
+        viewModelScope.launch { library.setNetworkSourceViewMode(mode) }
     }
 
     fun setNetworkSourceSortOrder(order: NetworkSourceSortOrder) {
-        viewModelScope.launch {
-            settingsRepository.setNetworkSourceSortOrder(order.toSettingsValue())
-        }
+        viewModelScope.launch { library.setNetworkSourceSortOrder(order) }
     }
 
-    /**
-     * Asks for one more window of the filtered result.
-     *
-     * No cap here on purpose: the list only asks while [MediaFeedState.Ready.hasMore] is true, and
-     * that flips to false once the window covers [MediaFeedState.Ready.totalCount]. A silent page
-     * ceiling would hide the tail of a large library instead.
-     */
-    fun loadMore() {
-        queryState.loadMore()
+    fun loadMore() = librarySession.loadMore()
+
+    suspend fun playbackQueue(): List<VideoMediaItem> = librarySession.playbackQueue()
+
+    suspend fun playbackQueueFor(folderId: FolderId?): List<VideoMediaItem> =
+        librarySession.playbackQueueFor(folderId)
+
+    fun onSearchQueryChange(query: String) = librarySession.onSearchQueryChange(query)
+
+    fun toggleSearch(active: Boolean) = librarySession.toggleSearch(active)
+
+    fun addCustomFolder(treeUri: Uri) {
+        viewModelScope.launch { library.addCustomFolder(treeUri) }
     }
 
-    /**
-     * The full filtered result, used as the playback queue.
-     *
-     * The rendered list is a window, so handing it to the player would stop "next" at the last loaded
-     * row. The window size is already known as `totalCount`, so the queue is one query bounded by it.
-     */
-    suspend fun playbackQueue(): List<VideoMediaItem> = playbackQueueFor(
-        folderId = queryState.current.selectedFolder,
-    )
-
-    suspend fun playbackQueueFor(folderId: dev.gyro.core.model.FolderId?): List<VideoMediaItem> {
-        val query = queryState.current
-        return getPlaybackQueueUseCase(
-            selectedFolder = folderId,
-            searchQuery = query.searchQuery,
-            sortOrder = query.sortOrder,
-            readyFeed = uiState.value.mediaFeed as? MediaFeedState.Ready,
-        )
+    fun hideFolder(folderId: FolderId) {
+        viewModelScope.launch { library.hideFolder(folderId) }
     }
 
     fun deleteVideo(item: VideoMediaItem) {
@@ -343,100 +171,34 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun onSearchQueryChange(query: String) {
-        queryState.setSearchQuery(query)
-    }
-
-    fun toggleSearch(active: Boolean) {
-        _isSearching.value = active
-        if (!active) {
-            queryState.setSearchQuery("", resetPages = false)
-        }
-    }
-
-    fun addCustomFolder(treeUri: Uri) {
-        viewModelScope.launch {
-            customFolderRepository.addFolder(treeUri)
-        }
-    }
-
-    fun recordNetworkStream(uri: Uri, httpHeaders: Map<String, String>? = null) {
-        val extractedTitle = MediaUrlTitleExtractor.extractFromUrl(uri.toString()).orEmpty()
-        playbackHistoryRepository.saveProgress(
-            uri = uri,
-            positionMs = 0L,
-            durationMs = 0L,
-            title = extractedTitle,
-            httpHeaders = httpHeaders,
-        )
-    }
+    fun recordNetworkStream(uri: Uri, httpHeaders: Map<String, String>? = null) =
+        history.recordNetworkStream(uri, httpHeaders)
 
     fun deletePlaybackRecord(uri: Uri) {
-        viewModelScope.launch {
-            playbackHistoryRepository.deleteProgress(uri)
-        }
+        viewModelScope.launch { history.deletePlaybackRecord(uri) }
     }
 
     fun clearPlaybackHistory() {
-        viewModelScope.launch {
-            playbackHistoryRepository.clearAll()
-        }
-    }
-
-    fun hideFolder(folderId: dev.gyro.core.model.FolderId) {
-        viewModelScope.launch {
-            settingsRepository.hideFolder(folderId)
-        }
+        viewModelScope.launch { history.clearPlaybackHistory() }
     }
 
     fun deleteRemoteSource(id: String) {
         viewModelScope.launch {
-            deleteRemoteSourceUseCase(id)
+            network.deleteRemoteSource(id)
             _events.emit(HomeUiEvent.ShowMessage("服务器已删除"))
         }
     }
 
-    /** 并发检测已保存远程服务器的连通性，结果会由 TestRemoteSourceUseCase 写入 RemoteConnectionStatusStore。 */
     fun refreshRemoteSources(includeLocal: Boolean = true) {
-        if (_isRefreshingRemoteSources.value) return
-        val targets = remoteSources.value.filter { includeLocal || !it.isLocalAddress }
-        if (targets.isEmpty()) return
         viewModelScope.launch {
-            _isRefreshingRemoteSources.value = true
-            try {
-                supervisorScope {
-                    targets.map { source ->
-                        async {
-                            try {
-                                testRemoteSourceUseCase(source, preserveExistingPassword = true)
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (_: Throwable) {
-                                // 状态已由 TestRemoteSourceUseCase 写入 statusStore
-                            }
-                        }
-                    }.awaitAll()
-                }
-            } finally {
-                _isRefreshingRemoteSources.value = false
-            }
+            network.refreshRemoteSources(remoteSources.value, includeLocal = includeLocal)
         }
     }
 
-    /** 检测单台远程服务器的连通性。 */
     fun testRemoteSource(source: RemoteSource) {
-        viewModelScope.launch {
-            try {
-                testRemoteSourceUseCase(source, preserveExistingPassword = true)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                // 状态已由 TestRemoteSourceUseCase 写入 statusStore
-            }
-        }
+        viewModelScope.launch { network.testRemoteSource(source) }
     }
 
-    /** 收藏内容到指定合集。 */
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
             val outcome = mediaItemActions.addFavorite(
@@ -449,7 +211,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** 先在收藏夹根目录建一个新文件夹，再把内容收进去（收藏目标弹层的「＋新建文件夹」）。 */
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
             val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
@@ -457,11 +218,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 统一网络直链与 M3U/M3U8 解析：
-     * - 普通直链 / 单条 HLS (.m3u8) 直接起播；勾选「加入合集」则存为单条收藏。
-     * - 多条目 M3U 频道列表直接生成播单起播第 1 项；勾选「加入合集」则批量导入目标合集。
-     */
     fun openNetworkLink(
         url: String,
         headers: Map<String, String> = emptyMap(),
@@ -472,70 +228,48 @@ class HomeViewModel @Inject constructor(
         onDone: () -> Unit = {},
     ) {
         val targetUri = url.toUri()
-        val shouldProbePlaylist = StreamUrlParser.isLikelyPlaylistUrl(url)
-        if (!shouldProbePlaylist) {
+        if (!StreamUrlParser.isLikelyPlaylistUrl(url)) {
             saveFavoriteLink(url, StreamUrlParser.inferTitleFromUrl(url), favoriteFolderId, newFolderName)
-            recordNetworkStream(targetUri, headers)
+            history.recordNetworkStream(targetUri, headers)
             onDone()
             onPlaySingle(targetUri, headers)
             return
         }
-        if (_isResolvingStream.value) return
+        if (isResolvingStream.value) return
         viewModelScope.launch {
-            _isResolvingStream.value = true
-            try {
-                val doc = runCatching {
-                    m3uImportRepository.loadFromUrl(url, headers)
-                }.getOrNull()
-                val entries = doc?.parsed?.entries.orEmpty()
-                if (entries.isNotEmpty() && !doc!!.parsed.isHlsMediaPlaylist) {
-                    val playlist = entries.map { it.toPlaylistMediaItem() }
-                    saveFavoritePlaylist(
-                        entries = entries,
-                        favoriteFolderId = favoriteFolderId,
-                        newFolderName = newFolderName,
-                    )
-                    recordNetworkStream(targetUri, headers)
-                    val firstHeaders = entries.first().httpHeaders.ifEmpty { headers }
+            when (val resolved = network.resolveNetworkLink(url, headers)) {
+                null -> Unit
+                is ResolvedStreamMedia.Playlist -> {
+                    saveFavoritePlaylist(resolved.entries, favoriteFolderId, newFolderName)
+                    history.recordNetworkStream(targetUri, headers)
                     onDone()
-                    onPlayPlaylist(playlist.first(), playlist, firstHeaders)
-                } else {
-                    saveFavoriteLink(url, StreamUrlParser.inferTitleFromUrl(url), favoriteFolderId, newFolderName)
-                    recordNetworkStream(targetUri, headers)
-                    onDone()
-                    onPlaySingle(targetUri, headers)
+                    onPlayPlaylist(resolved.items.first(), resolved.items, resolved.firstHeaders)
                 }
-            } finally {
-                _isResolvingStream.value = false
+                is ResolvedStreamMedia.Single -> {
+                    saveFavoriteLink(url, StreamUrlParser.inferTitleFromUrl(url), favoriteFolderId, newFolderName)
+                    history.recordNetworkStream(resolved.uri, headers)
+                    onDone()
+                    onPlaySingle(resolved.uri, resolved.headers)
+                }
             }
         }
     }
 
-    /**
-     * 打开本地文件选择器返回的 URI；若为本地 .m3u/.m3u8 列表则直接解析为播单起播，否则直接播单文件。
-     */
     fun openLocalFileUri(
         uri: Uri,
         displayName: String? = null,
         onPlaySingle: (Uri) -> Unit,
         onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
     ) {
-        val fileName = (displayName ?: uri.lastPathSegment ?: uri.toString())
-            .substringAfterLast('/')
-            .lowercase()
-        val isPlaylist = fileName.endsWith(".m3u") || fileName.endsWith(".m3u8")
-        if (!isPlaylist) {
+        if (!HomeNetworkCoordinator.isPlaylistFile(uri, displayName)) {
             onPlaySingle(uri)
             return
         }
         viewModelScope.launch {
-            val doc = runCatching { m3uImportRepository.loadFromUri(uri) }.getOrNull()
-            val entries = doc?.parsed?.entries.orEmpty()
-            if (entries.isNotEmpty() && !doc!!.parsed.isHlsMediaPlaylist) {
-                val playlist = entries.map { it.toPlaylistMediaItem() }
-                onPlayPlaylist(playlist.first(), playlist, entries.first().httpHeaders)
-            } else {
-                onPlaySingle(uri)
+            when (val resolved = network.resolveLocalFileUri(uri, displayName)) {
+                is ResolvedStreamMedia.Playlist ->
+                    onPlayPlaylist(resolved.items.first(), resolved.items, resolved.firstHeaders)
+                is ResolvedStreamMedia.Single -> onPlaySingle(resolved.uri)
             }
         }
     }
@@ -569,18 +303,6 @@ class HomeViewModel @Inject constructor(
             ?: "合集"
         _events.emit(HomeUiEvent.ShowMessage("已加入「${folderTitle}」（${addedCount} 项）"))
     }
-
-    private fun M3uEntry.toPlaylistMediaItem(): VideoMediaItem = VideoMediaItem(
-        id = url.hashCode().toLong(),
-        uriString = url,
-        displayName = title,
-        durationMs = 0L,
-        sizeBytes = 0L,
-        width = 0,
-        height = 0,
-        dateModified = 0L,
-        folderName = groupTitle.orEmpty(),
-    )
 }
 
 internal fun filterAccessibleHistory(
