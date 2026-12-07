@@ -173,7 +173,6 @@ impl SessionState {
         self.output_colorspace
             .store(OUTPUT_COLORSPACE_SDR, Ordering::Release);
         self.hdr_capable.store(false, Ordering::Release);
-        self.hdr_colorspace_support.store(0, Ordering::Release);
         self.desired_mpv_renderer
             .store(MPV_RENDERER_GPU, Ordering::Release);
         self.active_mpv_renderer
@@ -524,7 +523,10 @@ mod tests {
             OUTPUT_COLORSPACE_SDR,
             s.output_colorspace.load(Ordering::Acquire)
         );
-        assert_eq!(0, s.hdr_colorspace_support.load(Ordering::Acquire));
+        assert_eq!(
+            COLORSPACE_PROBED_BIT | COLORSPACE_PQ_BIT,
+            s.hdr_colorspace_support.load(Ordering::Acquire)
+        );
         assert!(!s.awaiting_first_frame.load(Ordering::Acquire));
         assert!(!s.file_loaded_reached.load(Ordering::Acquire));
         assert_eq!(0, s.load_started_ms.load(Ordering::Acquire));

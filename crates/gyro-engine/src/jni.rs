@@ -376,7 +376,6 @@ jni_fn! {
     ) {
         let mut env = env;
         cache_class(&mut env);
-        ensure_render_thread();
 
         let global_ctx_raw = if !appctx.is_null() {
             if G_APP_CTX.get().is_none() {
@@ -444,6 +443,7 @@ jni_fn! {
     ) {
         let mut env = env;
         cache_class(&mut env);
+        ensure_render_thread();
         let _ = with_api(|api| unsafe {
             let (_guard, handle) = match mpv_handle_guarded() {
                 Ok(h) => h,
