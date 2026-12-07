@@ -426,7 +426,7 @@ fun GyroNavDisplay(
                 SettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
-                        if (appState.popBack() == null) onFinish()
+                        if (appState.popSettings() == null) onFinish()
                     },
                     onOpenFolderManagement = {
                         appState.openSettingsDetail(Screen.FolderManagement, isTwoPane)

@@ -189,6 +189,20 @@ class GyroAppState(
         }
     }
 
+    /**
+     * Exits Settings by popping [Screen.Settings] and any detail screens stacked above it.
+     * Returns `null` if popping would empty the stack (mirroring [popBack] semantics).
+     */
+    fun popSettings(): NavKey? {
+        val settingsIndex = backStack.indexOfLast { it is Screen.Settings }
+        if (settingsIndex < 0) return popBack()
+        if (settingsIndex == 0) return null
+        while (backStack.lastIndex > settingsIndex) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+        return backStack.removeAt(settingsIndex)
+    }
+
     /** 将栈顶页面原地替换为 [target]（例如新建服务器测试通过后「保存并打开」直接切换至远程浏览）。 */
     fun replaceCurrentWith(target: Screen) {
         if (backStack.size > 1) {
