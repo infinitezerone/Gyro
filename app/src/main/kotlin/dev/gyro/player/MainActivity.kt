@@ -83,18 +83,7 @@ class MainActivity : AppCompatActivity() {
                 dynamicColor = false,
             ),
         )
-        enableEdgeToEdge(
-            statusBarStyle = if (themeSettings.darkTheme) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            },
-            navigationBarStyle = if (themeSettings.darkTheme) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            },
-        )
+        applyEdgeToEdge(themeSettings.darkTheme)
 
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -117,26 +106,7 @@ class MainActivity : AppCompatActivity() {
                     .onEach { themeSettings = it }
                     .map { it.darkTheme }
                     .distinctUntilChanged()
-                    .collect { darkTheme ->
-                        enableEdgeToEdge(
-                            statusBarStyle = if (darkTheme) {
-                                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                            } else {
-                                SystemBarStyle.light(
-                                    android.graphics.Color.TRANSPARENT,
-                                    android.graphics.Color.TRANSPARENT,
-                                )
-                            },
-                            navigationBarStyle = if (darkTheme) {
-                                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                            } else {
-                                SystemBarStyle.light(
-                                    android.graphics.Color.TRANSPARENT,
-                                    android.graphics.Color.TRANSPARENT,
-                                )
-                            },
-                        )
-                    }
+                    .collect(::applyEdgeToEdge)
             }
         }
 
@@ -246,6 +216,15 @@ class MainActivity : AppCompatActivity() {
                 primaryMediaPermission(),
             ),
         )
+    }
+
+    private fun applyEdgeToEdge(darkTheme: Boolean) {
+        val barStyle = if (darkTheme) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
     }
 
     override fun onStart() {
