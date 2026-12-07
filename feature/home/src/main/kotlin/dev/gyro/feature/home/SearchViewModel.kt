@@ -1,19 +1,18 @@
 package dev.gyro.feature.home
 
-import android.content.IntentSender
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
+import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
+import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
@@ -31,7 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface SearchUiEvent {
-    data class RequestDeleteConsent(val intentSender: IntentSender) : SearchUiEvent
+    data class ActionFeedback(val outcome: MediaItemActionOutcome) : SearchUiEvent
     data class ShowMessage(val message: String) : SearchUiEvent
 }
 
@@ -47,6 +46,7 @@ data class SearchUiState(
 class SearchViewModel @AssistedInject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val getPlaybackQueueUseCase: GetPlaybackQueueUseCase,
+    private val mediaItemActions: ManageMediaItemActionsUseCase,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
@@ -150,36 +150,28 @@ class SearchViewModel @AssistedInject constructor(
 
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
-            val uri = runCatching { item.uriString.toUri() }.getOrNull() ?: return@launch
-            when (val result = mediaRepository.deleteVideo(uri)) {
-                is MediaDeleteResult.Deleted -> {
-                    _events.emit(SearchUiEvent.ShowMessage("已删除 \"${item.displayName}\""))
-                }
-                is MediaDeleteResult.RequiresIntentSender -> {
-                    _events.emit(SearchUiEvent.RequestDeleteConsent(result.intentSender))
-                }
-                is MediaDeleteResult.Failed -> {
-                    _events.emit(SearchUiEvent.ShowMessage(result.message ?: "删除失败"))
-                }
+            mediaItemActions.deleteVideo(item)?.let { outcome ->
+                _events.emit(SearchUiEvent.ActionFeedback(outcome))
             }
         }
     }
 
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
-            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
-            val folderTitle = favoriteFolders.value.firstOrNull { it.id == parentId }?.title
-                ?: favoritesRepository.getNode(parentId)?.title
-            val msg = if (folderTitle != null) "已加入「${folderTitle}」" else "已加入合集"
-            _events.emit(SearchUiEvent.ShowMessage(msg))
+            val outcome = mediaItemActions.addFavorite(
+                uri = uri,
+                title = title,
+                parentId = parentId,
+                cachedFolders = favoriteFolders.value,
+            )
+            _events.emit(SearchUiEvent.ActionFeedback(outcome))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
-            val folder = favoritesRepository.createFolder(null, folderName)
-            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
-            _events.emit(SearchUiEvent.ShowMessage("已加入「${folder.title}」"))
+            val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
+            _events.emit(SearchUiEvent.ActionFeedback(outcome))
         }
     }
 }

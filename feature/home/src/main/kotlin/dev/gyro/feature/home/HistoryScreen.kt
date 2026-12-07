@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,11 +62,21 @@ fun HistoryScreen(
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var detailTargetRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
-            if (event is HomeUiEvent.ShowMessage) {
-                snackbarHostState.showSnackbar(event.message)
+            when (event) {
+                is HomeUiEvent.ActionFeedback -> {
+                    handleMediaItemActionOutcome(
+                        outcome = event.outcome,
+                        resources = resources,
+                        snackbarHostState = snackbarHostState,
+                    )
+                }
+                is HomeUiEvent.ShowMessage -> {
+                    snackbarHostState.showSnackbar(event.message)
+                }
             }
         }
     }

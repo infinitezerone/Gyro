@@ -153,7 +153,13 @@ fun HomeScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is HomeUiEvent.RequestDeleteConsent -> {}
+                is HomeUiEvent.ActionFeedback -> {
+                    handleMediaItemActionOutcome(
+                        outcome = event.outcome,
+                        resources = resources,
+                        snackbarHostState = snackbarHostState,
+                    )
+                }
                 is HomeUiEvent.ShowMessage -> {
                     snackbarHostState.showSnackbar(event.message)
                 }

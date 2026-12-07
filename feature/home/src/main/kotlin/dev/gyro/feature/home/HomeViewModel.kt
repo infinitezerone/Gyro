@@ -1,6 +1,5 @@
 package dev.gyro.feature.home
 
-import android.content.IntentSender
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -8,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.common.permission.PermissionRequestAttempt
 import dev.gyro.core.common.permission.PermissionRequestOutcome
-import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.remote.RemoteConnectionStatus
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.CustomFolderRepository
@@ -22,6 +20,8 @@ import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
+import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
+import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoriteNode
@@ -52,7 +52,7 @@ import kotlinx.coroutines.supervisorScope
 import javax.inject.Inject
 
 sealed interface HomeUiEvent {
-    data class RequestDeleteConsent(val intentSender: IntentSender) : HomeUiEvent
+    data class ActionFeedback(val outcome: MediaItemActionOutcome) : HomeUiEvent
     data class ShowMessage(val message: String) : HomeUiEvent
 }
 
@@ -78,6 +78,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val getPlaybackQueueUseCase: GetPlaybackQueueUseCase,
+    private val mediaItemActions: ManageMediaItemActionsUseCase,
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val playbackHistoryRepository: PlaybackHistoryRepository,
@@ -336,17 +337,8 @@ class HomeViewModel @Inject constructor(
 
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
-            val uri = runCatching { item.uriString.toUri() }.getOrNull() ?: return@launch
-            when (val result = mediaRepository.deleteVideo(uri)) {
-                is MediaDeleteResult.Deleted -> {
-                    _events.emit(HomeUiEvent.ShowMessage("已删除 \"${item.displayName}\""))
-                }
-                is MediaDeleteResult.RequiresIntentSender -> {
-                    _events.emit(HomeUiEvent.RequestDeleteConsent(result.intentSender))
-                }
-                is MediaDeleteResult.Failed -> {
-                    _events.emit(HomeUiEvent.ShowMessage(result.message ?: "删除失败"))
-                }
+            mediaItemActions.deleteVideo(item)?.let { outcome ->
+                _events.emit(HomeUiEvent.ActionFeedback(outcome))
             }
         }
     }
@@ -447,20 +439,21 @@ class HomeViewModel @Inject constructor(
     /** 收藏内容到指定合集。 */
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
-            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
-            val folderTitle = favoriteFolders.value.firstOrNull { it.id == parentId }?.title
-                ?: favoritesRepository.getNode(parentId)?.title
-            val msg = if (folderTitle != null) "已加入「${folderTitle}」" else "已加入合集"
-            _events.emit(HomeUiEvent.ShowMessage(msg))
+            val outcome = mediaItemActions.addFavorite(
+                uri = uri,
+                title = title,
+                parentId = parentId,
+                cachedFolders = favoriteFolders.value,
+            )
+            _events.emit(HomeUiEvent.ActionFeedback(outcome))
         }
     }
 
     /** 先在收藏夹根目录建一个新文件夹，再把内容收进去（收藏目标弹层的「＋新建文件夹」）。 */
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
-            val folder = favoritesRepository.createFolder(null, folderName)
-            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
-            _events.emit(HomeUiEvent.ShowMessage("已加入「${folder.title}」"))
+            val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
+            _events.emit(HomeUiEvent.ActionFeedback(outcome))
         }
     }
 

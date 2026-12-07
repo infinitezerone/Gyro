@@ -14,6 +14,7 @@ import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
+import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
@@ -127,9 +128,14 @@ class HomeViewModelTest {
         val defaultSettingsRepo = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns flowOf(UserSettings())
         }
+        val defaultFavoritesRepo = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+            every { observeAll() } returns flowOf(emptyList())
+        }
         viewModel = HomeViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, defaultSettingsRepo),
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, defaultFavoritesRepo),
             mediaRepository = mediaRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
@@ -234,9 +240,14 @@ class HomeViewModelTest {
         val grantedSettings = mockk<SettingsRepository>(relaxed = true) {
             every { settings } returns flowOf(UserSettings())
         }
+        val grantedFavorites = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+            every { observeAll() } returns flowOf(emptyList())
+        }
         val vm = HomeViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(grantedRepo, grantedSettings),
+            mediaItemActions = ManageMediaItemActionsUseCase(grantedRepo, grantedFavorites),
             mediaRepository = grantedRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
@@ -288,6 +299,7 @@ class HomeViewModelTest {
         val vm = HomeViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, m3uSettings),
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, favoritesRepo),
             mediaRepository = mediaRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
@@ -337,6 +349,7 @@ class HomeViewModelTest {
         val vm = HomeViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, hlsSettings),
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, mockk(relaxed = true)),
             mediaRepository = mediaRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
@@ -391,6 +404,7 @@ class HomeViewModelTest {
         val vm = HomeViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepo, settingsRepo),
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, mockk(relaxed = true)),
             mediaRepository = mediaRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,
@@ -482,6 +496,7 @@ class HomeViewModelTest {
         val vm = HomeViewModel(
             observeMediaFeedUseCase = feedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(folderMediaRepo, settingsRepo),
+            mediaItemActions = ManageMediaItemActionsUseCase(folderMediaRepo, mockk(relaxed = true)),
             mediaRepository = folderMediaRepo,
             customFolderRepository = customFolderRepo,
             playbackHistoryRepository = historyRepo,

@@ -10,6 +10,7 @@ import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
+import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
@@ -78,15 +79,17 @@ class FolderDetailAndSearchViewModelTest {
         val customFolderRepo = mockk<CustomFolderRepository>(relaxed = true) {
             every { savedFolderUris } returns flowOf(emptySet())
         }
+        val favoritesRepo = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
         val vm = FolderDetailViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepository, settingsRepository),
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepository, favoritesRepo),
             mediaRepository = mediaRepository,
             customFolderRepository = customFolderRepo,
             subtitleRepository = mockk<SubtitleRepository>(relaxed = true),
-            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
-                every { observeAll() } returns flowOf(emptyList())
-            },
+            favoritesRepository = favoritesRepo,
             settingsRepository = settingsRepository,
             folderId = FolderId("MiniBgm"),
         )
@@ -115,14 +118,16 @@ class FolderDetailAndSearchViewModelTest {
 
     @Test
     fun searchViewModel_initializesWithoutNpe_andSyncsRecentSearchesAndPermissionReset() = runTest(immediateDispatcher) {
+        val searchFavorites = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
         val vm = SearchViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
             getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepository, settingsRepository),
+            mediaItemActions = ManageMediaItemActionsUseCase(mediaRepository, searchFavorites),
             mediaRepository = mediaRepository,
             settingsRepository = settingsRepository,
-            favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
-                every { observeAll() } returns flowOf(emptyList())
-            },
+            favoritesRepository = searchFavorites,
             initialFolder = null,
         )
 

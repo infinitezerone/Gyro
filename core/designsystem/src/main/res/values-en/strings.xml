@@ -826,6 +826,8 @@
     <string name="favorite_pick_empty_hint">No collections yet — create one</string>
     <string name="favorite_added_snackbar">Added to Collection</string>
     <string name="favorite_added_to_fmt">Added to "%1$s"</string>
+    <string name="media_deleted_fmt">Deleted "%1$s"</string>
+    <string name="media_delete_failed">Delete failed</string>
     <string name="favorite_new_folder_hint">Collection name</string>
     <string name="action_add_favorite">Add to Collection</string>
 

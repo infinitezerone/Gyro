@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,6 +83,7 @@ fun SearchScreen(
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -99,9 +101,14 @@ fun SearchScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is SearchUiEvent.RequestDeleteConsent -> {
-                    deleteConsentLauncher.launch(
-                        IntentSenderRequest.Builder(event.intentSender).build(),
+                is SearchUiEvent.ActionFeedback -> {
+                    handleMediaItemActionOutcome(
+                        outcome = event.outcome,
+                        resources = resources,
+                        snackbarHostState = snackbarHostState,
+                        onRequestDeleteConsent = { sender ->
+                            deleteConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                        },
                     )
                 }
                 is SearchUiEvent.ShowMessage -> {

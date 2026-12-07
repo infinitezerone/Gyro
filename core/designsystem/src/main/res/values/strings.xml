@@ -835,6 +835,8 @@
     <string name="favorite_pick_empty_hint">暂无合集，先新建一个</string>
     <string name="favorite_added_snackbar">已加入合集</string>
     <string name="favorite_added_to_fmt">已加入「%1$s」</string>
+    <string name="media_deleted_fmt">已删除 “%1$s”</string>
+    <string name="media_delete_failed">删除失败</string>
     <string name="favorite_new_folder_hint">合集名称</string>
     <string name="action_add_favorite">加入合集</string>
 

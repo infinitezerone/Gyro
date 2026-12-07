@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +82,7 @@ fun FolderDetailScreen(
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var favoriteTargetItem by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -97,9 +99,14 @@ fun FolderDetailScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is FolderDetailEvent.RequestDeleteConsent -> {
-                    deleteConsentLauncher.launch(
-                        IntentSenderRequest.Builder(event.intentSender).build()
+                is FolderDetailEvent.ActionFeedback -> {
+                    handleMediaItemActionOutcome(
+                        outcome = event.outcome,
+                        resources = resources,
+                        snackbarHostState = snackbarHostState,
+                        onRequestDeleteConsent = { sender ->
+                            deleteConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                        },
                     )
                 }
                 is FolderDetailEvent.ShowMessage -> {

@@ -1808,6 +1808,77 @@ class DomainUseCasesTest {
         )
         assertEquals(listOf("secret.mp4"), folderQueue.map { it.displayName })
     }
+
+    @Test
+    fun testManageMediaItemActionsUseCase_deletesAndAddsToFavoriteReturningStructuredOutcomes() = runCaseTest {
+        val item = VideoMediaItem(
+            id = 1L,
+            uriString = "content://media/42",
+            displayName = "ep42.mkv",
+            durationMs = 1_000L,
+            sizeBytes = 100L,
+            width = 1920,
+            height = 1080,
+            dateModified = 1L,
+            folderName = "Anime",
+        )
+        val deleteRepo = object : MediaRepository by mediaRepo {
+            override suspend fun deleteVideo(uri: Uri) =
+                dev.gyro.core.data.model.MediaDeleteResult.Deleted
+        }
+        val favFolder = dev.gyro.core.model.FavoriteNode(
+            id = "col-1",
+            parentId = null,
+            isFolder = true,
+            title = "Top Picks",
+            createdAtEpochMs = 1L,
+        )
+        val createdFolders = mutableListOf<String>()
+        val addedItems = mutableListOf<Triple<String?, String, String>>()
+        val favRepo = object : dev.gyro.core.data.repository.FavoritesRepository {
+            override fun observeChildren(parentId: String?) =
+                kotlinx.coroutines.flow.flowOf(emptyList<dev.gyro.core.model.FavoriteNode>())
+            override fun observeNode(id: String) =
+                kotlinx.coroutines.flow.flowOf(favFolder.takeIf { it.id == id })
+            override fun observeAll() = kotlinx.coroutines.flow.flowOf(listOf(favFolder))
+            override suspend fun getNode(id: String) = favFolder.takeIf { it.id == id }
+            override suspend fun createFolder(parentId: String?, title: String) =
+                dev.gyro.core.model.FavoriteNode(
+                    id = "col-new",
+                    parentId = parentId,
+                    isFolder = true,
+                    title = title,
+                    createdAtEpochMs = 2L,
+                ).also { createdFolders += title }
+            override suspend fun addItem(parentId: String?, targetUri: String, title: String) =
+                dev.gyro.core.model.FavoriteNode(
+                    id = "item-1",
+                    parentId = parentId,
+                    isFolder = false,
+                    title = title,
+                    targetUri = targetUri,
+                    createdAtEpochMs = 3L,
+                ).also { addedItems += Triple(parentId, targetUri, title) }
+            override suspend fun rename(id: String, title: String) = Unit
+            override suspend fun move(id: String, newParentId: String?) = Unit
+            override suspend fun delete(id: String) = Unit
+            override fun observeOverview() =
+                kotlinx.coroutines.flow.flowOf(dev.gyro.core.model.FavoritesOverview(1, 0))
+        }
+        val actions = ManageMediaItemActionsUseCase(deleteRepo, favRepo)
+
+        assertEquals(MediaItemActionOutcome.Deleted("ep42.mkv"), actions.deleteVideo(item))
+        assertEquals(
+            MediaItemActionOutcome.AddedToFavorite("Top Picks"),
+            actions.addFavorite("content://media/42", "Ep42", "col-1", listOf(favFolder)),
+        )
+        assertEquals(
+            MediaItemActionOutcome.AddedToFavorite("Watchlist"),
+            actions.addFavoriteToNewFolder("content://media/42", "Ep42", "Watchlist"),
+        )
+        assertEquals(listOf("Watchlist"), createdFolders)
+        assertEquals(2, addedItems.size)
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */

@@ -1,6 +1,5 @@
 package dev.gyro.feature.home
 
-import android.content.IntentSender
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -9,7 +8,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.gyro.core.data.model.MediaDeleteResult
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.FavoritesRepository
@@ -19,6 +17,8 @@ import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
+import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
+import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface FolderDetailEvent {
-    data class RequestDeleteConsent(val intentSender: IntentSender) : FolderDetailEvent
+    data class ActionFeedback(val outcome: MediaItemActionOutcome) : FolderDetailEvent
     data class ShowMessage(val message: String) : FolderDetailEvent
 }
 
@@ -54,6 +54,7 @@ data class FolderDetailUiState(
 class FolderDetailViewModel @AssistedInject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
     private val getPlaybackQueueUseCase: GetPlaybackQueueUseCase,
+    private val mediaItemActions: ManageMediaItemActionsUseCase,
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleRepository: SubtitleRepository,
@@ -211,36 +212,28 @@ class FolderDetailViewModel @AssistedInject constructor(
 
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
-            val uri = runCatching { item.uriString.toUri() }.getOrNull() ?: return@launch
-            when (val result = mediaRepository.deleteVideo(uri)) {
-                is MediaDeleteResult.Deleted -> {
-                    _events.emit(FolderDetailEvent.ShowMessage("已删除 \"${item.displayName}\""))
-                }
-                is MediaDeleteResult.RequiresIntentSender -> {
-                    _events.emit(FolderDetailEvent.RequestDeleteConsent(result.intentSender))
-                }
-                is MediaDeleteResult.Failed -> {
-                    _events.emit(FolderDetailEvent.ShowMessage(result.message ?: "删除失败"))
-                }
+            mediaItemActions.deleteVideo(item)?.let { outcome ->
+                _events.emit(FolderDetailEvent.ActionFeedback(outcome))
             }
         }
     }
 
     fun addFavorite(uri: String, title: String, parentId: String) {
         viewModelScope.launch {
-            favoritesRepository.addItem(parentId = parentId, targetUri = uri, title = title)
-            val folderTitle = favoriteFolders.value.firstOrNull { it.id == parentId }?.title
-                ?: favoritesRepository.getNode(parentId)?.title
-            val msg = if (folderTitle != null) "已加入「${folderTitle}」" else "已加入合集"
-            _events.emit(FolderDetailEvent.ShowMessage(msg))
+            val outcome = mediaItemActions.addFavorite(
+                uri = uri,
+                title = title,
+                parentId = parentId,
+                cachedFolders = favoriteFolders.value,
+            )
+            _events.emit(FolderDetailEvent.ActionFeedback(outcome))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
-            val folder = favoritesRepository.createFolder(null, folderName)
-            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
-            _events.emit(FolderDetailEvent.ShowMessage("已加入「${folder.title}」"))
+            val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
+            _events.emit(FolderDetailEvent.ActionFeedback(outcome))
         }
     }
 }
