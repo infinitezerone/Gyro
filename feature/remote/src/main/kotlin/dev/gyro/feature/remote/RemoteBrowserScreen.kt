@@ -42,6 +42,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +59,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +111,12 @@ import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.SubtitleFileTypes
 import dev.gyro.core.model.VideoMediaItem
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.Locale
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+import okhttp3.OkHttpClient
 
 /**
  * 远程来源目录浏览页：与首页同一套骨架（[GyroFloatingPageScaffold] + [MediaFolderRow] /
@@ -166,6 +174,9 @@ fun RemoteBrowserScreen(
     } ?: stringResource(R.string.remote_browser_title)
     val displayEntries = state.filteredEntries
     val itemCount = displayEntries.size
+    val thumbnailImageLoader = rememberInsecureThumbnailImageLoader(
+        enabled = state.source?.let { it.useTls && it.allowSelfSignedTls } == true,
+    )
 
     fun playEntry(entry: RemoteFileEntry) {
         // 播放 URI 的 scheme 必须来自已加载的来源；source 未就绪时忽略点击。
@@ -580,6 +591,7 @@ fun RemoteBrowserScreen(
                                     items(displayEntries, key = { it.path }) { entry ->
                                         RemoteGridCard(
                                             entry = entry,
+                                            imageLoader = thumbnailImageLoader,
                                             onClick = {
                                                 when {
                                                     entry.isDirectory -> viewModel.navigateTo(entry.path)
@@ -621,6 +633,7 @@ fun RemoteBrowserScreen(
                                             ) {
                                                 RemoteVideoThumbnail(
                                                     thumbnailUrl = entry.thumbnailUrl,
+                                                    imageLoader = thumbnailImageLoader,
                                                     modifier = Modifier.fillMaxSize(),
                                                 )
                                             }
@@ -763,6 +776,7 @@ private fun RemoteGridCard(
     entry: RemoteFileEntry,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    imageLoader: ImageLoader? = null,
     modifier: Modifier = Modifier,
 ) {
     val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
@@ -806,6 +820,7 @@ private fun RemoteGridCard(
             RemoteEntryKind.VIDEO -> {
                 RemoteVideoThumbnail(
                     thumbnailUrl = entry.thumbnailUrl,
+                    imageLoader = imageLoader,
                     circleBackdrop = true,
                     iconSize = 24.dp,
                     modifier = Modifier.fillMaxSize(),
@@ -834,6 +849,7 @@ private fun RemoteGridCard(
 private fun RemoteVideoThumbnail(
     thumbnailUrl: String?,
     modifier: Modifier = Modifier,
+    imageLoader: ImageLoader? = null,
     iconSize: androidx.compose.ui.unit.Dp = 28.dp,
     circleBackdrop: Boolean = false,
 ) {
@@ -865,17 +881,57 @@ private fun RemoteVideoThumbnail(
             )
         }
         if (!thumbnailUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(thumbnailUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            val request = ImageRequest.Builder(LocalContext.current)
+                .data(thumbnailUrl)
+                .crossfade(true)
+                .build()
+            if (imageLoader != null) {
+                AsyncImage(
+                    model = request,
+                    imageLoader = imageLoader,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun rememberInsecureThumbnailImageLoader(enabled: Boolean): ImageLoader? {
+    if (!enabled) return null
+    val context = LocalContext.current
+    val loader = remember(context) {
+        val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(trustAll), SecureRandom())
+        }
+        val client = OkHttpClient.Builder()
+            .sslSocketFactory(sslContext.socketFactory, trustAll)
+            .hostnameVerifier { _, _ -> true }
+            .build()
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+            }
+            .build()
+    }
+    DisposableEffect(loader) {
+        onDispose { loader.shutdown() }
+    }
+    return loader
 }
 
 private fun RemoteFileEntry.toMediaItem(sourceId: String, type: RemoteSourceType): VideoMediaItem =
