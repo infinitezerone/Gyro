@@ -110,48 +110,8 @@ class TrackAndChapterManager(
             val count = bridge.getLong("track-list/count") ?: 0L
             val activeSid = bridge.getLong("sid")?.toInt()?.takeIf { it > 0 }
             val secondary = _secondarySubId.value
-            val trackList = mutableListOf<TrackInfo>()
-            for (i in 0 until count) {
-                val id = bridge.getLong("track-list/$i/id")?.toInt() ?: (i.toInt() + 1)
-                val rawType = bridge.getPropertyString("track-list/$i/type") ?: ""
-                val type = when (rawType.trim().lowercase()) {
-                    "video" -> TrackType.VIDEO
-                    "audio" -> TrackType.AUDIO
-                    "sub" -> TrackType.SUBTITLE
-                    else -> TrackType.UNKNOWN
-                }
-                val title = bridge.getPropertyString("track-list/$i/title")
-                val lang = bridge.getPropertyString("track-list/$i/lang")
-                val selected = bridge.getBoolean("track-list/$i/selected") ?: false
-                val isPrimarySelected = if (type == TrackType.SUBTITLE) {
-                    when {
-                        activeSid != null -> id == activeSid
-                        secondary > 0 && id == secondary -> false
-                        else -> selected
-                    }
-                } else {
-                    selected
-                }
-                val codec = bridge.getPropertyString("track-list/$i/codec") ?: ""
-                val demuxDurationSec = bridge.getDouble("track-list/$i/demux-duration")
-                    ?.takeIf { it.isFinite() && it > 0.0 }
-                val demuxFps = bridge.getDouble("track-list/$i/demux-fps")
-                    ?.takeIf { it.isFinite() && it > 0.0 }
-                val demuxBitrate = bridge.getLong("track-list/$i/demux-bitrate")
-                    ?.takeIf { it > 0L }
-                trackList.add(
-                    TrackInfo(
-                        id = id,
-                        type = type,
-                        title = title,
-                        lang = lang,
-                        isSelected = isPrimarySelected,
-                        codec = codec,
-                        demuxDurationSec = demuxDurationSec,
-                        demuxFps = demuxFps,
-                        demuxBitrate = demuxBitrate,
-                    )
-                )
+            val trackList = (0 until count).map { index ->
+                readTrackInfo(index = index, activeSid = activeSid, secondary = secondary)
             }
             _tracks.value = trackList
             // 次字幕指向的轨道可能随换片/轨道刷新消失，或者变成当前主字幕轨，必须同步清掉，
@@ -174,6 +134,45 @@ class TrackAndChapterManager(
         } catch (t: Throwable) {
             EngineLog.w(TAG, "Failed to refresh tracks: ${t.message}")
         }
+    }
+
+    private fun readTrackInfo(
+        index: Long,
+        activeSid: Int?,
+        secondary: Int,
+    ): TrackInfo {
+        val id = bridge.getLong("track-list/$index/id")?.toInt() ?: (index.toInt() + 1)
+        val rawType = bridge.getPropertyString("track-list/$index/type").orEmpty()
+        val type = when (rawType.trim().lowercase()) {
+            "video" -> TrackType.VIDEO
+            "audio" -> TrackType.AUDIO
+            "sub" -> TrackType.SUBTITLE
+            else -> TrackType.UNKNOWN
+        }
+        val selected = bridge.getBoolean("track-list/$index/selected") ?: false
+        val isPrimarySelected = if (type == TrackType.SUBTITLE) {
+            when {
+                activeSid != null -> id == activeSid
+                secondary > 0 && id == secondary -> false
+                else -> selected
+            }
+        } else {
+            selected
+        }
+        return TrackInfo(
+            id = id,
+            type = type,
+            title = bridge.getPropertyString("track-list/$index/title"),
+            lang = bridge.getPropertyString("track-list/$index/lang"),
+            isSelected = isPrimarySelected,
+            codec = bridge.getPropertyString("track-list/$index/codec").orEmpty(),
+            demuxDurationSec = bridge.getDouble("track-list/$index/demux-duration")
+                ?.takeIf { it.isFinite() && it > 0.0 },
+            demuxFps = bridge.getDouble("track-list/$index/demux-fps")
+                ?.takeIf { it.isFinite() && it > 0.0 },
+            demuxBitrate = bridge.getLong("track-list/$index/demux-bitrate")
+                ?.takeIf { it > 0L },
+        )
     }
 
     override fun selectTrack(type: TrackType, id: Int) {
