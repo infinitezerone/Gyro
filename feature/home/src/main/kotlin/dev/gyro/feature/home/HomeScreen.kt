@@ -174,6 +174,7 @@ fun HomeScreen(
         onOpenFolder = onOpenFolder,
         onOpenAllVideos = onOpenAllVideos,
         onPlayVideo = onPlayVideo,
+        onResolveFolderQueue = viewModel::playbackQueueFor,
         onOpenUri = onOpenSingleUri,
         onOpenUriWithTitle = onOpenSingleUriWithTitle,
         onOpenRemoteSource = { id ->
@@ -285,6 +286,7 @@ fun HomeContent(
     onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onResolveFolderQueue: suspend (FolderId?) -> List<VideoMediaItem> = { emptyList() },
     onOpenSettings: () -> Unit,
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
@@ -353,6 +355,7 @@ fun HomeContent(
     val localGridState = rememberLazyGridState()
     val networkListState = rememberLazyListState()
     val playlistGridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
     val localCollapseState = rememberCollapseProgress(localGridState)
     val networkCollapseState = rememberCollapseProgress(networkListState)
     val playlistCollapseState = rememberCollapseProgress(playlistGridState)
@@ -474,14 +477,10 @@ fun HomeContent(
                                             it.uriString == resumeRecord.uriString
                                         }
                                         if (matched != null) {
-                                            val folderQueue = matched.folderName
-                                                .takeIf { it.isNotBlank() }
-                                                ?.let { folder ->
-                                                    readyFeed.rawVideos.filter { it.folderName == folder }
-                                                }
-                                                ?.takeIf { it.isNotEmpty() }
-                                                ?: readyFeed.rawVideos
-                                            onPlayVideo(matched, folderQueue)
+                                            coroutineScope.launch {
+                                                val folderQueue = onResolveFolderQueue(matched.typedFolderId)
+                                                onPlayVideo(matched, folderQueue.ifEmpty { listOf(matched) })
+                                            }
                                         } else {
                                             onOpenUriWithTitle(
                                                 resumeRecord.uriString.toUri(),
@@ -490,7 +489,10 @@ fun HomeContent(
                                         }
                                     }
                                     firstLocalVideo != null -> {
-                                        onPlayVideo(firstLocalVideo, readyFeed.rawVideos)
+                                        coroutineScope.launch {
+                                            val queue = onResolveFolderQueue(null)
+                                            onPlayVideo(firstLocalVideo, queue.ifEmpty { listOf(firstLocalVideo) })
+                                        }
                                     }
                                     else -> onPickVideoToPlay()
                                 }

@@ -320,10 +320,14 @@ class HomeViewModel @Inject constructor(
      * The rendered list is a window, so handing it to the player would stop "next" at the last loaded
      * row. The window size is already known as `totalCount`, so the queue is one query bounded by it.
      */
-    suspend fun playbackQueue(): List<VideoMediaItem> {
+    suspend fun playbackQueue(): List<VideoMediaItem> = playbackQueueFor(
+        folderId = queryState.current.selectedFolder?.let { dev.gyro.core.model.FolderId(it) },
+    )
+
+    suspend fun playbackQueueFor(folderId: dev.gyro.core.model.FolderId?): List<VideoMediaItem> {
         val query = queryState.current
         return getPlaybackQueueUseCase(
-            selectedFolder = query.selectedFolder,
+            selectedFolder = folderId?.value,
             searchQuery = query.searchQuery,
             sortOrder = query.sortOrder,
             readyFeed = uiState.value.mediaFeed as? MediaFeedState.Ready,

@@ -424,4 +424,83 @@ class HomeViewModelTest {
         )
         job.cancel()
     }
+
+    @Test
+    fun playbackQueueFor_queriesSelectedFolderEvenWhenAllLibraryFeedIsReady() = runTest(testDispatcher) {
+        val show1Ep1 = VideoMediaItem(
+            id = 1L,
+            uriString = "content://media/1",
+            displayName = "s1e1.mkv",
+            durationMs = 10_000L,
+            sizeBytes = 100L,
+            width = 1920,
+            height = 1080,
+            dateModified = 200L,
+            folderName = "S1",
+            folderKey = "ms:Show1/S1",
+        )
+        val show2Ep1 = VideoMediaItem(
+            id = 2L,
+            uriString = "content://media/2",
+            displayName = "s2e1.mkv",
+            durationMs = 10_000L,
+            sizeBytes = 100L,
+            width = 1920,
+            height = 1080,
+            dateModified = 100L,
+            folderName = "S1",
+            folderKey = "ms:Show2/S1",
+        )
+        val allReady = MediaFeedState.Ready(
+            rawVideos = listOf(show1Ep1, show2Ep1),
+            filteredVideos = listOf(show1Ep1, show2Ep1),
+            folders = listOf("ms:Show1/S1", "ms:Show2/S1"),
+            effectiveSelectedFolder = null,
+            totalCount = 2,
+            hasMore = false,
+        )
+        val folderMediaRepo = mockk<MediaRepository>(relaxed = true) {
+            every { mediaPermission } returns MutableStateFlow(MediaPermissionState())
+            every { observeIsSyncing() } returns MutableStateFlow(false)
+            every { observeVideos() } returns MutableStateFlow(listOf(show1Ep1, show2Ep1))
+            io.mockk.coEvery {
+                getFiltered(
+                    folder = "ms:Show1/S1",
+                    search = any(),
+                    sort = any(),
+                    limit = any(),
+                    excludedFolders = any(),
+                )
+            } returns listOf(show1Ep1)
+        }
+        val feedUseCase = mockk<ObserveMediaFeedUseCase> {
+            every { this@mockk.invoke(any()) } returns flowOf(allReady)
+        }
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns flowOf(UserSettings())
+        }
+        val vm = HomeViewModel(
+            observeMediaFeedUseCase = feedUseCase,
+            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(folderMediaRepo, settingsRepo),
+            mediaRepository = folderMediaRepo,
+            customFolderRepository = customFolderRepo,
+            playbackHistoryRepository = historyRepo,
+            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
+            favoritesRepository = mockk(relaxed = true) {
+                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+                every { observeAll() } returns flowOf(emptyList())
+            },
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
+            settingsRepository = settingsRepo,
+            m3uImportRepository = mockk(relaxed = true),
+        )
+
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        val queue = vm.playbackQueueFor(dev.gyro.core.model.FolderId("ms:Show1/S1"))
+        assertEquals(listOf("s1e1.mkv"), queue.map { it.displayName })
+        collectJob.cancel()
+    }
 }

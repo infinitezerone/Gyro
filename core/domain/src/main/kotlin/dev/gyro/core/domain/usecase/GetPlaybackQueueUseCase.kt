@@ -26,7 +26,11 @@ class GetPlaybackQueueUseCase @Inject constructor(
     ): List<VideoMediaItem> {
         val folders = readyFeed?.folders.orEmpty()
         val folder = selectedFolder?.takeIf { it in folders }
-        if (readyFeed != null && !readyFeed.hasMore && readyFeed.sortOrder == sortOrder) {
+        if (readyFeed != null &&
+            !readyFeed.hasMore &&
+            readyFeed.effectiveSelectedFolder == folder &&
+            readyFeed.sortOrder == sortOrder
+        ) {
             return readyFeed.filteredVideos
         }
         val excludedFolders = if (folder == null) {
