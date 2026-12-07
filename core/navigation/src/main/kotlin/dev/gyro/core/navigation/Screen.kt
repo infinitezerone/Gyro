@@ -3,6 +3,7 @@ package dev.gyro.core.navigation
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
+import dev.gyro.core.model.FolderId
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -88,16 +89,16 @@ sealed interface Screen : NavKey {
     @Serializable
     data object History : Screen
 
-    /** 本地文件夹详情页（浏览指定文件夹下的全部视频；[folderName] 为 null 表示全部视频）。 */
+    /** 本地文件夹详情页（浏览指定 [FolderId] 下的全部视频；为 null 表示全部视频）。 */
     @Serializable
     data class FolderDetail(
-        val folderName: String? = null,
+        val folderId: FolderId? = null,
     ) : Screen
 
     /** 本地独立搜索页（支持文件夹与视频检索；[initialFolder] 非空时预选对应文件夹范围）。 */
     @Serializable
     data class Search(
-        val initialFolder: String? = null,
+        val initialFolder: FolderId? = null,
     ) : Screen
 
     /** 合集详情页（浏览指定合集/子合集下的全部条目）。 */

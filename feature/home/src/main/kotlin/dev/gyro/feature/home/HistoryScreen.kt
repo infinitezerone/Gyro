@@ -29,6 +29,7 @@ import dev.gyro.core.designsystem.component.MediaDetailRow
 import dev.gyro.core.designsystem.component.formatMediaDateTime
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
@@ -48,7 +49,7 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
     onOpenUriFromStart: (Uri, String?) -> Unit = onOpenUri,
-    onOpenFolder: (String) -> Unit = {},
+    onOpenFolder: (FolderId) -> Unit = {},
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
     viewModel: HomeViewModel,
 ) {
@@ -180,8 +181,8 @@ fun HistoryScreen(
                     } else {
                         val folderId = readyFeed?.rawVideos
                             ?.firstOrNull { it.uriString == record.uriString }
-                            ?.folderId
-                        if (!folderId.isNullOrBlank()) {
+                            ?.typedFolderId
+                        if (folderId != null) {
                             onOpenFolder(folderId)
                         }
                     }

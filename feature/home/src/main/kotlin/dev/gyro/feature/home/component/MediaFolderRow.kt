@@ -1,5 +1,6 @@
 package dev.gyro.feature.home.component
 
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.VideoMediaItem
 import java.util.Locale
 
@@ -75,7 +76,9 @@ data class LocalFolderSummary(
     val previewUriString: String? = null,
     /** 仅当同一屏出现同名文件夹时才有值：用来把两个「S1」区分开的父路径后缀。 */
     val folderPathHint: String? = null,
-)
+) {
+    val typedFolderId: FolderId get() = FolderId(folderId)
+}
 
 /**
  * 按目录名聚合并依 [sortOrder] 排列本地视频目录，同分值时按名称 A-Z 稳定兜底。

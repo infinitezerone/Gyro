@@ -11,6 +11,7 @@ import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
 import io.mockk.every
 import io.mockk.mockk
@@ -87,7 +88,7 @@ class FolderDetailAndSearchViewModelTest {
                 every { observeAll() } returns flowOf(emptyList())
             },
             settingsRepository = settingsRepository,
-            folderName = "MiniBgm",
+            folderId = FolderId("MiniBgm"),
         )
 
         vm.loadMore()

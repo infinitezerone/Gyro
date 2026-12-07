@@ -50,6 +50,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
@@ -66,7 +67,7 @@ enum class HomeTab {
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    onOpenFolder: (String) -> Unit,
+    onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
@@ -281,7 +282,7 @@ fun HomeContent(
     remoteConnectionStatuses: Map<String, dev.gyro.core.data.remote.RemoteConnectionStatus> = emptyMap(),
     isRefreshingRemoteSources: Boolean = false,
     selectedRemoteSourceId: String? = null,
-    onOpenFolder: (String) -> Unit,
+    onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenSettings: () -> Unit,

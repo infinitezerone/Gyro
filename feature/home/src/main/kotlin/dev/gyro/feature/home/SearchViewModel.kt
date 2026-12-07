@@ -16,6 +16,7 @@ import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -49,19 +50,19 @@ class SearchViewModel @AssistedInject constructor(
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
-    @Assisted val initialFolder: String?,
+    @Assisted val initialFolder: FolderId?,
 ) : ViewModel() {
 
     @AssistedFactory
     interface Factory {
-        fun create(initialFolder: String?): SearchViewModel
+        fun create(initialFolder: FolderId?): SearchViewModel
     }
 
     private val queryState = MediaFeedQueryState(
         scope = viewModelScope,
         settingsRepository = settingsRepository,
         mediaPermission = mediaRepository.mediaPermission,
-        initialFolder = initialFolder,
+        initialFolder = initialFolder?.value,
         started = SharingStarted.Eagerly,
     )
     private val _events = MutableSharedFlow<SearchUiEvent>()
@@ -98,7 +99,7 @@ class SearchViewModel @AssistedInject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = SearchUiState(selectedFolder = initialFolder),
+        initialValue = SearchUiState(selectedFolder = initialFolder?.value),
     )
 
     fun onQueryChange(newQuery: String) {

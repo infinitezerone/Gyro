@@ -73,6 +73,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.model.FolderId
 import dev.gyro.feature.home.component.FolderGridCard
 import dev.gyro.feature.home.component.cardTitle
 import dev.gyro.feature.home.component.FolderSortField
@@ -94,7 +95,7 @@ private data class FolderActionTarget(
 @Composable
 fun HomeLocalTab(
     uiState: HomeUiState,
-    onOpenFolder: (String) -> Unit,
+    onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onRequestPermission: () -> Unit,
     contentPadding: PaddingValues,
@@ -203,7 +204,7 @@ fun HomeLocalTab(
                             previewUriString = folder.previewUriString,
                             countBadge = folder.videoCount,
                             folderId = folder.folderId,
-                            onClick = { onOpenFolder(folder.folderId) },
+                            onClick = { onOpenFolder(folder.typedFolderId) },
                         )
                     )
                 }
@@ -429,7 +430,7 @@ fun HomeLocalTab(
                                 MediaFolderRow(
                                     name = folderTitle,
                                     subtitle = videoCountText,
-                                    onClick = { onOpenFolder(folder.folderId) },
+                                    onClick = { onOpenFolder(folder.typedFolderId) },
                                     onLongClick = {
                                         folderActionTarget = FolderActionTarget(folder.folderId, folderTitle, videoCountText)
                                     },

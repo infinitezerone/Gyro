@@ -1,6 +1,7 @@
 package dev.gyro.player.navigation
 
 import androidx.navigation3.runtime.NavKey
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.navigation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +14,7 @@ class GyroAppStateTwoPaneTest {
     fun replaceEntriesAbove_replacesExistingHomeDetailInTwoPaneMode() {
         val stack: MutableList<NavKey> = mutableListOf(
             Screen.Home,
-            Screen.FolderDetail("Movies"),
+            Screen.FolderDetail(FolderId("Movies")),
         )
 
         val replaced = replaceEntriesAbove<Screen.Home>(stack, Screen.History)
@@ -51,7 +52,7 @@ class GyroAppStateTwoPaneTest {
     fun clearEntriesAbove_removesDetailEntriesAboveHome() {
         val stack: MutableList<NavKey> = mutableListOf(
             Screen.Home,
-            Screen.FolderDetail("Movies"),
+            Screen.FolderDetail(FolderId("Movies")),
         )
 
         val cleared = clearEntriesAbove<Screen.Home>(stack)

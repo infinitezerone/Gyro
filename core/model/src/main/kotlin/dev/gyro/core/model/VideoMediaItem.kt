@@ -35,6 +35,9 @@ data class VideoMediaItem(
      */
     val folderId: String get() = folderKey ?: "legacy:$folderName"
 
+    /** 强类型文件夹身份，用于导航与过滤边界。 */
+    val typedFolderId: FolderId get() = FolderId(folderId)
+
     /**
      * URI 字符串别名，便于直接使用字符串访问
      */

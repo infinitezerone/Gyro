@@ -14,4 +14,7 @@ data class MediaFolderSummary(
     val totalSizeBytes: Long,
     val latestModified: Long,
     val previewUriString: String? = null,
-)
+) {
+    /** 强类型文件夹身份，用于导航与过滤边界。 */
+    val typedFolderId: FolderId get() = FolderId(folderId)
+}

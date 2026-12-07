@@ -2,6 +2,7 @@ package dev.gyro.core.navigation
 
 import android.net.TestUri
 import android.net.Uri
+import dev.gyro.core.model.FolderId
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,8 +67,10 @@ class ScreenSerializationTest {
             Screen.AudioSettings,
             Screen.SubtitleSettings,
             Screen.SubtitleFonts,
-            Screen.FolderDetail("Movies"),
-            Screen.FolderDetail(null)
+            Screen.FolderDetail(FolderId("ms:Movies")),
+            Screen.FolderDetail(null),
+            Screen.Search(FolderId("ms:Anime")),
+            Screen.Search(null),
         )
 
         for (route in routes) {

@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
-    onOpenFolder: (String) -> Unit,
+    onOpenFolder: (dev.gyro.core.model.FolderId) -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     viewModel: SearchViewModel,
     modifier: Modifier = Modifier,
@@ -278,7 +278,7 @@ fun SearchScreen(
                                         onClick = {
                                             viewModel.submitSearch()
                                             keyboardController?.hide()
-                                            onOpenFolder(folder.folderId)
+                                            onOpenFolder(folder.typedFolderId)
                                         },
                                         showDivider = false,
                                         showChevron = false,

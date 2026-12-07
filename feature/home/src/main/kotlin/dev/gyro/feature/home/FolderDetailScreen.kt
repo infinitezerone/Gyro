@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 本地文件夹详情页（独立的二级路由 Screen）。
- * [FolderDetailViewModel.folderName] 为 null 时作为「全部视频」平铺浏览页。
+ * [FolderDetailViewModel.folderId] 为 null 时作为「全部视频」平铺浏览页。
  */
 @Composable
 fun FolderDetailScreen(
@@ -73,9 +73,9 @@ fun FolderDetailScreen(
     viewModel: FolderDetailViewModel,
     modifier: Modifier = Modifier,
     onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
-    onOpenSearch: (String?) -> Unit = {},
+    onOpenSearch: (dev.gyro.core.model.FolderId?) -> Unit = {},
 ) {
-    val folderName = viewModel.folderName
+    val folderId = viewModel.folderId
     val displayName by viewModel.displayName.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
@@ -166,7 +166,7 @@ fun FolderDetailScreen(
                 onSetSortOrder = { viewModel.setSortOrder(it) },
                 viewMode = viewMode,
                 onSelectViewMode = { viewModel.setViewMode(it) },
-                onOpenSearch = { onOpenSearch(folderName) },
+                onOpenSearch = { onOpenSearch(folderId) },
             )
         },
     ) { contentPadding ->
@@ -250,7 +250,7 @@ fun FolderDetailScreen(
                                     favoriteTargetItem = uri to title
                                     showFavoritePicker = true
                                 },
-                                showFolderInSubtitle = folderName == null,
+                                showFolderInSubtitle = folderId == null,
                                 isGrid = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -285,7 +285,7 @@ fun FolderDetailScreen(
                                     favoriteTargetItem = uri to title
                                     showFavoritePicker = true
                                 },
-                                showFolderInSubtitle = folderName == null,
+                                showFolderInSubtitle = folderId == null,
                                 showDivider = false,
                             )
                         }
