@@ -5,6 +5,7 @@ import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.state.PlaybackStore
+import dev.gyro.engine.state.hasActiveAbLoop
 import dev.gyro.engine.trace.EngineLog
 import dev.gyro.engine.tracks.TrackAndChapterManager
 import dev.gyro.engine.video.GeometrySessionState
@@ -89,46 +90,48 @@ open class PlaybackTimelineController internal constructor(
     @Volatile
     private var pendingSeekMs = -1L
 
+    @Volatile
+    private var atEof = false
+
     override fun registerObservers() {
         bridge.observeProperty("time-pos", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("duration", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("demuxer-cache-time", MpvNativeBridge.Format.DOUBLE)
+        bridge.observeProperty("eof-reached", MpvNativeBridge.Format.FLAG)
     }
 
     override fun onEvent(event: MpvEvent) {
         when (event) {
             is MpvEvent.Lifecycle -> when (event.id) {
                 MpvNativeBridge.Event.FILE_LOADED -> onFileLoaded()
-                MpvNativeBridge.Event.END_FILE -> {
-                    fileLoaded = false
-                    loadedAtGeometryState = null
-                    _bufferedPosMs.value = 0L
-                    val dur = _durationMs.value
-                    if (dur > 0L) {
-                        _timePosMs.value = dur
-                    }
+                MpvNativeBridge.Event.END_FILE -> markEof(unloaded = true)
+                MpvNativeBridge.Event.PLAYBACK_RESTART -> {
+                    atEof = false
                 }
                 MpvNativeBridge.Event.SHUTDOWN -> {
                     fileLoaded = false
                     loadedAtGeometryState = null
+                    atEof = false
                     _bufferedPosMs.value = 0L
                 }
             }
             is MpvEvent.EndFile -> when (event.reason) {
-                MpvNativeBridge.EndReason.EOF -> {
-                    fileLoaded = false
-                    loadedAtGeometryState = null
-                    _bufferedPosMs.value = 0L
-                    val dur = _durationMs.value
-                    if (dur > 0L) {
-                        _timePosMs.value = dur
-                    }
-                }
+                MpvNativeBridge.EndReason.EOF -> markEof(unloaded = true)
                 MpvNativeBridge.EndReason.QUIT,
                 MpvNativeBridge.EndReason.ERROR -> {
                     fileLoaded = false
                     loadedAtGeometryState = null
+                    atEof = false
                     _bufferedPosMs.value = 0L
+                }
+            }
+            is MpvEvent.FlagProperty -> if (event.name == "eof-reached") {
+                if (event.value) {
+                    if (!store.current.hasActiveAbLoop) {
+                        markEof(unloaded = false)
+                    }
+                } else {
+                    atEof = false
                 }
             }
             is MpvEvent.DoubleProperty -> when (event.name) {
@@ -140,11 +143,32 @@ open class PlaybackTimelineController internal constructor(
         }
     }
 
+    /**
+     * Marks playback as having reached end-of-file and snaps [timePosMs] to [durationMs].
+     *
+     * With `keep-open=yes`, mpv emits `eof-reached=true` without unloading the file (`unloaded=false`),
+     * so [fileLoaded] and cache state stay valid for subsequent seeks or replay.
+     */
+    private fun markEof(unloaded: Boolean) {
+        if (unloaded) {
+            fileLoaded = false
+            loadedAtGeometryState = null
+            _bufferedPosMs.value = 0L
+        }
+        pendingSeek = null
+        atEof = true
+        val dur = _durationMs.value
+        if (dur > 0L) {
+            _timePosMs.value = dur
+        }
+    }
+
     override fun reset() {
         fileLoaded = false
         loadedAtGeometryState = null
         pendingSeek = null
         pendingSeekMs = -1L
+        atEof = false
         _timePosMs.value = 0L
         _durationMs.value = 0L
         _bufferedPosMs.value = 0L
@@ -161,6 +185,7 @@ open class PlaybackTimelineController internal constructor(
         fileLoaded = false
         loadedAtGeometryState = null
         pendingSeek = null
+        atEof = false
         val startMs = startPositionMs.coerceAtLeast(0L)
         _timePosMs.value = startMs
         _durationMs.value = initialDurationMs.coerceAtLeast(0L)
@@ -173,6 +198,7 @@ open class PlaybackTimelineController internal constructor(
 
     fun onFileLoaded() {
         fileLoaded = true
+        atEof = false
         loadedAtGeometryState = geometry?.sessionState?.value
         if (pendingSeekMs >= 0L) {
             val target = pendingSeekMs
@@ -191,6 +217,8 @@ open class PlaybackTimelineController internal constructor(
             // Pre-seek reports must not pull the displayed position back before mpv lands.
             if (!reached && !stale) return
             pendingSeek = null
+        } else if (atEof) {
+            return
         }
         _timePosMs.value = positionMs
     }
@@ -250,6 +278,7 @@ open class PlaybackTimelineController internal constructor(
 
     private fun beginPendingSeek(targetMs: Long) {
         val target = targetMs.coerceAtLeast(0L)
+        atEof = false
         pendingSeek = PendingSeek(targetMs = target, issuedElapsedMs = elapsedRealtimeMs())
         _timePosMs.value = target
     }

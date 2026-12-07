@@ -249,6 +249,7 @@ class DefaultPlaybackSession internal constructor(
             engine.playbackState.collect { state ->
                 if (!sessionStateHolder.sessionActive.value) return@collect
                 if (state == PlaybackState.ENDED) {
+                    saveProgressUseCase()
                     if (sessionStateHolder.consumeEndOfEpisodeSleepTimer()) {
                         advanceJob?.cancel()
                         return@collect

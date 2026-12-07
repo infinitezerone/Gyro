@@ -12,6 +12,7 @@ import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.model.toFact
 import dev.gyro.engine.state.PlaybackStore
+import dev.gyro.engine.state.hasActiveAbLoop
 import dev.gyro.engine.trace.EngineLog
 import dev.gyro.engine.trace.SwitchTrace
 import kotlinx.coroutines.CoroutineScope
@@ -84,6 +85,7 @@ open class PlaybackLifecycleController(
         bridge.observeProperty("pause", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("paused-for-cache", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("seeking", MpvNativeBridge.Format.FLAG)
+        bridge.observeProperty("eof-reached", MpvNativeBridge.Format.FLAG)
         bridge.observeProperty("hwdec-current", MpvNativeBridge.Format.STRING)
         bridge.observeProperty("speed", MpvNativeBridge.Format.DOUBLE)
         bridge.observeProperty("frame-drop-count", MpvNativeBridge.Format.INT64)
@@ -325,6 +327,7 @@ open class PlaybackLifecycleController(
                         applyBufferingState(shouldBuffer)
                     }
                     "seeking" -> handleSeekingFlag(event.value)
+                    "eof-reached" -> handleEofReached(event.value)
                 }
             }
             is MpvEvent.StringProperty -> {
@@ -337,6 +340,27 @@ open class PlaybackLifecycleController(
             }
             is MpvEvent.PropertyChanged -> Unit
             is MpvEvent.Desync -> reconcileAfterEventGap(event.droppedEvents)
+        }
+    }
+
+    private fun handleEofReached(eofReached: Boolean) {
+        if (eofReached) {
+            if (store.current.hasActiveAbLoop) return
+            clearBufferingFlags()
+            store.update {
+                when (it.playbackState) {
+                    PlaybackState.ERROR -> it
+                    else -> it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
+                }
+            }
+        } else {
+            store.update {
+                if (it.playbackState == PlaybackState.ENDED) {
+                    it.copy(playbackState = PlaybackState.READY)
+                } else {
+                    it
+                }
+            }
         }
     }
 

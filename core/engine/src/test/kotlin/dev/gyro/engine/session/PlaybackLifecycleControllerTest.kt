@@ -272,4 +272,42 @@ class PlaybackLifecycleControllerTest {
         seekController.onEvent(MpvEvent.FlagProperty("paused-for-cache", false))
         assertEquals(PlaybackState.READY, store.current.playbackState)
     }
+
+    @Test
+    fun registerObservers_observesEofReachedFlag() {
+        controller.registerObservers()
+        assertEquals(MpvNativeBridge.Format.FLAG, bridge.observedProperties["eof-reached"])
+    }
+
+    @Test
+    fun eofReached_transitionsToEndedUnlessAbLoopActiveOrInError() {
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("file:///tmp/a.mp4"),
+                playbackState = PlaybackState.READY,
+                isPlaying = true,
+            )
+        }
+
+        // Active A-B loop: eof-reached is handled by AbLoopController and must not end playback.
+        store.update { it.copy(abLoopASeconds = 2.0, abLoopBSeconds = 8.0) }
+        controller.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+        assertTrue(store.current.isPlaying)
+
+        // Normal playback without A-B loop: keep-open=yes reports EOF via eof-reached=true.
+        store.update { it.copy(abLoopASeconds = -1.0, abLoopBSeconds = -1.0) }
+        controller.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(PlaybackState.ENDED, store.current.playbackState)
+        assertFalse(store.current.isPlaying)
+
+        // Seeking back or replaying clears eof-reached and returns state to READY.
+        controller.onEvent(MpvEvent.FlagProperty("eof-reached", false))
+        assertEquals(PlaybackState.READY, store.current.playbackState)
+
+        // ERROR terminal state must not be overwritten by eof-reached.
+        store.update { it.copy(playbackState = PlaybackState.ERROR, isPlaying = false) }
+        controller.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(PlaybackState.ERROR, store.current.playbackState)
+    }
 }

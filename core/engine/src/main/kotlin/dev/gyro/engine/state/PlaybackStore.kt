@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+
+internal val PlaybackSnapshot.hasActiveAbLoop: Boolean
+    get() = abLoopASeconds >= 0.0 && abLoopBSeconds > abLoopASeconds
+
 class PlaybackStore {
 
     private val _state = MutableStateFlow(PlaybackSnapshot())

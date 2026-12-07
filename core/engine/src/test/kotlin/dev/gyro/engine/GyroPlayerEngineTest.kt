@@ -787,6 +787,37 @@ class GyroPlayerEngineTest {
     }
 
     @Test
+    fun testKeepOpenEofReached_updatesPlaybackStateAndSnapsTimePosUnlessAbLoopActive() {
+        engine.attachSurface(Any())
+        engine.load(TestUri("file:///tmp/keep_open_eof.mp4"))
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 60.0)
+        fakeBridge.emitPropertyDouble("time-pos", 59.8)
+        fakeBridge.emitPropertyFlag("pause", false)
+        assertEquals(PlaybackState.READY, engine.playbackState.value)
+        assertTrue(engine.isPlaying.value)
+
+        // Active A-B loop keeps playback running and leaves timePosMs untouched.
+        engine.setAbLoopA(5.0)
+        engine.setAbLoopB(60.0)
+        fakeBridge.emitPropertyFlag("eof-reached", true)
+        assertEquals(PlaybackState.READY, engine.playbackState.value)
+        assertEquals(59_800L, engine.timePosMs.value)
+
+        // Without A-B loop, eof-reached=true ends playback and snaps timePosMs to durationMs.
+        engine.clearAbLoop()
+        fakeBridge.emitPropertyFlag("pause", true)
+        fakeBridge.emitPropertyFlag("eof-reached", true)
+        assertEquals(PlaybackState.ENDED, engine.playbackState.value)
+        assertFalse(engine.isPlaying.value)
+        assertEquals(60_000L, engine.timePosMs.value)
+
+        // Reordered trailing time-pos must not pull timePosMs back below durationMs.
+        fakeBridge.emitPropertyDouble("time-pos", 59.9)
+        assertEquals(60_000L, engine.timePosMs.value)
+    }
+
+    @Test
     fun testRelease_resetsSurfaceAttachmentForSubsequentLoad() {
         engine.attachSurface(Any())
         assertTrue(engine.isSurfaceAttached)

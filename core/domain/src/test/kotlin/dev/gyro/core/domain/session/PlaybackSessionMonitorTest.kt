@@ -411,4 +411,36 @@ class PlaybackSessionMonitorTest {
 
         assertEquals(PlaylistRepeatMode.LOOP_ALL, restoredSession.playlist.repeatMode.value)
     }
+
+    @Test
+    fun testKeepOpenEofReachedAfterPause_persistsCompletedProgressAndAdvancesPlaylist() = runMonitorTest {
+        val item1 = VideoMediaItem(1L, "file:///tmp/keep_open_1.mp4", "Ep1", 60_000L, 100L, 0, 0, 0L, "F")
+        val item2 = VideoMediaItem(2L, "file:///tmp/keep_open_2.mp4", "Ep2", 60_000L, 100L, 0, 0, 0L, "F")
+        engine.attachSurface()
+        session.load(PlaybackSource.FromPlaylist(listOf(item1, item2), item1))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 60.0)
+        fakeBridge.emitPropertyDouble("time-pos", 59.8)
+        fakeBridge.emitPropertyFlag("pause", false)
+        runCurrent()
+
+        // mpv with keep-open=yes pauses first, then emits eof-reached=true without END_FILE.
+        fakeBridge.emitPropertyFlag("pause", true)
+        runCurrent()
+        fakeBridge.emitPropertyFlag("eof-reached", true)
+        runCurrent()
+
+        assertEquals(dev.gyro.engine.model.PlaybackState.ENDED, engine.playbackState.value)
+        assertEquals(60_000L, engine.timePosMs.value)
+        val saved = historyRepo.getProgress(TestUri("file:///tmp/keep_open_1.mp4"))
+        assertNotNull(saved)
+        assertEquals(60_000L, saved?.positionMs)
+        assertTrue(saved?.isCompleted == true)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(2, fakeBridge.findCommands("loadfile").size)
+        assertEquals(1, playlistStateHolder.currentIndex.value)
+    }
 }

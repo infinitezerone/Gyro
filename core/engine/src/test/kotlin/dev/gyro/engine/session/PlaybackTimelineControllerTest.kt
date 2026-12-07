@@ -1,6 +1,9 @@
 package dev.gyro.engine.session
 
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
+import dev.gyro.engine.MpvEvent
+import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.tracks.TrackAndChapterManager
 import dev.gyro.engine.video.GeometrySessionState
 import dev.gyro.engine.video.VideoGeometryCoordinator
@@ -17,6 +20,7 @@ import org.junit.Test
 class PlaybackTimelineControllerTest {
 
     private lateinit var bridge: FakeMpvNativeBridge
+    private lateinit var store: PlaybackStore
     private lateinit var geometry: VideoGeometryCoordinator
     private lateinit var trackManager: TrackAndChapterManager
     private lateinit var timeline: PlaybackTimelineController
@@ -25,14 +29,16 @@ class PlaybackTimelineControllerTest {
     @Before
     fun setUp() {
         bridge = FakeMpvNativeBridge()
-        geometry = VideoGeometryCoordinator(bridge)
-        trackManager = TrackAndChapterManager(bridge)
+        store = PlaybackStore()
+        geometry = VideoGeometryCoordinator(bridge, store)
+        trackManager = TrackAndChapterManager(bridge, store)
         nowMs = 10_000L
         timeline = PlaybackTimelineController(
             bridge = bridge,
             geometry = geometry,
             trackManager = trackManager,
-            elapsedRealtimeMs = { nowMs }
+            elapsedRealtimeMs = { nowMs },
+            store = store,
         )
     }
 
@@ -483,6 +489,36 @@ class PlaybackTimelineControllerTest {
         timeline.reset()
         fileLoaded()
         assertTrue(bridge.commands.isEmpty())
+    }
+
+    @Test
+    fun eofReached_snapsTimePosToDurationKeepsFileLoadedAndIgnoresTrailingTimePos() {
+        fileLoaded()
+        timeline.onDurationChanged(60.0)
+        timeline.onPositionChanged(59.85)
+        assertEquals(59_850L, timeline.timePosMs.value)
+
+        // Active A-B loop must not snap to end of video when eof-reached fires.
+        store.update { it.copy(abLoopASeconds = 5.0, abLoopBSeconds = 60.0) }
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(59_850L, timeline.timePosMs.value)
+
+        // Normal EOF under keep-open=yes snaps timePosMs to durationMs while keeping file loaded.
+        store.update { it.copy(abLoopASeconds = -1.0, abLoopBSeconds = -1.0) }
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", true))
+        assertEquals(60_000L, timeline.timePosMs.value)
+        assertTrue(timeline.isFileLoaded)
+
+        // Trailing pre-EOF time-pos emitted out of order after eof-reached must not regress position.
+        timeline.onPositionChanged(59.9)
+        assertEquals(60_000L, timeline.timePosMs.value)
+
+        // Seeking back clears EOF latch and accepts subsequent position updates.
+        timeline.seekTo(20_000L)
+        assertEquals(20_000L, timeline.timePosMs.value)
+        timeline.onEvent(MpvEvent.FlagProperty("eof-reached", false))
+        timeline.onPositionChanged(20.5)
+        assertEquals(20_500L, timeline.timePosMs.value)
     }
 
     private fun fileLoaded() {
