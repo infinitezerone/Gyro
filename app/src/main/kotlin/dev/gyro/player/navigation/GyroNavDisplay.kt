@@ -226,6 +226,7 @@ fun GyroNavDisplay(
                     } else {
                         null
                     },
+                    onTabChanged = { appState.clearHomeDetail(isTwoPane) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

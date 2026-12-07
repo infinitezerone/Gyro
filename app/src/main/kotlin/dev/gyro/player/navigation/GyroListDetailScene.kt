@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +54,8 @@ class GyroListDetailSceneStrategy<T : Any>(
                     listEntry = matchingListEntry,
                     detailEntry = lastEntry,
                     placeholder = null,
-                    listPaneWidth = listPaneWidthFor(listGroup),
+                    listPaneSpec = listPaneSpecFor(listGroup),
+                    minDetailPaneWidth = MIN_DETAIL_PANE_WIDTH,
                 )
             }
         }
@@ -67,19 +69,32 @@ class GyroListDetailSceneStrategy<T : Any>(
                 listEntry = lastEntry,
                 detailEntry = null,
                 placeholder = placeholder,
-                listPaneWidth = listPaneWidthFor(listGroup),
+                listPaneSpec = listPaneSpecFor(listGroup),
+                minDetailPaneWidth = MIN_DETAIL_PANE_WIDTH,
             )
         }
 
         return null
     }
 
-    private fun listPaneWidthFor(group: String?): Dp =
-        if (group == GROUP_SETTINGS) 360.dp else 380.dp
+    private fun listPaneSpecFor(group: String?): ListPaneSpec =
+        if (group == GROUP_SETTINGS) SETTINGS_LIST_PANE_SPEC else HOME_LIST_PANE_SPEC
 
     companion object {
         const val GROUP_HOME = "home"
         const val GROUP_SETTINGS = "settings"
+
+        private val MIN_DETAIL_PANE_WIDTH = 360.dp
+        private val HOME_LIST_PANE_SPEC = ListPaneSpec(
+            fraction = 0.48f,
+            minWidth = 420.dp,
+            maxWidth = 520.dp,
+        )
+        private val SETTINGS_LIST_PANE_SPEC = ListPaneSpec(
+            fraction = 0.42f,
+            minWidth = 380.dp,
+            maxWidth = 460.dp,
+        )
 
         private const val LIST_GROUP_KEY = "gyro_list_group"
         private const val DETAIL_GROUPS_KEY = "gyro_detail_groups"
@@ -100,55 +115,67 @@ class GyroListDetailSceneStrategy<T : Any>(
     }
 }
 
+private data class ListPaneSpec(
+    val fraction: Float,
+    val minWidth: Dp,
+    val maxWidth: Dp,
+)
+
 private data class GyroTwoPaneScene<T : Any>(
     override val key: Any,
     override val previousEntries: List<NavEntry<T>>,
     val listEntry: NavEntry<T>,
     val detailEntry: NavEntry<T>?,
     val placeholder: (@Composable () -> Unit)?,
-    val listPaneWidth: Dp,
+    val listPaneSpec: ListPaneSpec,
+    val minDetailPaneWidth: Dp,
 ) : Scene<T> {
 
     override val entries: List<NavEntry<T>> = listOfNotNull(listEntry, detailEntry)
 
     override val content: @Composable () -> Unit = {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(GyroColors.Background),
         ) {
-            Box(
-                modifier = Modifier
-                    .width(listPaneWidth)
-                    .fillMaxHeight()
-                    .clipToBounds(),
-            ) {
-                listEntry.Content()
-            }
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(GyroColors.PanelDivider),
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clipToBounds(),
-            ) {
-                AnimatedContent(
-                    targetState = detailEntry,
-                    contentKey = { it?.contentKey ?: "__placeholder__" },
-                    transitionSpec = {
-                        fadeIn(tween(160)) togetherWith fadeOut(tween(120))
-                    },
-                    label = "twoPaneDetail",
-                ) { entry ->
-                    if (entry != null) {
-                        entry.Content()
-                    } else {
-                        placeholder?.invoke()
+            val listPaneWidth = (maxWidth * listPaneSpec.fraction)
+                .coerceIn(listPaneSpec.minWidth, listPaneSpec.maxWidth)
+                .coerceAtMost((maxWidth - minDetailPaneWidth).coerceAtLeast(0.dp))
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .width(listPaneWidth)
+                        .fillMaxHeight()
+                        .clipToBounds(),
+                ) {
+                    listEntry.Content()
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(GyroColors.PanelDivider),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clipToBounds(),
+                ) {
+                    AnimatedContent(
+                        targetState = detailEntry,
+                        contentKey = { it?.contentKey ?: "__placeholder__" },
+                        transitionSpec = {
+                            fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                        },
+                        label = "twoPaneDetail",
+                    ) { entry ->
+                        if (entry != null) {
+                            entry.Content()
+                        } else {
+                            placeholder?.invoke()
+                        }
                     }
                 }
             }

@@ -158,6 +158,12 @@ class GyroAppState(
         }
     }
 
+    /** Clears any Home detail entry above [Screen.Home] when switching tabs in two-pane mode. */
+    fun clearHomeDetail(isTwoPane: Boolean): Boolean {
+        if (!isTwoPane) return false
+        return clearEntriesAbove<Screen.Home>(backStack)
+    }
+
     /**
      * Opens a Settings sub-screen from [Screen.Settings].
      * In two-pane mode, replaces any existing settings sub-screen(s) above [Screen.Settings]
@@ -238,5 +244,16 @@ internal inline fun <reified Anchor : Screen> replaceEntriesAbove(
         stack.removeAt(stack.lastIndex)
     }
     stack.add(detail)
+    return true
+}
+
+internal inline fun <reified Anchor : Screen> clearEntriesAbove(
+    stack: MutableList<NavKey>,
+): Boolean {
+    val anchorIndex = stack.indexOfLast { it is Anchor }
+    if (anchorIndex < 0 || anchorIndex == stack.lastIndex) return false
+    while (stack.lastIndex > anchorIndex) {
+        stack.removeAt(stack.lastIndex)
+    }
     return true
 }

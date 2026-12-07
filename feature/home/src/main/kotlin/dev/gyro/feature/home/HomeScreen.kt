@@ -87,6 +87,7 @@ fun HomeScreen(
     onWarmUpPlayer: () -> Unit = {},
     selectedRemoteSourceId: String? = null,
     favoritesViewModel: FavoritesViewModel? = null,
+    onTabChanged: (HomeTab) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
@@ -251,6 +252,7 @@ fun HomeScreen(
             viewModel.deletePlaybackRecord(uriString.toUri())
         },
         favoritesViewModel = favoritesViewModel,
+        onTabChanged = onTabChanged,
         modifier = modifier
     )
 }
@@ -312,6 +314,7 @@ fun HomeContent(
     isPermissionPermanentlyDenied: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     favoritesViewModel: FavoritesViewModel? = null,
+    onTabChanged: (HomeTab) -> Unit = {},
 ) {
     var currentTab by rememberSaveable { mutableStateOf(HomeTab.LOCAL) }
     var showStreamDialog by remember { mutableStateOf(false) }
@@ -411,6 +414,7 @@ fun HomeContent(
             GyroFloatingNavigationBar(
                 currentTab = currentTab,
                 onTabSelected = { tab ->
+                    val changed = tab != currentTab
                     currentTab = tab
                     if (tab != HomeTab.NETWORK && isNetworkSearching) {
                         isNetworkSearching = false
@@ -419,6 +423,9 @@ fun HomeContent(
                     if (tab != HomeTab.PLAYLIST && isPlaylistSearching) {
                         isPlaylistSearching = false
                         playlistSearchQuery = ""
+                    }
+                    if (changed) {
+                        onTabChanged(tab)
                     }
                 },
             )

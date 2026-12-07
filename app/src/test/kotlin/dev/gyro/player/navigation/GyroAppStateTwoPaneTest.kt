@@ -46,4 +46,27 @@ class GyroAppStateTwoPaneTest {
         assertFalse(replaced)
         assertEquals(listOf(Screen.Home), stack)
     }
+
+    @Test
+    fun clearEntriesAbove_removesDetailEntriesAboveHome() {
+        val stack: MutableList<NavKey> = mutableListOf(
+            Screen.Home,
+            Screen.FolderDetail("Movies"),
+        )
+
+        val cleared = clearEntriesAbove<Screen.Home>(stack)
+
+        assertTrue(cleared)
+        assertEquals(listOf(Screen.Home), stack)
+    }
+
+    @Test
+    fun clearEntriesAbove_returnsFalseWhenHomeIsAtTop() {
+        val stack: MutableList<NavKey> = mutableListOf(Screen.Home)
+
+        val cleared = clearEntriesAbove<Screen.Home>(stack)
+
+        assertFalse(cleared)
+        assertEquals(listOf(Screen.Home), stack)
+    }
 }
