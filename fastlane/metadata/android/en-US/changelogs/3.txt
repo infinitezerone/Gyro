@@ -1,0 +1,6 @@
+v1.0.2:
+- Persisted sort order and view mode across Local, Folder, Network, Playlist, Remote Browser, and Subtitle Fonts screens
+- Improved foldable and large-screen layouts: adaptive two-pane widths, clearing stale right-pane detail on bottom tab switch, pane-aware centering, and proportional settings rows
+- Adapted the player to wide layout on unfolded foldables/tablets, added 4-edge display cutout avoidance, and hid the inert orientation toggle on large screens
+- Fixed Play from Start metadata retention and hardware-decoder wedge fingerprint recording
+- Refined design-system palette contrast and player decoder dropdown styling
