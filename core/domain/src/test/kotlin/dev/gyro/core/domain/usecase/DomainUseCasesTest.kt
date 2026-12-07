@@ -1687,6 +1687,42 @@ class DomainUseCasesTest {
         runCurrent()
         assertEquals(1.0f, engine.state.value.speed, 0.001f)
     }
+
+    @Test
+    fun testLoadMediaUseCase_startPositionZeroStartsAtZeroWhilePreservingHeadersAndPerFileState() = runCaseTest {
+        val streamUri = TestUri("https://cdn.example.com/episode1.mkv")
+        historyRepo.saveProgress(
+            uri = streamUri,
+            positionMs = 45_000L,
+            durationMs = 120_000L,
+            title = "Episode 1",
+            perFileState = dev.gyro.core.model.PerFilePlaybackState(
+                subtitleDelaySec = 0.8,
+                audioDelaySec = -0.3,
+            ),
+            httpHeaders = mapOf("Authorization" to "Bearer saved-token"),
+        )
+        val session = buildSession()
+        engine.setBackgroundPlaybackAllowed(true)
+
+        session.load(
+            PlaybackSource.Single(
+                uri = streamUri,
+                displayTitle = "Episode 1",
+                startPositionOverrideMs = 0L,
+            ),
+        )
+        runCurrent()
+
+        val loadfile = fakeBridge.commands.last { it.firstOrNull() == "loadfile" }
+        assertFalse(loadfile.last().contains("start=+"))
+        assertEquals("%33%Authorization: Bearer saved-token", fakeBridge.properties["http-header-fields"])
+
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+        assertEquals(0.8, fakeBridge.getPropertyDouble("sub-delay") ?: Double.NaN, 0.001)
+        assertEquals(-0.3, fakeBridge.getPropertyDouble("audio-delay") ?: Double.NaN, 0.001)
+    }
 }
 
 /** The feed never reports data it has not scanned, so any value here is a real snapshot. */

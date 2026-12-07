@@ -151,18 +151,14 @@ internal class MediaLoadOrchestrator(
             currentCoroutineContext().ensureActive()
             if (!isCurrentLoad()) return@launchLoad
 
-            val progress = if (startPosOverrideMs != null) {
-                null
-            } else {
-                historyRepository.getProgress(targetUri)
-            }
+            val progress = historyRepository.getProgress(targetUri)
             val startPos = startPosOverrideMs?.coerceAtLeast(0L)
                 ?: if (settings.autoResume && progress != null && !progress.isCompleted && progress.positionMs >= 2000L) {
                     progress.positionMs
                 } else {
                     0L
                 }
-            val initialDuration = progress?.durationMs
+            val initialDuration = progress?.durationMs?.takeIf { it > 0L }
                 ?: if (startPosOverrideMs != null) engine.state.value.durationMs else 0L
             val effectiveWidth = if (resolvedWidth > 0) resolvedWidth else (progress?.videoWidth ?: 0)
             val effectiveHeight = if (resolvedHeight > 0) resolvedHeight else (progress?.videoHeight ?: 0)
