@@ -208,6 +208,8 @@ fun HomeScreen(
         },
         onSelectLocalFolderViewMode = viewModel::setLocalFolderViewMode,
         onSelectLocalFolderSortOrder = viewModel::setLocalFolderSortOrder,
+        onSelectNetworkSourceViewMode = viewModel::setNetworkSourceViewMode,
+        onSelectNetworkSourceSortOrder = viewModel::setNetworkSourceSortOrder,
         onRefresh = { viewModel.refreshVideos() },
         onPlayNetworkStream = { uri ->
             viewModel.recordNetworkStream(uri)
@@ -304,6 +306,8 @@ fun HomeContent(
     onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
     onSelectLocalFolderViewMode: (dev.gyro.feature.home.component.FolderViewMode) -> Unit = {},
     onSelectLocalFolderSortOrder: (dev.gyro.feature.home.component.FolderSortOrder) -> Unit = {},
+    onSelectNetworkSourceViewMode: (NetworkSourceViewMode) -> Unit = {},
+    onSelectNetworkSourceSortOrder: (NetworkSourceSortOrder) -> Unit = {},
     modifier: Modifier = Modifier,
     isPermissionPermanentlyDenied: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -533,6 +537,10 @@ fun HomeContent(
                     searchQuery = networkSearchQuery,
                     listState = networkListState,
                     collapseProgressProvider = collapseProgressProvider,
+                    viewMode = uiState.networkSourceViewMode,
+                    sortOrder = uiState.networkSourceSortOrder,
+                    onSelectViewMode = onSelectNetworkSourceViewMode,
+                    onSelectSortOrder = onSelectNetworkSourceSortOrder,
                     contentPadding = contentPadding,
                 )
             }

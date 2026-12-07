@@ -70,6 +70,8 @@ data class HomeUiState(
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
     val localFolderViewMode: FolderViewMode = FolderViewMode.GRID,
     val localFolderSortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
+    val networkSourceViewMode: NetworkSourceViewMode = NetworkSourceViewMode.GRID,
+    val networkSourceSortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
 )
 
 @HiltViewModel
@@ -175,10 +177,21 @@ class HomeViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
-    private val localFolderPrefs = settingsRepository.settings
+    private data class HomeTabDisplayPrefs(
+        val localFolderViewMode: FolderViewMode = FolderViewMode.GRID,
+        val localFolderSortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
+        val networkSourceViewMode: NetworkSourceViewMode = NetworkSourceViewMode.GRID,
+        val networkSourceSortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
+    )
+
+    private val tabDisplayPrefs = settingsRepository.settings
         .map {
-            FolderViewMode.fromSettingsValue(it.localFolderViewMode, FolderViewMode.GRID) to
-                FolderSortOrder.fromSettingsValue(it.localFolderSortOrder)
+            HomeTabDisplayPrefs(
+                localFolderViewMode = FolderViewMode.fromSettingsValue(it.localFolderViewMode, FolderViewMode.GRID),
+                localFolderSortOrder = FolderSortOrder.fromSettingsValue(it.localFolderSortOrder),
+                networkSourceViewMode = NetworkSourceViewMode.fromSettingsValue(it.networkSourceViewMode),
+                networkSourceSortOrder = NetworkSourceSortOrder.fromSettingsValue(it.networkSourceSortOrder),
+            )
         }
         .distinctUntilChanged()
 
@@ -200,16 +213,18 @@ class HomeViewModel @Inject constructor(
         // 权限是 repo 层的应用级状态（SSOT），这里直接投影到 UI 状态
         mediaRepository.mediaPermission,
         mediaRepository.observeIsSyncing(),
-        localFolderPrefs,
-    ) { state, permission, isSyncing, (folderViewMode, folderSortOrder) ->
+        tabDisplayPrefs,
+    ) { state, permission, isSyncing, displayPrefs ->
         state.copy(
             hasPermission = permission.snapshot.granted,
             isPartialPermission = permission.snapshot.isPartial,
             isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
             isLocalAccessResolved = true,
             isRefreshing = isSyncing,
-            localFolderViewMode = folderViewMode,
-            localFolderSortOrder = folderSortOrder,
+            localFolderViewMode = displayPrefs.localFolderViewMode,
+            localFolderSortOrder = displayPrefs.localFolderSortOrder,
+            networkSourceViewMode = displayPrefs.networkSourceViewMode,
+            networkSourceSortOrder = displayPrefs.networkSourceSortOrder,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -263,6 +278,18 @@ class HomeViewModel @Inject constructor(
     fun setLocalFolderSortOrder(order: FolderSortOrder) {
         viewModelScope.launch {
             settingsRepository.setLocalFolderSortOrder(order.toSettingsValue())
+        }
+    }
+
+    fun setNetworkSourceViewMode(mode: NetworkSourceViewMode) {
+        viewModelScope.launch {
+            settingsRepository.setNetworkSourceViewMode(mode.toSettingsValue())
+        }
+    }
+
+    fun setNetworkSourceSortOrder(order: NetworkSourceSortOrder) {
+        viewModelScope.launch {
+            settingsRepository.setNetworkSourceSortOrder(order.toSettingsValue())
         }
     }
 

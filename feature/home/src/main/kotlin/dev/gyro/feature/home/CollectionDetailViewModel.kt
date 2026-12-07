@@ -51,16 +51,30 @@ class CollectionDetailViewModel @AssistedInject constructor(
     val events: SharedFlow<CollectionDetailEvent> = _events.asSharedFlow()
 
     val viewMode: StateFlow<PlaylistViewMode> = settingsRepository.settings
-        .map { PlaylistViewMode.fromSettingsValue(it.playlistViewMode) }
+        .map { PlaylistViewMode.fromSettingsValue(it.collectionDetailViewMode) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PlaylistViewMode.LIST,
         )
 
+    val sortOrder: StateFlow<PlaylistSortOrder> = settingsRepository.settings
+        .map { PlaylistSortOrder.fromSettingsValue(it.collectionDetailSortOrder) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlaylistSortOrder(),
+        )
+
     fun setViewMode(mode: PlaylistViewMode) {
         viewModelScope.launch {
-            settingsRepository.setPlaylistViewMode(mode.toSettingsValue())
+            settingsRepository.setCollectionDetailViewMode(mode.toSettingsValue())
+        }
+    }
+
+    fun setSortOrder(order: PlaylistSortOrder) {
+        viewModelScope.launch {
+            settingsRepository.setCollectionDetailSortOrder(order.toSettingsValue())
         }
     }
 

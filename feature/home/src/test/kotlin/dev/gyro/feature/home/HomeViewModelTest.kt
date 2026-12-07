@@ -368,6 +368,14 @@ class HomeViewModelTest {
                 settingsState.value = settingsState.value.copy(localFolderSortOrder = firstArg())
                 settingsState.value
             }
+            io.mockk.coEvery { setNetworkSourceViewMode(any()) } coAnswers {
+                settingsState.value = settingsState.value.copy(networkSourceViewMode = firstArg())
+                settingsState.value
+            }
+            io.mockk.coEvery { setNetworkSourceSortOrder(any()) } coAnswers {
+                settingsState.value = settingsState.value.copy(networkSourceSortOrder = firstArg())
+                settingsState.value
+            }
         }
         val vm = HomeViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
@@ -391,10 +399,17 @@ class HomeViewModelTest {
 
         vm.setLocalFolderViewMode(dev.gyro.feature.home.component.FolderViewMode.LIST)
         vm.setLocalFolderSortOrder(dev.gyro.feature.home.component.FolderSortOrder.VIDEO_COUNT_DESC)
+        vm.setNetworkSourceViewMode(NetworkSourceViewMode.LIST)
+        vm.setNetworkSourceSortOrder(NetworkSourceSortOrder(NetworkSourceSortField.HOST, isAscending = false))
         advanceUntilIdle()
 
         assertEquals(dev.gyro.feature.home.component.FolderViewMode.LIST, latestState?.localFolderViewMode)
         assertEquals(dev.gyro.feature.home.component.FolderSortOrder.VIDEO_COUNT_DESC, latestState?.localFolderSortOrder)
+        assertEquals(NetworkSourceViewMode.LIST, latestState?.networkSourceViewMode)
+        assertEquals(
+            NetworkSourceSortOrder(NetworkSourceSortField.HOST, isAscending = false),
+            latestState?.networkSourceSortOrder,
+        )
         job.cancel()
     }
 }

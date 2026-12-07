@@ -67,6 +67,7 @@ fun CollectionDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var addMenuExpanded by remember { mutableStateOf(false) }
@@ -77,11 +78,8 @@ fun CollectionDetailScreen(
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
-    var sortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
-    var sortAscending by rememberSaveable { mutableStateOf(false) }
 
-    val sortOrder = PlaylistSortOrder(field = sortField, isAscending = sortAscending)
-    val sortedChildren = remember(state.children, state.childCounts, sortField, sortAscending) {
+    val sortedChildren = remember(state.children, state.childCounts, sortOrder) {
         sortFavoriteNodes(state.children, state.childCounts, sortOrder)
     }
 
@@ -201,10 +199,7 @@ fun CollectionDetailScreen(
                             PlaylistSortToolbar(
                                 itemCount = sortedChildren.size,
                                 sortOrder = sortOrder,
-                                onSelectSortOrder = { next ->
-                                    sortField = next.field
-                                    sortAscending = next.isAscending
-                                },
+                                onSelectSortOrder = viewModel::setSortOrder,
                                 viewMode = viewMode,
                                 onSelectViewMode = viewModel::setViewMode,
                                 showItemCountOption = sortedChildren.any { it.isFolder },

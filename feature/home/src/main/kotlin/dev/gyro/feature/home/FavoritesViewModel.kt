@@ -75,9 +75,23 @@ class FavoritesViewModel @Inject constructor(
             initialValue = PlaylistViewMode.LIST,
         )
 
+    val sortOrder: StateFlow<PlaylistSortOrder> = settingsRepository.settings
+        .map { PlaylistSortOrder.fromSettingsValue(it.playlistSortOrder) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = PlaylistSortOrder(),
+        )
+
     fun setViewMode(mode: PlaylistViewMode) {
         viewModelScope.launch {
             settingsRepository.setPlaylistViewMode(mode.toSettingsValue())
+        }
+    }
+
+    fun setSortOrder(order: PlaylistSortOrder) {
+        viewModelScope.launch {
+            settingsRepository.setPlaylistSortOrder(order.toSettingsValue())
         }
     }
 

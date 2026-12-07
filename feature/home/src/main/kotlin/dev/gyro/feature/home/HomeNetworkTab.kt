@@ -78,18 +78,61 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.defaultPort
 
 enum class NetworkSourceViewMode {
     LIST,
-    GRID,
+    GRID;
+
+    fun toSettingsValue(): String = when (this) {
+        LIST -> UserSettings.VIEW_MODE_LIST
+        GRID -> UserSettings.VIEW_MODE_GRID
+    }
+
+    companion object {
+        fun fromSettingsValue(raw: String): NetworkSourceViewMode = when (raw) {
+            UserSettings.VIEW_MODE_LIST -> LIST
+            else -> GRID
+        }
+    }
 }
 
 enum class NetworkSourceSortField {
     NAME,
     PROTOCOL,
     HOST,
-    STATUS,
+    STATUS;
+
+    fun defaultAscending(): Boolean = this != STATUS
+}
+
+data class NetworkSourceSortOrder(
+    val field: NetworkSourceSortField = NetworkSourceSortField.NAME,
+    val isAscending: Boolean = true,
+) {
+    fun selectField(newField: NetworkSourceSortField): NetworkSourceSortOrder =
+        if (newField == field) {
+            toggleDirection()
+        } else {
+            NetworkSourceSortOrder(field = newField, isAscending = newField.defaultAscending())
+        }
+
+    fun toggleDirection(): NetworkSourceSortOrder = copy(isAscending = !isAscending)
+
+    fun toSettingsValue(): String = "${field.name}_${if (isAscending) "ASC" else "DESC"}"
+
+    companion object {
+        fun fromSettingsValue(raw: String): NetworkSourceSortOrder {
+            val suffixAsc = raw.endsWith("_ASC")
+            val suffixDesc = raw.endsWith("_DESC")
+            if (!suffixAsc && !suffixDesc) return NetworkSourceSortOrder()
+            val fieldName = if (suffixAsc) raw.removeSuffix("_ASC") else raw.removeSuffix("_DESC")
+            val parsedField = NetworkSourceSortField.entries.firstOrNull { it.name == fieldName }
+                ?: return NetworkSourceSortOrder()
+            return NetworkSourceSortOrder(field = parsedField, isAscending = suffixAsc)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,14 +172,17 @@ fun HomeNetworkTab(
     searchQuery: String = "",
     listState: LazyListState = rememberLazyListState(),
     collapseProgressProvider: () -> Float = { 0f },
+    viewMode: NetworkSourceViewMode = NetworkSourceViewMode.GRID,
+    sortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
+    onSelectViewMode: (NetworkSourceViewMode) -> Unit = {},
+    onSelectSortOrder: (NetworkSourceSortOrder) -> Unit = {},
 ) {
     val isLanAvailable = rememberIsLanAvailable()
     var sourceActionTarget by remember { mutableStateOf<RemoteSource?>(null) }
     var sourceDeleteTarget by remember { mutableStateOf<RemoteSource?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var viewMode by rememberSaveable { mutableStateOf(NetworkSourceViewMode.GRID) }
-    var sortField by rememberSaveable { mutableStateOf(NetworkSourceSortField.NAME) }
-    var sortAscending by rememberSaveable { mutableStateOf(true) }
+    val sortField = sortOrder.field
+    val sortAscending = sortOrder.isAscending
 
     val trimmedQuery = remember(searchQuery) { searchQuery.trim() }
     val filteredSources = remember(
@@ -342,16 +388,9 @@ fun HomeNetworkTab(
                             viewMode = viewMode,
                             sortField = sortField,
                             sortAscending = sortAscending,
-                            onSelectViewMode = { viewMode = it },
-                            onSelectSortField = { field ->
-                                if (sortField == field) {
-                                    sortAscending = !sortAscending
-                                } else {
-                                    sortField = field
-                                    sortAscending = field != NetworkSourceSortField.STATUS
-                                }
-                            },
-                            onToggleDirection = { sortAscending = !sortAscending },
+                            onSelectViewMode = onSelectViewMode,
+                            onSelectSortField = { field -> onSelectSortOrder(sortOrder.selectField(field)) },
+                            onToggleDirection = { onSelectSortOrder(sortOrder.toggleDirection()) },
                         )
                     }
                 } else {

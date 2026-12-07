@@ -66,10 +66,12 @@ fun HomePlaylistTab(
     var moveTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var deleteTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
     var detailTargetNode by remember { mutableStateOf<FavoriteNode?>(null) }
-    var sortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
-    var sortAscending by rememberSaveable { mutableStateOf(false) }
+    var fallbackSortField by rememberSaveable { mutableStateOf(PlaylistSortField.CREATED_AT) }
+    var fallbackSortAscending by rememberSaveable { mutableStateOf(false) }
     var fallbackViewMode by rememberSaveable { mutableStateOf(PlaylistViewMode.LIST) }
     val viewMode = favoritesViewModel?.viewMode?.collectAsStateWithLifecycle()?.value ?: fallbackViewMode
+    val sortOrder = favoritesViewModel?.sortOrder?.collectAsStateWithLifecycle()?.value
+        ?: PlaylistSortOrder(field = fallbackSortField, isAscending = fallbackSortAscending)
     val onSelectViewMode: (PlaylistViewMode) -> Unit = { mode ->
         if (favoritesViewModel != null) {
             favoritesViewModel.setViewMode(mode)
@@ -77,8 +79,15 @@ fun HomePlaylistTab(
             fallbackViewMode = mode
         }
     }
+    val onSelectSortOrder: (PlaylistSortOrder) -> Unit = { next ->
+        if (favoritesViewModel != null) {
+            favoritesViewModel.setSortOrder(next)
+        } else {
+            fallbackSortField = next.field
+            fallbackSortAscending = next.isAscending
+        }
+    }
 
-    val sortOrder = PlaylistSortOrder(field = sortField, isAscending = sortAscending)
     val trimmedQuery = remember(searchQuery) { searchQuery.trim() }
     val searchPool = if (favoritesState.allNodes.isNotEmpty()) {
         favoritesState.allNodes
@@ -91,8 +100,7 @@ fun HomePlaylistTab(
         favoritesState.childCounts,
         isSearching,
         trimmedQuery,
-        sortField,
-        sortAscending,
+        sortOrder,
     ) {
         val base = if (isSearching && trimmedQuery.isNotEmpty()) {
             searchPool.filter { node ->
@@ -167,10 +175,7 @@ fun HomePlaylistTab(
                     PlaylistSortToolbar(
                         itemCount = displayedNodes.size,
                         sortOrder = sortOrder,
-                        onSelectSortOrder = { next ->
-                            sortField = next.field
-                            sortAscending = next.isAscending
-                        },
+                        onSelectSortOrder = onSelectSortOrder,
                         viewMode = viewMode,
                         onSelectViewMode = onSelectViewMode,
                         showItemCountOption = displayedNodes.any { it.isFolder },

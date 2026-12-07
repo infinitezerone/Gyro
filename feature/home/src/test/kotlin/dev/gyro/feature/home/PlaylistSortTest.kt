@@ -47,4 +47,15 @@ class PlaylistSortTest {
         )
         assertEquals(listOf("folderB", "folderA", "item2", "item1"), sorted.map { it.id })
     }
+
+    @Test
+    fun `playlist and network sort order round-trip cleanly with safe fallback`() {
+        val playlistOrder = PlaylistSortOrder(field = PlaylistSortField.ITEM_COUNT, isAscending = false)
+        assertEquals(playlistOrder, PlaylistSortOrder.fromSettingsValue(playlistOrder.toSettingsValue()))
+        assertEquals(PlaylistSortOrder(), PlaylistSortOrder.fromSettingsValue("UNKNOWN_FIELD_ASC"))
+
+        val networkOrder = NetworkSourceSortOrder(field = NetworkSourceSortField.STATUS, isAscending = false)
+        assertEquals(networkOrder, NetworkSourceSortOrder.fromSettingsValue(networkOrder.toSettingsValue()))
+        assertEquals(NetworkSourceSortOrder(), NetworkSourceSortOrder.fromSettingsValue("INVALID"))
+    }
 }

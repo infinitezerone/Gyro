@@ -285,6 +285,20 @@ data class PlaylistSortOrder(
         }
 
     fun toggleDirection(): PlaylistSortOrder = copy(isAscending = !isAscending)
+
+    fun toSettingsValue(): String = "${field.name}_${if (isAscending) "ASC" else "DESC"}"
+
+    companion object {
+        fun fromSettingsValue(raw: String): PlaylistSortOrder {
+            val suffixAsc = raw.endsWith("_ASC")
+            val suffixDesc = raw.endsWith("_DESC")
+            if (!suffixAsc && !suffixDesc) return PlaylistSortOrder()
+            val fieldName = if (suffixAsc) raw.removeSuffix("_ASC") else raw.removeSuffix("_DESC")
+            val parsedField = PlaylistSortField.entries.firstOrNull { it.name == fieldName }
+                ?: return PlaylistSortOrder()
+            return PlaylistSortOrder(field = parsedField, isAscending = suffixAsc)
+        }
+    }
 }
 
 internal fun sortFavoriteNodes(
