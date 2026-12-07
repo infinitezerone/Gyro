@@ -439,52 +439,52 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         val parsedHost = parsed.host?.takeIf { it.isNotBlank() } ?: return null
         val (parsedUsername, parsedPassword) = parseUserInfo(parsed.rawUserInfo)
         val hasCredential = parsedUsername != null
-        val appliedForm = when (scheme) {
-            "smb" -> {
-                val portStr = if (parsed.port > 0) parsed.port.toString() else "445"
-                val firstShare = parsed.path
-                    ?.split('/')
-                    ?.firstOrNull { it.isNotBlank() }
-                    .orEmpty()
-                form.copy(
-                    params = (form.params as? RemoteSourceParams.Smb ?: RemoteSourceParams.Smb())
-                        .copy(share = firstShare.ifEmpty { form.share }),
-                    name = form.name.ifBlank { parsedHost },
-                    host = parsedHost,
-                    port = portStr,
-                )
-            }
-            "http", "https", "dav", "davs", "webdav", "webdavs" -> {
-                val tls = scheme in setOf("https", "davs", "webdavs")
-                val keepOpenList = form.type == RemoteSourceType.OPENLIST && scheme in setOf("http", "https")
-                val defaultPort = if (tls) 443 else if (keepOpenList) 5244 else 80
-                val portStr = (if (parsed.port > 0) parsed.port else defaultPort).toString()
-                val path = parsed.path?.takeIf { it.isNotBlank() && it != "/" }.orEmpty()
-                val nextParams = if (keepOpenList) {
-                    (form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList())
-                        .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
-                } else {
-                    (form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
-                        .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
-                }
-                form.copy(
-                    params = nextParams,
-                    name = form.name.ifBlank { parsedHost },
-                    host = parsedHost,
-                    port = portStr,
-                )
-            }
-            else -> return null
+        val (defaultPort, nextParams) = resolveParsedServerParams(form, parsed, scheme) ?: return null
+        val portStr = (if (parsed.port > 0) parsed.port else defaultPort).toString()
+        return form.copy(
+            params = nextParams,
+            name = form.name.ifBlank { parsedHost },
+            host = parsedHost,
+            port = portStr,
+            isAnonymous = if (hasCredential) false else form.isAnonymous,
+            username = parsedUsername ?: form.username,
+            passwordState = if (hasCredential && parsedPassword != null) {
+                PasswordInputState.Editing(parsedPassword)
+            } else {
+                form.passwordState
+            },
+        )
+    }
+
+    private fun resolveParsedServerParams(
+        form: RemoteSourceForm,
+        parsed: URI,
+        scheme: String,
+    ): Pair<Int, RemoteSourceParams>? = when (scheme) {
+        "smb" -> {
+            val firstShare = parsed.path
+                ?.split('/')
+                ?.firstOrNull { it.isNotBlank() }
+                .orEmpty()
+            val smbParams = (form.params as? RemoteSourceParams.Smb ?: RemoteSourceParams.Smb())
+                .copy(share = firstShare.ifEmpty { form.share })
+            445 to smbParams
         }
-        return if (hasCredential) {
-            appliedForm.copy(
-                isAnonymous = false,
-                username = parsedUsername,
-                passwordState = parsedPassword?.let { PasswordInputState.Editing(it) } ?: appliedForm.passwordState,
-            )
-        } else {
-            appliedForm
+        in HTTP_LIKE_SCHEMES -> {
+            val tls = scheme in TLS_HTTP_SCHEMES
+            val keepOpenList = form.type == RemoteSourceType.OPENLIST && scheme in OPENLIST_HTTP_SCHEMES
+            val defaultHttpPort = if (tls) 443 else if (keepOpenList) 5244 else 80
+            val path = parsed.path?.takeIf { it.isNotBlank() && it != "/" }.orEmpty()
+            val httpParams = if (keepOpenList) {
+                (form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList())
+                    .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
+            } else {
+                (form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
+                    .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
+            }
+            defaultHttpPort to httpParams
         }
+        else -> null
     }
 
     private fun parseUserInfo(rawUserInfo: String?): Pair<String?, String?> {
@@ -501,9 +501,10 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrDefault(value)
 
     companion object {
-        private val SUPPORTED_SERVER_SCHEMES = setOf(
-            "smb", "http", "https", "dav", "davs", "webdav", "webdavs",
-        )
+        private val TLS_HTTP_SCHEMES = setOf("https", "davs", "webdavs")
+        private val OPENLIST_HTTP_SCHEMES = setOf("http", "https")
+        private val HTTP_LIKE_SCHEMES = setOf("http", "https", "dav", "davs", "webdav", "webdavs")
+        private val SUPPORTED_SERVER_SCHEMES = setOf("smb") + HTTP_LIKE_SCHEMES
 
         /** 识别剪贴板内容是否为合法的远程服务器地址，返回标准化展示文案。 */
         fun extractClipboardServerUrl(raw: String?): String? {
