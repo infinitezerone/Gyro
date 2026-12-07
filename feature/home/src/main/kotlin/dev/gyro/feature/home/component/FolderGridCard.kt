@@ -25,6 +25,7 @@ import androidx.core.net.toUri
 import dev.gyro.core.designsystem.component.GyroFolderIcon
 import dev.gyro.core.designsystem.component.expressivePress
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.home.VideoThumbnail
 
 /**
@@ -32,7 +33,20 @@ import dev.gyro.feature.home.VideoThumbnail
  */
 enum class FolderViewMode {
     GRID,
-    LIST,
+    LIST;
+
+    fun toSettingsValue(): String = when (this) {
+        GRID -> UserSettings.VIEW_MODE_GRID
+        LIST -> UserSettings.VIEW_MODE_LIST
+    }
+
+    companion object {
+        fun fromSettingsValue(raw: String, default: FolderViewMode = GRID): FolderViewMode = when (raw) {
+            UserSettings.VIEW_MODE_GRID -> GRID
+            UserSettings.VIEW_MODE_LIST -> LIST
+            else -> default
+        }
+    }
 }
 
 /**

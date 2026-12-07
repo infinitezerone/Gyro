@@ -22,6 +22,7 @@ import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.feature.home.component.FolderViewMode
 import dev.gyro.feature.home.component.folderReadableLabel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ data class FolderDetailUiState(
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
+    val viewMode: FolderViewMode = FolderViewMode.LIST,
 )
 
 @HiltViewModel(assistedFactory = FolderDetailViewModel.Factory::class)
@@ -64,7 +66,11 @@ class FolderDetailViewModel @AssistedInject constructor(
         mediaPermission = mediaRepository.mediaPermission,
         initialFolder = folderName,
         started = SharingStarted.Eagerly,
+        persistedSortOrder = settingsRepository.settings.map { parseVideoSortOrder(it.folderDetailSortOrder) },
     )
+    private val viewModeFlow = settingsRepository.settings
+        .map { FolderViewMode.fromSettingsValue(it.folderDetailViewMode, FolderViewMode.LIST) }
+        .distinctUntilChanged()
     private val _isSearching = MutableStateFlow(false)
     private val _events = MutableSharedFlow<FolderDetailEvent>()
     val events: SharedFlow<FolderDetailEvent> = _events.asSharedFlow()
@@ -87,12 +93,14 @@ class FolderDetailViewModel @AssistedInject constructor(
         observeMediaFeedUseCase(queryState.flow),
         queryState.flow,
         _isSearching,
-    ) { feed, query, isSearching ->
+        viewModeFlow,
+    ) { feed, query, isSearching, viewMode ->
         FolderDetailUiState(
             mediaFeed = feed,
             searchQuery = query.searchQuery,
             isSearching = isSearching,
             sortOrder = query.sortOrder,
+            viewMode = viewMode,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -151,7 +159,16 @@ class FolderDetailViewModel @AssistedInject constructor(
     }
 
     fun setSortOrder(order: VideoSortOrder) {
-        queryState.setSortOrder(order)
+        queryState.resetPages()
+        viewModelScope.launch {
+            settingsRepository.setFolderDetailSortOrder(order.name)
+        }
+    }
+
+    fun setViewMode(mode: FolderViewMode) {
+        viewModelScope.launch {
+            settingsRepository.setFolderDetailViewMode(mode.toSettingsValue())
+        }
     }
 
     fun loadMore() {
@@ -176,7 +193,7 @@ class FolderDetailViewModel @AssistedInject constructor(
         return mediaRepository.getFiltered(
             folder = folder,
             search = query.searchQuery,
-            sort = query.sortOrder.toMediaSort(),
+            sort = uiState.value.sortOrder.toMediaSort(),
             limit = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1,
         )
     }
@@ -227,3 +244,6 @@ class FolderDetailViewModel @AssistedInject constructor(
         VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
     }
 }
+
+private fun parseVideoSortOrder(raw: String): VideoSortOrder =
+    VideoSortOrder.entries.firstOrNull { it.name == raw } ?: VideoSortOrder.DATE_MODIFIED_DESC

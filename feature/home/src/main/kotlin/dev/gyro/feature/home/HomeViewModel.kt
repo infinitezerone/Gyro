@@ -31,6 +31,8 @@ import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.feature.home.component.FolderSortOrder
+import dev.gyro.feature.home.component.FolderViewMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -66,6 +68,8 @@ data class HomeUiState(
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
+    val localFolderViewMode: FolderViewMode = FolderViewMode.GRID,
+    val localFolderSortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
 )
 
 @HiltViewModel
@@ -171,6 +175,13 @@ class HomeViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
+    private val localFolderPrefs = settingsRepository.settings
+        .map {
+            FolderViewMode.fromSettingsValue(it.localFolderViewMode, FolderViewMode.GRID) to
+                FolderSortOrder.fromSettingsValue(it.localFolderSortOrder)
+        }
+        .distinctUntilChanged()
+
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
             observeMediaFeedUseCase(queryState.flow),
@@ -189,13 +200,16 @@ class HomeViewModel @Inject constructor(
         // 权限是 repo 层的应用级状态（SSOT），这里直接投影到 UI 状态
         mediaRepository.mediaPermission,
         mediaRepository.observeIsSyncing(),
-    ) { state, permission, isSyncing ->
+        localFolderPrefs,
+    ) { state, permission, isSyncing, (folderViewMode, folderSortOrder) ->
         state.copy(
             hasPermission = permission.snapshot.granted,
             isPartialPermission = permission.snapshot.isPartial,
             isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
             isLocalAccessResolved = true,
             isRefreshing = isSyncing,
+            localFolderViewMode = folderViewMode,
+            localFolderSortOrder = folderSortOrder,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -238,6 +252,18 @@ class HomeViewModel @Inject constructor(
 
     fun setSortOrder(order: VideoSortOrder) {
         queryState.setSortOrder(order)
+    }
+
+    fun setLocalFolderViewMode(mode: FolderViewMode) {
+        viewModelScope.launch {
+            settingsRepository.setLocalFolderViewMode(mode.toSettingsValue())
+        }
+    }
+
+    fun setLocalFolderSortOrder(order: FolderSortOrder) {
+        viewModelScope.launch {
+            settingsRepository.setLocalFolderSortOrder(order.toSettingsValue())
+        }
     }
 
     /**

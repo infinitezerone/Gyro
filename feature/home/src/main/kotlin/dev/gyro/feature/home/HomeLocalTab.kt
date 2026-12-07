@@ -104,13 +104,15 @@ fun HomeLocalTab(
     onSelectPartialVideos: () -> Unit = onRequestPermission,
     onOpenAppSettings: () -> Unit = onRequestPermission,
     onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
+    onSelectViewMode: (FolderViewMode) -> Unit = {},
+    onSelectSortOrder: (FolderSortOrder) -> Unit = {},
     onRefresh: () -> Unit = {},
     isPermissionPermanentlyDenied: Boolean = false,
     gridState: LazyGridState = rememberLazyGridState(),
     collapseProgressProvider: () -> Float = { 0f },
 ) {
-    var folderViewMode by rememberSaveable { mutableStateOf(FolderViewMode.GRID) }
-    var folderSortOrder by rememberSaveable { mutableStateOf(FolderSortOrder.NAME_ASC) }
+    val folderViewMode = uiState.localFolderViewMode
+    val folderSortOrder = uiState.localFolderSortOrder
     var folderActionTarget by remember { mutableStateOf<FolderActionTarget?>(null) }
 
     folderActionTarget?.let { target ->
@@ -300,8 +302,8 @@ fun HomeLocalTab(
                         folderCount = folderSummaries.size,
                         viewMode = folderViewMode,
                         sortOrder = folderSortOrder,
-                        onSelectViewMode = { folderViewMode = it },
-                        onSelectSortOrder = { folderSortOrder = it },
+                        onSelectViewMode = onSelectViewMode,
+                        onSelectSortOrder = onSelectSortOrder,
                         horizontalPadding = headerHorizontalPadding,
                     )
                 }

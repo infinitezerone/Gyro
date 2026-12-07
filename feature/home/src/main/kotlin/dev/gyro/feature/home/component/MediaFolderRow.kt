@@ -54,6 +54,13 @@ enum class FolderSortOrder {
         TOTAL_SIZE_DESC -> TOTAL_SIZE_ASC
         TOTAL_SIZE_ASC -> TOTAL_SIZE_DESC
     }
+
+    fun toSettingsValue(): String = name
+
+    companion object {
+        fun fromSettingsValue(raw: String): FolderSortOrder =
+            entries.firstOrNull { it.name == raw } ?: NAME_ASC
+    }
 }
 
 /**

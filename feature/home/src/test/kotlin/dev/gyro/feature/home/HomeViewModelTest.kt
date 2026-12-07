@@ -352,4 +352,49 @@ class HomeViewModelTest {
         assertFalse(playlistCalled)
         assertEquals("https://cdn.example.com/live/master.m3u8", singleUri?.toString())
     }
+
+    @Test
+    fun localFolderViewAndSort_persistViaSettingsRepository() = runTest(testDispatcher) {
+        every { mediaRepo.observeIsSyncing() } returns MutableStateFlow(false)
+        every { mediaRepo.observeVideos() } returns MutableStateFlow(emptyList())
+        val settingsState = MutableStateFlow(UserSettings())
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns settingsState
+            io.mockk.coEvery { setLocalFolderViewMode(any()) } coAnswers {
+                settingsState.value = settingsState.value.copy(localFolderViewMode = firstArg())
+                settingsState.value
+            }
+            io.mockk.coEvery { setLocalFolderSortOrder(any()) } coAnswers {
+                settingsState.value = settingsState.value.copy(localFolderSortOrder = firstArg())
+                settingsState.value
+            }
+        }
+        val vm = HomeViewModel(
+            observeMediaFeedUseCase = observeMediaFeedUseCase,
+            mediaRepository = mediaRepo,
+            customFolderRepository = customFolderRepo,
+            playbackHistoryRepository = historyRepo,
+            remoteSourceRepository = mockk(relaxed = true) { every { observeSources() } returns flowOf(emptyList()) },
+            favoritesRepository = mockk(relaxed = true) {
+                every { observeOverview() } returns flowOf(FavoritesOverview(0, 0))
+                every { observeAll() } returns flowOf(emptyList())
+            },
+            deleteRemoteSourceUseCase = mockk(relaxed = true),
+            testRemoteSourceUseCase = mockk(relaxed = true),
+            settingsRepository = settingsRepo,
+            m3uImportRepository = mockk(relaxed = true),
+        )
+
+        var latestState: HomeUiState? = null
+        val job = launch { vm.uiState.collect { latestState = it } }
+        advanceUntilIdle()
+
+        vm.setLocalFolderViewMode(dev.gyro.feature.home.component.FolderViewMode.LIST)
+        vm.setLocalFolderSortOrder(dev.gyro.feature.home.component.FolderSortOrder.VIDEO_COUNT_DESC)
+        advanceUntilIdle()
+
+        assertEquals(dev.gyro.feature.home.component.FolderViewMode.LIST, latestState?.localFolderViewMode)
+        assertEquals(dev.gyro.feature.home.component.FolderSortOrder.VIDEO_COUNT_DESC, latestState?.localFolderSortOrder)
+        job.cancel()
+    }
 }

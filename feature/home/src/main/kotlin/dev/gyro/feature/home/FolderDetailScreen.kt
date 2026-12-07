@@ -141,7 +141,7 @@ fun FolderDetailScreen(
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
     val totalCount = readyFeed?.totalCount ?: 0
 
-    var viewMode by rememberSaveable { mutableStateOf(FolderViewMode.LIST) }
+    val viewMode = uiState.viewMode
     val gridState = rememberLazyGridState()
 
     GyroFloatingPageScaffold(
@@ -165,7 +165,7 @@ fun FolderDetailScreen(
                 sortOrder = uiState.sortOrder,
                 onSetSortOrder = { viewModel.setSortOrder(it) },
                 viewMode = viewMode,
-                onSelectViewMode = { viewMode = it },
+                onSelectViewMode = { viewModel.setViewMode(it) },
                 onOpenSearch = { onOpenSearch(folderName) },
             )
         },

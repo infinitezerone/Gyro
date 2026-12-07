@@ -6,12 +6,14 @@ import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.VideoSortOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -29,6 +31,7 @@ internal class MediaFeedQueryState(
     mediaPermission: StateFlow<MediaPermissionState>,
     initialFolder: String? = null,
     started: SharingStarted = SharingStarted.Eagerly,
+    persistedSortOrder: Flow<VideoSortOrder>? = null,
 ) {
     private enum class PageAction { RESET, NEXT }
 
@@ -53,12 +56,20 @@ internal class MediaFeedQueryState(
         .map { it.hiddenFolders }
         .distinctUntilChanged()
 
+    private val externalSortOrder = (persistedSortOrder?.map<VideoSortOrder, VideoSortOrder?> { it } ?: flowOf(null))
+        .distinctUntilChanged()
+
     val flow: StateFlow<MediaFeedQuery> = combine(
         _baseQuery,
         loadedPages,
         hiddenFolders,
-    ) { query, pages, hidden ->
-        query.copy(loadedPages = pages, hiddenFolders = hidden)
+        externalSortOrder,
+    ) { query, pages, hidden, externalSort ->
+        query.copy(
+            loadedPages = pages,
+            hiddenFolders = hidden,
+            sortOrder = externalSort ?: query.sortOrder,
+        )
     }.stateIn(
         scope = scope,
         started = started,
@@ -78,6 +89,10 @@ internal class MediaFeedQueryState(
 
     fun setSortOrder(order: VideoSortOrder) {
         _baseQuery.update { it.copy(sortOrder = order) }
+        pageActions.trySend(PageAction.RESET)
+    }
+
+    fun resetPages() {
         pageActions.trySend(PageAction.RESET)
     }
 

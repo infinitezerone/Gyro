@@ -206,6 +206,8 @@ fun HomeScreen(
                 )
             }
         },
+        onSelectLocalFolderViewMode = viewModel::setLocalFolderViewMode,
+        onSelectLocalFolderSortOrder = viewModel::setLocalFolderSortOrder,
         onRefresh = { viewModel.refreshVideos() },
         onPlayNetworkStream = { uri ->
             viewModel.recordNetworkStream(uri)
@@ -300,6 +302,8 @@ fun HomeContent(
     onPickVideoToPlay: () -> Unit = {},
     onOpenSearch: () -> Unit = onOpenAllVideos,
     onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
+    onSelectLocalFolderViewMode: (dev.gyro.feature.home.component.FolderViewMode) -> Unit = {},
+    onSelectLocalFolderSortOrder: (dev.gyro.feature.home.component.FolderSortOrder) -> Unit = {},
     modifier: Modifier = Modifier,
     isPermissionPermanentlyDenied: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -492,6 +496,8 @@ fun HomeContent(
                     onSelectPartialVideos = onSelectPartialVideos,
                     onOpenAppSettings = onOpenAppSettings,
                     onHideFolder = onHideFolder,
+                    onSelectViewMode = onSelectLocalFolderViewMode,
+                    onSelectSortOrder = onSelectLocalFolderSortOrder,
                     onRefresh = onRefresh,
                     isPermissionPermanentlyDenied = isPermissionPermanentlyDenied,
                     gridState = localGridState,

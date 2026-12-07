@@ -94,6 +94,14 @@ class FolderDetailAndSearchViewModelTest {
         settingsFlow.value = UserSettings(hiddenFolders = setOf("Secret"))
         assertEquals(setOf("Secret"), capturedQueries.last().hiddenFolders)
 
+        settingsFlow.value = UserSettings(
+            folderDetailViewMode = UserSettings.VIEW_MODE_GRID,
+            folderDetailSortOrder = dev.gyro.core.domain.model.VideoSortOrder.SIZE_DESC.name,
+        )
+        assertEquals(dev.gyro.feature.home.component.FolderViewMode.GRID, vm.uiState.value.viewMode)
+        assertEquals(dev.gyro.core.domain.model.VideoSortOrder.SIZE_DESC, vm.uiState.value.sortOrder)
+        assertEquals(dev.gyro.core.domain.model.VideoSortOrder.SIZE_DESC, capturedQueries.last().sortOrder)
+
         permissionFlow.value = MediaPermissionState(
             snapshot = MediaPermissionSnapshot(granted = true, isPartial = false),
             isPermanentlyDenied = false,
