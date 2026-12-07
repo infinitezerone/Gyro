@@ -21,6 +21,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -403,53 +404,60 @@ fun GyroNavigationRow(
     badge: (@Composable () -> Unit)? = null,
 ) {
     val accentTint = if (valueHighlighted) GyroColors.PrimaryLight else GyroColors.TextSecondary
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .alpha(if (enabled) 1f else 0.42f)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GyroRowIconAndLabel(
-            title = title,
-            subtitle = subtitle,
-            icon = icon,
-            titleColor = GyroColors.TextPrimary,
-            iconTint = accentTint,
-            modifier = Modifier.weight(1f),
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val trailingMaxWidth = computeTrailingMaxWidth(
+            rowWidth = maxWidth,
+            fraction = 0.42f,
+            hardMax = 180.dp,
         )
-        if (value != null || showChevron) {
-            Spacer(modifier = Modifier.width(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.widthIn(max = 180.dp),
-            ) {
-                if (value != null) {
-                    Text(
-                        text = value,
-                        style = GyroTypography.RowValue,
-                        fontWeight = if (valueHighlighted) FontWeight.Medium else FontWeight.Normal,
-                        color = if (valueHighlighted) {
-                            GyroColors.PrimaryLight
-                        } else {
-                            GyroColors.TextSecondary
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                badge?.invoke()
-                if (showChevron) {
-                    Icon(
-                        imageVector = GyroIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = GyroColors.TextSecondary.copy(alpha = 0.55f),
-                        modifier = Modifier.size(18.dp),
-                    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .alpha(if (enabled) 1f else 0.42f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GyroRowIconAndLabel(
+                title = title,
+                subtitle = subtitle,
+                icon = icon,
+                titleColor = GyroColors.TextPrimary,
+                iconTint = accentTint,
+                modifier = Modifier.weight(1f),
+            )
+            if (value != null || badge != null || showChevron) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.widthIn(max = trailingMaxWidth),
+                ) {
+                    if (value != null) {
+                        Text(
+                            text = value,
+                            style = GyroTypography.RowValue,
+                            fontWeight = if (valueHighlighted) FontWeight.Medium else FontWeight.Normal,
+                            color = if (valueHighlighted) {
+                                GyroColors.PrimaryLight
+                            } else {
+                                GyroColors.TextSecondary
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    badge?.invoke()
+                    if (showChevron) {
+                        Icon(
+                            imageVector = GyroIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = GyroColors.TextSecondary.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
@@ -640,54 +648,61 @@ fun GyroExpandableSection(
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onToggle)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GyroRowIconAndLabel(
-                title = title,
-                subtitle = null,
-                icon = icon,
-                titleColor = GyroColors.TextPrimary,
-                iconTint = if (summaryHighlighted) GyroColors.PrimaryLight else GyroColors.TextSecondary,
-                modifier = Modifier.weight(1f),
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val trailingMaxWidth = computeTrailingMaxWidth(
+                rowWidth = maxWidth,
+                fraction = if (showMpvConfBadge) 0.50f else 0.42f,
+                hardMax = if (showMpvConfBadge) 232.dp else 180.dp,
             )
-            Spacer(modifier = Modifier.width(12.dp))
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.widthIn(max = if (showMpvConfBadge) 232.dp else 180.dp),
             ) {
-                if (showMpvConfBadge) {
-                    GyroMpvConfBadge()
-                }
-                if (summary != null) {
-                    Text(
-                        text = summary,
-                        style = GyroTypography.RowValue,
-                        fontWeight = if (summaryHighlighted) FontWeight.Medium else FontWeight.Normal,
-                        color = if (summaryHighlighted) {
-                            GyroColors.PrimaryLight
-                        } else {
-                            GyroColors.TextSecondary
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                GyroRowIconAndLabel(
+                    title = title,
+                    subtitle = null,
+                    icon = icon,
+                    titleColor = GyroColors.TextPrimary,
+                    iconTint = if (summaryHighlighted) GyroColors.PrimaryLight else GyroColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.widthIn(max = trailingMaxWidth),
+                ) {
+                    if (showMpvConfBadge) {
+                        GyroMpvConfBadge()
+                    }
+                    if (summary != null) {
+                        Text(
+                            text = summary,
+                            style = GyroTypography.RowValue,
+                            fontWeight = if (summaryHighlighted) FontWeight.Medium else FontWeight.Normal,
+                            color = if (summaryHighlighted) {
+                                GyroColors.PrimaryLight
+                            } else {
+                                GyroColors.TextSecondary
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    Icon(
+                        imageVector = GyroIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = GyroColors.TextSecondary.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(chevronRotation),
                     )
                 }
-                Icon(
-                    imageVector = GyroIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = GyroColors.TextSecondary.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .size(18.dp)
-                        .rotate(chevronRotation),
-                )
             }
         }
 
@@ -1178,7 +1193,7 @@ private fun GyroRowIconAndLabel(
                 text = title,
                 style = GyroTypography.RowTitle.copy(fontWeight = titleWeight),
                 color = titleColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -1216,3 +1231,9 @@ private fun FineTuneStepButton(
         }
     }
 }
+
+internal fun computeTrailingMaxWidth(
+    rowWidth: Dp,
+    fraction: Float,
+    hardMax: Dp,
+): Dp = minOf(hardMax, (rowWidth * fraction).coerceAtLeast(0.dp))

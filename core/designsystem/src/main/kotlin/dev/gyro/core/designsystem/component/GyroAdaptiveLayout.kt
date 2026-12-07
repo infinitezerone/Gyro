@@ -25,7 +25,11 @@ data class GyroWindowMetrics(
     val heightDp: Dp,
     val widthClass: GyroWindowWidthClass,
     val isCompactHeight: Boolean,
-)
+) {
+    /** 最小边 >= 600dp 的大屏窗口（展开态折叠屏、平板、桌面窗口），Android 16+ 会忽略强转方向。 */
+    val isLargeScreen: Boolean
+        get() = minOf(widthDp, heightDp) >= 600.dp
+}
 
 /**
  * 根据窗口宽高（dp）计算响应式断点的纯函数，便于单元测试覆盖。
