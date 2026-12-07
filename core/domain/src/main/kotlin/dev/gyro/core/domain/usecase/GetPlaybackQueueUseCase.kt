@@ -4,6 +4,7 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.VideoMediaItem
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -19,7 +20,7 @@ class GetPlaybackQueueUseCase @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) {
     suspend operator fun invoke(
-        selectedFolder: String?,
+        selectedFolder: FolderId?,
         searchQuery: String,
         sortOrder: VideoSortOrder,
         readyFeed: MediaFeedState.Ready?,

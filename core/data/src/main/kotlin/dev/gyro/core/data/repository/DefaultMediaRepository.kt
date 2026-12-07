@@ -31,6 +31,7 @@ import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSource
 import dev.gyro.core.database.entity.MediaSyncStateEntity
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
@@ -206,15 +207,17 @@ class DefaultMediaRepository @Inject constructor(
     private val includeMediaStoreFlow: kotlinx.coroutines.flow.Flow<Boolean> =
         _mediaPermission.map { it.snapshot.granted }.distinctUntilChanged()
 
-    override fun observeFolderIds(): kotlinx.coroutines.flow.Flow<List<String>> =
-        includeMediaStoreFlow.flatMapLatest { mediaItemDao.observeFolderIds(it) }
+    override fun observeFolderIds(): kotlinx.coroutines.flow.Flow<List<FolderId>> =
+        includeMediaStoreFlow.flatMapLatest { granted ->
+            mediaItemDao.observeFolderIds(granted).map { ids -> ids.map(::FolderId) }
+        }
 
     override fun observeFolderSummaries(): kotlinx.coroutines.flow.Flow<List<MediaFolderSummary>> =
         includeMediaStoreFlow.flatMapLatest { granted ->
             mediaItemDao.observeFolderAggregates(granted).map { rows ->
                 rows.map {
                     MediaFolderSummary(
-                        folderId = it.folderId,
+                        folderId = FolderId(it.folderId),
                         folderName = it.folderName,
                         videoCount = it.videoCount,
                         totalSizeBytes = it.totalSizeBytes.coerceAtLeast(0L),
@@ -226,18 +229,18 @@ class DefaultMediaRepository @Inject constructor(
         }
 
     override fun observeFiltered(
-        folder: String?,
+        folder: FolderId?,
         search: String,
         sort: MediaSort,
         limit: Int,
         offset: Int,
-        excludedFolders: Set<String>,
+        excludedFolders: Set<FolderId>,
     ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> {
         val (excludedList, hasExcluded) = excludedArgs(folder, excludedFolders)
         return includeMediaStoreFlow.flatMapLatest { granted ->
             mediaItemDao
                 .observeFiltered(
-                    folder = folder,
+                    folder = folder?.value,
                     search = escapeLike(search),
                     sort = sort.code,
                     limit = limit,
@@ -251,16 +254,16 @@ class DefaultMediaRepository @Inject constructor(
     }
 
     override suspend fun getFiltered(
-        folder: String?,
+        folder: FolderId?,
         search: String,
         sort: MediaSort,
         limit: Int,
-        excludedFolders: Set<String>,
+        excludedFolders: Set<FolderId>,
     ): List<VideoMediaItem> {
         val (excludedList, hasExcluded) = excludedArgs(folder, excludedFolders)
         return mediaItemDao
             .observeFiltered(
-                folder = folder,
+                folder = folder?.value,
                 search = escapeLike(search),
                 sort = sort.code,
                 limit = limit,
@@ -274,14 +277,14 @@ class DefaultMediaRepository @Inject constructor(
     }
 
     override fun observeFilteredCount(
-        folder: String?,
+        folder: FolderId?,
         search: String,
-        excludedFolders: Set<String>,
+        excludedFolders: Set<FolderId>,
     ): kotlinx.coroutines.flow.Flow<Int> {
         val (excludedList, hasExcluded) = excludedArgs(folder, excludedFolders)
         return includeMediaStoreFlow.flatMapLatest {
             mediaItemDao.observeFilteredCount(
-                folder = folder,
+                folder = folder?.value,
                 search = escapeLike(search),
                 includeMediaStore = it,
                 excludedFolders = excludedList,
@@ -291,11 +294,11 @@ class DefaultMediaRepository @Inject constructor(
     }
 
     private fun excludedArgs(
-        folder: String?,
-        excludedFolders: Set<String>,
+        folder: FolderId?,
+        excludedFolders: Set<FolderId>,
     ): Pair<List<String>, Boolean> =
         if (folder == null && excludedFolders.isNotEmpty()) {
-            excludedFolders.toList() to true
+            excludedFolders.map { it.value } to true
         } else {
             DUMMY_EXCLUDED_FOLDERS to false
         }

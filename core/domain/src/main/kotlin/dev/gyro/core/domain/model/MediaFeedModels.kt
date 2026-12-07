@@ -1,5 +1,7 @@
 package dev.gyro.core.domain.model
 
+import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
@@ -70,12 +72,12 @@ enum class VideoSortOrder {
 
 data class MediaFeedQuery(
     val refreshVersion: Int = 0,
-    val selectedFolder: String? = null,
+    val selectedFolder: FolderId? = null,
     val searchQuery: String = "",
     val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
     /** How many [MEDIA_PAGE_SIZE] windows of the filtered result the list has asked for. */
     val loadedPages: Int = 1,
-    val hiddenFolders: Set<String> = emptySet(),
+    val hiddenFolders: Set<FolderId> = emptySet(),
 )
 
 /** Rows fetched per page. Large enough that a normal library is one query, small enough to bound. */
@@ -100,8 +102,8 @@ sealed interface MediaFeedState {
     data class Ready(
         val rawVideos: List<VideoMediaItem> = emptyList(),
         val filteredVideos: List<VideoMediaItem> = emptyList(),
-        val folders: List<String> = emptyList(),
-        val effectiveSelectedFolder: String? = null,
+        val folders: List<FolderId> = emptyList(),
+        val effectiveSelectedFolder: FolderId? = null,
         val playbackMap: Map<String, PlaybackProgress> = emptyMap(),
         val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
         /** Size of the whole filtered result, independent of how much is loaded. */
@@ -109,7 +111,7 @@ sealed interface MediaFeedState {
         /** True while [totalCount] is larger than the loaded window. */
         val hasMore: Boolean = false,
         /** Per-folder totals, computed in SQL: the loaded window cannot answer "how many in Movies". */
-        val folderSummaries: List<dev.gyro.core.model.MediaFolderSummary> = emptyList(),
+        val folderSummaries: List<MediaFolderSummary> = emptyList(),
     ) : MediaFeedState
 
     /** Videos before filtering, `0` while nothing is known yet. */

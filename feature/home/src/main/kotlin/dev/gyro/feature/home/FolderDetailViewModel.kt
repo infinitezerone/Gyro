@@ -74,7 +74,7 @@ class FolderDetailViewModel @AssistedInject constructor(
         scope = viewModelScope,
         settingsRepository = settingsRepository,
         mediaPermission = mediaRepository.mediaPermission,
-        initialFolder = folderId?.value,
+        initialFolder = folderId,
         started = SharingStarted.Eagerly,
         persistedSortOrder = settingsRepository.settings.map { parseVideoSortOrder(it.folderDetailSortOrder) },
         initialSortOrder = initialSortOrder,

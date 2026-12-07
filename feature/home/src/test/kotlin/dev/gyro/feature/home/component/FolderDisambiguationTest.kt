@@ -1,5 +1,6 @@
 package dev.gyro.feature.home.component
 
+import dev.gyro.core.model.FolderId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -12,7 +13,7 @@ import org.junit.Test
 class FolderDisambiguationTest {
 
     private fun summary(id: String, name: String) = LocalFolderSummary(
-        folderId = id,
+        folderId = FolderId(id),
         folderName = name,
         videoCount = 1,
         totalSizeBytes = 1_000L,

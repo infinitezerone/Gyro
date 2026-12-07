@@ -11,6 +11,7 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.CustomFolderDetail
+import dev.gyro.core.model.FolderId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,12 +32,13 @@ import javax.inject.Inject
  * 就退化为标识本身的可读形式：`ms:` / `legacy:` 后面本来就是路径，去掉前缀即可，
  * 而 SAF 的 document id 不可读，只能原样显示。
  */
-internal fun hiddenFolderLabel(folderId: String, knownNames: Map<String, String>): String {
+internal fun hiddenFolderLabel(folderId: FolderId, knownNames: Map<FolderId, String>): String {
     knownNames[folderId]?.takeIf { it.isNotBlank() }?.let { return it }
+    val raw = folderId.value
     return when {
-        folderId.startsWith("ms:") -> folderId.removePrefix("ms:")
-        folderId.startsWith("legacy:") -> folderId.removePrefix("legacy:")
-        else -> folderId
+        raw.startsWith("ms:") -> raw.removePrefix("ms:")
+        raw.startsWith("legacy:") -> raw.removePrefix("legacy:")
+        else -> raw
     }
 }
 
@@ -47,25 +49,28 @@ internal fun hiddenFolderLabel(folderId: String, knownNames: Map<String, String>
  * 设置页就没法显示名字了。
  */
 data class HiddenFolderEntry(
-    val folderId: String,
+    val folderId: FolderId,
     val label: String,
 )
 
 data class ManageableFolderEntry(
-    val folderId: String,
+    val folderId: FolderId,
     val name: String,
     val pathHint: String?,
     val videoCount: Int,
     val isHidden: Boolean,
 )
 
-internal fun folderPathHint(folderId: String): String? = when {
-    folderId.startsWith("ms:bucket:") -> null
-    folderId.startsWith("ms:") ->
-        folderId.removePrefix("ms:").trim('/').takeIf { it.isNotBlank() }?.let { "/$it" }
-    folderId.startsWith("saf:") ->
-        folderId.removePrefix("saf:").substringAfter(':', "").trim('/').takeIf { it.isNotBlank() }?.let { "/$it" }
-    else -> null
+internal fun folderPathHint(folderId: FolderId): String? {
+    val raw = folderId.value
+    return when {
+        raw.startsWith("ms:bucket:") -> null
+        raw.startsWith("ms:") ->
+            raw.removePrefix("ms:").trim('/').takeIf { it.isNotBlank() }?.let { "/$it" }
+        raw.startsWith("saf:") ->
+            raw.removePrefix("saf:").substringAfter(':', "").trim('/').takeIf { it.isNotBlank() }?.let { "/$it" }
+        else -> null
+    }
 }
 
 data class FolderManagementUiState(
@@ -201,13 +206,13 @@ class FolderManagementViewModel @Inject constructor(
         }
     }
 
-    fun unhideFolder(folderId: String) {
+    fun unhideFolder(folderId: FolderId) {
         viewModelScope.launch {
             settingsRepository.unhideFolder(folderId)
         }
     }
 
-    fun setFolderHidden(folderId: String, hidden: Boolean) {
+    fun setFolderHidden(folderId: FolderId, hidden: Boolean) {
         viewModelScope.launch {
             if (hidden) {
                 settingsRepository.hideFolder(folderId)

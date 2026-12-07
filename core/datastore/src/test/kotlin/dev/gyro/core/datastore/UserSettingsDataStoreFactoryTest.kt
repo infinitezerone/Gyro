@@ -1,5 +1,6 @@
 package dev.gyro.core.datastore
 
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,5 +52,26 @@ class UserSettingsDataStoreFactoryTest {
         } finally {
             scope2.coroutineContext[Job]?.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun legacyStringHiddenFoldersDeserializeIntoTypedFolderIdsAndRoundTrip() = runTest {
+        val file = tempFolder.newFile("legacy_hidden_folders.json")
+        file.writeText("""{"hiddenFolders":["ms:Movies/Secret","saf:primary%3ADownloads"]}""")
+        val scope1 = newScope()
+        try {
+            val store = UserSettingsDataStoreFactory.createForFile(file, scope1)
+            val initial = store.data.first()
+            assertEquals(
+                setOf(FolderId("ms:Movies/Secret"), FolderId("saf:primary%3ADownloads")),
+                initial.hiddenFolders,
+            )
+            store.updateData { it.copy(hiddenFolders = it.hiddenFolders + FolderId("ms:Anime")) }
+        } finally {
+            scope1.coroutineContext[Job]?.cancelAndJoin()
+        }
+        val written = file.readText()
+        assertEquals(true, written.contains("\"ms:Movies/Secret\""))
+        assertEquals(true, written.contains("\"ms:Anime\""))
     }
 }

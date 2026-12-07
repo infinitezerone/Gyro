@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSource
 import dev.gyro.core.database.entity.MediaSyncStateEntity
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import io.mockk.coEvery
@@ -216,23 +217,23 @@ class MediaLibraryPersistenceTest {
             sort = MediaSort.DATE_MODIFIED_DESC,
             limit = 2,
             offset = 0,
-            excludedFolders = setOf("ms:Secret"),
+            excludedFolders = setOf(FolderId("ms:Secret")),
         ).first()
         assertEquals(listOf("public-new.mkv", "public-old.mkv"), page1.map { it.displayName })
 
         val total = repo.observeFilteredCount(
             folder = null,
             search = "",
-            excludedFolders = setOf("ms:Secret"),
+            excludedFolders = setOf(FolderId("ms:Secret")),
         ).first()
         assertEquals(2, total)
 
         // Explicitly opening a hidden folder still shows its contents.
         val insideHidden = repo.getFiltered(
-            folder = "ms:Secret",
+            folder = FolderId("ms:Secret"),
             search = "",
             sort = MediaSort.DATE_MODIFIED_DESC,
-            excludedFolders = setOf("ms:Secret"),
+            excludedFolders = setOf(FolderId("ms:Secret")),
         )
         assertEquals(listOf("hidden-mid.mkv"), insideHidden.map { it.displayName })
     }

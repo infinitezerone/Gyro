@@ -177,7 +177,7 @@ fun SearchScreen(
                                 onClick = { viewModel.selectFolder(null) },
                             )
                         }
-                        items(folders, key = { "scope:${it.folderId}" }) { folder ->
+                        items(folders, key = { "scope:${it.folderId.value}" }) { folder ->
                             GyroChip(
                                 label = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) },
                                 selected = uiState.selectedFolder == folder.folderId,
@@ -269,7 +269,7 @@ fun SearchScreen(
                                 }
                                 itemsIndexed(
                                     items = matchingFolders,
-                                    key = { _, folder -> "folder:${folder.folderId}" },
+                                    key = { _, folder -> "folder:${folder.folderId.value}" },
                                 ) { _, folder ->
                                     val folderTitle = folder.folderName.ifBlank {
                                         stringResource(R.string.home_folder_unknown)
@@ -285,7 +285,7 @@ fun SearchScreen(
                                         onClick = {
                                             viewModel.submitSearch()
                                             keyboardController?.hide()
-                                            onOpenFolder(folder.typedFolderId)
+                                            onOpenFolder(folder.folderId)
                                         },
                                         showDivider = false,
                                         showChevron = false,

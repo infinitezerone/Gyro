@@ -5,6 +5,8 @@ import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.common.permission.PermissionRequestAttempt
 import dev.gyro.core.common.permission.PermissionRequestOutcome
 import dev.gyro.core.data.model.MediaDeleteResult
+import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.Flow
@@ -50,38 +52,38 @@ interface MediaRepository {
      *
      * MediaStore 行是否计入由实现方按当前媒体权限门控（无权限时仅 SAF 目录）。
      */
-    fun observeFolderIds(): Flow<List<String>> = flowOf(emptyList())
+    fun observeFolderIds(): Flow<List<FolderId>> = flowOf(emptyList())
 
     /** Per-folder totals, so folder rows do not need the whole library in memory. */
-    fun observeFolderSummaries(): Flow<List<dev.gyro.core.model.MediaFolderSummary>> = flowOf(emptyList())
+    fun observeFolderSummaries(): Flow<List<MediaFolderSummary>> = flowOf(emptyList())
 
     /**
      * Filtered, ordered slice of the library. `limit = -1` means unbounded, which is what callers
      * want until the home screen grows real pagination.
      */
     fun observeFiltered(
-        folder: String?,
+        folder: FolderId?,
         search: String,
         sort: MediaSort,
         limit: Int = -1,
         offset: Int = 0,
-        excludedFolders: Set<String> = emptySet(),
+        excludedFolders: Set<FolderId> = emptySet(),
     ): Flow<List<VideoMediaItem>> = flowOf(emptyList())
 
     /** One-shot read of a filtered window, for callers that cannot collect (playback queue). */
     suspend fun getFiltered(
-        folder: String?,
+        folder: FolderId?,
         search: String,
         sort: MediaSort,
         limit: Int = -1,
-        excludedFolders: Set<String> = emptySet(),
+        excludedFolders: Set<FolderId> = emptySet(),
     ): List<VideoMediaItem> = emptyList()
 
     /** Total matching [observeFiltered]'s filter, independent of any page window. */
     fun observeFilteredCount(
-        folder: String?,
+        folder: FolderId?,
         search: String,
-        excludedFolders: Set<String> = emptySet(),
+        excludedFolders: Set<FolderId> = emptySet(),
     ): Flow<Int> = flowOf(0)
 
     /** Requests a rescan. Coalesced, so calling it on every trigger is safe. */

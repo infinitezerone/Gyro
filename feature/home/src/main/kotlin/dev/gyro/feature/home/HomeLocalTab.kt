@@ -86,7 +86,7 @@ import dev.gyro.feature.home.component.withFolderPathHints
 
 /** 长按文件夹弹出的动作目标：身份用于写入设置，名字只用于展示。 */
 private data class FolderActionTarget(
-    val folderId: String,
+    val folderId: FolderId,
     val displayName: String,
     val subtitle: String,
 )
@@ -104,7 +104,7 @@ fun HomeLocalTab(
     onOpenFolderManagement: () -> Unit = {},
     onSelectPartialVideos: () -> Unit = onRequestPermission,
     onOpenAppSettings: () -> Unit = onRequestPermission,
-    onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
+    onHideFolder: (folderId: FolderId, displayName: String) -> Unit = { _, _ -> },
     onSelectViewMode: (FolderViewMode) -> Unit = {},
     onSelectSortOrder: (FolderSortOrder) -> Unit = {},
     onRefresh: () -> Unit = {},
@@ -143,7 +143,7 @@ fun HomeLocalTab(
         val previewMap = if (needsFallbackPreview) {
             buildMap {
                 readyFeed?.rawVideos?.forEach { video ->
-                    val id = video.folderKey ?: video.folderName
+                    val id = video.typedFolderId
                     if (!containsKey(id)) put(id, video.uriString)
                 }
             }
@@ -198,13 +198,13 @@ fun HomeLocalTab(
                     )
                     add(
                         LocalFolderGridItem(
-                            id = "folder:${folder.folderId}",
+                            id = "folder:${folder.folderId.value}",
                             name = folder.cardTitle(unknownFolderTitle),
                             subtitle = videoCountText,
                             previewUriString = folder.previewUriString,
                             countBadge = folder.videoCount,
                             folderId = folder.folderId,
-                            onClick = { onOpenFolder(folder.typedFolderId) },
+                            onClick = { onOpenFolder(folder.folderId) },
                         )
                     )
                 }
@@ -418,7 +418,7 @@ fun HomeLocalTab(
                             itemsIndexed(
                                 items = folderSummaries,
                                 // 同名文件夹必须有各自的 key，否则列表复用会串行甚至崩溃。
-                                key = { _, folder -> "folder:${folder.folderId}" },
+                                key = { _, folder -> "folder:${folder.folderId.value}" },
                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                             ) { _, folder ->
                                 val folderTitle = folder.cardTitle(stringResource(R.string.home_folder_unknown))
@@ -430,7 +430,7 @@ fun HomeLocalTab(
                                 MediaFolderRow(
                                     name = folderTitle,
                                     subtitle = videoCountText,
-                                    onClick = { onOpenFolder(folder.typedFolderId) },
+                                    onClick = { onOpenFolder(folder.folderId) },
                                     onLongClick = {
                                         folderActionTarget = FolderActionTarget(folder.folderId, folderTitle, videoCountText)
                                     },

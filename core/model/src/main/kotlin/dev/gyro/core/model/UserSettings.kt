@@ -118,7 +118,7 @@ data class UserSettings(
      *
      * 目录名可以重复，按名字存会把同名的另一个目录一起隐藏。
      */
-    val hiddenFolders: Set<String> = emptySet(),
+    val hiddenFolders: Set<FolderId> = emptySet(),
     val recentSearchQueries: List<String> = emptyList(),
     val onlineSubtitleSources: Map<String, OnlineSubtitleSourceConfig> = emptyMap(),
     val customOnlineSubtitleSources: List<CustomOnlineSubtitleSource> = emptyList(),

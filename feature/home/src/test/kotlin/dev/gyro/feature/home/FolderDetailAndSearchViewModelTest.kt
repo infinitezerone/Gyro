@@ -97,8 +97,8 @@ class FolderDetailAndSearchViewModelTest {
         vm.loadMore()
         assertEquals(2, capturedQueries.last().loadedPages)
 
-        settingsFlow.value = UserSettings(hiddenFolders = setOf("Secret"))
-        assertEquals(setOf("Secret"), capturedQueries.last().hiddenFolders)
+        settingsFlow.value = UserSettings(hiddenFolders = setOf(FolderId("Secret")))
+        assertEquals(setOf(FolderId("Secret")), capturedQueries.last().hiddenFolders)
 
         settingsFlow.value = UserSettings(
             folderDetailViewMode = UserSettings.VIEW_MODE_GRID,
@@ -113,7 +113,7 @@ class FolderDetailAndSearchViewModelTest {
             isPermanentlyDenied = false,
         )
         assertEquals(1, capturedQueries.last().loadedPages)
-        assertEquals("MiniBgm", capturedQueries.last().selectedFolder)
+        assertEquals(FolderId("MiniBgm"), capturedQueries.last().selectedFolder)
     }
 
     @Test

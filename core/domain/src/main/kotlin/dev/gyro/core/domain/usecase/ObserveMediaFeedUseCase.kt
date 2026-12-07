@@ -7,6 +7,7 @@ import dev.gyro.core.domain.model.MEDIA_PAGE_SIZE
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.core.model.FolderId
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -157,9 +158,9 @@ class ObserveMediaFeedUseCase @Inject constructor(
 
 /** Everything that decides which rows come back; used to keep page growth from restarting queries. */
 private data class WindowRequest(
-    val folder: String?,
+    val folder: FolderId?,
     val search: String,
     val sort: VideoSortOrder,
     val loadedPages: Int,
-    val hiddenFolders: Set<String>,
+    val hiddenFolders: Set<FolderId>,
 )

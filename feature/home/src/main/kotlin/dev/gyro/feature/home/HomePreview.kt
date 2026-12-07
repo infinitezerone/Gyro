@@ -23,6 +23,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.designsystem.component.MediaItemCard
@@ -97,7 +98,7 @@ private fun createMockState(): Pair<HomeUiState, List<PlaybackProgress>> {
         mediaFeed = MediaFeedState.Ready(
             rawVideos = mockVideos,
             filteredVideos = mockVideos,
-            folders = listOf("JoJo", "4K Demos", "Anime"),
+            folders = listOf(FolderId("JoJo"), FolderId("4K Demos"), FolderId("Anime")),
             effectiveSelectedFolder = null,
             playbackMap = mockPlaybackMap,
         ),
@@ -223,7 +224,7 @@ fun HomeFolderDetailPreview() {
     val readyFeed = baseState.mediaFeed as MediaFeedState.Ready
     val detailState = baseState.copy(
         mediaFeed = readyFeed.copy(
-            effectiveSelectedFolder = "JoJo",
+            effectiveSelectedFolder = FolderId("JoJo"),
             filteredVideos = readyFeed.rawVideos.filter { it.folderName == "JoJo" },
         ),
     )

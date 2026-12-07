@@ -18,6 +18,7 @@ import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.M3uPlaylistParser
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
@@ -468,7 +469,7 @@ class HomeViewModelTest {
         val allReady = MediaFeedState.Ready(
             rawVideos = listOf(show1Ep1, show2Ep1),
             filteredVideos = listOf(show1Ep1, show2Ep1),
-            folders = listOf("ms:Show1/S1", "ms:Show2/S1"),
+            folders = listOf(FolderId("ms:Show1/S1"), FolderId("ms:Show2/S1")),
             effectiveSelectedFolder = null,
             totalCount = 2,
             hasMore = false,
@@ -479,7 +480,7 @@ class HomeViewModelTest {
             every { observeVideos() } returns MutableStateFlow(listOf(show1Ep1, show2Ep1))
             io.mockk.coEvery {
                 getFiltered(
-                    folder = "ms:Show1/S1",
+                    folder = FolderId("ms:Show1/S1"),
                     search = any(),
                     sort = any(),
                     limit = any(),

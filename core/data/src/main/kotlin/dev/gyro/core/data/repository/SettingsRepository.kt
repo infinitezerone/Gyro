@@ -1,6 +1,7 @@
 package dev.gyro.core.data.repository
 
 import dev.gyro.core.model.CustomOnlineSubtitleSource
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.HwdecMode
@@ -136,10 +137,10 @@ interface SettingsRepository {
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()
 
-    suspend fun hideFolder(folderId: String): UserSettings =
+    suspend fun hideFolder(folderId: FolderId): UserSettings =
         updateSettings { it.copy(hiddenFolders = it.hiddenFolders + folderId) }
 
-    suspend fun unhideFolder(folderId: String): UserSettings =
+    suspend fun unhideFolder(folderId: FolderId): UserSettings =
         updateSettings { it.copy(hiddenFolders = it.hiddenFolders - folderId) }
 
     suspend fun clearHiddenFolders(): UserSettings =

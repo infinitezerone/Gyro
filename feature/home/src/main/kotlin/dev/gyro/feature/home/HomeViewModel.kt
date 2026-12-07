@@ -271,7 +271,7 @@ class HomeViewModel @Inject constructor(
         queryState.refresh()
     }
 
-    fun selectFolder(folder: String?) {
+    fun selectFolder(folder: dev.gyro.core.model.FolderId?) {
         // A different filter means a different result set: start again from the first page.
         queryState.selectFolder(folder)
     }
@@ -322,13 +322,13 @@ class HomeViewModel @Inject constructor(
      * row. The window size is already known as `totalCount`, so the queue is one query bounded by it.
      */
     suspend fun playbackQueue(): List<VideoMediaItem> = playbackQueueFor(
-        folderId = queryState.current.selectedFolder?.let { dev.gyro.core.model.FolderId(it) },
+        folderId = queryState.current.selectedFolder,
     )
 
     suspend fun playbackQueueFor(folderId: dev.gyro.core.model.FolderId?): List<VideoMediaItem> {
         val query = queryState.current
         return getPlaybackQueueUseCase(
-            selectedFolder = folderId?.value,
+            selectedFolder = folderId,
             searchQuery = query.searchQuery,
             sortOrder = query.sortOrder,
             readyFeed = uiState.value.mediaFeed as? MediaFeedState.Ready,
@@ -383,7 +383,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun hideFolder(folderId: String) {
+    fun hideFolder(folderId: dev.gyro.core.model.FolderId) {
         viewModelScope.launch {
             settingsRepository.hideFolder(folderId)
         }

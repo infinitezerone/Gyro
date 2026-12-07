@@ -68,7 +68,7 @@ enum class FolderSortOrder {
  * 本地媒体目录摘要模型，按目录聚合视频数量、累计体积与最新修改时间。
  */
 data class LocalFolderSummary(
-    val folderId: String,
+    val folderId: FolderId,
     val folderName: String,
     val videoCount: Int,
     val totalSizeBytes: Long,
@@ -76,9 +76,7 @@ data class LocalFolderSummary(
     val previewUriString: String? = null,
     /** 仅当同一屏出现同名文件夹时才有值：用来把两个「S1」区分开的父路径后缀。 */
     val folderPathHint: String? = null,
-) {
-    val typedFolderId: FolderId get() = FolderId(folderId)
-}
+)
 
 /**
  * 按目录名聚合并依 [sortOrder] 排列本地视频目录，同分值时按名称 A-Z 稳定兜底。
@@ -90,7 +88,7 @@ fun buildLocalFolderSummaries(
     if (videos.isEmpty()) return emptyList()
     return sortLocalFolderSummaries(
         videos
-            .groupBy { it.folderKey ?: it.folderName }
+            .groupBy { it.typedFolderId }
             .map { (folderId, items) ->
                 LocalFolderSummary(
                     folderId = folderId,
@@ -124,7 +122,7 @@ fun List<LocalFolderSummary>.withFolderPathHints(): List<LocalFolderSummary> {
 
     // 每个成员的候选路径段；不可读的来源用它自己的短哈希当唯一段。
     val segmentsById = associate { summary ->
-        summary.folderId to folderPathSegments(summary.folderId)
+        summary.folderId to folderPathSegments(summary.folderId.value)
     }
 
     return map { summary ->

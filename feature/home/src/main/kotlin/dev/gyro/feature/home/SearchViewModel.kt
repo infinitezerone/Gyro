@@ -36,7 +36,7 @@ sealed interface SearchUiEvent {
 
 data class SearchUiState(
     val query: String = "",
-    val selectedFolder: String? = null,
+    val selectedFolder: FolderId? = null,
     val recentSearches: List<String> = emptyList(),
     val mediaFeed: MediaFeedState = MediaFeedState.Loading,
     val matchingFolders: List<MediaFolderSummary> = emptyList(),
@@ -62,7 +62,7 @@ class SearchViewModel @AssistedInject constructor(
         scope = viewModelScope,
         settingsRepository = settingsRepository,
         mediaPermission = mediaRepository.mediaPermission,
-        initialFolder = initialFolder?.value,
+        initialFolder = initialFolder,
         started = SharingStarted.Eagerly,
     )
     private val _events = MutableSharedFlow<SearchUiEvent>()
@@ -99,14 +99,14 @@ class SearchViewModel @AssistedInject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = SearchUiState(selectedFolder = initialFolder?.value),
+        initialValue = SearchUiState(selectedFolder = initialFolder),
     )
 
     fun onQueryChange(newQuery: String) {
         queryState.setSearchQuery(newQuery)
     }
 
-    fun selectFolder(folder: String?) {
+    fun selectFolder(folder: FolderId?) {
         queryState.selectFolder(folder)
     }
 

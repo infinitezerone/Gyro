@@ -4,6 +4,7 @@ import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.core.model.FolderId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,7 @@ internal class MediaFeedQueryState(
     scope: CoroutineScope,
     settingsRepository: SettingsRepository,
     mediaPermission: StateFlow<MediaPermissionState>,
-    initialFolder: String? = null,
+    initialFolder: FolderId? = null,
     started: SharingStarted = SharingStarted.Eagerly,
     persistedSortOrder: Flow<VideoSortOrder>? = null,
     initialSortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
@@ -88,7 +89,7 @@ internal class MediaFeedQueryState(
         _baseQuery.update { it.copy(refreshVersion = it.refreshVersion + 1) }
     }
 
-    fun selectFolder(folder: String?) {
+    fun selectFolder(folder: FolderId?) {
         _baseQuery.update { it.copy(selectedFolder = folder) }
         pageActions.trySend(PageAction.RESET)
     }

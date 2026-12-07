@@ -25,6 +25,7 @@ import androidx.core.net.toUri
 import dev.gyro.core.designsystem.component.GyroFolderIcon
 import dev.gyro.core.designsystem.component.expressivePress
 import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.home.VideoThumbnail
 
@@ -60,7 +61,7 @@ data class LocalFolderGridItem(
     val countBadge: Int,
     val onClick: () -> Unit,
     /** 文件夹身份，用于长按隐藏；显示名在 [name] 里。 */
-    val folderId: String? = null,
+    val folderId: FolderId? = null,
 )
 
 /**

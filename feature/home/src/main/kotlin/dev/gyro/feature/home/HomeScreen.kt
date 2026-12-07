@@ -328,7 +328,7 @@ fun HomeContent(
     onOpenAppSettings: () -> Unit = onRequestPermission,
     onPickVideoToPlay: () -> Unit = {},
     onOpenSearch: () -> Unit = onOpenAllVideos,
-    onHideFolder: (folderId: String, displayName: String) -> Unit = { _, _ -> },
+    onHideFolder: (folderId: FolderId, displayName: String) -> Unit = { _, _ -> },
     onSelectLocalFolderViewMode: (dev.gyro.feature.home.component.FolderViewMode) -> Unit = {},
     onSelectLocalFolderSortOrder: (dev.gyro.feature.home.component.FolderSortOrder) -> Unit = {},
     onSelectNetworkSourceViewMode: (NetworkSourceViewMode) -> Unit = {},

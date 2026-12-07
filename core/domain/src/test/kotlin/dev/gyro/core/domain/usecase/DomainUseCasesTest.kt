@@ -28,6 +28,7 @@ import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSessionStateHolder
 import dev.gyro.core.domain.session.PlaylistStateHolder
 import dev.gyro.core.model.CustomFolderDetail
+import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.MediaSort
@@ -139,14 +140,14 @@ class DomainUseCasesTest {
             cached.value = videos
         }
 
-        override fun observeFolderIds(): Flow<List<String>> = cached.map { rows ->
-            rows.orEmpty().map { it.folderId }.distinct().sorted()
+        override fun observeFolderIds(): Flow<List<FolderId>> = cached.map { rows ->
+            rows.orEmpty().map { it.typedFolderId }.distinctBy { it.value }.sortedBy { it.value }
         }
 
         // Mirrors the GROUP BY in MediaItemDao.
         override fun observeFolderSummaries(): Flow<List<MediaFolderSummary>> = cached.map { rows ->
             rows.orEmpty()
-                .groupBy { it.folderId }
+                .groupBy { it.typedFolderId }
                 .map { (folderId, items) ->
                     MediaFolderSummary(
                         folderId = folderId,
@@ -162,18 +163,18 @@ class DomainUseCasesTest {
 
         // Mirrors the SQL in MediaItemDao: same filter, same CASE-based ordering, same uri tie-break.
         override fun observeFiltered(
-            folder: String?,
+            folder: FolderId?,
             search: String,
             sort: MediaSort,
             limit: Int,
             offset: Int,
-            excludedFolders: Set<String>,
+            excludedFolders: Set<FolderId>,
         ): Flow<List<VideoMediaItem>> = cached.map { rows ->
             val matching = rows.orEmpty()
                 .filter { video ->
                     // 生产 SQL 按 COALESCE(folderKey,'legacy:'||folderName) 过滤，这里必须一致。
-                    (folder == null || video.folderId == folder) &&
-                        (folder != null || video.folderId !in excludedFolders) &&
+                    (folder == null || video.typedFolderId == folder) &&
+                        (folder != null || video.typedFolderId !in excludedFolders) &&
                         (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
                 }
                 .sortedWith(comparatorFor(sort))
@@ -182,11 +183,11 @@ class DomainUseCasesTest {
         }
 
         override suspend fun getFiltered(
-            folder: String?,
+            folder: FolderId?,
             search: String,
             sort: MediaSort,
             limit: Int,
-            excludedFolders: Set<String>,
+            excludedFolders: Set<FolderId>,
         ): List<VideoMediaItem> = observeFiltered(
             folder = folder,
             search = search,
@@ -197,13 +198,13 @@ class DomainUseCasesTest {
         ).first()
 
         override fun observeFilteredCount(
-            folder: String?,
+            folder: FolderId?,
             search: String,
-            excludedFolders: Set<String>,
+            excludedFolders: Set<FolderId>,
         ): Flow<Int> = cached.map { rows ->
             rows.orEmpty().count { video ->
-                (folder == null || video.folderId == folder) &&
-                    (folder != null || video.folderId !in excludedFolders) &&
+                (folder == null || video.typedFolderId == folder) &&
+                    (folder != null || video.typedFolderId !in excludedFolders) &&
                     (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
             }
         }
@@ -927,7 +928,7 @@ class DomainUseCasesTest {
         assertEquals(1, mediaRepo.getVideosCalls)
         assertEquals(2, initial.filteredVideos.size)
         // 文件夹以身份标识暴露：这些条目没有 folderKey，落到 legacy 前缀。
-        assertEquals(listOf("legacy:Anime", "legacy:Movies"), initial.folders)
+        assertEquals(listOf(FolderId("legacy:Anime"), FolderId("legacy:Movies")), initial.folders)
 
         // Search query filters in-memory without re-scanning MediaRepository
         queryFlow.value = queryFlow.value.copy(searchQuery = "beta")
@@ -976,19 +977,19 @@ class DomainUseCasesTest {
         val initial = feedState.first { it is MediaFeedState.Ready }.ready()
         assertEquals(2, initial.filteredVideos.size)
         assertEquals(
-            listOf("ms:Movies/Show1/S1", "ms:Movies/Show2/S1"),
-            initial.folderSummaries.map { it.folderId }.sorted(),
+            listOf(FolderId("ms:Movies/Show1/S1"), FolderId("ms:Movies/Show2/S1")),
+            initial.folderSummaries.map { it.folderId }.sortedBy { it.value },
         )
 
         // 按名字隐藏会把另一个 S1 一起隐藏——这正是要防的。
-        queryFlow.value = queryFlow.value.copy(hiddenFolders = setOf("ms:Movies/Show1/S1"))
+        queryFlow.value = queryFlow.value.copy(hiddenFolders = setOf(FolderId("ms:Movies/Show1/S1")))
         runCurrent()
 
         val hidden = feedState.value.ready()
         assertEquals(listOf("b.mp4"), hidden.filteredVideos.map { it.displayName })
-        assertEquals(listOf("ms:Movies/Show2/S1"), hidden.folderSummaries.map { it.folderId })
+        assertEquals(listOf(FolderId("ms:Movies/Show2/S1")), hidden.folderSummaries.map { it.folderId })
         assertEquals(1, hidden.totalCount)
-        assertEquals(listOf("ms:Movies/Show2/S1"), hidden.folders)
+        assertEquals(listOf(FolderId("ms:Movies/Show2/S1")), hidden.folders)
     }
 
     @Test
@@ -1778,10 +1779,10 @@ class DomainUseCasesTest {
             videos = listOf(visibleItem, hiddenItem)
             ensureLoaded()
         }
-        settingsRepo.updateSettings { it.copy(hiddenFolders = setOf("ms:Movies/Secret")) }
+        settingsRepo.updateSettings { it.copy(hiddenFolders = setOf(FolderId("ms:Movies/Secret"))) }
         val getQueue = GetPlaybackQueueUseCase(repo, settingsRepo)
         val ready = MediaFeedState.Ready(
-            folders = listOf("ms:Movies/Public"),
+            folders = listOf(FolderId("ms:Movies/Public")),
             totalCount = 1,
             hasMore = true,
         )
@@ -1796,12 +1797,12 @@ class DomainUseCasesTest {
 
         // Even if the user explicitly opens a hidden folder, its items remain playable.
         val explicitReady = MediaFeedState.Ready(
-            folders = listOf("ms:Movies/Public", "ms:Movies/Secret"),
+            folders = listOf(FolderId("ms:Movies/Public"), FolderId("ms:Movies/Secret")),
             totalCount = 1,
             hasMore = true,
         )
         val folderQueue = getQueue(
-            selectedFolder = "ms:Movies/Secret",
+            selectedFolder = FolderId("ms:Movies/Secret"),
             searchQuery = "",
             sortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
             readyFeed = explicitReady,

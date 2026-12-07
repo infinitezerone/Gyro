@@ -64,6 +64,7 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.CustomFolderDetail
+import dev.gyro.core.model.FolderId
 
 private const val COLLAPSED_FOLDER_LIMIT = 4
 
@@ -115,9 +116,9 @@ fun FolderManagementContent(
     permissionSnapshot: MediaPermissionSnapshot = MediaPermissionSnapshot(granted = true, isPartial = false),
     isPermissionPermanentlyDenied: Boolean = false,
     onManageMediaPermission: () -> Unit = {},
-    onUnhideFolder: (String) -> Unit = {},
+    onUnhideFolder: (FolderId) -> Unit = {},
     onClearHiddenFolders: () -> Unit = {},
-    onToggleFolderHidden: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFolderHidden: (FolderId, Boolean) -> Unit = { _, _ -> },
 ) {
     var pendingRevokeFolder by remember { mutableStateOf<CustomFolderDetail?>(null) }
     var showHidePickerSheet by remember { mutableStateOf(false) }
@@ -396,7 +397,7 @@ fun FolderManagementContent(
                         .heightIn(max = 420.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 ) {
-                    items(uiState.manageableFolders, key = { it.folderId }) { entry ->
+                    items(uiState.manageableFolders, key = { it.folderId.value }) { entry ->
                         val countText = pluralStringResource(
                             R.plurals.folders_item_videos,
                             entry.videoCount,
