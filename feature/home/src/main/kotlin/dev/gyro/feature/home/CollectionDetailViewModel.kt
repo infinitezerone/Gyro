@@ -55,7 +55,9 @@ class CollectionDetailViewModel @AssistedInject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = PlaylistViewMode.LIST,
+            initialValue = settingsRepository.currentSettings
+                ?.let { PlaylistViewMode.fromSettingsValue(it.collectionDetailViewMode) }
+                ?: PlaylistViewMode.LIST,
         )
 
     val sortOrder: StateFlow<PlaylistSortOrder> = settingsRepository.settings
@@ -63,7 +65,9 @@ class CollectionDetailViewModel @AssistedInject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = PlaylistSortOrder(),
+            initialValue = settingsRepository.currentSettings
+                ?.let { PlaylistSortOrder.fromSettingsValue(it.collectionDetailSortOrder) }
+                ?: PlaylistSortOrder(),
         )
 
     fun setViewMode(mode: PlaylistViewMode) {

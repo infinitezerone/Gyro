@@ -72,7 +72,9 @@ class FavoritesViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = PlaylistViewMode.LIST,
+            initialValue = settingsRepository.currentSettings
+                ?.let { PlaylistViewMode.fromSettingsValue(it.playlistViewMode) }
+                ?: PlaylistViewMode.LIST,
         )
 
     val sortOrder: StateFlow<PlaylistSortOrder> = settingsRepository.settings
@@ -80,7 +82,9 @@ class FavoritesViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = PlaylistSortOrder(),
+            initialValue = settingsRepository.currentSettings
+                ?.let { PlaylistSortOrder.fromSettingsValue(it.playlistSortOrder) }
+                ?: PlaylistSortOrder(),
         )
 
     fun setViewMode(mode: PlaylistViewMode) {

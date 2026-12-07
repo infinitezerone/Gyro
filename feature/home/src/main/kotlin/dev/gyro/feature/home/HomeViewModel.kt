@@ -184,15 +184,19 @@ class HomeViewModel @Inject constructor(
         val networkSourceSortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
     )
 
+    private fun dev.gyro.core.model.UserSettings?.toTabDisplayPrefs(): HomeTabDisplayPrefs =
+        HomeTabDisplayPrefs(
+            localFolderViewMode = FolderViewMode.fromSettingsValue(
+                this?.localFolderViewMode.orEmpty(),
+                FolderViewMode.GRID,
+            ),
+            localFolderSortOrder = FolderSortOrder.fromSettingsValue(this?.localFolderSortOrder.orEmpty()),
+            networkSourceViewMode = NetworkSourceViewMode.fromSettingsValue(this?.networkSourceViewMode.orEmpty()),
+            networkSourceSortOrder = NetworkSourceSortOrder.fromSettingsValue(this?.networkSourceSortOrder.orEmpty()),
+        )
+
     private val tabDisplayPrefs = settingsRepository.settings
-        .map {
-            HomeTabDisplayPrefs(
-                localFolderViewMode = FolderViewMode.fromSettingsValue(it.localFolderViewMode, FolderViewMode.GRID),
-                localFolderSortOrder = FolderSortOrder.fromSettingsValue(it.localFolderSortOrder),
-                networkSourceViewMode = NetworkSourceViewMode.fromSettingsValue(it.networkSourceViewMode),
-                networkSourceSortOrder = NetworkSourceSortOrder.fromSettingsValue(it.networkSourceSortOrder),
-            )
-        }
+        .map { it.toTabDisplayPrefs() }
         .distinctUntilChanged()
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -230,11 +234,16 @@ class HomeViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = mediaRepository.mediaPermission.value.let { initialPermission ->
+            val initialPrefs = settingsRepository.currentSettings.toTabDisplayPrefs()
             HomeUiState(
                 hasPermission = initialPermission.snapshot.granted,
                 isPartialPermission = initialPermission.snapshot.isPartial,
                 isPermissionPermanentlyDenied = initialPermission.isPermanentlyDenied,
                 isLocalAccessResolved = false,
+                localFolderViewMode = initialPrefs.localFolderViewMode,
+                localFolderSortOrder = initialPrefs.localFolderSortOrder,
+                networkSourceViewMode = initialPrefs.networkSourceViewMode,
+                networkSourceSortOrder = initialPrefs.networkSourceSortOrder,
             )
         },
     )

@@ -60,6 +60,13 @@ class FolderDetailViewModel @AssistedInject constructor(
     @Assisted val folderName: String?,
 ) : ViewModel() {
 
+    private val initialSettings = settingsRepository.currentSettings
+    private val initialSortOrder = initialSettings?.let { parseVideoSortOrder(it.folderDetailSortOrder) }
+        ?: VideoSortOrder.DATE_MODIFIED_DESC
+    private val initialViewMode = initialSettings?.let {
+        FolderViewMode.fromSettingsValue(it.folderDetailViewMode, FolderViewMode.LIST)
+    } ?: FolderViewMode.LIST
+
     private val queryState = MediaFeedQueryState(
         scope = viewModelScope,
         settingsRepository = settingsRepository,
@@ -67,6 +74,7 @@ class FolderDetailViewModel @AssistedInject constructor(
         initialFolder = folderName,
         started = SharingStarted.Eagerly,
         persistedSortOrder = settingsRepository.settings.map { parseVideoSortOrder(it.folderDetailSortOrder) },
+        initialSortOrder = initialSortOrder,
     )
     private val viewModeFlow = settingsRepository.settings
         .map { FolderViewMode.fromSettingsValue(it.folderDetailViewMode, FolderViewMode.LIST) }
@@ -105,7 +113,10 @@ class FolderDetailViewModel @AssistedInject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = FolderDetailUiState(),
+        initialValue = FolderDetailUiState(
+            sortOrder = initialSortOrder,
+            viewMode = initialViewMode,
+        ),
     )
 
     /**

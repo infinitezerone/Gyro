@@ -32,10 +32,13 @@ internal class MediaFeedQueryState(
     initialFolder: String? = null,
     started: SharingStarted = SharingStarted.Eagerly,
     persistedSortOrder: Flow<VideoSortOrder>? = null,
+    initialSortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
 ) {
     private enum class PageAction { RESET, NEXT }
 
-    private val _baseQuery = MutableStateFlow(MediaFeedQuery(selectedFolder = initialFolder))
+    private val _baseQuery = MutableStateFlow(
+        MediaFeedQuery(selectedFolder = initialFolder, sortOrder = initialSortOrder),
+    )
     private val pageActions = Channel<PageAction>(Channel.UNLIMITED)
 
     private val loadedPages = merge(
@@ -73,7 +76,10 @@ internal class MediaFeedQueryState(
     }.stateIn(
         scope = scope,
         started = started,
-        initialValue = MediaFeedQuery(selectedFolder = initialFolder),
+        initialValue = MediaFeedQuery(
+            selectedFolder = initialFolder,
+            sortOrder = initialSortOrder,
+        ),
     )
 
     val current: MediaFeedQuery get() = _baseQuery.value
