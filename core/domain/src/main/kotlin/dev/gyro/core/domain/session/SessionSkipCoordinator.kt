@@ -170,13 +170,19 @@ internal class SessionSkipCoordinator(
             }
             SkipSegmentKind.OUTRO -> {
                 val hasPostCredits = durationMs > 0L && endMs < durationMs - POST_CREDITS_THRESHOLD_MS
+                val repeatMode = playlistStateHolder.repeatMode.value
+                val sleepMode = sessionStateHolder.sleepTimerMode.value
+                val canAdvance = playlistStateHolder.hasNext &&
+                    repeatMode != PlaylistRepeatMode.STOP &&
+                    repeatMode != PlaylistRepeatMode.LOOP_ONE &&
+                    sleepMode !is SleepTimerMode.EndOfCurrentEpisode
                 when {
                     hasPostCredits -> {
                         val targetMs = endMs.coerceAtLeast(0L)
                         engine.seekTo(targetMs)
                         targetMs
                     }
-                    playlistStateHolder.hasNext -> {
+                    canAdvance -> {
                         onSkipToNext()
                         null
                     }
