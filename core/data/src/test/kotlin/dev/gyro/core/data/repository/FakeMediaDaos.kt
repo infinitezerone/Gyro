@@ -63,10 +63,16 @@ internal class FakeMediaItemDao : MediaItemDao {
         limit: Int,
         offset: Int,
         includeMediaStore: Boolean,
+        excludedFolders: List<String>,
+        hasExcludedFolders: Boolean,
     ): Flow<List<MediaItemEntity>> =
         visible.map { list ->
             var seq = list.asSequence().filter { includeMediaStore || it.source != "mediastore" }
-            if (folder != null) seq = seq.filter { it.folderName == folder }
+            if (folder != null) {
+                seq = seq.filter { (it.folderKey ?: "legacy:${it.folderName}") == folder }
+            } else if (hasExcludedFolders) {
+                seq = seq.filterNot { (it.folderKey ?: "legacy:${it.folderName}") in excludedFolders }
+            }
             if (search.isNotBlank()) seq = seq.filter { it.displayName.contains(search, ignoreCase = true) }
             val sorted = seq.toList()
             if (limit >= 0) sorted.drop(offset).take(limit) else sorted.drop(offset)
@@ -76,10 +82,16 @@ internal class FakeMediaItemDao : MediaItemDao {
         folder: String?,
         search: String,
         includeMediaStore: Boolean,
+        excludedFolders: List<String>,
+        hasExcludedFolders: Boolean,
     ): Flow<Int> =
         visible.map { list ->
             var seq = list.asSequence().filter { includeMediaStore || it.source != "mediastore" }
-            if (folder != null) seq = seq.filter { it.folderName == folder }
+            if (folder != null) {
+                seq = seq.filter { (it.folderKey ?: "legacy:${it.folderName}") == folder }
+            } else if (hasExcludedFolders) {
+                seq = seq.filterNot { (it.folderKey ?: "legacy:${it.folderName}") in excludedFolders }
+            }
             if (search.isNotBlank()) seq = seq.filter { it.displayName.contains(search, ignoreCase = true) }
             seq.count()
         }

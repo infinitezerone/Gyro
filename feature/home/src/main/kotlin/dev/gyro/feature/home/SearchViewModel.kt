@@ -13,11 +13,10 @@ import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
-import dev.gyro.core.domain.model.VideoSortOrder
+import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.MediaFolderSummary
-import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.VideoMediaItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,6 +45,7 @@ data class SearchUiState(
 @HiltViewModel(assistedFactory = SearchViewModel.Factory::class)
 class SearchViewModel @AssistedInject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
+    private val getPlaybackQueueUseCase: GetPlaybackQueueUseCase,
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
@@ -139,29 +138,13 @@ class SearchViewModel @AssistedInject constructor(
     }
 
     suspend fun playbackQueue(): List<VideoMediaItem> {
-        val ready = uiState.value.mediaFeed as? MediaFeedState.Ready
-        if (ready != null && !ready.hasMore) {
-            return ready.filteredVideos
-        }
         val q = queryState.current
-        val folders = ready?.folders.orEmpty()
-        val folder = q.selectedFolder?.takeIf { it in folders }
-        val hiddenFolders = if (folder == null) {
-            settingsRepository.settings.first().hiddenFolders
-        } else {
-            emptySet()
-        }
-        val result = mediaRepository.getFiltered(
-            folder = folder,
-            search = q.searchQuery,
-            sort = q.sortOrder.toMediaSort(),
-            limit = if (hiddenFolders.isNotEmpty()) -1 else (ready?.totalCount ?: -1),
+        return getPlaybackQueueUseCase(
+            selectedFolder = q.selectedFolder,
+            searchQuery = q.searchQuery,
+            sortOrder = q.sortOrder,
+            readyFeed = uiState.value.mediaFeed as? MediaFeedState.Ready,
         )
-        return if (hiddenFolders.isNotEmpty()) {
-            result.filterNot { it.folderId in hiddenFolders }
-        } else {
-            result
-        }
     }
 
     fun deleteVideo(item: VideoMediaItem) {
@@ -197,16 +180,5 @@ class SearchViewModel @AssistedInject constructor(
             favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
             _events.emit(SearchUiEvent.ShowMessage("已加入「${folder.title}」"))
         }
-    }
-
-    private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
-        VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
-        VideoSortOrder.DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC
-        VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
-        VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
-        VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
-        VideoSortOrder.SIZE_ASC -> MediaSort.SIZE_ASC
-        VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
-        VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
     }
 }

@@ -7,7 +7,6 @@ import dev.gyro.core.domain.model.MEDIA_PAGE_SIZE
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
-import dev.gyro.core.model.MediaSort
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -81,7 +80,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
             }.distinctUntilChanged()
 
             val windowQuery = effectiveQuery
-                .map { Pair(it.selectedFolder, it.searchQuery) }
+                .map { Triple(it.selectedFolder, it.searchQuery, it.hiddenFolders) }
                 .distinctUntilChanged()
 
             // Each result is shipped together with the request that produced it. Combining the rows
@@ -94,6 +93,7 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         search = it.searchQuery,
                         sort = it.sortOrder,
                         loadedPages = it.loadedPages,
+                        hiddenFolders = it.hiddenFolders,
                     )
                 }
                 .distinctUntilChanged()
@@ -104,12 +104,17 @@ class ObserveMediaFeedUseCase @Inject constructor(
                         sort = request.sort.toMediaSort(),
                         limit = MEDIA_PAGE_SIZE * request.loadedPages,
                         offset = 0,
+                        excludedFolders = if (request.folder == null) request.hiddenFolders else emptySet(),
                     ).map { rows -> request to rows }
                 }
 
             val totalFlow = windowQuery
-                .flatMapLatest { (folder, search) ->
-                    mediaRepository.observeFilteredCount(folder, search)
+                .flatMapLatest { (folder, search, hidden) ->
+                    mediaRepository.observeFilteredCount(
+                        folder = folder,
+                        search = search,
+                        excludedFolders = if (folder == null) hidden else emptySet(),
+                    )
                 }
 
             val feedFlow = combine(
@@ -117,39 +122,22 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 filteredFlow,
                 totalFlow,
                 combine(folderSummariesFlow, folderNamesFlow, ::Pair),
-                hiddenFoldersFlow,
-            ) { videos, window, total, (folderSummaries, folderNames), hiddenFolders ->
+            ) { videos, window, total, (folderSummaries, folderNames) ->
                 val (request, filtered) = window
                 if (videos == null) {
                     // Nothing scanned yet: report "unknown" rather than an empty library.
                     null
                 } else {
-                    val visibleFiltered = if (request.folder == null && hiddenFolders.isNotEmpty()) {
-                        filtered.filterNot { it.folderId in hiddenFolders }
-                    } else {
-                        filtered
-                    }
-                    val visibleTotal = if (request.folder == null && hiddenFolders.isNotEmpty()) {
-                        if (request.search.isBlank()) {
-                            folderSummaries.sumOf { it.videoCount }
-                        } else if (total <= filtered.size) {
-                            visibleFiltered.size
-                        } else {
-                            (total - (filtered.size - visibleFiltered.size)).coerceAtLeast(visibleFiltered.size)
-                        }
-                    } else {
-                        total
-                    }
                     MediaFeedState.Ready(
                         // The loaded window doubles as the playback queue: both describe "what the
                         // user is looking at", and growing the page is what extends either.
-                        rawVideos = visibleFiltered,
-                        filteredVideos = visibleFiltered,
+                        rawVideos = filtered,
+                        filteredVideos = filtered,
                         folders = folderNames,
                         effectiveSelectedFolder = request.folder,
                         sortOrder = request.sort,
-                        totalCount = visibleTotal,
-                        hasMore = visibleTotal > visibleFiltered.size,
+                        totalCount = total,
+                        hasMore = total > filtered.size,
                         folderSummaries = folderSummaries,
                     )
                 }
@@ -173,15 +161,5 @@ private data class WindowRequest(
     val search: String,
     val sort: VideoSortOrder,
     val loadedPages: Int,
+    val hiddenFolders: Set<String>,
 )
-
-private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
-    VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
-    VideoSortOrder.DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC
-    VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
-    VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
-    VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
-    VideoSortOrder.SIZE_ASC -> MediaSort.SIZE_ASC
-    VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
-    VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
-}

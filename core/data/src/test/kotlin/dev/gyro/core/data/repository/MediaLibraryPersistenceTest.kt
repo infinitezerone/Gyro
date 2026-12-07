@@ -152,6 +152,92 @@ class MediaLibraryPersistenceTest {
     }
 
     @Test
+    fun observeFilteredAndCount_excludesHiddenFoldersOnlyWhenViewingAllLibrary() = runTest(dispatcher) {
+        val fixture = Fixture(scope = this, dispatcher = dispatcher)
+        fixture.markSyncedAt(System.currentTimeMillis())
+        fixture.items.seed(
+            listOf(
+                MediaItemEntity(
+                    uri = "content://media/external/video/media/1",
+                    source = MediaSource.MEDIASTORE,
+                    mediaId = 1L,
+                    displayName = "public-new.mkv",
+                    durationMs = 10_000L,
+                    sizeBytes = 100L,
+                    width = 1920,
+                    height = 1080,
+                    dateModified = 300L,
+                    folderName = "Public",
+                    folderKey = "ms:Public",
+                    mimeType = "video/x-matroska",
+                    isVisible = true,
+                    metadataUpdatedAt = 0L,
+                ),
+                MediaItemEntity(
+                    uri = "content://media/external/video/media/2",
+                    source = MediaSource.MEDIASTORE,
+                    mediaId = 2L,
+                    displayName = "hidden-mid.mkv",
+                    durationMs = 10_000L,
+                    sizeBytes = 100L,
+                    width = 1920,
+                    height = 1080,
+                    dateModified = 200L,
+                    folderName = "Secret",
+                    folderKey = "ms:Secret",
+                    mimeType = "video/x-matroska",
+                    isVisible = true,
+                    metadataUpdatedAt = 0L,
+                ),
+                MediaItemEntity(
+                    uri = "content://media/external/video/media/3",
+                    source = MediaSource.MEDIASTORE,
+                    mediaId = 3L,
+                    displayName = "public-old.mkv",
+                    durationMs = 10_000L,
+                    sizeBytes = 100L,
+                    width = 1920,
+                    height = 1080,
+                    dateModified = 100L,
+                    folderName = "Public",
+                    folderKey = "ms:Public",
+                    mimeType = "video/x-matroska",
+                    isVisible = true,
+                    metadataUpdatedAt = 0L,
+                ),
+            )
+        )
+
+        val repo = fixture.repository()
+        // Page size 2 after excluding ms:Secret must return BOTH public items rather than truncating at LIMIT 2.
+        val page1 = repo.observeFiltered(
+            folder = null,
+            search = "",
+            sort = MediaSort.DATE_MODIFIED_DESC,
+            limit = 2,
+            offset = 0,
+            excludedFolders = setOf("ms:Secret"),
+        ).first()
+        assertEquals(listOf("public-new.mkv", "public-old.mkv"), page1.map { it.displayName })
+
+        val total = repo.observeFilteredCount(
+            folder = null,
+            search = "",
+            excludedFolders = setOf("ms:Secret"),
+        ).first()
+        assertEquals(2, total)
+
+        // Explicitly opening a hidden folder still shows its contents.
+        val insideHidden = repo.getFiltered(
+            folder = "ms:Secret",
+            search = "",
+            sort = MediaSort.DATE_MODIFIED_DESC,
+            excludedFolders = setOf("ms:Secret"),
+        )
+        assertEquals(listOf("hidden-mid.mkv"), insideHidden.map { it.displayName })
+    }
+
+    @Test
     fun grantingPermissionThroughResolveRequest_updatesSsotAndTriggersMediaStoreSync() = runTest(dispatcher) {
         val fixture = Fixture(scope = this, dispatcher = dispatcher, permissionGranted = false)
         fixture.providerReturns(listOf(10L))

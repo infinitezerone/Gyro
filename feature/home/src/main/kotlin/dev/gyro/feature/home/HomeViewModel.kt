@@ -21,12 +21,12 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
+import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.M3uEntry
-import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
@@ -45,7 +45,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -78,6 +77,7 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     observeMediaFeedUseCase: ObserveMediaFeedUseCase,
+    private val getPlaybackQueueUseCase: GetPlaybackQueueUseCase,
     private val mediaRepository: MediaRepository,
     private val customFolderRepository: CustomFolderRepository,
     private val playbackHistoryRepository: PlaybackHistoryRepository,
@@ -322,29 +322,12 @@ class HomeViewModel @Inject constructor(
      */
     suspend fun playbackQueue(): List<VideoMediaItem> {
         val query = queryState.current
-        val folders = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.folders.orEmpty()
-        val folder = query.selectedFolder?.takeIf { it in folders }
-        val hiddenFolders = if (folder == null) {
-            settingsRepository.settings.first().hiddenFolders
-        } else {
-            emptySet()
-        }
-        val limit = if (hiddenFolders.isNotEmpty()) {
-            -1
-        } else {
-            (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1
-        }
-        val result = mediaRepository.getFiltered(
-            folder = folder,
-            search = query.searchQuery,
-            sort = query.sortOrder.toMediaSort(),
-            limit = limit,
+        return getPlaybackQueueUseCase(
+            selectedFolder = query.selectedFolder,
+            searchQuery = query.searchQuery,
+            sortOrder = query.sortOrder,
+            readyFeed = uiState.value.mediaFeed as? MediaFeedState.Ready,
         )
-        return if (hiddenFolders.isNotEmpty()) {
-            result.filterNot { it.folderId in hiddenFolders }
-        } else {
-            result
-        }
     }
 
     fun deleteVideo(item: VideoMediaItem) {
@@ -601,17 +584,6 @@ class HomeViewModel @Inject constructor(
         dateModified = 0L,
         folderName = groupTitle.orEmpty(),
     )
-
-    private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
-        VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
-        VideoSortOrder.DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC
-        VideoSortOrder.NAME_ASC -> MediaSort.NAME_ASC
-        VideoSortOrder.NAME_DESC -> MediaSort.NAME_DESC
-        VideoSortOrder.SIZE_DESC -> MediaSort.SIZE_DESC
-        VideoSortOrder.SIZE_ASC -> MediaSort.SIZE_ASC
-        VideoSortOrder.DURATION_DESC -> MediaSort.DURATION_DESC
-        VideoSortOrder.DURATION_ASC -> MediaSort.DURATION_ASC
-    }
 }
 
 internal fun filterAccessibleHistory(

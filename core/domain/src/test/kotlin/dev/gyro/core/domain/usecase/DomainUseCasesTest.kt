@@ -167,11 +167,13 @@ class DomainUseCasesTest {
             sort: MediaSort,
             limit: Int,
             offset: Int,
+            excludedFolders: Set<String>,
         ): Flow<List<VideoMediaItem>> = cached.map { rows ->
             val matching = rows.orEmpty()
                 .filter { video ->
                     // 生产 SQL 按 COALESCE(folderKey,'legacy:'||folderName) 过滤，这里必须一致。
                     (folder == null || video.folderId == folder) &&
+                        (folder != null || video.folderId !in excludedFolders) &&
                         (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
                 }
                 .sortedWith(comparatorFor(sort))
@@ -179,9 +181,29 @@ class DomainUseCasesTest {
             if (limit >= 0) window.take(limit) else window
         }
 
-        override fun observeFilteredCount(folder: String?, search: String): Flow<Int> = cached.map { rows ->
+        override suspend fun getFiltered(
+            folder: String?,
+            search: String,
+            sort: MediaSort,
+            limit: Int,
+            excludedFolders: Set<String>,
+        ): List<VideoMediaItem> = observeFiltered(
+            folder = folder,
+            search = search,
+            sort = sort,
+            limit = limit,
+            offset = 0,
+            excludedFolders = excludedFolders,
+        ).first()
+
+        override fun observeFilteredCount(
+            folder: String?,
+            search: String,
+            excludedFolders: Set<String>,
+        ): Flow<Int> = cached.map { rows ->
             rows.orEmpty().count { video ->
                 (folder == null || video.folderId == folder) &&
+                    (folder != null || video.folderId !in excludedFolders) &&
                     (search.isEmpty() || video.displayName.contains(search, ignoreCase = true))
             }
         }
@@ -1722,6 +1744,69 @@ class DomainUseCasesTest {
         runCurrent()
         assertEquals(0.8, fakeBridge.getPropertyDouble("sub-delay") ?: Double.NaN, 0.001)
         assertEquals(-0.3, fakeBridge.getPropertyDouble("audio-delay") ?: Double.NaN, 0.001)
+    }
+
+    @Test
+    fun testGetPlaybackQueueUseCase_excludesHiddenFoldersOnAllLibraryAndPreservesExplicitFolder() = runCaseTest {
+        val visibleItem = VideoMediaItem(
+            id = 1L,
+            uriString = "content://media/1",
+            displayName = "visible.mp4",
+            durationMs = 10_000L,
+            sizeBytes = 100L,
+            width = 1920,
+            height = 1080,
+            dateModified = 200L,
+            folderName = "Public",
+            folderKey = "ms:Movies/Public",
+            mimeType = "video/mp4",
+        )
+        val hiddenItem = VideoMediaItem(
+            id = 2L,
+            uriString = "content://media/2",
+            displayName = "secret.mp4",
+            durationMs = 10_000L,
+            sizeBytes = 100L,
+            width = 1920,
+            height = 1080,
+            dateModified = 100L,
+            folderName = "Secret",
+            folderKey = "ms:Movies/Secret",
+            mimeType = "video/mp4",
+        )
+        val repo = FakeMediaRepo().apply {
+            videos = listOf(visibleItem, hiddenItem)
+            ensureLoaded()
+        }
+        settingsRepo.updateSettings { it.copy(hiddenFolders = setOf("ms:Movies/Secret")) }
+        val getQueue = GetPlaybackQueueUseCase(repo, settingsRepo)
+        val ready = MediaFeedState.Ready(
+            folders = listOf("ms:Movies/Public"),
+            totalCount = 1,
+            hasMore = true,
+        )
+
+        val allQueue = getQueue(
+            selectedFolder = null,
+            searchQuery = "",
+            sortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
+            readyFeed = ready,
+        )
+        assertEquals(listOf("visible.mp4"), allQueue.map { it.displayName })
+
+        // Even if the user explicitly opens a hidden folder, its items remain playable.
+        val explicitReady = MediaFeedState.Ready(
+            folders = listOf("ms:Movies/Public", "ms:Movies/Secret"),
+            totalCount = 1,
+            hasMore = true,
+        )
+        val folderQueue = getQueue(
+            selectedFolder = "ms:Movies/Secret",
+            searchQuery = "",
+            sortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
+            readyFeed = explicitReady,
+        )
+        assertEquals(listOf("secret.mp4"), folderQueue.map { it.displayName })
     }
 }
 

@@ -9,6 +9,7 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.UserSettings
 import io.mockk.every
@@ -78,6 +79,7 @@ class FolderDetailAndSearchViewModelTest {
         }
         val vm = FolderDetailViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
+            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepository, settingsRepository),
             mediaRepository = mediaRepository,
             customFolderRepository = customFolderRepo,
             subtitleRepository = mockk<SubtitleRepository>(relaxed = true),
@@ -114,6 +116,7 @@ class FolderDetailAndSearchViewModelTest {
     fun searchViewModel_initializesWithoutNpe_andSyncsRecentSearchesAndPermissionReset() = runTest(immediateDispatcher) {
         val vm = SearchViewModel(
             observeMediaFeedUseCase = observeMediaFeedUseCase,
+            getPlaybackQueueUseCase = GetPlaybackQueueUseCase(mediaRepository, settingsRepository),
             mediaRepository = mediaRepository,
             settingsRepository = settingsRepository,
             favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {

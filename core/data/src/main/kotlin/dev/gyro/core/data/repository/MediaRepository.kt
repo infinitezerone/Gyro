@@ -65,6 +65,7 @@ interface MediaRepository {
         sort: MediaSort,
         limit: Int = -1,
         offset: Int = 0,
+        excludedFolders: Set<String> = emptySet(),
     ): Flow<List<VideoMediaItem>> = flowOf(emptyList())
 
     /** One-shot read of a filtered window, for callers that cannot collect (playback queue). */
@@ -73,10 +74,15 @@ interface MediaRepository {
         search: String,
         sort: MediaSort,
         limit: Int = -1,
+        excludedFolders: Set<String> = emptySet(),
     ): List<VideoMediaItem> = emptyList()
 
     /** Total matching [observeFiltered]'s filter, independent of any page window. */
-    fun observeFilteredCount(folder: String?, search: String): Flow<Int> = flowOf(0)
+    fun observeFilteredCount(
+        folder: String?,
+        search: String,
+        excludedFolders: Set<String> = emptySet(),
+    ): Flow<Int> = flowOf(0)
 
     /** Requests a rescan. Coalesced, so calling it on every trigger is safe. */
     fun requestRefresh() {}

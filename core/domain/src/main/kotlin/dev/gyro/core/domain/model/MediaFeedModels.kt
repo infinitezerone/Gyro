@@ -1,5 +1,6 @@
 package dev.gyro.core.domain.model
 
+import dev.gyro.core.model.MediaSort
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 
@@ -53,6 +54,17 @@ enum class VideoSortOrder {
         SIZE_ASC -> SIZE_DESC
         DURATION_DESC -> DURATION_ASC
         DURATION_ASC -> DURATION_DESC
+    }
+
+    fun toMediaSort(): MediaSort = when (this) {
+        DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
+        DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC
+        NAME_ASC -> MediaSort.NAME_ASC
+        NAME_DESC -> MediaSort.NAME_DESC
+        SIZE_DESC -> MediaSort.SIZE_DESC
+        SIZE_ASC -> MediaSort.SIZE_ASC
+        DURATION_DESC -> MediaSort.DURATION_DESC
+        DURATION_ASC -> MediaSort.DURATION_ASC
     }
 }
 

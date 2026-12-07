@@ -63,6 +63,7 @@ interface MediaItemDao {
         WHERE isVisible = 1
           AND (:includeMediaStore = 1 OR source != 'mediastore')
           AND (:folder IS NULL OR COALESCE(folderKey, 'legacy:' || folderName) = :folder)
+          AND (:folder IS NOT NULL OR :hasExcludedFolders = 0 OR COALESCE(folderKey, 'legacy:' || folderName) NOT IN (:excludedFolders))
           AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
         ORDER BY
           CASE WHEN :sort = 0 THEN dateModified END DESC,
@@ -84,6 +85,8 @@ interface MediaItemDao {
         limit: Int,
         offset: Int,
         includeMediaStore: Boolean = true,
+        excludedFolders: List<String> = listOf(""),
+        hasExcludedFolders: Boolean = false,
     ): Flow<List<MediaItemEntity>>
 
     @Query(
@@ -92,6 +95,7 @@ interface MediaItemDao {
         WHERE isVisible = 1
           AND (:includeMediaStore = 1 OR source != 'mediastore')
           AND (:folder IS NULL OR COALESCE(folderKey, 'legacy:' || folderName) = :folder)
+          AND (:folder IS NOT NULL OR :hasExcludedFolders = 0 OR COALESCE(folderKey, 'legacy:' || folderName) NOT IN (:excludedFolders))
           AND (:search = '' OR displayName LIKE '%' || :search || '%' ESCAPE '\')
         """
     )
@@ -99,6 +103,8 @@ interface MediaItemDao {
         folder: String?,
         search: String,
         includeMediaStore: Boolean = true,
+        excludedFolders: List<String> = listOf(""),
+        hasExcludedFolders: Boolean = false,
     ): Flow<Int>
 
     @Query("SELECT * FROM media_item WHERE source = :source")

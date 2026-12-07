@@ -231,28 +231,74 @@ class DefaultMediaRepository @Inject constructor(
         sort: MediaSort,
         limit: Int,
         offset: Int,
-    ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> =
-        includeMediaStoreFlow.flatMapLatest { granted ->
+        excludedFolders: Set<String>,
+    ): kotlinx.coroutines.flow.Flow<List<VideoMediaItem>> {
+        val (excludedList, hasExcluded) = excludedArgs(folder, excludedFolders)
+        return includeMediaStoreFlow.flatMapLatest { granted ->
             mediaItemDao
-                .observeFiltered(folder, escapeLike(search), sort.code, limit, offset, granted)
+                .observeFiltered(
+                    folder = folder,
+                    search = escapeLike(search),
+                    sort = sort.code,
+                    limit = limit,
+                    offset = offset,
+                    includeMediaStore = granted,
+                    excludedFolders = excludedList,
+                    hasExcludedFolders = hasExcluded,
+                )
                 .map { rows -> rows.map(MediaItemEntity::toModel) }
         }
+    }
 
     override suspend fun getFiltered(
         folder: String?,
         search: String,
         sort: MediaSort,
         limit: Int,
-    ): List<VideoMediaItem> = mediaItemDao
-        .observeFiltered(folder, escapeLike(search), sort.code, limit, offset = 0, includeMediaStore = _mediaPermission.value.snapshot.granted)
-        .first()
-        .map(MediaItemEntity::toModel)
+        excludedFolders: Set<String>,
+    ): List<VideoMediaItem> {
+        val (excludedList, hasExcluded) = excludedArgs(folder, excludedFolders)
+        return mediaItemDao
+            .observeFiltered(
+                folder = folder,
+                search = escapeLike(search),
+                sort = sort.code,
+                limit = limit,
+                offset = 0,
+                includeMediaStore = _mediaPermission.value.snapshot.granted,
+                excludedFolders = excludedList,
+                hasExcludedFolders = hasExcluded,
+            )
+            .first()
+            .map(MediaItemEntity::toModel)
+    }
 
     override fun observeFilteredCount(
         folder: String?,
         search: String,
-    ): kotlinx.coroutines.flow.Flow<Int> =
-        includeMediaStoreFlow.flatMapLatest { mediaItemDao.observeFilteredCount(folder, escapeLike(search), it) }
+        excludedFolders: Set<String>,
+    ): kotlinx.coroutines.flow.Flow<Int> {
+        val (excludedList, hasExcluded) = excludedArgs(folder, excludedFolders)
+        return includeMediaStoreFlow.flatMapLatest {
+            mediaItemDao.observeFilteredCount(
+                folder = folder,
+                search = escapeLike(search),
+                includeMediaStore = it,
+                excludedFolders = excludedList,
+                hasExcludedFolders = hasExcluded,
+            )
+        }
+    }
+
+    private fun excludedArgs(
+        folder: String?,
+        excludedFolders: Set<String>,
+    ): Pair<List<String>, Boolean> =
+        if (folder == null && excludedFolders.isNotEmpty()) {
+            excludedFolders.toList() to true
+        } else {
+            DUMMY_EXCLUDED_FOLDERS to false
+        }
 
     override fun requestRefresh() {
         scheduleRefresh(SYNC_ALL)
@@ -651,6 +697,8 @@ class DefaultMediaRepository @Inject constructor(
 
     private companion object {
         const val TAG = "DefaultMediaRepository"
+
+        val DUMMY_EXCLUDED_FOLDERS = listOf("")
 
         const val SYNC_MEDIASTORE = 1 shl 0
         const val SYNC_SAF = 1 shl 1
