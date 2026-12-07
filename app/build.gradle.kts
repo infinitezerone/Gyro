@@ -121,6 +121,14 @@ android {
     }
 }
 
+// AGP only auto-creates a missing debug.keystore during validateSigningDebug; without this edge,
+// running `assembleRelease` on a clean environment (e.g. R8 smoke CI) fails before R8 even runs.
+if (providers.environmentVariable("GYRO_KEYSTORE_PATH").orNull == null) {
+    tasks.matching { it.name == "validateSigningRelease" }.configureEach {
+        dependsOn("validateSigningDebug")
+    }
+}
+
 /**
  * libmpv is loaded with dlopen, and its .so files are not committed (see .gitignore). Without this
  * check a fresh clone fails deep in the linker; the message below says what to actually run.
