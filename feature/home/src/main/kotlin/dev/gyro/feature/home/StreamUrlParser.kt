@@ -166,15 +166,11 @@ object StreamUrlParser {
 
     fun cleanStoredStreamTitle(storedTitle: String, uriString: String): String {
         val trimmed = storedTitle.trim()
-        if (trimmed.isEmpty() ||
+        val isRawOrGeneric = MediaUrlTitleExtractor.isGenericOrOpaqueSegment(trimmed) ||
             trimmed.contains("://") ||
             trimmed.contains('?') ||
-            PERCENT_ENCODED_REGEX.containsMatchIn(trimmed) ||
-            MediaUrlTitleExtractor.isGenericOrOpaqueSegment(trimmed)
-        ) {
-            return inferTitleFromUrl(uriString)
-        }
-        return trimmed
+            PERCENT_ENCODED_REGEX.containsMatchIn(trimmed)
+        return if (isRawOrGeneric) inferTitleFromUrl(uriString) else trimmed
     }
 
     private fun extractFirstUrl(text: String): String? {
