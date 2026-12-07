@@ -157,7 +157,7 @@ private fun SkipSegmentSection(
     val focusedValueMs = (if (focusedHandle == RangeEndpoint.START) range?.startMs else range?.endMs)
         ?: sliderFallbackMs
 
-    fun applyEndpoint(targetMs: Long, seekAfterCommit: Boolean) {
+    fun applyEndpoint(targetMs: Long, seekAfterCommit: Boolean): Boolean {
         val (candStart, candEnd) = resolveCandidateBounds(
             kind = kind,
             handle = focusedHandle,
@@ -178,6 +178,7 @@ private fun SkipSegmentSection(
             val seekTarget = if (focusedHandle == RangeEndpoint.START) clamped.startMs else clamped.endMs
             onSeekToMs(seekTarget)
         }
+        return clamped != null && clamped != range
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {

@@ -63,7 +63,7 @@ internal fun VideoRangeSlider(
     focusedValueMs: Long,
     padHours: Boolean,
     onDragPreviewMs: (Long?) -> Unit,
-    onCommitMs: (Long) -> Unit,
+    onCommitMs: (Long) -> Boolean,
     modifier: Modifier = Modifier,
     playheadMs: Long? = null,
     centerCaption: String? = null,
@@ -158,11 +158,11 @@ internal fun VideoRangeSlider(
                         isDragging = false
                         val finalMs = localMs
                         if (finalMs != null) {
-                            if (finalMs == latestFocusedValue) {
+                            val accepted = latestOnCommit(finalMs)
+                            if (!accepted || finalMs == latestFocusedValue) {
                                 localMs = null
                                 latestOnDragPreview(null)
                             }
-                            latestOnCommit(finalMs)
                         }
                     }
                 },

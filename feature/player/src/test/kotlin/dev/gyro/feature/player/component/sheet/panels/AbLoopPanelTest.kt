@@ -43,8 +43,8 @@ class AbLoopPanelTest {
                         currentTimePosMs = 25_000L,
                     ),
                     callbacks = PlayerSheetCallbacks(
-                        onSetAbLoopA = { pointA = it },
-                        onSetAbLoopB = { pointB = it },
+                        onSetAbLoopA = { pointA = it; true },
+                        onSetAbLoopB = { pointB = it; true },
                     ),
                     initialTab = PlayerSheetRoute.AB_LOOP,
                 )
@@ -71,7 +71,7 @@ class AbLoopPanelTest {
                         currentTimePosMs = 20_000L,
                     ),
                     callbacks = PlayerSheetCallbacks(
-                        onSetAbLoopA = { pointA = it },
+                        onSetAbLoopA = { pointA = it; true },
                         onSeekToMs = { seeks.add(it) },
                     ),
                     initialTab = PlayerSheetRoute.AB_LOOP,
@@ -103,7 +103,7 @@ class AbLoopPanelTest {
                         abLoopBSeconds = 25.0,
                     ),
                     callbacks = PlayerSheetCallbacks(
-                        onSetAbLoopA = { pointA = it },
+                        onSetAbLoopA = { pointA = it; true },
                         onSeekToMs = { seeks.add(it) },
                         onClearAbLoop = { cleared = true },
                     ),
@@ -127,5 +127,37 @@ class AbLoopPanelTest {
         composeRule.onNodeWithText(composeRule.activity.getString(PlayerR.string.sheet_action_clear))
             .performClick()
         assertEquals(true, cleared)
+    }
+
+    @Test
+    fun rejectedSliderCommit_clearsDragPreviewAndDoesNotSeek() {
+        val seeks = mutableListOf<Long>()
+
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                PlayerSettingsSheetContent(
+                    state = PlayerSheetUiState(
+                        durationMs = 100_000L,
+                        currentTimePosMs = 20_000L,
+                        abLoopASeconds = 10.0,
+                        abLoopBSeconds = 25.0,
+                    ),
+                    callbacks = PlayerSheetCallbacks(
+                        onSetAbLoopA = { false },
+                        onSeekToMs = { seeks.add(it) },
+                    ),
+                    initialTab = PlayerSheetRoute.AB_LOOP,
+                )
+            }
+        }
+
+        // 拖动 A 点到 50s 但被拒绝（返回 false）：不应触发 seek，且读数回弹回 00:10
+        composeRule.onNodeWithTag(VIDEO_RANGE_SLIDER_TEST_TAG).performTouchInput {
+            click(center)
+        }
+
+        assertEquals(emptyList<Long>(), seeks)
+        composeRule.onNodeWithText("00:50").assertDoesNotExist()
+        composeRule.onNodeWithText("00:10").assertExists()
     }
 }

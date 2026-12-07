@@ -131,12 +131,15 @@ internal fun AbLoopSubPanelContent(
                 enabled = durationMs > 0L,
                 onDragPreviewMs = { dragPreviewMs = it },
                 onCommitMs = { releasedMs ->
-                    if (focusedPoint == RangeEndpoint.START) {
+                    val accepted = if (focusedPoint == RangeEndpoint.START) {
                         callbacks.onSetAbLoopA(releasedMs)
                     } else {
                         callbacks.onSetAbLoopB(releasedMs)
                     }
-                    callbacks.onSeekToMs(releasedMs)
+                    if (accepted) {
+                        callbacks.onSeekToMs(releasedMs)
+                    }
+                    accepted
                 },
             )
 
@@ -176,14 +179,22 @@ internal fun AbLoopSubPanelContent(
                     ),
                     onMinus1s = {
                         val next = (focusedMs - 1_000L).coerceAtLeast(0L)
-                        if (focusedPoint == RangeEndpoint.START) callbacks.onSetAbLoopA(next) else callbacks.onSetAbLoopB(next)
-                        callbacks.onSeekToMs(next)
+                        val accepted = if (focusedPoint == RangeEndpoint.START) {
+                            callbacks.onSetAbLoopA(next)
+                        } else {
+                            callbacks.onSetAbLoopB(next)
+                        }
+                        if (accepted) callbacks.onSeekToMs(next)
                     },
                     onPlus1s = {
                         val maxMs = if (durationMs > 0L) durationMs else Long.MAX_VALUE
                         val next = (focusedMs + 1_000L).coerceAtMost(maxMs)
-                        if (focusedPoint == RangeEndpoint.START) callbacks.onSetAbLoopA(next) else callbacks.onSetAbLoopB(next)
-                        callbacks.onSeekToMs(next)
+                        val accepted = if (focusedPoint == RangeEndpoint.START) {
+                            callbacks.onSetAbLoopA(next)
+                        } else {
+                            callbacks.onSetAbLoopB(next)
+                        }
+                        if (accepted) callbacks.onSeekToMs(next)
                     },
                 )
             }
