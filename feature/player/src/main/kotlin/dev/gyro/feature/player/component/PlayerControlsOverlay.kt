@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.gyro.core.designsystem.R
 import androidx.compose.ui.unit.Dp
@@ -263,7 +264,11 @@ fun BoxScope.PlayerControlsOverlay(
 
         // 3. 顶部操作栏（零动画，瞬时响应；拖动进度或精准微调时隐藏）
         if (showOtherControls) {
-            Box(modifier = Modifier.align(Alignment.TopCenter)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .testTag("player_top_bar")
+            ) {
                 PlayerTopBar(
                     title = title,
                     isLandscape = isLandscape,
@@ -282,7 +287,11 @@ fun BoxScope.PlayerControlsOverlay(
 
         // 4. 底部控制栏（统一下半区：左锁屏 / 右截图、全宽进度条、底部两端时间、底部核心操作行）
         if (showBottomBar && !scrubState.isPreciseSeeking) {
-            Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .testTag("player_bottom_bar")
+            ) {
                 PlayerBottomBar(
                     // Scrubbing collapses the bar's lock/screenshot and transport rows, exactly as if
                     // the controls had been hidden. Keying this off the overlay alone meant a bar drag

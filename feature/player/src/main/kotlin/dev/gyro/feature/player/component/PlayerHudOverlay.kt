@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -226,6 +227,7 @@ fun BoxScope.PlayerHudOverlay(
                 .displayCutoutPadding()
                 .statusBarsPadding()
                 .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
+                .testTag("player_hud_level_pill")
         ) {
             when (val displayHud = lastLevelHud) {
                 is GestureHudState.Brightness -> {
