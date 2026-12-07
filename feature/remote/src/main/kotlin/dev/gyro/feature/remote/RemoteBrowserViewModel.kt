@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -78,6 +78,13 @@ enum class RemoteSortOrder {
         LATEST_ASC -> LATEST_DESC
         SIZE_DESC -> SIZE_ASC
         SIZE_ASC -> SIZE_DESC
+    }
+
+    fun toSettingsValue(): String = name
+
+    companion object {
+        fun fromSettingsValue(raw: String): RemoteSortOrder =
+            entries.firstOrNull { it.name == raw } ?: NAME_ASC
     }
 }
 
@@ -151,7 +158,28 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     private val _state = MutableStateFlow(
         RemoteBrowserUiState(pathStack = initialPath.toPathStack())
     )
-    val state: StateFlow<RemoteBrowserUiState> = _state.asStateFlow()
+    private val persistedSortOrder = settingsRepository.settings
+        .map { RemoteSortOrder.fromSettingsValue(it.remoteBrowserSortOrder) }
+        .distinctUntilChanged()
+
+    val state: StateFlow<RemoteBrowserUiState> = combine(
+        _state,
+        persistedSortOrder,
+    ) { ui, sortOrder ->
+        ui.copy(
+            sortOrder = sortOrder,
+            entries = sortEntries(ui.entries, sortOrder),
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = RemoteBrowserUiState(
+            pathStack = initialPath.toPathStack(),
+            sortOrder = settingsRepository.currentSettings
+                ?.let { RemoteSortOrder.fromSettingsValue(it.remoteBrowserSortOrder) }
+                ?: RemoteSortOrder.NAME_ASC,
+        ),
+    )
 
     private val _events = Channel<RemoteBrowserEvent>(Channel.BUFFERED)
     val events: Flow<RemoteBrowserEvent> = _events.receiveAsFlow()
@@ -271,9 +299,11 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         _state.update { it.copy(searchQuery = query) }
     }
 
-    /** 切换排序：立即对现有列表重排（不必重新请求远端）。 */
+    /** 切换排序：写入设置并由状态流即时重排（不必重新请求远端）。 */
     fun setSortOrder(order: RemoteSortOrder) {
-        _state.update { it.copy(sortOrder = order, entries = sortEntries(it.entries, order)) }
+        viewModelScope.launch {
+            settingsRepository.setRemoteBrowserSortOrder(order.toSettingsValue())
+        }
     }
 
     fun toggleVideoOnly() {
@@ -316,7 +346,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             if (cached != null) {
                 _state.update {
                     it.copy(
-                        entries = sortEntries(cached, it.sortOrder),
+                        entries = cached,
                         isLoading = false,
                         isRefreshing = false,
                         error = null,
@@ -357,7 +387,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             if (_state.value.currentPath != targetPath) return
             _state.update {
                 it.copy(
-                    entries = sortEntries(entries, it.sortOrder),
+                    entries = entries,
                     isLoading = false,
                     isRefreshing = false,
                     error = null,

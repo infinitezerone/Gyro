@@ -112,4 +112,60 @@ class RemoteBrowserViewModelTest {
 
         eventJob.cancel()
     }
+
+    @Test
+    fun `sortOrder persists via SettingsRepository and re-sorts entries without refetching`() = runTest(testDispatcher) {
+        val sourcesFlow = MutableStateFlow(listOf(sampleSource))
+        val sourceRepo = object : RemoteSourceRepository {
+            override fun observeSources(): Flow<List<RemoteSource>> = sourcesFlow
+            override suspend fun getSource(id: String): RemoteSource? = sourcesFlow.value.firstOrNull { it.id == id }
+            override suspend fun saveSource(source: RemoteSource, preserveExistingPassword: Boolean) = source
+            override suspend fun deleteSource(id: String) = Unit
+        }
+        var fetchCount = 0
+        val browseDirectory = mockk<BrowseRemoteDirectoryUseCase>()
+        coEvery { browseDirectory.peek(any(), any()) } returns null
+        coEvery { browseDirectory.invoke("nas-1", "") } coAnswers {
+            fetchCount++
+            listOf(
+                RemoteFileEntry("small.mkv", "/small.mkv", false, sizeBytes = 100L),
+                RemoteFileEntry("large.mkv", "/large.mkv", false, sizeBytes = 5_000L),
+            )
+        }
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val settingsFlow = MutableStateFlow(
+            UserSettings(remoteBrowserSortOrder = RemoteSortOrder.SIZE_DESC.toSettingsValue()),
+        )
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns settingsFlow
+            every { currentSettings } answers { settingsFlow.value }
+            coEvery { setRemoteBrowserSortOrder(any()) } coAnswers {
+                settingsFlow.value = settingsFlow.value.copy(remoteBrowserSortOrder = firstArg())
+                settingsFlow.value
+            }
+        }
+
+        val vm = RemoteBrowserViewModel(
+            browseDirectory = browseDirectory,
+            remoteSourceRepository = sourceRepo,
+            favoritesRepository = favoritesRepository,
+            settingsRepository = settingsRepository,
+            sourceId = "nas-1",
+            initialPath = null,
+        )
+        advanceUntilIdle()
+
+        assertEquals(RemoteSortOrder.SIZE_DESC, vm.state.value.sortOrder)
+        assertEquals(listOf("large.mkv", "small.mkv"), vm.state.value.entries.map { it.name })
+        assertEquals(1, fetchCount)
+
+        vm.setSortOrder(RemoteSortOrder.SIZE_ASC)
+        advanceUntilIdle()
+
+        assertEquals(RemoteSortOrder.SIZE_ASC, vm.state.value.sortOrder)
+        assertEquals(listOf("small.mkv", "large.mkv"), vm.state.value.entries.map { it.name })
+        assertEquals(1, fetchCount)
+    }
 }
