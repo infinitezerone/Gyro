@@ -185,8 +185,6 @@ class FolderManagementViewModel @Inject constructor(
                         loadFolders(forceRefresh = false)
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
             } finally {
                 _uiState.update { it.copy(isAddingFolder = false) }
             }
