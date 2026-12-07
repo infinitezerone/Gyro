@@ -81,9 +81,10 @@ class PlayerGestureNode(
     var callbacks: PlayerGestureCallbacks
 ) : DelegatingNode(), PointerInputModifierNode {
 
-    // Double-tap accumulator state
+    // Double-tap accumulator & HUD dismiss state
     private var doubleTapJob: Job? = null
     private var singleTapJob: Job? = null
+    private var hudDismissJob: Job? = null
     private var accumulatedSeconds: Int = 0
     private var doubleTapSide: DoubleTapSide? = null
     private var lastTapTimestamp: Long = 0L
@@ -133,6 +134,8 @@ class PlayerGestureNode(
         singleTapJob = null
         doubleTapJob?.cancel()
         doubleTapJob = null
+        hudDismissJob?.cancel()
+        hudDismissJob = null
     }
 
     private suspend fun PointerInputScope.detectGestures() {
@@ -154,6 +157,8 @@ class PlayerGestureNode(
                 // user configured BRIGHTNESS_AND_VOLUME, no handler claims the drag and nothing
                 // happens - do not silently turn it into a feed swipe.
                 val down = awaitFirstDown(requireUnconsumed = true)
+            hudDismissJob?.cancel()
+            hudDismissJob = null
                 var drift = 0f
                 while (true) {
                     val event = awaitPointerEvent()
@@ -170,6 +175,8 @@ class PlayerGestureNode(
 
             // Only capture unconsumed touches so on-screen controls (scrub bar, buttons) take priority
             val down = awaitFirstDown(requireUnconsumed = true)
+            hudDismissJob?.cancel()
+            hudDismissJob = null
             val downTimestamp = SystemClock.uptimeMillis()
             val downPosition = down.position
             val touchSlop = viewConfiguration.touchSlop
@@ -217,6 +224,8 @@ class PlayerGestureNode(
                         callbacks.isPlaying() &&
                         !callbacks.isPanningEnabled()
                     ) {
+                        hudDismissJob?.cancel()
+                        hudDismissJob = null
                         phase = Phase.SpeedBoost
                         callbacks.onFastForwardStart(config.longPressSpeed)
                         callbacks.onHudStateChange(GestureHudState.Speed(config.longPressSpeed))
@@ -224,7 +233,9 @@ class PlayerGestureNode(
                 }
             } else null
 
-            while (true) {
+            var completedNormally = false
+            try {
+                while (true) {
                 val event = awaitPointerEvent()
                 val pressedPointers = event.changes.filter { it.pressed && !it.isConsumed }
 
@@ -454,6 +465,7 @@ class PlayerGestureNode(
                 Phase.SpeedBoost -> {
                     callbacks.onFastForwardEnd()
                     callbacks.onHudStateChange(GestureHudState.Idle)
+                    completedNormally = true
                     return@awaitEachGesture
                 }
 
@@ -463,6 +475,7 @@ class PlayerGestureNode(
                     if (config.isZoomEnabled) {
                         callbacks.onSettleZoom()
                     }
+                    completedNormally = true
                     return@awaitEachGesture
                 }
 
@@ -470,6 +483,7 @@ class PlayerGestureNode(
                     // Slop was crossed but no handler claimed the drag (edge zone, disabled feature, or
                     // a diagonal that never resolved). The tap is already gone; there is nothing to commit.
                     cancelTapTimers()
+                    completedNormally = true
                     return@awaitEachGesture
                 }
 
@@ -478,15 +492,41 @@ class PlayerGestureNode(
                     if (ended.mode == DragMode.HORIZONTAL_SEEK) {
                         callbacks.onSeekEnd(lastSeekTargetMs)
                     }
-                    coroutineScope.launch {
+                    hudDismissJob = coroutineScope.launch {
                         delay(700L)
                         callbacks.onHudStateChange(GestureHudState.Idle)
                     }
+                    completedNormally = true
                     return@awaitEachGesture
                 }
 
                 // A clean tap: fall through to tap & double-tap processing.
                 Phase.Pending -> Unit
+            }
+            completedNormally = true
+            } finally {
+                if (!completedNormally) {
+                    longPressJob?.cancel()
+                    longPressJob = null
+                    when (val interrupted = phase) {
+                        Phase.SpeedBoost -> {
+                            callbacks.onFastForwardEnd()
+                            callbacks.onHudStateChange(GestureHudState.Idle)
+                        }
+                        Phase.Zooming -> {
+                            if (config.isZoomEnabled) {
+                                callbacks.onSettleZoom()
+                            }
+                        }
+                        is Phase.Dragging -> {
+                            if (interrupted.mode == DragMode.HORIZONTAL_SEEK) {
+                                callbacks.onSeekEnd(lastSeekTargetMs)
+                            }
+                            callbacks.onHudStateChange(GestureHudState.Idle)
+                        }
+                        Phase.Pending, Phase.Arbitrating -> Unit
+                    }
+                }
             }
 
             // Tap & Double-Tap Processing (Only for clean single-finger taps without movement)

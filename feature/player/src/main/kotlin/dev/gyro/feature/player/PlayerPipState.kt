@@ -18,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,6 +32,9 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.app.PictureInPictureUiStateCompat
 import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.engine.model.ResizeMode
 import kotlinx.coroutines.delay
@@ -288,7 +292,7 @@ fun rememberIsTransitioningToPip(
  */
 @Composable
 fun rememberIsPipWindow(activity: ComponentActivity?): Boolean {
-    if (activity == null) return false
+    if (activity == null || !activity.isInPictureInPictureMode) return false
     val containerSize = LocalWindowInfo.current.containerSize
     val configuration = LocalConfiguration.current
     val maxBounds = remember(activity, configuration) {
@@ -475,12 +479,33 @@ fun rememberPlayerPipState(
         isPlaying = isPlaying,
         autoPipEnabled = autoPipEnabled,
     )
-    var lastAppliedCoreParams by remember {
-        mutableStateOf<Pair<Triple<Boolean, Boolean, Rational>, Boolean>?>(null)
+    var resumeGeneration by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeGeneration++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(activity, isInPipMode, isPlaying, autoPipEnabled, targetAspectRatio, videoSourceRect) {
+    var lastAppliedCoreParams by remember {
+        mutableStateOf<Pair<Triple<Boolean, Boolean, Rational>, Pair<Boolean, Int>>?>(null)
+    }
+    LaunchedEffect(
+        activity,
+        isInPipMode,
+        isPlaying,
+        autoPipEnabled,
+        targetAspectRatio,
+        videoSourceRect,
+        resumeGeneration,
+    ) {
         if (activity != null) {
-            val coreParams = Pair(Triple(isPlaying, effectiveAutoEnter, targetAspectRatio), isInPipMode)
+            val coreParams = Pair(
+                Triple(isPlaying, effectiveAutoEnter, targetAspectRatio),
+                Pair(isInPipMode, resumeGeneration),
+            )
             if (lastAppliedCoreParams == coreParams) {
                 delay(PIP_PARAMS_RECT_DEBOUNCE_MS)
             }

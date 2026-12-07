@@ -226,7 +226,16 @@ internal fun PlayerSystemEffects(
         playerState.hasManualOrientationOverride,
     ) {
         val act = activity ?: return@LaunchedEffect
-        if (isPipLayout || isLargeScreen || act.isChangingConfigurations || playerState.hasManualOrientationOverride) {
+        if (isPipLayout || act.isChangingConfigurations) {
+            return@LaunchedEffect
+        }
+        if (isLargeScreen) {
+            if (act.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            return@LaunchedEffect
+        }
+        if (playerState.hasManualOrientationOverride) {
             return@LaunchedEffect
         }
         val targetOrientation = resolveRequestedOrientation(
