@@ -2,6 +2,7 @@ package dev.gyro.feature.home
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
@@ -127,6 +128,12 @@ class CollectionDetailViewModel @AssistedInject constructor(
     }
 
     private suspend fun importFile(uri: Uri): Int {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
         val displayName = resolveDisplayName(uri)
         if (!looksLikePlaylist(displayName)) {
             favoritesRepository.addItem(folderId, uri.toString(), displayName)

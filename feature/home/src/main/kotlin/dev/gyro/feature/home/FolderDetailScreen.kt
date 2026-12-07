@@ -209,17 +209,28 @@ fun FolderDetailScreen(
                     },
                 ) {
                     if (feed.filteredVideos.isEmpty()) {
-                        item(
-                            key = "folder_empty",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            GyroEmptyState(
-                                icon = if (uiState.isSearching) GyroIcons.Search else GyroIcons.Movie,
-                                title = stringResource(
-                                    if (uiState.isSearching) R.string.home_empty_search_title
-                                    else R.string.home_empty_videos_title
-                                ),
-                            )
+                        if (feed.hasMore) {
+                            item(
+                                key = "folder_loading_more",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
+                                LaunchedEffect(feed.hasMore, feed.totalCount) {
+                                    viewModel.loadMore()
+                                }
+                            }
+                        } else {
+                            item(
+                                key = "folder_empty",
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) {
+                                GyroEmptyState(
+                                    icon = if (uiState.isSearching) GyroIcons.Search else GyroIcons.Movie,
+                                    title = stringResource(
+                                        if (uiState.isSearching) R.string.home_empty_search_title
+                                        else R.string.home_empty_videos_title
+                                    ),
+                                )
+                            }
                         }
                     } else if (viewMode == FolderViewMode.GRID) {
                         itemsIndexed(

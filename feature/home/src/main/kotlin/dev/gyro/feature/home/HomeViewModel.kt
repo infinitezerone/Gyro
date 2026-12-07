@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -323,12 +324,27 @@ class HomeViewModel @Inject constructor(
         val query = queryState.current
         val folders = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.folders.orEmpty()
         val folder = query.selectedFolder?.takeIf { it in folders }
-        return mediaRepository.getFiltered(
+        val hiddenFolders = if (folder == null) {
+            settingsRepository.settings.first().hiddenFolders
+        } else {
+            emptySet()
+        }
+        val limit = if (hiddenFolders.isNotEmpty()) {
+            -1
+        } else {
+            (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1
+        }
+        val result = mediaRepository.getFiltered(
             folder = folder,
             search = query.searchQuery,
             sort = query.sortOrder.toMediaSort(),
-            limit = (uiState.value.mediaFeed as? MediaFeedState.Ready)?.totalCount ?: -1,
+            limit = limit,
         )
+        return if (hiddenFolders.isNotEmpty()) {
+            result.filterNot { it.folderId in hiddenFolders }
+        } else {
+            result
+        }
     }
 
     fun deleteVideo(item: VideoMediaItem) {
@@ -520,15 +536,24 @@ class HomeViewModel @Inject constructor(
      */
     fun openLocalFileUri(
         uri: Uri,
+        displayName: String? = null,
         onPlaySingle: (Uri) -> Unit,
-        onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+        onPlayPlaylist: (VideoMediaItem, List<VideoMediaItem>, Map<String, String>) -> Unit,
     ) {
+        val fileName = (displayName ?: uri.lastPathSegment ?: uri.toString())
+            .substringAfterLast('/')
+            .lowercase()
+        val isPlaylist = fileName.endsWith(".m3u") || fileName.endsWith(".m3u8")
+        if (!isPlaylist) {
+            onPlaySingle(uri)
+            return
+        }
         viewModelScope.launch {
             val doc = runCatching { m3uImportRepository.loadFromUri(uri) }.getOrNull()
             val entries = doc?.parsed?.entries.orEmpty()
             if (entries.isNotEmpty() && !doc!!.parsed.isHlsMediaPlaylist) {
                 val playlist = entries.map { it.toPlaylistMediaItem() }
-                onPlayPlaylist(playlist.first(), playlist)
+                onPlayPlaylist(playlist.first(), playlist, entries.first().httpHeaders)
             } else {
                 onPlaySingle(uri)
             }

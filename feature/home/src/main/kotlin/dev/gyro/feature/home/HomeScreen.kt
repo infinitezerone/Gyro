@@ -123,14 +123,28 @@ fun HomeScreen(
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     val openSingleVideoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
+            val displayName = runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+                }
+            }.getOrNull()
             viewModel.openLocalFileUri(
                 uri = uri,
+                displayName = displayName,
                 onPlaySingle = onOpenSingleUri,
-                onPlayPlaylist = onPlayVideo,
+                onPlayPlaylist = onPlayPlaylistWithHeaders,
             )
         }
     }

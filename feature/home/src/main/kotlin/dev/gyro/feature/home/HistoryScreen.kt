@@ -166,7 +166,7 @@ fun HistoryScreen(
                         !record.isRemotePlayback -> {
                             val localMatch = readyFeed?.rawVideos
                                 ?.firstOrNull { it.uriString == record.uriString }
-                            !localMatch?.folderName.isNullOrBlank()
+                            !localMatch?.folderId.isNullOrBlank()
                         }
                         else -> false
                     }
@@ -178,11 +178,11 @@ fun HistoryScreen(
                             onOpenRemoteBrowser(sourceId, RemoteUri.parentPath(record.uriString))
                         }
                     } else {
-                        val folderName = readyFeed?.rawVideos
+                        val folderId = readyFeed?.rawVideos
                             ?.firstOrNull { it.uriString == record.uriString }
-                            ?.folderName
-                        if (!folderName.isNullOrBlank()) {
-                            onOpenFolder(folderName)
+                            ?.folderId
+                        if (!folderId.isNullOrBlank()) {
+                            onOpenFolder(folderId)
                         }
                     }
                 },

@@ -104,7 +104,7 @@ enum class NetworkSourceSortField {
     HOST,
     STATUS;
 
-    fun defaultAscending(): Boolean = this != STATUS
+    fun defaultAscending(): Boolean = true
 }
 
 data class NetworkSourceSortOrder(

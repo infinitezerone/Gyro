@@ -262,7 +262,7 @@ fun SearchScreen(
                                 }
                                 itemsIndexed(
                                     items = matchingFolders,
-                                    key = { _, folder -> "folder:${folder.folderName}" },
+                                    key = { _, folder -> "folder:${folder.folderId}" },
                                 ) { _, folder ->
                                     val folderTitle = folder.folderName.ifBlank {
                                         stringResource(R.string.home_folder_unknown)
@@ -278,7 +278,7 @@ fun SearchScreen(
                                         onClick = {
                                             viewModel.submitSearch()
                                             keyboardController?.hide()
-                                            onOpenFolder(folder.folderName)
+                                            onOpenFolder(folder.folderId)
                                         },
                                         showDivider = false,
                                         showChevron = false,

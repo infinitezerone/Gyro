@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -145,13 +146,22 @@ class SearchViewModel @AssistedInject constructor(
         val q = queryState.current
         val folders = ready?.folders.orEmpty()
         val folder = q.selectedFolder?.takeIf { it in folders }
-        return mediaRepository.getFiltered(
+        val hiddenFolders = if (folder == null) {
+            settingsRepository.settings.first().hiddenFolders
+        } else {
+            emptySet()
+        }
+        val result = mediaRepository.getFiltered(
             folder = folder,
             search = q.searchQuery,
             sort = q.sortOrder.toMediaSort(),
-            limit = ready?.totalCount ?: -1,
-
+            limit = if (hiddenFolders.isNotEmpty()) -1 else (ready?.totalCount ?: -1),
         )
+        return if (hiddenFolders.isNotEmpty()) {
+            result.filterNot { it.folderId in hiddenFolders }
+        } else {
+            result
+        }
     }
 
     fun deleteVideo(item: VideoMediaItem) {
