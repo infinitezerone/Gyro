@@ -267,6 +267,10 @@ class GyroPlayerEngine(
         // 下发期望后端；实际生效值等 render thread 建好 context 后由 RENDER_BACKEND 事件回传，
         // 这里不做乐观写入，否则回退时 UI 会先显示成"已切换"。
         bridge.setRenderBackend(settings.renderBackendMode.nativeCode)
+        val effectiveOpts = configurator.resolveEffectiveOptions(
+            userOptions = userOptions,
+            settings = settings,
+        )
         store.update {
             it.copy(
                 hdrOutputMode = hdrOutput,
@@ -276,14 +280,11 @@ class GyroPlayerEngine(
                 deband = settings.deband,
                 debandStrength = settings.debandStrengthLevel,
                 deinterlace = settings.deinterlace,
-                interpolation = settings.interpolation,
-                audioPassthrough = settings.audioPassthrough,
+                interpolation = effectiveOpts["interpolation"] == "yes",
+                audioPassthrough = !effectiveOpts["audio-spdif"].isNullOrBlank(),
                 // Record what was asked for. `hwdec-current` is empty until a decoder actually
                 // runs, so a pipeline that dies before that has no other source for this fact.
-                hwdecRequested = configurator.resolveEffectiveOptions(
-                    userOptions = userOptions,
-                    settings = settings,
-                )[MpvOption.HWDEC.key].orEmpty(),
+                hwdecRequested = effectiveOpts[MpvOption.HWDEC.key].orEmpty(),
             )
         }
         if (isInitialized.get()) {

@@ -108,6 +108,8 @@ class TrackAndChapterManager(
     fun refreshTracks() {
         try {
             val count = bridge.getLong("track-list/count") ?: 0L
+            val activeSid = bridge.getLong("sid")?.toInt()?.takeIf { it > 0 }
+            val secondary = _secondarySubId.value
             val trackList = mutableListOf<TrackInfo>()
             for (i in 0 until count) {
                 val id = bridge.getLong("track-list/$i/id")?.toInt() ?: (i.toInt() + 1)
@@ -121,6 +123,15 @@ class TrackAndChapterManager(
                 val title = bridge.getPropertyString("track-list/$i/title")
                 val lang = bridge.getPropertyString("track-list/$i/lang")
                 val selected = bridge.getBoolean("track-list/$i/selected") ?: false
+                val isPrimarySelected = if (type == TrackType.SUBTITLE) {
+                    when {
+                        activeSid != null -> id == activeSid
+                        secondary > 0 && id == secondary -> false
+                        else -> selected
+                    }
+                } else {
+                    selected
+                }
                 val codec = bridge.getPropertyString("track-list/$i/codec") ?: ""
                 val demuxDurationSec = bridge.getDouble("track-list/$i/demux-duration")
                     ?.takeIf { it.isFinite() && it > 0.0 }
@@ -134,7 +145,7 @@ class TrackAndChapterManager(
                         type = type,
                         title = title,
                         lang = lang,
-                        isSelected = selected,
+                        isSelected = isPrimarySelected,
                         codec = codec,
                         demuxDurationSec = demuxDurationSec,
                         demuxFps = demuxFps,
@@ -148,10 +159,9 @@ class TrackAndChapterManager(
             val subtitleIds = trackList
                 .filter { it.type == TrackType.SUBTITLE }
                 .mapTo(mutableSetOf()) { it.id }
-            val primarySubId = trackList
-                .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
-                ?.id ?: 0
-            val secondary = _secondarySubId.value
+            val primarySubId = activeSid
+                ?: trackList.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }?.id
+                ?: 0
             // 次字幕只在“有主字幕且与主字幕不同”时才有意义；主字幕关闭或指向同一轨道都必须清掉。
             if (secondary > 0 &&
                 (secondary !in subtitleIds || secondary == primarySubId || primarySubId == 0)
@@ -186,9 +196,9 @@ class TrackAndChapterManager(
             }
             TrackType.SECONDARY_SUBTITLE -> {
                 // 次字幕（双语同屏）：必须有主字幕且不能与主字幕同轨，否则一律按关闭处理。
-                val primaryId = _tracks.value
-                    .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
-                    ?.id ?: 0
+                val primaryId = bridge.getLong("sid")?.toInt()?.takeIf { it > 0 }
+                    ?: _tracks.value.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }?.id
+                    ?: 0
                 val effectiveId = if (id > 0 && primaryId > 0 && id != primaryId) id else 0
                 bridge.setPropertyString("secondary-sid", if (effectiveId <= 0) "no" else "$effectiveId")
                 _secondarySubId.value = effectiveId
@@ -324,6 +334,9 @@ class TrackAndChapterManager(
         clearTracks()
         clearEditions()
         // 换片/销毁后旧的次字幕 id 不再有意义，避免把上一条视频的次字幕带到下一条的 UI 上。
+        if (_secondarySubId.value > 0) {
+            bridge.setPropertyString("secondary-sid", "no")
+        }
         _secondarySubId.value = 0
     }
 }

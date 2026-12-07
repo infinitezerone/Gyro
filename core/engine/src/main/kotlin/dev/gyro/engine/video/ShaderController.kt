@@ -5,6 +5,7 @@ import android.os.Looper
 import dev.gyro.core.model.GlslShaderAnalyzer
 import dev.gyro.core.model.GlslShaderEntry
 import dev.gyro.core.model.GlslShaderState
+import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.api.extension.ShaderExtension
@@ -60,6 +61,10 @@ class ShaderController(
 
     override fun reset() {
         clearShaders()
+    }
+
+    override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        restoreActiveShader()
     }
 
     fun restoreActiveShader() {

@@ -43,7 +43,7 @@ class MpvOptionConfigurator(
             MpvOption.DEMUXER_MAX_BACK_BYTES to "${4 * 1024 * 1024}",
             MpvOption.DEMUXER_READAHEAD_SECS to "10",
             MpvOption.DEMUXER_SEEKABLE_CACHE to "yes",
-            MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,ab-loop-a,ab-loop-b",
+            MpvOption.RESET_ON_NEXT_FILE to "sub-delay,audio-delay,ab-loop-a,ab-loop-b,secondary-sid",
             MpvOption.HDR_COMPUTE_PEAK to "no",
             MpvOption.SUB_FONT_PROVIDER to "auto",
             MpvOption.BLEND_SUBTITLES to "no",
@@ -251,23 +251,30 @@ class MpvOptionConfigurator(
         previousSettings: UserSettings,
         newSettings: UserSettings
     ) {
+        val zeroCopySafe = bridge.isZeroCopySafe()
+        val prevEffective = resolveEffectiveOptions(previousUserOptions, previousSettings, zeroCopySafe)
+        val newEffective = resolveEffectiveOptions(newUserOptions, newSettings, zeroCopySafe)
+
         val prevSanitized = previousUserOptions.filterSanitized()
         val newSanitized = newUserOptions.filterSanitized()
         newSanitized.forEach { (key, value) ->
-            if (prevSanitized[key] != value) {
+            if (prevSanitized[key] != value &&
+                !(newEffective.containsKey(key) && newEffective[key] != value)
+            ) {
                 bridge.setOptionString(key, value)
                 bridge.setPropertyString(key, value)
             }
         }
 
-        val zeroCopySafe = bridge.isZeroCopySafe()
-        val prevEffective = resolveEffectiveOptions(previousUserOptions, previousSettings, zeroCopySafe)
-        val newEffective = resolveEffectiveOptions(newUserOptions, newSettings, zeroCopySafe)
         MpvOption.HOT_APPLY_KEYS.forEach { key ->
             val newValue = newEffective[key]
-            if (newValue != null && newValue != prevEffective[key]) {
+            val prevValue = prevEffective[key]
+            if (newValue != null && newValue != prevValue) {
                 bridge.setOptionString(key, newValue)
                 bridge.setPropertyString(key, newValue)
+            } else if (key == MpvOption.SUB_FONT.key && newValue == null && prevValue != null) {
+                bridge.setOptionString(key, "")
+                bridge.setPropertyString(key, "")
             }
         }
     }
