@@ -626,6 +626,7 @@ fun PlayerScreen(
             scrubState = scrubState,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
+            isLandscape = isLandscape,
             durationMs = { durationMs },
         )
 
@@ -770,6 +771,7 @@ private fun BoxScope.PlayerHudHost(
     scrubState: PlayerScrubState,
     isPipLayout: Boolean,
     hideChrome: Boolean,
+    isLandscape: Boolean,
     durationMs: () -> Long,
 ) {
     if (!isPipLayout && !hideChrome) {
@@ -777,6 +779,7 @@ private fun BoxScope.PlayerHudHost(
             hudState = playerState.gestureHudState,
             scrubState = scrubState,
             durationMs = durationMs,
+            isLandscape = isLandscape,
         )
     }
 }

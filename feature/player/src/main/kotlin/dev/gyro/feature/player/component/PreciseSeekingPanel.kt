@@ -164,7 +164,8 @@ fun PreciseSeekingPanel(
     abLoopBSeconds: Double = -1.0,
     onSetAbLoopA: (Long) -> Unit = {},
     onSetAbLoopB: (Long) -> Unit = {},
-    onClearAbLoop: () -> Unit = {}
+    onClearAbLoop: () -> Unit = {},
+    isLandscape: Boolean? = null,
 ) {
     // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
     // same instead of leaving the player.
@@ -191,8 +192,8 @@ fun PreciseSeekingPanel(
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         val pullDownThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
         val configuration = LocalConfiguration.current
-        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
+        val effectiveIsLandscape = isLandscape ?: (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        val landscapeHorizontalInset = if (effectiveIsLandscape) rememberLandscapeHorizontalInset() else 0.dp
 
         // 关键帧自适应分档：契合常规视频 3~5s 关键帧间隔，大幅减少相同重复帧并实现极速渲染
         val stepMs = remember(durationMs) { filmstripStepMs(durationMs) }
@@ -303,7 +304,7 @@ fun PreciseSeekingPanel(
                     )
                 }
                 .then(
-                    if (isLandscape) {
+                    if (effectiveIsLandscape) {
                         Modifier
                             .padding(horizontal = landscapeHorizontalInset)
                             .padding(bottom = LandscapeBottomBarBottomPadding)

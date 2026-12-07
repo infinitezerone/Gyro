@@ -80,6 +80,7 @@ fun Modifier.playerGestures(
     onVerticalSwitchDragEnd: ((Float) -> Unit)? = null,
     controlsVisible: () -> Boolean = { false },
     isPanningEnabled: (() -> Boolean)? = null,
+    isLandscapeLayout: Boolean? = null,
     config: PlayerGestureConfig = PlayerGestureConfig()
 ): Modifier {
     val density = LocalDensity.current
@@ -106,6 +107,7 @@ fun Modifier.playerGestures(
         cutoutRightPx = cutoutInsets.getRight(density, layoutDirection),
         navBarBottomPx = navBarInsets.getBottom(density),
         landscapeHorizontalInsetDp = landscapeHorizontalInset.value,
+        isLandscapeLayout = isLandscapeLayout,
     )
 
     val effectiveConfig = remember(config, isLocked, edgeThresholdPx) {

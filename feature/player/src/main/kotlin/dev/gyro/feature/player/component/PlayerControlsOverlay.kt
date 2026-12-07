@@ -349,6 +349,7 @@ fun BoxScope.PlayerControlsOverlay(
             onSetAbLoopA = onSetAbLoopA,
             onSetAbLoopB = onSetAbLoopB,
             onClearAbLoop = onClearAbLoop,
+            isLandscape = isLandscape,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

@@ -42,6 +42,7 @@ data class ControlsGestureGuardMetrics(
     val portraitSideGuardWidthPx: Float = 0f,
     val portraitSideGuardTopFromBottomPx: Float = 0f,
     val portraitSideGuardBottomFromBottomPx: Float = 0f,
+    val isLandscapeLayout: Boolean? = null,
 ) {
     companion object {
         val None = ControlsGestureGuardMetrics()
@@ -60,6 +61,7 @@ internal fun computeControlsGestureGuardMetrics(
     cutoutRightPx: Int,
     navBarBottomPx: Int,
     landscapeHorizontalInsetDp: Float,
+    isLandscapeLayout: Boolean? = null,
 ): ControlsGestureGuardMetrics {
     val safeDensity = if (density.isFinite() && density > 0f) density else 1f
     val safeStatusBarTopPx = statusBarTopPx.coerceAtLeast(0).toFloat()
@@ -128,6 +130,7 @@ internal fun computeControlsGestureGuardMetrics(
         portraitSideGuardWidthPx = portraitSideGuardWidthPx,
         portraitSideGuardTopFromBottomPx = portraitSideGuardTopFromBottomPx,
         portraitSideGuardBottomFromBottomPx = portraitSideGuardBottomFromBottomPx,
+        isLandscapeLayout = isLandscapeLayout,
     )
 }
 
@@ -151,7 +154,7 @@ internal fun isInControlsBrightnessVolumeGuardZone(
 
     val w = containerSize.width.toFloat()
     val h = containerSize.height.toFloat()
-    val isPortrait = containerSize.width < containerSize.height
+    val isPortrait = !(metrics.isLandscapeLayout ?: (containerSize.width >= containerSize.height))
 
     return if (isPortrait) {
         val inTopGuard = metrics.portraitTopGuardPx > 0f && downPosition.y < metrics.portraitTopGuardPx

@@ -145,11 +145,12 @@ fun BoxScope.PlayerHudOverlay(
     hudState: GestureHudState,
     scrubState: PlayerScrubState,
     durationMs: () -> Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLandscape: Boolean? = null,
 ) {
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
+    val effectiveIsLandscape = isLandscape ?: (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    val landscapeHorizontalInset = if (effectiveIsLandscape) rememberLandscapeHorizontalInset() else 0.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         // 0. Top-Center Scrub & Gesture Seek Time Preview（拖拽进度条或屏幕水平滑动快进/快退，屏幕正上方显示目标时间与偏差）
@@ -173,7 +174,7 @@ fun BoxScope.PlayerHudOverlay(
                 .align(Alignment.TopCenter)
                 .displayCutoutPadding()
                 .statusBarsPadding()
-                .padding(top = if (isLandscape) 24.dp else 64.dp)
+                .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
         ) {
             if (total > 0L) {
                 ScrubTimePreview(
@@ -224,7 +225,7 @@ fun BoxScope.PlayerHudOverlay(
                 .align(Alignment.TopCenter)
                 .displayCutoutPadding()
                 .statusBarsPadding()
-                .padding(top = if (isLandscape) 24.dp else 64.dp)
+                .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
         ) {
             when (val displayHud = lastLevelHud) {
                 is GestureHudState.Brightness -> {
@@ -261,7 +262,7 @@ fun BoxScope.PlayerHudOverlay(
                 .align(Alignment.TopCenter)
                 .displayCutoutPadding()
                 .statusBarsPadding()
-                .padding(top = if (isLandscape) 24.dp else 64.dp)
+                .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
         ) {
             val speedState = hudState as? GestureHudState.Speed
             if (speedState != null) {
@@ -307,7 +308,7 @@ fun BoxScope.PlayerHudOverlay(
                 .align(Alignment.TopCenter)
                 .displayCutoutPadding()
                 .statusBarsPadding()
-                .padding(top = if (isLandscape) 24.dp else 64.dp)
+                .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
         ) {
             val switchState = hudState as? GestureHudState.SwitchVideo
             if (switchState != null) {
@@ -352,7 +353,7 @@ fun BoxScope.PlayerHudOverlay(
             modifier = Modifier
                 .align(if (isDoubleTapLeft) Alignment.CenterStart else Alignment.CenterEnd)
                 .then(
-                    if (isLandscape) {
+                    if (effectiveIsLandscape) {
                         Modifier.padding(horizontal = landscapeHorizontalInset + 64.dp)
                     } else {
                         Modifier
