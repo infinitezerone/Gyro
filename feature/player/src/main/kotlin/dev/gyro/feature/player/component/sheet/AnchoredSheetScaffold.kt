@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -591,7 +590,7 @@ internal fun AnchoredSheetScaffold(
                             if (!isLandscape) {
                                 Modifier
                                     .windowInsetsPadding(
-                                        WindowInsets.navigationBarsIgnoringVisibility
+                                        WindowInsets.navigationBars
                                             .only(WindowInsetsSides.Bottom),
                                     )
                                     .padding(top = 8.dp, bottom = 16.dp)
@@ -602,12 +601,18 @@ internal fun AnchoredSheetScaffold(
                                             .union(WindowInsets.navigationBars)
                                             .only(WindowInsetsSides.End)
                                     )
-                                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                                    // 横屏是整高侧边抽屉，底部只避让「实际可见」的导航条。
+                                    .windowInsetsPadding(
+                                        WindowInsets.displayCutout
+                                            .union(WindowInsets.statusBars)
+                                            .only(WindowInsetsSides.Top),
+                                    )
+                                    // 横屏是整高侧边抽屉，底部只避让「实际可见」的导航条（并兼顾 180° 倒置底边挖孔）。
                                     // IgnoringVisibility 在沉浸播放（导航条已隐藏）时仍按条高留白，
                                     // 再叠加内容自身的底部留白，就成了明显的空档。
                                     .windowInsetsPadding(
-                                        WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),
+                                        WindowInsets.displayCutout
+                                            .union(WindowInsets.navigationBars)
+                                            .only(WindowInsetsSides.Bottom),
                                     )
                                     .padding(top = 8.dp, bottom = 8.dp)
                             }

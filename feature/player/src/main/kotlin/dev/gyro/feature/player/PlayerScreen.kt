@@ -11,12 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
@@ -58,6 +59,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.GyroWindowWidthClass
+import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
@@ -367,7 +370,11 @@ fun PlayerScreen(
         }
     }
 
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val windowMetrics = rememberGyroWindowMetrics()
+    val isLargeScreen = windowMetrics.isLargeScreen
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+        windowMetrics.widthClass != GyroWindowWidthClass.Compact
+    val showOrientationToggle = !isLargeScreen
     val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
     val handleCast: () -> Unit = {
         val started = runCatching {
@@ -491,6 +498,7 @@ fun PlayerScreen(
         isPlaying = isPlaying,
         isPipLayout = isPipLayout,
         isLandscape = isLandscape,
+        isLargeScreen = isLargeScreen,
         isHdr = snapshot.isHdr,
         orientationPolicy = liveSettings.playbackOrientationMode,
         videoWidth = videoDimensions.width,
@@ -683,6 +691,7 @@ fun PlayerScreen(
                     snapshot.hwdecCurrent.isNotBlank(),
                 skipIntroRange = skipPlan.intro?.range,
                 skipOutroRange = skipPlan.outro?.range,
+                showOrientationToggle = showOrientationToggle,
             )
         }
 
@@ -823,7 +832,11 @@ private fun BoxScope.PlayerStatsHost(
         }
         val horizontalSidePadding = if (isLandscape) landscapeHorizontalInset + 8.dp else 12.dp
         val insetModifier = if (isLandscape) {
-            Modifier.statusBarsPadding()
+            Modifier.windowInsetsPadding(
+                WindowInsets.displayCutout
+                    .union(WindowInsets.statusBars)
+                    .only(WindowInsetsSides.Top)
+            )
         } else {
             Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
         }
@@ -886,6 +899,7 @@ private fun BoxScope.PlayerControlsHost(
     showDecoderBadge: Boolean,
     skipIntroRange: SkipRange?,
     skipOutroRange: SkipRange?,
+    showOrientationToggle: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -933,6 +947,7 @@ private fun BoxScope.PlayerControlsHost(
         skipOutroRange = skipOutroRange,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
+        showOrientationToggle = showOrientationToggle,
     )
 }
 

@@ -14,14 +14,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,7 +83,6 @@ internal val BottomTimeChapterRowHeight = 22.dp
  * - 进度条行：全宽通栏自适应弹性进度条；
  * - 核心操作行：左 [播放/暂停/重播]，右 [字幕(横)] + [比例(横)] + [选集] + [倍速] + [全屏/退出全屏]。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerBottomBar(
     isVisible: Boolean,
@@ -111,7 +111,8 @@ fun PlayerBottomBar(
     skipOutroRange: SkipRange? = null,
     onEnterPreciseSeeking: (Long) -> Unit = {},
     isScreenTransformed: Boolean = false,
-    onResetScreenTransform: () -> Unit = {}
+    onResetScreenTransform: () -> Unit = {},
+    showOrientationToggle: Boolean = true,
 ) {
     // 竖屏手指更好按，整体放大并抬高；横屏空间宽阔，保持紧凑并避开圆角与挖孔区域。
     val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
@@ -131,11 +132,11 @@ fun PlayerBottomBar(
             .fillMaxWidth()
             .then(
                 if (isLandscape) {
-                    Modifier.padding(horizontal = landscapeHorizontalInset)
-                } else {
                     Modifier
-                        .displayCutoutPadding()
-                        .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Bottom))
+                        .padding(horizontal = landscapeHorizontalInset)
+                } else {
+                    Modifier.displayCutoutPadding()
                 }
             )
             .padding(bottom = barBottomPadding)
@@ -419,24 +420,26 @@ fun PlayerBottomBar(
                     onClick = { onOpenSheetTab(PlayerSheetRoute.SPEED) }
                 )
 
-                Spacer(modifier = Modifier.width(2.dp))
+                // 全屏 / 退出全屏（仅在紧凑屏显示；大屏/展开折叠屏由系统窗口管理）
+                if (showOrientationToggle) {
+                    Spacer(modifier = Modifier.width(2.dp))
 
-                // 全屏 / 退出全屏（横竖屏统一收在右下角）
-                GyroCircleActionButton(
-                    onClick = onToggleOrientation,
-                    icon = if (isLandscape) GyroIcons.FullscreenExit else GyroIcons.FullscreenEnter,
-                    contentDescription = if (isLandscape) {
-                        stringResource(R.string.cd_exit_fullscreen)
-                    } else {
-                        stringResource(R.string.cd_enter_fullscreen)
-                    },
-                    size = actionSize,
-                    iconSize = actionIconSize,
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    border = null,
-                    hasDiffuseShadow = false
-                )
+                    GyroCircleActionButton(
+                        onClick = onToggleOrientation,
+                        icon = if (isLandscape) GyroIcons.FullscreenExit else GyroIcons.FullscreenEnter,
+                        contentDescription = if (isLandscape) {
+                            stringResource(R.string.cd_exit_fullscreen)
+                        } else {
+                            stringResource(R.string.cd_enter_fullscreen)
+                        },
+                        size = actionSize,
+                        iconSize = actionIconSize,
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                        border = null,
+                        hasDiffuseShadow = false
+                    )
+                }
             }
         }
     }

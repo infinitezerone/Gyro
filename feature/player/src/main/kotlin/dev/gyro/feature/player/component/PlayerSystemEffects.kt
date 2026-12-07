@@ -41,6 +41,7 @@ internal fun PlayerSystemEffects(
     isPlaying: Boolean,
     isPipLayout: Boolean,
     isLandscape: Boolean,
+    isLargeScreen: Boolean = false,
     isHdr: Boolean,
     orientationPolicy: PlaybackOrientation = PlaybackOrientation.SYSTEM,
     videoWidth: Int = 0,
@@ -213,7 +214,7 @@ internal fun PlayerSystemEffects(
         }
     }
 
-    // 7. Apply playback orientation policy automatically (unless manually overridden or in PiP)
+    // 7. Apply playback orientation policy automatically (unless manually overridden, large screen, or in PiP)
     LaunchedEffect(
         activity,
         orientationPolicy,
@@ -221,10 +222,11 @@ internal fun PlayerSystemEffects(
         videoHeight,
         geometryReady,
         isPipLayout,
+        isLargeScreen,
         playerState.hasManualOrientationOverride,
     ) {
         val act = activity ?: return@LaunchedEffect
-        if (isPipLayout || act.isChangingConfigurations || playerState.hasManualOrientationOverride) {
+        if (isPipLayout || isLargeScreen || act.isChangingConfigurations || playerState.hasManualOrientationOverride) {
             return@LaunchedEffect
         }
         val targetOrientation = resolveRequestedOrientation(

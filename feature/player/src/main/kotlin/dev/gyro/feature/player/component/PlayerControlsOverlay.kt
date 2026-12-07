@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +28,8 @@ import dev.gyro.core.designsystem.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.component.GyroWindowWidthClass
+import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
@@ -114,7 +114,8 @@ fun BoxScope.PlayerControlsOverlay(
     skipIntroRange: SkipRange? = null,
     skipOutroRange: SkipRange? = null,
     isScreenTransformed: Boolean = false,
-    onResetScreenTransform: () -> Unit = {}
+    onResetScreenTransform: () -> Unit = {},
+    showOrientationToggle: Boolean = true,
 ) {
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
     // into [PlayerOverlayActions].
@@ -134,7 +135,9 @@ fun BoxScope.PlayerControlsOverlay(
     val onResumePlayback = actions.onResumePlayback
 
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val windowMetrics = rememberGyroWindowMetrics()
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+        windowMetrics.widthClass != GyroWindowWidthClass.Compact
     val landscapeHorizontalInset = if (isLandscape) rememberLandscapeHorizontalInset() else 0.dp
     val isScrubbing = scrubState.isActive
     val isPreciseSeeking = scrubState.isPreciseSeeking
@@ -234,7 +237,6 @@ fun BoxScope.PlayerControlsOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .displayCutoutPadding()
-                    .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
                     .padding(
                         start = PortraitSideRowHorizontalPadding,
                         bottom = PortraitBarBottomPadding +
@@ -314,6 +316,7 @@ fun BoxScope.PlayerControlsOverlay(
                     skipOutroRange = skipOutroRange,
                     isScreenTransformed = isScreenTransformed,
                     onResetScreenTransform = onResetScreenTransform,
+                    showOrientationToggle = showOrientationToggle,
                     onEnterPreciseSeeking = { originMs ->
                         scrubState.enterPreciseSeeking(originMs, isPlaying)
                         onPausePlayback()
