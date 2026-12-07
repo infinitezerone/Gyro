@@ -7,6 +7,7 @@ import dev.gyro.core.network.ClientWriteAbortedException
 import dev.gyro.core.network.RemoteRangeReader
 import dev.gyro.core.network.UpstreamHttpException
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,7 +71,6 @@ class WebDavRangeReader @Inject constructor(
             .url(httpUrl)
             .header("Range", "bytes=$start-$end")
             .build()
-        var copied = 0L
         val call = clientFactory.create(source).newCall(request)
         call.execute().use { response ->
             if (!response.isSuccessful) {
@@ -80,36 +80,50 @@ class WebDavRangeReader @Inject constructor(
             body.byteStream().use { input ->
                 // 服务器不支持 Range 时返回 200 全量：跳过 start 字节再取 length。
                 if (response.code == 200 && start > 0L) {
-                    val discard = ByteArray(minOf(CHUNK_BYTES.toLong(), start).toInt())
-                    var skipped = 0L
-                    while (skipped < start) {
-                        val want = start - skipped
-                        val n = input.skip(want)
-                        if (n > 0L) {
-                            skipped += n
-                        } else {
-                            val r = input.read(discard, 0, minOf(want, discard.size.toLong()).toInt())
-                            if (r == -1) break
-                            skipped += r
-                        }
-                    }
+                    skipFully(input, start)
                 }
-                val buffer = ByteArray(CHUNK_BYTES)
-                var remaining = length
-                while (remaining > 0) {
-                    val toRead = minOf(remaining, buffer.size.toLong()).toInt()
-                    val read = input.read(buffer, 0, toRead)
-                    if (read <= 0) break
-                    try {
-                        output.write(buffer, 0, read)
-                    } catch (e: IOException) {
-                        call.cancel()
-                        throw ClientWriteAbortedException(e)
-                    }
-                    copied += read
-                    remaining -= read
-                }
+                return copyRange(input, output, length, onWriteError = call::cancel)
             }
+        }
+    }
+
+    private fun skipFully(input: InputStream, bytesToSkip: Long) {
+        val discard = ByteArray(minOf(CHUNK_BYTES.toLong(), bytesToSkip).toInt())
+        var skipped = 0L
+        while (skipped < bytesToSkip) {
+            val want = bytesToSkip - skipped
+            val n = input.skip(want)
+            if (n > 0L) {
+                skipped += n
+                continue
+            }
+            val r = input.read(discard, 0, minOf(want, discard.size.toLong()).toInt())
+            if (r == -1) break
+            skipped += r
+        }
+    }
+
+    private inline fun copyRange(
+        input: InputStream,
+        output: OutputStream,
+        length: Long,
+        onWriteError: () -> Unit,
+    ): Long {
+        val buffer = ByteArray(CHUNK_BYTES)
+        var copied = 0L
+        var remaining = length
+        while (remaining > 0L) {
+            val toRead = minOf(remaining, buffer.size.toLong()).toInt()
+            val read = input.read(buffer, 0, toRead)
+            if (read <= 0) break
+            try {
+                output.write(buffer, 0, read)
+            } catch (e: IOException) {
+                onWriteError()
+                throw ClientWriteAbortedException(e)
+            }
+            copied += read
+            remaining -= read
         }
         return copied
     }
