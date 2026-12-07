@@ -142,11 +142,7 @@ fun GyroTextField(
         }
     }
 
-    val idleBorderColor = if (GyroColors.IsDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.Black.copy(alpha = 0.14f)
-    }
+    val idleBorderColor = GyroColors.TextPrimary.copy(alpha = 0.14f)
     val borderColor by animateColorAsState(
         targetValue = when {
             isError -> GyroColors.Error
@@ -158,9 +154,9 @@ fun GyroTextField(
     )
     val borderWidth = if (isFocused || isError) 1.5.dp else 1.dp
     val baseContainerColor = when {
-        GyroColors.IsDark -> Color(0xFF24242A)
-        isFocused -> Color.White
-        else -> Color(0xFFF8F8FB)
+        GyroColors.IsDark -> GyroColors.PanelCardElevated
+        isFocused -> GyroColors.Surface
+        else -> GyroColors.Background
     }
     val containerColor = baseContainerColor.copy(alpha = if (enabled) 1f else 0.55f)
     val effectiveTextColor = if (enabled) GyroColors.TextPrimary else GyroColors.TextMuted
