@@ -332,4 +332,55 @@ class SessionSkipCoordinatorTest {
         runCurrent()
         assertTrue(session.skip.suppressedAutoSkipKinds.value.isEmpty())
     }
+
+    @Test
+    fun outroAutoSkip_doesNotAdvanceToNextUnderStopLoopOneOrEndOfEpisodeTimer() = runSkipTest {
+        settingsRepo.setAutoSkipIntroOutro(true)
+        settingsRepo.setSkipOutroSeconds(30)
+        runCurrent()
+
+        val ep1 = VideoMediaItem(1L, "file:///shows/guard1.mkv", "Ep1", 300_000L, 100L, 0, 0, 0L, "Shows")
+        val ep2 = VideoMediaItem(2L, "file:///shows/guard2.mkv", "Ep2", 300_000L, 100L, 0, 0, 0L, "Shows")
+        val ep3 = VideoMediaItem(3L, "file:///shows/guard3.mkv", "Ep3", 300_000L, 100L, 0, 0, 0L, "Shows")
+        engine.attachSurface()
+
+        // 1. STOP mode: seeks to outro end instead of advancing to ep2
+        session.setPlaylistRepeatMode(PlaylistRepeatMode.STOP)
+        session.load(PlaybackSource.FromPlaylist(listOf(ep1, ep2), ep1))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        fakeBridge.emitPropertyDouble("time-pos", 272.0)
+        runCurrent()
+        assertEquals(0, session.playlist.currentIndex.value)
+        assertEquals("299.5", fakeBridge.findCommands("seek").last()[1])
+
+        // 2. LOOP_ONE: seeks to outro end on ep2 instead of advancing to ep3
+        fakeBridge.commands.clear()
+        session.setPlaylistRepeatMode(PlaylistRepeatMode.LOOP_ONE)
+        session.load(PlaybackSource.FromPlaylist(listOf(ep2, ep3), ep2))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        fakeBridge.emitPropertyDouble("time-pos", 272.0)
+        runCurrent()
+        assertEquals(0, session.playlist.currentIndex.value)
+        assertEquals("299.5", fakeBridge.findCommands("seek").last()[1])
+
+        // 3. SleepTimer EndOfCurrentEpisode: stays on current episode even under SEQUENTIAL
+        fakeBridge.commands.clear()
+        session.setPlaylistRepeatMode(PlaylistRepeatMode.SEQUENTIAL)
+        session.setSleepTimerEndOfEpisode()
+        session.load(PlaybackSource.FromPlaylist(listOf(ep1, ep2), ep1))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        fakeBridge.emitPropertyDouble("time-pos", 272.0)
+        runCurrent()
+        assertEquals(0, session.playlist.currentIndex.value)
+        assertEquals("299.5", fakeBridge.findCommands("seek").last()[1])
+    }
 }

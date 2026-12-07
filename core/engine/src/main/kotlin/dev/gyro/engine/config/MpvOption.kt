@@ -7,10 +7,12 @@ import dev.gyro.core.model.MpvConfig
  *
  * @property key The exact mpv option/property string key passed to the native bridge.
  * @property isHotApply If true, changes can be hot-applied at runtime via `setPropertyString`.
+ * @property resetValue Explicit fallback value dispatched when a hot-apply option transitions from non-null to null.
  */
 enum class MpvOption(
     val key: String,
-    val isHotApply: Boolean = false
+    val isHotApply: Boolean = false,
+    val resetValue: String? = null,
 ) {
     // Engine Invariants & Protected Pipeline Anchors
     VO("vo"),
@@ -68,7 +70,7 @@ enum class MpvOption(
     SECONDARY_SUB_POS("secondary-sub-pos", isHotApply = true),
     SUB_FONT_PROVIDER("sub-font-provider"),
     SUB_FONTS_DIR("sub-fonts-dir"),
-    SUB_FONT("sub-font", isHotApply = true),
+    SUB_FONT("sub-font", isHotApply = true, resetValue = ""),
     SUB_ASS_OVERRIDE("sub-ass-override", isHotApply = true),
     SUB_CODEPAGE("sub-codepage", isHotApply = true),
     SUB_COLOR("sub-color", isHotApply = true),
@@ -98,7 +100,10 @@ enum class MpvOption(
         /** Keys forbidden from being overridden by user mpv.conf entries. */
         val PROTECTED_KEYS: Set<String> get() = MpvConfig.PROTECTED_KEYS
 
+        /** Hot-apply options with declarative reset metadata. */
+        val HOT_APPLY_OPTIONS: List<MpvOption> = entries.filter { it.isHotApply }
+
         /** Keys supported for hot-reloading at runtime via setPropertyString. */
-        val HOT_APPLY_KEYS: List<String> = entries.filter { it.isHotApply }.map { it.key }
+        val HOT_APPLY_KEYS: List<String> = HOT_APPLY_OPTIONS.map { it.key }
     }
 }

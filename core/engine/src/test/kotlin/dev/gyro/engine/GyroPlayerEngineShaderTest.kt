@@ -159,4 +159,21 @@ class GyroPlayerEngineShaderTest {
             unmockkStatic(Looper::class)
         }
     }
+
+    @Test
+    fun testOnEngineInitialized_restoresActiveShadersOnWarmUp() {
+        val shader1 = tempFolder.newFile("01_restore.glsl").apply {
+            writeText("//!HOOK MAIN\n//!BIND HOOKED")
+        }
+        engine.shaders.setShaders(listOf(shader1.absolutePath))
+        fakeBridge.commands.clear()
+
+        engine.shaders.onEngineInitialized(dev.gyro.core.model.UserSettings(), emptyMap())
+
+        assertTrue(
+            fakeBridge.commands.contains(
+                listOf("change-list", "glsl-shaders", "set", shader1.absolutePath)
+            )
+        )
+    }
 }

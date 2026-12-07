@@ -456,4 +456,25 @@ class MpvOptionConfiguratorTest {
         )
         assertEquals("yes", overridden["audio-normalize-downmix"])
     }
+
+    @Test
+    fun subFont_clearsRuntimePropertyUsingDeclarativeResetValue() {
+        assertEquals("", MpvOption.SUB_FONT.resetValue)
+        configurator.applyInitial(
+            bridge,
+            emptyMap(),
+            UserSettings(subtitleFontFamily = "Source Han Sans"),
+        )
+        assertEquals("Source Han Sans", bridge.options["sub-font"])
+
+        bridge.properties.clear()
+        bridge.options.clear()
+        configurator.applyRuntimeUpdate(
+            bridge,
+            UserSettings(subtitleFontFamily = ""),
+            emptyMap(),
+        )
+        assertEquals("", bridge.options["sub-font"])
+        assertEquals("", bridge.properties["sub-font"])
+    }
 }

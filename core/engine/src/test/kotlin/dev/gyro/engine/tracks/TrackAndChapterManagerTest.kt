@@ -373,5 +373,30 @@ class TrackAndChapterManagerTest {
         assertEquals(0, manager.editions.value.size)
     }
 
+    @Test
+    fun refreshTracks_preservesLowerIdSecondarySubtitleWhenPrimaryHasHigherId() {
+        bridge.properties["sid"] = 2L
+        bridge.properties["track-list/count"] = 2L
+        bridge.properties["track-list/0/id"] = 1L
+        bridge.properties["track-list/0/type"] = "sub"
+        bridge.properties["track-list/0/title"] = "English"
+        bridge.properties["track-list/0/selected"] = true
+        bridge.properties["track-list/1/id"] = 2L
+        bridge.properties["track-list/1/type"] = "sub"
+        bridge.properties["track-list/1/title"] = "Chinese"
+        bridge.properties["track-list/1/selected"] = true
+
+        manager.refreshTracks()
+        manager.selectSecondarySubtitle(1)
+        assertEquals(1, manager.secondarySubId.value)
+
+        // Subsequent track refresh when mpv reports both tracks as selected must keep primary=2 and secondary=1.
+        manager.refreshTracks()
+        assertEquals(1, manager.secondarySubId.value)
+        val tracks = manager.tracks.value
+        assertFalse(tracks.first { it.id == 1 }.isSelected)
+        assertTrue(tracks.first { it.id == 2 }.isSelected)
+    }
+
     // endregion
 }

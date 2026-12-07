@@ -266,15 +266,15 @@ class MpvOptionConfigurator(
             }
         }
 
-        MpvOption.HOT_APPLY_KEYS.forEach { key ->
-            val newValue = newEffective[key]
-            val prevValue = prevEffective[key]
+        MpvOption.HOT_APPLY_OPTIONS.forEach { option ->
+            val newValue = newEffective[option.key]
+            val prevValue = prevEffective[option.key]
             if (newValue != null && newValue != prevValue) {
-                bridge.setOptionString(key, newValue)
-                bridge.setPropertyString(key, newValue)
-            } else if (key == MpvOption.SUB_FONT.key && newValue == null && prevValue != null) {
-                bridge.setOptionString(key, "")
-                bridge.setPropertyString(key, "")
+                bridge.setOptionString(option.key, newValue)
+                bridge.setPropertyString(option.key, newValue)
+            } else if (newValue == null && prevValue != null && option.resetValue != null) {
+                bridge.setOptionString(option.key, option.resetValue)
+                bridge.setPropertyString(option.key, option.resetValue)
             }
         }
     }
