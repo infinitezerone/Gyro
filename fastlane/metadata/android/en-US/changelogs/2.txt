@@ -1,0 +1,5 @@
+v1.0.1:
+- Fixed end-of-file handling under keep-open so progress reaches the end, replay state updates, and auto-advance/completed history trigger reliably
+- Flushed deferred position updates on pause and EOF to prevent trailing timestamp lag
+- Fixed Repeat One auto-advance resuming from a stale checkpoint instead of 00:00
+- Fixed A-B Loop and Skip Intro/Outro sliders sticking or seeking when rejected or clamped
