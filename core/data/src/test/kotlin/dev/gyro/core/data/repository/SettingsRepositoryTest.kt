@@ -386,4 +386,59 @@ class SettingsRepositoryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun perPageSortAndViewModePreferencesPersistIndependently() = runBlocking {
+        val scope = newScope()
+        try {
+            val store = newStore(scope, "per_page_sort_view")
+            val repo = newRepo(store, scope)
+            val defaults = repo.settings.first()
+            assertEquals(UserSettings.VIEW_MODE_GRID, defaults.localFolderViewMode)
+            assertEquals("NAME_ASC", defaults.localFolderSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_LIST, defaults.folderDetailViewMode)
+            assertEquals("DATE_MODIFIED_DESC", defaults.folderDetailSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_GRID, defaults.networkSourceViewMode)
+            assertEquals("NAME_ASC", defaults.networkSourceSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_LIST, defaults.remoteBrowserViewMode)
+            assertEquals("NAME_ASC", defaults.remoteBrowserSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_LIST, defaults.playlistViewMode)
+            assertEquals("CREATED_AT_DESC", defaults.playlistSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_LIST, defaults.collectionDetailViewMode)
+            assertEquals("CREATED_AT_DESC", defaults.collectionDetailSortOrder)
+            assertEquals("NAME_ASC", defaults.subtitleFontsSortOrder)
+
+            repo.setLocalFolderViewMode(UserSettings.VIEW_MODE_LIST)
+            repo.setLocalFolderSortOrder("VIDEO_COUNT_DESC")
+            repo.setFolderDetailViewMode(UserSettings.VIEW_MODE_GRID)
+            repo.setFolderDetailSortOrder("SIZE_ASC")
+            repo.setNetworkSourceViewMode(UserSettings.VIEW_MODE_LIST)
+            repo.setNetworkSourceSortOrder("PROTOCOL_DESC")
+            repo.setRemoteBrowserViewMode(UserSettings.VIEW_MODE_GRID)
+            repo.setRemoteBrowserSortOrder("LATEST_DESC")
+            repo.setPlaylistViewMode(UserSettings.VIEW_MODE_GRID)
+            repo.setPlaylistSortOrder("NAME_ASC")
+            repo.setCollectionDetailViewMode(UserSettings.VIEW_MODE_LIST)
+            repo.setCollectionDetailSortOrder("ITEM_COUNT_DESC")
+            repo.setSubtitleFontsSortOrder("SIZE_DESC")
+
+            val reopened = newRepo(store, scope)
+                .awaitSettings { it.subtitleFontsSortOrder == "SIZE_DESC" }
+            assertEquals(UserSettings.VIEW_MODE_LIST, reopened.localFolderViewMode)
+            assertEquals("VIDEO_COUNT_DESC", reopened.localFolderSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_GRID, reopened.folderDetailViewMode)
+            assertEquals("SIZE_ASC", reopened.folderDetailSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_LIST, reopened.networkSourceViewMode)
+            assertEquals("PROTOCOL_DESC", reopened.networkSourceSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_GRID, reopened.remoteBrowserViewMode)
+            assertEquals("LATEST_DESC", reopened.remoteBrowserSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_GRID, reopened.playlistViewMode)
+            assertEquals("NAME_ASC", reopened.playlistSortOrder)
+            assertEquals(UserSettings.VIEW_MODE_LIST, reopened.collectionDetailViewMode)
+            assertEquals("ITEM_COUNT_DESC", reopened.collectionDetailSortOrder)
+            assertEquals("SIZE_DESC", reopened.subtitleFontsSortOrder)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

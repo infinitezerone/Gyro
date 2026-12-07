@@ -94,11 +94,44 @@ interface SettingsRepository {
     suspend fun setAutoSkipIntroOutro(enabled: Boolean): UserSettings
     suspend fun setPlaylistRepeatMode(modeKey: String): UserSettings
 
+    suspend fun setLocalFolderViewMode(mode: String): UserSettings =
+        updateSettings { it.copy(localFolderViewMode = mode) }
+
+    suspend fun setLocalFolderSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(localFolderSortOrder = order) }
+
+    suspend fun setFolderDetailViewMode(mode: String): UserSettings =
+        updateSettings { it.copy(folderDetailViewMode = mode) }
+
+    suspend fun setFolderDetailSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(folderDetailSortOrder = order) }
+
+    suspend fun setNetworkSourceViewMode(mode: String): UserSettings =
+        updateSettings { it.copy(networkSourceViewMode = mode) }
+
+    suspend fun setNetworkSourceSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(networkSourceSortOrder = order) }
+
     suspend fun setRemoteBrowserViewMode(mode: String): UserSettings =
         updateSettings { it.copy(remoteBrowserViewMode = mode) }
 
+    suspend fun setRemoteBrowserSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(remoteBrowserSortOrder = order) }
+
     suspend fun setPlaylistViewMode(mode: String): UserSettings =
         updateSettings { it.copy(playlistViewMode = mode) }
+
+    suspend fun setPlaylistSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(playlistSortOrder = order) }
+
+    suspend fun setCollectionDetailViewMode(mode: String): UserSettings =
+        updateSettings { it.copy(collectionDetailViewMode = mode) }
+
+    suspend fun setCollectionDetailSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(collectionDetailSortOrder = order) }
+
+    suspend fun setSubtitleFontsSortOrder(order: String): UserSettings =
+        updateSettings { it.copy(subtitleFontsSortOrder = order) }
 
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()

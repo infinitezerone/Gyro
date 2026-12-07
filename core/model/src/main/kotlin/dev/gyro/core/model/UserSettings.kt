@@ -123,8 +123,19 @@ data class UserSettings(
     val onlineSubtitleSources: Map<String, OnlineSubtitleSourceConfig> = emptyMap(),
     val customOnlineSubtitleSources: List<CustomOnlineSubtitleSource> = emptyList(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
+    val localFolderViewMode: String = VIEW_MODE_GRID,
+    val localFolderSortOrder: String = "NAME_ASC",
+    val folderDetailViewMode: String = VIEW_MODE_LIST,
+    val folderDetailSortOrder: String = "DATE_MODIFIED_DESC",
+    val networkSourceViewMode: String = VIEW_MODE_GRID,
+    val networkSourceSortOrder: String = "NAME_ASC",
     val remoteBrowserViewMode: String = VIEW_MODE_LIST,
+    val remoteBrowserSortOrder: String = "NAME_ASC",
     val playlistViewMode: String = VIEW_MODE_LIST,
+    val playlistSortOrder: String = "CREATED_AT_DESC",
+    val collectionDetailViewMode: String = VIEW_MODE_LIST,
+    val collectionDetailSortOrder: String = "CREATED_AT_DESC",
+    val subtitleFontsSortOrder: String = "NAME_ASC",
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)
