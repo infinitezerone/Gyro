@@ -377,6 +377,11 @@ class GyroPlayerEngine(
         start = CoroutineStart.UNDISPATCHED
     ) {
         bridge.events.collect { event ->
+            // Record native FILE_LOADED before entering the serial eventWorkQueue so a wedged
+            // synchronous property read ahead of it cannot hide that decoding actually began.
+            if (event is MpvEvent.Lifecycle && event.id == MpvNativeBridge.Event.FILE_LOADED) {
+                loadCoordinator.onNativeFileLoaded(event.epoch)
+            }
             // The pump resumes this collector inline, and the handlers below read mpv
             // (track-list, video-out-params, hwdec-current). A blocked read on the pump would stop
             // every later event — including the one that explains the failure — so delivery only

@@ -170,6 +170,14 @@ class MediaLoadCoordinator(
     @Volatile
     private var hasExternalHttpHeaders: Boolean = false
 
+    @Volatile
+    private var nativeFileLoadedEpoch: Long = -1L
+
+    /** Records that native `FILE_LOADED` arrived for [epoch] before queued event handlers run. */
+    fun onNativeFileLoaded(epoch: Long) {
+        nativeFileLoadedEpoch = epoch
+    }
+
     private fun discardPending() {
         synchronized(surfaceLock) {
             pendingSource?.close()
@@ -785,33 +793,44 @@ class MediaLoadCoordinator(
         idleMs: Long,
         noPictureTimeout: Long,
         noSignalTimeout: Long,
-    ): PlaybackError.NoProgress? = when {
-        noPictureMs > noPictureTimeout -> PlaybackError.NoProgress(
-            trigger = NoProgressCause.NO_PICTURE,
-            waitedMs = noPictureTimeout,
-            hwdecInUse = snapshot.effectiveDecoderLabel(),
-        )
-        idleMs > noSignalTimeout -> {
-            val coreAlive = withContext(ioDispatcher) {
-                bridge.probeCoreResponsive(LIVENESS_PROBE_TIMEOUT_MS)
+    ): PlaybackError.NoProgress? {
+        val timedOutNoPicture = noPictureMs > noPictureTimeout
+        val timedOutNoSignal = idleMs > noSignalTimeout
+        if (!timedOutNoPicture && !timedOutNoSignal) return null
+
+        val waitedMs = if (timedOutNoPicture) noPictureTimeout else noSignalTimeout
+        val coreAlive = withContext(ioDispatcher) {
+            bridge.probeCoreResponsive(LIVENESS_PROBE_TIMEOUT_MS)
+        }
+        if (epoch != bridge.currentEpoch()) return null
+
+        val hwdecInUse = snapshot.effectiveDecoderLabel()
+        return when {
+            !coreAlive -> {
+                val fileLoaded = timeline.isFileLoaded || nativeFileLoadedEpoch == epoch
+                PlaybackError.NoProgress(
+                    trigger = NoProgressCause.CORE_UNRESPONSIVE,
+                    waitedMs = waitedMs,
+                    hwdecInUse = hwdecInUse,
+                    wedgedUnderHardware = fileLoaded &&
+                        HwdecMode.fromRuntimeValue(hwdecInUse)?.isHardware == true,
+                )
             }
-            if (epoch != bridge.currentEpoch()) return null
-            if (coreAlive) {
+            timedOutNoPicture -> PlaybackError.NoProgress(
+                trigger = NoProgressCause.NO_PICTURE,
+                waitedMs = waitedMs,
+                hwdecInUse = hwdecInUse,
+            )
+            else -> {
                 // Core is alive; abort the stalled load so it stops spinning in the background.
                 bridge.commandIfEpoch(epoch, arrayOf("stop"))
+                PlaybackError.NoProgress(
+                    trigger = NoProgressCause.NO_DATA,
+                    waitedMs = waitedMs,
+                    hwdecInUse = hwdecInUse,
+                )
             }
-            val hwdecInUse = snapshot.effectiveDecoderLabel()
-            val wedgedUnderHardware = !coreAlive &&
-                timeline.isFileLoaded &&
-                HwdecMode.fromRuntimeValue(hwdecInUse)?.isHardware == true
-            PlaybackError.NoProgress(
-                trigger = if (coreAlive) NoProgressCause.NO_DATA else NoProgressCause.CORE_UNRESPONSIVE,
-                waitedMs = noSignalTimeout,
-                hwdecInUse = hwdecInUse,
-                wedgedUnderHardware = wedgedUnderHardware,
-            )
         }
-        else -> null
     }
 
     /**
@@ -959,6 +978,7 @@ class MediaLoadCoordinator(
 
     fun stop(sendStopCommand: Boolean) {
         bridge.nextEpoch()
+        nativeFileLoadedEpoch = -1L
         currentLoadJob?.cancel()
         currentLoadJob = null
         discardPending()
@@ -980,6 +1000,7 @@ class MediaLoadCoordinator(
 
     fun release() {
         bridge.nextEpoch()
+        nativeFileLoadedEpoch = -1L
         currentLoadJob?.cancel()
         currentLoadJob = null
         discardPending()

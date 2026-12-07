@@ -2,6 +2,7 @@ package dev.gyro.engine
 
 import android.content.Context
 import android.content.ContextWrapper
+import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.testing.fakes.FakeMpvNativeBridge
 import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
@@ -415,6 +416,54 @@ class PlaybackStallTest {
             bridge.emitFileLoaded()
             runCurrent()
             assertEquals(0, engine.diagnostics.value.cacheBufferingPercent)
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `NO_PICTURE timeout promotes to CORE_UNRESPONSIVE with wedgedUnderHardware when core stops answering`() = runTest {
+        val bridge = FakeMpvNativeBridge(coreResponsive = false)
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.load("file:///tmp/hw_surface_wedge.mp4")
+            bridge.emitPropertyFlag("pause", false)
+            bridge.emitFileLoaded(hwdec = "mediacodec")
+            runCurrent()
+
+            advanceTimeBy(MediaLoadCoordinator.NO_PICTURE_TIMEOUT_MS + 1_000L)
+            runCurrent()
+
+            assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+            val verdict = engine.state.value.error as? PlaybackError.NoProgress
+            assertEquals(NoProgressCause.CORE_UNRESPONSIVE, verdict?.trigger)
+            assertEquals(true, verdict?.wedgedUnderHardware)
+            assertTrue(bridge.commands.none { it.firstOrNull() == "stop" })
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `native FILE_LOADED unlocks wedgedUnderHardware even when event queue delays SessionPhase Loaded`() = runTest {
+        val bridge = FakeMpvNativeBridge(coreResponsive = false)
+        val engine = buildEngine(bridge, StandardTestDispatcher(testScheduler))
+        try {
+            engine.warmUp()
+            engine.attachSurface(Any())
+            engine.setHwdec(HwdecMode.HARDWARE_DIRECT)
+            engine.load("file:///tmp/hw_queue_blocked.mp4")
+            engine.loadCoordinator.onNativeFileLoaded(bridge.currentEpoch())
+
+            advanceTimeBy(MediaLoadCoordinator.LOCAL_STALL_TIMEOUT_MS + 1_000L)
+            runCurrent()
+
+            assertEquals(PlaybackState.ERROR, engine.playbackState.value)
+            val verdict = engine.state.value.error as? PlaybackError.NoProgress
+            assertEquals(NoProgressCause.CORE_UNRESPONSIVE, verdict?.trigger)
+            assertEquals(true, verdict?.wedgedUnderHardware)
         } finally {
             engine.release()
         }
