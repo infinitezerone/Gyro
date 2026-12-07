@@ -76,6 +76,7 @@ fun SearchScreen(
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     viewModel: SearchViewModel,
     modifier: Modifier = Modifier,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
@@ -317,7 +318,7 @@ fun SearchScreen(
                                             viewModel.submitSearch()
                                             keyboardController?.hide()
                                             coroutineScope.launch {
-                                                onPlayVideo(videoItem, viewModel.playbackQueue())
+                                                onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
                                             }
                                         },
                                         onDelete = { viewModel.deleteVideo(videoItem) },

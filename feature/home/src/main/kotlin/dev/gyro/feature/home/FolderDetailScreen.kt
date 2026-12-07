@@ -72,6 +72,7 @@ fun FolderDetailScreen(
     onOpenUri: (Uri) -> Unit,
     viewModel: FolderDetailViewModel,
     modifier: Modifier = Modifier,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
     onOpenSearch: (String?) -> Unit = {},
 ) {
     val folderName = viewModel.folderName
@@ -241,7 +242,7 @@ fun FolderDetailScreen(
                                 },
                                 onPlayFromStart = {
                                     coroutineScope.launch {
-                                        onPlayVideo(videoItem, viewModel.playbackQueue())
+                                        onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
                                     }
                                 },
                                 onDelete = { viewModel.deleteVideo(videoItem) },
@@ -276,7 +277,7 @@ fun FolderDetailScreen(
                                 },
                                 onPlayFromStart = {
                                     coroutineScope.launch {
-                                        onPlayVideo(videoItem, viewModel.playbackQueue())
+                                        onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
                                     }
                                 },
                                 onDelete = { viewModel.deleteVideo(videoItem) },

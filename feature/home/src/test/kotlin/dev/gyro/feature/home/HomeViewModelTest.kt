@@ -217,58 +217,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun resetProgressAndPlay_localVideoDeletesProgressBeforeOnReady() = runTest(testDispatcher) {
-        val localUri = TestUri("content://media/external/video/media/42")
-        historyRepo.saveProgress(
-            uri = localUri,
-            positionMs = 42_000L,
-            durationMs = 120_000L,
-            title = "Local Episode",
-        )
-        assertEquals(42_000L, historyRepo.getProgress(localUri)?.positionMs)
-
-        var readyCalled = false
-        viewModel.resetProgressAndPlay(
-            uri = localUri,
-            isNetworkStream = false,
-        ) {
-            readyCalled = true
-        }
-        advanceUntilIdle()
-
-        assertTrue(readyCalled)
-        assertNull(historyRepo.getProgress(localUri))
-    }
-
-    @Test
-    fun resetProgressAndPlay_networkStreamResetsPositionToZeroAndKeepsHistory() = runTest(testDispatcher) {
-        val streamUri = TestUri("https://example.com/vod/movie.m3u8")
-        historyRepo.saveProgress(
-            uri = streamUri,
-            positionMs = 45_000L,
-            durationMs = 120_000L,
-            title = "Stream",
-        )
-
-        var readyCalled = false
-        viewModel.resetProgressAndPlay(
-            uri = streamUri,
-            isNetworkStream = true,
-            title = "Stream",
-            durationMs = 120_000L,
-        ) {
-            readyCalled = true
-        }
-        advanceUntilIdle()
-
-        assertTrue(readyCalled)
-        val progress = historyRepo.getProgress(streamUri)
-        assertEquals(0L, progress?.positionMs)
-        assertEquals(120_000L, progress?.durationMs)
-        assertEquals("Stream", progress?.title)
-    }
-
-    @Test
     fun uiState_initialValueReflectsExistingMediaPermissionBeforeCombineEmits() = runTest(testDispatcher) {
         val grantedRepo = mockk<MediaRepository>(relaxed = true) {
             every { mediaPermission } returns MutableStateFlow(

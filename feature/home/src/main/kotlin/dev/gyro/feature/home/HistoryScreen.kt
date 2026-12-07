@@ -46,6 +46,8 @@ fun HistoryScreen(
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
     onOpenUri: (Uri, String?) -> Unit,
     modifier: Modifier = Modifier,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
+    onOpenUriFromStart: (Uri, String?) -> Unit = onOpenUri,
     onOpenFolder: (String) -> Unit = {},
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
     viewModel: HomeViewModel,
@@ -117,7 +119,10 @@ fun HistoryScreen(
             )
         },
         content = { contentPadding ->
-            fun playLocalWithFolderQueue(record: PlaybackProgress) {
+            fun playLocalWithFolderQueue(
+                record: PlaybackProgress,
+                play: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+            ) {
                 val allVideos = readyFeed?.rawVideos.orEmpty()
                 val localMatch = allVideos.firstOrNull { it.uriString == record.uriString }
                 val item = localMatch ?: record.toContinueItem()
@@ -126,38 +131,28 @@ fun HistoryScreen(
                     ?.let { folderId -> allVideos.filter { it.folderId == folderId } }
                     ?.takeIf { it.isNotEmpty() }
                     ?: listOf(item)
-                onPlayVideo(item, queue)
+                play(item, queue)
+            }
+
+            fun launchRecord(record: PlaybackProgress, fromStart: Boolean) {
+                if (record.isRemotePlayback) {
+                    val openUri = if (fromStart) onOpenUriFromStart else onOpenUri
+                    openUri(
+                        record.uriString.toUri(),
+                        record.title.takeIf { it.isNotBlank() },
+                    )
+                } else {
+                    playLocalWithFolderQueue(
+                        record = record,
+                        play = if (fromStart) onPlayVideoFromStart else onPlayVideo,
+                    )
+                }
             }
 
             RecentTab(
                 history = history,
-                onPlayItem = { record ->
-                    if (record.isRemotePlayback) {
-                        onOpenUri(
-                            record.uriString.toUri(),
-                            record.title.takeIf { it.isNotBlank() },
-                        )
-                    } else {
-                        playLocalWithFolderQueue(record)
-                    }
-                },
-                onPlayFromStart = { record ->
-                    viewModel.resetProgressAndPlay(
-                        uri = record.uriString.toUri(),
-                        isNetworkStream = record.isRemotePlayback,
-                        title = record.title,
-                        durationMs = record.durationMs,
-                    ) {
-                        if (record.isRemotePlayback) {
-                            onOpenUri(
-                                record.uriString.toUri(),
-                                record.title.takeIf { it.isNotBlank() },
-                            )
-                        } else {
-                            playLocalWithFolderQueue(record)
-                        }
-                    }
-                },
+                onPlayItem = { record -> launchRecord(record, fromStart = false) },
+                onPlayFromStart = { record -> launchRecord(record, fromStart = true) },
                 onDeleteItem = { record ->
                     viewModel.deletePlaybackRecord(record.uriString.toUri())
                 },

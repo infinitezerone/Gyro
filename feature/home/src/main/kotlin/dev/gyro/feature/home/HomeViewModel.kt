@@ -515,28 +515,6 @@ class HomeViewModel @Inject constructor(
         folderName = groupTitle.orEmpty(),
     )
 
-    fun resetProgressAndPlay(
-        uri: Uri,
-        isNetworkStream: Boolean = false,
-        title: String = "",
-        durationMs: Long = 0L,
-        onReady: () -> Unit,
-    ) {
-        viewModelScope.launch {
-            if (isNetworkStream) {
-                playbackHistoryRepository.saveProgress(
-                    uri = uri,
-                    positionMs = 0L,
-                    durationMs = durationMs,
-                    title = title,
-                )
-            } else {
-                playbackHistoryRepository.deleteProgress(uri)
-            }
-            onReady()
-        }
-    }
-
     private fun VideoSortOrder.toMediaSort(): MediaSort = when (this) {
         VideoSortOrder.DATE_MODIFIED_DESC -> MediaSort.DATE_MODIFIED_DESC
         VideoSortOrder.DATE_MODIFIED_ASC -> MediaSort.DATE_MODIFIED_ASC

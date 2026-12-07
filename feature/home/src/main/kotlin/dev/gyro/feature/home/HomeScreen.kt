@@ -246,19 +246,6 @@ fun HomeScreen(
         onDeletePlaybackRecord = { uriString ->
             viewModel.deletePlaybackRecord(uriString.toUri())
         },
-        onPlayRecordFromStart = { record ->
-            viewModel.resetProgressAndPlay(
-                uri = record.uriString.toUri(),
-                isNetworkStream = record.isRemotePlayback,
-                title = record.title,
-                durationMs = record.durationMs,
-            ) {
-                onOpenSingleUriWithTitle(
-                    record.uriString.toUri(),
-                    record.title.takeIf { it.isNotBlank() },
-                )
-            }
-        },
         favoritesViewModel = favoritesViewModel,
         modifier = modifier
     )
@@ -306,7 +293,6 @@ fun HomeContent(
     onOpenExistingNetworkStream: (Uri) -> Unit = onOpenUri,
     onShowMessage: (String) -> Unit = {},
     onDeletePlaybackRecord: (String) -> Unit = {},
-    onPlayRecordFromStart: (PlaybackProgress) -> Unit = {},
     onAddCustomFolder: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onSelectPartialVideos: () -> Unit = onRequestPermission,

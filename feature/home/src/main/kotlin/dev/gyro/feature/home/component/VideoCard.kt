@@ -102,7 +102,10 @@ internal fun VideoCard(
                     MediaActionItem(
                         label = playFromStartLabel,
                         icon = GyroIcons.Replay,
-                        onClick = onPlayFromStart,
+                        onClick = {
+                            showActionSheet = false
+                            onPlayFromStart()
+                        },
                     ),
                 )
             }

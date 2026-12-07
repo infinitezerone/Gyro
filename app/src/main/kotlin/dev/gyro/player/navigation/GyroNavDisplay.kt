@@ -1,5 +1,6 @@
 package dev.gyro.player.navigation
 
+import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -29,6 +30,7 @@ import dev.gyro.core.designsystem.component.GyroWindowWidthClass
 import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
+import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
 import dev.gyro.feature.home.CollectionDetailScreen
 import dev.gyro.feature.home.CollectionDetailViewModel
@@ -77,6 +79,38 @@ fun GyroNavDisplay(
     val isTwoPane = windowMetrics.widthClass == GyroWindowWidthClass.Expanded
     val sceneStrategy = remember(isTwoPane) {
         GyroListDetailSceneStrategy<NavKey>(isTwoPaneEnabled = isTwoPane)
+    }
+
+    fun launchVideo(
+        item: VideoMediaItem,
+        currentList: List<VideoMediaItem>,
+        httpHeaders: Map<String, String> = emptyMap(),
+        startPositionOverrideMs: Long? = null,
+    ) {
+        viewModel.onPlayVideo(
+            item = item,
+            currentList = currentList,
+            httpHeaders = httpHeaders,
+            startPositionOverrideMs = startPositionOverrideMs,
+        )
+        appState.navigateToPlayer(item.uriString.toUri())
+    }
+
+    fun launchUri(
+        uri: Uri,
+        httpHeaders: Map<String, String> = emptyMap(),
+        httpHeadersExplicit: Boolean = false,
+        displayTitle: String? = null,
+        startPositionOverrideMs: Long? = null,
+    ) {
+        viewModel.onPlaySingleUri(
+            uri = uri,
+            httpHeaders = httpHeaders,
+            httpHeadersExplicit = httpHeadersExplicit,
+            displayTitle = displayTitle,
+            startPositionOverrideMs = startPositionOverrideMs,
+        )
+        appState.navigateToPlayer(uri)
     }
 
     NavDisplay(
@@ -148,25 +182,16 @@ fun GyroNavDisplay(
                     onOpenAllVideos = {
                         appState.openHomeDetail(Screen.FolderDetail(null), isTwoPane)
                     },
-                    onPlayVideo = { item, currentList ->
-                        viewModel.onPlayVideo(item, currentList)
-                        appState.navigateToPlayer(item.uriString.toUri())
-                    },
+                    onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
                     onPlayPlaylistWithHeaders = { item, currentList, headers ->
-                        viewModel.onPlayVideo(item, currentList, headers)
-                        appState.navigateToPlayer(item.uriString.toUri())
+                        launchVideo(item, currentList, httpHeaders = headers)
                     },
-                    onOpenSingleUri = { uri ->
-                        viewModel.onPlaySingleUri(uri)
-                        appState.navigateToPlayer(uri)
-                    },
+                    onOpenSingleUri = { uri -> launchUri(uri) },
                     onOpenSingleUriWithTitle = { uri, title ->
-                        viewModel.onPlaySingleUri(uri, displayTitle = title)
-                        appState.navigateToPlayer(uri)
+                        launchUri(uri, displayTitle = title)
                     },
                     onOpenStreamWithHeaders = { uri, headers ->
-                        viewModel.onPlaySingleUri(uri, headers, httpHeadersExplicit = true)
-                        appState.navigateToPlayer(uri)
+                        launchUri(uri, httpHeaders = headers, httpHeadersExplicit = true)
                     },
                     onOpenSettings = {
                         appState.navigateToSettings()
@@ -211,14 +236,11 @@ fun GyroNavDisplay(
                     onBack = {
                         if (appState.popBack() == null) onFinish()
                     },
-                    onPlayVideo = { item, currentList ->
-                        viewModel.onPlayVideo(item, currentList)
-                        appState.navigateToPlayer(item.uriString.toUri())
+                    onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
+                    onPlayVideoFromStart = { item, currentList ->
+                        launchVideo(item, currentList, startPositionOverrideMs = 0L)
                     },
-                    onOpenUri = { uri ->
-                        viewModel.onPlaySingleUri(uri)
-                        appState.navigateToPlayer(uri)
-                    },
+                    onOpenUri = { uri -> launchUri(uri) },
                     onOpenSearch = { folder ->
                         appState.backStack.add(Screen.Search(folder))
                     },
@@ -236,9 +258,9 @@ fun GyroNavDisplay(
                     onOpenFolder = { folderName ->
                         appState.backStack.add(Screen.FolderDetail(folderName))
                     },
-                    onPlayVideo = { item, currentList ->
-                        viewModel.onPlayVideo(item, currentList)
-                        appState.navigateToPlayer(item.uriString.toUri())
+                    onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
+                    onPlayVideoFromStart = { item, currentList ->
+                        launchVideo(item, currentList, startPositionOverrideMs = 0L)
                     },
                     viewModel = hiltViewModel<SearchViewModel, SearchViewModel.Factory>(
                         key = searchRoute.initialFolder ?: "__global_search__",
@@ -303,13 +325,13 @@ fun GyroNavDisplay(
             ) {
                 dev.gyro.feature.home.HistoryScreen(
                     onBack = { appState.popBack() },
-                    onPlayVideo = { item, currentList ->
-                        viewModel.onPlayVideo(item, currentList)
-                        appState.navigateToPlayer(item.uriString.toUri())
+                    onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
+                    onPlayVideoFromStart = { item, currentList ->
+                        launchVideo(item, currentList, startPositionOverrideMs = 0L)
                     },
-                    onOpenUri = { uri, title ->
-                        viewModel.onPlaySingleUri(uri, displayTitle = title)
-                        appState.navigateToPlayer(uri)
+                    onOpenUri = { uri, title -> launchUri(uri, displayTitle = title) },
+                    onOpenUriFromStart = { uri, title ->
+                        launchUri(uri, displayTitle = title, startPositionOverrideMs = 0L)
                     },
                     onOpenFolder = { folderName ->
                         appState.backStack.add(Screen.FolderDetail(folderName))

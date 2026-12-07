@@ -47,11 +47,13 @@ class MainActivityViewModel @Inject constructor(
         item: VideoMediaItem,
         currentList: List<VideoMediaItem>,
         httpHeaders: Map<String, String> = emptyMap(),
+        startPositionOverrideMs: Long? = null,
     ) {
         session.load(
             PlaybackSource.FromPlaylist(
                 playlist = currentList,
                 targetItem = item,
+                startPositionOverrideMs = startPositionOverrideMs,
                 httpHeaders = httpHeaders,
             )
         )
@@ -62,11 +64,13 @@ class MainActivityViewModel @Inject constructor(
         httpHeaders: Map<String, String> = emptyMap(),
         httpHeadersExplicit: Boolean = false,
         displayTitle: String? = null,
+        startPositionOverrideMs: Long? = null,
     ) {
         session.load(
             PlaybackSource.Single(
                 uri = uri,
                 displayTitle = displayTitle,
+                startPositionOverrideMs = startPositionOverrideMs,
                 httpHeaders = httpHeaders,
                 httpHeadersExplicit = httpHeadersExplicit,
             )
