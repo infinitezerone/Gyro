@@ -360,6 +360,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setSubtitleFontsSortOrder(orderKey: String) {
+        viewModelScope.launch {
+            repository.setSubtitleFontsSortOrder(orderKey)
+        }
+    }
+
     fun setOnlineSubtitleSourceConfig(
         sourceId: OnlineSubtitleSourceId,
         config: OnlineSubtitleSourceConfig,

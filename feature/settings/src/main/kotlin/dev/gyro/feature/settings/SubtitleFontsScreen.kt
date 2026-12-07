@@ -74,7 +74,40 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private enum class FontSortField { NAME, SIZE }
+private enum class FontSortField {
+    NAME,
+    SIZE;
+
+    fun defaultAscending(): Boolean = this == NAME
+}
+
+private data class SubtitleFontSortOrder(
+    val field: FontSortField = FontSortField.NAME,
+    val isAscending: Boolean = true,
+) {
+    fun selectField(newField: FontSortField): SubtitleFontSortOrder =
+        if (newField == field) {
+            toggleDirection()
+        } else {
+            SubtitleFontSortOrder(field = newField, isAscending = newField.defaultAscending())
+        }
+
+    fun toggleDirection(): SubtitleFontSortOrder = copy(isAscending = !isAscending)
+
+    fun toSettingsValue(): String = "${field.name}_${if (isAscending) "ASC" else "DESC"}"
+
+    companion object {
+        fun fromSettingsValue(raw: String): SubtitleFontSortOrder {
+            val suffixAsc = raw.endsWith("_ASC")
+            val suffixDesc = raw.endsWith("_DESC")
+            if (!suffixAsc && !suffixDesc) return SubtitleFontSortOrder()
+            val fieldName = if (suffixAsc) raw.removeSuffix("_ASC") else raw.removeSuffix("_DESC")
+            val parsedField = FontSortField.entries.firstOrNull { it.name == fieldName }
+                ?: return SubtitleFontSortOrder()
+            return SubtitleFontSortOrder(field = parsedField, isAscending = suffixAsc)
+        }
+    }
+}
 
 /**
  * 自定义字幕字体的独立管理页。
@@ -90,6 +123,10 @@ fun SubtitleFontsScreen(
     modifier: Modifier = Modifier,
 ) {
     val fonts by viewModel.subtitleFonts.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val sortOrder = remember(settings.subtitleFontsSortOrder) {
+        SubtitleFontSortOrder.fromSettingsValue(settings.subtitleFontsSortOrder)
+    }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -139,23 +176,21 @@ fun SubtitleFontsScreen(
 
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var sortField by remember { mutableStateOf(FontSortField.NAME) }
-    var sortAscending by remember { mutableStateOf(true) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var importMenuExpanded by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
-    val visibleFonts = remember(fonts, query, sortField, sortAscending) {
+    val visibleFonts = remember(fonts, query, sortOrder) {
         val filtered = if (query.isBlank()) {
             fonts
         } else {
             fonts.filter { it.fileName.contains(query.trim(), ignoreCase = true) }
         }
-        val comparator = when (sortField) {
+        val comparator = when (sortOrder.field) {
             FontSortField.NAME -> compareBy<SubtitleFont> { it.fileName.lowercase(Locale.ROOT) }
             FontSortField.SIZE -> compareBy { it.sizeBytes }
         }
-        if (sortAscending) filtered.sortedWith(comparator) else filtered.sortedWith(comparator.reversed())
+        if (sortOrder.isAscending) filtered.sortedWith(comparator) else filtered.sortedWith(comparator.reversed())
     }
     val totalBytes = remember(fonts) { fonts.sumOf { it.sizeBytes } }
     val searchFocusRequester = remember { FocusRequester() }
@@ -290,10 +325,18 @@ fun SubtitleFontsScreen(
                                                 stringResource(R.string.sub_fonts_sort_size),
                                             ),
                                         ),
-                                        currentField = sortField,
-                                        isAscending = sortAscending,
-                                        onSelectField = { sortField = it },
-                                        onToggleDirection = { sortAscending = !sortAscending },
+                                        currentField = sortOrder.field,
+                                        isAscending = sortOrder.isAscending,
+                                        onSelectField = { field ->
+                                            viewModel.setSubtitleFontsSortOrder(
+                                                sortOrder.selectField(field).toSettingsValue(),
+                                            )
+                                        },
+                                        onToggleDirection = {
+                                            viewModel.setSubtitleFontsSortOrder(
+                                                sortOrder.toggleDirection().toSettingsValue(),
+                                            )
+                                        },
                                         onDismissRequest = { sortMenuExpanded = false },
                                     )
                                 }
