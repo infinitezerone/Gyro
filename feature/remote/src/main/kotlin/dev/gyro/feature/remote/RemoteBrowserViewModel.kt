@@ -205,7 +205,11 @@ class RemoteBrowserViewModel @AssistedInject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = RemoteViewMode.LIST,
+            initialValue = if (settingsRepository.currentSettings?.remoteBrowserViewMode == UserSettings.VIEW_MODE_GRID) {
+                RemoteViewMode.GRID
+            } else {
+                RemoteViewMode.LIST
+            },
         )
 
     fun setViewMode(mode: RemoteViewMode) {
