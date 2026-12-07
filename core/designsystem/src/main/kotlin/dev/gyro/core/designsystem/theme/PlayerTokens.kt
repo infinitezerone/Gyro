@@ -51,7 +51,7 @@ data class GyroPlayerTokens(
         fun from(scheme: GyroColorScheme): GyroPlayerTokens = GyroPlayerTokens(
             ink = Color.White,
             inkSecondary = Color.White.copy(alpha = 0.70f),
-            inkMuted = Color.White.copy(alpha = 0.44f),
+            inkMuted = Color.White.copy(alpha = 0.52f),
             scrimSoft = Color.Black.copy(alpha = 0.35f),
             scrimMedium = Color.Black.copy(alpha = 0.58f),
             scrimStrong = Color.Black.copy(alpha = 0.82f),

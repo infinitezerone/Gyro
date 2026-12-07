@@ -18,8 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 // —— Gyro 品牌色阶：中性白黑灰基底 + 暮光灰紫 Dusk Lavender（mpv / 杰洛）+ 赛博薄荷绿（铁球 / 技术引擎） ——
-val DuskLavender = Color(0xFF8F72CC) // 暗色主交互 / 进度条 / 开关轨道（低饱和雾感紫，耐看不刺眼）
-val DuskLavenderSoft = Color(0xFFB59CE6) // 暗色文本与细图标高亮（7.17:1 on #1C1C20）
+val DuskLavender = Color(0xFF8264C2) // 暗色主交互 / 进度条 / 开关轨道（低饱和暮光紫，兼顾白字 4.61:1 可读与低眩光）
+val DuskLavenderSoft = Color(0xFFB59CE6) // 暗色文本与细图标高亮（7.32:1 on #1A1A1E）
 val DuskLavenderDeep = Color(0xFF6B4FA8) // 浅色高对比主色（6.35:1 on white & white-on-primary）
 val DuskLavenderTint = Color(0xFFE4DCF5)
 
@@ -28,7 +28,7 @@ val CyberMintDark = Color(0xFF047857) // 浅色高对比技术状态徽标（5.4
 val CyberMintTint = Color(0xFF10B981) // 浅色软胶囊底衬基色
 
 val SpinGold = Color(0xFFFBBF24) // 警示 / Dolby Vision / 未保存标记点缀
-val SpinGoldDark = Color(0xFFD97706)
+val SpinGoldDark = Color(0xFFB45309) // 浅色高对比暖琥珀（5.02:1 on white，避免白底偏亮发黄）
 
 // 向后兼容别名
 val ElectricIris = DuskLavender
@@ -83,10 +83,10 @@ val DarkGyroColorScheme = GyroColorScheme(
     onPrimary = Color.White,
     secondary = SpinGold,
     accentOrange = SpinGold,
-    error = Color(0xFFFF5A5F),
+    error = Color(0xFFF26D72),
     textPrimary = Color(0xFFF4F4F6),
     textSecondary = Color(0xFFF4F4F6).copy(alpha = 0.68f),
-    textMuted = Color(0xFFF4F4F6).copy(alpha = 0.42f),
+    textMuted = Color(0xFFF4F4F6).copy(alpha = 0.50f),
     panelBackground = Color(0xFF121215),
     panelCard = Color(0xFF1A1A1E),
     panelCardElevated = Color(0xFF232329),
@@ -113,8 +113,8 @@ val LightGyroColorScheme = GyroColorScheme(
     accentOrange = SpinGoldDark,
     error = Color(0xFFD32F2F),
     textPrimary = Color(0xFF141416),
-    textSecondary = Color(0xFF141416).copy(alpha = 0.65f),
-    textMuted = Color(0xFF141416).copy(alpha = 0.42f),
+    textSecondary = Color(0xFF141416).copy(alpha = 0.72f),
+    textMuted = Color(0xFF141416).copy(alpha = 0.60f),
     panelBackground = Color(0xFFF3F3F6),
     panelCard = Color(0xFFFFFFFF),
     panelCardElevated = Color(0xFFFFFFFF),
@@ -145,7 +145,7 @@ val MonochromePlayerColorScheme = GyroColorScheme(
     error = Color(0xFFEF5350),
     textPrimary = Color(0xFFF5F5F7),
     textSecondary = Color(0xFFF5F5F7).copy(alpha = 0.68f),
-    textMuted = Color(0xFFF5F5F7).copy(alpha = 0.42f),
+    textMuted = Color(0xFFF5F5F7).copy(alpha = 0.50f),
     panelBackground = Color(0xFF101012),
     panelCard = Color(0xFF1C1C20),
     panelCardElevated = Color(0xFF26262B),
