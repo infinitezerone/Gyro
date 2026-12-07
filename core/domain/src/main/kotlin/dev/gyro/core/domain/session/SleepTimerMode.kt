@@ -5,6 +5,6 @@ package dev.gyro.core.domain.session
  */
 sealed interface SleepTimerMode {
     data object Off : SleepTimerMode
-    data class AfterDuration(val remainingSeconds: Long) : SleepTimerMode
+    data class AfterDuration(val remainingSeconds: Long, val initialMinutes: Int = 0) : SleepTimerMode
     data object EndOfCurrentEpisode : SleepTimerMode
 }

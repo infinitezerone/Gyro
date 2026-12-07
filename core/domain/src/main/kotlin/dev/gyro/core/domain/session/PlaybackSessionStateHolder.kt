@@ -176,14 +176,14 @@ internal class PlaybackSessionStateHolder {
             previousJob = sleepTimerJob
             val initialSeconds = minutes * 60L
             _sleepTimerSecondsRemaining.value = initialSeconds
-            _sleepTimerMode.value = SleepTimerMode.AfterDuration(initialSeconds)
+            _sleepTimerMode.value = SleepTimerMode.AfterDuration(initialSeconds, initialMinutes = minutes)
             val newJob = scope.launch {
                 while (_sleepTimerSecondsRemaining.value > 0L) {
                     delay(1_000L)
                     val remaining = (_sleepTimerSecondsRemaining.value - 1L).coerceAtLeast(0L)
                     _sleepTimerSecondsRemaining.value = remaining
                     _sleepTimerMode.value = if (remaining > 0L) {
-                        SleepTimerMode.AfterDuration(remaining)
+                        SleepTimerMode.AfterDuration(remaining, initialMinutes = minutes)
                     } else {
                         SleepTimerMode.Off
                     }

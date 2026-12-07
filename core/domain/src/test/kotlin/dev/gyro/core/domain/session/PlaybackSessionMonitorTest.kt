@@ -299,7 +299,7 @@ class PlaybackSessionMonitorTest {
 
         // Switching from timed sleep timer to end-of-episode clears countdown and arms EndOfCurrentEpisode.
         session.setSleepTimer(15)
-        assertEquals(SleepTimerMode.AfterDuration(900L), session.sleepTimerMode.value)
+        assertEquals(SleepTimerMode.AfterDuration(900L, initialMinutes = 15), session.sleepTimerMode.value)
 
         session.setSleepTimerEndOfEpisode()
         assertEquals(0L, session.sleepTimerSecondsRemaining.value)
