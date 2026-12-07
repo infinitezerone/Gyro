@@ -6,6 +6,7 @@ import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.network.RemoteRangeReader
 import dev.gyro.core.network.RemoteRelayServer
 import dev.gyro.core.network.openlist.OpenListClient
+import dev.gyro.core.network.openlist.OpenListRangeReader
 import dev.gyro.core.network.smb.SmbBrowser
 import dev.gyro.core.network.webdav.WebDavRangeReader
 import dev.gyro.core.network.webdav.WebDavClient
@@ -36,6 +37,7 @@ class DefaultRemoteMediaResolver @Inject constructor(
     private val smbBrowser: SmbBrowser,
     private val webDavRangeReader: WebDavRangeReader,
     private val openListClient: OpenListClient,
+    private val openListRangeReader: OpenListRangeReader,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RemoteMediaResolver {
 
@@ -63,6 +65,9 @@ class DefaultRemoteMediaResolver @Inject constructor(
                 name.equals("Referer", ignoreCase = true) -> options += "referrer" to value
                 else -> extraHeaders += "$name: $value"
             }
+        }
+        if (extraHeaders.size > 1) {
+            return resolveViaRelay(source, path, openListRangeReader)
         }
         if (extraHeaders.size == 1) {
             options += "http-header-fields" to extraHeaders.first()
