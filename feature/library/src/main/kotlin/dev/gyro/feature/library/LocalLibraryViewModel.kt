@@ -14,7 +14,6 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.media.MediaFeedQueryState
 import dev.gyro.core.domain.media.filterAccessibleHistory
 import dev.gyro.core.domain.model.MediaFeedState
-import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.domain.usecase.GetPlaybackQueueUseCase
 import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FolderId
@@ -24,7 +23,6 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.toPlaylistMediaItem
 import dev.gyro.core.ui.FolderViewMode
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -45,9 +43,6 @@ data class LocalLibraryUiState(
     val hasCustomFolders: Boolean = false,
     val isLocalAccessResolved: Boolean = true,
     val isRefreshing: Boolean = false,
-    val searchQuery: String = "",
-    val isSearching: Boolean = false,
-    val sortOrder: VideoSortOrder = VideoSortOrder.DATE_MODIFIED_DESC,
     val localFolderViewMode: FolderViewMode = FolderViewMode.GRID,
     val localFolderSortOrder: FolderSortOrder = FolderSortOrder.NAME_ASC,
 )
@@ -72,32 +67,21 @@ class LocalLibraryViewModel @Inject constructor(
         mediaPermission = mediaRepository.mediaPermission,
         started = SharingStarted.WhileSubscribed(5_000),
     )
-    private val _isSearching = MutableStateFlow(false)
 
     private val localDisplayPrefs = settingsRepository.settings
         .map { it.toLocalDisplayPrefs() }
         .distinctUntilChanged()
 
     val uiState: StateFlow<LocalLibraryUiState> = combine(
-        combine(
-            observeMediaFeedUseCase(queryState.flow),
-            queryState.flow,
-            _isSearching,
-            customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
-        ) { feed, query, isSearching, hasCustomFolders ->
-            LocalLibraryUiState(
-                mediaFeed = feed,
-                hasCustomFolders = hasCustomFolders,
-                searchQuery = query.searchQuery,
-                isSearching = isSearching,
-                sortOrder = query.sortOrder,
-            )
-        },
+        observeMediaFeedUseCase(queryState.flow),
+        customFolderRepository.savedFolderUris.map { it.isNotEmpty() },
         mediaRepository.mediaPermission,
         mediaRepository.observeIsSyncing(),
         localDisplayPrefs,
-    ) { state, permission, isSyncing, displayPrefs ->
-        state.copy(
+    ) { feed, hasCustomFolders, permission, isSyncing, displayPrefs ->
+        LocalLibraryUiState(
+            mediaFeed = feed,
+            hasCustomFolders = hasCustomFolders,
             hasPermission = permission.snapshot.granted,
             isPartialPermission = permission.snapshot.isPartial,
             isPermissionPermanentlyDenied = permission.isPermanentlyDenied,
@@ -161,14 +145,6 @@ class LocalLibraryViewModel @Inject constructor(
         queryState.refresh()
     }
 
-    fun selectFolder(folder: FolderId?) {
-        queryState.selectFolder(folder)
-    }
-
-    fun setSortOrder(order: VideoSortOrder) {
-        queryState.setSortOrder(order)
-    }
-
     fun setLocalFolderViewMode(mode: FolderViewMode) {
         viewModelScope.launch { settingsRepository.setLocalFolderViewMode(mode.toSettingsValue()) }
     }
@@ -176,13 +152,6 @@ class LocalLibraryViewModel @Inject constructor(
     fun setLocalFolderSortOrder(order: FolderSortOrder) {
         viewModelScope.launch { settingsRepository.setLocalFolderSortOrder(order.toSettingsValue()) }
     }
-
-    fun loadMore() {
-        queryState.loadMore()
-    }
-
-    suspend fun playbackQueue(): List<VideoMediaItem> =
-        playbackQueueFor(folderId = queryState.current.selectedFolder)
 
     suspend fun playbackQueueFor(folderId: FolderId?): List<VideoMediaItem> {
         val query = queryState.current
@@ -192,17 +161,6 @@ class LocalLibraryViewModel @Inject constructor(
             sortOrder = query.sortOrder,
             readyFeed = uiState.value.mediaFeed as? MediaFeedState.Ready,
         )
-    }
-
-    fun onSearchQueryChange(query: String) {
-        queryState.setSearchQuery(query)
-    }
-
-    fun toggleSearch(active: Boolean) {
-        _isSearching.value = active
-        if (!active) {
-            queryState.setSearchQuery("", resetPages = false)
-        }
     }
 
     fun addCustomFolder(treeUri: Uri) {

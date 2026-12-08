@@ -38,7 +38,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -109,21 +108,6 @@ class NetworkSourcesViewModelTest {
 
         val progress = historyRepo.getProgress(streamUri)
         assertEquals(streamUri.toString(), progress?.uriString)
-    }
-
-    @Test
-    fun deletePlaybackRecord_deletesEntryFromHistory() = runTest(testDispatcher) {
-        val streamUri = TestUri("https://live.example.com/playlist.m3u8")
-        val vm = createNetworkViewModel()
-
-        vm.recordNetworkStream(streamUri)
-        advanceUntilIdle()
-        assertEquals(streamUri.toString(), historyRepo.getProgress(streamUri)?.uriString)
-
-        vm.deletePlaybackRecord(streamUri)
-        advanceUntilIdle()
-
-        assertNull(historyRepo.getProgress(streamUri))
     }
 
     @Test

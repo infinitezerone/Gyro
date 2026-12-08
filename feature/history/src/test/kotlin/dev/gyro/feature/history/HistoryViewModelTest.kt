@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -104,6 +105,18 @@ class HistoryViewModelTest {
         assertTrue(latest.any { it.uriString == localUri.toString() })
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun deletePlaybackRecord_removesEntryFromHistory() = runTest(testDispatcher) {
+        val streamUri = TestUri("https://example.com/live/stream.m3u8")
+        historyRepo.saveProgress(streamUri, positionMs = 0L, durationMs = 0L, title = "HLS Stream")
+
+        val vm = createHistoryViewModel()
+        vm.deletePlaybackRecord(streamUri)
+        advanceUntilIdle()
+
+        assertNull(historyRepo.getProgress(streamUri))
     }
 
     @Test

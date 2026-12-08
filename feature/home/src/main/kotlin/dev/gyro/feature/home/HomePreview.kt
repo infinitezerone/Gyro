@@ -57,7 +57,7 @@ private fun createMockVideos(): List<VideoMediaItem> {
     )
 }
 
-private fun createMockState(): Pair<LocalLibraryUiState, List<PlaybackProgress>> {
+private fun createMockState(): LocalLibraryUiState {
     val mockVideos = createMockVideos()
     val sampleUri1 = "content://media/external/video/media/1".toUri()
 
@@ -70,17 +70,7 @@ private fun createMockState(): Pair<LocalLibraryUiState, List<PlaybackProgress>>
         )
     )
 
-    val mockRecentStreams = listOf(
-        PlaybackProgress(
-            uriString = "https://live.stream.net/hls/live.m3u8",
-            positionMs = 0L,
-            durationMs = 0L,
-            lastPlayedTimestamp = System.currentTimeMillis(),
-            title = "CCTV-1 4K Live",
-        )
-    )
-
-    val mockState = LocalLibraryUiState(
+    return LocalLibraryUiState(
         mediaFeed = MediaFeedState.Ready(
             rawVideos = mockVideos,
             filteredVideos = mockVideos,
@@ -89,11 +79,7 @@ private fun createMockState(): Pair<LocalLibraryUiState, List<PlaybackProgress>>
             playbackMap = mockPlaybackMap,
         ),
         hasPermission = true,
-        searchQuery = "",
-        isSearching = false,
     )
-
-    return mockState to mockRecentStreams
 }
 
 @Composable
@@ -117,12 +103,11 @@ private fun HomeContentPreviewFrame(darkTheme: Boolean, content: @Composable () 
 )
 @Composable
 fun HomeScreenPreview() {
-    val (mockState, mockRecentStreams) = createMockState()
+    val mockState = createMockState()
 
     HomeContentPreviewFrame(darkTheme = true) {
         HomeContent(
             uiState = mockState,
-            history = mockRecentStreams,
             remoteSources = emptyList(),
             onOpenFolder = {},
             onOpenAllVideos = {},
@@ -131,7 +116,6 @@ fun HomeScreenPreview() {
             onRequestPermission = {},
             onRefresh = {},
             onPlayNetworkStream = {},
-            onDeletePlaybackRecord = {},
         )
     }
 }
@@ -144,12 +128,11 @@ fun HomeScreenPreview() {
 )
 @Composable
 fun HomeScreenLightPreview() {
-    val (mockState, mockRecentStreams) = createMockState()
+    val mockState = createMockState()
 
     HomeContentPreviewFrame(darkTheme = false) {
         HomeContent(
             uiState = mockState,
-            history = mockRecentStreams,
             remoteSources = emptyList(),
             onOpenFolder = {},
             onOpenAllVideos = {},
@@ -158,7 +141,6 @@ fun HomeScreenLightPreview() {
             onRequestPermission = {},
             onRefresh = {},
             onPlayNetworkStream = {},
-            onDeletePlaybackRecord = {},
         )
     }
 }
@@ -171,12 +153,11 @@ fun HomeScreenLightPreview() {
 )
 @Composable
 fun HomeFoldersPreview() {
-    val (mockState, mockRecentStreams) = createMockState()
+    val mockState = createMockState()
 
     HomeContentPreviewFrame(darkTheme = true) {
         HomeContent(
             uiState = mockState,
-            history = mockRecentStreams,
             remoteSources = emptyList(),
             onOpenFolder = {},
             onOpenAllVideos = {},
@@ -185,7 +166,6 @@ fun HomeFoldersPreview() {
             onRequestPermission = {},
             onRefresh = {},
             onPlayNetworkStream = {},
-            onDeletePlaybackRecord = {},
         )
     }
 }
@@ -198,7 +178,7 @@ fun HomeFoldersPreview() {
 )
 @Composable
 fun HomeFolderDetailPreview() {
-    val (baseState, mockRecentStreams) = createMockState()
+    val baseState = createMockState()
     val readyFeed = baseState.mediaFeed as MediaFeedState.Ready
     val detailState = baseState.copy(
         mediaFeed = readyFeed.copy(
@@ -210,7 +190,6 @@ fun HomeFolderDetailPreview() {
     HomeContentPreviewFrame(darkTheme = true) {
         HomeContent(
             uiState = detailState,
-            history = mockRecentStreams,
             remoteSources = emptyList(),
             onOpenFolder = {},
             onOpenAllVideos = {},
@@ -219,7 +198,6 @@ fun HomeFolderDetailPreview() {
             onRequestPermission = {},
             onRefresh = {},
             onPlayNetworkStream = {},
-            onDeletePlaybackRecord = {},
         )
     }
 }

@@ -100,7 +100,6 @@ fun HomeScreen(
     val resumeRecord by localViewModel.resumeRecord.collectAsStateWithLifecycle()
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
     val favoriteFolders = favoritesState.allFolders
-    val networkHistory by networkViewModel.recentNetworkStreams.collectAsStateWithLifecycle()
     val remoteSources by networkViewModel.remoteSources.collectAsStateWithLifecycle()
     val remoteConnectionStatuses by networkViewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
     val isRefreshingRemoteSources by networkViewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
@@ -179,7 +178,6 @@ fun HomeScreen(
     HomeContent(
         uiState = uiState,
         resumeRecord = resumeRecord,
-        history = networkHistory,
         remoteSources = remoteSources,
         remoteConnectionStatuses = remoteConnectionStatuses,
         isRefreshingRemoteSources = isRefreshingRemoteSources,
@@ -270,18 +268,8 @@ fun HomeScreen(
                 onDone = onDone,
             )
         },
-        onOpenExistingNetworkStream = { uri ->
-            networkViewModel.openNetworkLink(
-                url = uri.toString(),
-                onPlaySingle = { targetUri, _ -> onOpenSingleUri(targetUri) },
-                onPlayPlaylist = onPlayPlaylistWithHeaders,
-            )
-        },
         onShowMessage = { message ->
             coroutineScope.launch { snackbarHostState.showSnackbar(message) }
-        },
-        onDeletePlaybackRecord = { uriString ->
-            networkViewModel.deletePlaybackRecord(uriString.toUri())
         },
         favoriteFolders = favoriteFolders,
         favoritesViewModel = favoritesViewModel,
@@ -294,7 +282,6 @@ fun HomeScreen(
 @Composable
 fun HomeContent(
     uiState: LocalLibraryUiState,
-    history: List<PlaybackProgress>,
     remoteSources: List<RemoteSource>,
     remoteConnectionStatuses: Map<String, dev.gyro.core.data.remote.RemoteConnectionStatus> = emptyMap(),
     isRefreshingRemoteSources: Boolean = false,
@@ -332,9 +319,7 @@ fun HomeContent(
         newFolderName: String?,
         onDone: () -> Unit,
     ) -> Unit)? = null,
-    onOpenExistingNetworkStream: (Uri) -> Unit = onOpenUri,
     onShowMessage: (String) -> Unit = {},
-    onDeletePlaybackRecord: (String) -> Unit = {},
     onAddCustomFolder: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onSelectPartialVideos: () -> Unit = onRequestPermission,
@@ -511,7 +496,6 @@ fun HomeContent(
                     remoteConnectionStatuses = remoteConnectionStatuses,
                     isRefreshingRemoteSources = isRefreshingRemoteSources,
                     selectedRemoteSourceId = selectedRemoteSourceId,
-                    history = history,
                     favoriteFolders = favoriteFolders,
                     onOpenRemoteSource = onOpenRemoteSource,
                     onEditRemoteSource = onEditRemoteSource,
@@ -522,8 +506,6 @@ fun HomeContent(
                     onPlayNetworkStreamWithHeaders = onPlayNetworkStreamWithHeaders,
                     isResolvingStream = isResolvingStream,
                     onSubmitNetworkLink = onSubmitNetworkLink,
-                    onPlayExistingStream = onOpenExistingNetworkStream,
-                    onDeletePlaybackRecord = onDeletePlaybackRecord,
                     onAddFavorite = onAddFavorite,
                     onAddFavoriteToNewFolder = onAddFavoriteToNewFolder,
                     showStreamDialog = showStreamDialog,

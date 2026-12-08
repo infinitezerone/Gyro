@@ -75,7 +75,6 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.FavoriteNode
-import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.UserSettings
@@ -139,14 +138,11 @@ data class NetworkSourceSortOrder(
 @Composable
 fun HomeNetworkTab(
     remoteSources: List<RemoteSource>,
-    history: List<PlaybackProgress>,
     favoriteFolders: List<FavoriteNode>,
     onOpenRemoteSource: (String) -> Unit,
     onEditRemoteSource: (String?) -> Unit,
     onDeleteRemoteSource: (String) -> Unit,
     onPlayNetworkStream: (Uri) -> Unit,
-    onPlayExistingStream: (Uri) -> Unit,
-    onDeletePlaybackRecord: (String) -> Unit,
     onAddFavorite: (String, String, String) -> Unit,
     onAddFavoriteToNewFolder: (String, String, String) -> Unit,
     contentPadding: PaddingValues,

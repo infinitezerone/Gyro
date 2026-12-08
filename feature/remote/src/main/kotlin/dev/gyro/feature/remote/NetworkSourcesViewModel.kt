@@ -18,7 +18,6 @@ import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
 import dev.gyro.core.model.M3uEntry
 import dev.gyro.core.model.MediaUrlTitleExtractor
-import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.core.model.VideoMediaItem
@@ -95,15 +94,6 @@ class NetworkSourcesViewModel @Inject constructor(
                 initialValue = emptyList(),
             )
 
-    val recentNetworkStreams: StateFlow<List<PlaybackProgress>> =
-        playbackHistoryRepository.recentHistory
-            .map { list -> list.filter { it.isNetworkStream } }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = emptyList(),
-            )
-
     val viewMode: StateFlow<NetworkSourceViewMode> = settingsRepository.settings
         .map { NetworkSourceViewMode.fromSettingsValue(it.networkSourceViewMode) }
         .distinctUntilChanged()
@@ -172,10 +162,6 @@ class NetworkSourcesViewModel @Inject constructor(
             title = extractedTitle,
             httpHeaders = httpHeaders,
         )
-    }
-
-    fun deletePlaybackRecord(uri: Uri) {
-        viewModelScope.launch { playbackHistoryRepository.deleteProgress(uri) }
     }
 
     fun addFavorite(uri: String, title: String, parentId: String) {
