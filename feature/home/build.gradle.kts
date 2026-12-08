@@ -18,4 +18,6 @@ dependencies {
     implementation(project(":feature:remote"))
     implementation(project(":feature:playlist"))
     implementation(project(":core:domain"))
+    implementation(project(":core:navigation"))
+    implementation(project(":core:ui"))
 }

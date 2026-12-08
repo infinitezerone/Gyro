@@ -5,7 +5,7 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
 /**
- * Common wiring for `:feature:*` modules: Android library + Compose, the core modules every
+ * Common wiring for `:feature:*` modules: Android library + Compose, the three core modules every
  * feature observes, and the shared Compose/lifecycle stack.
  *
  * Feature-specific dependencies (for example :core:engine for :feature:player) are added by the
@@ -21,11 +21,11 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
         dependencies {
             add("implementation", project(":core:model"))
             add("implementation", project(":core:data"))
-            add("implementation", project(":core:navigation"))
             add("implementation", project(":core:designsystem"))
-            // Cross-feature business UI (thumbnails, media cards, action feedback) lives one layer
-            // above the pure design system so every feature sees the same widgets.
-            add("implementation", project(":core:ui"))
+            // :core:ui and :core:navigation stay out of this floor: only five of eight features
+            // import a shared business widget and only two touch the route keys, so injecting them
+            // here would put unused entries on every feature's compile classpath. Features that
+            // need them declare them directly.
 
             add("implementation", libs.findLibrary("androidx-lifecycle-runtime-ktx").get())
             add("implementation", libs.findLibrary("androidx-lifecycle-runtime-compose").get())
