@@ -18,147 +18,38 @@
 
 <!-- WATCH: settings.gradle.kts -->
 <!-- WATCH: build-logic/convention/src/main/kotlin/dev/gyro/buildlogic/ModuleBoundaryPlugin.kt -->
-<!-- GENERATED:MODULE_GRAPH:START -->
-```mermaid
-flowchart TB
-  subgraph sg_app_shell["App Shell"]
-    direction LR
-    mod_app[":app"]
-  end
-  subgraph sg_feature_modules["Feature Modules"]
-    direction LR
-    mod_feature_home[":feature:home"]
-    mod_feature_library[":feature:library"]
-    mod_feature_remote[":feature:remote"]
-    mod_feature_playlist[":feature:playlist"]
-    mod_feature_history[":feature:history"]
-    mod_feature_search[":feature:search"]
-    mod_feature_player[":feature:player"]
-    mod_feature_settings[":feature:settings"]
-  end
-  subgraph sg_domain_engine_contracts["Domain & Engine Contracts"]
-    direction LR
-    mod_core_domain[":core:domain"]
-    mod_core_engine_api[":core:engine-api"]
-    mod_core_engine[":core:engine"]
-    mod_core_navigation[":core:navigation"]
-  end
-  subgraph sg_data_persistence["Data & Persistence"]
-    direction LR
-    mod_core_data[":core:data"]
-    mod_core_network[":core:network"]
-    mod_core_database[":core:database"]
-    mod_core_datastore[":core:datastore"]
-  end
-  subgraph sg_foundation_test_support["Foundation & Test Support"]
-    direction LR
-    mod_core_designsystem[":core:designsystem"]
-    mod_core_ui[":core:ui"]
-    mod_core_common[":core:common"]
-    mod_core_model[":core:model"]
-    mod_core_testing[":core:testing"]
-  end
-  mod_app --> mod_core_common
-  mod_app --> mod_core_data
-  mod_app --> mod_core_database
-  mod_app --> mod_core_datastore
-  mod_app --> mod_core_designsystem
-  mod_app --> mod_core_domain
-  mod_app --> mod_core_engine
-  mod_app --> mod_core_model
-  mod_app --> mod_core_navigation
-  mod_app --> mod_feature_history
-  mod_app --> mod_feature_home
-  mod_app --> mod_feature_library
-  mod_app --> mod_feature_player
-  mod_app --> mod_feature_playlist
-  mod_app --> mod_feature_remote
-  mod_app --> mod_feature_search
-  mod_app --> mod_feature_settings
-  mod_core_data -. api .-> mod_core_common
-  mod_core_data -. api .-> mod_core_model
-  mod_core_data --> mod_core_database
-  mod_core_data --> mod_core_datastore
-  mod_core_data --> mod_core_network
-  mod_core_database --> mod_core_common
-  mod_core_database --> mod_core_model
-  mod_core_datastore --> mod_core_common
-  mod_core_datastore --> mod_core_model
-  mod_core_designsystem --> mod_core_common
-  mod_core_designsystem --> mod_core_model
-  mod_core_domain -. api .-> mod_core_engine_api
-  mod_core_domain --> mod_core_common
-  mod_core_domain --> mod_core_data
-  mod_core_domain --> mod_core_network
-  mod_core_engine -. api .-> mod_core_engine_api
-  mod_core_engine -. api .-> mod_core_model
-  mod_core_engine_api -. api .-> mod_core_model
-  mod_core_engine_api --> mod_core_common
-  mod_core_navigation -. api .-> mod_core_model
-  mod_core_network -. api .-> mod_core_model
-  mod_core_network --> mod_core_common
-  mod_core_ui --> mod_core_common
-  mod_core_ui --> mod_core_data
-  mod_core_ui --> mod_core_designsystem
-  mod_core_ui --> mod_core_domain
-  mod_core_ui --> mod_core_model
-  mod_feature_history --> mod_core_data
-  mod_feature_history --> mod_core_designsystem
-  mod_feature_history --> mod_core_domain
-  mod_feature_history --> mod_core_model
-  mod_feature_history --> mod_core_navigation
-  mod_feature_history --> mod_core_ui
-  mod_feature_home --> mod_core_data
-  mod_feature_home --> mod_core_designsystem
-  mod_feature_home --> mod_core_domain
-  mod_feature_home --> mod_core_model
-  mod_feature_home --> mod_core_navigation
-  mod_feature_home --> mod_core_ui
-  mod_feature_home --> mod_feature_library
-  mod_feature_home --> mod_feature_playlist
-  mod_feature_home --> mod_feature_remote
-  mod_feature_library --> mod_core_data
-  mod_feature_library --> mod_core_designsystem
-  mod_feature_library --> mod_core_domain
-  mod_feature_library --> mod_core_model
-  mod_feature_library --> mod_core_navigation
-  mod_feature_library --> mod_core_ui
-  mod_feature_player --> mod_core_data
-  mod_feature_player --> mod_core_designsystem
-  mod_feature_player --> mod_core_domain
-  mod_feature_player --> mod_core_engine_api
-  mod_feature_player --> mod_core_model
-  mod_feature_player --> mod_core_navigation
-  mod_feature_player --> mod_core_ui
-  mod_feature_playlist --> mod_core_data
-  mod_feature_playlist --> mod_core_designsystem
-  mod_feature_playlist --> mod_core_model
-  mod_feature_playlist --> mod_core_navigation
-  mod_feature_playlist --> mod_core_ui
-  mod_feature_remote --> mod_core_data
-  mod_feature_remote --> mod_core_designsystem
-  mod_feature_remote --> mod_core_domain
-  mod_feature_remote --> mod_core_model
-  mod_feature_remote --> mod_core_navigation
-  mod_feature_remote --> mod_core_ui
-  mod_feature_search --> mod_core_data
-  mod_feature_search --> mod_core_designsystem
-  mod_feature_search --> mod_core_domain
-  mod_feature_search --> mod_core_model
-  mod_feature_search --> mod_core_navigation
-  mod_feature_search --> mod_core_ui
-  mod_feature_settings --> mod_core_data
-  mod_feature_settings --> mod_core_designsystem
-  mod_feature_settings --> mod_core_model
-  mod_feature_settings --> mod_core_navigation
-  mod_feature_settings --> mod_core_ui
+![Module layers](img/module-layers.svg)
 
-  %% Enforced forbidden boundaries from ModuleBoundaryPlugin.kt
-  mod_core_domain -. "forbidden: :core:engine impl" .-x mod_core_engine
-  mod_feature_player -. "forbidden: PlayerEngine" .-x mod_core_engine
-  mod_core_engine -. "forbidden: data/domain" .-x mod_core_data
-```
-<!-- GENERATED:MODULE_GRAPH:END -->
+The overview collapses every `feature → core` edge into a single inter-layer arrow. Those edges
+all terminate on the same handful of core modules, so drawing them one by one added no information
+while consuming most of the canvas — the reclaimed space now carries layer size and constraints.
+The counts in the image are generated from `settings.gradle.kts` and the module build scripts.
+
+### Declared feature dependencies
+
+Cross-checked against imports. `⚠` marks a dependency the build script declares but no main source
+imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`, `:core:navigation`,
+`:core:designsystem` and `:core:ui` into every feature, so a few are expected to go unused.
+
+<!-- GENERATED:MODULE_MATRIX:START -->
+| Module | `core:data` | `core:designsystem` | `core:domain` | `core:engine-api` | `core:model` | `core:navigation` | `core:ui` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `:feature:home` | ⚠ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
+| `:feature:library` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:remote` | ✓ | ✓ | ✓ |  | ✓ |  |  |
+| `:feature:playlist` | ✓ | ✓ |  |  | ✓ |  | ✓ |
+| `:feature:history` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:search` | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
+| `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
+| `:feature:settings` | ✓ | ✓ |  |  | ✓ |  |  |
+| **dependents** | 8 | 8 | 6 | 1 | 8 | 2 | 5 |
+
+`✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
+
+**Declared-but-unused candidates** — swept in by the convention plugin:
+
+- `:core:data` — unused in 1 feature: `home`
+<!-- GENERATED:MODULE_MATRIX:END -->
 
 ## Enforced Architectural Guardrails
 
@@ -173,9 +64,12 @@ All checks below run in Gradle `check`, `:app:preBuild`, and CI:
 ## Keeping Diagrams Synchronized
 
 ```bash
-# Regenerate all extracted Mermaid diagrams and verify symbol anchors
+# Regenerate every generated block and the module layer SVG, then verify symbol anchors
 python scripts/sync_architecture_diagrams.py --write
 
-# CI verification mode (fails with exit code 1 if any block is stale or any symbol is missing)
+# CI verification mode (fails with exit code 1 if any block, the SVG, or any symbol is stale)
 python scripts/sync_architecture_diagrams.py --check
 ```
+
+Generated artifacts are the `<!-- GENERATED:* -->` blocks in these documents plus
+`img/module-layers.svg`, which is committed so GitHub renders it without a Mermaid round trip.

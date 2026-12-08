@@ -3,7 +3,7 @@
 ## Module Ego Graph
 
 <!-- GENERATED:EGO_SESSION:START -->
-_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the full module graph._
+_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the layer overview and the per-feature dependency matrix._
 
 ```mermaid
 flowchart LR

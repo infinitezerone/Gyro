@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import re
 import sys
 from collections import defaultdict
@@ -108,74 +109,278 @@ def parse_modules() -> dict[str, ModuleInfo]:
     return modules
 
 
-def render_module_graph(modules: dict[str, ModuleInfo]) -> str:
-    groups = [
-        ("App Shell", [":app"]),
-        (
-            "Feature Modules",
-            [
-                ":feature:home",
-                ":feature:library",
-                ":feature:remote",
-                ":feature:playlist",
-                ":feature:history",
-                ":feature:search",
-                ":feature:player",
-                ":feature:settings",
-            ],
+@dataclass(frozen=True)
+class Layer:
+    """A horizontal band of the module topology. Dependencies only point down."""
+
+    key: str
+    title: str
+    modules: tuple[str, ...]
+    constraints: tuple[str, ...]
+    emphasis: bool = False
+    one_liner: str | None = None
+
+
+LAYERS: tuple[Layer, ...] = (
+    Layer(
+        key="app_shell",
+        title="App Shell",
+        modules=(":app",),
+        constraints=("wiring only", "no business UI"),
+        one_liner="composition root: Hilt container + Navigation 3 routing",
+    ),
+    Layer(
+        key="feature",
+        title="Feature",
+        modules=(
+            ":feature:home",
+            ":feature:library",
+            ":feature:remote",
+            ":feature:playlist",
+            ":feature:history",
+            ":feature:search",
+            ":feature:player",
+            ":feature:settings",
         ),
-        (
-            "Domain & Engine Contracts",
-            [":core:domain", ":core:engine-api", ":core:engine", ":core:navigation"],
-        ),
-        (
-            "Data & Persistence",
-            [":core:data", ":core:network", ":core:database", ":core:datastore"],
-        ),
-        (
-            "Foundation & Test Support",
-            [":core:designsystem", ":core:ui", ":core:common", ":core:model", ":core:testing"],
-        ),
+        constraints=("leaf modules isolated", "home aggregates 3 tabs"),
+        emphasis=True,
+        one_liner="home · library · remote · playlist · history · search · player · settings",
+    ),
+    Layer(
+        key="domain",
+        title="Domain & Engine",
+        modules=(":core:domain", ":core:engine", ":core:engine-api", ":core:navigation"),
+        constraints=("no Android APIs", "pure Kotlin + JNI contracts"),
+        one_liner="domain · engine · engine-api · navigation",
+    ),
+    Layer(
+        key="data",
+        title="Data",
+        modules=(":core:data", ":core:network", ":core:database", ":core:datastore"),
+        constraints=("single persistence entry", "no direct DAO above"),
+        one_liner="data · network · database · datastore",
+    ),
+    Layer(
+        key="foundation",
+        title="Foundation",
+        modules=(":core:designsystem", ":core:ui", ":core:common", ":core:model", ":core:testing"),
+        constraints=("depended on by all", "highest change cost"),
+        one_liner="designsystem · ui · common · model · testing",
+    ),
+)
+
+SVG_FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif"
+
+
+def present_modules(modules: dict[str, ModuleInfo]) -> list[tuple[Layer, list[str]]]:
+    result: list[tuple[Layer, list[str]]] = []
+    for layer in LAYERS:
+        present = [m for m in layer.modules if m in modules]
+        if present:
+            result.append((layer, present))
+    return result
+
+
+def render_module_layers_svg(modules: dict[str, ModuleInfo]) -> str:
+    """Render the module topology as a fixed-layout stacked SVG.
+
+    The mermaid overview collapsed under 51 edges because 38 of them were the same
+    feature -> core pattern. Merging those into one inter-layer arrow and spending the
+    reclaimed space on layer size and constraints makes the shape legible.
+    """
+    bands = present_modules(modules)
+    width = 980
+    left = 24
+    box_w = 620
+    box_h = 76
+    gap = 26
+    top = 96
+    height = top + len(bands) * box_h + (len(bands) - 1) * gap + 28
+
+    total_modules = sum(len(present) for _, present in bands)
+    homogeneous = sum(
+        1
+        for mod, info in modules.items()
+        if mod.startswith(":feature:")
+        for dep in (*info.api_deps, *info.impl_deps)
+        if dep.startswith(":core:") and dep != ":core:testing"
+    )
+
+    def esc(value: str) -> str:
+        return html.escape(value, quote=False)
+
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="{width}" height="{height}" role="img" aria-labelledby="title desc">',
+        '<title id="title">Gyro module layers</title>',
+        f'<desc id="desc">{total_modules} Gradle modules arranged in {len(bands)} layers; '
+        "dependencies only point downward.</desc>",
+        "<defs>",
+        '<marker id="layer-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" '
+        'orient="auto-start-reverse">',
+        '<path d="M1 1L6 4L1 7" fill="none" stroke="#94A3B8" stroke-width="1.4" '
+        'stroke-linecap="round" stroke-linejoin="round"/>',
+        "</marker>",
+        "</defs>",
+        f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
+        f'<text x="{left}" y="42" font-family="{SVG_FONT}" font-size="26" font-weight="600" '
+        'fill="#0F172A">Gyro · module layers</text>',
+        f'<text x="{left}" y="70" font-family="{SVG_FONT}" font-size="13" fill="#64748B">'
+        f"{total_modules} modules · {len(bands)} layers · dependencies point down only · "
+        f"{homogeneous} homogeneous feature to core edges omitted</text>",
     ]
-    lines = ["```mermaid", "flowchart TB"]
-    placed: set[str] = set()
-    for title, candidates in groups:
-        present = [m for m in candidates if m in modules]
-        if not present:
-            continue
-        sg_id = "sg_" + re.sub(r"[^a-zA-Z0-9]+", "_", title.lower()).strip("_")
-        lines.append(f'  subgraph {sg_id}["{title}"]')
-        lines.append("    direction LR")
-        for m in present:
-            info = modules[m]
-            placed.add(m)
-            lines.append(f'    {info.node_id}["{info.short_label}"]')
-        lines.append("  end")
 
-    remaining = [m for m in modules if m not in placed]
-    for m in remaining:
-        info = modules[m]
-        lines.append(f'  {info.node_id}["{info.short_label}"]')
+    for index, (layer, present) in enumerate(bands):
+        y = top + index * (box_h + gap)
+        if layer.emphasis:
+            fill, stroke = "#EEF2FF", "#C7D2FE"
+        else:
+            fill, stroke = "#F8FAFC", "#E2E8F0"
 
-    # Keep topology readable: omit redundant :core:testing or convention floor edges on global overview,
-    # and highlight key architecture dependencies + boundary guards.
-    for mod_path in sorted(modules):
-        if mod_path == ":core:testing":
-            continue
-        info = modules[mod_path]
-        for dep in info.api_deps:
-            if dep in modules and dep != ":core:testing":
-                lines.append(f"  {info.node_id} -. api .-> {modules[dep].node_id}")
-        for dep in info.impl_deps:
-            if dep in modules and dep != ":core:testing":
-                lines.append(f"  {info.node_id} --> {modules[dep].node_id}")
+        parts.append(
+            f'<rect x="{left}" y="{y}" width="{box_w}" height="{box_h}" rx="12" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="1"/>'
+        )
+        parts.append(
+            f'<text x="{left + 24}" y="{y + 30}" font-family="{SVG_FONT}" font-size="17" '
+            f'font-weight="600" fill="#1E293B">{esc(layer.title)} · {len(present)} '
+            f'{"module" if len(present) == 1 else "modules"}</text>'
+        )
+        one_liner = layer.one_liner or " · ".join(m.lstrip(":").replace(":", " · ") for m in present)
+        parts.append(
+            f'<text x="{left + 24}" y="{y + 55}" font-family="{SVG_FONT}" font-size="13" '
+            f'fill="#64748B">{esc(one_liner)}</text>'
+        )
 
+        for offset, constraint in enumerate(layer.constraints):
+            parts.append(
+                f'<text x="{left + box_w + 32}" y="{y + 32 + offset * 22}" '
+                f'font-family="{SVG_FONT}" font-size="13" fill="#475569">{esc(constraint)}</text>'
+            )
+
+        if index < len(bands) - 1:
+            arrow_x = left + box_w // 2
+            parts.append(
+                f'<line x1="{arrow_x}" y1="{y + box_h + 6}" x2="{arrow_x}" y2="{y + box_h + gap - 5}" '
+                'stroke="#94A3B8" stroke-width="1.4" marker-end="url(#layer-arrow)"/>'
+            )
+
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def module_import_prefix(mod_path: str) -> str | None:
+    """Longest common package prefix of a module's main sources.
+
+    Module path and package do not line up by rule (:core:engine-api -> dev.gyro.engine.api,
+    :app -> dev.gyro.player), so the prefix is read from the code instead of derived from the path.
+    """
+    rel = mod_path.lstrip(":").replace(":", "/")
+    src_root = ROOT / rel / "src" / "main"
+    if not src_root.is_dir():
+        return None
+    packages: list[list[str]] = []
+    for source in sorted(src_root.rglob("*.kt")):
+        for line in source.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("package "):
+                packages.append(line[len("package ") :].strip().split("."))
+                break
+    if not packages:
+        return None
+    prefix = packages[0]
+    for segments in packages[1:]:
+        limit = min(len(prefix), len(segments))
+        cut = 0
+        while cut < limit and prefix[cut] == segments[cut]:
+            cut += 1
+        prefix = prefix[:cut]
+        if not prefix:
+            return None
+    return ".".join(prefix)
+
+
+def module_referenced_symbols(mod_path: str) -> str:
+    rel = mod_path.lstrip(":").replace(":", "/")
+    src_root = ROOT / rel / "src" / "main"
+    if not src_root.is_dir():
+        return ""
+    chunks: list[str] = []
+    for source in sorted(src_root.rglob("*.kt")):
+        chunks.append(source.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(chunks)
+
+
+def render_dependency_matrix(modules: dict[str, ModuleInfo]) -> str:
+    """Declared feature -> core dependencies, cross-checked against imports.
+
+    A check mark means the dependency is declared and the feature's own sources import it.
+    A warning mark means the build script declares it but no main source imports it — the
+    convention plugin injects :core:ui into every feature, so these are real candidates.
+    """
+    features = [m for m in modules if m.startswith(":feature:")]
+    layer_order = {mod: i for i, mod in enumerate(
+        mod for layer in LAYERS for mod in layer.modules
+    )}
+    features.sort(key=lambda m: layer_order.get(m, len(layer_order)))
+    core_modules = sorted(
+        m for m in modules if m.startswith(":core:") and m != ":core:testing"
+    )
+
+    use_counts = {
+        core: sum(1 for f in features if core in modules[f].api_deps or core in modules[f].impl_deps)
+        for core in core_modules
+    }
+    columns = [core for core in core_modules if use_counts[core] > 0]
+
+    prefixes = {core: module_import_prefix(core) for core in columns}
+    sources = {feature: module_referenced_symbols(feature) for feature in features}
+
+    lines = [
+        "| Module | " + " | ".join(f"`{c.lstrip(':')}`" for c in columns) + " |",
+        "| --- | " + " | ".join(":---:" for _ in columns) + " |",
+    ]
+
+    unused: list[tuple[str, str]] = []
+    for feature in features:
+        info = modules[feature]
+        declared = set(info.api_deps) | set(info.impl_deps)
+        cells: list[str] = []
+        for core in columns:
+            if core not in declared:
+                cells.append("")
+                continue
+            prefix = prefixes[core]
+            if prefix and f"import {prefix}." in sources[feature]:
+                cells.append("✓")
+            else:
+                cells.append("⚠")
+                unused.append((feature, core))
+        lines.append(f"| `{feature}` | " + " | ".join(cells) + " |")
+
+    lines.append(
+        "| **dependents** | " + " | ".join(str(use_counts[c]) for c in columns) + " |"
+    )
     lines.append("")
-    lines.append("  %% Enforced forbidden boundaries from ModuleBoundaryPlugin.kt")
-    lines.append('  mod_core_domain -. "forbidden: :core:engine impl" .-x mod_core_engine')
-    lines.append('  mod_feature_player -. "forbidden: PlayerEngine" .-x mod_core_engine')
-    lines.append('  mod_core_engine -. "forbidden: data/domain" .-x mod_core_data')
-    lines.append("```")
+    lines.append(
+        "`✓` declared and imported · `⚠` declared but no main source imports it "
+        "(injected by the feature convention plugin) · blank = not declared"
+    )
+    if unused:
+        by_core: dict[str, list[str]] = {}
+        for feature, core in unused:
+            by_core.setdefault(core, []).append(feature.replace(":feature:", ""))
+        lines.append("")
+        lines.append("**Declared-but-unused candidates** — swept in by the convention plugin:")
+        lines.append("")
+        for core, owners in sorted(by_core.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            label = "feature" if len(owners) == 1 else "features"
+            lines.append(
+                f"- `{core}` — unused in {len(owners)} {label}: "
+                + ", ".join(f"`{o}`" for o in owners)
+            )
+    else:
+        lines.append("")
+        lines.append("No declared-but-unused feature dependencies.")
     return "\n".join(lines)
 
 
@@ -210,7 +415,8 @@ def render_ego_graph(modules: dict[str, ModuleInfo], focus_modules: list[str]) -
     deps -= callers
 
     lines = [
-        "_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the full module graph._",
+        "_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) "
+        "for the layer overview and the per-feature dependency matrix._",
         "",
         "```mermaid",
         "flowchart LR",
@@ -582,10 +788,9 @@ def render_mpv_options_summary() -> str:
     )
 
 
-def build_generators() -> dict[str, str]:
-    modules = parse_modules()
+def build_generators(modules: dict[str, ModuleInfo]) -> dict[str, str]:
     return {
-        "MODULE_GRAPH": render_module_graph(modules),
+        "MODULE_MATRIX": render_dependency_matrix(modules),
         "NAV_ROUTES": render_nav_routes(),
         "ROOM_SCHEMA": render_room_schema(),
         "JNI_CONTRACT": render_jni_contract(),
@@ -640,10 +845,22 @@ def process_docs(write: bool) -> int:
         print(f"FAIL: missing directory {DOCS_DIR}", file=sys.stderr)
         return 1
 
-    generators = build_generators()
+    modules = parse_modules()
+    generators = build_generators(modules)
     errors: list[str] = []
     stale: list[Path] = []
     updated: list[Path] = []
+
+    svg_asset = DOCS_DIR / "img" / "module-layers.svg"
+    svg_expected = render_module_layers_svg(modules)
+    svg_current = svg_asset.read_text(encoding="utf-8") if svg_asset.is_file() else None
+    if svg_current != svg_expected:
+        if write:
+            svg_asset.parent.mkdir(parents=True, exist_ok=True)
+            svg_asset.write_text(svg_expected, encoding="utf-8", newline="\n")
+            updated.append(svg_asset)
+        else:
+            stale.append(svg_asset)
 
     for doc_path in sorted(DOCS_DIR.glob("*.md")):
         original = doc_path.read_text(encoding="utf-8")

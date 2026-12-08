@@ -3,14 +3,12 @@
 ## Module Ego Graph
 
 <!-- GENERATED:EGO_HOME_NAV:START -->
-_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the full module graph._
+_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the layer overview and the per-feature dependency matrix._
 
 ```mermaid
 flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
-    mod_feature_player[":feature:player"]
-    mod_feature_settings[":feature:settings"]
   end
   subgraph sg_focus["Subsystem Focus"]
     mod_core_navigation[":core:navigation"]
@@ -40,7 +38,6 @@ flowchart LR
   mod_feature_history --> mod_core_designsystem
   mod_feature_history --> mod_core_domain
   mod_feature_history --> mod_core_model
-  mod_feature_history --> mod_core_navigation
   mod_feature_history --> mod_core_ui
   mod_feature_home --> mod_core_data
   mod_feature_home --> mod_core_designsystem
@@ -55,27 +52,21 @@ flowchart LR
   mod_feature_library --> mod_core_designsystem
   mod_feature_library --> mod_core_domain
   mod_feature_library --> mod_core_model
-  mod_feature_library --> mod_core_navigation
   mod_feature_library --> mod_core_ui
-  mod_feature_player --> mod_core_navigation
   mod_feature_playlist --> mod_core_data
   mod_feature_playlist --> mod_core_designsystem
   mod_feature_playlist --> mod_core_model
-  mod_feature_playlist --> mod_core_navigation
   mod_feature_playlist --> mod_core_ui
   mod_feature_remote --> mod_core_data
   mod_feature_remote --> mod_core_designsystem
   mod_feature_remote --> mod_core_domain
   mod_feature_remote --> mod_core_model
-  mod_feature_remote --> mod_core_navigation
-  mod_feature_remote --> mod_core_ui
   mod_feature_search --> mod_core_data
   mod_feature_search --> mod_core_designsystem
   mod_feature_search --> mod_core_domain
   mod_feature_search --> mod_core_model
   mod_feature_search --> mod_core_navigation
   mod_feature_search --> mod_core_ui
-  mod_feature_settings --> mod_core_navigation
 ```
 <!-- GENERATED:EGO_HOME_NAV:END -->
 

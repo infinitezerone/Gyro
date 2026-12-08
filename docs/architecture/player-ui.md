@@ -3,7 +3,7 @@
 ## Module Ego Graph
 
 <!-- GENERATED:EGO_PLAYER_UI:START -->
-_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the full module graph._
+_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the layer overview and the per-feature dependency matrix._
 
 ```mermaid
 flowchart LR
@@ -19,8 +19,6 @@ flowchart LR
     mod_core_domain[":core:domain"]
     mod_core_engine_api[":core:engine-api"]
     mod_core_model[":core:model"]
-    mod_core_navigation[":core:navigation"]
-    mod_core_ui[":core:ui"]
   end
   mod_app --> mod_feature_player
   mod_feature_player --> mod_core_data
@@ -28,8 +26,6 @@ flowchart LR
   mod_feature_player --> mod_core_domain
   mod_feature_player --> mod_core_engine_api
   mod_feature_player --> mod_core_model
-  mod_feature_player --> mod_core_navigation
-  mod_feature_player --> mod_core_ui
 ```
 <!-- GENERATED:EGO_PLAYER_UI:END -->
 
