@@ -18,11 +18,11 @@ import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.testing.repository.FakePlaybackHistoryRepository
+import dev.gyro.core.testing.rules.MockUriRule
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -41,10 +41,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NetworkSourcesViewModelTest {
+
+    @get:Rule
+    val mockUri = MockUriRule()
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var historyRepo: FakePlaybackHistoryRepository
@@ -53,56 +57,7 @@ class NetworkSourcesViewModelTest {
     private lateinit var m3uImportRepo: M3uImportRepository
     private lateinit var favoritesRepo: FavoritesRepository
 
-    private class FakePlaybackHistoryRepository : PlaybackHistoryRepository {
-        private val storage = mutableMapOf<String, PlaybackProgress>()
-        private val _flow = MutableStateFlow<List<PlaybackProgress>>(emptyList())
 
-        override val progressMap: Flow<Map<String, PlaybackProgress>> =
-            _flow.map { list -> list.associateBy { it.uriString } }
-
-        override val recentHistory: Flow<List<PlaybackProgress>> = _flow
-
-        override fun saveProgress(
-            uri: Uri,
-            positionMs: Long,
-            durationMs: Long,
-            title: String,
-            perFileState: PerFilePlaybackState?,
-            videoWidth: Int,
-            videoHeight: Int,
-            isHdr: Boolean,
-            httpHeaders: Map<String, String>?,
-        ) {
-            val previous = storage[uri.toString()]
-            val hasDims = videoWidth > 0 && videoHeight > 0
-            val effectiveWidth = if (hasDims) videoWidth else (previous?.videoWidth ?: 0)
-            val effectiveHeight = if (hasDims) videoHeight else (previous?.videoHeight ?: 0)
-            val effectiveIsHdr = if (hasDims) isHdr else (previous?.isHdr ?: isHdr)
-            val effectiveHeadersRaw = httpHeaders?.let(dev.gyro.core.model.CustomHttpHeaders::serialize)
-                ?: previous?.httpHeadersRaw.orEmpty()
-            val item = PlaybackProgress(
-                uriString = uri.toString(),
-                positionMs = positionMs,
-                durationMs = durationMs,
-                lastPlayedTimestamp = System.currentTimeMillis(),
-                title = title,
-                videoWidth = effectiveWidth,
-                videoHeight = effectiveHeight,
-                isHdr = effectiveIsHdr,
-                perFileState = perFileState,
-                httpHeadersRaw = effectiveHeadersRaw,
-            )
-            storage[uri.toString()] = item
-            _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
-        }
-
-        override suspend fun getProgress(uri: Uri): PlaybackProgress? = storage[uri.toString()]
-
-        override suspend fun deleteProgress(uri: Uri) {
-            storage.remove(uri.toString())
-            _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
-        }
-    }
 
     private fun createNetworkViewModel(
         settingsRepository: SettingsRepository = defaultSettingsRepo,
@@ -125,8 +80,6 @@ class NetworkSourcesViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        mockkStatic(Uri::class)
-        every { Uri.parse(any()) } answers { TestUri(firstArg()) }
         historyRepo = FakePlaybackHistoryRepository()
         mediaRepo = mockk<MediaRepository>(relaxed = true) {
             every { mediaPermission } returns MutableStateFlow(
@@ -144,7 +97,6 @@ class NetworkSourcesViewModelTest {
 
     @After
     fun tearDown() {
-        unmockkStatic(Uri::class)
         Dispatchers.resetMain()
     }
 
