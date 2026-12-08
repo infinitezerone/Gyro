@@ -22,7 +22,6 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.MediaFeedState
-import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
@@ -71,7 +70,7 @@ private fun createMockVideos(): List<VideoMediaItem> {
     )
 }
 
-private fun createMockState(): Pair<HomeUiState, List<PlaybackProgress>> {
+private fun createMockState(): Pair<LocalLibraryUiState, List<PlaybackProgress>> {
     val mockVideos = createMockVideos()
     val sampleUri1 = "content://media/external/video/media/1".toUri()
 
@@ -94,7 +93,7 @@ private fun createMockState(): Pair<HomeUiState, List<PlaybackProgress>> {
         )
     )
 
-    val mockState = HomeUiState(
+    val mockState = LocalLibraryUiState(
         mediaFeed = MediaFeedState.Ready(
             rawVideos = mockVideos,
             filteredVideos = mockVideos,
@@ -129,7 +128,6 @@ fun HomeScreenPreview() {
             HomeContent(
                 uiState = mockState,
                 history = mockRecentStreams,
-                favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
                 onOpenFolder = {},
                 onOpenAllVideos = {},
@@ -163,7 +161,6 @@ fun HomeScreenLightPreview() {
             HomeContent(
                 uiState = mockState,
                 history = mockRecentStreams,
-                favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
                 onOpenFolder = {},
                 onOpenAllVideos = {},
@@ -197,7 +194,6 @@ fun HomeFoldersPreview() {
             HomeContent(
                 uiState = mockState,
                 history = mockRecentStreams,
-                favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
                 onOpenFolder = {},
                 onOpenAllVideos = {},
@@ -238,7 +234,6 @@ fun HomeFolderDetailPreview() {
             HomeContent(
                 uiState = detailState,
                 history = mockRecentStreams,
-                favoritesOverview = FavoritesOverview(0, 0),
                 remoteSources = emptyList(),
                 onOpenFolder = {},
                 onOpenAllVideos = {},

@@ -174,7 +174,8 @@ fun GyroNavDisplay(
                 metadata = GyroListDetailSceneStrategy.listPane(GyroListDetailSceneStrategy.GROUP_HOME),
             ) {
                 HomeScreen(
-                    viewModel = hiltViewModel(),
+                    localViewModel = hiltViewModel(),
+                    networkViewModel = hiltViewModel(),
                     favoritesViewModel = hiltViewModel(),
                     onOpenFolder = { folderId ->
                         appState.openHomeDetail(Screen.FolderDetail(folderId), isTwoPane)

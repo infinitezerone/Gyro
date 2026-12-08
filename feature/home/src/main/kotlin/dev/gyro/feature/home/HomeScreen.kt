@@ -49,7 +49,6 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FavoriteNode
-import dev.gyro.core.model.FavoritesOverview
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
@@ -66,7 +65,8 @@ enum class HomeTab {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    viewModel: HomeViewModel,
+    localViewModel: LocalLibraryViewModel,
+    networkViewModel: NetworkSourcesViewModel,
     onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
@@ -90,14 +90,17 @@ fun HomeScreen(
     favoritesViewModel: FavoritesViewModel? = null,
     onTabChanged: (HomeTab) -> Unit = {},
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
-    val favoritesOverview by viewModel.favoritesOverview.collectAsStateWithLifecycle()
-    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
-    val remoteSources by viewModel.remoteSources.collectAsStateWithLifecycle()
-    val remoteConnectionStatuses by viewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
-    val isRefreshingRemoteSources by viewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
-    val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
+    val uiState by localViewModel.uiState.collectAsStateWithLifecycle()
+    val resumeRecord by localViewModel.resumeRecord.collectAsStateWithLifecycle()
+    val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
+    val favoriteFolders = favoritesState.allFolders
+    val networkHistory by networkViewModel.recentNetworkStreams.collectAsStateWithLifecycle()
+    val remoteSources by networkViewModel.remoteSources.collectAsStateWithLifecycle()
+    val remoteConnectionStatuses by networkViewModel.remoteConnectionStatuses.collectAsStateWithLifecycle()
+    val isRefreshingRemoteSources by networkViewModel.isRefreshingRemoteSources.collectAsStateWithLifecycle()
+    val isResolvingStream by networkViewModel.isResolvingStream.collectAsStateWithLifecycle()
+    val networkSourceViewMode by networkViewModel.viewMode.collectAsStateWithLifecycle()
+    val networkSourceSortOrder by networkViewModel.sortOrder.collectAsStateWithLifecycle()
     val resources = LocalResources.current
 
     // 首页就绪且短暂空闲后预热 mpv native 核心
@@ -114,9 +117,9 @@ fun HomeScreen(
             ),
             isPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
         ),
-        onBeginPrompt = viewModel::beginMediaPermissionRequest,
-        onResolvePrompt = viewModel::resolveMediaPermissionRequest,
-        onReturnedFromSettings = viewModel::onReturnedFromMediaSettings,
+        onBeginPrompt = localViewModel::beginMediaPermissionRequest,
+        onResolvePrompt = localViewModel::resolveMediaPermissionRequest,
+        onReturnedFromSettings = localViewModel::onReturnedFromMediaSettings,
     )
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -141,7 +144,7 @@ fun HomeScreen(
                     if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
                 }
             }.getOrNull()
-            viewModel.openLocalFileUri(
+            localViewModel.openLocalFileUri(
                 uri = uri,
                 displayName = displayName,
                 onPlaySingle = onOpenSingleUri,
@@ -150,8 +153,8 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
+    LaunchedEffect(networkViewModel) {
+        networkViewModel.events.collect { event ->
             when (event) {
                 is HomeUiEvent.ActionFeedback -> {
                     handleMediaItemActionOutcome(
@@ -169,18 +172,19 @@ fun HomeScreen(
 
     HomeContent(
         uiState = uiState,
-        history = history,
-        favoritesOverview = favoritesOverview,
-        favoriteFolders = favoriteFolders,
+        resumeRecord = resumeRecord,
+        history = networkHistory,
         remoteSources = remoteSources,
         remoteConnectionStatuses = remoteConnectionStatuses,
         isRefreshingRemoteSources = isRefreshingRemoteSources,
         selectedRemoteSourceId = selectedRemoteSourceId,
+        networkSourceViewMode = networkSourceViewMode,
+        networkSourceSortOrder = networkSourceSortOrder,
         snackbarHostState = snackbarHostState,
         onOpenFolder = onOpenFolder,
         onOpenAllVideos = onOpenAllVideos,
         onPlayVideo = onPlayVideo,
-        onResolveFolderQueue = viewModel::playbackQueueFor,
+        onResolveFolderQueue = localViewModel::playbackQueueFor,
         onOpenUri = onOpenSingleUri,
         onOpenUriWithTitle = onOpenSingleUriWithTitle,
         onOpenRemoteSource = { id ->
@@ -205,14 +209,14 @@ fun HomeScreen(
         },
         onEditRemoteSource = onEditRemoteSource,
         onOpenCollection = onOpenCollection,
-        onDeleteRemoteSource = { viewModel.deleteRemoteSource(it) },
-        onRefreshRemoteSources = { viewModel.refreshRemoteSources(it) },
-        onTestRemoteSource = { viewModel.testRemoteSource(it) },
+        onDeleteRemoteSource = { networkViewModel.deleteRemoteSource(it) },
+        onRefreshRemoteSources = { networkViewModel.refreshRemoteSources(it) },
+        onTestRemoteSource = { networkViewModel.testRemoteSource(it) },
         onOpenHistory = onOpenHistory,
         onOpenSearch = onOpenSearch,
-        onAddFavorite = { uri, title, parentId -> viewModel.addFavorite(uri, title, parentId) },
+        onAddFavorite = { uri, title, parentId -> networkViewModel.addFavorite(uri, title, parentId) },
         onAddFavoriteToNewFolder = { uri, title, folderName ->
-            viewModel.addFavoriteToNewFolder(uri, title, folderName)
+            networkViewModel.addFavoriteToNewFolder(uri, title, folderName)
         },
         onOpenSettings = onOpenSettings,
         onRequestPermission = { permissionController.requestOrManage(openSettingsWhenGranted = false) },
@@ -222,29 +226,29 @@ fun HomeScreen(
         isPermissionPermanentlyDenied = uiState.isPermissionPermanentlyDenied,
         onOpenFolderManagement = onOpenFolderManagement,
         onHideFolder = { folderId, displayName ->
-            viewModel.hideFolder(folderId)
+            localViewModel.hideFolder(folderId)
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(
                     resources.getString(R.string.folder_hidden_toast_fmt, displayName),
                 )
             }
         },
-        onSelectLocalFolderViewMode = viewModel::setLocalFolderViewMode,
-        onSelectLocalFolderSortOrder = viewModel::setLocalFolderSortOrder,
-        onSelectNetworkSourceViewMode = viewModel::setNetworkSourceViewMode,
-        onSelectNetworkSourceSortOrder = viewModel::setNetworkSourceSortOrder,
-        onRefresh = { viewModel.refreshVideos() },
+        onSelectLocalFolderViewMode = localViewModel::setLocalFolderViewMode,
+        onSelectLocalFolderSortOrder = localViewModel::setLocalFolderSortOrder,
+        onSelectNetworkSourceViewMode = networkViewModel::setViewMode,
+        onSelectNetworkSourceSortOrder = networkViewModel::setSortOrder,
+        onRefresh = { localViewModel.refreshVideos() },
         onPlayNetworkStream = { uri ->
-            viewModel.recordNetworkStream(uri)
+            networkViewModel.recordNetworkStream(uri)
             onOpenSingleUri(uri)
         },
         onPlayNetworkStreamWithHeaders = { uri, headers ->
-            viewModel.recordNetworkStream(uri, headers)
+            networkViewModel.recordNetworkStream(uri, headers)
             onOpenStreamWithHeaders(uri, headers)
         },
         isResolvingStream = isResolvingStream,
         onSubmitNetworkLink = { url, headers, favoriteFolderId, newFolderName, onDone ->
-            viewModel.openNetworkLink(
+            networkViewModel.openNetworkLink(
                 url = url,
                 headers = headers,
                 favoriteFolderId = favoriteFolderId,
@@ -261,7 +265,7 @@ fun HomeScreen(
             )
         },
         onOpenExistingNetworkStream = { uri ->
-            viewModel.openNetworkLink(
+            networkViewModel.openNetworkLink(
                 url = uri.toString(),
                 onPlaySingle = { targetUri, _ -> onOpenSingleUri(targetUri) },
                 onPlayPlaylist = onPlayPlaylistWithHeaders,
@@ -271,8 +275,9 @@ fun HomeScreen(
             coroutineScope.launch { snackbarHostState.showSnackbar(message) }
         },
         onDeletePlaybackRecord = { uriString ->
-            viewModel.deletePlaybackRecord(uriString.toUri())
+            networkViewModel.deletePlaybackRecord(uriString.toUri())
         },
+        favoriteFolders = favoriteFolders,
         favoritesViewModel = favoritesViewModel,
         onTabChanged = onTabChanged,
         modifier = modifier
@@ -282,13 +287,15 @@ fun HomeScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
-    uiState: HomeUiState,
+    uiState: LocalLibraryUiState,
     history: List<PlaybackProgress>,
-    favoritesOverview: FavoritesOverview,
     remoteSources: List<RemoteSource>,
     remoteConnectionStatuses: Map<String, dev.gyro.core.data.remote.RemoteConnectionStatus> = emptyMap(),
     isRefreshingRemoteSources: Boolean = false,
     selectedRemoteSourceId: String? = null,
+    resumeRecord: PlaybackProgress? = null,
+    networkSourceViewMode: NetworkSourceViewMode = NetworkSourceViewMode.GRID,
+    networkSourceSortOrder: NetworkSourceSortOrder = NetworkSourceSortOrder(),
     onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
@@ -380,7 +387,6 @@ fun HomeContent(
     val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
     val canSearchNetwork = remember(remoteSources) { remoteSources.isNotEmpty() }
     val canSearchPlaylist = favoritesState.children.isNotEmpty() || favoritesState.allNodes.isNotEmpty()
-    val resumeRecord = remember(history) { history.firstOrNull() }
     val isInlineSearchActive =
         (currentTab == HomeTab.NETWORK && isNetworkSearching) ||
             (currentTab == HomeTab.PLAYLIST && isPlaylistSearching)
@@ -567,8 +573,8 @@ fun HomeContent(
                     searchQuery = networkSearchQuery,
                     listState = networkListState,
                     collapseProgressProvider = collapseProgressProvider,
-                    viewMode = uiState.networkSourceViewMode,
-                    sortOrder = uiState.networkSourceSortOrder,
+                    viewMode = networkSourceViewMode,
+                    sortOrder = networkSourceSortOrder,
                     onSelectViewMode = onSelectNetworkSourceViewMode,
                     onSelectSortOrder = onSelectNetworkSourceSortOrder,
                     contentPadding = contentPadding,

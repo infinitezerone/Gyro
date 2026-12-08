@@ -94,7 +94,7 @@ private data class FolderActionTarget(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeLocalTab(
-    uiState: HomeUiState,
+    uiState: LocalLibraryUiState,
     onOpenFolder: (FolderId) -> Unit,
     onOpenAllVideos: () -> Unit,
     onRequestPermission: () -> Unit,
