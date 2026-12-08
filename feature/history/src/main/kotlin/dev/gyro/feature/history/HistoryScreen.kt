@@ -1,0 +1,271 @@
+package dev.gyro.feature.history
+
+import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroConfirmDialog
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
+import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.MediaDetailRow
+import dev.gyro.core.designsystem.component.formatMediaDateTime
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.ui.formatStreamSubtitle
+import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.core.ui.resolveLocalDisplayPath
+
+/**
+ * 播放历史独立浏览页。
+ *
+ * 全量展示最近播放记录（本地、网络源、流媒体），支持过滤、从头播放与移除。
+ */
+@Composable
+fun HistoryScreen(
+    onBack: () -> Unit,
+    onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onOpenUri: (Uri, String?) -> Unit,
+    modifier: Modifier = Modifier,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
+    onOpenUriFromStart: (Uri, String?) -> Unit = onOpenUri,
+    onOpenFolder: (FolderId) -> Unit = {},
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
+    viewModel: HistoryViewModel,
+) {
+    val history by viewModel.accessibleHistory.collectAsStateWithLifecycle()
+    val libraryVideos by viewModel.libraryVideos.collectAsStateWithLifecycle()
+    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var detailTargetRecord by remember { mutableStateOf<PlaybackProgress?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HistoryUiEvent.ActionFeedback -> {
+                    handleMediaItemActionOutcome(
+                        outcome = event.outcome,
+                        resources = resources,
+                        snackbarHostState = snackbarHostState,
+                    )
+                }
+                is HistoryUiEvent.ShowMessage -> {
+                    snackbarHostState.showSnackbar(event.message)
+                }
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.history_clear_confirm_title),
+            message = stringResource(R.string.history_clear_confirm_message),
+            confirmText = stringResource(R.string.action_clear),
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clearPlaybackHistory()
+            },
+            onDismiss = { showClearConfirm = false },
+            isDestructive = true,
+        )
+    }
+
+    favoriteRequest?.let { (uri, title) ->
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { folderId ->
+                favoriteRequest = null
+                viewModel.addFavorite(uri, title, folderId)
+            },
+            onCreateNewFolder = { folderName ->
+                favoriteRequest = null
+                viewModel.addFavoriteToNewFolder(uri, title, folderName)
+            },
+            onDismiss = { favoriteRequest = null },
+        )
+    }
+
+    GyroFloatingPageScaffold(
+        modifier = modifier.fillMaxSize(),
+        topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
+        topBar = {
+            GyroFloatingTopBar(
+                title = stringResource(R.string.home_history_title),
+                onBack = onBack,
+                actions = {
+                    if (history.isNotEmpty()) {
+                        GyroFloatingTopBarActionButton(
+                            onClick = { showClearConfirm = true },
+                            icon = GyroIcons.Delete,
+                            contentDescription = stringResource(R.string.history_clear_all),
+                        )
+                    }
+                },
+            )
+        },
+        content = { contentPadding ->
+            fun playLocalWithFolderQueue(
+                record: PlaybackProgress,
+                play: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+            ) {
+                val localMatch = libraryVideos.firstOrNull { it.uriString == record.uriString }
+                val item = localMatch ?: record.toContinueItem()
+                val queue = localMatch?.folderId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { folderId -> libraryVideos.filter { it.folderId == folderId } }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: listOf(item)
+                play(item, queue)
+            }
+
+            fun launchRecord(record: PlaybackProgress, fromStart: Boolean) {
+                if (record.isRemotePlayback) {
+                    val openUri = if (fromStart) onOpenUriFromStart else onOpenUri
+                    openUri(
+                        record.uriString.toUri(),
+                        record.title.takeIf { it.isNotBlank() },
+                    )
+                } else {
+                    playLocalWithFolderQueue(
+                        record = record,
+                        play = if (fromStart) onPlayVideoFromStart else onPlayVideo,
+                    )
+                }
+            }
+
+            RecentTab(
+                history = history,
+                onPlayItem = { record -> launchRecord(record, fromStart = false) },
+                onPlayFromStart = { record -> launchRecord(record, fromStart = true) },
+                onDeleteItem = { record ->
+                    viewModel.deletePlaybackRecord(record.uriString.toUri())
+                },
+                onAddFavorite = { record ->
+                    favoriteRequest = record.uriString to record.title.ifBlank { record.uriString }
+                },
+                canOpenFolder = { record ->
+                    when {
+                        RemoteUri.isRemoteUri(record.uriString) ->
+                            RemoteUri.sourceId(record.uriString) != null
+                        !record.isRemotePlayback -> {
+                            val localMatch = libraryVideos
+                                .firstOrNull { it.uriString == record.uriString }
+                            !localMatch?.folderId.isNullOrBlank()
+                        }
+                        else -> false
+                    }
+                },
+                onOpenFolder = { record ->
+                    if (RemoteUri.isRemoteUri(record.uriString)) {
+                        val sourceId = RemoteUri.sourceId(record.uriString)
+                        if (sourceId != null) {
+                            onOpenRemoteBrowser(sourceId, RemoteUri.parentPath(record.uriString))
+                        }
+                    } else {
+                        val folderId = libraryVideos
+                            .firstOrNull { it.uriString == record.uriString }
+                            ?.typedFolderId
+                        if (folderId != null) {
+                            onOpenFolder(folderId)
+                        }
+                    }
+                },
+                onViewDetails = { record -> detailTargetRecord = record },
+                contentPadding = contentPadding,
+            )
+        }
+    )
+
+    detailTargetRecord?.let { record ->
+        val localMatch = libraryVideos.firstOrNull { it.uriString == record.uriString }
+        val displayTitle = localMatch?.displayName
+            ?: record.title.ifBlank { record.uriString.substringAfterLast('/') }
+        val sourceLabel = when {
+            record.uriString.startsWith("gyrodav://", ignoreCase = true) ->
+                stringResource(R.string.remote_type_webdav)
+            record.uriString.startsWith("gyroopenlist://", ignoreCase = true) ->
+                stringResource(R.string.remote_type_openlist)
+            record.uriString.startsWith("gyrosmb://", ignoreCase = true) ->
+                stringResource(R.string.remote_type_smb)
+            record.isNetworkStream -> formatStreamSubtitle(record.uriString)
+            else -> stringResource(R.string.home_local_group)
+        }
+        val pathOrLinkRow = when {
+            localMatch != null -> resolveLocalDisplayPath(localMatch)?.let {
+                MediaDetailRow(stringResource(R.string.media_details_path), it, copyable = true)
+            }
+            RemoteUri.isRemoteUri(record.uriString) -> {
+                val remotePath = RemoteUri.path(record.uriString)?.ifBlank { "/" } ?: "/"
+                MediaDetailRow(stringResource(R.string.media_details_path), remotePath, copyable = true)
+            }
+            record.isNetworkStream ->
+                MediaDetailRow(stringResource(R.string.media_details_link), record.uriString, copyable = true)
+            else -> null
+        }
+        val width = localMatch?.width?.takeIf { it > 0 } ?: record.videoWidth
+        val height = localMatch?.height?.takeIf { it > 0 } ?: record.videoHeight
+        val durationMs = localMatch?.durationMs?.takeIf { it > 0L } ?: record.durationMs
+        val formatBadge = localMatch?.let {
+            it.mimeType?.substringAfterLast('/')?.uppercase()
+                ?: it.displayName.substringAfterLast('.', "").takeIf { ext -> ext.isNotBlank() }?.uppercase()
+        }
+        val detailRows = listOfNotNull(
+            MediaDetailRow(stringResource(R.string.video_details_filename), displayTitle, copyable = true),
+            pathOrLinkRow,
+            MediaDetailRow(stringResource(R.string.media_details_source), sourceLabel),
+            if (width > 0 && height > 0) {
+                MediaDetailRow(stringResource(R.string.video_details_resolution), "$width × $height")
+            } else {
+                null
+            },
+            if (durationMs > 0L) {
+                MediaDetailRow(
+                    stringResource(R.string.video_details_duration),
+                    dev.gyro.core.model.time.formatDuration(durationMs),
+                )
+            } else {
+                null
+            },
+            localMatch?.let { MediaDetailRow(stringResource(R.string.video_details_size), it.formattedSize) },
+            formatBadge?.let { MediaDetailRow(stringResource(R.string.video_details_format), it) },
+            localMatch?.let { formatMediaDateTime(it.dateModified) }?.let {
+                MediaDetailRow(stringResource(R.string.media_details_modified_time), it)
+            },
+            formatMediaDateTime(record.lastPlayedTimestamp)?.let {
+                MediaDetailRow(stringResource(R.string.media_details_last_played), it)
+            },
+        )
+        GyroMediaDetailsDialog(
+            title = stringResource(R.string.video_details_title),
+            rows = detailRows,
+            onDismiss = { detailTargetRecord = null },
+        )
+    }
+}

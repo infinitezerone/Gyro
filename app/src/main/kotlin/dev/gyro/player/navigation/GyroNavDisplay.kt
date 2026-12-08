@@ -32,13 +32,13 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
-import dev.gyro.feature.home.CollectionDetailScreen
-import dev.gyro.feature.home.CollectionDetailViewModel
-import dev.gyro.feature.home.FolderDetailScreen
-import dev.gyro.feature.home.FolderDetailViewModel
+import dev.gyro.feature.playlist.CollectionDetailScreen
+import dev.gyro.feature.playlist.CollectionDetailViewModel
+import dev.gyro.feature.library.FolderDetailScreen
+import dev.gyro.feature.library.FolderDetailViewModel
 import dev.gyro.feature.home.HomeScreen
-import dev.gyro.feature.home.SearchScreen
-import dev.gyro.feature.home.SearchViewModel
+import dev.gyro.feature.search.SearchScreen
+import dev.gyro.feature.search.SearchViewModel
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
 import dev.gyro.feature.remote.RemoteBrowserScreen
@@ -215,8 +215,8 @@ fun GyroNavDisplay(
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History, isTwoPane)
                     },
-                    onOpenSearch = {
-                        appState.backStack.add(Screen.Search())
+                    onOpenSearch = { scope ->
+                        appState.backStack.add(Screen.Search(scope = scope))
                     },
                     onWarmUpPlayer = {
                         viewModel.warmUpPlayerEngine()
@@ -264,10 +264,18 @@ fun GyroNavDisplay(
                     onPlayVideoFromStart = { item, currentList ->
                         launchVideo(item, currentList, startPositionOverrideMs = 0L)
                     },
+                    onOpenCollection = { folderId, title ->
+                        appState.backStack.add(Screen.CollectionDetail(folderId, title))
+                    },
+                    onOpenRemoteBrowser = { sourceId, initialPath ->
+                        appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
+                    },
+                    onOpenUri = { uri -> launchUri(uri) },
+                    onPlayNetworkStream = { uri -> launchUri(uri) },
                     viewModel = hiltViewModel<SearchViewModel, SearchViewModel.Factory>(
-                        key = searchRoute.initialFolder?.value ?: "__global_search__",
+                        key = "${searchRoute.scope.name}:${searchRoute.initialFolder?.value ?: "__global__"}",
                     ) { factory ->
-                        factory.create(searchRoute.initialFolder)
+                        factory.create(searchRoute.initialFolder, searchRoute.scope)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -325,7 +333,7 @@ fun GyroNavDisplay(
             entry<Screen.History>(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
             ) {
-                dev.gyro.feature.home.HistoryScreen(
+                dev.gyro.feature.history.HistoryScreen(
                     onBack = { appState.popBack() },
                     onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
                     onPlayVideoFromStart = { item, currentList ->

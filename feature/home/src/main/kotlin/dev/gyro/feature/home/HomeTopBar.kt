@@ -3,15 +3,12 @@ package dev.gyro.feature.home
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,72 +21,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroFloatingMenu
 import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffoldDefaults
-import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.navigation.SearchScope
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 首页顶栏。
+ *
+ * 放大镜把用户送进统一搜索页，搜索域由当前 Tab 决定（本地 / 网络 / 播单），
+ * 顶栏本身不再承载内联搜索态。
+ */
 @Composable
 fun HomeTopBar(
     currentTab: HomeTab,
     onOpenHistory: () -> Unit,
-    onOpenAllVideos: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: (SearchScope) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSearch: () -> Unit = onOpenAllVideos,
     onOpenFolderManagement: () -> Unit = {},
     onAddRemoteSource: () -> Unit = {},
     isPartialPermission: Boolean = false,
     onSelectPartialVideos: () -> Unit = {},
     onPickLocalFile: () -> Unit = {},
-    canSearchLocal: Boolean = true,
-    canSearchNetwork: Boolean = false,
-    isNetworkSearching: Boolean = false,
-    networkSearchQuery: String = "",
-    onNetworkSearchQueryChange: (String) -> Unit = {},
-    onToggleNetworkSearch: (Boolean) -> Unit = {},
-    canSearchPlaylist: Boolean = false,
-    isPlaylistSearching: Boolean = false,
-    playlistSearchQuery: String = "",
-    onPlaylistSearchQueryChange: (String) -> Unit = {},
-    onTogglePlaylistSearch: (Boolean) -> Unit = {},
     collapseProgressProvider: () -> Float = { 1f },
 ) {
-    val activeInlineSearch = when (currentTab) {
-        HomeTab.NETWORK if isNetworkSearching -> Triple(
-            networkSearchQuery,
-            stringResource(R.string.network_search_hint),
-            Pair(onNetworkSearchQueryChange, { onToggleNetworkSearch(false) }),
-        )
-        HomeTab.PLAYLIST if isPlaylistSearching -> Triple(
-            playlistSearchQuery,
-            stringResource(R.string.playlist_search_hint),
-            Pair(onPlaylistSearchQueryChange, { onTogglePlaylistSearch(false) }),
-        )
-        else -> null
-    }
-    if (activeInlineSearch != null) {
-        val (query, placeholder, callbacks) = activeInlineSearch
-        GyroFloatingSearchTopBar(
-            query = query,
-            onQueryChange = callbacks.first,
-            placeholder = placeholder,
-            onBack = callbacks.second,
-            modifier = modifier,
-        )
-        return
-    }
-
     val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    val searchScope = currentTab.toSearchScope()
 
     Row(
         modifier = modifier
@@ -121,30 +86,11 @@ fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            when (currentTab) {
-                HomeTab.LOCAL if canSearchLocal -> {
-                    GyroFloatingTopBarActionButton(
-                        onClick = onOpenSearch,
-                        icon = GyroIcons.Search,
-                        contentDescription = stringResource(R.string.action_search),
-                    )
-                }
-                HomeTab.NETWORK if canSearchNetwork -> {
-                    GyroFloatingTopBarActionButton(
-                        onClick = { onToggleNetworkSearch(true) },
-                        icon = GyroIcons.Search,
-                        contentDescription = stringResource(R.string.action_search),
-                    )
-                }
-                HomeTab.PLAYLIST if canSearchPlaylist -> {
-                    GyroFloatingTopBarActionButton(
-                        onClick = { onTogglePlaylistSearch(true) },
-                        icon = GyroIcons.Search,
-                        contentDescription = stringResource(R.string.action_search),
-                    )
-                }
-                else -> Unit
-            }
+            GyroFloatingTopBarActionButton(
+                onClick = { onOpenSearch(searchScope) },
+                icon = GyroIcons.Search,
+                contentDescription = stringResource(R.string.action_search),
+            )
             Box {
                 GyroFloatingTopBarActionButton(
                     onClick = { showOverflowMenu = true },
@@ -207,4 +153,11 @@ fun HomeTopBar(
             }
         }
     }
+}
+
+/** Tab → 搜索域：入口决定域，页面内不再切换。 */
+internal fun HomeTab.toSearchScope(): SearchScope = when (this) {
+    HomeTab.LOCAL -> SearchScope.LOCAL
+    HomeTab.NETWORK -> SearchScope.NETWORK
+    HomeTab.PLAYLIST -> SearchScope.PLAYLIST
 }

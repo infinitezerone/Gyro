@@ -13,10 +13,9 @@ android {
 }
 
 dependencies {
+    // 首页壳只负责装配三个 Tab 业务模块；具体页面与 ViewModel 都住在各自的 Feature 里。
     implementation(project(":feature:library"))
     implementation(project(":feature:remote"))
     implementation(project(":feature:playlist"))
     implementation(project(":core:domain"))
-    // Still needed by the old HomeScreen sources until the next commit moves them out.
-    implementation(libs.coil.compose)
 }

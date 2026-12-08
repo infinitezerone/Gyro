@@ -10,29 +10,71 @@ flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
     mod_feature_player[":feature:player"]
-    mod_feature_remote[":feature:remote"]
     mod_feature_settings[":feature:settings"]
   end
   subgraph sg_focus["Subsystem Focus"]
     mod_core_navigation[":core:navigation"]
+    mod_feature_history[":feature:history"]
     mod_feature_home[":feature:home"]
+    mod_feature_library[":feature:library"]
+    mod_feature_playlist[":feature:playlist"]
+    mod_feature_remote[":feature:remote"]
+    mod_feature_search[":feature:search"]
   end
   subgraph sg_deps["Direct Dependencies (Focus →)"]
     mod_core_data[":core:data"]
     mod_core_designsystem[":core:designsystem"]
     mod_core_domain[":core:domain"]
     mod_core_model[":core:model"]
+    mod_core_ui[":core:ui"]
   end
   mod_app --> mod_core_navigation
+  mod_app --> mod_feature_history
   mod_app --> mod_feature_home
+  mod_app --> mod_feature_library
+  mod_app --> mod_feature_playlist
+  mod_app --> mod_feature_remote
+  mod_app --> mod_feature_search
   mod_core_navigation -. api .-> mod_core_model
+  mod_feature_history --> mod_core_data
+  mod_feature_history --> mod_core_designsystem
+  mod_feature_history --> mod_core_domain
+  mod_feature_history --> mod_core_model
+  mod_feature_history --> mod_core_navigation
+  mod_feature_history --> mod_core_ui
   mod_feature_home --> mod_core_data
   mod_feature_home --> mod_core_designsystem
   mod_feature_home --> mod_core_domain
   mod_feature_home --> mod_core_model
   mod_feature_home --> mod_core_navigation
+  mod_feature_home --> mod_core_ui
+  mod_feature_home --> mod_feature_library
+  mod_feature_home --> mod_feature_playlist
+  mod_feature_home --> mod_feature_remote
+  mod_feature_library --> mod_core_data
+  mod_feature_library --> mod_core_designsystem
+  mod_feature_library --> mod_core_domain
+  mod_feature_library --> mod_core_model
+  mod_feature_library --> mod_core_navigation
+  mod_feature_library --> mod_core_ui
   mod_feature_player --> mod_core_navigation
+  mod_feature_playlist --> mod_core_data
+  mod_feature_playlist --> mod_core_designsystem
+  mod_feature_playlist --> mod_core_model
+  mod_feature_playlist --> mod_core_navigation
+  mod_feature_playlist --> mod_core_ui
+  mod_feature_remote --> mod_core_data
+  mod_feature_remote --> mod_core_designsystem
+  mod_feature_remote --> mod_core_domain
+  mod_feature_remote --> mod_core_model
   mod_feature_remote --> mod_core_navigation
+  mod_feature_remote --> mod_core_ui
+  mod_feature_search --> mod_core_data
+  mod_feature_search --> mod_core_designsystem
+  mod_feature_search --> mod_core_domain
+  mod_feature_search --> mod_core_model
+  mod_feature_search --> mod_core_navigation
+  mod_feature_search --> mod_core_ui
   mod_feature_settings --> mod_core_navigation
 ```
 <!-- GENERATED:EGO_HOME_NAV:END -->
@@ -76,7 +118,7 @@ flowchart TB
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
-| `Screen.Search` | `val initialFolder: FolderId? = null` | Fullscreen | `FolderDetail`, `Player` |
+| `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.Settings` | — | Settings list | `AudioSettings`, `FolderManagement`, `GestureSettings`, `MpvConfigEditor`, `SubtitleSettings`, `VideoRenderingSettings` |
 | `Screen.FolderManagement` | — | Home / Settings detail | — |
 | `Screen.MpvConfigEditor` | — | Settings detail | — |
@@ -88,12 +130,27 @@ flowchart TB
 | `Screen.OnlineSubtitleSources` | — | Settings detail | — |
 <!-- GENERATED:NAV_ROUTES:END -->
 
+## Search Scopes
+
+搜索域由入口锁定，页面内不提供切换器：三个 Tab 各自进入自己的域，文件夹详情页进入的是该目录内部的本地搜索。
+
+| 入口 | `SearchScope` | 结果来源 |
+|---|---|---|
+| 首页「本地」Tab | `LOCAL` | `ObserveMediaFeedUseCase`（目录命中 + 视频命中，带分页与播放进度） |
+| 文件夹详情页 | `LOCAL` + `initialFolder` | 同上，但预选该目录作为检索范围 |
+| 首页「网络」Tab | `NETWORK` | 已配置的 `RemoteSource` + 已记录的 `PlaybackProgress` 网络流 |
+| 首页「播单」Tab | `PLAYLIST` | `FavoritesRepository.observeAll()` 中的目录与条目 |
+
+`SearchViewModel` 只订阅本域的数据源（`LOCAL` 之外的域不会创建 `MediaFeedQueryState`），
+结果通过 `SearchResults` 的三种分支返回，所以不存在跨源融合排序的问题。首页顶栏不再持有内联
+搜索态：放大镜只是把当前 Tab 映射成 `SearchScope` 后压栈 `Screen.Search`。
+
 ## Home Tab ViewModels & `FolderId` Boundary
 
-<!-- SYMBOLS: feature/home/src/main/kotlin/dev/gyro/feature/home/LocalLibraryViewModel.kt::LocalLibraryViewModel,LocalLibraryUiState -->
-<!-- SYMBOLS: feature/home/src/main/kotlin/dev/gyro/feature/home/NetworkSourcesViewModel.kt::NetworkSourcesViewModel,ResolvedStreamMedia -->
-<!-- SYMBOLS: feature/home/src/main/kotlin/dev/gyro/feature/home/FavoritesViewModel.kt::FavoritesViewModel,FavoritesUiState -->
-<!-- SYMBOLS: feature/home/src/main/kotlin/dev/gyro/feature/home/HistoryViewModel.kt::HistoryViewModel -->
+<!-- SYMBOLS: feature/library/src/main/kotlin/dev/gyro/feature/library/LocalLibraryViewModel.kt::LocalLibraryViewModel,LocalLibraryUiState -->
+<!-- SYMBOLS: feature/remote/src/main/kotlin/dev/gyro/feature/remote/NetworkSourcesViewModel.kt::NetworkSourcesViewModel,ResolvedStreamMedia -->
+<!-- SYMBOLS: feature/playlist/src/main/kotlin/dev/gyro/feature/playlist/FavoritesViewModel.kt::FavoritesViewModel,FavoritesUiState -->
+<!-- SYMBOLS: feature/history/src/main/kotlin/dev/gyro/feature/history/HistoryViewModel.kt::HistoryViewModel -->
 <!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/usecase/ManageMediaItemActionsUseCase.kt::ManageMediaItemActionsUseCase,MediaItemActionOutcome -->
 <!-- SYMBOLS: core/model/src/main/kotlin/dev/gyro/core/model/FolderId.kt::FolderId,FolderIdSerializer -->
 ```mermaid

@@ -98,7 +98,6 @@
         <item quantity="other">%d 个视频</item>
     </plurals>
     <string name="home_storage_unconnected">未连接存储</string>
-    <string name="home_search_hint">搜索视频</string>
     <string name="home_folder_all_count">全部 (%1$d)</string>
     <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">需要访问本地视频</string>
@@ -124,7 +123,6 @@
     <string name="home_empty_videos_title">暂无视频</string>
     <string name="home_empty_videos_desc">未检测到视频文件</string>
     <string name="home_empty_search_title">未找到匹配视频</string>
-    <string name="home_empty_search_desc">请尝试其他关键词</string>
 
     <!-- Player Overlay & Top Bar -->
     <string name="player_default_title">Gyro Player</string>
@@ -889,6 +887,16 @@
     <string name="search_section_folders">文件夹</string>
     <string name="search_section_videos_fmt">视频 · %1$d</string>
     <string name="search_scope_all">全部</string>
+    <string name="search_hint_local">搜索本地视频与文件夹</string>
+    <string name="search_hint_network">搜索远程服务器与网络流</string>
+    <string name="search_hint_playlist">搜索收藏与播单</string>
+    <string name="search_section_remote_sources">远程服务器</string>
+    <string name="search_section_network_streams">网络流</string>
+    <string name="search_section_playlist_fmt">收藏与播单 · %1$d</string>
+    <string name="search_prompt_network_title">搜索服务器或网络流</string>
+    <string name="search_prompt_network_desc">输入名称、主机或链接查找已配置的远程源与播放记录</string>
+    <string name="search_prompt_playlist_title">搜索收藏与播单</string>
+    <string name="search_prompt_playlist_desc">输入关键词查找收藏夹里的目录与条目</string>
     <string name="cd_local_library_actions">本地媒体库操作</string>
     <string name="home_local_actions_title">本地媒体库</string>
     <string name="home_local_actions_subtitle">管理扫描范围与访问权限</string>

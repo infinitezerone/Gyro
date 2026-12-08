@@ -1,0 +1,321 @@
+package dev.gyro.feature.remote
+
+import android.net.TestUri
+import android.net.Uri
+import dev.gyro.core.data.remote.RemoteConnectionStatusStore
+import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.M3uDocument
+import dev.gyro.core.data.repository.M3uImportRepository
+import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.data.repository.RemoteSourceRepository
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.domain.usecase.DeleteRemoteSourceUseCase
+import dev.gyro.core.domain.usecase.ManageMediaItemActionsUseCase
+import dev.gyro.core.domain.usecase.TestRemoteSourceUseCase
+import dev.gyro.core.model.M3uPlaylistParser
+import dev.gyro.core.model.PerFilePlaybackState
+import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.UserSettings
+import dev.gyro.core.model.VideoMediaItem
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NetworkSourcesViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var historyRepo: FakePlaybackHistoryRepository
+    private lateinit var mediaRepo: MediaRepository
+    private lateinit var defaultSettingsRepo: SettingsRepository
+    private lateinit var m3uImportRepo: M3uImportRepository
+    private lateinit var favoritesRepo: FavoritesRepository
+
+    private class FakePlaybackHistoryRepository : PlaybackHistoryRepository {
+        private val storage = mutableMapOf<String, PlaybackProgress>()
+        private val _flow = MutableStateFlow<List<PlaybackProgress>>(emptyList())
+
+        override val progressMap: Flow<Map<String, PlaybackProgress>> =
+            _flow.map { list -> list.associateBy { it.uriString } }
+
+        override val recentHistory: Flow<List<PlaybackProgress>> = _flow
+
+        override fun saveProgress(
+            uri: Uri,
+            positionMs: Long,
+            durationMs: Long,
+            title: String,
+            perFileState: PerFilePlaybackState?,
+            videoWidth: Int,
+            videoHeight: Int,
+            isHdr: Boolean,
+            httpHeaders: Map<String, String>?,
+        ) {
+            val previous = storage[uri.toString()]
+            val hasDims = videoWidth > 0 && videoHeight > 0
+            val effectiveWidth = if (hasDims) videoWidth else (previous?.videoWidth ?: 0)
+            val effectiveHeight = if (hasDims) videoHeight else (previous?.videoHeight ?: 0)
+            val effectiveIsHdr = if (hasDims) isHdr else (previous?.isHdr ?: isHdr)
+            val effectiveHeadersRaw = httpHeaders?.let(dev.gyro.core.model.CustomHttpHeaders::serialize)
+                ?: previous?.httpHeadersRaw.orEmpty()
+            val item = PlaybackProgress(
+                uriString = uri.toString(),
+                positionMs = positionMs,
+                durationMs = durationMs,
+                lastPlayedTimestamp = System.currentTimeMillis(),
+                title = title,
+                videoWidth = effectiveWidth,
+                videoHeight = effectiveHeight,
+                isHdr = effectiveIsHdr,
+                perFileState = perFileState,
+                httpHeadersRaw = effectiveHeadersRaw,
+            )
+            storage[uri.toString()] = item
+            _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
+        }
+
+        override suspend fun getProgress(uri: Uri): PlaybackProgress? = storage[uri.toString()]
+
+        override suspend fun deleteProgress(uri: Uri) {
+            storage.remove(uri.toString())
+            _flow.value = storage.values.sortedByDescending { it.lastPlayedTimestamp }
+        }
+    }
+
+    private fun createNetworkViewModel(
+        settingsRepository: SettingsRepository = defaultSettingsRepo,
+        favoritesRepository: FavoritesRepository = favoritesRepo,
+        m3uImportRepository: M3uImportRepository = m3uImportRepo,
+    ): NetworkSourcesViewModel = NetworkSourcesViewModel(
+        remoteSourceRepository = mockk<RemoteSourceRepository>(relaxed = true) {
+            every { observeSources() } returns flowOf(emptyList())
+        },
+        deleteRemoteSourceUseCase = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
+        testRemoteSourceUseCase = mockk<TestRemoteSourceUseCase>(relaxed = true),
+        m3uImportRepository = m3uImportRepository,
+        settingsRepository = settingsRepository,
+        playbackHistoryRepository = historyRepo,
+        favoritesRepository = favoritesRepository,
+        mediaItemActions = ManageMediaItemActionsUseCase(mediaRepo, favoritesRepository),
+        remoteConnectionStatusStore = RemoteConnectionStatusStore(),
+    )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        mockkStatic(Uri::class)
+        every { Uri.parse(any()) } answers { TestUri(firstArg()) }
+        historyRepo = FakePlaybackHistoryRepository()
+        mediaRepo = mockk<MediaRepository>(relaxed = true) {
+            every { mediaPermission } returns MutableStateFlow(
+                dev.gyro.core.common.permission.MediaPermissionState(),
+            )
+        }
+        defaultSettingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns flowOf(UserSettings())
+        }
+        m3uImportRepo = mockk(relaxed = true)
+        favoritesRepo = mockk(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+    }
+
+    @After
+    fun tearDown() {
+        unmockkStatic(Uri::class)
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun recordNetworkStream_savesEntryInHistory() = runTest(testDispatcher) {
+        val streamUri = TestUri("http://example.com/video.mp4")
+
+        createNetworkViewModel().recordNetworkStream(streamUri)
+        advanceUntilIdle()
+
+        val progress = historyRepo.getProgress(streamUri)
+        assertEquals(streamUri.toString(), progress?.uriString)
+    }
+
+    @Test
+    fun deletePlaybackRecord_deletesEntryFromHistory() = runTest(testDispatcher) {
+        val streamUri = TestUri("https://live.example.com/playlist.m3u8")
+        val vm = createNetworkViewModel()
+
+        vm.recordNetworkStream(streamUri)
+        advanceUntilIdle()
+        assertEquals(streamUri.toString(), historyRepo.getProgress(streamUri)?.uriString)
+
+        vm.deletePlaybackRecord(streamUri)
+        advanceUntilIdle()
+
+        assertNull(historyRepo.getProgress(streamUri))
+    }
+
+    @Test
+    fun isValidStreamUrl_validatesProtocolsCorrectly() {
+        assertTrue(isValidStreamUrl("http://example.com/test.mp4"))
+        assertTrue(isValidStreamUrl("https://example.com/live.m3u8"))
+        assertTrue(isValidStreamUrl("rtsp://192.168.1.200/ch0"))
+        assertTrue(isValidStreamUrl("rtmp://live.stream.net/app/live"))
+        assertTrue(isValidStreamUrl("mms://stream.wmv"))
+        assertTrue(isValidStreamUrl("ftp://server/video.mkv"))
+
+        assertFalse(isValidStreamUrl("content://media/external/video/media/1"))
+        assertFalse(isValidStreamUrl("file:///sdcard/video.mp4"))
+        assertFalse(isValidStreamUrl("hello world"))
+        assertFalse(isValidStreamUrl(""))
+    }
+
+    @Test
+    fun openNetworkLink_resolvesMultiChannelM3uIntoPlaylistWithoutSavingUnlessRequested() = runTest(testDispatcher) {
+        val m3uBody = """
+            #EXTM3U
+            #EXTINF:-1,CCTV 1
+            https://cdn.example.com/cctv1.m3u8
+            #EXTINF:-1,CCTV 2
+            https://cdn.example.com/cctv2.m3u8
+        """.trimIndent()
+        val m3uRepo = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) = M3uDocument("local", M3uPlaylistParser.parse(m3uBody))
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
+                M3uDocument("channels", M3uPlaylistParser.parse(m3uBody, url), url)
+        }
+        val favoritesRepo = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val vm = createNetworkViewModel(favoritesRepository = favoritesRepo, m3uImportRepository = m3uRepo)
+
+        var playedItem: VideoMediaItem? = null
+        var playedQueue: List<VideoMediaItem> = emptyList()
+        var doneCalled = false
+        vm.openNetworkLink(
+            url = "https://iptv.example.com/channels.m3u8",
+            onPlaySingle = { _, _ -> },
+            onPlayPlaylist = { first, queue, _ ->
+                playedItem = first
+                playedQueue = queue
+            },
+            onDone = { doneCalled = true },
+        )
+        advanceUntilIdle()
+
+        assertTrue(doneCalled)
+        assertEquals("CCTV 1", playedItem?.displayName)
+        assertEquals(listOf("CCTV 1", "CCTV 2"), playedQueue.map { it.displayName })
+        coVerify(exactly = 0) { favoritesRepo.createFolder(any(), any()) }
+        coVerify(exactly = 0) { favoritesRepo.addItems(any(), any()) }
+    }
+
+    @Test
+    fun openNetworkLink_fallsBackToSingleStreamForHlsMediaPlaylist() = runTest(testDispatcher) {
+        val hlsBody = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:10
+            #EXTINF:10.0,
+            seg1.ts
+        """.trimIndent()
+        val m3uRepo = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) = M3uDocument("live", M3uPlaylistParser.parse(hlsBody))
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>) =
+                M3uDocument("live", M3uPlaylistParser.parse(hlsBody, url), url)
+        }
+        val vm = createNetworkViewModel(m3uImportRepository = m3uRepo)
+
+        var singleUri: Uri? = null
+        var playlistCalled = false
+        vm.openNetworkLink(
+            url = "https://cdn.example.com/live/master.m3u8",
+            onPlaySingle = { uri, _ -> singleUri = uri },
+            onPlayPlaylist = { _, _, _ -> playlistCalled = true },
+        )
+        advanceUntilIdle()
+
+        assertFalse(playlistCalled)
+        assertEquals("https://cdn.example.com/live/master.m3u8", singleUri?.toString())
+    }
+
+    @Test
+    fun networkViewModel_resolvesDirectStreamWithoutNetworkFetch() = runTest(testDispatcher) {
+        var fetchCalls = 0
+        val countingM3u = object : M3uImportRepository {
+            override suspend fun loadFromUri(uri: Uri) = error("unused")
+            override suspend fun loadFromUrl(url: String, headers: Map<String, String>): M3uDocument {
+                fetchCalls++
+                error("should not probe mp4")
+            }
+        }
+        val vm = createNetworkViewModel(m3uImportRepository = countingM3u)
+
+        val resolved = vm.resolveNetworkLink(
+            url = "https://cdn.example.com/movie.mp4",
+            headers = mapOf("Referer" to "https://cdn.example.com"),
+        )
+        assertTrue(resolved is ResolvedStreamMedia.Single)
+        assertEquals(0, fetchCalls)
+    }
+
+    @Test
+    fun networkSortOrder_roundTripsThroughSettingsValueWithSafeFallback() {
+        val networkOrder = NetworkSourceSortOrder(field = NetworkSourceSortField.STATUS, isAscending = false)
+        assertEquals(networkOrder, NetworkSourceSortOrder.fromSettingsValue(networkOrder.toSettingsValue()))
+        assertEquals(NetworkSourceSortOrder(), NetworkSourceSortOrder.fromSettingsValue("INVALID"))
+    }
+
+    @Test
+    fun networkViewModeAndSortOrder_persistViaSettingsRepository() = runTest(testDispatcher) {
+        val settingsState = MutableStateFlow(UserSettings())
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns settingsState
+            io.mockk.coEvery { setNetworkSourceViewMode(any()) } coAnswers {
+                settingsState.value = settingsState.value.copy(networkSourceViewMode = firstArg())
+                settingsState.value
+            }
+            io.mockk.coEvery { setNetworkSourceSortOrder(any()) } coAnswers {
+                settingsState.value = settingsState.value.copy(networkSourceSortOrder = firstArg())
+                settingsState.value
+            }
+        }
+        val vm = createNetworkViewModel(settingsRepository = settingsRepo)
+
+        var latestViewMode: NetworkSourceViewMode? = null
+        var latestSortOrder: NetworkSourceSortOrder? = null
+        val modeJob = launch { vm.viewMode.collect { latestViewMode = it } }
+        val sortJob = launch { vm.sortOrder.collect { latestSortOrder = it } }
+        advanceUntilIdle()
+
+        vm.setViewMode(NetworkSourceViewMode.LIST)
+        vm.setSortOrder(NetworkSourceSortOrder(NetworkSourceSortField.HOST, isAscending = false))
+        advanceUntilIdle()
+
+        assertEquals(NetworkSourceViewMode.LIST, latestViewMode)
+        assertEquals(
+            NetworkSourceSortOrder(NetworkSourceSortField.HOST, isAscending = false),
+            latestSortOrder,
+        )
+        modeJob.cancel()
+        sortJob.cancel()
+    }
+}

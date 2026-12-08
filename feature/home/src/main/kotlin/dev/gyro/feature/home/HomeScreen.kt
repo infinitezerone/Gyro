@@ -1,12 +1,9 @@
 package dev.gyro.feature.home
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -26,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -40,8 +36,6 @@ import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
-import dev.gyro.core.designsystem.component.MediaActionBottomSheet
-import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.component.rememberMediaPermissionController
@@ -53,7 +47,19 @@ import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.feature.home.component.GyroFloatingNavigationBar
+import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.feature.library.HomeLocalTab
+import dev.gyro.feature.library.LocalLibraryUiState
+import dev.gyro.feature.library.LocalLibraryViewModel
+import dev.gyro.feature.playlist.FavoritesUiState
+import dev.gyro.feature.playlist.FavoritesViewModel
+import dev.gyro.feature.playlist.HomePlaylistTab
+import dev.gyro.feature.remote.HomeNetworkTab
+import dev.gyro.feature.remote.NetworkSourceSortOrder
+import dev.gyro.feature.remote.NetworkSourceViewMode
+import dev.gyro.feature.remote.NetworkSourcesUiEvent
+import dev.gyro.feature.remote.NetworkSourcesViewModel
 import kotlinx.coroutines.launch
 
 enum class HomeTab {
@@ -84,7 +90,7 @@ fun HomeScreen(
     onEditRemoteSource: (String?) -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
-    onOpenSearch: () -> Unit = onOpenAllVideos,
+    onOpenSearch: (SearchScope) -> Unit = {},
     onWarmUpPlayer: () -> Unit = {},
     selectedRemoteSourceId: String? = null,
     favoritesViewModel: FavoritesViewModel? = null,
@@ -156,14 +162,14 @@ fun HomeScreen(
     LaunchedEffect(networkViewModel) {
         networkViewModel.events.collect { event ->
             when (event) {
-                is HomeUiEvent.ActionFeedback -> {
+                is NetworkSourcesUiEvent.ActionFeedback -> {
                     handleMediaItemActionOutcome(
                         outcome = event.outcome,
                         resources = resources,
                         snackbarHostState = snackbarHostState,
                     )
                 }
-                is HomeUiEvent.ShowMessage -> {
+                is NetworkSourcesUiEvent.ShowMessage -> {
                     snackbarHostState.showSnackbar(event.message)
                 }
             }
@@ -334,10 +340,10 @@ fun HomeContent(
     onSelectPartialVideos: () -> Unit = onRequestPermission,
     onOpenAppSettings: () -> Unit = onRequestPermission,
     onPickVideoToPlay: () -> Unit = {},
-    onOpenSearch: () -> Unit = onOpenAllVideos,
+    onOpenSearch: (SearchScope) -> Unit = {},
     onHideFolder: (folderId: FolderId, displayName: String) -> Unit = { _, _ -> },
-    onSelectLocalFolderViewMode: (dev.gyro.feature.home.component.FolderViewMode) -> Unit = {},
-    onSelectLocalFolderSortOrder: (dev.gyro.feature.home.component.FolderSortOrder) -> Unit = {},
+    onSelectLocalFolderViewMode: (dev.gyro.core.ui.FolderViewMode) -> Unit = {},
+    onSelectLocalFolderSortOrder: (dev.gyro.feature.library.FolderSortOrder) -> Unit = {},
     onSelectNetworkSourceViewMode: (NetworkSourceViewMode) -> Unit = {},
     onSelectNetworkSourceSortOrder: (NetworkSourceSortOrder) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -349,19 +355,6 @@ fun HomeContent(
     var currentTab by rememberSaveable { mutableStateOf(HomeTab.LOCAL) }
     var showStreamDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
-    var isNetworkSearching by rememberSaveable { mutableStateOf(false) }
-    var networkSearchQuery by rememberSaveable { mutableStateOf("") }
-    var isPlaylistSearching by rememberSaveable { mutableStateOf(false) }
-    var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
-
-    BackHandler(enabled = currentTab == HomeTab.NETWORK && isNetworkSearching) {
-        isNetworkSearching = false
-        networkSearchQuery = ""
-    }
-    BackHandler(enabled = currentTab == HomeTab.PLAYLIST && isPlaylistSearching) {
-        isPlaylistSearching = false
-        playlistSearchQuery = ""
-    }
 
     val favoritesState = favoritesViewModel?.state?.collectAsStateWithLifecycle()?.value ?: FavoritesUiState()
 
@@ -384,17 +377,11 @@ fun HomeContent(
         FastOutSlowInEasing.transform(((p - 0.15f) / 0.70f).coerceIn(0f, 1f))
     }
 
-    val hasLocalAccess = uiState.hasPermission || uiState.hasCustomFolders
-    val canSearchNetwork = remember(remoteSources) { remoteSources.isNotEmpty() }
-    val canSearchPlaylist = favoritesState.children.isNotEmpty() || favoritesState.allNodes.isNotEmpty()
-    val isInlineSearchActive =
-        (currentTab == HomeTab.NETWORK && isNetworkSearching) ||
-            (currentTab == HomeTab.PLAYLIST && isPlaylistSearching)
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
-        topScrimAlphaProvider = if (isInlineSearchActive) ({ 1f }) else topScrimAlphaProvider,
+        topScrimAlphaProvider = topScrimAlphaProvider,
         contentMaxWidth = if (currentTab == HomeTab.LOCAL) {
             GyroAdaptiveWidthDefaults.FolderGridMaxWidth
         } else {
@@ -412,7 +399,6 @@ fun HomeContent(
             HomeTopBar(
                 currentTab = currentTab,
                 onOpenHistory = onOpenHistory,
-                onOpenAllVideos = onOpenAllVideos,
                 onOpenSearch = onOpenSearch,
                 onOpenFolderManagement = onOpenFolderManagement,
                 onAddRemoteSource = { onEditRemoteSource(null) },
@@ -420,23 +406,6 @@ fun HomeContent(
                 onSelectPartialVideos = onSelectPartialVideos,
                 onPickLocalFile = onPickVideoToPlay,
                 onOpenSettings = onOpenSettings,
-                canSearchLocal = hasLocalAccess,
-                canSearchNetwork = canSearchNetwork,
-                isNetworkSearching = isNetworkSearching,
-                networkSearchQuery = networkSearchQuery,
-                onNetworkSearchQueryChange = { networkSearchQuery = it },
-                onToggleNetworkSearch = { active ->
-                    isNetworkSearching = active
-                    if (!active) networkSearchQuery = ""
-                },
-                canSearchPlaylist = canSearchPlaylist,
-                isPlaylistSearching = isPlaylistSearching,
-                playlistSearchQuery = playlistSearchQuery,
-                onPlaylistSearchQueryChange = { playlistSearchQuery = it },
-                onTogglePlaylistSearch = { active ->
-                    isPlaylistSearching = active
-                    if (!active) playlistSearchQuery = ""
-                },
                 collapseProgressProvider = collapseProgressProvider,
             )
         },
@@ -446,14 +415,6 @@ fun HomeContent(
                 onTabSelected = { tab ->
                     val changed = tab != currentTab
                     currentTab = tab
-                    if (tab != HomeTab.NETWORK && isNetworkSearching) {
-                        isNetworkSearching = false
-                        networkSearchQuery = ""
-                    }
-                    if (tab != HomeTab.PLAYLIST && isPlaylistSearching) {
-                        isPlaylistSearching = false
-                        playlistSearchQuery = ""
-                    }
                     if (changed) {
                         onTabChanged(tab)
                     }
@@ -461,7 +422,6 @@ fun HomeContent(
             )
         },
         floatingActionButton = {
-            if (isInlineSearchActive) return@GyroFloatingPageScaffold
             val baseContainer = if (GyroColors.IsDark) GyroColors.SurfaceVariant else GyroColors.Surface
             val fabIcon = when (currentTab) {
                 HomeTab.LOCAL -> GyroIcons.Play
@@ -569,8 +529,6 @@ fun HomeContent(
                     showStreamDialog = showStreamDialog,
                     onOpenStreamDialog = { showStreamDialog = true },
                     onDismissStreamDialog = { showStreamDialog = false },
-                    isSearching = isNetworkSearching,
-                    searchQuery = networkSearchQuery,
                     listState = networkListState,
                     collapseProgressProvider = collapseProgressProvider,
                     viewMode = networkSourceViewMode,
@@ -592,8 +550,6 @@ fun HomeContent(
                     showCreatePlaylistDialog = showCreatePlaylistDialog,
                     onOpenCreatePlaylistDialog = { showCreatePlaylistDialog = true },
                     onDismissCreatePlaylistDialog = { showCreatePlaylistDialog = false },
-                    isSearching = isPlaylistSearching,
-                    searchQuery = playlistSearchQuery,
                     gridState = playlistGridState,
                     collapseProgressProvider = collapseProgressProvider,
                     contentPadding = contentPadding,

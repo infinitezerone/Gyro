@@ -1,0 +1,611 @@
+package dev.gyro.feature.search
+
+import android.app.Activity
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.FavoriteFolderOption
+import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
+import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
+import dev.gyro.core.designsystem.component.GyroChip
+import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
+import dev.gyro.core.designsystem.component.GyroLoadingState
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.MediaFolderRow
+import dev.gyro.core.designsystem.component.MediaItemCard
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroColors
+import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.navigation.SearchScope
+import dev.gyro.core.ui.FavoriteItemRow
+import dev.gyro.core.ui.VideoCard
+import dev.gyro.core.ui.formatStreamSubtitle
+import dev.gyro.core.ui.handleMediaItemActionOutcome
+import dev.gyro.core.ui.parseStreamProtocolBadge
+import dev.gyro.core.ui.playFavoriteItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * 统一搜索页。
+ *
+ * 搜索域由入口决定并锁定在 [SearchScope] 上，页面内不提供切换：首页「本地 / 网络 / 播单」
+ * 三个 Tab 各进各的域，从文件夹详情页进来则是该目录内部的本地搜索。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SearchScreen(
+    onBack: () -> Unit,
+    onOpenFolder: (FolderId) -> Unit,
+    onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    viewModel: SearchViewModel,
+    modifier: Modifier = Modifier,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
+    onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
+    onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
+    onOpenUri: (Uri) -> Unit = {},
+    onPlayNetworkStream: (Uri) -> Unit = onOpenUri,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var favoriteTargetItem by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showFavoritePicker by remember { mutableStateOf(false) }
+
+    val deleteConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.refreshMedia()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is SearchUiEvent.ActionFeedback -> {
+                    handleMediaItemActionOutcome(
+                        outcome = event.outcome,
+                        resources = resources,
+                        snackbarHostState = snackbarHostState,
+                        onRequestDeleteConsent = { sender ->
+                            deleteConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                        },
+                    )
+                }
+                is SearchUiEvent.ShowMessage -> {
+                    snackbarHostState.showSnackbar(event.message)
+                }
+            }
+        }
+    }
+
+    if (showFavoritePicker && favoriteTargetItem != null) {
+        val target = favoriteTargetItem!!
+        FavoriteTargetPickerSheet(
+            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
+            onPickFolder = { folderId ->
+                showFavoritePicker = false
+                favoriteTargetItem = null
+                viewModel.addFavorite(target.first, target.second, folderId)
+            },
+            onCreateNewFolder = { folderName ->
+                showFavoritePicker = false
+                favoriteTargetItem = null
+                viewModel.addFavoriteToNewFolder(target.first, target.second, folderName)
+            },
+            onDismiss = {
+                showFavoritePicker = false
+                favoriteTargetItem = null
+            },
+        )
+    }
+
+    val submitAndHideKeyboard: () -> Unit = {
+        viewModel.submitSearch()
+        keyboardController?.hide()
+    }
+
+    GyroFloatingPageScaffold(
+        modifier = modifier.fillMaxSize(),
+        topBarMode = GyroTopBarMode.Immersive,
+        contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
+        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
+        topBar = {
+            GyroFloatingSearchTopBar(
+                query = uiState.query,
+                onQueryChange = viewModel::onQueryChange,
+                placeholder = stringResource(uiState.scope.searchHintRes()),
+                onBack = onBack,
+                backContentDescription = stringResource(R.string.action_back),
+                onSubmit = submitAndHideKeyboard,
+            )
+        },
+    ) { contentPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            if (uiState.query.isBlank()) {
+                recentSearchesSection(
+                    recentSearches = uiState.recentSearches,
+                    scope = uiState.scope,
+                    onPickKeyword = { keyword ->
+                        viewModel.onQueryChange(keyword)
+                        viewModel.submitSearch(keyword)
+                        keyboardController?.hide()
+                    },
+                    onClear = viewModel::clearRecentSearches,
+                )
+            } else {
+                when (val results = uiState.results) {
+                    is SearchResults.Local -> localResults(
+                        results = results,
+                        viewModel = viewModel,
+                        onSubmit = submitAndHideKeyboard,
+                        onOpenFolder = onOpenFolder,
+                        onPlayVideo = onPlayVideo,
+                        onPlayVideoFromStart = onPlayVideoFromStart,
+                        onAddFavorite = { uri, title ->
+                            favoriteTargetItem = uri to title
+                            showFavoritePicker = true
+                        },
+                        coroutineScope = coroutineScope,
+                    )
+
+                    is SearchResults.Network -> networkResults(
+                        results = results,
+                        onOpenRemoteBrowser = onOpenRemoteBrowser,
+                        onPlayNetworkStream = { uri ->
+                            submitAndHideKeyboard()
+                            onPlayNetworkStream(uri)
+                        },
+                    )
+
+                    is SearchResults.Playlist -> playlistResults(
+                        results = results,
+                        onOpenCollection = { node ->
+                            submitAndHideKeyboard()
+                            onOpenCollection(node.id, node.title)
+                        },
+                        onPlayNode = { node, siblings ->
+                            submitAndHideKeyboard()
+                            playFavoriteItem(
+                                node = node,
+                                onPlayVideo = onPlayVideo,
+                                onOpenUri = onOpenUri,
+                                onOpenRemoteBrowser = onOpenRemoteBrowser,
+                                siblings = siblings,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun SearchScope.searchHintRes(): Int = when (this) {
+    SearchScope.LOCAL -> R.string.search_hint_local
+    SearchScope.NETWORK -> R.string.search_hint_network
+    SearchScope.PLAYLIST -> R.string.search_hint_playlist
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.recentSearchesSection(
+    recentSearches: List<String>,
+    scope: SearchScope,
+    onPickKeyword: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    if (recentSearches.isEmpty()) {
+        item(key = "search_prompt_empty") {
+            when (scope) {
+                SearchScope.LOCAL -> GyroEmptyState(
+                    icon = GyroIcons.Search,
+                    title = stringResource(R.string.search_empty_prompt_title),
+                    description = stringResource(R.string.search_empty_prompt_desc),
+                )
+                SearchScope.NETWORK -> GyroEmptyState(
+                    icon = GyroIcons.Search,
+                    title = stringResource(R.string.search_prompt_network_title),
+                    description = stringResource(R.string.search_prompt_network_desc),
+                )
+                SearchScope.PLAYLIST -> GyroEmptyState(
+                    icon = GyroIcons.Search,
+                    title = stringResource(R.string.search_prompt_playlist_title),
+                    description = stringResource(R.string.search_prompt_playlist_desc),
+                )
+            }
+        }
+        return
+    }
+
+    item(key = "recent_header") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.search_recent_title),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = GyroColors.TextSecondary,
+            )
+            TextButton(onClick = onClear) {
+                Text(
+                    text = stringResource(R.string.action_clear),
+                    color = GyroColors.PrimaryLight,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+    item(key = "recent_chips") {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            recentSearches.forEach { keyword ->
+                GyroChip(
+                    label = keyword,
+                    selected = false,
+                    onClick = { onPickKeyword(keyword) },
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.localResults(
+    results: SearchResults.Local,
+    viewModel: SearchViewModel,
+    onSubmit: () -> Unit,
+    onOpenFolder: (FolderId) -> Unit,
+    onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onAddFavorite: (uri: String, title: String) -> Unit,
+    coroutineScope: CoroutineScope,
+) {
+    val readyFeed = results.mediaFeed as? MediaFeedState.Ready
+    val folders = readyFeed?.folderSummaries.orEmpty()
+
+    if (folders.size > 1) {
+        item(key = "search_scope_chips") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "scope_all") {
+                    GyroChip(
+                        label = stringResource(R.string.search_scope_all),
+                        selected = results.selectedFolder == null,
+                        onClick = { viewModel.selectFolder(null) },
+                    )
+                }
+                items(folders, key = { "scope:${it.folderId.value}" }) { folder ->
+                    GyroChip(
+                        label = folder.folderName.ifBlank { stringResource(R.string.home_folder_unknown) },
+                        selected = results.selectedFolder == folder.folderId,
+                        onClick = { viewModel.selectFolder(folder.folderId) },
+                    )
+                }
+            }
+        }
+    }
+
+    if (readyFeed == null) {
+        item(key = "search_loading") { GyroLoadingState() }
+        return
+    }
+
+    val matchingFolders = results.matchingFolders
+    val videos = readyFeed.filteredVideos
+    if (matchingFolders.isEmpty() && videos.isEmpty()) {
+        item(key = "search_no_result") {
+            GyroEmptyState(
+                icon = GyroIcons.Search,
+                title = stringResource(R.string.home_empty_search_title),
+            )
+        }
+        return
+    }
+
+    if (matchingFolders.isNotEmpty()) {
+        item(key = "folders_header") {
+            SearchSectionHeader(stringResource(R.string.search_section_folders))
+        }
+        itemsIndexed(
+            items = matchingFolders,
+            key = { _, folder -> "folder:${folder.folderId.value}" },
+        ) { _, folder ->
+            val folderTitle = folder.folderName.ifBlank {
+                stringResource(R.string.home_folder_unknown)
+            }
+            val countText = pluralStringResource(
+                R.plurals.home_video_count,
+                folder.videoCount,
+                folder.videoCount,
+            )
+            MediaFolderRow(
+                name = folderTitle,
+                subtitle = countText,
+                onClick = {
+                    onSubmit()
+                    onOpenFolder(folder.folderId)
+                },
+                showDivider = false,
+                showChevron = false,
+            )
+        }
+    }
+
+    localVideoItems(
+        results = results,
+        readyFeed = readyFeed,
+        videos = videos,
+        viewModel = viewModel,
+        onSubmit = onSubmit,
+        onPlayVideo = onPlayVideo,
+        onPlayVideoFromStart = onPlayVideoFromStart,
+        onAddFavorite = onAddFavorite,
+        coroutineScope = coroutineScope,
+    )
+}
+
+private fun LazyListScope.localVideoItems(
+    results: SearchResults.Local,
+    readyFeed: MediaFeedState.Ready,
+    videos: List<VideoMediaItem>,
+    viewModel: SearchViewModel,
+    onSubmit: () -> Unit,
+    onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
+    onAddFavorite: (uri: String, title: String) -> Unit,
+    coroutineScope: CoroutineScope,
+) {
+    if (videos.isEmpty()) return
+
+    item(key = "videos_header") {
+        SearchSectionHeader(
+            stringResource(R.string.search_section_videos_fmt, readyFeed.totalCount),
+        )
+    }
+    itemsIndexed(
+        items = videos,
+        key = { _, item -> "video:${item.uriString}" },
+    ) { index, videoItem ->
+        if (readyFeed.hasMore && index >= videos.lastIndex - 4) {
+            LaunchedEffect(videos.size) { viewModel.loadMore() }
+        }
+        val progress = readyFeed.playbackMap[videoItem.uriString]
+        VideoCard(
+            item = videoItem,
+            playbackProgress = progress,
+            onClick = {
+                onSubmit()
+                coroutineScope.launch {
+                    onPlayVideo(videoItem, viewModel.playbackQueue())
+                }
+            },
+            onPlayFromStart = {
+                onSubmit()
+                coroutineScope.launch {
+                    onPlayVideoFromStart(videoItem, viewModel.playbackQueue())
+                }
+            },
+            onDelete = { viewModel.deleteVideo(videoItem) },
+            onAddFavorite = onAddFavorite,
+            showFolderInSubtitle = results.selectedFolder == null,
+            showDivider = false,
+        )
+    }
+}
+
+private fun LazyListScope.networkResults(
+    results: SearchResults.Network,
+    onOpenRemoteBrowser: (String, String?) -> Unit,
+    onPlayNetworkStream: (Uri) -> Unit,
+) {
+    if (results.sources.isEmpty() && results.streams.isEmpty()) {
+        item(key = "network_no_result") {
+            GyroEmptyState(
+                icon = GyroIcons.Search,
+                title = stringResource(R.string.home_empty_search_title),
+            )
+        }
+        return
+    }
+
+    if (results.sources.isNotEmpty()) {
+        item(key = "sources_header") {
+            SearchSectionHeader(stringResource(R.string.search_section_remote_sources))
+        }
+        itemsIndexed(
+            items = results.sources,
+            key = { _, source -> "source:${source.id}" },
+        ) { _, source ->
+            MediaFolderRow(
+                name = source.name.ifBlank { source.host },
+                subtitle = "${source.host}:${source.port}",
+                onClick = { onOpenRemoteBrowser(source.id, null) },
+                showDivider = false,
+                showChevron = false,
+            )
+        }
+    }
+
+    if (results.streams.isNotEmpty()) {
+        item(key = "streams_header") {
+            SearchSectionHeader(stringResource(R.string.search_section_network_streams))
+        }
+        itemsIndexed(
+            items = results.streams,
+            key = { _, record -> "stream:${record.uriString}" },
+        ) { _, record ->
+            NetworkStreamRow(
+                record = record,
+                onClick = { onPlayNetworkStream(record.uriString.toUri()) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NetworkStreamRow(
+    record: PlaybackProgress,
+    onClick: () -> Unit,
+) {
+    val title = record.title.ifBlank { formatStreamSubtitle(record.uriString) }
+    val protocol = parseStreamProtocolBadge(record.uriString)
+    MediaItemCard(
+        title = title,
+        subtitle = "$protocol · ${formatStreamSubtitle(record.uriString)}",
+        onClick = onClick,
+        showDivider = false,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(GyroColors.Primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = GyroIcons.Globe,
+                contentDescription = null,
+                tint = GyroColors.Primary,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.playlistResults(
+    results: SearchResults.Playlist,
+    onOpenCollection: (FavoriteNode) -> Unit,
+    onPlayNode: (FavoriteNode, List<FavoriteNode>) -> Unit,
+) {
+    if (results.nodes.isEmpty()) {
+        item(key = "playlist_no_result") {
+            GyroEmptyState(
+                icon = GyroIcons.Search,
+                title = stringResource(R.string.home_empty_search_title),
+            )
+        }
+        return
+    }
+
+    item(key = "playlist_header") {
+        SearchSectionHeader(
+            stringResource(R.string.search_section_playlist_fmt, results.nodes.size),
+        )
+    }
+    itemsIndexed(
+        items = results.nodes,
+        key = { _, node -> "favorite:${node.id}" },
+    ) { index, node ->
+        if (node.isFolder) {
+            val childCount = results.childCounts[node.id] ?: 0
+            MediaFolderRow(
+                name = node.title,
+                subtitle = stringResource(R.string.playlist_item_count_fmt, childCount),
+                onClick = { onOpenCollection(node) },
+                showDivider = index < results.nodes.lastIndex,
+                showChevron = false,
+                leading = {
+                    Icon(
+                        imageVector = GyroIcons.PlaylistPlay,
+                        contentDescription = null,
+                        tint = GyroColors.Primary,
+                        modifier = Modifier.size(30.dp),
+                    )
+                },
+            )
+        } else {
+            FavoriteItemRow(
+                node = node,
+                onClick = {
+                    onPlayNode(
+                        node,
+                        results.allNodes.filter { it.parentId == node.parentId },
+                    )
+                },
+                showDivider = index < results.nodes.lastIndex,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = GyroColors.TextSecondary,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
