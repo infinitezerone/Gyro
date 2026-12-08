@@ -3,19 +3,25 @@
 ## Module Ego Graph
 
 <!-- GENERATED:EGO_SESSION:START -->
+_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the full module graph._
+
 ```mermaid
 flowchart LR
+  subgraph sg_callers["Callers (→ Focus)"]
+    mod_app[":app"]
+    mod_feature_home[":feature:home"]
+    mod_feature_player[":feature:player"]
+    mod_feature_remote[":feature:remote"]
+  end
   subgraph sg_focus["Subsystem Focus"]
     mod_core_domain[":core:domain"]
   end
-  mod_app[":app"]
-  mod_core_common[":core:common"]
-  mod_core_data[":core:data"]
-  mod_core_engine_api[":core:engine-api"]
-  mod_core_network[":core:network"]
-  mod_feature_home[":feature:home"]
-  mod_feature_player[":feature:player"]
-  mod_feature_remote[":feature:remote"]
+  subgraph sg_deps["Direct Dependencies (Focus →)"]
+    mod_core_common[":core:common"]
+    mod_core_data[":core:data"]
+    mod_core_engine_api[":core:engine-api"]
+    mod_core_network[":core:network"]
+  end
   mod_app --> mod_core_domain
   mod_core_domain --> mod_core_common
   mod_core_domain --> mod_core_data

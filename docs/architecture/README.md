@@ -12,7 +12,7 @@
 | [Playback Session](playback-session.md) | `SessionPhase`, load orchestration, recovery policy, playlist & skip | `:core:domain` |
 | [Data & Network](data-and-network.md) | Room v3 schema, MediaStore/SAF sync, SMB/WebDAV/OpenList relay & caching, `GyroClock` | `:core:data`, `:core:network`, `:core:database`, `:core:datastore` |
 | [Player UI](player-ui.md) | `PlayerWindowLayout`, `PlayerGestureNode`, `ControlsGestureGuard`, HUD & overlays | `:feature:player`, `:core:designsystem` |
-| [Home & Navigation](home-and-navigation.md) | Navigation 3 routes, `HomeViewModel` coordinators, `FolderId` boundary | `:app`, `:feature:home`, `:core:navigation`, `:feature:settings`, `:feature:remote` |
+| [Home & Navigation](home-and-navigation.md) | Navigation 3 routes, per-tab ViewModels, `FolderId` boundary | `:app`, `:feature:home`, `:core:navigation`, `:feature:settings`, `:feature:remote` |
 
 ## Global Module Topology & Enforced Boundaries
 

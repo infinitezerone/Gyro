@@ -172,49 +172,132 @@ def render_module_graph(modules: dict[str, ModuleInfo]) -> str:
 
 def render_ego_graph(modules: dict[str, ModuleInfo], focus_modules: list[str]) -> str:
     focus_set = {m for m in focus_modules if m in modules}
-    neighbors: set[str] = set(focus_set)
     edges: list[tuple[str, str, str]] = []
+    callers: set[str] = set()
+    deps: set[str] = set()
 
     for m_path, info in sorted(modules.items()):
         if m_path == ":core:testing":
             continue
         for dep in info.api_deps:
-            if dep == ":core:testing":
+            if dep == ":core:testing" or dep not in modules:
                 continue
             if m_path in focus_set or dep in focus_set:
-                neighbors.add(m_path)
-                neighbors.add(dep)
                 edges.append((info.node_id, modules[dep].node_id, "-. api .->"))
+                if m_path not in focus_set:
+                    callers.add(m_path)
+                if dep not in focus_set:
+                    deps.add(dep)
         for dep in info.impl_deps:
-            if dep == ":core:testing":
+            if dep == ":core:testing" or dep not in modules:
                 continue
             if m_path in focus_set or dep in focus_set:
-                neighbors.add(m_path)
-                neighbors.add(dep)
                 edges.append((info.node_id, modules[dep].node_id, "-->"))
+                if m_path not in focus_set:
+                    callers.add(m_path)
+                if dep not in focus_set:
+                    deps.add(dep)
 
-    lines = ["```mermaid", "flowchart LR"]
+    deps -= callers
+
+    lines = [
+        "_Only direct edges touching `Subsystem Focus` are shown; see [README.md](README.md) for the full module graph._",
+        "",
+        "```mermaid",
+        "flowchart LR",
+    ]
+    if callers:
+        lines.append('  subgraph sg_callers["Callers (→ Focus)"]')
+        for m_path in sorted(callers):
+            info = modules[m_path]
+            lines.append(f'    {info.node_id}["{info.short_label}"]')
+        lines.append("  end")
     lines.append('  subgraph sg_focus["Subsystem Focus"]')
     for m_path in sorted(focus_set):
         info = modules[m_path]
         lines.append(f'    {info.node_id}["{info.short_label}"]')
     lines.append("  end")
-    for m_path in sorted(neighbors - focus_set):
-        info = modules[m_path]
-        lines.append(f'  {info.node_id}["{info.short_label}"]')
+    if deps:
+        lines.append('  subgraph sg_deps["Direct Dependencies (Focus →)"]')
+        for m_path in sorted(deps):
+            info = modules[m_path]
+            lines.append(f'    {info.node_id}["{info.short_label}"]')
+        lines.append("  end")
     for src, dst, arrow in sorted(set(edges)):
         lines.append(f"  {src} {arrow} {dst}")
     lines.append("```")
     return "\n".join(lines)
 
 
+def extract_brace_body(text: str, start_idx: int) -> str:
+    depth = 0
+    in_string = False
+    escaped = False
+    for idx in range(start_idx, len(text)):
+        ch = text[idx]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start_idx + 1 : idx]
+    return ""
+
+
+NAV_HELPER_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(?:launchVideo|launchUri|navigateToPlayer)\s*\("), "Player"),
+    (re.compile(r"\bnavigateToSettings\s*\("), "Settings"),
+    (
+        re.compile(r"\b(?:navigateToOnlineSubtitleSources|openOnlineSubtitleSourcesFromPlayer)\s*\("),
+        "OnlineSubtitleSources",
+    ),
+    (re.compile(r"\bnavigateToSubtitleFonts\s*\("), "SubtitleFonts"),
+    (re.compile(r"\bnavigateToMpvConfig\s*\("), "MpvConfigEditor"),
+    (re.compile(r"\bnavigateToGestureSettings\s*\("), "GestureSettings"),
+    (re.compile(r"\bnavigateToVideoRenderingSettings\s*\("), "VideoRenderingSettings"),
+    (re.compile(r"\bnavigateToAudioSettings\s*\("), "AudioSettings"),
+    (re.compile(r"\bnavigateToSubtitleSettings\s*\("), "SubtitleSettings"),
+    (re.compile(r"\bnavigateToFolderManagement\s*\("), "FolderManagement"),
+]
+
+
+def _classify_two_pane_role(header_args: str) -> str:
+    if "listPane" in header_args:
+        if "GROUP_SETTINGS" in header_args:
+            return "Settings list"
+        if "GROUP_HOME" in header_args:
+            return "Home list"
+    if "detailPane" in header_args:
+        in_home = "GROUP_HOME" in header_args
+        in_settings = "GROUP_SETTINGS" in header_args
+        if in_home and in_settings:
+            return "Home / Settings detail"
+        if in_home:
+            return "Home detail"
+        if in_settings:
+            return "Settings detail"
+    return "Fullscreen"
+
+
 def render_nav_routes() -> str:
     screen_text = (
         ROOT / "core/navigation/src/main/kotlin/dev/gyro/core/navigation/Screen.kt"
     ).read_text(encoding="utf-8")
-    nav_display_text = (
-        ROOT / "app/src/main/kotlin/dev/gyro/player/navigation/GyroNavDisplay.kt"
-    ).read_text(encoding="utf-8")
+    nav_display_text = strip_kotlin_comments(
+        (ROOT / "app/src/main/kotlin/dev/gyro/player/navigation/GyroNavDisplay.kt").read_text(
+            encoding="utf-8"
+        )
+    )
 
     # Parse Screen subtypes inside `sealed interface Screen`
     body = screen_text.split("sealed interface Screen", 1)[1]
@@ -236,23 +319,72 @@ def render_nav_routes() -> str:
             )
             routes.append((name, params or "—"))
 
-    registered = set(re.findall(r"entry<Screen\.([A-Za-z0-9_]+)>", nav_display_text))
+    param_map = dict(routes)
+    route_names = set(param_map)
+    roles: dict[str, str] = {}
+    nav_edges: set[tuple[str, str]] = set()
 
-    lines = ["```mermaid", "flowchart LR"]
-    lines.append('  NavHost["GyroNavDisplay (Navigation 3)"]')
-    for name, _ in routes:
-        node = f"route_{name}"
-        badge = "" if name in registered else " (unwired!)"
-        lines.append(f'  {node}["Screen.{name}{badge}"]')
-        lines.append(f"  NavHost --> {node}")
-    lines.append("```")
-    lines.append("")
-    lines.append("| Route (`Screen`) | Parameters | Registered in `GyroNavDisplay` |")
-    lines.append("|---|---|---|")
-    for name, params in routes:
-        mark = "Yes" if name in registered else "No"
+    entry_pattern = re.compile(r"entry<Screen\.([A-Za-z0-9_]+)>")
+    for match in entry_pattern.finditer(nav_display_text):
+        src = match.group(1)
+        pos = match.end()
+        while pos < len(nav_display_text) and nav_display_text[pos].isspace():
+            pos += 1
+        header_args = ""
+        if pos < len(nav_display_text) and nav_display_text[pos] == "(":
+            header_args = extract_paren_body(nav_display_text, pos)
+            # Advance past the closing ')'
+            depth = 0
+            for idx in range(pos, len(nav_display_text)):
+                if nav_display_text[idx] == "(":
+                    depth += 1
+                elif nav_display_text[idx] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        pos = idx + 1
+                        break
+            while pos < len(nav_display_text) and nav_display_text[pos].isspace():
+                pos += 1
+
+        roles[src] = _classify_two_pane_role(header_args)
+
+        if pos < len(nav_display_text) and nav_display_text[pos] == "{":
+            entry_body = extract_brace_body(nav_display_text, pos)
+            for target in re.findall(r"\bScreen\.([A-Za-z0-9_]+)\b", entry_body):
+                if target != src and target in route_names:
+                    nav_edges.add((src, target))
+            for helper_re, target in NAV_HELPER_PATTERNS:
+                if helper_re.search(entry_body) and target != src and target in route_names:
+                    nav_edges.add((src, target))
+
+    # Grouped Route Contract Table
+    role_priority = {
+        "Home list": 0,
+        "Home detail": 1,
+        "Fullscreen": 2,
+        "Settings list": 3,
+        "Home / Settings detail": 4,
+        "Settings detail": 5,
+    }
+    outgoing: dict[str, list[str]] = {name: [] for name, _ in routes}
+    for src, dst in sorted(nav_edges):
+        if src in outgoing:
+            outgoing[src].append(dst)
+
+    sorted_routes = sorted(
+        enumerate(routes),
+        key=lambda item: (role_priority.get(roles.get(item[1][0], "Fullscreen"), 99), item[0]),
+    )
+    lines: list[str] = [
+        "| Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |",
+        "|---|---|---|---|",
+    ]
+    for _, (name, params) in sorted_routes:
+        base_role = roles.get(name, "Fullscreen")
+        role_display = base_role if name in roles else f"{base_role} (unwired!)"
         safe_params = f"`{params}`" if params != "—" else "—"
-        lines.append(f"| `Screen.{name}` | {safe_params} | {mark} |")
+        targets = ", ".join(f"`{d}`" for d in outgoing[name]) if outgoing[name] else "—"
+        lines.append(f"| `Screen.{name}` | {safe_params} | {role_display} | {targets} |")
     return "\n".join(lines)
 
 
