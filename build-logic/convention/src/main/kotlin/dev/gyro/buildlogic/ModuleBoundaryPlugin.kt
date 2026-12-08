@@ -358,6 +358,29 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         }
     }
 
+    /**
+     * 叶子 Feature 的公共边界：不许碰持久化、引擎、播放器与协程调度器，也不许依赖任何同层
+     * Feature（自身包除外，避免前缀匹配误伤）。
+     */
+    private fun leafFeatureBoundary(selfPackage: String): Boundary {
+        val siblingFeatures = listOf(
+            "dev.gyro.feature.home",
+            "dev.gyro.feature.library",
+            "dev.gyro.feature.remote",
+            "dev.gyro.feature.playlist",
+            "dev.gyro.feature.history",
+            "dev.gyro.feature.search",
+            "dev.gyro.feature.player",
+            "dev.gyro.feature.settings",
+        ).filterNot { it == selfPackage }
+        return Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",
+                "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
+            ) + siblingFeatures,
+        )
+    }
+
     private val boundaries: Map<String, Boundary> = mapOf(
         // Foundation layers depend on nothing above them.
         ":core:model" to Boundary(
@@ -377,7 +400,17 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         ":core:designsystem" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.data", "dev.gyro.core.database", "dev.gyro.core.datastore",
-                "dev.gyro.core.domain", "dev.gyro.engine", "dev.gyro.feature", "dev.gyro.player",
+                "dev.gyro.core.domain", "dev.gyro.core.ui", "dev.gyro.engine",
+                "dev.gyro.feature", "dev.gyro.player",
+            )
+        ),
+        // Cross-feature business UI (thumbnail loading, media/folder cards, action feedback text).
+        // Sits above the pure design system and below every feature: it may read repositories and
+        // domain outcomes, but never persistence, the engine, or another feature's screens.
+        ":core:ui" to Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",
+                "dev.gyro.feature", "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
             )
         ),
         ":core:navigation" to Boundary(
@@ -435,12 +468,21 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             ),
             engineAllowlist = listOf("dev.gyro.engine.api.", "dev.gyro.engine.model."),
         ),
+        // 首页只剩 3-Tab 容器壳：它只允许组合三个 Tab 业务模块，绝不反向依赖独立页面模块。
         ":feature:home" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",
                 "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
+                "dev.gyro.feature.history", "dev.gyro.feature.search",
+                "dev.gyro.feature.player", "dev.gyro.feature.settings",
             )
         ),
+        // 叶子业务模块：彼此零依赖，只能向下看见 core 层。
+        ":feature:library" to leafFeatureBoundary("dev.gyro.feature.library"),
+        ":feature:remote" to leafFeatureBoundary("dev.gyro.feature.remote"),
+        ":feature:playlist" to leafFeatureBoundary("dev.gyro.feature.playlist"),
+        ":feature:history" to leafFeatureBoundary("dev.gyro.feature.history"),
+        ":feature:search" to leafFeatureBoundary("dev.gyro.feature.search"),
         ":feature:settings" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",

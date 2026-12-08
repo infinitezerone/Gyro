@@ -23,6 +23,9 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             add("implementation", project(":core:data"))
             add("implementation", project(":core:navigation"))
             add("implementation", project(":core:designsystem"))
+            // Cross-feature business UI (thumbnails, media cards, action feedback) lives one layer
+            // above the pure design system so every feature sees the same widgets.
+            add("implementation", project(":core:ui"))
 
             add("implementation", libs.findLibrary("androidx-lifecycle-runtime-ktx").get())
             add("implementation", libs.findLibrary("androidx-lifecycle-runtime-compose").get())

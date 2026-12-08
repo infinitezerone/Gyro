@@ -5,6 +5,8 @@
     <ID>CyclomaticComplexMethod:M3uPlaylistParser.kt:M3uPlaylistParser$fun parse: ParsedM3u</ID>
     <ID>CyclomaticComplexMethod:MediaUrlTitleExtractor.kt:MediaUrlTitleExtractor$fun extractFromUrl: String?</ID>
     <ID>CyclomaticComplexMethod:MpvConfig.kt:MpvConfig.Companion$fun parse: Map&lt;String, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:StreamUrlParser.kt:StreamUrlParser$fun detectFormatBadge: StreamBadgeInfo?</ID>
+    <ID>CyclomaticComplexMethod:StreamUrlParser.kt:StreamUrlParser$private fun parseCurlCommand: ParsedStreamInput?</ID>
     <ID>CyclomaticComplexMethod:SubtitleFont.kt:fun hasValidFontHeader: Boolean</ID>
   </CurrentIssues>
 </SmellBaseline>
