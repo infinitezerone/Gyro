@@ -80,7 +80,8 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             description = "Checks that feature modules consume design tokens instead of declaring their own palette."
 
             val paletteDeclaration = Regex(
-                """^(?:(?:private|internal|public)\s+)?val\s+[A-Za-z0-9_]+\s*(?::\s*Color)?\s*=\s*Color[.(]"""
+                """^(?:(?:private|internal|public)\s+)?val\s+[A-Za-z0-9_]+\s*(?::\s*Color)?\s*=\s*Color[.(]""",
+                RegexOption.MULTILINE,
             )
             val sourceRoots = target.subprojects
                 .filter { it.path.startsWith(":feature:") }
@@ -97,11 +98,14 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                         .sortedBy { it.absolutePath }
                         .forEach { file ->
                             val relative = file.relativeTo(target.projectDir).path
-                            file.readLines().forEachIndexed { index, line ->
-                                if (paletteDeclaration.containsMatchIn(line)) {
-                                    violations += "$relative:${index + 1}: $modulePath declares its own color palette — " +
-                                        "move it into :core:designsystem (GyroColors / GyroPlayerTokens)."
-                                }
+                            // Matched against the whole stripped file so a declaration split across
+                            // lines (`val Foo =` then `Color(...)`) is still caught, while comments
+                            // and string literals cannot produce false positives.
+                            val stripped = stripCommentsAndStringsPreservingLines(file.readText())
+                            paletteDeclaration.findAll(stripped).forEach { match ->
+                                val lineNumber = stripped.take(match.range.first).count { it == '\n' } + 1
+                                violations += "$relative:$lineNumber: $modulePath declares its own color palette — " +
+                                    "move it into :core:designsystem (GyroColors / GyroPlayerTokens)."
                             }
                         }
                 }
