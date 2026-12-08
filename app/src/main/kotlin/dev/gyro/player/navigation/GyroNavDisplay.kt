@@ -30,21 +30,22 @@ import dev.gyro.core.designsystem.component.GyroWindowWidthClass
 import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
+import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
-import dev.gyro.feature.playlist.CollectionDetailScreen
-import dev.gyro.feature.playlist.CollectionDetailViewModel
+import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
-import dev.gyro.feature.home.HomeScreen
-import dev.gyro.feature.search.SearchScreen
-import dev.gyro.feature.search.SearchViewModel
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
+import dev.gyro.feature.playlist.CollectionDetailScreen
+import dev.gyro.feature.playlist.CollectionDetailViewModel
 import dev.gyro.feature.remote.RemoteBrowserScreen
 import dev.gyro.feature.remote.RemoteBrowserViewModel
 import dev.gyro.feature.remote.RemoteSourceEditorScreen
 import dev.gyro.feature.remote.RemoteSourceEditorViewModel
+import dev.gyro.feature.search.SearchScreen
+import dev.gyro.feature.search.SearchViewModel
 import dev.gyro.feature.settings.AudioSettingsScreen
 import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.SubtitleFontsScreen
@@ -52,8 +53,8 @@ import dev.gyro.feature.settings.SubtitleSettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
-import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
+import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.player.MainActivityViewModel
 
 /**
@@ -112,6 +113,18 @@ fun GyroNavDisplay(
         )
         appState.navigateToPlayer(uri)
     }
+
+    /** 回放历史记录：标题与保存过的自定义请求头必须一起带给播放器，否则带鉴权的流会失败。 */
+    fun launchPlaybackRecord(record: PlaybackProgress, fromStart: Boolean = false) {
+        launchUri(
+            uri = record.uriString.toUri(),
+            httpHeaders = record.httpHeaders,
+            httpHeadersExplicit = record.httpHeaders.isNotEmpty(),
+            displayTitle = record.title.takeIf { it.isNotBlank() },
+            startPositionOverrideMs = if (fromStart) 0L else null,
+        )
+    }
+
 
     NavDisplay(
         backStack = appState.backStack,
@@ -271,7 +284,6 @@ fun GyroNavDisplay(
                         appState.backStack.add(Screen.RemoteBrowser(sourceId, initialPath))
                     },
                     onOpenUri = { uri -> launchUri(uri) },
-                    onPlayNetworkStream = { uri -> launchUri(uri) },
                     viewModel = hiltViewModel<SearchViewModel, SearchViewModel.Factory>(
                         key = "${searchRoute.scope.name}:${searchRoute.initialFolder?.value ?: "__global__"}",
                     ) { factory ->
@@ -339,9 +351,9 @@ fun GyroNavDisplay(
                     onPlayVideoFromStart = { item, currentList ->
                         launchVideo(item, currentList, startPositionOverrideMs = 0L)
                     },
-                    onOpenUri = { uri, title -> launchUri(uri, displayTitle = title) },
-                    onOpenUriFromStart = { uri, title ->
-                        launchUri(uri, displayTitle = title, startPositionOverrideMs = 0L)
+                    onOpenUri = { record -> launchPlaybackRecord(record) },
+                    onOpenUriFromStart = { record ->
+                        launchPlaybackRecord(record, fromStart = true)
                     },
                     onOpenFolder = { folderId ->
                         appState.backStack.add(Screen.FolderDetail(folderId))

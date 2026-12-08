@@ -54,7 +54,11 @@ fun HomeTopBar(
 ) {
     val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val searchScope = currentTab.toSearchScope()
+    val searchScope = when (currentTab) {
+        HomeTab.LOCAL -> SearchScope.LOCAL
+        HomeTab.PLAYLIST -> SearchScope.PLAYLIST
+        HomeTab.NETWORK -> null // 远程内容在 RemoteBrowser 的「当前目录」里搜索
+    }
 
     Row(
         modifier = modifier
@@ -86,11 +90,14 @@ fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            GyroFloatingTopBarActionButton(
-                onClick = { onOpenSearch(searchScope) },
-                icon = GyroIcons.Search,
-                contentDescription = stringResource(R.string.action_search),
-            )
+            // 网络 Tab 不设搜索入口：远程内容的搜索放在 RemoteBrowser 的「当前目录」里。
+            if (searchScope != null) {
+                GyroFloatingTopBarActionButton(
+                    onClick = { onOpenSearch(searchScope) },
+                    icon = GyroIcons.Search,
+                    contentDescription = stringResource(R.string.action_search),
+                )
+            }
             Box {
                 GyroFloatingTopBarActionButton(
                     onClick = { showOverflowMenu = true },
@@ -153,11 +160,4 @@ fun HomeTopBar(
             }
         }
     }
-}
-
-/** Tab → 搜索域：入口决定域，页面内不再切换。 */
-internal fun HomeTab.toSearchScope(): SearchScope = when (this) {
-    HomeTab.LOCAL -> SearchScope.LOCAL
-    HomeTab.NETWORK -> SearchScope.NETWORK
-    HomeTab.PLAYLIST -> SearchScope.PLAYLIST
 }

@@ -888,13 +888,8 @@
     <string name="search_section_videos_fmt">视频 · %1$d</string>
     <string name="search_scope_all">全部</string>
     <string name="search_hint_local">搜索本地视频与文件夹</string>
-    <string name="search_hint_network">搜索远程服务器与网络流</string>
     <string name="search_hint_playlist">搜索收藏与播单</string>
-    <string name="search_section_remote_sources">远程服务器</string>
-    <string name="search_section_network_streams">网络流</string>
     <string name="search_section_playlist_fmt">收藏与播单 · %1$d</string>
-    <string name="search_prompt_network_title">搜索服务器或网络流</string>
-    <string name="search_prompt_network_desc">输入名称、主机或链接查找已配置的远程源与播放记录</string>
     <string name="search_prompt_playlist_title">搜索收藏与播单</string>
     <string name="search_prompt_playlist_desc">输入关键词查找收藏夹里的目录与条目</string>
     <string name="cd_local_library_actions">本地媒体库操作</string>

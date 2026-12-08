@@ -47,10 +47,10 @@ import dev.gyro.core.ui.resolveLocalDisplayPath
 fun HistoryScreen(
     onBack: () -> Unit,
     onPlayVideo: (VideoMediaItem, List<VideoMediaItem>) -> Unit,
-    onOpenUri: (Uri, String?) -> Unit,
+    onOpenUri: (PlaybackProgress) -> Unit,
     modifier: Modifier = Modifier,
     onPlayVideoFromStart: (VideoMediaItem, List<VideoMediaItem>) -> Unit = onPlayVideo,
-    onOpenUriFromStart: (Uri, String?) -> Unit = onOpenUri,
+    onOpenUriFromStart: (PlaybackProgress) -> Unit = onOpenUri,
     onOpenFolder: (FolderId) -> Unit = {},
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
     viewModel: HistoryViewModel,
@@ -148,10 +148,7 @@ fun HistoryScreen(
             fun launchRecord(record: PlaybackProgress, fromStart: Boolean) {
                 if (record.isRemotePlayback) {
                     val openUri = if (fromStart) onOpenUriFromStart else onOpenUri
-                    openUri(
-                        record.uriString.toUri(),
-                        record.title.takeIf { it.isNotBlank() },
-                    )
+                    openUri(record)
                 } else {
                     playLocalWithFolderQueue(
                         record = record,

@@ -55,20 +55,16 @@ import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaFolderRow
-import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
-import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
 import dev.gyro.core.ui.FavoriteItemRow
 import dev.gyro.core.ui.VideoCard
-import dev.gyro.core.ui.formatStreamSubtitle
 import dev.gyro.core.ui.handleMediaItemActionOutcome
-import dev.gyro.core.ui.parseStreamProtocolBadge
 import dev.gyro.core.ui.playFavoriteItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -91,7 +87,6 @@ fun SearchScreen(
     onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onOpenRemoteBrowser: (sourceId: String, initialPath: String?) -> Unit = { _, _ -> },
     onOpenUri: (Uri) -> Unit = {},
-    onPlayNetworkStream: (Uri) -> Unit = onOpenUri,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
@@ -205,15 +200,6 @@ fun SearchScreen(
                         coroutineScope = coroutineScope,
                     )
 
-                    is SearchResults.Network -> networkResults(
-                        results = results,
-                        onOpenRemoteBrowser = onOpenRemoteBrowser,
-                        onPlayNetworkStream = { uri ->
-                            submitAndHideKeyboard()
-                            onPlayNetworkStream(uri)
-                        },
-                    )
-
                     is SearchResults.Playlist -> playlistResults(
                         results = results,
                         onOpenCollection = { node ->
@@ -239,7 +225,6 @@ fun SearchScreen(
 
 private fun SearchScope.searchHintRes(): Int = when (this) {
     SearchScope.LOCAL -> R.string.search_hint_local
-    SearchScope.NETWORK -> R.string.search_hint_network
     SearchScope.PLAYLIST -> R.string.search_hint_playlist
 }
 
@@ -257,11 +242,6 @@ private fun LazyListScope.recentSearchesSection(
                     icon = GyroIcons.Search,
                     title = stringResource(R.string.search_empty_prompt_title),
                     description = stringResource(R.string.search_empty_prompt_desc),
-                )
-                SearchScope.NETWORK -> GyroEmptyState(
-                    icon = GyroIcons.Search,
-                    title = stringResource(R.string.search_prompt_network_title),
-                    description = stringResource(R.string.search_prompt_network_desc),
                 )
                 SearchScope.PLAYLIST -> GyroEmptyState(
                     icon = GyroIcons.Search,
@@ -457,84 +437,6 @@ private fun LazyListScope.localVideoItems(
             showFolderInSubtitle = results.selectedFolder == null,
             showDivider = false,
         )
-    }
-}
-
-private fun LazyListScope.networkResults(
-    results: SearchResults.Network,
-    onOpenRemoteBrowser: (String, String?) -> Unit,
-    onPlayNetworkStream: (Uri) -> Unit,
-) {
-    if (results.sources.isEmpty() && results.streams.isEmpty()) {
-        item(key = "network_no_result") {
-            GyroEmptyState(
-                icon = GyroIcons.Search,
-                title = stringResource(R.string.home_empty_search_title),
-            )
-        }
-        return
-    }
-
-    if (results.sources.isNotEmpty()) {
-        item(key = "sources_header") {
-            SearchSectionHeader(stringResource(R.string.search_section_remote_sources))
-        }
-        itemsIndexed(
-            items = results.sources,
-            key = { _, source -> "source:${source.id}" },
-        ) { _, source ->
-            MediaFolderRow(
-                name = source.name.ifBlank { source.host },
-                subtitle = "${source.host}:${source.port}",
-                onClick = { onOpenRemoteBrowser(source.id, null) },
-                showDivider = false,
-                showChevron = false,
-            )
-        }
-    }
-
-    if (results.streams.isNotEmpty()) {
-        item(key = "streams_header") {
-            SearchSectionHeader(stringResource(R.string.search_section_network_streams))
-        }
-        itemsIndexed(
-            items = results.streams,
-            key = { _, record -> "stream:${record.uriString}" },
-        ) { _, record ->
-            NetworkStreamRow(
-                record = record,
-                onClick = { onPlayNetworkStream(record.uriString.toUri()) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun NetworkStreamRow(
-    record: PlaybackProgress,
-    onClick: () -> Unit,
-) {
-    val title = record.title.ifBlank { formatStreamSubtitle(record.uriString) }
-    val protocol = parseStreamProtocolBadge(record.uriString)
-    MediaItemCard(
-        title = title,
-        subtitle = "$protocol · ${formatStreamSubtitle(record.uriString)}",
-        onClick = onClick,
-        showDivider = false,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(GyroColors.Primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = GyroIcons.Globe,
-                contentDescription = null,
-                tint = GyroColors.Primary,
-                modifier = Modifier.size(28.dp),
-            )
-        }
     }
 }
 

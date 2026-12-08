@@ -132,17 +132,16 @@ flowchart TB
 
 ## Search Scopes
 
-搜索域由入口锁定，页面内不提供切换器：三个 Tab 各自进入自己的域，文件夹详情页进入的是该目录内部的本地搜索。
+搜索域由入口锁定，页面内不提供切换器：首页「本地」Tab 和「播单」Tab 各进各的域，文件夹详情页进入的是该目录内部的本地搜索。网络 Tab 不设搜索入口，远程内容的搜索由 `RemoteBrowserScreen` 的「当前目录搜索」承担。
 
 | 入口 | `SearchScope` | 结果来源 |
 |---|---|---|
 | 首页「本地」Tab | `LOCAL` | `ObserveMediaFeedUseCase`（目录命中 + 视频命中，带分页与播放进度） |
 | 文件夹详情页 | `LOCAL` + `initialFolder` | 同上，但预选该目录作为检索范围 |
-| 首页「网络」Tab | `NETWORK` | 已配置的 `RemoteSource` + 已记录的 `PlaybackProgress` 网络流 |
 | 首页「播单」Tab | `PLAYLIST` | `FavoritesRepository.observeAll()` 中的目录与条目 |
 
-`SearchViewModel` 只订阅本域的数据源（`LOCAL` 之外的域不会创建 `MediaFeedQueryState`），
-结果通过 `SearchResults` 的三种分支返回，所以不存在跨源融合排序的问题。首页顶栏不再持有内联
+`SearchViewModel` 只订阅本域的数据源（`PLAYLIST` 域不会创建 `MediaFeedQueryState`），
+结果通过 `SearchResults` 的两种分支返回，所以不存在跨源融合排序的问题。首页顶栏不再持有内联
 搜索态：放大镜只是把当前 Tab 映射成 `SearchScope` 后压栈 `Screen.Search`。
 
 ## Home Tab ViewModels & `FolderId` Boundary

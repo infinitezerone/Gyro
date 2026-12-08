@@ -879,13 +879,8 @@
     <string name="search_section_videos_fmt">Videos · %1$d</string>
     <string name="search_scope_all">All</string>
     <string name="search_hint_local">Search local videos &amp; folders</string>
-    <string name="search_hint_network">Search servers &amp; network streams</string>
     <string name="search_hint_playlist">Search favorites &amp; playlists</string>
-    <string name="search_section_remote_sources">Remote servers</string>
-    <string name="search_section_network_streams">Network streams</string>
     <string name="search_section_playlist_fmt">Favorites &amp; playlists · %1$d</string>
-    <string name="search_prompt_network_title">Search servers or streams</string>
-    <string name="search_prompt_network_desc">Enter a name, host, or link to find configured sources and playback records</string>
     <string name="search_prompt_playlist_title">Search favorites &amp; playlists</string>
     <string name="search_prompt_playlist_desc">Enter a keyword to find folders and items in your favorites</string>
     <string name="cd_local_library_actions">Local Library Actions</string>

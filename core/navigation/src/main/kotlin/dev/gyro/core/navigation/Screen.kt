@@ -33,13 +33,13 @@ object UriSerializer : KSerializer<Uri> {
  * 搜索域：由进入搜索页的入口决定，页面内不提供切换。
  *
  * - [LOCAL]：本地片库（首页「本地」Tab，或文件夹详情页内部搜索）
- * - [NETWORK]：远程源与已记录的网络流（首页「网络」Tab）
  * - [PLAYLIST]：收藏夹 / 播单条目（首页「播单」Tab）
+ *
+ * 网络 Tab 不设搜索入口；远程内容的搜索由 RemoteBrowser 的「当前目录搜索」承担。
  */
 @Serializable
 enum class SearchScope {
     LOCAL,
-    NETWORK,
     PLAYLIST,
 }
 
@@ -111,8 +111,7 @@ sealed interface Screen : NavKey {
 
     /**
      * 统一搜索页。搜索域由入口决定，页面内不再切换：
-     * 首页「本地」进 [SearchScope.LOCAL]，网络源进 [SearchScope.NETWORK]，收藏播单进
-     * [SearchScope.PLAYLIST]；[initialFolder] 非空时把本地检索预选到该目录（文件夹内部搜索）。
+     * 首页「本地」进 [SearchScope.LOCAL]，收藏播单进 [SearchScope.PLAYLIST]；[initialFolder] 非空时把本地检索预选到该目录（文件夹内部搜索）。
      */
     @Serializable
     data class Search(

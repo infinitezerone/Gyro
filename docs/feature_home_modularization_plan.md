@@ -9,8 +9,8 @@
 > - `HomeUiEvent` 拆成 `NetworkSourcesUiEvent`（remote）与 `HistoryUiEvent`（history），不做跨 Feature 共享类型。
 > - `HomeFoldersPreview` / `HomeFolderDetailPreview` 仍留在 `:feature:home`——它们渲染的是 `HomeContent`，
 >   不属于 library 模块。
-> - 切片 7 已完成：`Screen.Search` 带 `SearchScope`（LOCAL / NETWORK / PLAYLIST），作用域由入口锁定，
->   页面内不提供切换器，也不做跨源融合排序。三个 Tab 的放大镜恒定可见。
+> - 切片 7 已完成：`Screen.Search` 带 `SearchScope`（LOCAL / PLAYLIST），作用域由入口锁定，
+>   页面内不提供切换器，也不做跨源融合排序。网络 Tab 最终不设搜索入口（远程内容在 `RemoteBrowser` 的「当前目录」里搜），其余两个 Tab 可见放大镜。
 
 > **核心原则**：
 > 1. **`:app` 只做装配整合**（Application、`MainActivity`、DI、Playback Service 与 Nav3 路由装配 `GyroNavDisplay`），**不存放具体页面、Tab 或业务 UI 组件**。

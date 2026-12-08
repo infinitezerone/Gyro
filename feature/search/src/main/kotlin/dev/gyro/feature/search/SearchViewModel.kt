@@ -8,8 +8,6 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MediaRepository
-import dev.gyro.core.data.repository.PlaybackHistoryRepository
-import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.media.MediaFeedQueryState
 import dev.gyro.core.domain.model.MediaFeedState
@@ -20,8 +18,6 @@ import dev.gyro.core.domain.usecase.ObserveMediaFeedUseCase
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.MediaFolderSummary
-import dev.gyro.core.model.PlaybackProgress
-import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
 import kotlinx.coroutines.flow.Flow
@@ -56,12 +52,6 @@ sealed interface SearchResults {
         val matchingFolders: List<MediaFolderSummary> = emptyList(),
     ) : SearchResults
 
-    /** 网络域：已配置的远程源 + 已记录的网络流。 */
-    data class Network(
-        val sources: List<RemoteSource> = emptyList(),
-        val streams: List<PlaybackProgress> = emptyList(),
-    ) : SearchResults
-
     /** 播单域：收藏夹/播单里命中的目录与条目；[allNodes] 用于构造同目录播放队列。 */
     data class Playlist(
         val nodes: List<FavoriteNode> = emptyList(),
@@ -80,8 +70,8 @@ data class SearchUiState(
 /**
  * 统一搜索 ViewModel：按 [scope] 只订阅本域的数据源。
  *
- * 三个域共用同一份搜索词与最近搜索历史；本地域额外维护目录范围（`FolderId`）与分页，
- * 网络/播单域是纯内存过滤，命中即全量返回。
+ * 两个域共用同一份搜索词与最近搜索历史；本地域额外维护目录范围（`FolderId`）与分页，
+ * 播单域是纯内存过滤，命中即全量返回。
  */
 @HiltViewModel(assistedFactory = SearchViewModel.Factory::class)
 class SearchViewModel @AssistedInject constructor(
@@ -91,8 +81,6 @@ class SearchViewModel @AssistedInject constructor(
     private val mediaRepository: MediaRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
-    private val remoteSourceRepository: RemoteSourceRepository,
-    private val playbackHistoryRepository: PlaybackHistoryRepository,
     @Assisted val initialFolder: FolderId?,
     @Assisted val scope: SearchScope,
 ) : ViewModel() {
@@ -134,7 +122,6 @@ class SearchViewModel @AssistedInject constructor(
 
     val uiState: StateFlow<SearchUiState> = when (scope) {
         SearchScope.LOCAL -> localStateFlow(observeMediaFeedUseCase)
-        SearchScope.NETWORK -> networkStateFlow()
         SearchScope.PLAYLIST -> playlistStateFlow()
     }.stateIn(
         scope = viewModelScope,
@@ -173,32 +160,6 @@ class SearchViewModel @AssistedInject constructor(
                 ),
             )
         }
-    }
-
-    private fun networkStateFlow(): Flow<SearchUiState> = combine(
-        remoteSourceRepository.observeSources(),
-        playbackHistoryRepository.recentHistory.map { list -> list.filter { it.isNetworkStream } },
-        queryText,
-        recentSearches,
-    ) { sources, streams, typed, recent ->
-        val trimmed = typed.trim()
-        SearchUiState(
-            scope = scope,
-            query = typed,
-            recentSearches = recent,
-            results = SearchResults.Network(
-                sources = if (trimmed.isEmpty()) {
-                    emptyList()
-                } else {
-                    sources.filter { it.matches(trimmed) }
-                },
-                streams = if (trimmed.isEmpty()) {
-                    emptyList()
-                } else {
-                    streams.filter { it.matches(trimmed) }
-                },
-            ),
-        )
     }
 
     private fun playlistStateFlow(): Flow<SearchUiState> = combine(
@@ -302,14 +263,3 @@ class SearchViewModel @AssistedInject constructor(
         }
     }
 }
-
-/** 远程源命中：名称、主机、共享名与账号都可作为检索线索。 */
-private fun RemoteSource.matches(query: String): Boolean =
-    name.contains(query, ignoreCase = true) ||
-        host.contains(query, ignoreCase = true) ||
-        share.contains(query, ignoreCase = true) ||
-        username.contains(query, ignoreCase = true)
-
-/** 网络流命中：标题与链接都可检索（无标题时链接就是唯一标识）。 */
-private fun PlaybackProgress.matches(query: String): Boolean =
-    title.contains(query, ignoreCase = true) || uriString.contains(query, ignoreCase = true)
