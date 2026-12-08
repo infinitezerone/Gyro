@@ -1,5 +1,17 @@
 # `:feature:home` 彻底拆分与 `:core:ui` 架构拆分方案
 
+> **执行状态（2026-12-08，提交 `107db6a4`）**：本计划已全部实施，包括切片 7。
+> 下面的迁移表与步骤是当时的执行蓝图，**与最终代码有几处有意偏差**，维护时以代码为准：
+> - `StreamUrlParser` 落在 `:core:model` 而非 `:feature:remote`——播单的 `CollectionDetailViewModel`
+>   同样要解析链接，叶子 Feature 之间不能互相依赖；`M3uEntry.toPlaylistMediaItem()` 同理。
+> - `filterAccessibleHistory` 与 `MediaFeedQueryState` 落在 `:core:domain/media`——library 与
+>   history 共用，不能只归到其中一方。
+> - `HomeUiEvent` 拆成 `NetworkSourcesUiEvent`（remote）与 `HistoryUiEvent`（history），不做跨 Feature 共享类型。
+> - `HomeFoldersPreview` / `HomeFolderDetailPreview` 仍留在 `:feature:home`——它们渲染的是 `HomeContent`，
+>   不属于 library 模块。
+> - 切片 7 已完成：`Screen.Search` 带 `SearchScope`（LOCAL / NETWORK / PLAYLIST），作用域由入口锁定，
+>   页面内不提供切换器，也不做跨源融合排序。三个 Tab 的放大镜恒定可见。
+
 > **核心原则**：
 > 1. **`:app` 只做装配整合**（Application、`MainActivity`、DI、Playback Service 与 Nav3 路由装配 `GyroNavDisplay`），**不存放具体页面、Tab 或业务 UI 组件**。
 > 2. **`:feature:home` 瘦身为纯首页容器壳**（`HomeScreen`、`HomeTopBar`、`GyroFloatingNavigationBar`、`HomeTab`），聚合 3 个独立 Tab 业务模块；具体页面与子流程按领域归属独立 Feature 模块。

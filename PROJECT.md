@@ -63,6 +63,9 @@ build scripts, and git history. Anything restated here would drift.
 
 `gyro.verify.boundaries` (build-logic) registers `verifyModuleBoundaries`, which strips comments and string literals from every module's `src/main/kotlin` and fails the build when any `import` or inline FQN reference crosses a forbidden layer:
 - `:app` and `:feature:*` cannot touch `dev.gyro.core.database` or `dev.gyro.core.datastore`.
+- `:core:designsystem` stays business-free: it cannot see `dev.gyro.core.data`, `dev.gyro.core.domain`, or `dev.gyro.core.ui`. Shared *business* UI (thumbnails, media/folder cards, action-result feedback) lives in `:core:ui`, which may see `designsystem`/`model`/`data`/`domain` but not persistence, the engine, or any feature.
+- Leaf features (`:feature:library`, `:feature:remote`, `:feature:playlist`, `:feature:history`, `:feature:search`) must not reference each other; anything two of them need moves down into `:core:ui` (UI) or `:core:domain`/`:core:model` (logic).
+- `:feature:home` is a pure 3-Tab shell: it may compose `:feature:library`, `:feature:remote`, and `:feature:playlist`, and may not reference `:feature:history`, `:feature:search`, `:feature:player`, or `:feature:settings`.
 - `:core:domain` may use only `dev.gyro.engine.api.*` and `dev.gyro.engine.model.*`.
 - `:feature:player` may use only `RenderController`, `VideoController`, `AudioController`, `TuningController` (the last three reached through `PlaybackSession`, never from `PlayerEngine`), `dev.gyro.engine.model.*`, and `dev.gyro.engine.trace.*` (no `PlayerEngine`).
 - `:app` may use `dev.gyro.engine.model.*`, and may reference `GyroPlayerEngine` / `PlayerEngine` only inside `di/` (`PlayerModule`).

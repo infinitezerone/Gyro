@@ -113,7 +113,16 @@ def render_module_graph(modules: dict[str, ModuleInfo]) -> str:
         ("App Shell", [":app"]),
         (
             "Feature Modules",
-            [":feature:home", ":feature:player", ":feature:remote", ":feature:settings"],
+            [
+                ":feature:home",
+                ":feature:library",
+                ":feature:remote",
+                ":feature:playlist",
+                ":feature:history",
+                ":feature:search",
+                ":feature:player",
+                ":feature:settings",
+            ],
         ),
         (
             "Domain & Engine Contracts",
@@ -125,7 +134,7 @@ def render_module_graph(modules: dict[str, ModuleInfo]) -> str:
         ),
         (
             "Foundation & Test Support",
-            [":core:designsystem", ":core:common", ":core:model", ":core:testing"],
+            [":core:designsystem", ":core:ui", ":core:common", ":core:model", ":core:testing"],
         ),
     ]
     lines = ["```mermaid", "flowchart TB"]
@@ -588,7 +597,18 @@ def build_generators() -> dict[str, str]:
             modules, [":core:data", ":core:network", ":core:database", ":core:datastore"]
         ),
         "EGO_PLAYER_UI": render_ego_graph(modules, [":feature:player"]),
-        "EGO_HOME_NAV": render_ego_graph(modules, [":feature:home", ":core:navigation"]),
+        "EGO_HOME_NAV": render_ego_graph(
+            modules,
+            [
+                ":feature:home",
+                ":feature:library",
+                ":feature:remote",
+                ":feature:playlist",
+                ":feature:history",
+                ":feature:search",
+                ":core:navigation",
+            ],
+        ),
     }
 
 

@@ -10,9 +10,14 @@ flowchart LR
   subgraph sg_callers["Callers (→ Focus)"]
     mod_app[":app"]
     mod_core_domain[":core:domain"]
+    mod_core_ui[":core:ui"]
+    mod_feature_history[":feature:history"]
     mod_feature_home[":feature:home"]
+    mod_feature_library[":feature:library"]
     mod_feature_player[":feature:player"]
+    mod_feature_playlist[":feature:playlist"]
     mod_feature_remote[":feature:remote"]
+    mod_feature_search[":feature:search"]
     mod_feature_settings[":feature:settings"]
   end
   subgraph sg_focus["Subsystem Focus"]
@@ -41,9 +46,14 @@ flowchart LR
   mod_core_domain --> mod_core_network
   mod_core_network --> mod_core_common
   mod_core_network -. api .-> mod_core_model
+  mod_core_ui --> mod_core_data
+  mod_feature_history --> mod_core_data
   mod_feature_home --> mod_core_data
+  mod_feature_library --> mod_core_data
   mod_feature_player --> mod_core_data
+  mod_feature_playlist --> mod_core_data
   mod_feature_remote --> mod_core_data
+  mod_feature_search --> mod_core_data
   mod_feature_settings --> mod_core_data
 ```
 <!-- GENERATED:EGO_DATA_NETWORK:END -->
