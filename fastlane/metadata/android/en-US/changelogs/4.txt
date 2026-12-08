@@ -1,0 +1,6 @@
+v1.0.3:
+- Fixed Android 10–12 (API 29–32) remote URI charset compatibility and improved User-Agent overrides, WebDAV propstat parsing, OpenList multi-header stream relay, and self-signed TLS remote thumbnails
+- Fixed GBK/ASSRT zipped subtitle loading, secondary subtitle tracking, font reset, shader state, and render thread startup / HDR probe preservation on engine init
+- Fixed large-screen and foldable gesture guards, HUD and filmstrip alignment, PiP bounds, foldable unlock, and left-pane back navigation in two-pane Settings
+- Fixed outro auto-skip respecting repeat mode and sleep timer, and kept sleep timer presets highlighted during countdown
+- Fixed Home folder ID navigation, resume FAB playback queue, collection URI permissions, hidden folder filtering, and SAF write permission handling
