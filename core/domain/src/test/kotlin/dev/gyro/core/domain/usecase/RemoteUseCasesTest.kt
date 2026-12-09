@@ -14,6 +14,7 @@ import dev.gyro.core.network.RemoteBrowserDispatcher
 import dev.gyro.core.network.RemoteRelayServer
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,24 @@ class RemoteUseCasesTest {
             relay.stop()
             relayScope.cancel()
         }
+    }
+
+    @Test
+    fun `saving a display-only change keeps the active relay session`() = runTest {
+        val repo = FakeRemoteSourceRepo(listOf(sampleSource))
+        val relay = mockk<RemoteRelayServer>(relaxed = true)
+        val dispatcher = object : RemoteBrowserDispatcher {
+            override suspend fun browserFor(type: RemoteSourceType): RemoteBrowser = error("unused")
+        }
+        val useCase = SaveRemoteSourceUseCase(repo, RemoteConnectionStatusStore(), dispatcher, relay)
+
+        // 改名不应中断正在播放的流。
+        useCase(sampleSource.copy(name = "NAS Renamed"))
+        verify(exactly = 0) { relay.stopIfSource(any()) }
+
+        // 连接参数变化必须让旧会话失效。
+        useCase(sampleSource.copy(name = "NAS Renamed", port = 5006))
+        verify(exactly = 1) { relay.stopIfSource("nas-1") }
     }
 
     @Test

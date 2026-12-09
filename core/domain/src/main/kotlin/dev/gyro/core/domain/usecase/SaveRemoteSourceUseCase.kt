@@ -3,6 +3,7 @@ package dev.gyro.core.domain.usecase
 import dev.gyro.core.data.remote.RemoteConnectionStatusStore
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.model.connectionKey
 import dev.gyro.core.network.RemoteBrowserDispatcher
 import dev.gyro.core.network.RemoteRelayServer
 import javax.inject.Inject
@@ -18,10 +19,14 @@ class SaveRemoteSourceUseCase @Inject constructor(
         source: RemoteSource,
         preserveExistingPassword: Boolean = false,
     ): RemoteSource {
+        val previous = source.id.takeIf { it.isNotBlank() }?.let { repository.getSource(it) }
         val saved = repository.saveSource(source, preserveExistingPassword)
         statusStore.clear(saved.id)
         browserDispatcher.invalidateSource(saved.id)
-        relayServer.stopIfSource(saved.id)
+        // 只有连接参数真的变了才中断正在进行的播放；改名、排序等纯展示改动不该让用户重新缓冲。
+        if (previous?.connectionKey != saved.connectionKey) {
+            relayServer.stopIfSource(saved.id)
+        }
         return saved
     }
 }

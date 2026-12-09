@@ -102,3 +102,30 @@ data class RemoteSource(
         }
     }
 }
+
+/**
+ * 建立连接所需的全部参数，不含 [RemoteSource.name] 等纯展示字段。
+ *
+ * 保存配置时用它判断是否需要中断正在进行的播放：改名、排序之类的改动不应让用户
+ * 重新连接并重新缓冲。
+ */
+data class RemoteConnectionKey(
+    val type: RemoteSourceType,
+    val host: String,
+    val port: Int,
+    val username: String,
+    val password: String,
+    val isAnonymous: Boolean,
+    val params: RemoteSourceParams,
+)
+
+val RemoteSource.connectionKey: RemoteConnectionKey
+    get() = RemoteConnectionKey(
+        type = type,
+        host = host,
+        port = port,
+        username = username,
+        password = password,
+        isAnonymous = isAnonymous,
+        params = params,
+    )
