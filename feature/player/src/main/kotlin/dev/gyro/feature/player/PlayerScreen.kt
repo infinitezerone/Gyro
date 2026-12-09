@@ -69,6 +69,8 @@ import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.SkipPlan
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipSegment
@@ -822,9 +824,10 @@ private fun BoxScope.PlayerStatsHost(
             ).joinToString(" · ").ifBlank { "#${track.id}" }
             if (secondarySubId > 0) "$name (+1)" else name
         }.orEmpty()
-        val sourceTypeLabel = when (activeUri?.scheme?.lowercase()) {
-            "http", "https", "rtsp", "gyrosmb", "gyrodav" -> "NET"
-            null -> ""
+        val sourceTypeLabel = when {
+            activeUri == null -> ""
+            PlaybackProgress.isNetworkStreamUri(activeUri.toString()) ||
+                RemoteUri.isRemoteUri(activeUri.toString()) -> "NET"
             else -> "LOCAL"
         }
         val isLandscape = windowLayout.isLandscape

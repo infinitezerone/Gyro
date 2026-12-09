@@ -48,10 +48,7 @@ data class PlaybackProgress(
      * 这两类记录不存在于本地媒体库（MediaStore），首页「继续观看」合并与「最近」过滤都要纳入。
      */
     val isRemotePlayback: Boolean
-        get() = isNetworkStream ||
-            uriString.startsWith("gyrodav://", ignoreCase = true) ||
-            uriString.startsWith("gyrosmb://", ignoreCase = true) ||
-            uriString.startsWith("gyroopenlist://", ignoreCase = true)
+        get() = isNetworkStream || RemoteUri.isRemoteUri(uriString)
 
     /**
      * Mark as completed if played more than 95% or within 5 seconds of the end.
@@ -72,6 +69,6 @@ data class PlaybackProgress(
                 uriString.startsWith("srt://", ignoreCase = true) ||
                 uriString.startsWith("udp://", ignoreCase = true) ||
                 uriString.startsWith("rtp://", ignoreCase = true) ||
-                uriString.startsWith("gyroopenlist://", ignoreCase = true)
+                RemoteUri.type(uriString) == RemoteSourceType.OPENLIST
     }
 }

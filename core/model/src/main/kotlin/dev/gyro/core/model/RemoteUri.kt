@@ -17,12 +17,15 @@ object RemoteUri {
     const val SCHEME_SMB = "gyrosmb"
     const val SCHEME_OPENLIST = "gyroopenlist"
 
+    /**
+     * scheme（不含 `://`）到来源类型的唯一映射。所有判断"这是不是远程播放 URI"的调用方都应
+     * 经过 [isRemoteUri] / [type]，不要再各自硬编码 scheme 前缀。
+     */
+    private val TYPE_BY_SCHEME: Map<String, RemoteSourceType> =
+        RemoteSourceType.entries.associateBy { it.uriScheme }
+
     fun build(type: RemoteSourceType, sourceId: String, path: String): String {
-        val scheme = when (type) {
-            RemoteSourceType.WEBDAV -> SCHEME_WEBDAV
-            RemoteSourceType.SMB -> SCHEME_SMB
-            RemoteSourceType.OPENLIST -> SCHEME_OPENLIST
-        }
+        val scheme = type.uriScheme
         val encodedPath = path.trim('/')
             .split('/')
             .filter { it.isNotEmpty() }
@@ -61,11 +64,10 @@ object RemoteUri {
         return hash.toLong()
     }
 
-    private fun typeOf(uriString: String): RemoteSourceType? = when {
-        uriString.startsWith("$SCHEME_WEBDAV://") -> RemoteSourceType.WEBDAV
-        uriString.startsWith("$SCHEME_SMB://") -> RemoteSourceType.SMB
-        uriString.startsWith("$SCHEME_OPENLIST://") -> RemoteSourceType.OPENLIST
-        else -> null
+    private fun typeOf(uriString: String): RemoteSourceType? {
+        val separator = uriString.indexOf("://")
+        if (separator <= 0) return null
+        return TYPE_BY_SCHEME[uriString.substring(0, separator).lowercase()]
     }
 
     private fun parts(uriString: String): Pair<String, String>? {
@@ -81,3 +83,15 @@ object RemoteUri {
         return sourceId to "/$decoded".let { if (decoded.isEmpty()) "" else it }
     }
 }
+
+/** 该协议在应用内播放 URI 中使用的 scheme（不含 `://`）。 */
+val RemoteSourceType.uriScheme: String
+    get() = when (this) {
+        RemoteSourceType.WEBDAV -> RemoteUri.SCHEME_WEBDAV
+        RemoteSourceType.SMB -> RemoteUri.SCHEME_SMB
+        RemoteSourceType.OPENLIST -> RemoteUri.SCHEME_OPENLIST
+    }
+
+/** 该协议播放 URI 的前缀（如 `gyrosmb://`）。 */
+val RemoteSourceType.uriPrefix: String
+    get() = "$uriScheme://"

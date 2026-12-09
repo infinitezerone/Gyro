@@ -32,6 +32,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.formatStreamSubtitle
@@ -203,15 +204,15 @@ fun HistoryScreen(
         val localMatch = libraryVideos.firstOrNull { it.uriString == record.uriString }
         val displayTitle = localMatch?.displayName
             ?: record.title.ifBlank { record.uriString.substringAfterLast('/') }
-        val sourceLabel = when {
-            record.uriString.startsWith("gyrodav://", ignoreCase = true) ->
-                stringResource(R.string.remote_type_webdav)
-            record.uriString.startsWith("gyroopenlist://", ignoreCase = true) ->
-                stringResource(R.string.remote_type_openlist)
-            record.uriString.startsWith("gyrosmb://", ignoreCase = true) ->
-                stringResource(R.string.remote_type_smb)
-            record.isNetworkStream -> formatStreamSubtitle(record.uriString)
-            else -> stringResource(R.string.home_local_group)
+        val sourceLabel = when (RemoteUri.type(record.uriString)) {
+            RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
+            RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
+            RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
+            null -> if (record.isNetworkStream) {
+                formatStreamSubtitle(record.uriString)
+            } else {
+                stringResource(R.string.home_local_group)
+            }
         }
         val pathOrLinkRow = when {
             localMatch != null -> resolveLocalDisplayPath(localMatch)?.let {

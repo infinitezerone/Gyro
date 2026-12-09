@@ -11,6 +11,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaUrlTitleExtractor
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
 import dev.gyro.engine.media.resolveVideoMimeType
@@ -118,9 +119,6 @@ class MediaLoadCoordinator(
          * this point the watch ends and any later failure is mpv's own to report.
          */
         private const val PAUSED_WATCH_LIMIT_MS = 60_000L
-
-        /** Application-owned remote schemes resolved through [RemoteMediaResolver] before load. */
-        private val REMOTE_SCHEMES = listOf("gyrodav://", "gyrosmb://", "gyroopenlist://")
 
         /** context 就绪事件丢失时的兜底：宁可退回旧行为，也不能让队列永久挂起。 */
         private const val RENDER_CONTEXT_TIMEOUT_MS = 600L
@@ -264,7 +262,7 @@ class MediaLoadCoordinator(
                     owned?.close()
                 }
             }
-        } else if (remoteResolver != null && REMOTE_SCHEMES.any { target.startsWith(it, ignoreCase = true) }) {
+        } else if (remoteResolver != null && RemoteUri.isRemoteUri(target)) {
             // Application-owned remote source (WebDAV/SMB): resolve credentials and the concrete
             // transport URL through the injected resolver before handing anything to mpv, so
             // credentials never appear in engine-visible URIs, history, or logs.
@@ -687,8 +685,7 @@ class MediaLoadCoordinator(
         // The submitted label, not `currentUri`: a String load keeps no Uri, and network sources
         // need the longer window that mpv's own `network-timeout` implies. LAN sources count as
         // network too — opening a file from a NAS is exactly as slow as streaming it.
-        val isNetwork = createNetworkCheck(label) ||
-            REMOTE_SCHEMES.any { label.startsWith(it, ignoreCase = true) }
+        val isNetwork = createNetworkCheck(label) || RemoteUri.isRemoteUri(label)
         val noSignalTimeout = if (isNetwork) STALL_TIMEOUT_MS else LOCAL_STALL_TIMEOUT_MS
         val noPictureTimeout = if (isNetwork) NETWORK_NO_PICTURE_TIMEOUT_MS else NO_PICTURE_TIMEOUT_MS
         coroutineScope().launch {

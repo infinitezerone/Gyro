@@ -40,6 +40,7 @@ import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.time.formatDuration
@@ -244,7 +245,7 @@ private fun RecentRecordRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (record.uriString.startsWith("gyrosmb://", ignoreCase = true)) {
+                    imageVector = if (RemoteUri.type(record.uriString) == RemoteSourceType.SMB) {
                         GyroIcons.FolderOpen
                     } else {
                         GyroIcons.Globe
@@ -264,15 +265,11 @@ private fun RecentRecordRow(
 }
 
 @Composable
-private fun recentRecordSubtitle(record: PlaybackProgress): String = when {
-    record.uriString.startsWith("gyrodav://", ignoreCase = true) ->
-        stringResource(R.string.remote_type_webdav)
-    record.uriString.startsWith("gyroopenlist://", ignoreCase = true) ->
-        stringResource(R.string.remote_type_openlist)
-    record.uriString.startsWith("gyrosmb://", ignoreCase = true) ->
-        stringResource(R.string.remote_type_smb)
-    record.isNetworkStream -> formatStreamSubtitle(record.uriString)
-    else -> ""
+private fun recentRecordSubtitle(record: PlaybackProgress): String = when (RemoteUri.type(record.uriString)) {
+    RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
+    RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
+    RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
+    null -> if (record.isNetworkStream) formatStreamSubtitle(record.uriString) else ""
 }
 
 /** 远程/网络流播放记录的「继续观看」卡片数据：无 MediaStore 元数据，用历史记录自身补齐。 */

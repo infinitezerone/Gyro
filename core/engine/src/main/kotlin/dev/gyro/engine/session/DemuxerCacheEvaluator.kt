@@ -3,6 +3,8 @@ package dev.gyro.engine.session
 import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
+import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.uriPrefix
 import dev.gyro.engine.trace.EngineLog
 import java.util.Locale
 
@@ -45,8 +47,9 @@ object DemuxerCacheEvaluator {
     private const val TAG = "DemuxerCacheEvaluator"
     private const val MB = 1024L * 1024L
 
-    // Dedicated local / LAN schemes
-    private val NAS_SCHEMES = listOf("gyrosmb://", "gyrodav://", "smb://", "webdav://")
+    // Local / LAN schemes. Application-owned prefixes come from the single source of truth in
+    // :core:model, so adding a protocol never requires editing this list.
+    private val NAS_SCHEMES = listOf("smb://", "webdav://") + RemoteSourceType.entries.map { it.uriPrefix }
     private val NETWORK_SCHEMES = listOf(
         "http://", "https://", "rtsp://", "rtmp://", "rtp://", "udp://", "tcp://", "ftp://",
     )

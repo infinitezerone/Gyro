@@ -18,6 +18,8 @@ import dev.gyro.core.designsystem.component.MediaItemCard
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.RemoteUri
 
 /**
  * 收藏/播单条目行：本地文件走真实缩略图，远程/网络条目走来源图标占位。
@@ -71,11 +73,10 @@ fun FavoriteThumbnailBox(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = when {
-                node.targetUri.startsWith("gyrosmb://", ignoreCase = true) -> GyroIcons.FolderOpen
-                node.targetUri.startsWith("gyrodav://", ignoreCase = true) ||
-                    node.targetUri.startsWith("gyroopenlist://", ignoreCase = true) -> GyroIcons.Globe
-                else -> GyroIcons.Link
+            imageVector = when (RemoteUri.type(node.targetUri)) {
+                RemoteSourceType.SMB -> GyroIcons.FolderOpen
+                RemoteSourceType.WEBDAV, RemoteSourceType.OPENLIST -> GyroIcons.Globe
+                null -> GyroIcons.Link
             },
             contentDescription = null,
             tint = GyroColors.Primary,
@@ -85,15 +86,15 @@ fun FavoriteThumbnailBox(
 }
 
 @Composable
-fun favoriteItemSubtitle(node: FavoriteNode): String = when {
-    node.targetUri.startsWith("gyrodav://", ignoreCase = true) ->
-        stringResource(R.string.remote_type_webdav)
-    node.targetUri.startsWith("gyroopenlist://", ignoreCase = true) ->
-        stringResource(R.string.remote_type_openlist)
-    node.targetUri.startsWith("gyrosmb://", ignoreCase = true) ->
-        stringResource(R.string.remote_type_smb)
-    node.targetUri.startsWith("content://", ignoreCase = true) ||
-        node.targetUri.startsWith("file://", ignoreCase = true) ->
+fun favoriteItemSubtitle(node: FavoriteNode): String = when (RemoteUri.type(node.targetUri)) {
+    RemoteSourceType.WEBDAV -> stringResource(R.string.remote_type_webdav)
+    RemoteSourceType.OPENLIST -> stringResource(R.string.remote_type_openlist)
+    RemoteSourceType.SMB -> stringResource(R.string.remote_type_smb)
+    null -> if (node.targetUri.startsWith("content://", ignoreCase = true) ||
+        node.targetUri.startsWith("file://", ignoreCase = true)
+    ) {
         stringResource(R.string.home_local_group)
-    else -> stringResource(R.string.home_recent_filter_remote)
+    } else {
+        stringResource(R.string.home_recent_filter_remote)
+    }
 }
