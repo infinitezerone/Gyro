@@ -230,6 +230,9 @@ class DefaultMediaRepository @Inject constructor(
             }
         }
 
+    /** 已加载窗口在每次数据库变更时都会整体重发；逐行复用未变的模型，避免重复映射。 */
+    private val modelCache = MediaItemModelCache()
+
     override fun observeFiltered(
         folder: FolderId?,
         search: String,
@@ -251,7 +254,7 @@ class DefaultMediaRepository @Inject constructor(
                     excludedFolders = excludedList,
                     hasExcludedFolders = hasExcluded,
                 )
-                .map { rows -> rows.map(MediaItemEntity::toModel) }
+                .map { rows -> modelCache.map(rows) }
         }
     }
 
@@ -275,7 +278,7 @@ class DefaultMediaRepository @Inject constructor(
                 hasExcludedFolders = hasExcluded,
             )
             .first()
-            .map(MediaItemEntity::toModel)
+            .let(modelCache::map)
     }
 
     override fun observeFilteredCount(
@@ -782,3 +785,31 @@ private fun MediaItemEntity.differsFrom(other: MediaItemEntity): Boolean =
         // 升级后首次扫描会给历史行补上 folderKey，不比较它就永远写不进去。
         folderKey != other.folderKey ||
         mimeType != other.mimeType
+
+/**
+ * 列表窗口每次数据库变更都会整体重发：库扫描连续写入几千行时，未变的行若也重新映射，
+ * 既浪费 CPU，又让 Compose 拿到一批全新对象去比对。这里按 uri 缓存上一次的映射结果，
+ * 只有模型相关字段变化时才重建。
+ */
+internal class MediaItemModelCache(private val maxEntries: Int = MAX_ENTRIES) {
+
+    private data class Entry(val row: MediaItemEntity, val model: VideoMediaItem)
+
+    private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+
+    fun map(rows: List<MediaItemEntity>): List<VideoMediaItem> = rows.map { row ->
+        val cached = entries[row.uri]
+        if (cached != null && cached.row.mediaId == row.mediaId && !row.differsFrom(cached.row)) {
+            cached.model
+        } else {
+            row.toModel().also { model ->
+                if (entries.size >= maxEntries) entries.clear()
+                entries[row.uri] = Entry(row, model)
+            }
+        }
+    }
+
+    companion object {
+        const val MAX_ENTRIES = 8_192
+    }
+}
