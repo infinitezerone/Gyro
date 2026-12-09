@@ -124,6 +124,8 @@ class MediaLoadCoordinator(
         private const val RENDER_CONTEXT_TIMEOUT_MS = 600L
     }
 
+    private val targetResolver = dev.gyro.engine.media.MediaTargetResolver(resolver, remoteResolver)
+
     private val surfaceLock = Any()
 
     @Volatile
@@ -218,17 +220,12 @@ class MediaLoadCoordinator(
         currentLoadJob?.cancel()
         discardPending()
 
-        if (effectiveUri?.scheme == "content" || target.startsWith("content://")) {
-            val resolvedItem = if (item.uri == null && effectiveUri != null) {
-                item.copy(uri = effectiveUri)
-            } else {
-                item
-            }
+        if (targetResolver.needsResolution(effectiveUri, target)) {
             val jobEpoch = epoch
             currentLoadJob = coroutineScope().launch {
                 var owned: ResolvedMediaSource? = null
                 try {
-                    val resolved = resolver.resolve(resolvedItem)
+                    val resolved = targetResolver.resolve(item, target, effectiveUri)
                     owned = resolved
                     SwitchTrace.log("RESOLVE_PATH_DONE", "target=${resolved.targetDescription}, epoch=$jobEpoch")
                     if (jobEpoch == bridge.currentEpoch()) {
@@ -260,52 +257,6 @@ class MediaLoadCoordinator(
                     }
                 } finally {
                     owned?.close()
-                }
-            }
-        } else if (remoteResolver != null && RemoteUri.isRemoteUri(target)) {
-            // Application-owned remote source (WebDAV/SMB): resolve credentials and the concrete
-            // transport URL through the injected resolver before handing anything to mpv, so
-            // credentials never appear in engine-visible URIs, history, or logs.
-            val jobEpoch = epoch
-            currentLoadJob = coroutineScope().launch {
-                try {
-                    val resolved = remoteResolver.resolve(target)
-                    SwitchTrace.log(
-                        "RESOLVE_REMOTE_DONE",
-                        "scheme=${target.substringBefore("://")}, epoch=$jobEpoch"
-                    )
-                    if (jobEpoch == bridge.currentEpoch()) {
-                        submitOrQueue(
-                            source = ResolvedMediaSource(
-                                resolved.targetUrl,
-                                perFileOptions = resolved.perFileOptions
-                            ),
-                            startPositionMs = item.startPositionMs,
-                            label = target,
-                            epoch = jobEpoch,
-                            extraOptions = extraOptions,
-                        )
-                    } else {
-                        EngineLog.i(
-                            TAG,
-                            "load: resolved remote target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding"
-                        )
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (t: Throwable) {
-                    if (jobEpoch == bridge.currentEpoch()) {
-                        EngineLog.e(TAG, "load: cannot resolve remote $target", t)
-                        val error = PlaybackErrorClassifier.fromSourceOpenFailure(t)
-                        store.update {
-                            it.copy(
-                                session = SessionPhase.Failed(target, error),
-                                error = error,
-                                playbackState = PlaybackState.ERROR
-                            )
-                        }
-                        emitFact(error.toFact(""))
-                    }
                 }
             }
         } else {
