@@ -512,6 +512,8 @@ fun PlayerScreen(
         hideChrome = hideChrome,
         isLandscape = isLandscape,
         onTogglePlayPause = { overlayActions.onTogglePlayPause() },
+        onRewind = { viewModel.seekRelative(-10_000L) },
+        onForward = { viewModel.seekRelative(10_000L) },
         showControlsAfterPipDismiss = showControlsAfterPipDismiss,
         onConsumeShowControlsAfterPipDismiss = { showControlsAfterPipDismiss = false },
     )

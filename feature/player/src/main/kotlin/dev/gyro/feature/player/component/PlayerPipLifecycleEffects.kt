@@ -30,12 +30,16 @@ internal fun PlayerPipLifecycleEffects(
     hideChrome: Boolean,
     isLandscape: Boolean,
     onTogglePlayPause: () -> Unit,
+    onRewind: () -> Unit = {},
+    onForward: () -> Unit = {},
     showControlsAfterPipDismiss: Boolean = false,
     onConsumeShowControlsAfterPipDismiss: () -> Unit = {},
 ) {
     // Picture-in-Picture (PiP) Broadcast Receiver
     PipBroadcastReceiver(
-        onTogglePlayPause = onTogglePlayPause
+        onTogglePlayPause = onTogglePlayPause,
+        onRewind = onRewind,
+        onForward = onForward,
     )
 
     var orientationBeforePip by rememberSaveable {

@@ -177,6 +177,8 @@
     <string name="cd_play">播放</string>
     <string name="cd_pause">暂停</string>
     <string name="cd_prev_video">上一集</string>
+    <string name="cd_rewind_10s">快退 10 秒</string>
+    <string name="cd_forward_10s">快进 10 秒</string>
     <string name="cd_next_video">下一集</string>
     <string name="cd_playlist">播放列表</string>
     <string name="cd_exit_fullscreen">退出全屏</string>

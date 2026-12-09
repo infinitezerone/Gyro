@@ -172,6 +172,8 @@
     <string name="cd_play">Play</string>
     <string name="cd_pause">Pause</string>
     <string name="cd_prev_video">Previous Video</string>
+    <string name="cd_rewind_10s">Rewind 10 seconds</string>
+    <string name="cd_forward_10s">Forward 10 seconds</string>
     <string name="cd_next_video">Next Video</string>
     <string name="cd_playlist">Playlist</string>
     <string name="cd_exit_fullscreen">Exit Fullscreen</string>

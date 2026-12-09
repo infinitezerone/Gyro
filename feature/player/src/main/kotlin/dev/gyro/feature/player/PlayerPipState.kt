@@ -40,9 +40,13 @@ import dev.gyro.engine.model.ResizeMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Action for toggling play/pause inside system Picture-in-Picture window */
+/** Actions exposed in the system Picture-in-Picture window. */
 const val PIP_ACTION_TOGGLE = "dev.gyro.player.action.PIP_TOGGLE"
+const val PIP_ACTION_REWIND = "dev.gyro.player.action.PIP_REWIND"
+const val PIP_ACTION_FORWARD = "dev.gyro.player.action.PIP_FORWARD"
 private const val PIP_TOGGLE_REQUEST_CODE = 1001
+private const val PIP_REWIND_REQUEST_CODE = 1002
+private const val PIP_FORWARD_REQUEST_CODE = 1003
 
 /**
  * Upper bound for a manual PiP request to reach the mode callback.
@@ -93,6 +97,27 @@ fun buildPipToggleAction(context: Context, isPlaying: Boolean): RemoteAction {
         PIP_TOGGLE_REQUEST_CODE,
         intent,
         flags
+    )
+    return RemoteAction(Icon.createWithResource(context, iconRes), label, label, pending)
+}
+
+/** Builds one PiP action with its own request code so actions never share a PendingIntent. */
+private fun buildPipSimpleAction(
+    context: Context,
+    action: String,
+    iconRes: Int,
+    labelRes: Int,
+    requestCode: Int,
+): RemoteAction {
+    val label = context.getString(labelRes)
+    val intent = Intent(action)
+        .setPackage(context.packageName)
+        .setAction(action)
+    val pending = PendingIntent.getBroadcast(
+        context,
+        requestCode,
+        intent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
     return RemoteAction(Icon.createWithResource(context, iconRes), label, label, pending)
 }
@@ -197,7 +222,19 @@ fun buildPipParams(
         builder.setSourceRectHint(it)
     }
 
-    builder.setActions(listOf(buildPipToggleAction(context, isPlaying)))
+    builder.setActions(
+        listOf(
+            buildPipSimpleAction(
+                context, PIP_ACTION_REWIND, GyroIcons.Res.FastRewind,
+                dev.gyro.core.designsystem.R.string.cd_rewind_10s, PIP_REWIND_REQUEST_CODE,
+            ),
+            buildPipToggleAction(context, isPlaying),
+            buildPipSimpleAction(
+                context, PIP_ACTION_FORWARD, GyroIcons.Res.FastForward,
+                dev.gyro.core.designsystem.R.string.cd_forward_10s, PIP_FORWARD_REQUEST_CODE,
+            ),
+        ),
+    )
 
     return builder.build()
 }
@@ -654,20 +691,29 @@ internal fun disableAutoEnterPip(activity: ComponentActivity?) {
  */
 @Composable
 fun PipBroadcastReceiver(
-    onTogglePlayPause: () -> Unit
+    onTogglePlayPause: () -> Unit,
+    onRewind: () -> Unit = {},
+    onForward: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val currentOnToggle by rememberUpdatedState(onTogglePlayPause)
+    val currentOnRewind by rememberUpdatedState(onRewind)
+    val currentOnForward by rememberUpdatedState(onForward)
 
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
-                if (intent?.action == PIP_ACTION_TOGGLE) {
-                    currentOnToggle()
+                when (intent?.action) {
+                    PIP_ACTION_TOGGLE -> currentOnToggle()
+                    PIP_ACTION_REWIND -> currentOnRewind()
+                    PIP_ACTION_FORWARD -> currentOnForward()
                 }
             }
         }
-        val filter = IntentFilter(PIP_ACTION_TOGGLE)
+        val filter = IntentFilter(PIP_ACTION_TOGGLE).apply {
+            addAction(PIP_ACTION_REWIND)
+            addAction(PIP_ACTION_FORWARD)
+        }
         ContextCompat.registerReceiver(
             context,
             receiver,
