@@ -462,6 +462,15 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 "dev.gyro.core.domain", "dev.gyro.feature", "dev.gyro.player",
             )
         ),
+        // A2UI 渲染层：isolates the alpha a2ui dependency, so it may only see the data model and
+        // the design system. Anything with IO, business rules or the player is out of reach.
+        ":core:a2ui" to Boundary(
+            forbidden = listOf(
+                "dev.gyro.core.data", "dev.gyro.core.database", "dev.gyro.core.datastore",
+                "dev.gyro.core.domain", "dev.gyro.core.network", "dev.gyro.core.ui",
+                "dev.gyro.engine", "dev.gyro.feature", "dev.gyro.player",
+            )
+        ),
         // Domain logic sits above the engine contract and data repositories, but below every screen:
         // it may see the api/model packages and nothing else from the concrete mpv implementation,
         // and must never switch coroutine dispatchers directly (main-safety belongs in :core:data/:core:engine).
