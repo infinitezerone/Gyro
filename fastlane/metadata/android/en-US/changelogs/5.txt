@@ -1,0 +1,6 @@
+v1.0.4:
+- Added previous / next seek actions to the system picture-in-picture window
+- Unified transient feedback across search, snackbars and the player so the same outcome reads the same everywhere
+- Kept the Network tab clean while preserving stream replay metadata during search
+- Split the home screen into independent per-tab state holders with one scoped search entry, so switching tabs no longer carries stale state
+- Reworked the player gesture HUD into a paired state holder so overlay and gesture state stay in sync
