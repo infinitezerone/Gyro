@@ -4,6 +4,9 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
+import dev.gyro.core.network.Page
+import dev.gyro.core.network.PageRequest
+import dev.gyro.core.network.PagingMode
 import dev.gyro.core.network.RemoteBrowser
 import dev.gyro.core.network.RemoteListingCache
 import javax.inject.Inject
@@ -32,6 +35,28 @@ class OpenListBrowser @Inject constructor(
 
     override fun peekCachedListing(sourceId: String, path: String): List<RemoteFileEntry>? =
         listingCache.get(sourceId, path)
+
+    override val pagingMode: PagingMode = PagingMode.SERVER
+
+    override suspend fun listPage(
+        source: RemoteSource,
+        path: String,
+        page: PageRequest,
+    ): Page<RemoteFileEntry> = withContext(ioDispatcher) {
+        // 服务端按 1-based 页码取，offset 未与 limit 对齐时回落到客户端切片，
+        // 避免请求一页错位的数据。
+        if (page.offset % page.limit != 0) {
+            return@withContext super.listPage(source, path, page)
+        }
+        val result = client.listPage(source, path, page.offset, page.limit)
+        val consumed = page.offset + result.entries.size
+        val hasMore = result.total?.let { consumed < it } ?: (result.entries.size >= page.limit)
+        Page(
+            items = result.entries,
+            nextOffset = consumed.takeIf { hasMore },
+            totalCount = result.total,
+        )
+    }
 
     override suspend fun testConnection(source: RemoteSource) {
         withContext(ioDispatcher) {

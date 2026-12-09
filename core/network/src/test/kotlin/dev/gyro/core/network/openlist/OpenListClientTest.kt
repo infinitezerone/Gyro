@@ -11,6 +11,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenListClientTest {
@@ -89,6 +90,49 @@ class OpenListClientTest {
             assertEquals("https://img.example.com/ep1.jpg", first[1].thumbnailUrl)
 
             assertEquals("http://${server.hostName}:${server.port}/p/thumb/ep2.jpg", first[2].thumbnailUrl)
+        }
+    }
+
+    @Test
+    fun `listPage sends a one-based page and per_page limit and reads total`() {
+        MockWebServer().use { server ->
+            var lastListBody = ""
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                    "/api/auth/login" ->
+                        MockResponse().setBody("""{"code":200,"message":"success","data":{"token":"jwt-1"}}""")
+
+                    "/api/fs/list" -> {
+                        lastListBody = request.body.readUtf8()
+                        MockResponse().setBody(
+                            """
+                            {
+                              "code": 200,
+                              "message": "success",
+                              "data": {
+                                "content": [
+                                  {"name": "ep1.mkv", "size": 1, "is_dir": false, "modified": "", "thumb": ""}
+                                ],
+                                "total": 250
+                              }
+                            }
+                            """.trimIndent()
+                        )
+                    }
+
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            server.start()
+
+            val client = OpenListClient(OkHttpClient())
+
+            val page = client.listPage(sourceFor(server), "", offset = 100, limit = 100)
+
+            assertEquals(250, page.total)
+            assertEquals(1, page.entries.size)
+            assertTrue(lastListBody, lastListBody.contains("\"page\":2"))
+            assertTrue(lastListBody, lastListBody.contains("\"per_page\":100"))
         }
     }
 

@@ -93,18 +93,33 @@ class OpenListClient @Inject constructor(
         tokenCache.keys.removeIf { it.sourceId == sourceId }
     }
 
+    /** 一页目录结果；[total] 为服务端给出的条目总数（可能为空）。 */
+    data class OpenListPage(val entries: List<RemoteFileEntry>, val total: Int?)
+
     fun testConnection(source: RemoteSource) {
         list(source, "")
     }
 
-    fun list(source: RemoteSource, path: String): List<RemoteFileEntry> {
+    fun list(source: RemoteSource, path: String): List<RemoteFileEntry> =
+        fetchPage(source, path, page = 1, perPage = 0).entries
+
+    /** 服务端分页列举；[offset] 必须是 [limit] 的整数倍，页码由它换算。 */
+    fun listPage(source: RemoteSource, path: String, offset: Int, limit: Int): OpenListPage =
+        fetchPage(source, path, page = offset / limit + 1, perPage = limit)
+
+    private fun fetchPage(
+        source: RemoteSource,
+        path: String,
+        page: Int,
+        perPage: Int,
+    ): OpenListPage {
         val apiBase = buildApiBaseUrl(source)
         val effectivePath = joinApiPath(source.basePath, path)
         val payload = buildJsonObject {
             put("path", effectivePath)
             put("password", "")
-            put("page", 1)
-            put("per_page", 0)
+            put("page", page)
+            put("per_page", perPage)
             put("refresh", false)
         }.toString()
         val responseBody = executeAuthedPost(source, "$apiBase/api/fs/list", payload)
@@ -115,8 +130,8 @@ class OpenListClient @Inject constructor(
             throw IOException(message.ifBlank { "OpenList list failed (code $code)" })
         }
         val dataObj = root["data"] as? JsonObject
-        val contentArr = dataObj?.get("content") as? JsonArray ?: return emptyList()
-        return contentArr.mapNotNull { el ->
+        val contentArr = dataObj?.get("content") as? JsonArray ?: return OpenListPage(emptyList(), null)
+        val entries = contentArr.mapNotNull { el ->
             val item = el as? JsonObject ?: return@mapNotNull null
             val name = item["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
             if (name.isEmpty()) return@mapNotNull null
@@ -138,6 +153,7 @@ class OpenListClient @Inject constructor(
                 thumbnailUrl = resolvedThumb,
             )
         }
+        return OpenListPage(entries, dataObj.get("total")?.jsonPrimitive?.intOrNull)
     }
 
     fun getFile(source: RemoteSource, path: String): OpenListFileInfo {
