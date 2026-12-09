@@ -1,5 +1,6 @@
 package dev.gyro.feature.player
 
+import dev.gyro.feature.player.gesture.GestureHudStateHolder
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -147,6 +148,7 @@ class PlayerScreenActionsTest {
         playerState = PlayerState(
             scrubState = PlayerScrubState(),
             zoomState = PlayerZoomState(),
+            gestureHud = GestureHudStateHolder(CoroutineScope(Dispatchers.Unconfined)),
             activity = null,
         )
 

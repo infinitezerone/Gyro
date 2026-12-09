@@ -9,11 +9,13 @@ import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.gesture.DoubleTapSide
 import dev.gyro.feature.player.gesture.GestureHudState
+import dev.gyro.feature.player.gesture.GestureHudStateHolder
 import dev.gyro.feature.player.rememberPlayerWindowLayout
 import dev.gyro.core.model.HwdecMode
 
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,7 +29,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +53,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -142,13 +142,14 @@ internal data class LevelHudMorphState(
  */
 @Composable
 fun BoxScope.PlayerHudOverlay(
-    hudState: GestureHudState,
+    hud: GestureHudStateHolder,
     scrubState: PlayerScrubState,
     durationMs: () -> Long,
     modifier: Modifier = Modifier,
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
     clock: GyroClock = GyroClock.System,
 ) {
+    val hudState = hud.current
     val effectiveIsLandscape = windowLayout.isLandscape
     val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
@@ -287,50 +288,6 @@ fun BoxScope.PlayerHudOverlay(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2.5. 屏幕正上方切集指示胶囊（上下滑动直接切视频）
-        AnimatedVisibility(
-            visible = hudState is GestureHudState.SwitchVideo,
-            enter = fadeIn(animationSpec = tween(150)) + slideInVertically(animationSpec = tween(150)) { -it / 2 },
-            exit = fadeOut(animationSpec = tween(300)) + slideOutVertically(animationSpec = tween(300)) { -it / 2 },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .displayCutoutPadding()
-                .statusBarsPadding()
-                .padding(top = if (effectiveIsLandscape) 24.dp else 64.dp)
-        ) {
-            val switchState = hudState as? GestureHudState.SwitchVideo
-            if (switchState != null) {
-                Box(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .exteriorPillShadow()
-                        .clip(CircleShape)
-                        .background(GyroPlayer.Tokens.hudFill)
-                        .border(0.5.dp, GyroPlayer.Tokens.hudBorder, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (switchState.isNext) GyroIcons.SkipNext else GyroIcons.SkipPrevious,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = if (switchState.isNext) stringResource(R.string.cd_next_video) else stringResource(R.string.cd_prev_video),
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
                         )
                     }
                 }

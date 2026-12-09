@@ -38,10 +38,11 @@ interface PlayerGestureCallbacks {
     fun onVolumeUpdate(deltaRatio: Float) {}
     fun onPlayPrevious() {}
     fun onPlayNext() {}
-    fun onVerticalSwitchDragStart() {}
-    fun onVerticalSwitchDragUpdate(deltaY: Float) {}
-    fun onVerticalSwitchDragEnd(deltaY: Float) {}
-    fun onHudStateChange(state: GestureHudState) {}
+    /**
+     * 手势 HUD 的持有者，由组合层注入。手势只通过它 [GestureHudStateHolder.begin] / [end] /
+     * [flash]，不直接改状态，因此"谁负责让提示消失"只有一个答案。
+     */
+    val hud: GestureHudStateHolder? get() = null
 
     fun getCurrentPositionMs(): Long = 0L
     fun getDurationMs(): Long = 0L
@@ -73,14 +74,11 @@ class DefaultPlayerGestureCallbacks(
     private val onDoubleTapPlayPause: () -> Unit,
     private val onFastForwardStart: (Float) -> Unit,
     private val onFastForwardEnd: () -> Unit,
-    private val onHudStateChange: (GestureHudState) -> Unit,
+    override val hud: GestureHudStateHolder? = null,
     private val onSeekTo: ((Long) -> Unit)? = null,
     private val onPlayPrevious: (() -> Unit)? = null,
     private val onPlayNext: (() -> Unit)? = null,
     private val getVideoBounds: (() -> androidx.compose.ui.geometry.Rect?)? = null,
-    private val onVerticalSwitchDragStart: (() -> Unit)? = null,
-    private val onVerticalSwitchDragUpdate: ((Float) -> Unit)? = null,
-    private val onVerticalSwitchDragEnd: ((Float) -> Unit)? = null,
     private val isPlaying: () -> Boolean = { true },
     private val areControlsVisible: () -> Boolean = { false },
     private val controlsGestureGuardMetrics: () -> ControlsGestureGuardMetrics = { ControlsGestureGuardMetrics.None },
@@ -195,18 +193,6 @@ class DefaultPlayerGestureCallbacks(
         onPlayNext?.invoke()
     }
 
-    override fun onVerticalSwitchDragStart() {
-        onVerticalSwitchDragStart?.invoke()
-    }
-
-    override fun onVerticalSwitchDragUpdate(deltaY: Float) {
-        onVerticalSwitchDragUpdate?.invoke(deltaY)
-    }
-
-    override fun onVerticalSwitchDragEnd(deltaY: Float) {
-        onVerticalSwitchDragEnd?.invoke(deltaY)
-    }
-
     override fun onZoomPan(zoomChange: Float, panDelta: Offset, centroid: Offset, isPinch: Boolean, rotationChange: Float) {
         onZoomChange.invoke(zoomChange, panDelta, centroid, isPinch, rotationChange)
     }
@@ -248,7 +234,7 @@ class DefaultPlayerGestureCallbacks(
             if (cur < 0) cur = 0.5f
             dragStartBrightness = cur
             val pct = (cur * 100).toInt()
-            onHudStateChange.invoke(GestureHudState.Brightness(pct, cur))
+            hud?.begin(GestureHudState.Brightness(pct, cur))
         }
     }
 
@@ -259,7 +245,7 @@ class DefaultPlayerGestureCallbacks(
             lp.screenBrightness = newBrightness
             act.window.attributes = lp
             val pct = (newBrightness * 100).toInt()
-            onHudStateChange.invoke(GestureHudState.Brightness(pct, newBrightness))
+            hud?.begin(GestureHudState.Brightness(pct, newBrightness))
         }
     }
 
@@ -275,7 +261,7 @@ class DefaultPlayerGestureCallbacks(
             deltaRatio = 0f,
             maxSystemVolume = maxVolume
         )
-        onHudStateChange.invoke(
+        hud?.begin(
             GestureHudState.Volume(
                 percent = initialResult.totalPercent,
                 volumeRatio = initialResult.volumeRatio
@@ -293,16 +279,12 @@ class DefaultPlayerGestureCallbacks(
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, result.systemVolume, 0)
             appliedSystemVolume = result.systemVolume
         }
-        onHudStateChange.invoke(
+        hud?.begin(
             GestureHudState.Volume(
                 percent = result.totalPercent,
                 volumeRatio = result.volumeRatio
             )
         )
-    }
-
-    override fun onHudStateChange(state: GestureHudState) {
-        onHudStateChange.invoke(state)
     }
 
     private fun Context.findActivity(): Activity? {

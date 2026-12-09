@@ -8,7 +8,9 @@ import android.os.SystemClock
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.component.sheet.SheetNavState
 import dev.gyro.feature.player.gesture.GestureHudState
+import dev.gyro.feature.player.gesture.GestureHudStateHolder
 import dev.gyro.feature.player.gesture.PlayerZoomState
+import dev.gyro.feature.player.gesture.rememberGestureHudState
 import dev.gyro.feature.player.gesture.rememberPlayerZoomState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -36,6 +38,7 @@ import kotlinx.coroutines.delay
 class PlayerState(
     val scrubState: PlayerScrubState,
     val zoomState: PlayerZoomState,
+    val gestureHud: GestureHudStateHolder,
     private val activity: Activity?,
 ) {
     var showControls by mutableStateOf(true)
@@ -81,7 +84,6 @@ class PlayerState(
     var hasManualOrientationOverride by mutableStateOf(false)
         internal set
 
-    var gestureHudState by mutableStateOf<GestureHudState>(GestureHudState.Idle)
 
     var lastInteractionTrigger by mutableLongStateOf(0L)
         private set
@@ -253,11 +255,13 @@ fun rememberPlayerState(
     activity: Activity?,
     scrubState: PlayerScrubState = remember { PlayerScrubState() },
     zoomState: PlayerZoomState = rememberPlayerZoomState(),
+    gestureHud: GestureHudStateHolder = rememberGestureHudState(),
 ): PlayerState {
-    return remember(activity, scrubState, zoomState) {
+    return remember(activity, scrubState, zoomState, gestureHud) {
         PlayerState(
             scrubState = scrubState,
             zoomState = zoomState,
+            gestureHud = gestureHud,
             activity = activity,
         )
     }

@@ -219,7 +219,7 @@ class PlayerGestureNode(
                     ) {
                         phase = Phase.SpeedBoost
                         callbacks.onFastForwardStart(config.longPressSpeed)
-                        callbacks.onHudStateChange(GestureHudState.Speed(config.longPressSpeed))
+                        callbacks.hud?.begin(GestureHudState.Speed(config.longPressSpeed))
                     }
                 }
             } else null
@@ -250,7 +250,7 @@ class PlayerGestureNode(
                     longPressJob = null
                     if (wasBoosting) {
                         callbacks.onFastForwardEnd()
-                        callbacks.onHudStateChange(GestureHudState.Idle)
+                        callbacks.hud?.end()
                     }
                 }
 
@@ -455,7 +455,7 @@ class PlayerGestureNode(
             when (val ended = phase) {
                 Phase.SpeedBoost -> {
                     callbacks.onFastForwardEnd()
-                    callbacks.onHudStateChange(GestureHudState.Idle)
+                    callbacks.hud?.end()
                     completedNormally = true
                     return@awaitEachGesture
                 }
@@ -483,6 +483,9 @@ class PlayerGestureNode(
                     if (ended.mode == DragMode.HORIZONTAL_SEEK) {
                         callbacks.onSeekEnd(lastSeekTargetMs)
                     }
+                    // 亮度 / 音量 / 倍速的 HUD 由 begin 常驻，必须在这里成对收尾；
+                    // 拖动进度的顶部时间已由 scrubState 驱动，这里不会重复。
+                    callbacks.hud?.end()
                     completedNormally = true
                     return@awaitEachGesture
                 }
@@ -498,7 +501,7 @@ class PlayerGestureNode(
                     when (val interrupted = phase) {
                         Phase.SpeedBoost -> {
                             callbacks.onFastForwardEnd()
-                            callbacks.onHudStateChange(GestureHudState.Idle)
+                            callbacks.hud?.end()
                         }
                         Phase.Zooming -> {
                             if (config.isZoomEnabled) {
@@ -509,7 +512,7 @@ class PlayerGestureNode(
                             if (interrupted.mode == DragMode.HORIZONTAL_SEEK) {
                                 callbacks.onSeekEnd(lastSeekTargetMs)
                             }
-                            callbacks.onHudStateChange(GestureHudState.Idle)
+                            callbacks.hud?.end()
                         }
                         Phase.Pending, Phase.Arbitrating -> Unit
                     }
@@ -547,11 +550,11 @@ class PlayerGestureNode(
 
                 accumulatedSeconds += config.doubleTapSeekSeconds
                 val currentSide = doubleTapSide ?: (if (isLeftSide) DoubleTapSide.LEFT else DoubleTapSide.RIGHT)
-                callbacks.onHudStateChange(GestureHudState.DoubleTap(currentSide, accumulatedSeconds))
+                callbacks.hud?.flash(GestureHudState.DoubleTap(currentSide, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
 
                 doubleTapJob?.cancel()
                 doubleTapJob = coroutineScope.launch {
-                    delay(650L)
+                    delay(DOUBLE_TAP_COMMIT_DELAY_MS)
                     val seekDelta = if (currentSide == DoubleTapSide.LEFT) {
                         -accumulatedSeconds * 1000L
                     } else {
@@ -560,8 +563,6 @@ class PlayerGestureNode(
                     callbacks.onDoubleTapSeek(seekDelta)
                     accumulatedSeconds = 0
                     doubleTapSide = null
-                    delay(400L)
-                    callbacks.onHudStateChange(GestureHudState.Idle)
                 }
                 return@awaitEachGesture
             }
@@ -582,32 +583,28 @@ class PlayerGestureNode(
                     val stepSeconds = config.doubleTapSeekSeconds
                     accumulatedSeconds = stepSeconds
                     doubleTapSide = DoubleTapSide.LEFT
-                    callbacks.onHudStateChange(GestureHudState.DoubleTap(DoubleTapSide.LEFT, accumulatedSeconds))
+                    callbacks.hud?.flash(GestureHudState.DoubleTap(DoubleTapSide.LEFT, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
 
                     doubleTapJob?.cancel()
                     doubleTapJob = coroutineScope.launch {
-                        delay(650L)
+                        delay(DOUBLE_TAP_COMMIT_DELAY_MS)
                         callbacks.onDoubleTapSeek(-accumulatedSeconds * 1000L)
                         accumulatedSeconds = 0
                         doubleTapSide = null
-                        delay(400L)
-                        callbacks.onHudStateChange(GestureHudState.Idle)
                     }
                 } else if (isRightSide && config.isDoubleTapSeekEnabled) {
                     // Right double-tap (Seek Forward)
                     val stepSeconds = config.doubleTapSeekSeconds
                     accumulatedSeconds = stepSeconds
                     doubleTapSide = DoubleTapSide.RIGHT
-                    callbacks.onHudStateChange(GestureHudState.DoubleTap(DoubleTapSide.RIGHT, accumulatedSeconds))
+                    callbacks.hud?.flash(GestureHudState.DoubleTap(DoubleTapSide.RIGHT, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
 
                     doubleTapJob?.cancel()
                     doubleTapJob = coroutineScope.launch {
-                        delay(650L)
+                        delay(DOUBLE_TAP_COMMIT_DELAY_MS)
                         callbacks.onDoubleTapSeek(accumulatedSeconds * 1000L)
                         accumulatedSeconds = 0
                         doubleTapSide = null
-                        delay(400L)
-                        callbacks.onHudStateChange(GestureHudState.Idle)
                     }
                 } else if (config.isDoubleTapPlayPauseEnabled) {
                     // Center double-tap (Play/Pause)
@@ -630,7 +627,8 @@ class PlayerGestureNode(
                     }
                     accumulatedSeconds = 0
                     doubleTapSide = null
-                    callbacks.onHudStateChange(GestureHudState.Idle)
+                    // 双击窗口已关闭且 seek 已提交：提示立即收起，与改造前一致。
+                    callbacks.hud?.hide()
                 }
 
                 lastTapTimestamp = now
@@ -672,4 +670,18 @@ fun Modifier.playerGestures(
 ): Modifier = this.then(PlayerGestureElement(config, callbacks))
 
 private const val ROTATION_SLOP_DEGREES = 8f
+
+/**
+ * 单击之后等待第二击、再提交 seek 的延迟。
+ *
+ * 与 [PlayerGestureConfig.doubleTapTimeoutMs] 不同：后者只决定"第二击还算不算叠加"，
+ * 这个延迟决定"什么时候真正跳转"，两者独立。
+ */
+private const val DOUBLE_TAP_COMMIT_DELAY_MS = 650L
+
+/** 提交 seek 后提示的停留，让用户看清跳到了哪。 */
+private const val DOUBLE_TAP_HUD_LINGER_MS = 400L
+
+/** HUD 从显示到收起的完整时长，由提交延迟推导，避免两个数字各写各的。 */
+private const val DOUBLE_TAP_HUD_MS = DOUBLE_TAP_COMMIT_DELAY_MS + DOUBLE_TAP_HUD_LINGER_MS
 

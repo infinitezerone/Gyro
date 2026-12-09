@@ -1,5 +1,8 @@
 package dev.gyro.feature.player
 
+import kotlinx.coroutines.Dispatchers
+import dev.gyro.feature.player.gesture.GestureHudStateHolder
+import kotlinx.coroutines.CoroutineScope
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 import dev.gyro.feature.player.gesture.PlayerZoomState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +26,7 @@ class PlayerStateTest {
     private fun state() = PlayerState(
         scrubState = PlayerScrubState(),
         zoomState = PlayerZoomState(),
+        gestureHud = GestureHudStateHolder(CoroutineScope(Dispatchers.Unconfined)),
         activity = null,
     )
 
@@ -58,6 +62,7 @@ class PlayerStateTest {
         val subject = PlayerState(
             scrubState = PlayerScrubState(),
             zoomState = PlayerZoomState(),
+            gestureHud = GestureHudStateHolder(CoroutineScope(Dispatchers.Unconfined)),
             activity = null,
         )
         subject.showNotice("  ")

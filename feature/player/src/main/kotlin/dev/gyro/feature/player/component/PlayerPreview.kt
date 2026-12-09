@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component
 
 import dev.gyro.feature.player.gesture.DoubleTapSide
 import dev.gyro.feature.player.gesture.GestureHudState
+import dev.gyro.feature.player.gesture.rememberGestureHudState
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShaderEntry
 import dev.gyro.core.model.GlslShaderState
@@ -414,7 +415,7 @@ fun PlayerDoubleTapHudPreview() {
             .background(Color(0xFF101010))
     ) {
         PlayerHudOverlay(
-            hudState = GestureHudState.DoubleTap(DoubleTapSide.RIGHT, 10),
+            hud = rememberGestureHudState(GestureHudState.DoubleTap(DoubleTapSide.RIGHT, 10)),
             scrubState = remember { PlayerScrubState() },
             durationMs = { 45 * 60_000L }
         )
@@ -435,7 +436,7 @@ fun PlayerVolumeBrightnessHudPreview() {
             .background(Color(0xFF101010))
     ) {
         PlayerHudOverlay(
-            hudState = GestureHudState.Volume(volumeRatio = 0.75f, percent = 75),
+            hud = rememberGestureHudState(GestureHudState.Volume(volumeRatio = 0.75f, percent = 75)),
             scrubState = remember { PlayerScrubState() },
             durationMs = { 45 * 60_000L }
         )
@@ -456,7 +457,7 @@ fun PlayerBrightnessHudPreview() {
             .background(Color(0xFFEAEAEA))
     ) {
         PlayerHudOverlay(
-            hudState = GestureHudState.Brightness(brightnessRatio = 0.20f, percent = 20),
+            hud = rememberGestureHudState(GestureHudState.Brightness(brightnessRatio = 0.20f, percent = 20)),
             scrubState = remember { PlayerScrubState() },
             durationMs = { 45 * 60_000L }
         )

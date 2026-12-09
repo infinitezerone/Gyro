@@ -35,7 +35,6 @@ sealed class GestureHudState {
     data class Brightness(val percent: Int, val brightnessRatio: Float) : GestureHudState()
     data class DoubleTap(val side: DoubleTapSide, val seconds: Int) : GestureHudState()
     data class Speed(val speed: Float) : GestureHudState()
-    data class SwitchVideo(val isNext: Boolean) : GestureHudState()
 }
 
 /**
@@ -70,14 +69,11 @@ fun Modifier.playerGestures(
     onDoubleTapPlayPause: () -> Unit,
     onFastForwardStart: (Float) -> Unit,
     onFastForwardEnd: () -> Unit,
-    onHudStateChange: (GestureHudState) -> Unit,
+    hud: GestureHudStateHolder? = null,
     onSeekTo: ((Long) -> Unit)? = null,
     onPlayPrevious: (() -> Unit)? = null,
     onPlayNext: (() -> Unit)? = null,
     videoBounds: (() -> androidx.compose.ui.geometry.Rect?)? = null,
-    onVerticalSwitchDragStart: (() -> Unit)? = null,
-    onVerticalSwitchDragUpdate: ((Float) -> Unit)? = null,
-    onVerticalSwitchDragEnd: ((Float) -> Unit)? = null,
     controlsVisible: () -> Boolean = { false },
     isPanningEnabled: (() -> Boolean)? = null,
     windowLayout: PlayerWindowLayout? = null,
@@ -132,14 +128,10 @@ fun Modifier.playerGestures(
     val currentOnDoubleTapPlayPause by rememberUpdatedState(onDoubleTapPlayPause)
     val currentOnFastForwardStart by rememberUpdatedState(onFastForwardStart)
     val currentOnFastForwardEnd by rememberUpdatedState(onFastForwardEnd)
-    val currentOnHudStateChange by rememberUpdatedState(onHudStateChange)
     val currentOnSeekTo by rememberUpdatedState(onSeekTo)
     val currentOnPlayPrevious by rememberUpdatedState(onPlayPrevious)
     val currentOnPlayNext by rememberUpdatedState(onPlayNext)
     val currentVideoBounds by rememberUpdatedState(videoBounds)
-    val currentOnVerticalSwitchDragStart by rememberUpdatedState(onVerticalSwitchDragStart)
-    val currentOnVerticalSwitchDragUpdate by rememberUpdatedState(onVerticalSwitchDragUpdate)
-    val currentOnVerticalSwitchDragEnd by rememberUpdatedState(onVerticalSwitchDragEnd)
 
     // Key solely on (context, scrubState) so DefaultPlayerGestureCallbacks (and its drag-start
     // volume/brightness state) is never recreated mid-drag when HUD updates arrive.
@@ -160,7 +152,7 @@ fun Modifier.playerGestures(
             onDoubleTapPlayPause = { currentOnDoubleTapPlayPause() },
             onFastForwardStart = { speed -> currentOnFastForwardStart(speed) },
             onFastForwardEnd = { currentOnFastForwardEnd() },
-            onHudStateChange = { state -> currentOnHudStateChange(state) },
+            hud = hud,
             onSeekTo = { targetMs ->
                 val seek = currentOnSeekTo
                 if (seek != null) {
@@ -172,9 +164,6 @@ fun Modifier.playerGestures(
             onPlayPrevious = { currentOnPlayPrevious?.invoke() },
             onPlayNext = { currentOnPlayNext?.invoke() },
             getVideoBounds = { currentVideoBounds?.invoke() },
-            onVerticalSwitchDragStart = { currentOnVerticalSwitchDragStart?.invoke() },
-            onVerticalSwitchDragUpdate = { deltaY -> currentOnVerticalSwitchDragUpdate?.invoke(deltaY) },
-            onVerticalSwitchDragEnd = { deltaY -> currentOnVerticalSwitchDragEnd?.invoke(deltaY) },
             isPlaying = { isPlayingState },
             areControlsVisible = { controlsVisibleState() },
             controlsGestureGuardMetrics = { controlsGuardMetricsState },

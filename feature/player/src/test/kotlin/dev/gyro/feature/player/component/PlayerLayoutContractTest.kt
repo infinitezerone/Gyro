@@ -18,6 +18,7 @@ import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerWindowLayout
+import dev.gyro.feature.player.gesture.rememberGestureHudState
 import dev.gyro.feature.player.gesture.GestureHudState
 import dev.gyro.feature.player.gesture.computeControlsGestureGuardMetrics
 import dev.gyro.feature.player.gesture.isInControlsBrightnessVolumeGuardZone
@@ -215,7 +216,7 @@ class PlayerLayoutContractTest {
                         windowLayout = layout,
                     )
                     PlayerHudOverlay(
-                        hudState = hudState,
+                        hud = rememberGestureHudState(hudState),
                         scrubState = PlayerScrubState(),
                         durationMs = { 120_000L },
                         windowLayout = layout,

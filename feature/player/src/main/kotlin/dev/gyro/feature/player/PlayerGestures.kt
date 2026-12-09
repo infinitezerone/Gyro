@@ -99,8 +99,8 @@ internal fun rememberPlayerGestureModifier(
             val restoreSpeed = priorSpeedBeforeBoost ?: 1.0f
             priorSpeedBeforeBoost = null
             viewModel.setSpeed(restoreSpeed)
-            if (playerState.gestureHudState is GestureHudState.Speed) {
-                playerState.gestureHudState = GestureHudState.Idle
+            if (playerState.gestureHud.current is GestureHudState.Speed) {
+                playerState.gestureHud.hide()
             }
         }
     }
@@ -164,7 +164,7 @@ internal fun rememberPlayerGestureModifier(
             if (isPlaying) {
                 priorSpeedBeforeBoost = speed
                 viewModel.setSpeed(targetSpeed)
-                playerState.gestureHudState = GestureHudState.Speed(targetSpeed)
+                playerState.gestureHud.begin(GestureHudState.Speed(targetSpeed))
             }
         },
         onFastForwardEnd = {
@@ -173,13 +173,11 @@ internal fun rememberPlayerGestureModifier(
                 viewModel.setSpeed(restoreSpeed)
                 priorSpeedBeforeBoost = null
             }
-            if (playerState.gestureHudState is GestureHudState.Speed) {
-                playerState.gestureHudState = GestureHudState.Idle
+            if (playerState.gestureHud.current is GestureHudState.Speed) {
+                playerState.gestureHud.hide()
             }
         },
-        onHudStateChange = { newState ->
-            playerState.gestureHudState = newState
-        },
+        hud = playerState.gestureHud,
         onSeekTo = { targetMs ->
             // Commit the gesture seek only. Control-layer visibility is owned by the
             // auto-hide timer in PlayerState, not by gesture callbacks.

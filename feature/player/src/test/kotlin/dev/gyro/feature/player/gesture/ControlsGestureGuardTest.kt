@@ -1,5 +1,7 @@
 package dev.gyro.feature.player.gesture
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
@@ -347,7 +349,7 @@ class ControlsGestureGuardTest {
             onDoubleTapPlayPause = {},
             onFastForwardStart = {},
             onFastForwardEnd = {},
-            onHudStateChange = {},
+
             areControlsVisible = { visible },
             controlsGestureGuardMetrics = { currentMetrics },
         )

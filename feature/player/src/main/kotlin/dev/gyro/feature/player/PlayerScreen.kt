@@ -769,7 +769,7 @@ private fun BoxScope.PlayerHudHost(
 ) {
     if (!isPipLayout && !hideChrome) {
         PlayerHudOverlay(
-            hudState = playerState.gestureHudState,
+            hud = playerState.gestureHud,
             scrubState = scrubState,
             durationMs = durationMs,
             windowLayout = windowLayout,
