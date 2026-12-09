@@ -17,11 +17,11 @@ import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.StreamUrlParser
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -49,8 +49,8 @@ class CollectionDetailViewModel @AssistedInject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val _events = MutableSharedFlow<CollectionDetailEvent>()
-    val events: SharedFlow<CollectionDetailEvent> = _events.asSharedFlow()
+    private val _events = Channel<CollectionDetailEvent>(Channel.BUFFERED)
+    val events: Flow<CollectionDetailEvent> = _events.receiveAsFlow()
 
     val viewMode: StateFlow<PlaylistViewMode> = settingsRepository.settings
         .map { PlaylistViewMode.fromSettingsValue(it.collectionDetailViewMode) }
@@ -191,7 +191,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
         } else {
             context.getString(dev.gyro.core.designsystem.R.string.collection_import_none)
         }
-        viewModelScope.launch { _events.emit(CollectionDetailEvent.ShowMessage(message)) }
+        viewModelScope.launch { _events.send(CollectionDetailEvent.ShowMessage(message)) }
     }
 
     fun createFolder(title: String, onCreated: (FavoriteNode) -> Unit = {}) {

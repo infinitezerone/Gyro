@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
@@ -51,7 +52,6 @@ import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroLoadingState
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -84,7 +84,7 @@ fun FolderDetailScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
 
     var favoriteTargetItem by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showFavoritePicker by remember { mutableStateOf(false) }
@@ -111,7 +111,7 @@ fun FolderDetailScreen(
                     )
                 }
                 is FolderDetailEvent.ShowMessage -> {
-                    snackbarHostState.showSnackbar(event.message)
+                    snackbarHostState.showTransient(event.message)
                 }
             }
         }
@@ -160,7 +160,6 @@ fun FolderDetailScreen(
         } else {
             GyroAdaptiveWidthDefaults.MediaListMaxWidth
         },
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             FolderDetailTopBar(
                 isSearching = uiState.isSearching,

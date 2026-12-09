@@ -30,7 +30,7 @@ interface PlayerGestureCallbacks {
     fun onResetZoom() {}
     fun onSettleZoom() {}
     fun onSeekStart(currentPosMs: Long) {}
-    fun onSeekUpdate(targetMs: Long, deltaMs: Long, totalMs: Long) {}
+    fun onSeekUpdate(targetMs: Long, totalMs: Long) {}
     fun onSeekEnd(finalMs: Long) {}
     fun onBrightnessStart() {}
     fun onBrightnessUpdate(deltaRatio: Float) {}
@@ -222,11 +222,10 @@ class DefaultPlayerGestureCallbacks(
         }
     }
 
-    override fun onSeekUpdate(targetMs: Long, deltaMs: Long, totalMs: Long) {
+    override fun onSeekUpdate(targetMs: Long, totalMs: Long) {
         if (totalMs > 0L) {
             val fraction = (targetMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
             scrubState?.update(fraction)
-            onHudStateChange.invoke(GestureHudState.Seek(targetMs, deltaMs, totalMs))
         }
     }
 

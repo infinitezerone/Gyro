@@ -64,6 +64,7 @@ object GyroFloatingPageScaffoldDefaults {
 
     /** 无悬浮底栏时，给滚动内容留出的底部避让。 */
     val ContentBottomClearanceNoBar: Dp = 24.dp
+
 }
 
 /**
@@ -88,7 +89,6 @@ fun GyroFloatingPageScaffold(
     floatingBottomBar: (@Composable () -> Unit)? = null,
     floatingBottomBarSink: Dp = GyroFloatingPageScaffoldDefaults.FloatingChromeSink,
     floatingActionButton: (@Composable () -> Unit)? = null,
-    snackbarHost: @Composable () -> Unit = {},
     content: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
     val windowMetrics = rememberGyroWindowMetrics()
@@ -176,7 +176,7 @@ fun GyroFloatingPageScaffold(
                         .navigationBarsPadding()
                         .padding(start = 16.dp, end = 16.dp, bottom = effectiveBottomBarSink),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     floatingBottomBar()
                     floatingActionButton()
@@ -207,15 +207,6 @@ fun GyroFloatingPageScaffold(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(safeHorizontalInsets)
-                .navigationBarsPadding()
-                .fillMaxWidth(),
-        ) {
-            snackbarHost()
-        }
     }
 }
 

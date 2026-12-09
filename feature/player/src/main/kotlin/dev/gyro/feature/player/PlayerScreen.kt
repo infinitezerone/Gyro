@@ -1198,7 +1198,7 @@ private fun BoxScope.PlayerSkipSegmentHost(
         pendingAutoSkipUndo != null &&
         !isPipLayout && !hideChrome && !playerState.isLocked &&
         !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
-    val pillPaddingEnd = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
+    val pillPaddingStart = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
     val pillPaddingBottom = if (playerState.showControls) {
         if (isLandscape) 124.dp else 132.dp
     } else {
@@ -1213,9 +1213,9 @@ private fun BoxScope.PlayerSkipSegmentHost(
         onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
         onDismiss = { kind -> dismissedSkipKinds = dismissedSkipKinds + kind },
         modifier = Modifier
-            .align(Alignment.BottomEnd)
+            .align(Alignment.BottomStart)
             .navigationBarsPadding()
-            .padding(end = pillPaddingEnd, bottom = pillPaddingBottom),
+            .padding(start = pillPaddingStart, bottom = pillPaddingBottom),
     )
 
     PlayerSkipUpcomingPill(
@@ -1229,9 +1229,9 @@ private fun BoxScope.PlayerSkipSegmentHost(
             dismissedSkipKinds = dismissedSkipKinds + kind
         },
         modifier = Modifier
-            .align(Alignment.BottomEnd)
+            .align(Alignment.BottomStart)
             .navigationBarsPadding()
-            .padding(end = pillPaddingEnd, bottom = pillPaddingBottom),
+            .padding(start = pillPaddingStart, bottom = pillPaddingBottom),
     )
 
     PlayerSkipUndoPill(
@@ -1244,8 +1244,8 @@ private fun BoxScope.PlayerSkipSegmentHost(
             onClearAutoSkipUndo()
         },
         modifier = Modifier
-            .align(Alignment.BottomEnd)
+            .align(Alignment.BottomStart)
             .navigationBarsPadding()
-            .padding(end = pillPaddingEnd, bottom = pillPaddingBottom),
+            .padding(start = pillPaddingStart, bottom = pillPaddingBottom),
     )
 }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +23,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
@@ -39,7 +40,6 @@ import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalThemeRevealController
@@ -134,7 +134,7 @@ fun SettingsContent(
     var showOrientationSheet by remember { mutableStateOf(false) }
     var showClearCacheConfirm by remember { mutableStateOf(false) }
     var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -143,7 +143,6 @@ fun SettingsContent(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.settings_title),
@@ -339,7 +338,7 @@ fun SettingsContent(
                                     showClearCacheConfirm = true
                                 } else {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar(
+                                        snackbarHostState.showTransient(
                                             resources.getString(R.string.settings_clear_cache_empty),
                                         )
                                     }
@@ -442,7 +441,7 @@ fun SettingsContent(
                 onClearCache { freed ->
                     val freedText = Formatter.formatShortFileSize(context, freed.coerceAtLeast(0L))
                     scope.launch {
-                        snackbarHostState.showSnackbar(
+                        snackbarHostState.showTransient(
                             resources.getString(R.string.settings_clear_cache_done, freedText),
                         )
                     }

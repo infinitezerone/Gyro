@@ -134,6 +134,7 @@ fun GyroFloatingSearchTopBar(
     backContentDescription: String = stringResource(R.string.cd_close_search),
     autoFocus: Boolean = true,
     onSubmit: () -> Unit = {},
+    searchAction: (() -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -168,6 +169,7 @@ fun GyroFloatingSearchTopBar(
                 keyboardController?.hide()
             },
             focusRequester = focusRequester,
+            searchAction = searchAction,
             modifier = Modifier.weight(1f),
         )
     }

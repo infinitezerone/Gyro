@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
@@ -52,7 +53,6 @@ import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroLoadingState
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaFolderRow
 import dev.gyro.core.designsystem.icon.GyroIcons
@@ -92,7 +92,7 @@ fun SearchScreen(
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val resources = LocalResources.current
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var favoriteTargetItem by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -120,7 +120,7 @@ fun SearchScreen(
                     )
                 }
                 is SearchUiEvent.ShowMessage -> {
-                    snackbarHostState.showSnackbar(event.message)
+                    snackbarHostState.showTransient(event.message)
                 }
             }
         }
@@ -156,15 +156,15 @@ fun SearchScreen(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingSearchTopBar(
-                query = uiState.query,
+                query = uiState.draftQuery,
                 onQueryChange = viewModel::onQueryChange,
                 placeholder = stringResource(uiState.scope.searchHintRes()),
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.action_back),
                 onSubmit = submitAndHideKeyboard,
+                searchAction = submitAndHideKeyboard,
             )
         },
     ) { contentPadding ->
@@ -173,6 +173,7 @@ fun SearchScreen(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+            // 历史面板看「已提交」而不是草稿：打了字没提交时结果仍是全量，页面不该假装在搜。
             if (uiState.query.isBlank()) {
                 recentSearchesSection(
                     recentSearches = uiState.recentSearches,

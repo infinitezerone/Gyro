@@ -50,10 +50,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.SnackbarKind
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroAlertDialog
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
@@ -72,7 +74,7 @@ fun MpvConfigEditorScreen(
     viewModel: MpvConfigEditorViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -80,11 +82,11 @@ fun MpvConfigEditorScreen(
     // Listen to user message events
     LaunchedEffect(uiState.userMessageRes, uiState.errorMessage) {
         uiState.userMessageRes?.let { resId ->
-            snackbarHostState.showSnackbar(resources.getString(resId))
+            snackbarHostState.showTransient(resources.getString(resId), SnackbarKind.CONFIRM)
             viewModel.dismissMessage()
         }
         uiState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            snackbarHostState.showTransient(error, SnackbarKind.ERROR)
             viewModel.dismissMessage()
         }
     }
@@ -110,7 +112,10 @@ fun MpvConfigEditorScreen(
         onCopy = {
             clipboardManager.setText(AnnotatedString(uiState.content))
             coroutineScope.launch {
-                snackbarHostState.showSnackbar(resources.getString(R.string.mpv_config_copied_toast))
+                snackbarHostState.showTransient(
+                    resources.getString(R.string.mpv_config_copied_toast),
+                    SnackbarKind.CONFIRM,
+                )
             }
         },
         onHelp = { viewModel.showHelp(true) },
@@ -151,7 +156,6 @@ fun MpvConfigEditorContent(
             .imePadding(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.mpv_config_title),

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +32,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
@@ -44,7 +45,6 @@ import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
 import dev.gyro.core.designsystem.component.GyroOptionItem
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
@@ -86,12 +86,12 @@ fun CollectionDetailScreen(
         sortFavoriteNodes(state.children, state.childCounts, sortOrder)
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             if (event is CollectionDetailEvent.ShowMessage) {
-                snackbarHostState.showSnackbar(event.message)
+                snackbarHostState.showTransient(event.message)
             }
         }
     }
@@ -104,7 +104,6 @@ fun CollectionDetailScreen(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.MediaListMaxWidth,
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = state.title,

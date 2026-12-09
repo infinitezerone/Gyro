@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
@@ -31,7 +32,6 @@ import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
 import dev.gyro.core.designsystem.component.SubtitleFontPickerSheet
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.SubtitlePreviewCard
@@ -59,7 +59,7 @@ fun SubtitleSettingsScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFonts by viewModel.subtitleFonts.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
 
     SubtitleSettingsContent(
         settings = settings,
@@ -109,7 +109,7 @@ fun SubtitleSettingsContent(
     onDeleteStylePreset: (String) -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
     modifier: Modifier = Modifier,
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
@@ -123,7 +123,6 @@ fun SubtitleSettingsContent(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             GyroFloatingTopBar(
                 title = stringResource(R.string.settings_subtitle_title),

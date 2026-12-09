@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +40,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroButton
@@ -129,7 +129,7 @@ fun SubtitleFontsScreen(
     }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
 
     val showImportNotice: (SubtitleFontImportResult) -> Unit = { result ->
         val skippedOrFailed = result.skippedCount + result.failedCount
@@ -145,7 +145,7 @@ fun SubtitleFontsScreen(
             )
             else -> resources.getString(R.string.sub_fonts_import_none)
         }
-        scope.launch { snackbarHostState.showSnackbar(message) }
+        scope.launch { snackbarHostState.showTransient(message) }
     }
 
     val fontFilesLauncher = rememberLauncherForActivityResult(
@@ -164,7 +164,7 @@ fun SubtitleFontsScreen(
             scope.launch {
                 val scan = viewModel.scanSubtitleFontFolder(treeUri)
                 if (scan.isEmpty) {
-                    snackbarHostState.showSnackbar(
+                    snackbarHostState.showTransient(
                         resources.getString(R.string.sub_fonts_folder_scan_empty),
                     )
                 } else {
@@ -251,7 +251,6 @@ fun SubtitleFontsScreen(
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             Box {
                 GyroButton(

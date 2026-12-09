@@ -38,7 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -70,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
@@ -89,7 +90,6 @@ import dev.gyro.core.designsystem.component.GyroFolderIcon
 import dev.gyro.core.designsystem.component.GyroLoadingState
 import dev.gyro.core.designsystem.component.GyroMediaDetailsDialog
 import dev.gyro.core.designsystem.component.GyroSearchBar
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroSortFieldOption
 import dev.gyro.core.designsystem.component.GyroSortMenu
 import dev.gyro.core.designsystem.component.GyroTopBarMode
@@ -136,7 +136,7 @@ fun RemoteBrowserScreen(
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val gridState = rememberLazyGridState()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
@@ -153,7 +153,7 @@ fun RemoteBrowserScreen(
         viewModel.events.collect { event ->
             when (event) {
                 RemoteBrowserEvent.SourceDeleted -> onBack()
-                is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
             }
         }
     }
@@ -324,7 +324,6 @@ fun RemoteBrowserScreen(
         } else {
             GyroAdaptiveWidthDefaults.MediaListMaxWidth
         },
-        snackbarHost = { GyroSnackbarHost(snackbarHostState) },
         topBar = {
             if (state.isSearching) {
                 GyroFloatingSearchTopBar(
@@ -332,6 +331,8 @@ fun RemoteBrowserScreen(
                     onQueryChange = viewModel::onSearchQueryChange,
                     placeholder = stringResource(R.string.remote_search_current_dir_hint),
                     onBack = { viewModel.toggleSearch(false) },
+                    onSubmit = viewModel::submitSearch,
+                    searchAction = viewModel::submitSearch,
                 )
             } else {
                 var showMoreMenu by remember { mutableStateOf(false) }

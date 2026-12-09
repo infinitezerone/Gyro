@@ -43,7 +43,7 @@ private fun SkipActionPillContainer(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = Color.Black.copy(alpha = 0.72f),
+        color = Color.Black.copy(alpha = 0.60f),
         content = content,
     )
 }
@@ -87,8 +87,8 @@ internal fun PlayerSkipSegmentPill(
 ) {
     AnimatedVisibility(
         visible = visible && segment != null,
-        enter = fadeIn() + slideInHorizontally { it / 2 },
-        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        enter = fadeIn() + slideInHorizontally { -it / 2 },
+        exit = fadeOut() + slideOutHorizontally { -it / 2 },
         modifier = modifier,
     ) {
         if (segment == null) return@AnimatedVisibility
@@ -164,8 +164,8 @@ internal fun PlayerSkipUndoPill(
 ) {
     AnimatedVisibility(
         visible = visible && kind != null,
-        enter = fadeIn() + slideInHorizontally { it / 2 },
-        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        enter = fadeIn() + slideInHorizontally { -it / 2 },
+        exit = fadeOut() + slideOutHorizontally { -it / 2 },
         modifier = modifier,
     ) {
         if (kind == null) return@AnimatedVisibility
@@ -216,8 +216,8 @@ internal fun PlayerSkipUpcomingPill(
 ) {
     AnimatedVisibility(
         visible = visible && upcoming != null,
-        enter = fadeIn() + slideInHorizontally { it / 2 },
-        exit = fadeOut() + slideOutHorizontally { it / 2 },
+        enter = fadeIn() + slideInHorizontally { -it / 2 },
+        exit = fadeOut() + slideOutHorizontally { -it / 2 },
         modifier = modifier,
     ) {
         if (upcoming == null) return@AnimatedVisibility

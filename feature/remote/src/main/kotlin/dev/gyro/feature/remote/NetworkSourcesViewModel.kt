@@ -26,12 +26,12 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -74,8 +74,8 @@ class NetworkSourcesViewModel @Inject constructor(
     remoteConnectionStatusStore: RemoteConnectionStatusStore,
 ) : ViewModel() {
 
-    private val _events = MutableSharedFlow<NetworkSourcesUiEvent>()
-    val events: SharedFlow<NetworkSourcesUiEvent> = _events.asSharedFlow()
+    private val _events = Channel<NetworkSourcesUiEvent>(Channel.BUFFERED)
+    val events: Flow<NetworkSourcesUiEvent> = _events.receiveAsFlow()
 
     val remoteConnectionStatuses: StateFlow<Map<String, RemoteConnectionStatus>> =
         remoteConnectionStatusStore.statuses
@@ -127,7 +127,7 @@ class NetworkSourcesViewModel @Inject constructor(
     fun deleteRemoteSource(id: String) {
         viewModelScope.launch {
             deleteRemoteSourceUseCase(id)
-            _events.emit(NetworkSourcesUiEvent.ShowMessage("服务器已删除"))
+            _events.send(NetworkSourcesUiEvent.ShowMessage("服务器已删除"))
         }
     }
 
@@ -173,14 +173,14 @@ class NetworkSourcesViewModel @Inject constructor(
                 parentId = parentId,
                 cachedFolders = cachedFolders,
             )
-            _events.emit(NetworkSourcesUiEvent.ActionFeedback(outcome))
+            _events.send(NetworkSourcesUiEvent.ActionFeedback(outcome))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
             val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
-            _events.emit(NetworkSourcesUiEvent.ActionFeedback(outcome))
+            _events.send(NetworkSourcesUiEvent.ActionFeedback(outcome))
         }
     }
 
@@ -288,6 +288,6 @@ class NetworkSourcesViewModel @Inject constructor(
         val folderTitle = newFolderName?.takeIf { it.isNotBlank() }
             ?: favoritesRepository.getNode(targetFolderId)?.title
             ?: "合集"
-        _events.emit(NetworkSourcesUiEvent.ShowMessage("已加入「${folderTitle}」（${addedCount} 项）"))
+        _events.send(NetworkSourcesUiEvent.ShowMessage("已加入「${folderTitle}」（${addedCount} 项）"))
     }
 }

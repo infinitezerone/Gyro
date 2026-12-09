@@ -1,6 +1,5 @@
 package dev.gyro.core.designsystem.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -14,10 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 
 /**
@@ -37,9 +36,10 @@ fun GyroSnackbarHost(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .widthIn(max = 480.dp),
             shape = RoundedCornerShape(16.dp),
-            color = GyroColors.PanelCardElevated,
-            border = BorderStroke(1.dp, GyroColors.PanelBorder),
-            shadowElevation = 6.dp,
+            // 半透明黑底白字：与播放器 HUD、跳过提示同一套语言，主题切换时也不需要换色。
+            color = Color.Black.copy(alpha = 0.78f),
+            border = null,
+            shadowElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -49,7 +49,7 @@ fun GyroSnackbarHost(
                 Text(
                     text = data.visuals.message,
                     style = GyroTypography.Body,
-                    color = GyroColors.TextPrimary,
+                    color = Color.White.copy(alpha = 0.94f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -59,7 +59,7 @@ fun GyroSnackbarHost(
                         text = label,
                         style = GyroTypography.Body,
                         fontWeight = FontWeight.SemiBold,
-                        color = GyroColors.PrimaryLight,
+                        color = Color.White,
                         modifier = Modifier
                             .clickable { data.performAction() }
                             .padding(horizontal = 4.dp, vertical = 2.dp),

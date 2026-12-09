@@ -1,5 +1,12 @@
 package dev.gyro.player
 
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.GyroSnackbarHost
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -169,36 +176,44 @@ class MainActivity : AppCompatActivity() {
                     dynamicColor = themeSettings.dynamicColor,
                 ) {
                     GyroBottomSheetHost {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = GyroColors.Background
-                        ) {
-                            if (uiState is MainActivityUiState.Success) {
-                                GyroNavDisplay(
-                                    appState = appState,
-                                    viewModel = viewModel,
-                                    onFinish = {
-                                        // Root-level Back on an external-start stack finishes the
-                                        // Activity without popping the Player entry, so the entry's
-                                        // disposal guard never fires and the session would survive
-                                        // into the next launch. End it here explicitly; idempotent.
-                                        viewModel.onPlayerDestinationRemoved()
-                                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                        }
-                                        finish()
-                                    },
-                                    onPlayerExited = {
-                                        viewModel.onPlayerDestinationRemoved()
-                                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Box(modifier = Modifier.fillMaxSize())
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = GyroColors.Background
+                            ) {
+                                if (uiState is MainActivityUiState.Success) {
+                                    GyroNavDisplay(
+                                        appState = appState,
+                                        viewModel = viewModel,
+                                        onFinish = {
+                                            // Root-level Back on an external-start stack finishes the
+                                            // Activity without popping the Player entry, so the entry's
+                                            // disposal guard never fires and the session would survive
+                                            // into the next launch. End it here explicitly; idempotent.
+                                            viewModel.onPlayerDestinationRemoved()
+                                            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                            }
+                                            finish()
+                                        },
+                                        onPlayerExited = {
+                                            viewModel.onPlayerDestinationRemoved()
+                                            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Box(modifier = Modifier.fillMaxSize())
+                                }
                             }
+                            GyroSnackbarHost(
+                                hostState = LocalSnackbarHostState.current,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .offset(y = SnackbarCenterOffset),
+                            )
                         }
                     }
                 }
@@ -242,3 +257,6 @@ private data class ThemeSettings(
     val darkTheme: Boolean,
     val dynamicColor: Boolean,
 )
+
+/** 全局轻提示的位置：屏幕正中偏上，避开底部手势区与播放器控制条。 */
+private val SnackbarCenterOffset = (-96).dp

@@ -6,9 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,13 +27,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
+import dev.gyro.core.designsystem.component.SnackbarKind
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.common.permission.MediaPermissionState
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
-import dev.gyro.core.designsystem.component.GyroSnackbarHost
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.rememberCollapseProgress
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
@@ -127,7 +128,7 @@ fun HomeScreen(
         onReturnedFromSettings = localViewModel::onReturnedFromMediaSettings,
     )
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
     val coroutineScope = rememberCoroutineScope()
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
@@ -169,7 +170,7 @@ fun HomeScreen(
                     )
                 }
                 is NetworkSourcesUiEvent.ShowMessage -> {
-                    snackbarHostState.showSnackbar(event.message)
+                    snackbarHostState.showTransient(event.message)
                 }
             }
         }
@@ -196,7 +197,7 @@ fun HomeScreen(
                 onGranted = { onOpenRemoteSource(id) },
                 onDenied = {
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar(localNetworkDeniedMsg)
+                        snackbarHostState.showTransient(localNetworkDeniedMsg, SnackbarKind.ERROR)
                     }
                 },
             )
@@ -206,7 +207,7 @@ fun HomeScreen(
                 onGranted = { onOpenRemoteBrowser(id, initialPath) },
                 onDenied = {
                     coroutineScope.launch {
-                        snackbarHostState.showSnackbar(localNetworkDeniedMsg)
+                        snackbarHostState.showTransient(localNetworkDeniedMsg, SnackbarKind.ERROR)
                     }
                 },
             )
@@ -232,8 +233,9 @@ fun HomeScreen(
         onHideFolder = { folderId, displayName ->
             localViewModel.hideFolder(folderId)
             coroutineScope.launch {
-                snackbarHostState.showSnackbar(
+                snackbarHostState.showTransient(
                     resources.getString(R.string.folder_hidden_toast_fmt, displayName),
+                    SnackbarKind.CONFIRM,
                 )
             }
         },
@@ -269,7 +271,7 @@ fun HomeScreen(
             )
         },
         onShowMessage = { message ->
-            coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+            coroutineScope.launch { snackbarHostState.showTransient(message) }
         },
         favoriteFolders = favoriteFolders,
         favoritesViewModel = favoritesViewModel,
@@ -333,7 +335,7 @@ fun HomeContent(
     onSelectNetworkSourceSortOrder: (NetworkSourceSortOrder) -> Unit = {},
     modifier: Modifier = Modifier,
     isPermissionPermanentlyDenied: Boolean = false,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
     favoritesViewModel: FavoritesViewModel? = null,
     onTabChanged: (HomeTab) -> Unit = {},
 ) {
@@ -371,14 +373,6 @@ fun HomeContent(
             GyroAdaptiveWidthDefaults.FolderGridMaxWidth
         } else {
             GyroAdaptiveWidthDefaults.MediaListMaxWidth
-        },
-        snackbarHost = {
-            GyroSnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(bottom = 88.dp),
-            )
         },
         topBar = {
             HomeTopBar(
@@ -419,7 +413,7 @@ fun HomeContent(
                 HomeTab.PLAYLIST -> stringResource(R.string.playlist_new)
             }
             Box(
-                modifier = Modifier.height(56.dp),
+                modifier = Modifier.size(60.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 GyroCircleActionButton(
@@ -460,7 +454,7 @@ fun HomeContent(
                     },
                     icon = fabIcon,
                     contentDescription = fabDescription,
-                    size = 56.dp,
+                    size = 60.dp,
                     iconSize = 26.dp,
                     containerColor = baseContainer,
                     contentColor = GyroColors.Primary,

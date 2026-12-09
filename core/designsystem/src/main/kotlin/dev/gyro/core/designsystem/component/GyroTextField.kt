@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -295,6 +296,7 @@ fun GyroSearchBar(
     modifier: Modifier = Modifier,
     onSubmit: () -> Unit = {},
     focusRequester: FocusRequester? = null,
+    searchAction: (() -> Unit)? = null,
 ) {
     val pillColor = if (GyroColors.IsDark) GyroColors.SurfaceVariant else Color.White
     val effectiveFocusRequester = focusRequester ?: remember { FocusRequester() }
@@ -360,6 +362,30 @@ fun GyroSearchBar(
                     contentDescription = stringResource(R.string.action_clear),
                     tint = GyroColors.TextSecondary,
                     modifier = Modifier.size(18.dp),
+                )
+            }
+            if (searchAction != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .width(0.5.dp)
+                        .height(16.dp)
+                        .background(GyroColors.TextSecondary.copy(alpha = 0.24f)),
+                )
+                Text(
+                    text = stringResource(R.string.action_search),
+                    color = GyroColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = searchAction,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
         }

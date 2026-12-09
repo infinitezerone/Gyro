@@ -140,7 +140,6 @@ class PlayerGestureTest {
     @Test
     fun testDefaultPlayerGestureCallbacksSeekMath() {
         var relativeSeekDelta = 0L
-        var hudState: GestureHudState = GestureHudState.Idle
         val scrubState = PlayerScrubState()
 
         val callbacks = DefaultPlayerGestureCallbacks(
@@ -157,7 +156,7 @@ class PlayerGestureTest {
             onDoubleTapPlayPause = {},
             onFastForwardStart = {},
             onFastForwardEnd = {},
-            onHudStateChange = { state -> hudState = state }
+            onHudStateChange = {}
         )
 
         // Start scrub at 10s of 100s -> fraction = 0.1
@@ -166,13 +165,8 @@ class PlayerGestureTest {
         assertEquals(0.1f, scrubState.fraction, 0.001f)
 
         // Update scrub to 50s -> fraction = 0.5
-        callbacks.onSeekUpdate(50_000L, 40_000L, 100_000L)
+        callbacks.onSeekUpdate(50_000L, 100_000L)
         assertEquals(0.5f, scrubState.fraction, 0.001f)
-        assertTrue(hudState is GestureHudState.Seek)
-        val seekHud = hudState as GestureHudState.Seek
-        assertEquals(50_000L, seekHud.targetMs)
-        assertEquals(40_000L, seekHud.deltaMs)
-        assertEquals(100_000L, seekHud.totalMs)
 
         // End scrub at 50s -> commits relative seek of 50s - 10s = +40s
         callbacks.onSeekEnd(50_000L)

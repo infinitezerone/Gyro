@@ -14,11 +14,11 @@ import dev.gyro.core.domain.usecase.MediaItemActionOutcome
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.VideoMediaItem
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -44,8 +44,8 @@ class HistoryViewModel @Inject constructor(
     private val mediaItemActions: ManageMediaItemActionsUseCase,
 ) : ViewModel() {
 
-    private val _events = MutableSharedFlow<HistoryUiEvent>()
-    val events: SharedFlow<HistoryUiEvent> = _events.asSharedFlow()
+    private val _events = Channel<HistoryUiEvent>(Channel.BUFFERED)
+    val events: Flow<HistoryUiEvent> = _events.receiveAsFlow()
 
     val recentHistory: StateFlow<List<PlaybackProgress>> =
         playbackHistoryRepository.recentHistory
@@ -108,14 +108,14 @@ class HistoryViewModel @Inject constructor(
                 parentId = parentId,
                 cachedFolders = favoriteFolders.value,
             )
-            _events.emit(HistoryUiEvent.ActionFeedback(outcome))
+            _events.send(HistoryUiEvent.ActionFeedback(outcome))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
             val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
-            _events.emit(HistoryUiEvent.ActionFeedback(outcome))
+            _events.send(HistoryUiEvent.ActionFeedback(outcome))
         }
     }
 }

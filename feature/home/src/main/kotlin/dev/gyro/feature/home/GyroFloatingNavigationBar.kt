@@ -45,15 +45,6 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.feature.home.HomeTab
 
-/**
- * 居中悬浮胶囊导航栏（对齐 MiniBgm / bgmplus 规范）。
- *
- * 采用 56dp 圆形悬浮浮岛形态，置于屏幕底栏正中：
- * - 纯粹通透的无框实体胶囊药丸（无生硬外描边，无单项色块内胆）；
- * - 承载「文件」与「最近」两大核心板块，使用 24dp 饱满图标与 11.5sp 紧凑字阶；
- * - 收集子项交互至 [CombinedInteractionSource]，驱动整栏 [aquamorphicPress] 物理弹性微按压（0.95f）；
- * - 搭载水生双层高斯弥散晕染阴影（[aquamorphicShadow]），在浅色模式如水滴倒影，在深色模式自然剥离背景。
- */
 @Composable
 fun GyroFloatingNavigationBar(
     currentTab: HomeTab,
@@ -75,8 +66,8 @@ fun GyroFloatingNavigationBar(
 
     val navModifier = modifier
         .wrapContentWidth()
-        .height(56.dp)
-        .widthIn(min = 182.dp, max = 360.dp)
+        .height(60.dp)
+        .widthIn(min = 212.dp, max = 360.dp)
         .aquamorphicPress(
             interactionSource = dockInteraction,
             pressedScale = 0.95f,
@@ -156,7 +147,7 @@ private fun GyroFloatingNavItem(
 
     val itemModifier = modifier
         .fillMaxHeight()
-        .defaultMinSize(minWidth = 50.dp)
+        .defaultMinSize(minWidth = 60.dp)
         .clip(CircleShape)
         .clickable(
             interactionSource = interactionSource,
@@ -178,7 +169,7 @@ private fun GyroFloatingNavItem(
                     .togetherWith(fadeOut(animationSpec = tween(durationMillis = 150)))
             },
             label = "nav_icon_fade",
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(26.dp),
         ) { selected ->
             Icon(
                 imageVector = if (selected) selectedIcon else unselectedIcon,
@@ -190,8 +181,8 @@ private fun GyroFloatingNavItem(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            fontSize = 10.5.sp,
-            lineHeight = 13.sp,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
             letterSpacing = 0.2.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = textColor,

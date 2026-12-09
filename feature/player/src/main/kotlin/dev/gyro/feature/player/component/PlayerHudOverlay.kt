@@ -12,7 +12,6 @@ import dev.gyro.feature.player.gesture.GestureHudState
 import dev.gyro.feature.player.rememberPlayerWindowLayout
 import dev.gyro.core.model.HwdecMode
 
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
@@ -155,17 +154,10 @@ fun BoxScope.PlayerHudOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         // 0. Top-Center Scrub & Gesture Seek Time Preview（拖拽进度条或屏幕水平滑动快进/快退，屏幕正上方显示目标时间与偏差）
-        var lastValidTargetMs by remember { mutableLongStateOf(0L) }
-        val isSeeking = (scrubState.isActive && !scrubState.isPreciseSeeking) || hudState is GestureHudState.Seek
+        // 顶部时间只跟随 scrub 的 begin/end：gesture 层不写 Seek，也就不存在"谁负责让它消失"。
+        val isSeeking = scrubState.isActive && !scrubState.isPreciseSeeking
         val total = durationMs()
-        if (isSeeking && total > 0L) {
-            val liveMs = when {
-                hudState is GestureHudState.Seek -> hudState.targetMs
-                scrubState.isActive -> (scrubState.fraction * total).toLong().coerceIn(0L, total)
-                else -> lastValidTargetMs
-            }
-            lastValidTargetMs = liveMs
-        }
+        val seekTargetMs = (scrubState.fraction * total).toLong().coerceIn(0L, total)
 
         AnimatedVisibility(
             visible = isSeeking && total > 0L,
@@ -179,7 +171,7 @@ fun BoxScope.PlayerHudOverlay(
         ) {
             if (total > 0L) {
                 ScrubTimePreview(
-                    targetMs = lastValidTargetMs,
+                    targetMs = seekTargetMs,
                     totalMs = total
                 )
             }

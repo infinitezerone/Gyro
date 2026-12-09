@@ -104,7 +104,10 @@ data class RemoteBrowserUiState(
     val error: RemoteError? = null,
     val sortOrder: RemoteSortOrder = RemoteSortOrder.NAME_ASC,
     val videoOnly: Boolean = false,
+    /** 输入框里的草稿，逐键变化，不参与过滤。 */
     val searchQuery: String = "",
+    /** 已提交的搜索词，[filteredEntries] 只认它。 */
+    val committedSearchQuery: String = "",
     val isSearching: Boolean = false,
 ) {
     val filteredEntries: List<RemoteFileEntry>
@@ -114,7 +117,7 @@ data class RemoteBrowserUiState(
             } else {
                 entries
             }
-            val q = searchQuery.trim()
+            val q = committedSearchQuery.trim()
             if (q.isEmpty()) return base
             return base.filter { entry ->
                 entry.name.contains(q, ignoreCase = true) ||
@@ -260,6 +263,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 pathStack = it.pathStack + path,
                 isSearching = false,
                 searchQuery = "",
+                committedSearchQuery = "",
             )
         }
         showCachedThenRefresh()
@@ -271,6 +275,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 pathStack = it.pathStack.dropLast(1),
                 isSearching = false,
                 searchQuery = "",
+                committedSearchQuery = "",
             )
         }
         showCachedThenRefresh()
@@ -285,6 +290,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 pathStack = it.pathStack.take(targetDepth),
                 isSearching = false,
                 searchQuery = "",
+                committedSearchQuery = "",
             )
         }
         showCachedThenRefresh()
@@ -295,12 +301,30 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             it.copy(
                 isSearching = active,
                 searchQuery = if (active) it.searchQuery else "",
+                committedSearchQuery = if (active) it.committedSearchQuery else "",
             )
         }
     }
 
+    /**
+     * 只更新输入框草稿，过滤发生在 [submitSearch]。
+     * 清空输入例外：清空等于撤销搜索，列表必须立刻回到当前目录全量。
+     */
     fun onSearchQueryChange(query: String) {
-        _state.update { it.copy(searchQuery = query) }
+        _state.update {
+            it.copy(
+                searchQuery = query,
+                committedSearchQuery = if (query.isBlank()) "" else it.committedSearchQuery,
+            )
+        }
+    }
+
+    /** 提交当前草稿；空草稿不改变已提交的结果。 */
+    fun submitSearch() {
+        _state.update {
+            val trimmed = it.searchQuery.trim()
+            if (trimmed.isEmpty()) it else it.copy(committedSearchQuery = trimmed)
+        }
     }
 
     /** 切换排序：写入设置并由状态流即时重排（不必重新请求远端）。 */

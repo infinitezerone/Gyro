@@ -21,12 +21,11 @@ import dev.gyro.core.model.MediaFolderSummary
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.SearchScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -62,6 +61,9 @@ sealed interface SearchResults {
 
 data class SearchUiState(
     val scope: SearchScope = SearchScope.LOCAL,
+    /** 输入框里的草稿，逐键变化，不参与过滤。 */
+    val draftQuery: String = "",
+    /** 已提交的搜索词，结果与历史面板的显隐都由它决定。 */
     val query: String = "",
     val recentSearches: List<String> = emptyList(),
     val results: SearchResults = SearchResults.Local(),
@@ -104,8 +106,9 @@ class SearchViewModel @AssistedInject constructor(
     }
 
     private val queryText = MutableStateFlow("")
-    private val _events = MutableSharedFlow<SearchUiEvent>()
-    val events: SharedFlow<SearchUiEvent> = _events.asSharedFlow()
+    private val committedQuery = MutableStateFlow("")
+    private val _events = Channel<SearchUiEvent>(Channel.BUFFERED)
+    val events: Flow<SearchUiEvent> = _events.receiveAsFlow()
 
     private val recentSearches: Flow<List<String>> = settingsRepository.settings
         .map { it.recentSearchQueries }
@@ -140,9 +143,10 @@ class SearchViewModel @AssistedInject constructor(
             observeMediaFeedUseCase(state.flow),
             state.flow,
             queryText,
+            committedQuery,
             recentSearches,
-        ) { feed, query, typed, recent ->
-            val trimmed = typed.trim()
+        ) { feed, query, draft, committed, recent ->
+            val trimmed = committed.trim()
             val ready = feed as? MediaFeedState.Ready
             val matchingFolders = if (query.selectedFolder == null && trimmed.isNotEmpty() && ready != null) {
                 ready.folderSummaries.filter { it.folderName.contains(trimmed, ignoreCase = true) }
@@ -151,7 +155,8 @@ class SearchViewModel @AssistedInject constructor(
             }
             SearchUiState(
                 scope = scope,
-                query = typed,
+                draftQuery = draft,
+                query = committed,
                 recentSearches = recent,
                 results = SearchResults.Local(
                     selectedFolder = query.selectedFolder,
@@ -165,12 +170,14 @@ class SearchViewModel @AssistedInject constructor(
     private fun playlistStateFlow(): Flow<SearchUiState> = combine(
         favoritesRepository.observeAll(),
         queryText,
+        committedQuery,
         recentSearches,
-    ) { all, typed, recent ->
-        val trimmed = typed.trim()
+    ) { all, draft, committed, recent ->
+        val trimmed = committed.trim()
         SearchUiState(
             scope = scope,
-            query = typed,
+            draftQuery = draft,
+            query = committed,
             recentSearches = recent,
             results = SearchResults.Playlist(
                 nodes = if (trimmed.isEmpty()) {
@@ -187,9 +194,16 @@ class SearchViewModel @AssistedInject constructor(
         )
     }
 
+    /**
+     * 只更新输入框草稿。过滤发生在 [submitSearch]，所以逐键输入不会重建结果列表；
+     * 唯一例外是清空：清空等于撤销搜索，必须立刻回到全量，否则列表会停在上一词的结果上。
+     */
     fun onQueryChange(newQuery: String) {
         queryText.value = newQuery
-        queryState?.setSearchQuery(newQuery)
+        if (newQuery.isBlank()) {
+            committedQuery.value = ""
+            queryState?.setSearchQuery("")
+        }
     }
 
     fun selectFolder(folder: FolderId?) {
@@ -199,6 +213,8 @@ class SearchViewModel @AssistedInject constructor(
     fun submitSearch(keyword: String = queryText.value) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return
+        committedQuery.value = trimmed
+        queryState?.setSearchQuery(trimmed)
         viewModelScope.launch {
             settingsRepository.addSearchHistory(trimmed)
         }
@@ -239,7 +255,7 @@ class SearchViewModel @AssistedInject constructor(
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
             mediaItemActions.deleteVideo(item)?.let { outcome ->
-                _events.emit(SearchUiEvent.ActionFeedback(outcome))
+                _events.send(SearchUiEvent.ActionFeedback(outcome))
             }
         }
     }
@@ -252,14 +268,14 @@ class SearchViewModel @AssistedInject constructor(
                 parentId = parentId,
                 cachedFolders = favoriteFolders.value,
             )
-            _events.emit(SearchUiEvent.ActionFeedback(outcome))
+            _events.send(SearchUiEvent.ActionFeedback(outcome))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
             val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
-            _events.emit(SearchUiEvent.ActionFeedback(outcome))
+            _events.send(SearchUiEvent.ActionFeedback(outcome))
         }
     }
 }

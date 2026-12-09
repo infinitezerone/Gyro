@@ -84,7 +84,6 @@ class PlayerGestureNode(
     // Double-tap accumulator & HUD dismiss state
     private var doubleTapJob: Job? = null
     private var singleTapJob: Job? = null
-    private var hudDismissJob: Job? = null
     private var accumulatedSeconds: Int = 0
     private var doubleTapSide: DoubleTapSide? = null
     private var lastTapTimestamp: Long = 0L
@@ -134,8 +133,6 @@ class PlayerGestureNode(
         singleTapJob = null
         doubleTapJob?.cancel()
         doubleTapJob = null
-        hudDismissJob?.cancel()
-        hudDismissJob = null
     }
 
     private suspend fun PointerInputScope.detectGestures() {
@@ -157,8 +154,6 @@ class PlayerGestureNode(
                 // user configured BRIGHTNESS_AND_VOLUME, no handler claims the drag and nothing
                 // happens - do not silently turn it into a feed swipe.
                 val down = awaitFirstDown(requireUnconsumed = true)
-            hudDismissJob?.cancel()
-            hudDismissJob = null
                 var drift = 0f
                 while (true) {
                     val event = awaitPointerEvent()
@@ -175,8 +170,6 @@ class PlayerGestureNode(
 
             // Only capture unconsumed touches so on-screen controls (scrub bar, buttons) take priority
             val down = awaitFirstDown(requireUnconsumed = true)
-            hudDismissJob?.cancel()
-            hudDismissJob = null
             val downTimestamp = SystemClock.uptimeMillis()
             val downPosition = down.position
             val touchSlop = viewConfiguration.touchSlop
@@ -224,8 +217,6 @@ class PlayerGestureNode(
                         callbacks.isPlaying() &&
                         !callbacks.isPanningEnabled()
                     ) {
-                        hudDismissJob?.cancel()
-                        hudDismissJob = null
                         phase = Phase.SpeedBoost
                         callbacks.onFastForwardStart(config.longPressSpeed)
                         callbacks.onHudStateChange(GestureHudState.Speed(config.longPressSpeed))
@@ -431,7 +422,7 @@ class PlayerGestureNode(
                                 val deltaMs = (deltaRatio * seekSpan * config.seekSensitivity).toLong()
                                 val targetMs = (dragStartPosMs + deltaMs).coerceIn(0L, totalDur)
                                 lastSeekTargetMs = targetMs
-                                callbacks.onSeekUpdate(targetMs, deltaMs, totalDur)
+                                callbacks.onSeekUpdate(targetMs, totalDur)
                             }
                         }
                         DragMode.VERTICAL_BRIGHTNESS -> {
@@ -491,10 +482,6 @@ class PlayerGestureNode(
                     cancelTapTimers()
                     if (ended.mode == DragMode.HORIZONTAL_SEEK) {
                         callbacks.onSeekEnd(lastSeekTargetMs)
-                    }
-                    hudDismissJob = coroutineScope.launch {
-                        delay(700L)
-                        callbacks.onHudStateChange(GestureHudState.Idle)
                     }
                     completedNormally = true
                     return@awaitEachGesture

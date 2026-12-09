@@ -1,6 +1,5 @@
 package dev.gyro.core.designsystem.component
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,10 +14,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -28,6 +31,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -60,9 +64,15 @@ fun GyroMediaDetailsDialog(
     onDismiss: () -> Unit,
 ) {
     val clipboardManager = LocalClipboardManager.current
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val copiedMessage = stringResource(R.string.media_details_copied)
+    // 复制反馈落在被点的那一行上，1.2s 后自动复原：比 Toast 更能说明"复制了哪一条"。
+    var copiedLabel by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(copiedLabel) {
+        if (copiedLabel == null) return@LaunchedEffect
+        delay(1_200)
+        copiedLabel = null
+    }
 
     GyroAlertDialog(
         onDismissRequest = onDismiss,
@@ -99,18 +109,23 @@ fun GyroMediaDetailsDialog(
                                         color = GyroColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    val isCopied = copiedLabel == row.label
                                     IconButton(
                                         onClick = {
                                             focusManager.clearFocus()
                                             clipboardManager.setText(AnnotatedString(row.value))
-                                            Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                                            copiedLabel = row.label
                                         },
                                         modifier = Modifier.size(28.dp),
                                     ) {
                                         Icon(
-                                            imageVector = GyroIcons.ContentCopy,
-                                            contentDescription = stringResource(R.string.action_copy),
-                                            tint = GyroColors.TextMuted,
+                                            imageVector = if (isCopied) GyroIcons.Check else GyroIcons.ContentCopy,
+                                            contentDescription = if (isCopied) {
+                                                copiedMessage
+                                            } else {
+                                                stringResource(R.string.action_copy)
+                                            },
+                                            tint = if (isCopied) GyroColors.AccentGreenStrong else GyroColors.TextMuted,
                                             modifier = Modifier.size(15.dp),
                                         )
                                     }

@@ -130,12 +130,87 @@ class SearchViewModelTest {
         val vm = createViewModel(SearchScope.PLAYLIST)
 
         vm.onQueryChange("anime")
+        vm.submitSearch()
         val results = vm.uiState.first().results as SearchResults.Playlist
 
         assertEquals(listOf("folder1"), results.nodes.map { it.id })
         assertEquals(1, results.childCounts["folder1"])
         // 命中项之外的全树节点仍保留，供播放队列构造同级兄弟。
         assertEquals(2, results.allNodes.size)
+    }
+
+    @Test
+    fun draftQueryDoesNotFilterUntilSubmitted() = runTest(immediateDispatcher) {
+        favoritesRepository = mockk(relaxed = true) {
+            every { observeAll() } returns flowOf(
+                listOf(
+                    FavoriteNode(
+                        id = "folder1",
+                        parentId = null,
+                        isFolder = true,
+                        title = "Anime Collection",
+                        createdAtEpochMs = 1L,
+                    ),
+                ),
+            )
+        }
+        val vm = createViewModel(SearchScope.PLAYLIST)
+
+        vm.onQueryChange("anime")
+
+        val draftState = vm.uiState.first()
+        assertEquals("anime", draftState.draftQuery)
+        assertEquals("", draftState.query)
+        assertTrue((draftState.results as SearchResults.Playlist).nodes.isEmpty())
+
+        vm.submitSearch()
+
+        val submittedState = vm.uiState.first()
+        assertEquals("anime", submittedState.query)
+        assertEquals(listOf("folder1"), (submittedState.results as SearchResults.Playlist).nodes.map { it.id })
+    }
+
+    @Test
+    fun clearingDraftRevokesSubmittedQuery() = runTest(immediateDispatcher) {
+        favoritesRepository = mockk(relaxed = true) {
+            every { observeAll() } returns flowOf(
+                listOf(
+                    FavoriteNode(
+                        id = "folder1",
+                        parentId = null,
+                        isFolder = true,
+                        title = "Anime Collection",
+                        createdAtEpochMs = 1L,
+                    ),
+                ),
+            )
+        }
+        val vm = createViewModel(SearchScope.PLAYLIST)
+        vm.onQueryChange("anime")
+        vm.submitSearch()
+        assertEquals(1, (vm.uiState.first().results as SearchResults.Playlist).nodes.size)
+
+        vm.onQueryChange("")
+
+        val cleared = vm.uiState.first()
+        assertEquals("", cleared.query)
+        assertTrue((cleared.results as SearchResults.Playlist).nodes.isEmpty())
+    }
+
+    @Test
+    fun localScopeOnlySendsCommittedQueryToFeed() = runTest(immediateDispatcher) {
+        val vm = createViewModel(SearchScope.LOCAL)
+        permissionFlow.value = MediaPermissionState(
+            snapshot = MediaPermissionSnapshot(granted = true, isPartial = false),
+            isPermanentlyDenied = false,
+        )
+        vm.uiState.first()
+
+        vm.onQueryChange("ani")
+        assertTrue(capturedQueries.none { it.searchQuery == "ani" })
+
+        vm.submitSearch()
+        assertEquals("ani", capturedQueries.last().searchQuery)
     }
 
     @Test

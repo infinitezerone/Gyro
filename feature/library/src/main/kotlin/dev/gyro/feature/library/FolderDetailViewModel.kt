@@ -25,12 +25,12 @@ import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.FolderViewMode
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -83,8 +83,8 @@ class FolderDetailViewModel @AssistedInject constructor(
         .map { FolderViewMode.fromSettingsValue(it.folderDetailViewMode, FolderViewMode.LIST) }
         .distinctUntilChanged()
     private val _isSearching = MutableStateFlow(false)
-    private val _events = MutableSharedFlow<FolderDetailEvent>()
-    val events: SharedFlow<FolderDetailEvent> = _events.asSharedFlow()
+    private val _events = Channel<FolderDetailEvent>(Channel.BUFFERED)
+    val events: Flow<FolderDetailEvent> = _events.receiveAsFlow()
 
     @AssistedFactory
     interface Factory {
@@ -163,7 +163,7 @@ class FolderDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             if (customFolderRepository.addFolder(treeUri)) {
                 mediaRepository.requestRefresh()
-                _events.emit(FolderDetailEvent.ShowMessage(successMessage))
+                _events.send(FolderDetailEvent.ShowMessage(successMessage))
             }
         }
     }
@@ -213,7 +213,7 @@ class FolderDetailViewModel @AssistedInject constructor(
     fun deleteVideo(item: VideoMediaItem) {
         viewModelScope.launch {
             mediaItemActions.deleteVideo(item)?.let { outcome ->
-                _events.emit(FolderDetailEvent.ActionFeedback(outcome))
+                _events.send(FolderDetailEvent.ActionFeedback(outcome))
             }
         }
     }
@@ -226,14 +226,14 @@ class FolderDetailViewModel @AssistedInject constructor(
                 parentId = parentId,
                 cachedFolders = favoriteFolders.value,
             )
-            _events.emit(FolderDetailEvent.ActionFeedback(outcome))
+            _events.send(FolderDetailEvent.ActionFeedback(outcome))
         }
     }
 
     fun addFavoriteToNewFolder(uri: String, title: String, folderName: String) {
         viewModelScope.launch {
             val outcome = mediaItemActions.addFavoriteToNewFolder(uri, title, folderName)
-            _events.emit(FolderDetailEvent.ActionFeedback(outcome))
+            _events.send(FolderDetailEvent.ActionFeedback(outcome))
         }
     }
 }
