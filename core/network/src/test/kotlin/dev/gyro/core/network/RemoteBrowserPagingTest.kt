@@ -1,5 +1,6 @@
 package dev.gyro.core.network
 
+import dev.gyro.core.model.PageRequest
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType

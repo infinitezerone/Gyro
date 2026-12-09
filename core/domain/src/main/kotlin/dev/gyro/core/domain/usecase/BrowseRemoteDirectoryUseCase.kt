@@ -5,6 +5,8 @@ import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteOperationException
+import dev.gyro.core.model.Page
+import dev.gyro.core.model.PageRequest
 import dev.gyro.core.network.RemoteBrowserDispatcher
 import dev.gyro.core.network.toRemoteError
 import javax.inject.Inject
@@ -31,6 +33,35 @@ class BrowseRemoteDirectoryUseCase @Inject constructor(
                 compareByDescending<RemoteFileEntry> { it.isDirectory }
                     .thenBy { it.name.lowercase() }
             )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val error = t.toRemoteError()
+            statusStore.markFailed(sourceId, error)
+            throw if (t is RemoteOperationException) t else RemoteOperationException(error, cause = t)
+        }
+    }
+
+    /**
+     * 按页浏览当前目录。返回未排序的原始页：跨页顺序由调用方累积后统一排序决定，
+     * 每页各自排序会打乱已加载内容的次序。
+     */
+    suspend fun page(
+        sourceId: String,
+        path: String,
+        offset: Int,
+        limit: Int,
+    ): Page<RemoteFileEntry> {
+        val source = sourceRepository.getSource(sourceId)
+            ?: throw RemoteOperationException(
+                error = RemoteError.NotFound,
+                message = "Remote source missing: $sourceId",
+            )
+        return try {
+            val page = browserDispatcher.browserFor(source.type)
+                .listPage(source, path, PageRequest(offset = offset, limit = limit))
+            statusStore.markConnected(sourceId)
+            page
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

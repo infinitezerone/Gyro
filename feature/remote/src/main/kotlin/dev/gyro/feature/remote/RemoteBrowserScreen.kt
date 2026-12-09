@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +126,9 @@ import okhttp3.OkHttpClient
  * 支持横向路径面包屑快捷跳转、目录/视频「加入合集」快捷方式、以及结构化错误提示。
  */
 @OptIn(ExperimentalLayoutApi::class)
+/** 距离列表末尾还剩几项时开始预取下一页。 */
+private const val LOAD_MORE_PREFETCH = 8
+
 @Composable
 fun RemoteBrowserScreen(
     onBack: () -> Unit,
@@ -574,6 +579,21 @@ fun RemoteBrowserScreen(
                                 )
                             } else {
                                 bodyPadding
+                            }
+
+                            // 服务端分页：滚到接近末尾时预取下一页；无更多或正在加载时 loadMore 内部直接忽略。
+                            // snapshotFlow 自身只在该索引变化时发射，不需要额外 distinctUntilChanged。
+                            LaunchedEffect(gridState, itemCount, state.nextOffset) {
+                                snapshotFlow {
+                                    gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                                }.collect { lastVisible ->
+                                    if (itemCount > 0 &&
+                                        lastVisible >= itemCount - LOAD_MORE_PREFETCH &&
+                                        state.nextOffset != null
+                                    ) {
+                                        viewModel.loadMore()
+                                    }
+                                }
                             }
 
                             LazyVerticalGrid(

@@ -8,6 +8,7 @@ import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.UserSettings
+import dev.gyro.core.model.Page
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -26,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -65,12 +67,18 @@ class RemoteBrowserViewModelTest {
         val slowGate = CompletableDeferred<Unit>()
         val browseDirectory = mockk<BrowseRemoteDirectoryUseCase>()
         coEvery { browseDirectory.peek(any(), any()) } returns null
-        coEvery { browseDirectory.invoke("nas-1", "") } returns listOf(
-            RemoteFileEntry("root.mkv", "/root.mkv", false),
+        coEvery { browseDirectory.page("nas-1", "", 0, 200) } returns Page(
+            items = listOf(RemoteFileEntry("root.mkv", "/root.mkv", false)),
+            nextOffset = null,
+            totalCount = 1,
         )
-        coEvery { browseDirectory.invoke("nas-1", "/slow") } coAnswers {
+        coEvery { browseDirectory.page("nas-1", "/slow", 0, 200) } coAnswers {
             slowGate.await()
-            listOf(RemoteFileEntry("stale.mkv", "/slow/stale.mkv", false))
+            Page(
+                items = listOf(RemoteFileEntry("stale.mkv", "/slow/stale.mkv", false)),
+                nextOffset = null,
+                totalCount = 1,
+            )
         }
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())
@@ -114,6 +122,59 @@ class RemoteBrowserViewModelTest {
     }
 
     @Test
+    fun `loadMore appends the next page and stops at the last one`() = runTest(testDispatcher) {
+        val sourcesFlow = MutableStateFlow(listOf(sampleSource))
+        val sourceRepo = object : RemoteSourceRepository {
+            override fun observeSources(): Flow<List<RemoteSource>> = sourcesFlow
+            override suspend fun getSource(id: String): RemoteSource? = sourcesFlow.value.firstOrNull { it.id == id }
+            override suspend fun saveSource(source: RemoteSource, preserveExistingPassword: Boolean) = source
+            override suspend fun deleteSource(id: String) = Unit
+        }
+        val browseDirectory = mockk<BrowseRemoteDirectoryUseCase>()
+        coEvery { browseDirectory.peek(any(), any()) } returns null
+        coEvery { browseDirectory.page("nas-1", "", 0, 200) } returns Page(
+            items = listOf(RemoteFileEntry("a.mkv", "/a.mkv", false)),
+            nextOffset = 1,
+            totalCount = 2,
+        )
+        coEvery { browseDirectory.page("nas-1", "", 1, 200) } returns Page(
+            items = listOf(RemoteFileEntry("b.mkv", "/b.mkv", false)),
+            nextOffset = null,
+            totalCount = 2,
+        )
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns flowOf(UserSettings())
+        }
+
+        val vm = RemoteBrowserViewModel(
+            browseDirectory = browseDirectory,
+            remoteSourceRepository = sourceRepo,
+            favoritesRepository = favoritesRepository,
+            settingsRepository = settingsRepository,
+            sourceId = "nas-1",
+            initialPath = null,
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("a.mkv"), vm.state.value.entries.map { it.name })
+        assertEquals(1, vm.state.value.nextOffset)
+
+        vm.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a.mkv", "b.mkv"), vm.state.value.entries.map { it.name })
+        assertNull(vm.state.value.nextOffset)
+
+        // 没有更多时再触发也不应重复请求或重复追加
+        vm.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf("a.mkv", "b.mkv"), vm.state.value.entries.map { it.name })
+    }
+
+    @Test
     fun `sortOrder persists via SettingsRepository and re-sorts entries without refetching`() = runTest(testDispatcher) {
         val sourcesFlow = MutableStateFlow(listOf(sampleSource))
         val sourceRepo = object : RemoteSourceRepository {
@@ -125,11 +186,15 @@ class RemoteBrowserViewModelTest {
         var fetchCount = 0
         val browseDirectory = mockk<BrowseRemoteDirectoryUseCase>()
         coEvery { browseDirectory.peek(any(), any()) } returns null
-        coEvery { browseDirectory.invoke("nas-1", "") } coAnswers {
+        coEvery { browseDirectory.page("nas-1", "", 0, 200) } coAnswers {
             fetchCount++
-            listOf(
-                RemoteFileEntry("small.mkv", "/small.mkv", false, sizeBytes = 100L),
-                RemoteFileEntry("large.mkv", "/large.mkv", false, sizeBytes = 5_000L),
+            Page(
+                items = listOf(
+                    RemoteFileEntry("small.mkv", "/small.mkv", false, sizeBytes = 100L),
+                    RemoteFileEntry("large.mkv", "/large.mkv", false, sizeBytes = 5_000L),
+                ),
+                nextOffset = null,
+                totalCount = 2,
             )
         }
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
@@ -180,10 +245,14 @@ class RemoteBrowserViewModelTest {
         }
         val browseDirectory = mockk<BrowseRemoteDirectoryUseCase>()
         coEvery { browseDirectory.peek(any(), any()) } returns null
-        coEvery { browseDirectory.invoke("nas-1", "") } returns listOf(
-            RemoteFileEntry("anime-01.mkv", "/anime-01.mkv", false),
-            RemoteFileEntry("movie.mkv", "/movie.mkv", false),
-            RemoteFileEntry("Anime", "/Anime", true),
+        coEvery { browseDirectory.page("nas-1", "", 0, 200) } returns Page(
+            items = listOf(
+                RemoteFileEntry("anime-01.mkv", "/anime-01.mkv", false),
+                RemoteFileEntry("movie.mkv", "/movie.mkv", false),
+                RemoteFileEntry("Anime", "/Anime", true),
+            ),
+            nextOffset = null,
+            totalCount = 3,
         )
         val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
             every { observeAll() } returns flowOf(emptyList())

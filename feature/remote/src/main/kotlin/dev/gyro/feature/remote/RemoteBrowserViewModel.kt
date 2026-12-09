@@ -109,6 +109,10 @@ data class RemoteBrowserUiState(
     /** 已提交的搜索词，[filteredEntries] 只认它。 */
     val committedSearchQuery: String = "",
     val isSearching: Boolean = false,
+    /** 服务端分页：下一页的起始偏移；null 表示没有更多。 */
+    val nextOffset: Int? = null,
+    val isLoadingMore: Boolean = false,
+    val totalCount: Int? = null,
 ) {
     val filteredEntries: List<RemoteFileEntry>
         get() {
@@ -224,6 +228,9 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     private var browseJob: Job? = null
+
+    /** 与 [browseJob] 分开：翻页不能取消正在进行的目录刷新，反之亦然。 */
+    private var loadMoreJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -367,6 +374,7 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     private fun showCachedThenRefresh() {
         if (sourceId.isEmpty()) return
         browseJob?.cancel()
+        loadMoreJob?.cancel()
         val targetPath = _state.value.currentPath
         browseJob = viewModelScope.launch {
             val cached = browseDirectory.peek(sourceId, targetPath)
@@ -375,6 +383,9 @@ class RemoteBrowserViewModel @AssistedInject constructor(
                 _state.update {
                     it.copy(
                         entries = cached,
+                        nextOffset = null,
+                        totalCount = cached.size,
+                        isLoadingMore = false,
                         isLoading = false,
                         isRefreshing = false,
                         error = null,
@@ -392,9 +403,46 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     private fun refreshInternal(userInitiated: Boolean) {
         if (sourceId.isEmpty()) return
         browseJob?.cancel()
+        loadMoreJob?.cancel()
         val targetPath = _state.value.currentPath
         browseJob = viewModelScope.launch {
             executeBrowse(targetPath = targetPath, userInitiated = userInitiated, silent = false)
+        }
+    }
+
+    /** 服务端分页：加载下一页并追加到当前列表。无更多、已在加载或目录已切换时直接忽略。 */
+    fun loadMore() {
+        val snapshot = _state.value
+        val offset = snapshot.nextOffset ?: return
+        if (snapshot.isLoadingMore || snapshot.isLoading) return
+        if (loadMoreJob?.isActive == true) return
+        val targetPath = snapshot.currentPath
+        _state.update { it.copy(isLoadingMore = true) }
+        loadMoreJob = viewModelScope.launch {
+            try {
+                val page = browseDirectory.page(
+                    sourceId = sourceId,
+                    path = targetPath,
+                    offset = offset,
+                    limit = REMOTE_PAGE_SIZE,
+                )
+                if (_state.value.currentPath != targetPath) return@launch
+                _state.update {
+                    it.copy(
+                        entries = it.entries + page.items,
+                        nextOffset = page.nextOffset,
+                        totalCount = page.totalCount ?: it.totalCount,
+                        isLoadingMore = false,
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (_state.value.currentPath != targetPath) return@launch
+                val remoteError = (t as? RemoteOperationException)?.error
+                    ?: RemoteError.Unknown(t.message ?: t.javaClass.simpleName)
+                _state.update { it.copy(isLoadingMore = false, error = remoteError) }
+            }
         }
     }
 
@@ -411,11 +459,21 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             }
         }
         try {
-            val entries = browseDirectory(sourceId, targetPath)
+            // 统一走分页取数：SERVER 命中服务端分页，CLIENT_SLICE 由默认实现对缓存做切片，
+            // 两种来源的 UI 行为一致，都不再一次性载入整个目录。
+            val page = browseDirectory.page(
+                sourceId = sourceId,
+                path = targetPath,
+                offset = 0,
+                limit = REMOTE_PAGE_SIZE,
+            )
             if (_state.value.currentPath != targetPath) return
             _state.update {
                 it.copy(
-                    entries = entries,
+                    entries = page.items,
+                    nextOffset = page.nextOffset,
+                    totalCount = page.totalCount,
+                    isLoadingMore = false,
                     isLoading = false,
                     isRefreshing = false,
                     error = null,
@@ -440,6 +498,9 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     }
 
     private companion object {
+        /** 服务端分页的单页条数。仅对 [PagingMode.SERVER] 的来源生效。 */
+        const val REMOTE_PAGE_SIZE = 200
+
         fun sortEntries(entries: List<RemoteFileEntry>, order: RemoteSortOrder): List<RemoteFileEntry> {
             val (folders, files) = entries.partition { it.isDirectory }
             val folderComparator: Comparator<RemoteFileEntry> = when (order) {
