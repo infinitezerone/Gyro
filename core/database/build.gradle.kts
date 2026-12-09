@@ -12,6 +12,12 @@ android {
     }
 }
 
+// Exported schemas are the migration baseline: every future version must ship a Migration and
+// a matching JSON in this directory, so upgrades never fall back to dropping user tables.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:model"))

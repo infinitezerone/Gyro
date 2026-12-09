@@ -28,7 +28,7 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         SkipProfileEntity::class,
     ],
     version = 3,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
     abstract fun playbackHistoryDao(): PlaybackHistoryDao
