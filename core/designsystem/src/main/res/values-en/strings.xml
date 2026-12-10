@@ -60,6 +60,7 @@
     <string name="poster_wall_remote_desc">Point the wall at an agent endpoint and it decides the layout. Leave empty to use the layout built on device.</string>
     <string name="poster_wall_remote_hint">http://192.168.1.10:8080/poster-wall.jsonl</string>
     <string name="poster_wall_remote_active">Remote layout</string>
+    <string name="poster_wall_query_hint">Describe the wall you want</string>
     <string name="home_folders">Folders</string>
     <string name="home_folder_unknown">Other</string>
     <string name="home_delete_video_confirm">Permanently deletes this video. This cannot be undone.</string>

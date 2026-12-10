@@ -32,6 +32,7 @@ import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
+import dev.gyro.core.designsystem.component.GyroFloatingSearchTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroLoadingState
@@ -66,6 +67,11 @@ fun PosterWallScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var showEndpointDialog by rememberSaveable { mutableStateOf(false) }
+    var isQuerying by rememberSaveable { mutableStateOf(false) }
+    // `appliedQuery` is what the agent has been asked for; `draftQuery` is what is being typed.
+    // Keeping them apart means the wall only re-requests on submit, not on every keystroke.
+    var appliedQuery by rememberSaveable { mutableStateOf("") }
+    var draftQuery by rememberSaveable { mutableStateOf("") }
 
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
     val totalCount = readyFeed?.totalCount ?: 0
@@ -87,26 +93,51 @@ fun PosterWallScreen(
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.VideoGridMaxWidth,
         topBar = {
-            GyroFloatingTopBar(
-                title = stringResource(R.string.poster_wall_title),
-                onBack = onBack,
-                subtitle = when {
-                    isRemote -> stringResource(R.string.poster_wall_remote_active)
-                    totalCount > 0 -> pluralStringResource(
-                        R.plurals.home_video_count,
-                        totalCount,
-                        totalCount,
-                    )
-                    else -> null
-                },
-                actions = {
-                    GyroFloatingTopBarActionButton(
-                        onClick = { showEndpointDialog = true },
-                        icon = GyroIcons.Link,
-                        contentDescription = stringResource(R.string.poster_wall_remote_title),
-                    )
-                },
-            )
+            if (isQuerying) {
+                GyroFloatingSearchTopBar(
+                    query = draftQuery,
+                    onQueryChange = { draftQuery = it },
+                    placeholder = stringResource(R.string.poster_wall_query_hint),
+                    onBack = {
+                        isQuerying = false
+                        draftQuery = appliedQuery
+                    },
+                    onSubmit = { appliedQuery = draftQuery.trim() },
+                )
+            } else {
+                GyroFloatingTopBar(
+                    title = stringResource(R.string.poster_wall_title),
+                    onBack = onBack,
+                    subtitle = when {
+                        isRemote && appliedQuery.isNotBlank() -> appliedQuery
+                        isRemote -> stringResource(R.string.poster_wall_remote_active)
+                        totalCount > 0 -> pluralStringResource(
+                            R.plurals.home_video_count,
+                            totalCount,
+                            totalCount,
+                        )
+                        else -> null
+                    },
+                    actions = {
+                        // 只有远端模式下"输入"才有意义：本地布局不接受参数。
+                        if (isRemote) {
+                            GyroFloatingTopBarActionButton(
+                                onClick = {
+                                    draftQuery = appliedQuery
+                                    isQuerying = true
+                                },
+                                icon = GyroIcons.Search,
+                                contentDescription = stringResource(R.string.poster_wall_query_hint),
+                            )
+                        }
+                        GyroFloatingTopBarActionButton(
+                            onClick = { showEndpointDialog = true },
+                            icon = GyroIcons.Link,
+                            contentDescription = stringResource(R.string.poster_wall_remote_title),
+                        )
+                    },
+                )
+            }
         },
     ) { contentPadding ->
         val layoutDirection = LocalLayoutDirection.current
@@ -120,6 +151,7 @@ fun PosterWallScreen(
         if (isRemote) {
             RemoteA2uiSurface(
                 endpoint = remoteEndpoint,
+                query = appliedQuery.ifBlank { null },
                 // 远端只能给出 mediaId，能不能点开由宿主决定：这里按 id / uri 回查本地片库，
                 // 查不到就静默不响应——agent 不该能凭空造出一个可播放目标。
                 onPosterClick = { mediaId ->
