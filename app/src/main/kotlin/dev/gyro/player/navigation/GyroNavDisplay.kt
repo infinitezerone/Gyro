@@ -285,6 +285,7 @@ fun GyroNavDisplay(
                     ) { factory ->
                         factory.create(null)
                     },
+                    settingsViewModel = hiltViewModel(),
                     modifier = Modifier.fillMaxSize(),
                 )
             }

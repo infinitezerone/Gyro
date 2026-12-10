@@ -57,6 +57,10 @@
     <string name="poster_wall_title">海报墙</string>
     <string name="poster_wall_empty_title">还没有可展示的视频</string>
     <string name="poster_wall_empty_desc">授权本地文件夹后，封面会自动铺满这面墙。</string>
+    <string name="poster_wall_remote_title">远程海报墙</string>
+    <string name="poster_wall_remote_desc">填入 agent 端点，海报墙的布局就由它下发。留空则使用本地生成的布局。</string>
+    <string name="poster_wall_remote_hint">http://192.168.1.10:8080/poster-wall.jsonl</string>
+    <string name="poster_wall_remote_active">远程布局</string>
     <string name="home_folders">文件夹</string>
     <string name="home_folder_unknown">未知目录</string>
     <string name="home_delete_video_confirm">将从设备永久删除该视频，无法撤销。</string>
