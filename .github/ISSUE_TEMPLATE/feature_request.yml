@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest an idea for Gyro
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One idea per issue, please. Tell us the problem first — a good proposal usually starts from a real use case.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+      placeholder: e.g. During playback I cannot see the current volume / brightness level…
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How should it work? Where should it live (player, library, settings…)?
+      placeholder: e.g. Show volume and brightness indicators from 1 to 100 while swiping…
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Is there a workaround today? Have you seen this in another player?
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Player
+        - Library
+        - Network sources
+        - Subtitles
+        - Audio
+        - Settings
+        - Other
