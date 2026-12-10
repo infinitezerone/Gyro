@@ -136,6 +136,13 @@ data class UserSettings(
     val collectionDetailViewMode: String = VIEW_MODE_LIST,
     val collectionDetailSortOrder: String = "CREATED_AT_DESC",
     val subtitleFontsSortOrder: String = "NAME_ASC",
+    /**
+     * A2UI agent 端点（HTTP，返回 JSONL 消息流）。空串表示海报墙用本地生成的布局。
+     *
+     * 存的是完整 URL 而不是开关：同一个开关下换一个 agent 就能换一套布局，
+     * 而且端点本来就是用户自己填的，没有"默认远端"这种东西。
+     */
+    val a2uiRemoteEndpoint: String = "",
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)

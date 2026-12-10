@@ -134,6 +134,10 @@ interface SettingsRepository {
     suspend fun setSubtitleFontsSortOrder(order: String): UserSettings =
         updateSettings { it.copy(subtitleFontsSortOrder = order) }
 
+    /** A2UI 远程 agent 端点；空串回到本地生成布局。 */
+    suspend fun setA2uiRemoteEndpoint(endpoint: String): UserSettings =
+        updateSettings { it.copy(a2uiRemoteEndpoint = endpoint) }
+
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()
 
