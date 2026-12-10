@@ -80,6 +80,7 @@ Pre-release decisions that must be revisited before the first public release. Th
 | Gate | Current decision | Re-evaluate before |
 |---|---|---|
 | Room schema versioning | Pre-release builds keep `fallbackToDestructiveMigration`: no migrations are written, and any schema change may drop local playback history, progress, favorites and remote sources. | The first public release: enable `exportSchema`, add `v1 -> v2` migration coverage, or explicitly record that wiping data on the first public version is acceptable. |
+| A2UI protocol version | `:core:a2ui` speaks protocol v1.0 to agents but the AndroidX renderer (`androidx.a2ui:1.0.0-alpha03`) hard-codes `SUPPORTED_VERSIONS = ["v0.9", "v0.9.1"]`, so every payload is rewritten by `A2uiV1Translator` on the way in. Features with no v0.9.1 counterpart (`callRendererFunction`, `agentFunctionResponse`, `@index`, `validationResult` checks) are reported as unsupported, not rendered. | When [b/547900174](https://issuetracker.google.com/issues/547900174) lands and a renderer release accepts v1.0: drop the translator, delete `:core:a2ui/v1`, and feed agent messages to `A2uiMessageProcessor` directly. |
 
 ## Resolved Failures & Their Diagnostics
 
