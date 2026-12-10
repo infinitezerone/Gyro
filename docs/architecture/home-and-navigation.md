@@ -20,6 +20,7 @@ flowchart LR
     mod_feature_search[":feature:search"]
   end
   subgraph sg_deps["Direct Dependencies (Focus →)"]
+    mod_core_a2ui[":core:a2ui"]
     mod_core_data[":core:data"]
     mod_core_designsystem[":core:designsystem"]
     mod_core_domain[":core:domain"]
@@ -48,6 +49,7 @@ flowchart LR
   mod_feature_home --> mod_feature_library
   mod_feature_home --> mod_feature_playlist
   mod_feature_home --> mod_feature_remote
+  mod_feature_library --> mod_core_a2ui
   mod_feature_library --> mod_core_data
   mod_feature_library --> mod_core_designsystem
   mod_feature_library --> mod_core_domain
@@ -102,11 +104,12 @@ flowchart TB
 <!-- GENERATED:NAV_ROUTES:START -->
 | Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |
 |---|---|---|---|
-| `Screen.Home` | — | Home list | `CollectionDetail`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Search`, `Settings` |
+| `Screen.Home` | — | Home list | `CollectionDetail`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `PosterWall`, `RemoteBrowser`, `RemoteSourceEditor`, `Search`, `Settings` |
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Player`, `RemoteSourceEditor` |
 | `Screen.RemoteSourceEditor` | `val sourceId: String? = null` | Home detail | `RemoteBrowser` |
 | `Screen.History` | — | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
+| `Screen.PosterWall` | — | Home detail | `Player` |
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |

@@ -32,17 +32,17 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 `:core:designsystem` and `:core:ui` into every feature, so a few are expected to go unused.
 
 <!-- GENERATED:MODULE_MATRIX:START -->
-| Module | `core:data` | `core:designsystem` | `core:domain` | `core:engine-api` | `core:model` | `core:navigation` | `core:ui` |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `:feature:home` | ⚠ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
-| `:feature:library` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
-| `:feature:remote` | ✓ | ✓ | ✓ |  | ✓ |  |  |
-| `:feature:playlist` | ✓ | ✓ |  |  | ✓ |  | ✓ |
-| `:feature:history` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
-| `:feature:search` | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
-| `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
-| `:feature:settings` | ✓ | ✓ |  |  | ✓ |  |  |
-| **dependents** | 8 | 8 | 6 | 1 | 8 | 2 | 5 |
+| Module | `core:a2ui` | `core:data` | `core:designsystem` | `core:domain` | `core:engine-api` | `core:model` | `core:navigation` | `core:ui` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `:feature:home` |  | ⚠ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
+| `:feature:library` | ✓ | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:remote` |  | ✓ | ✓ | ✓ |  | ✓ |  |  |
+| `:feature:playlist` |  | ✓ | ✓ |  |  | ✓ |  | ✓ |
+| `:feature:history` |  | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
+| `:feature:search` |  | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
+| `:feature:player` |  | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
+| `:feature:settings` |  | ✓ | ✓ |  |  | ✓ |  |  |
+| **dependents** | 1 | 8 | 8 | 6 | 1 | 8 | 2 | 5 |
 
 `✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
 
