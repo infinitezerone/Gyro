@@ -1,5 +1,6 @@
 package dev.gyro.core.a2ui.remote
 
+import android.util.Log
 import androidx.a2ui.compose.runtime.A2uiMessageParser
 import androidx.a2ui.compose.runtime.A2uiMessageProcessor
 import androidx.a2ui.model.processor.processInput
@@ -23,6 +24,9 @@ import dev.gyro.core.a2ui.poster.LocalPosterClick
 import dev.gyro.core.a2ui.poster.LocalPosterWallLoadMore
 import dev.gyro.core.a2ui.poster.POSTER_WALL_CATALOG_ID
 import dev.gyro.core.a2ui.poster.gyroPosterWallCatalog
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * Renders a surface whose layout arrives over the network.
@@ -39,6 +43,7 @@ import dev.gyro.core.a2ui.poster.gyroPosterWallCatalog
 fun RemoteA2uiSurface(
     endpoint: String,
     modifier: Modifier = Modifier,
+    query: String? = null,
     onLoadMore: () -> Unit = {},
     onPosterClick: (String) -> Unit = {},
     artwork: @Composable (url: String, modifier: Modifier) -> Unit = { _, _ -> },
@@ -50,13 +55,21 @@ fun RemoteA2uiSurface(
 
     LaunchedEffect(processor) { processor.collectMessages() }
 
-    LaunchedEffect(endpoint) {
-        runCatching { A2uiRemoteFeed.fetch(endpoint, POSTER_WALL_CATALOG_ID) }
+    LaunchedEffect(endpoint, query) {
+        failure = null
+        runCatching { A2uiRemoteFeed.fetch(endpoint, POSTER_WALL_CATALOG_ID, query) }
             .onSuccess { feed ->
+                // A new answer replaces the old one. v0.9.1 rejects `createSurface` for an id
+                // that already exists, so the previous surface is dropped explicitly rather
+                // than assuming the agent knows what this client is currently showing.
+                surfaces.firstOrNull()?.let { existing ->
+                    processor.processInput(parser, deleteSurface(existing.id))
+                }
                 feed.messages.forEach { processor.processInput(parser, it) }
-                // Unsupported messages are reported rather than thrown: a v1.0 agent may send
-                // features this renderer has no equivalent for, and dropping one message should
-                // not blank out a surface that is otherwise renderable.
+                // A v1.0 agent may use features this renderer has no equivalent for. Dropping
+                // one message should not blank out a surface that is otherwise renderable, but
+                // silently swallowing it would make a broken agent impossible to diagnose.
+                feed.unsupported.forEach { Log.w(TAG, "agent feature not rendered: $it") }
                 if (feed.messages.isEmpty()) {
                     failure = "agent sent no renderable messages"
                 }
@@ -81,3 +94,13 @@ fun RemoteA2uiSurface(
         }
     }
 }
+
+private fun deleteSurface(surfaceId: String): String = buildJsonObject {
+    put("version", LEGACY_VERSION)
+    putJsonObject("deleteSurface") {
+        put("surfaceId", surfaceId)
+    }
+}.toString()
+
+private const val LEGACY_VERSION = "v0.9.1"
+private const val TAG = "A2uiRemote"

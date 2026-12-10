@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Pulls A2UI messages from an agent endpoint and hands the renderer something it can parse.
@@ -19,9 +20,18 @@ import java.net.URL
  */
 object A2uiRemoteFeed {
 
-    suspend fun fetch(endpoint: String, defaultCatalogId: String): RemoteSurface =
+    /**
+     * @param query what the user typed on device, passed to the agent as `?q=`. The agent
+     * decides what that means — filter, reorder, or ignore it entirely; nothing here assumes
+     * it narrows a result set.
+     */
+    suspend fun fetch(
+        endpoint: String,
+        defaultCatalogId: String,
+        query: String? = null,
+    ): RemoteSurface =
         withContext(Dispatchers.IO) {
-            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            val connection = (URL(withQuery(endpoint, query)).openConnection() as HttpURLConnection).apply {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 requestMethod = "GET"
@@ -43,6 +53,13 @@ object A2uiRemoteFeed {
                 connection.disconnect()
             }
         }
+
+    private fun withQuery(endpoint: String, query: String?): String {
+        if (query.isNullOrBlank()) return endpoint
+        val separator = if (endpoint.contains('?')) '&' else '?'
+        // String overload on purpose: the Charset one needs Android API 33 and minSdk is 29.
+        return endpoint + separator + "q=" + URLEncoder.encode(query, "UTF-8")
+    }
 
     private const val TIMEOUT_MS = 5_000
 }
