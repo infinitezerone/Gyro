@@ -69,6 +69,7 @@ class ScreenSerializationTest {
             Screen.SubtitleFonts,
             Screen.FolderDetail(FolderId("ms:Movies")),
             Screen.FolderDetail(null),
+            Screen.PosterWall,
             Screen.Search(FolderId("ms:Anime")),
             Screen.Search(null),
             // 非 LOCAL 作用域也必须完整往返，否则 Navigation 3 保存/恢复后会退回本地搜索。

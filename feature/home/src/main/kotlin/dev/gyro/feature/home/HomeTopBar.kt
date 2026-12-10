@@ -50,6 +50,7 @@ fun HomeTopBar(
     isPartialPermission: Boolean = false,
     onSelectPartialVideos: () -> Unit = {},
     onPickLocalFile: () -> Unit = {},
+    onOpenPosterWall: () -> Unit = {},
     collapseProgressProvider: () -> Float = { 1f },
 ) {
     val titleSlidePx = with(LocalDensity.current) { 8.dp.toPx() }
@@ -130,6 +131,13 @@ fun HomeTopBar(
                             onClick = {
                                 showOverflowMenu = false
                                 onPickLocalFile()
+                            },
+                        )
+                        GyroFloatingMenuItem(
+                            label = stringResource(R.string.poster_wall_title),
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenPosterWall()
                             },
                         )
                         GyroFloatingMenuItem(

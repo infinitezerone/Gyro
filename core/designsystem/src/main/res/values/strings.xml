@@ -54,6 +54,9 @@
     <string name="home_title">媒体库</string>
     <string name="home_continue_watching">继续观看</string>
     <string name="home_all_videos">全部视频</string>
+    <string name="poster_wall_title">海报墙</string>
+    <string name="poster_wall_empty_title">还没有可展示的视频</string>
+    <string name="poster_wall_empty_desc">授权本地文件夹后，封面会自动铺满这面墙。</string>
     <string name="home_folders">文件夹</string>
     <string name="home_folder_unknown">未知目录</string>
     <string name="home_delete_video_confirm">将从设备永久删除该视频，无法撤销。</string>

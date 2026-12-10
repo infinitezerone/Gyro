@@ -53,6 +53,9 @@
     <string name="home_title">Media Library</string>
     <string name="home_continue_watching">Continue Watching</string>
     <string name="home_all_videos">All Videos</string>
+    <string name="poster_wall_title">Poster Wall</string>
+    <string name="poster_wall_empty_title">Nothing to show yet</string>
+    <string name="poster_wall_empty_desc">Authorize a local folder and the wall fills itself with artwork.</string>
     <string name="home_folders">Folders</string>
     <string name="home_folder_unknown">Other</string>
     <string name="home_delete_video_confirm">Permanently deletes this video. This cannot be undone.</string>

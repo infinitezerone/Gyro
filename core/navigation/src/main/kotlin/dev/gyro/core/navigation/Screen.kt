@@ -109,6 +109,10 @@ sealed interface Screen : NavKey {
         val folderId: FolderId? = null,
     ) : Screen
 
+    /** 独立海报墙页：把本地全部视频以封面墙的形式浏览（由 A2UI 描述布局）。 */
+    @Serializable
+    data object PosterWall : Screen
+
     /**
      * 统一搜索页。搜索域由入口决定，页面内不再切换：
      * 首页「本地」进 [SearchScope.LOCAL]，收藏播单进 [SearchScope.PLAYLIST]；[initialFolder] 非空时把本地检索预选到该目录（文件夹内部搜索）。

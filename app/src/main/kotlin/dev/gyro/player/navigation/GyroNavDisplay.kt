@@ -36,6 +36,7 @@ import dev.gyro.core.navigation.Screen
 import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
+import dev.gyro.feature.library.PosterWallScreen
 import dev.gyro.feature.player.PlayerScreen
 import dev.gyro.feature.player.PlayerViewModel
 import dev.gyro.feature.playlist.CollectionDetailScreen
@@ -228,6 +229,9 @@ fun GyroNavDisplay(
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History, isTwoPane)
                     },
+                    onOpenPosterWall = {
+                        appState.openHomeDetail(Screen.PosterWall, isTwoPane)
+                    },
                     onOpenSearch = { scope ->
                         appState.backStack.add(Screen.Search(scope = scope))
                     },
@@ -263,6 +267,23 @@ fun GyroNavDisplay(
                         key = folderDetailRoute.folderId?.value ?: "__all_videos__",
                     ) { factory ->
                         factory.create(folderDetailRoute.folderId)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            entry<Screen.PosterWall>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+            ) {
+                PosterWallScreen(
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    onPlayVideo = { item, currentList -> launchVideo(item, currentList) },
+                    // 海报墙只展示本地全部视频，复用文件夹详情页的 ViewModel（folderId = null）。
+                    viewModel = hiltViewModel<FolderDetailViewModel, FolderDetailViewModel.Factory>(
+                        key = "__poster_wall__",
+                    ) { factory ->
+                        factory.create(null)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

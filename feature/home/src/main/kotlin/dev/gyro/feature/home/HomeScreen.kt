@@ -91,6 +91,7 @@ fun HomeScreen(
     onEditRemoteSource: (String?) -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
+    onOpenPosterWall: () -> Unit = {},
     onOpenSearch: (SearchScope) -> Unit = {},
     onWarmUpPlayer: () -> Unit = {},
     selectedRemoteSourceId: String? = null,
@@ -218,6 +219,7 @@ fun HomeScreen(
         onRefreshRemoteSources = { networkViewModel.refreshRemoteSources(it) },
         onTestRemoteSource = { networkViewModel.testRemoteSource(it) },
         onOpenHistory = onOpenHistory,
+        onOpenPosterWall = onOpenPosterWall,
         onOpenSearch = onOpenSearch,
         onAddFavorite = { uri, title, parentId -> networkViewModel.addFavorite(uri, title, parentId) },
         onAddFavoriteToNewFolder = { uri, title, folderName ->
@@ -306,6 +308,7 @@ fun HomeContent(
     onRefreshRemoteSources: (Boolean) -> Unit = {},
     onTestRemoteSource: (RemoteSource) -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenPosterWall: () -> Unit = {},
     onAddFavorite: (String, String, String) -> Unit = { _, _, _ -> },
     onAddFavoriteToNewFolder: (String, String, String) -> Unit = { _, _, _ -> },
     favoriteFolders: List<FavoriteNode> = emptyList(),
@@ -384,6 +387,7 @@ fun HomeContent(
                 isPartialPermission = uiState.isPartialPermission,
                 onSelectPartialVideos = onSelectPartialVideos,
                 onPickLocalFile = onPickVideoToPlay,
+                onOpenPosterWall = onOpenPosterWall,
                 onOpenSettings = onOpenSettings,
                 collapseProgressProvider = collapseProgressProvider,
             )
