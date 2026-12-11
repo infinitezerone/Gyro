@@ -9,6 +9,7 @@ import dev.gyro.core.model.OnlineSubtitleSourceConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.PlayerGestureConfig
+import dev.gyro.core.model.PosterWallLayout
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.DebandStrength
@@ -137,6 +138,19 @@ interface SettingsRepository {
     /** A2UI 远程 agent 端点；空串回到本地生成布局。 */
     suspend fun setA2uiRemoteEndpoint(endpoint: String): UserSettings =
         updateSettings { it.copy(a2uiRemoteEndpoint = endpoint) }
+
+    /**
+     * 海报墙版式。传 null 表示恢复出厂版式。
+     *
+     * 存之前先 [PosterWallLayout.normalized]，避免越界值（列数 0、区块 20 个）
+     * 一路传到渲染层才炸。
+     */
+    suspend fun setPosterWallLayout(layout: PosterWallLayout?): UserSettings =
+        updateSettings { it.copy(posterWallLayout = layout?.normalized()) }
+
+    /** 版式 agent 端点；空串表示不提供"用一句话生成版式"的入口。 */
+    suspend fun setPosterWallAgentEndpoint(endpoint: String): UserSettings =
+        updateSettings { it.copy(posterWallAgentEndpoint = endpoint.trim()) }
 
     suspend fun setGestureConfig(config: PlayerGestureConfig)
     suspend fun resetGestureConfigToDefault()

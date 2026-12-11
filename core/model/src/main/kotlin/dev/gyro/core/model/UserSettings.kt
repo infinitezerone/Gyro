@@ -143,6 +143,22 @@ data class UserSettings(
      * 而且端点本来就是用户自己填的，没有"默认远端"这种东西。
      */
     val a2uiRemoteEndpoint: String = "",
+    /**
+     * 海报墙版式。null 表示用出厂版式（[PosterWallLayout.Default]），
+     * 这样"从没改过"和"改回了默认值"在语义上不冲突。
+     *
+     * 存的是声明式配置而不是 A2UI 消息：配置要跨进程存活、要能被手改，
+     * 而消息带 surface 生命周期，每次渲染重新编译即可。
+     */
+    val posterWallLayout: PosterWallLayout? = null,
+    /**
+     * 版式 agent 端点（POST，收发 JSON）。
+     *
+     * 和 [a2uiRemoteEndpoint] 是两条不同的链路，不要合并：
+     * - 那个端点返回**A2UI 消息**，布局由远端完全接管，本地改不了；
+     * - 这个端点只返回一份**版式配置**，落库后仍由本地编译器渲染，agent 挂了墙也还在。
+     */
+    val posterWallAgentEndpoint: String = "",
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)

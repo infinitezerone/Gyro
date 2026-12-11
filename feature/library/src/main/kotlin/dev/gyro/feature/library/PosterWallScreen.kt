@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +24,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.gyro.core.a2ui.poster.BlockSelection
 import dev.gyro.core.a2ui.poster.MediaPosterWall
+import dev.gyro.core.a2ui.poster.PosterWallComposer
+import dev.gyro.core.a2ui.poster.wallBlockId
 import dev.gyro.core.a2ui.remote.RemoteA2uiSurface
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
@@ -40,6 +44,7 @@ import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.domain.model.MediaFeedState
+import dev.gyro.core.model.PosterWallLayout
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.ui.VideoThumbnail
 import kotlinx.coroutines.launch
@@ -64,6 +69,7 @@ fun PosterWallScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val remoteEndpoint by settingsViewModel.remoteEndpoint.collectAsStateWithLifecycle()
+    val layout by settingsViewModel.layout.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
     var showEndpointDialog by rememberSaveable { mutableStateOf(false) }
@@ -73,9 +79,27 @@ fun PosterWallScreen(
     var appliedQuery by rememberSaveable { mutableStateOf("") }
     var draftQuery by rememberSaveable { mutableStateOf("") }
 
+    var editing by rememberSaveable { mutableStateOf(false) }
+    // 编辑期改的是草稿，墙实时跟着变；点"保存"才落盘，点"取消"直接丢弃。
+    var draftLayout by remember { mutableStateOf(layout) }
+    // 存的是**渲染**出来的栏下标（用户点中的那一栏），不是规格里的区块下标。
+    var selectedBlock by rememberSaveable { mutableStateOf<Int?>(null) }
+
     val readyFeed = uiState.mediaFeed as? MediaFeedState.Ready
     val totalCount = readyFeed?.totalCount ?: 0
     val isRemote = remoteEndpoint.isNotBlank()
+
+    // 退出编辑态时把草稿拉回已保存的值，避免下次进入还带着上次没保存的改动。
+    LaunchedEffect(layout, editing) {
+        if (!editing) draftLayout = layout
+    }
+
+    val activeLayout = if (editing) draftLayout else layout
+    val renderedSections = remember(draftLayout, readyFeed?.filteredVideos) {
+        PosterWallComposer.expand(draftLayout, readyFeed?.filteredVideos.orEmpty())
+    }
+    // 面板改的是规格区块，用户点的是渲染出来的栏；`ByFolder` 下两者数量不同，必须映射。
+    val selectedSection = selectedBlock?.let { renderedSections.getOrNull(it)?.sectionIndex }
 
     if (showEndpointDialog) {
         PosterWallEndpointDialog(
@@ -92,8 +116,55 @@ fun PosterWallScreen(
         modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.VideoGridMaxWidth,
+        floatingBottomBar = if (editing) {
+            {
+                PosterWallEditBar(
+                    layout = draftLayout,
+                    renderedSectionCount = renderedSections.size,
+                    selectedSection = selectedSection,
+                    onColumnsChange = { columns ->
+                        draftLayout = draftLayout.copy(columns = columns)
+                    },
+                    onSectionChange = { index, section ->
+                        draftLayout = draftLayout.copy(
+                            sections = draftLayout.sections.mapIndexed { i, existing ->
+                                if (i == index) section else existing
+                            },
+                        )
+                    },
+                    onReset = {
+                        draftLayout = PosterWallLayout.Default
+                        selectedBlock = 0
+                    },
+                    onCancel = {
+                        draftLayout = layout
+                        selectedBlock = null
+                        editing = false
+                    },
+                    onSave = {
+                        settingsViewModel.setLayout(draftLayout)
+                        selectedBlock = null
+                        editing = false
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        } else {
+            null
+        },
         topBar = {
-            if (isQuerying) {
+            if (editing) {
+                GyroFloatingTopBar(
+                    title = "版式编辑",
+                    onBack = {
+                        // 返回等于放弃改动：编辑态下"返回"的语义是退出编辑，不是退出页面。
+                        draftLayout = layout
+                        selectedBlock = null
+                        editing = false
+                    },
+                    subtitle = draftLayout.summary(renderedSections.size, selectedSection),
+                )
+            } else if (isQuerying) {
                 GyroFloatingSearchTopBar(
                     query = draftQuery,
                     onQueryChange = { draftQuery = it },
@@ -128,6 +199,20 @@ fun PosterWallScreen(
                                 },
                                 icon = GyroIcons.Search,
                                 contentDescription = stringResource(R.string.poster_wall_query_hint),
+                            )
+                        }
+                        // 远端布局由 agent 决定，本地才谈得上"编辑版式"。
+                        if (!isRemote) {
+                            GyroFloatingTopBarActionButton(
+                                onClick = {
+                                    draftLayout = layout
+                                    // 单栏没有可点的区块，直接选中它，
+                                    // 否则面板只能改全局列数，进不去分组/排序。
+                                    selectedBlock = if (layout.sections.size == 1) 0 else null
+                                    editing = true
+                                },
+                                icon = GyroIcons.Tune,
+                                contentDescription = "版式",
                             )
                         }
                         GyroFloatingTopBarActionButton(
@@ -200,9 +285,19 @@ fun PosterWallScreen(
                             artwork = { url, artworkModifier ->
                                 VideoThumbnail(uri = Uri.parse(url), modifier = artworkModifier)
                             },
+                            layout = activeLayout,
+                            selection = BlockSelection(
+                                selectedId = selectedBlock?.let { wallBlockId(it) },
+                                enabled = editing,
+                                onSelect = { blockId ->
+                                    selectedBlock = sectionIndexFromBlockId(blockId)
+                                },
+                            ),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(wallPadding),
+                                .padding(wallPadding)
+                                // 编辑面板浮在底部，给内容让出它的高度，否则最后一行被压住。
+                                .padding(bottom = if (editing) EDIT_BAR_CLEARANCE else 0.dp),
                         )
                     }
                 }
@@ -259,3 +354,14 @@ private fun PosterWallEndpointDialog(
         },
     )
 }
+
+/** 区块 id 形如 `s2-wall`，取中间的下标映射回 `PosterWallLayout.sections`。 */
+private fun sectionIndexFromBlockId(blockId: String): Int? =
+    blockId.removePrefix("s").substringBefore('-').toIntOrNull()
+
+/**
+ * 编辑面板的大致高度，只用于给墙让出避让空间。
+ *
+ * 不参与面板自身布局：面板高度由内容决定，这里只是一个保守的遮挡补偿。
+ */
+private val EDIT_BAR_CLEARANCE = 220.dp
