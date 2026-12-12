@@ -97,6 +97,11 @@ android {
     }
 
     buildTypes {
+        // debug 包名单独加后缀，避免与手机上已安装的 release 版（同 applicationId、不同签名）
+        // 互相覆盖：两者可以并存，release 的数据也不会被卸载或改写。
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
