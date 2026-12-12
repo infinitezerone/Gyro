@@ -18,16 +18,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.domain.session.SleepTimerMode
-import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
-import dev.gyro.feature.player.component.sheet.panels.AbLoopSubPanelContent
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SettingsHubPanelContent
-import dev.gyro.feature.player.component.sheet.panels.SkipCalibrationPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SleepTimerPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SpeedSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.SubtitleSettingsPanelContent
@@ -118,8 +115,6 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
                 PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.SLEEP_TIMER -> SleepTimerPanelContent(state, callbacks)
-                PlayerSheetRoute.AB_LOOP -> AbLoopSubPanelContent(state, callbacks)
-                PlayerSheetRoute.SKIP -> SkipCalibrationPanelContent(state, callbacks, onDismiss)
                 PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)
                 PlayerSheetRoute.PLAYLIST -> PlaylistPanelContent(state, callbacks)
                 PlayerSheetRoute.CHAPTERS -> ChaptersPanelContent(state, callbacks)
@@ -146,18 +141,6 @@ private fun SheetRouteToolHeader(
             val modified = abs(state.currentSpeed - 1.0f) >= 0.01f
             actionLabel = if (modified) stringResource(R.string.speed_reset) else null
             onActionClick = if (modified) { { callbacks.onSelectSpeed(1.0f) } } else null
-            statusText = null
-        }
-        PlayerSheetRoute.AB_LOOP -> {
-            val hasPoints = state.abLoopASeconds >= 0 || state.abLoopBSeconds >= 0
-            actionLabel = if (hasPoints) stringResource(PlayerR.string.sheet_action_clear) else null
-            onActionClick = if (hasPoints) callbacks.onClearAbLoop else null
-            statusText = null
-        }
-        PlayerSheetRoute.SKIP -> {
-            val hasSkip = state.skipProfile != null
-            actionLabel = if (hasSkip) stringResource(PlayerR.string.sheet_action_clear) else null
-            onActionClick = if (hasSkip) callbacks.onClearSkipCalibration else null
             statusText = null
         }
         PlayerSheetRoute.SLEEP_TIMER -> {

@@ -17,7 +17,6 @@ import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SkipProfile
-import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
@@ -27,6 +26,7 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
+import dev.gyro.feature.player.GalleryRangeMode
 import java.io.File
 
 @Stable
@@ -218,10 +218,8 @@ class PlayerSheetCallbacks(
     val onSetSleepTimerEndOfEpisode: () -> Unit = {},
     val onOpenCustomSleepTimer: () -> Unit = {},
     val onSetPlaylistRepeatMode: (PlaylistRepeatMode) -> Unit = {},
-    val onSetAbLoopA: (Long) -> Boolean = { true },
-    val onSetAbLoopB: (Long) -> Boolean = { true },
-    val onClearAbLoop: () -> Unit = {},
-    val onOpenPreciseSeekingGallery: () -> Unit = {},
+    /** 一级入口直接打开逐帧画廊，并预选对应区间类型。 */
+    val onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
     val onToggleVideoHFlip: () -> Unit = {},
     val onAddExternalAudio: () -> Unit = {},
     val onOpenOnlineSubtitleSearch: () -> Unit = {},
@@ -230,7 +228,4 @@ class PlayerSheetCallbacks(
     val onSetSkipIntroSeconds: (Int) -> Unit = {},
     val onSetSkipOutroSeconds: (Int) -> Unit = {},
     val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
-    val onSaveSkipCalibration: (SkipRange?, SkipRange?) -> Unit = { _, _ -> },
-    val onClearSkipCalibration: () -> Unit = {},
-    val onSeekToMs: (Long) -> Unit = {},
 )

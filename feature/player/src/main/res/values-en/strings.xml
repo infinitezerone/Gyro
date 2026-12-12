@@ -5,11 +5,10 @@
     <string name="sheet_action_clear">Clear</string>
     <string name="skip_point_start">Start</string>
     <string name="skip_point_end">End</string>
-    <string name="skip_set_current">Set current</string>
-    <string name="skip_step_minus_1s">-1s</string>
-    <string name="skip_step_plus_1s">+1s</string>
-    <string name="ab_loop_duration_fmt">%1$s</string>
-    <string name="ab_loop_set_current">Set current</string>
     <string name="sheet_quick_bg_audio_short">Audio only</string>
     <string name="skip_intro_outro_short">Skip intro/outro</string>
+    <string name="gallery_range_entry">Range</string>
+    <string name="gallery_tool_intro">Intro</string>
+    <string name="gallery_tool_outro">Outro</string>
+    <string name="gallery_action_screenshot">Capture</string>
 </resources>

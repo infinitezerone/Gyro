@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,18 +33,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -66,10 +65,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.time.formatDuration
+import dev.gyro.feature.player.GalleryRangeMode
 import dev.gyro.feature.player.PlayerScrubState
 import dev.gyro.feature.player.PlayerWindowLayout
+import dev.gyro.feature.player.R as PlayerR
+import dev.gyro.feature.player.component.common.RangeEndpoint
+import dev.gyro.feature.player.component.common.SkipRangeResolver
 import dev.gyro.feature.player.rememberPlayerWindowLayout
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -153,7 +160,6 @@ fun PreciseSeekingPanel(
     bufferedPosMsProvider: () -> Long,
     chapters: List<ChapterInfo>,
     fallbackBitmap: Bitmap?,
-    onSeekToFraction: (Float) -> Unit,
     onPreciseSeek: (targetMs: Long, isScrubbing: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)? = null,
@@ -165,6 +171,13 @@ fun PreciseSeekingPanel(
     onSetAbLoopA: (Long) -> Unit = {},
     onSetAbLoopB: (Long) -> Unit = {},
     onClearAbLoop: () -> Unit = {},
+    skipIntroRange: SkipRange? = null,
+    skipOutroRange: SkipRange? = null,
+    skipIntroCalibrated: Boolean = false,
+    skipOutroCalibrated: Boolean = false,
+    skipCalibrationAvailable: Boolean = false,
+    onSaveSkipCalibration: (intro: SkipRange?, outro: SkipRange?) -> Unit = { _, _ -> },
+    onScreenshot: () -> Unit = {},
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
@@ -266,7 +279,176 @@ fun PreciseSeekingPanel(
             chapters.lastOrNull { it.timeMs <= effectiveTimeMs }
         }
 
-        // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）
+        val padHours = durationMs >= 3_600_000L
+        // 片头/片尾标定既要求视频能定位到所在文件夹（设定按剧集保存），也要求时长足够长。
+        val skipToolsAvailable = skipCalibrationAvailable && SkipTimeline.supportsCalibration(durationMs)
+
+        val loopAccent = GyroPlayer.Tokens.timelineLoopAccent
+        val skipAccent = GyroPlayer.Tokens.timelineSkipAccent
+
+        // 拖动手柄时的本地预览：只在松手时提交，避免每帧都写状态或落库。
+        var dragPreview by remember { mutableStateOf<GalleryRangePreview?>(null) }
+
+        fun previewed(id: String, range: SkipRange?): SkipRange? =
+            dragPreview?.takeIf { it.id == id }?.let { SkipRange(it.startMs, it.endMs) } ?: range
+
+        val abLoopRange = if (abLoopASeconds >= 0 && abLoopBSeconds >= 0) {
+            SkipRange((abLoopASeconds * 1000).toLong(), (abLoopBSeconds * 1000).toLong())
+        } else {
+            null
+        }
+        val displayedAb = previewed(GalleryRangeIds.AB, abLoopRange)
+        val displayedIntro = previewed(GalleryRangeIds.INTRO, skipIntroRange)
+        val displayedOutro = previewed(GalleryRangeIds.OUTRO, skipOutroRange)
+
+        // 尚未标定时也画一段建议区间：剪辑式选区一进来就看得见，拖任一端即变为真实区间。
+        val fallbackSpanMs = SkipRangeResolver.FALLBACK_SPAN_MS
+        val abFallback = if (durationMs > AB_MIN_SPAN_MS) {
+            // 只设了 A 或只设了 B 时，把建议区间挂在已设定的那一端上，读数不会和胶囊对不上。
+            val startAnchor = when {
+                abLoopASeconds >= 0 ->
+                    (abLoopASeconds * 1000).toLong().coerceIn(0L, durationMs - AB_MIN_SPAN_MS)
+                abLoopBSeconds >= 0 ->
+                    ((abLoopBSeconds * 1000).toLong() - fallbackSpanMs)
+                        .coerceIn(0L, durationMs - AB_MIN_SPAN_MS)
+                else -> effectiveTimeMs.coerceIn(0L, durationMs - AB_MIN_SPAN_MS)
+            }
+            SkipRange(startAnchor, minOf(durationMs, startAnchor + fallbackSpanMs))
+        } else {
+            null
+        }
+        val introFallback = if (durationMs > AB_MIN_SPAN_MS) {
+            SkipRange(0L, minOf(fallbackSpanMs, durationMs))
+        } else {
+            null
+        }
+        val outroFallback = if (durationMs > AB_MIN_SPAN_MS) {
+            SkipRange(maxOf(0L, durationMs - fallbackSpanMs), durationMs)
+        } else {
+            null
+        }
+
+        // A/B 胶囊分别显示各自已设定的时间，只设了一端也能立刻看到读数。
+        val abStartMs = displayedAb?.startMs
+            ?: (abLoopASeconds * 1000).toLong().takeIf { abLoopASeconds >= 0 }
+        val abEndMs = displayedAb?.endMs
+            ?: (abLoopBSeconds * 1000).toLong().takeIf { abLoopBSeconds >= 0 }
+
+        val timelineRanges = buildList {
+            if (scrubState.rangeMode == GalleryRangeMode.AB_LOOP) {
+                (displayedAb ?: abFallback)?.let {
+                    add(
+                        GalleryTimelineRange(
+                            GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent,
+                            placeholder = displayedAb == null,
+                        ),
+                    )
+                }
+            }
+            if (scrubState.rangeMode == GalleryRangeMode.SKIP) {
+                (displayedIntro ?: introFallback)?.let {
+                    add(
+                        GalleryTimelineRange(
+                            GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
+                            placeholder = displayedIntro == null,
+                        ),
+                    )
+                }
+                (displayedOutro ?: outroFallback)?.let {
+                    add(
+                        GalleryTimelineRange(
+                            GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
+                            placeholder = displayedOutro == null,
+                        ),
+                    )
+                }
+            }
+        }
+
+        fun dragAbEndpoint(endpoint: RangeEndpoint, targetMs: Long, committed: Boolean) {
+            val base = displayedAb ?: abFallback ?: return
+            val maxStart = (base.endMs - AB_MIN_SPAN_MS).coerceAtLeast(0L)
+            val minEnd = (base.startMs + AB_MIN_SPAN_MS).coerceAtMost(durationMs)
+            val (start, end) = if (endpoint == RangeEndpoint.START) {
+                targetMs.coerceIn(0L, maxStart) to base.endMs
+            } else {
+                base.startMs to targetMs.coerceIn(minEnd, durationMs)
+            }
+            dragPreview = GalleryRangePreview(GalleryRangeIds.AB, start, end)
+            if (committed) {
+                onSetAbLoopA(start)
+                onSetAbLoopB(end)
+                dragPreview = null
+            }
+        }
+
+        fun dragSkipEndpoint(
+            kind: SkipSegmentKind,
+            endpoint: RangeEndpoint,
+            targetMs: Long,
+            committed: Boolean,
+        ) {
+            // 未标定时以建议区间为基准，保证「另一端粘在屏幕上看到的位置」。
+            val existing = if (kind == SkipSegmentKind.INTRO) {
+                displayedIntro ?: introFallback
+            } else {
+                displayedOutro ?: outroFallback
+            }
+            val sibling = if (kind == SkipSegmentKind.INTRO) skipOutroRange else skipIntroRange
+            val (candStartMs, candEndMs) = SkipRangeResolver.resolveCandidateBounds(
+                kind = kind,
+                handle = endpoint,
+                targetMs = targetMs,
+                existing = existing,
+                durationMs = durationMs,
+            )
+            val clamped = SkipTimeline.clampRangeForBar(
+                kind = kind,
+                candidateStartMs = candStartMs,
+                candidateEndMs = candEndMs,
+                adjustStart = endpoint == RangeEndpoint.START,
+                durationMs = durationMs,
+                siblingRange = sibling,
+            ) ?: return
+            val id = if (kind == SkipSegmentKind.INTRO) GalleryRangeIds.INTRO else GalleryRangeIds.OUTRO
+            dragPreview = GalleryRangePreview(id, clamped.startMs, clamped.endMs)
+            if (committed) {
+                if (kind == SkipSegmentKind.INTRO) {
+                    onSaveSkipCalibration(clamped, skipOutroRange)
+                } else {
+                    onSaveSkipCalibration(skipIntroRange, clamped)
+                }
+                dragPreview = null
+            }
+        }
+
+        fun commitSkipEndpoint(kind: SkipSegmentKind, handle: RangeEndpoint, targetMs: Long) {
+            val existing = if (kind == SkipSegmentKind.INTRO) skipIntroRange else skipOutroRange
+            val sibling = if (kind == SkipSegmentKind.INTRO) skipOutroRange else skipIntroRange
+            val (candStartMs, candEndMs) = SkipRangeResolver.resolveCandidateBounds(
+                kind = kind,
+                handle = handle,
+                targetMs = targetMs,
+                existing = existing,
+                durationMs = durationMs,
+            )
+            // 领域约束（不许重叠、必须留出正片）仍由 SkipTimeline 兜底，画廊只负责「另一端粘在哪」。
+            val clamped = SkipTimeline.clampRangeForBar(
+                kind = kind,
+                candidateStartMs = candStartMs,
+                candidateEndMs = candEndMs,
+                adjustStart = handle == RangeEndpoint.START,
+                durationMs = durationMs,
+                siblingRange = sibling,
+            ) ?: return
+            when (kind) {
+                SkipSegmentKind.INTRO -> onSaveSkipCalibration(clamped, skipOutroRange)
+                SkipSegmentKind.OUTRO -> onSaveSkipCalibration(skipIntroRange, clamped)
+            }
+        }
+
+        // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）。
+        // 时间轴抬手也走这条路径，因此同一个位置只会真正 seek 一次（ViewModel 内按帧去重）。
         LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems) {
             if (!scrubState.isActive && hasLaidOutItems && durationMs > 0L) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -359,80 +541,124 @@ fun PreciseSeekingPanel(
                     ),
                     modifier = Modifier.padding(end = 6.dp)
                 )
+
+                GalleryScreenshotAction(onScreenshot = onScreenshot)
+                Spacer(modifier = Modifier.width(6.dp))
+                GalleryRangeEntry(
+                    mode = scrubState.rangeMode,
+                    onSelectMode = { scrubState.selectRangeMode(it) },
+                    skipEnabled = skipToolsAvailable,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
             }
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // 1.5 A-B 快捷标记：胶卷拖到目标帧后直接点 A / B，和逐帧微调同一套操作节奏。
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AbLoopMarkChip(
-                    label = if (abLoopASeconds >= 0) {
-                        "A " + formatDuration((abLoopASeconds * 1000).toLong())
+            when (scrubState.rangeMode) {
+                GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
+                    startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
+                        ?: stringResource(R.string.ab_loop_set_a),
+                    startActive = abLoopASeconds >= 0,
+                    onSetStart = { onSetAbLoopA(effectiveTimeMs) },
+                    endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
+                        ?: stringResource(R.string.ab_loop_set_b),
+                    endActive = abLoopBSeconds >= 0,
+                    onSetEnd = { onSetAbLoopB(effectiveTimeMs) },
+                    accent = loopAccent,
+                    leadingLabel = stringResource(R.string.ab_loop_title),
+                    clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
+                        stringResource(R.string.ab_loop_clear)
                     } else {
-                        stringResource(R.string.ab_loop_set_a)
+                        null
                     },
-                    active = abLoopASeconds >= 0,
-                    onClick = { onSetAbLoopA(effectiveTimeMs) }
+                    onClear = onClearAbLoop.takeIf { abLoopASeconds >= 0 || abLoopBSeconds >= 0 },
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                AbLoopMarkChip(
-                    label = if (abLoopBSeconds >= 0) {
-                        "B " + formatDuration((abLoopBSeconds * 1000).toLong())
-                    } else {
-                        stringResource(R.string.ab_loop_set_b)
-                    },
-                    active = abLoopBSeconds >= 0,
-                    onClick = { onSetAbLoopB(effectiveTimeMs) }
-                )
-                if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.ab_loop_clear),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .clickable(onClick = onClearAbLoop)
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
+
+                GalleryRangeMode.SKIP -> {
+                    GalleryRangeActionRow(
+                        startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                            ?: stringResource(PlayerR.string.skip_point_start),
+                        startActive = displayedIntro != null,
+                        onSetStart = {
+                            commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMs)
+                        },
+                        endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                            ?: stringResource(PlayerR.string.skip_point_end),
+                        endActive = displayedIntro != null,
+                        onSetEnd = {
+                            commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMs)
+                        },
+                        accent = skipAccent,
+                        leadingLabel = stringResource(PlayerR.string.gallery_tool_intro),
+                        clearLabel = if (skipIntroCalibrated) {
+                            stringResource(PlayerR.string.sheet_action_clear)
+                        } else {
+                            null
+                        },
+                        onClear = ({ onSaveSkipCalibration(null, skipOutroRange) })
+                            .takeIf { skipIntroCalibrated },
+                    )
+                    GalleryRangeActionRow(
+                        startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                            ?: stringResource(PlayerR.string.skip_point_start),
+                        startActive = displayedOutro != null,
+                        onSetStart = {
+                            commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMs)
+                        },
+                        endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                            ?: stringResource(PlayerR.string.skip_point_end),
+                        endActive = displayedOutro != null,
+                        onSetEnd = {
+                            commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMs)
+                        },
+                        accent = skipAccent,
+                        leadingLabel = stringResource(PlayerR.string.gallery_tool_outro),
+                        clearLabel = if (skipOutroCalibrated) {
+                            stringResource(PlayerR.string.sheet_action_clear)
+                        } else {
+                            null
+                        },
+                        onClear = ({ onSaveSkipCalibration(skipIntroRange, null) })
+                            .takeIf { skipOutroCalibrated },
                     )
                 }
+
+                null -> Unit
             }
 
-            // 2. 进度条直接位于缩略图胶卷的正上方（0 间距紧贴胶卷）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .offset(y = 2.dp)
-            ) {
-                PlayerScrubBar(
-                    timePosMs = effectiveTimeMs,
-                    durationMs = durationMs,
-                    bufferedPosMs = bufferedPosMs,
-                    scrubState = scrubState,
-                    onSeekToFraction = { frac ->
-                        onSeekToFraction(frac)
-                        if (durationMs > 0L) {
-                            val targetMs = (frac * durationMs).toLong()
-                            val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
-                            coroutineScope.launch {
-                                listState.scrollToItem(targetIndex, offsetInsideStep)
-                            }
+            // 1.5 区间时间轴紧贴胶卷：参数行在上，轨道贴着缩略图，拖端点时视线不用来回跳。
+            GalleryRangeTimeline(
+                durationMs = durationMs,
+                playheadMs = effectiveTimeMs,
+                bufferedMs = bufferedPosMs,
+                ranges = timelineRanges,
+                scrubState = scrubState,
+                chapters = chapters,
+                enabled = durationMs > 0L,
+                onSeekFraction = { frac ->
+                    // 抬手提交：与胶卷停稳共用 onPreciseSeek，同一帧不会被 seek 两次。
+                    if (durationMs > 0L) {
+                        onPreciseSeek((frac * durationMs).toLong(), false)
+                    }
+                    if (durationMs > 0L) {
+                        val targetMs = (frac * durationMs).toLong()
+                        val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
+                        coroutineScope.launch {
+                            listState.scrollToItem(targetIndex, offsetInsideStep)
                         }
-                    },
-                    chapters = chapters,
-                    abLoopASeconds = abLoopASeconds,
-                    abLoopBSeconds = abLoopBSeconds,
-                    onDismiss = currentOnDismiss,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+                    }
+                },
+                onEndpointDrag = { id, endpoint, targetMs, committed ->
+                    when (id) {
+                        GalleryRangeIds.AB -> dragAbEndpoint(endpoint, targetMs, committed)
+                        GalleryRangeIds.INTRO ->
+                            dragSkipEndpoint(SkipSegmentKind.INTRO, endpoint, targetMs, committed)
+                        GalleryRangeIds.OUTRO ->
+                            dragSkipEndpoint(SkipSegmentKind.OUTRO, endpoint, targetMs, committed)
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 14.dp),
+            )
 
             // 3. 连续无缝缩略图胶卷带：左右留白精确等于视口半宽，确保首帧左缘对应 0:00、末帧右缘对应总时长
             BoxWithConstraints(
@@ -497,40 +723,6 @@ fun PreciseSeekingPanel(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * A/B 标记按钮：未设置时显示“设 A / 设 B”，设置后显示时间并高亮。
- */
-@Composable
-private fun AbLoopMarkChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (active) Color(0xFFFFB74D).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = if (active) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.18f)
-        ),
-        modifier = Modifier.height(30.dp)
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                color = if (active) Color(0xFFFFB74D) else Color.White,
-                maxLines = 1
-            )
         }
     }
 }
@@ -633,4 +825,35 @@ private fun FilmstripThumbnailCard(
             }
         }
     }
+}
+
+/** A-B 区间的硬下限，和引擎侧“区间至少 0.5 秒”的校验保持一致。 */
+private const val AB_MIN_SPAN_MS = 500L
+
+/** 时间轴手柄回调里的区段标识。 */
+private object GalleryRangeIds {
+    const val AB = "ab"
+    const val INTRO = "intro"
+    const val OUTRO = "outro"
+}
+
+/** 拖动中的本地区间预览；松手提交后清空。 */
+private data class GalleryRangePreview(
+    val id: String,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+/** 画廊顶行的截屏动作：只放图标，给右侧的区间入口胶囊让出宽度。 */
+@Composable
+private fun GalleryScreenshotAction(onScreenshot: () -> Unit) {
+    Icon(
+        imageVector = GyroIcons.Screenshot,
+        contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
+        tint = Color.White.copy(alpha = 0.9f),
+        modifier = Modifier
+            .clickable(onClick = onScreenshot)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .size(16.dp),
+    )
 }

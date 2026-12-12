@@ -1,5 +1,6 @@
 package dev.gyro.feature.player
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,5 +37,29 @@ class PlayerScrubStateTest {
 
         assertFalse("a scrub left in flight pins the controls visible", state.isActive)
         assertFalse(state.isPreciseSeeking)
+    }
+
+    @Test
+    fun galleryRangeModeOnlySwitchesWhilePreciseSeekingIsOpen() {
+        val state = PlayerScrubState()
+
+        state.selectRangeMode(GalleryRangeMode.AB_LOOP)
+        assertEquals(null, state.rangeMode)
+
+        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false, mode = GalleryRangeMode.SKIP)
+        assertEquals(GalleryRangeMode.SKIP, state.rangeMode)
+
+        state.selectRangeMode(null)
+        assertEquals(null, state.rangeMode)
+    }
+
+    @Test
+    fun exitPreciseSeekingCollapsesTheExpandedRangeMode() {
+        val state = PlayerScrubState()
+        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false, mode = GalleryRangeMode.SKIP)
+
+        state.exitPreciseSeeking()
+
+        assertEquals(null, state.rangeMode)
     }
 }

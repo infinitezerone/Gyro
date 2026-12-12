@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.component
 
 import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.SkipRange
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
 
 /**
@@ -21,6 +22,7 @@ data class PlayerOverlayActions(
     val onSetAbLoopA: (Long) -> Unit = {},
     val onSetAbLoopB: (Long) -> Unit = {},
     val onClearAbLoop: () -> Unit = {},
+    val onSaveSkipCalibration: (intro: SkipRange?, outro: SkipRange?) -> Unit = { _, _ -> },
     val onScreenshot: () -> Unit = {},
     val onPausePlayback: () -> Unit = {},
     val onResumePlayback: () -> Unit = {},

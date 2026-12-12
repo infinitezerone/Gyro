@@ -72,6 +72,7 @@ import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.SkipPlan
+import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
@@ -264,6 +265,10 @@ fun PlayerScreen(
         }
     }
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
+    // 片头/片尾设定按剧集保存；识别不到所在文件夹时画廊里不提供这两组工具。
+    val skipCalibrationAvailable = remember(activeUri, playlist) {
+        isSkipCalibrationAvailable(activeUri, playlist)
+    }
     val skipPlan = remember(
         durationMs,
         skipProfile,
@@ -689,6 +694,8 @@ fun PlayerScreen(
                     snapshot.hwdecCurrent.isNotBlank(),
                 skipIntroRange = skipPlan.intro?.range,
                 skipOutroRange = skipPlan.outro?.range,
+                skipProfile = skipProfile,
+                skipCalibrationAvailable = skipCalibrationAvailable,
                 windowLayout = windowLayout,
             )
         }
@@ -901,6 +908,8 @@ private fun BoxScope.PlayerControlsHost(
     showDecoderBadge: Boolean,
     skipIntroRange: SkipRange?,
     skipOutroRange: SkipRange?,
+    skipProfile: SkipProfile?,
+    skipCalibrationAvailable: Boolean,
     windowLayout: PlayerWindowLayout,
 ) {
     val scope = rememberCoroutineScope()
@@ -947,6 +956,9 @@ private fun BoxScope.PlayerControlsHost(
         showDecoderBadge = showDecoderBadge,
         skipIntroRange = skipIntroRange,
         skipOutroRange = skipOutroRange,
+        skipIntroCalibrated = skipProfile?.intro != null,
+        skipOutroCalibrated = skipProfile?.outro != null,
+        skipCalibrationAvailable = skipCalibrationAvailable,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
         windowLayout = windowLayout,
@@ -1026,14 +1038,14 @@ private fun PlayerSheetMountHost(
             showCustomSleepTimerSheet = true
         }
     }
-    val handleOpenPreciseSeekingGallery = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
-        {
+    val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
+        { mode: GalleryRangeMode ->
             val currentMs = viewModel.timePosMs.value.coerceAtLeast(0L)
             val duration = snapshot.durationMs
             if (duration > 0L) {
                 scrubState.update((currentMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
             }
-            scrubState.enterPreciseSeeking(currentMs, snapshot.isPlaying)
+            scrubState.enterPreciseSeeking(currentMs, snapshot.isPlaying, mode)
             viewModel.pause()
             playerState.showControls = true
             playerState.activeSheetTab = null
@@ -1073,7 +1085,7 @@ private fun PlayerSheetMountHost(
             onCast = handleCast,
             onAddToCollection = handleAddToCollection,
             onOpenCustomSleepTimer = handleOpenCustomSleepTimer,
-            onOpenPreciseSeekingGallery = handleOpenPreciseSeekingGallery,
+            onOpenGalleryMode = handleOpenGalleryMode,
             onHidden = handleHidden,
         )
     }
@@ -1181,10 +1193,8 @@ private fun BoxScope.PlayerSkipSegmentHost(
         )
     }
     val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
-    // 标定抽屉打开时挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
-    val isSkipCalibrationOpen =
-        (playerState.sheetNav?.current ?: playerState.activeSheetTab) == PlayerSheetRoute.SKIP &&
-            !isPipLayout && !hideChrome
+    // 画廊标定期间挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
+    val isSkipCalibrationOpen = scrubState.isPreciseSeeking && !isPipLayout && !hideChrome
     DisposableEffect(viewModel, isSkipCalibrationOpen) {
         viewModel.session.skip.setCalibrationOpen(isSkipCalibrationOpen)
         onDispose {

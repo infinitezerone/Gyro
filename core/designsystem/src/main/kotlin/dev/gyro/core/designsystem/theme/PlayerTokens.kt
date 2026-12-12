@@ -43,9 +43,15 @@ data class GyroPlayerTokens(
     val sheetBackground: Color,
     /** 抽屉半透明底色（横屏浮在视频上时使用）。 */
     val sheetBackgroundTranslucent: Color,
+    /** 时间轴上 A-B 循环区间的强调色。 */
+    val timelineLoopAccent: Color,
+    /** 时间轴上可跳区段（片头/片尾）的强调色。 */
+    val timelineSkipAccent: Color,
 ) {
     companion object {
         private val InvertedInk = Color(0xFF141414)
+        private val TimelineLoopAccent = Color(0xFFFFB74D)
+        private val TimelineSkipAccent = Color(0xFF64B5F6)
 
         /** 从全局色板派生：媒体墨色与档位固定，面板色跟随主题。 */
         fun from(scheme: GyroColorScheme): GyroPlayerTokens = GyroPlayerTokens(
@@ -60,6 +66,8 @@ data class GyroPlayerTokens(
             hudInvertedInk = InvertedInk,
             sheetBackground = scheme.panelBackground,
             sheetBackgroundTranslucent = scheme.panelBackground.copy(alpha = 0.92f),
+            timelineLoopAccent = TimelineLoopAccent,
+            timelineSkipAccent = TimelineSkipAccent,
         )
     }
 }

@@ -8,7 +8,6 @@ import dev.gyro.core.model.GlslShaderEntry
 import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipOrigin
-import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipSegment
 import dev.gyro.core.model.SkipSegmentKind
@@ -543,37 +542,6 @@ fun PlayerScrubBarStatesPreview() {
                 chapters = sampleChapters
             )
         }
-    }
-}
-
-@Preview(
-    name = "Player Skip Intro/Outro Sheet Preview",
-    device = "spec:width=411dp,height=560dp",
-    showBackground = true,
-    backgroundColor = 0xFF14161D
-)
-@Composable
-fun PlayerSkipCalibrationSheetPreview() {
-    androidx.compose.material3.Surface(
-        color = GyroColors.PanelBackground,
-        contentColor = Color.White,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        PlayerSettingsSheetContent(
-            initialTab = PlayerSheetRoute.SKIP,
-            state = PlayerSheetUiState(
-                durationMs = 1_440_000L,
-                currentTimePosMs = 95_000L,
-                autoSkipIntroOutro = true,
-                skipCalibrationAvailable = true,
-                skipProfile = SkipProfile(
-                    scopeKey = "series:sample",
-                    intro = SkipRange(60_000L, 150_000L),
-                    outro = SkipRange(1_320_000L, 1_410_000L),
-                ),
-            ),
-            callbacks = PlayerSheetCallbacks()
-        )
     }
 }
 

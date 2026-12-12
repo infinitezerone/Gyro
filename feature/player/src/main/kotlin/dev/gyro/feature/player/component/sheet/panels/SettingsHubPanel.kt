@@ -44,6 +44,7 @@ import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.ResizeMode
+import dev.gyro.feature.player.GalleryRangeMode
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -248,11 +249,11 @@ private fun PlaybackModesGroup(
             icon = GyroIcons.Repeat,
             value = abLoopSummary,
             valueHighlighted = abLoopSummary.isNotBlank(),
-            onClick = { onNavigate(PlayerSheetRoute.AB_LOOP) },
+            onClick = { callbacks.onOpenGalleryMode(GalleryRangeMode.AB_LOOP) },
         )
 
-        // 5. 跳过片头/片尾：仅时长 >= 60s 时展示入口；过短的短视频或直播流直接隐藏。
-        if (SkipTimeline.supportsCalibration(state.durationMs)) {
+        // 5. 跳过片头/片尾：直接打开逐帧画廊的对应工具组；过短的短视频或直播流不展示入口。
+        if (state.skipCalibrationAvailable && SkipTimeline.supportsCalibration(state.durationMs)) {
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
 
             val skipProfile = state.skipProfile
@@ -268,7 +269,7 @@ private fun PlaybackModesGroup(
                 icon = GyroIcons.FastForward,
                 value = skipSummary,
                 valueHighlighted = skipProfile != null,
-                onClick = { onNavigate(PlayerSheetRoute.SKIP) },
+                onClick = { callbacks.onOpenGalleryMode(GalleryRangeMode.SKIP) },
             )
         }
     }

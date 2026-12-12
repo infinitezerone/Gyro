@@ -28,6 +28,24 @@ import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.rememberSheetNavState
 
 /**
+ * 片头/片尾设定按剧集（所在文件夹）保存；识别不到文件夹标识的视频不参与标定，
+ * 抽屉和逐帧画廊都要隐藏入口，因此判定只留这一处。
+ */
+internal fun isSkipCalibrationAvailable(
+    activeUri: Uri?,
+    playlist: List<VideoMediaItem>,
+): Boolean {
+    val uriString = activeUri?.toString().orEmpty()
+    if (uriString.isBlank()) return false
+    val item = playlist.firstOrNull { it.uriString == uriString }
+    return SkipScopeKeys.series(
+        uriString = uriString,
+        folderName = item?.folderName.orEmpty(),
+        folderKey = item?.folderKey,
+    ) != null
+}
+
+/**
  * Modal tabbed settings / calibrator / playlist sheet host.
  *
  * Mounted while the sheet is opening, open, or animating shut via [AnchoredSheetScaffold], so
@@ -58,7 +76,7 @@ internal fun PlayerSheetsHost(
     onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
     onOpenCustomSleepTimer: () -> Unit = {},
-    onOpenPreciseSeekingGallery: () -> Unit = {},
+    onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
     onHidden: () -> Unit,
 ) {
     // 抽屉内部导航的唯一状态源：随抽屉实例创建，关闭后重新打开回到初始页。
@@ -66,8 +84,6 @@ internal fun PlayerSheetsHost(
     val sheetNav = rememberSheetNavState(tab)
     val isPlaylistScene = tab == PlayerSheetRoute.PLAYLIST
     val isChaptersScene = tab == PlayerSheetRoute.CHAPTERS
-    val isSkipRoute = sheetNav.current == PlayerSheetRoute.SKIP
-    val isAbLoopRoute = sheetNav.current == PlayerSheetRoute.AB_LOOP
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
@@ -78,7 +94,7 @@ internal fun PlayerSheetsHost(
         sheetNav.current == PlayerSheetRoute.VIDEO ||
         sheetNav.current == PlayerSheetRoute.AUDIO
 
-    val timePosMs by if (isPlaylistScene || isChaptersScene || isSkipRoute || isAbLoopRoute) {
+    val timePosMs by if (isPlaylistScene || isChaptersScene) {
         viewModel.timePosMs.collectAsStateWithLifecycle()
     } else {
         remember { mutableLongStateOf(0L) }
@@ -120,17 +136,7 @@ internal fun PlayerSheetsHost(
     val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
     val skipCalibrationAvailable = remember(activeUri, playlist) {
-        val uriString = activeUri?.toString().orEmpty()
-        if (uriString.isBlank()) {
-            false
-        } else {
-            val item = playlist.firstOrNull { it.uriString == uriString }
-            SkipScopeKeys.series(
-                uriString = uriString,
-                folderName = item?.folderName.orEmpty(),
-                folderKey = item?.folderKey,
-            ) != null
-        }
+        isSkipCalibrationAvailable(activeUri, playlist)
     }
 
     LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {
@@ -141,18 +147,7 @@ internal fun PlayerSheetsHost(
             )
         }
     }
-    // 跳过片头/片尾定界时自动暂停播放以便对帧，关闭抽屉后若原本在播则恢复。
-    DisposableEffect(isSkipRoute) {
-        val wasPlaying = isSkipRoute && snapshot.isPlaying
-        if (wasPlaying) {
-            viewModel.pause()
-        }
-        onDispose {
-            if (wasPlaying) {
-                viewModel.play()
-            }
-        }
-    }
+    // 跳过片头/片尾的标定已迁到逐帧画廊：面板自己暂停播放，这里不再临时暂停。
     DisposableEffect(sheetNav) {
         playerState.sheetNav = sheetNav
         onDispose {
@@ -273,7 +268,7 @@ internal fun PlayerSheetsHost(
         onCast,
         onAddToCollection,
         onOpenCustomSleepTimer,
-        onOpenPreciseSeekingGallery,
+        onOpenGalleryMode,
     ) {
         createPlayerSheetCallbacks(
             viewModel = viewModel,
@@ -299,7 +294,7 @@ internal fun PlayerSheetsHost(
             onCast = onCast,
             onAddToCollection = onAddToCollection,
             onOpenCustomSleepTimer = onOpenCustomSleepTimer,
-            onOpenPreciseSeekingGallery = onOpenPreciseSeekingGallery,
+            onOpenGalleryMode = onOpenGalleryMode,
         )
     }
 
@@ -374,7 +369,7 @@ internal fun createPlayerSheetCallbacks(
     onCast: () -> Unit = {},
     onAddToCollection: () -> Unit = {},
     onOpenCustomSleepTimer: () -> Unit = {},
-    onOpenPreciseSeekingGallery: () -> Unit = {},
+    onOpenGalleryMode: (GalleryRangeMode) -> Unit = {},
 ): PlayerSheetCallbacks {
     val session = viewModel.session
     fun closeAndRun(action: () -> Unit): () -> Unit = {
@@ -452,10 +447,7 @@ internal fun createPlayerSheetCallbacks(
         onSetSleepTimerEndOfEpisode = { session.setSleepTimerEndOfEpisode() },
         onOpenCustomSleepTimer = onOpenCustomSleepTimer,
         onSetPlaylistRepeatMode = { mode -> session.setPlaylistRepeatMode(mode) },
-        onSetAbLoopA = { positionMs -> viewModel.setAbLoopA(positionMs / 1000.0) },
-        onSetAbLoopB = { positionMs -> viewModel.setAbLoopB(positionMs / 1000.0) },
-        onClearAbLoop = { viewModel.clearAbLoop() },
-        onOpenPreciseSeekingGallery = onOpenPreciseSeekingGallery,
+        onOpenGalleryMode = onOpenGalleryMode,
         onToggleVideoHFlip = { session.setVideoHFlip(!session.state.value.videoHFlip) },
         onAddExternalAudio = onAddExternalAudio,
         onOpenOnlineSubtitleSearch = onOpenOnlineSubtitleSearch,
@@ -464,8 +456,5 @@ internal fun createPlayerSheetCallbacks(
         onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
         onSetSkipOutroSeconds = viewModel::setSkipOutroSeconds,
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
-        onSaveSkipCalibration = viewModel::saveSkipCalibration,
-        onClearSkipCalibration = viewModel::clearSkipCalibration,
-        onSeekToMs = viewModel::seekTo,
     )
 }

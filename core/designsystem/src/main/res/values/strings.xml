@@ -657,7 +657,6 @@
     <string name="skip_outro_action">跳过片尾</string>
     <string name="skip_outro_next_action">下一集</string>
     <string name="skip_seconds_fmt">%1$d秒</string>
-    <string name="skip_scope_unavailable">当前视频识别不到所在文件夹，无法保存设定</string>
     <string name="skip_unsaved">有未保存的修改</string>
     <string name="skip_confirm_discard_title">放弃这些修改？</string>
     <string name="skip_confirm_discard_desc">本次调整不会生效，原设置不受影响。</string>

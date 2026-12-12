@@ -18,8 +18,6 @@ class PlayerSheetNavigationTest {
             PlayerSheetRoute.SUBTITLES,
             PlayerSheetRoute.SPEED,
             PlayerSheetRoute.SLEEP_TIMER,
-            PlayerSheetRoute.AB_LOOP,
-            PlayerSheetRoute.SKIP,
             PlayerSheetRoute.STATS_INFO,
             PlayerSheetRoute.PLAYLIST,
             PlayerSheetRoute.CHAPTERS,

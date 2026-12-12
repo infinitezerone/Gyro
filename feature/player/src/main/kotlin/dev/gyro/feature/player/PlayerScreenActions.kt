@@ -166,6 +166,10 @@ fun createPlayerOverlayActions(
             onResetControlsTimeout()
             viewModel.clearAbLoop()
         },
+        onSaveSkipCalibration = { intro, outro ->
+            onResetControlsTimeout()
+            viewModel.saveSkipCalibration(intro, outro)
+        },
         onScreenshot = {
             onResetControlsTimeout()
             screenshotController.capture(

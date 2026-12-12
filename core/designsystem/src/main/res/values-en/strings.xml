@@ -648,7 +648,6 @@
     <string name="skip_outro_action">Skip outro</string>
     <string name="skip_outro_next_action">Next episode</string>
     <string name="skip_seconds_fmt">%1$ds</string>
-    <string name="skip_scope_unavailable">This video has no identifiable folder, so settings cannot be saved</string>
     <string name="skip_unsaved">Unsaved changes</string>
     <string name="skip_confirm_discard_title">Discard these changes?</string>
     <string name="skip_confirm_discard_desc">Discards current edits without affecting saved settings.</string>

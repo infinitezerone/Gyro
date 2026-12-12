@@ -13,8 +13,21 @@ data class PlayerScrubSnapshot(
     val fraction: Float = 0f,
     val isPreciseSeeking: Boolean = false,
     val originTimeMs: Long = 0L,
-    val wasPlayingBeforePreciseSeek: Boolean = false
+    val wasPlayingBeforePreciseSeek: Boolean = false,
+    val rangeMode: GalleryRangeMode? = null
 )
+
+/**
+ * 逐帧画廊里正在编辑的区间类型。
+ *
+ * 只有两类：A-B 循环是一段循环区间，跳过片头/片尾是两段跳过区间（片头与片尾同时显示）。
+ * 它只描述「当前编辑哪一类」，不含区间数据本身；区间仍由 A-B 状态 / SkipProfile 持有。
+ * 纯 UI 展开状态、只服务播放器，因此留在 `:feature:player` 而不是 `:core:model`。
+ */
+enum class GalleryRangeMode {
+    AB_LOOP,
+    SKIP,
+}
 
 /**
  * Single source of truth for scrub/seek state in the Gyro player.
@@ -46,6 +59,9 @@ class PlayerScrubState {
     val wasPlayingBeforePreciseSeek: Boolean
         get() = state.wasPlayingBeforePreciseSeek
 
+    val rangeMode: GalleryRangeMode?
+        get() = state.rangeMode
+
     fun begin(fraction: Float) {
         val clamped = fraction.coerceIn(0f, 1f)
         state = state.copy(
@@ -59,12 +75,23 @@ class PlayerScrubState {
         state = state.copy(fraction = fraction.coerceIn(0f, 1f))
     }
 
-    fun enterPreciseSeeking(originMs: Long, wasPlaying: Boolean) {
+    fun enterPreciseSeeking(
+        originMs: Long,
+        wasPlaying: Boolean,
+        mode: GalleryRangeMode? = null,
+    ) {
         state = state.copy(
             isPreciseSeeking = true,
             originTimeMs = originMs,
-            wasPlayingBeforePreciseSeek = wasPlaying
+            wasPlayingBeforePreciseSeek = wasPlaying,
+            rangeMode = mode,
         )
+    }
+
+    /** 入口菜单里切换到另一类区间；传 null 表示收起所有区间控件，只看胶卷。 */
+    fun selectRangeMode(mode: GalleryRangeMode?) {
+        if (!state.isPreciseSeeking) return
+        state = state.copy(rangeMode = mode)
     }
 
     /**
@@ -75,7 +102,7 @@ class PlayerScrubState {
      * auto-hide timer refuses to run while a scrub is in flight.
      */
     fun exitPreciseSeeking() {
-        state = state.copy(active = false, isPreciseSeeking = false)
+        state = state.copy(active = false, isPreciseSeeking = false, rangeMode = null)
     }
 
     fun end(fraction: Float) {
