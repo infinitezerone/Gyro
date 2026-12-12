@@ -809,6 +809,9 @@ class PlayerViewModel internal constructor(
          */
         private const val SCRUB_FLING_DEBOUNCE_MS = 200L
 
+        /** 同一帧的判定容差：30fps 每帧约 33ms，取 25ms 足以抹平两条路径的取整差。 */
+        private const val SEEK_SAME_FRAME_TOLERANCE_MS = 25L
+
         private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
     }
 
@@ -859,11 +862,18 @@ class PlayerViewModel internal constructor(
      * around the same step, and each duplicate would otherwise restart an in-flight network seek;
      * the release commit rides the same guard, since the last scrub seek already landed there.
      * Keyed by uri too, so a new file never inherits the previous file's suppression.
+     *
+     * 容差按“同一帧”算：时间轴抬手与胶卷停稳会对同一位置各自换算毫秒，差几毫秒也应视为同一次。
      */
     private fun issueScrubSeek(positionMs: Long) {
-        val issued = activeUri.value to positionMs
-        if (issued == lastIssuedSeek) return
-        lastIssuedSeek = issued
+        val last = lastIssuedSeek
+        if (last != null &&
+            last.first == activeUri.value &&
+            abs(last.second - positionMs) <= SEEK_SAME_FRAME_TOLERANCE_MS
+        ) {
+            return
+        }
+        lastIssuedSeek = activeUri.value to positionMs
         session.seekTo(positionMs)
     }
 
