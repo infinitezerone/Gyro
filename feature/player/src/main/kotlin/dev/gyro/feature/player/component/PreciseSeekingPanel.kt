@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
@@ -234,6 +235,9 @@ fun PreciseSeekingPanel(
     skipCalibrationAvailable: Boolean = false,
     onSaveSkipCalibration: (intro: SkipRange?, outro: SkipRange?) -> Unit = { _, _ -> },
     onScreenshot: () -> Unit = {},
+    isPlaying: Boolean = false,
+    onTogglePlayPause: () -> Unit = {},
+    onPausePlayback: () -> Unit = {},
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
@@ -323,11 +327,26 @@ fun PreciseSeekingPanel(
 
         // 面板当前生效的展示时间：
         // - 拖动上方进度条时由 scrubState.fraction 驱动
+        // - 画廊内试播时由实时播放位置 liveTimeMs 驱动
         // - 滑动或静止在胶卷时由胶卷当前对齐的中心时间 currentScrollTimeMs 驱动
-        val effectiveTimeMs = if (scrubState.isActive && durationMs > 0L) {
-            (scrubState.fraction * durationMs).toLong()
-        } else {
-            currentScrollTimeMs
+        val liveTimeMs = if (isPlaying) timePosMsProvider() else 0L
+        val effectiveTimeMs = when {
+            scrubState.isActive && durationMs > 0L -> (scrubState.fraction * durationMs).toLong()
+            isPlaying -> liveTimeMs
+            else -> currentScrollTimeMs
+        }
+
+        LaunchedEffect(isPlaying, liveTimeMs) {
+            if (isPlaying && !listState.isScrollInProgress && !scrubState.isActive && durationMs > 0L) {
+                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(liveTimeMs, durationMs, stepMs, slotWidthPx)
+                listState.scrollToItem(targetIndex, offsetInsideStep)
+            }
+        }
+
+        LaunchedEffect(listState.isScrollInProgress, scrubState.isActive) {
+            if (isPlaying && (listState.isScrollInProgress || scrubState.isActive)) {
+                onPausePlayback()
+            }
         }
 
         val activeChapter = remember(chapters, effectiveTimeMs) {
@@ -485,8 +504,8 @@ fun PreciseSeekingPanel(
 
         // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）。
         // 时间轴抬手也走这条路径，因此同一个位置只会真正 seek 一次（ViewModel 内按帧去重）。
-        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems) {
-            if (!scrubState.isActive && hasLaidOutItems && durationMs > 0L) {
+        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, isPlaying) {
+            if (!isPlaying && !scrubState.isActive && hasLaidOutItems && durationMs > 0L) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 scrubState.update(frac)
                 onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
@@ -562,14 +581,28 @@ fun PreciseSeekingPanel(
                     )
             ) {
                 val tokens = GyroPlayer.Tokens
-                // 1. 恒高信息/操作行：时间码始终锚定在左侧，右侧平滑切换章节名与区间端点胶囊
+                // 1. 恒高信息/操作行：左播放试听 + 时间码，右侧平滑切换章节名与区间端点胶囊
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 34.dp)
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                        .padding(start = 10.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    GyroCircleActionButton(
+                        onClick = onTogglePlayPause,
+                        icon = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.cd_pause else R.string.cd_play
+                        ),
+                        containerColor = Color.Transparent,
+                        contentColor = tokens.ink,
+                        border = null,
+                        hasDiffuseShadow = false,
+                        size = 32.dp,
+                        iconSize = 20.dp,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = formatDuration(effectiveTimeMs, padHours = padHours),
                         style = TextStyle(

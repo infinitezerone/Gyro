@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
+import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.time.formatDuration
@@ -106,6 +107,7 @@ fun PlayerBottomBar(
     onToggleSubtitle: () -> Unit = {},
     abLoopASeconds: Double = -1.0,
     abLoopBSeconds: Double = -1.0,
+    onClearAbLoop: () -> Unit = {},
     onToggleLock: () -> Unit = {},
     onScreenshot: () -> Unit = {},
     chapters: List<ChapterInfo> = emptyList(),
@@ -193,18 +195,28 @@ fun PlayerBottomBar(
                     }
                 }
 
-                RestoreScreenTransformPill(
-                    visible = isVisible && isScreenTransformed,
-                    onClick = onResetScreenTransform,
+                BottomBarTransientPills(
+                    isVisible = isVisible,
+                    isScreenTransformed = isScreenTransformed,
+                    onResetScreenTransform = onResetScreenTransform,
+                    abLoopASeconds = abLoopASeconds,
+                    abLoopBSeconds = abLoopBSeconds,
+                    padHours = totalMs >= 3_600_000L,
+                    onClearAbLoop = onClearAbLoop,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 8.dp),
                 )
             }
         } else {
-            RestoreScreenTransformPill(
-                visible = isVisible && isScreenTransformed,
-                onClick = onResetScreenTransform,
+            BottomBarTransientPills(
+                isVisible = isVisible,
+                isScreenTransformed = isScreenTransformed,
+                onResetScreenTransform = onResetScreenTransform,
+                abLoopASeconds = abLoopASeconds,
+                abLoopBSeconds = abLoopBSeconds,
+                padHours = totalMs >= 3_600_000L,
+                onClearAbLoop = onClearAbLoop,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .padding(bottom = 8.dp),
@@ -490,6 +502,107 @@ private fun PlayerTextActionButton(
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+@Composable
+private fun BottomBarTransientPills(
+    isVisible: Boolean,
+    isScreenTransformed: Boolean,
+    onResetScreenTransform: () -> Unit,
+    abLoopASeconds: Double,
+    abLoopBSeconds: Double,
+    padHours: Boolean,
+    onClearAbLoop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RestoreScreenTransformPill(
+            visible = isVisible && isScreenTransformed,
+            onClick = onResetScreenTransform,
+        )
+        AbLoopActivePill(
+            visible = isVisible && (abLoopASeconds >= 0.0 || abLoopBSeconds >= 0.0),
+            abLoopASeconds = abLoopASeconds,
+            abLoopBSeconds = abLoopBSeconds,
+            padHours = padHours,
+            onClick = onClearAbLoop,
+        )
+    }
+}
+
+@Composable
+private fun AbLoopActivePill(
+    visible: Boolean,
+    abLoopASeconds: Double,
+    abLoopBSeconds: Double,
+    padHours: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = GyroPlayer.Tokens.timelineLoopAccent
+    val label = when {
+        abLoopASeconds >= 0.0 && abLoopBSeconds >= 0.0 ->
+            "A-B ${formatDuration((abLoopASeconds * 1000.0).toLong(), padHours)}–${formatDuration((abLoopBSeconds * 1000.0).toLong(), padHours)}"
+        abLoopASeconds >= 0.0 ->
+            "A ${formatDuration((abLoopASeconds * 1000.0).toLong(), padHours)}"
+        abLoopBSeconds >= 0.0 ->
+            "B ${formatDuration((abLoopBSeconds * 1000.0).toLong(), padHours)}"
+        else -> ""
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(180)) + scaleIn(
+            animationSpec = tween(180),
+            initialScale = 0.85f
+        ),
+        exit = fadeOut(animationSpec = tween(180)) + scaleOut(
+            animationSpec = tween(180),
+            targetScale = 0.85f
+        ),
+        modifier = modifier
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Black.copy(alpha = 0.70f),
+            border = BorderStroke(0.6.dp, accent.copy(alpha = 0.75f)),
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Repeat,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = label,
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    maxLines = 1,
+                )
+                Icon(
+                    imageVector = GyroIcons.Close,
+                    contentDescription = stringResource(R.string.ab_loop_clear),
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
     }
 }
 

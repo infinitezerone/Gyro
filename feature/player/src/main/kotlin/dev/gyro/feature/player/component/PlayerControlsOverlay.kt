@@ -319,6 +319,7 @@ fun BoxScope.PlayerControlsOverlay(
                     onToggleSubtitle = onToggleSubtitle,
                     abLoopASeconds = abLoopASeconds,
                     abLoopBSeconds = abLoopBSeconds,
+                    onClearAbLoop = onClearAbLoop,
                     onOpenSheetTab = onOpenSheetTab,
                     onToggleOrientation = onToggleOrientation,
                     chapters = chapters,
@@ -348,7 +349,7 @@ fun BoxScope.PlayerControlsOverlay(
             framePreviewAvailable = framePreviewAvailable,
             onDismiss = {
                 scrubState.exitPreciseSeeking()
-                if (scrubState.wasPlayingBeforePreciseSeek) {
+                if (scrubState.wasPlayingBeforePreciseSeek && !isPlaying) {
                     onResumePlayback()
                 }
             },
@@ -365,6 +366,9 @@ fun BoxScope.PlayerControlsOverlay(
             skipCalibrationAvailable = skipCalibrationAvailable,
             onSaveSkipCalibration = actions.onSaveSkipCalibration,
             onScreenshot = onScreenshot,
+            isPlaying = isPlaying,
+            onTogglePlayPause = onTogglePlayPause,
+            onPausePlayback = onPausePlayback,
             windowLayout = windowLayout,
             modifier = Modifier.fillMaxSize()
         )
