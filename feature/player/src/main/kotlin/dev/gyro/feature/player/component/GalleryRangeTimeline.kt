@@ -129,7 +129,7 @@ internal fun GalleryRangeTimeline(
                 val left = xOf(startFraction)
                 val right = xOf(endFraction)
                 val alpha = when {
-                    !range.editable -> 0.28f
+                    !range.editable -> 0.55f
                     range.placeholder -> 0.32f
                     else -> 0.85f
                 }

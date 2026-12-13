@@ -318,13 +318,13 @@ fun PlayerScrubBar(
                         )
                     }
 
-                    // A-B 循环高亮区间（保持克制琥珀色）
+                    // A-B 循环高亮区间（高饱和琥珀色，在纯白进度条上同样清晰可见）
                     if (abMinFrac != null && abMaxFrac != null) {
                         val abLeft = (w * abMinFrac).coerceIn(leftPx, rightPx)
                         val abRight = (w * abMaxFrac).coerceIn(leftPx, rightPx)
                         if (abRight > abLeft) {
                             drawRect(
-                                color = Color(0xFFFFB74D).copy(alpha = 0.35f),
+                                color = Color(0xFFFFB74D).copy(alpha = 0.90f),
                                 topLeft = Offset(abLeft, 0f),
                                 size = Size(abRight - abLeft, h)
                             )
@@ -348,21 +348,28 @@ fun PlayerScrubBar(
         }
 
         // 2. A-B 循环端点琥珀标记
-        if (abFractions.isNotEmpty() && totalWidth > 2.5.dp) {
+        if (abFractions.isNotEmpty() && totalWidth > 3.dp) {
             abFractions.forEach { frac ->
-                val tickOffset = (totalWidth * frac - 1.25.dp)
-                    .coerceIn(0.dp, (totalWidth - 2.5.dp).coerceAtLeast(0.dp))
+                val tickOffset = (totalWidth * frac - 1.5.dp)
+                    .coerceIn(0.dp, (totalWidth - 3.dp).coerceAtLeast(0.dp))
                 Canvas(
                     modifier = Modifier
                         .offset(x = tickOffset)
-                        .width(2.5.dp)
-                        .height(barHeight + 4.dp)
+                        .width(3.dp)
+                        .height(barHeight + 7.dp)
                 ) {
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.45f),
+                        start = Offset(size.width / 2f, 0f),
+                        end = Offset(size.width / 2f, size.height),
+                        strokeWidth = 4.5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
                     drawLine(
                         color = Color(0xFFFFB74D),
                         start = Offset(size.width / 2f, 0f),
                         end = Offset(size.width / 2f, size.height),
-                        strokeWidth = 2.5.dp.toPx(),
+                        strokeWidth = 3.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 }

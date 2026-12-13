@@ -10,7 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -101,25 +103,94 @@ internal fun GalleryTopBar(
                 }
             )
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            GyroCircleActionButton(
-                onClick = onDismiss,
-                icon = GyroIcons.Close,
-                contentDescription = stringResource(PlayerR.string.gallery_action_close),
-                containerColor = tokens.hudFill,
-                contentColor = tokens.ink,
-                border = BorderStroke(0.5.dp, tokens.hudBorder),
-                hasDiffuseShadow = false,
-                size = 38.dp,
-                iconSize = 20.dp,
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GyroCircleActionButton(
+                    onClick = onDismiss,
+                    icon = GyroIcons.Close,
+                    contentDescription = stringResource(PlayerR.string.gallery_action_close),
+                    containerColor = tokens.hudFill,
+                    contentColor = tokens.ink,
+                    border = BorderStroke(0.5.dp, tokens.hudBorder),
+                    hasDiffuseShadow = false,
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                )
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = tokens.hudFill,
+                        border = BorderStroke(0.5.dp, tokens.hudBorder),
+                        modifier = Modifier.height(32.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GallerySegmentTab(
+                                label = stringResource(PlayerR.string.gallery_tool_ab),
+                                selected = mode == GalleryRangeMode.AB_LOOP,
+                                configured = abConfigured,
+                                accent = loopAccent,
+                                onClick = {
+                                    onSelectMode(
+                                        if (mode == GalleryRangeMode.AB_LOOP) null else GalleryRangeMode.AB_LOOP
+                                    )
+                                },
+                            )
+                            if (skipEnabled) {
+                                GallerySegmentTab(
+                                    label = stringResource(PlayerR.string.gallery_tool_skip),
+                                    selected = isSkipMode,
+                                    configured = skipIntroCalibrated || skipOutroCalibrated,
+                                    accent = skipAccent,
+                                    onClick = {
+                                        if (isSkipMode) {
+                                            onSelectMode(null)
+                                        } else {
+                                            val target = if (!skipIntroCalibrated && skipOutroCalibrated) {
+                                                GalleryRangeMode.SKIP_OUTRO
+                                            } else {
+                                                GalleryRangeMode.SKIP_INTRO
+                                            }
+                                            onSelectMode(target)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    GyroCircleActionButton(
+                        onClick = onScreenshot,
+                        icon = GyroIcons.Screenshot,
+                        contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
+                        containerColor = tokens.hudFill,
+                        contentColor = tokens.ink,
+                        border = BorderStroke(0.5.dp, tokens.hudBorder),
+                        hasDiffuseShadow = false,
+                        size = 38.dp,
+                        iconSize = 20.dp,
+                    )
+                }
+            }
 
             AnimatedVisibility(
                 visible = skipEnabled && isSkipMode,
                 enter = fadeIn(animationSpec = tween(150)),
                 exit = fadeOut(animationSpec = tween(120)),
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 6.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -147,68 +218,6 @@ internal fun GalleryTopBar(
                         )
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = tokens.hudFill,
-                    border = BorderStroke(0.5.dp, tokens.hudBorder),
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GallerySegmentTab(
-                            label = stringResource(PlayerR.string.gallery_tool_ab),
-                            selected = mode == GalleryRangeMode.AB_LOOP,
-                            configured = abConfigured,
-                            accent = loopAccent,
-                            onClick = {
-                                onSelectMode(
-                                    if (mode == GalleryRangeMode.AB_LOOP) null else GalleryRangeMode.AB_LOOP
-                                )
-                            },
-                        )
-                        if (skipEnabled) {
-                            GallerySegmentTab(
-                                label = stringResource(PlayerR.string.gallery_tool_skip),
-                                selected = isSkipMode,
-                                configured = skipIntroCalibrated || skipOutroCalibrated,
-                                accent = skipAccent,
-                                onClick = {
-                                    if (isSkipMode) {
-                                        onSelectMode(null)
-                                    } else {
-                                        val target = if (!skipIntroCalibrated && skipOutroCalibrated) {
-                                            GalleryRangeMode.SKIP_OUTRO
-                                        } else {
-                                            GalleryRangeMode.SKIP_INTRO
-                                        }
-                                        onSelectMode(target)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-
-                GyroCircleActionButton(
-                    onClick = onScreenshot,
-                    icon = GyroIcons.Screenshot,
-                    contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
-                    containerColor = tokens.hudFill,
-                    contentColor = tokens.ink,
-                    border = BorderStroke(0.5.dp, tokens.hudBorder),
-                    hasDiffuseShadow = false,
-                    size = 38.dp,
-                    iconSize = 20.dp,
-                )
             }
         }
     }
