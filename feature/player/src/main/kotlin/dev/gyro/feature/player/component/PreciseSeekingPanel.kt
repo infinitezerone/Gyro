@@ -11,7 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,14 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -890,42 +888,16 @@ fun PreciseSeekingPanel(
                         },
                     )
 
-                    // 取景器风格中心游标：暗色外晕 + 白色细针 + 顶部小倒三角指示帽
-                    Canvas(
+                    // 中心高亮标尺指针线：圆润纯白细针 + 柔和阴影，高对比同时不显生硬
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White,
+                        border = BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.18f)),
+                        shadowElevation = 4.dp,
                         modifier = Modifier
-                            .width(12.dp)
-                            .height(itemHeightDp)
-                    ) {
-                        val cx = size.width / 2f
-                        drawLine(
-                            color = Color.Black.copy(alpha = 0.55f),
-                            start = Offset(cx, 0f),
-                            end = Offset(cx, size.height),
-                            strokeWidth = 4.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = Color.White,
-                            start = Offset(cx, 0f),
-                            end = Offset(cx, size.height),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        val capHalfW = 4.dp.toPx()
-                        val capH = 5.dp.toPx()
-                        val capPath = Path().apply {
-                            moveTo(cx - capHalfW, 0f)
-                            lineTo(cx + capHalfW, 0f)
-                            lineTo(cx, capH)
-                            close()
-                        }
-                        drawPath(
-                            path = capPath,
-                            color = Color.Black.copy(alpha = 0.55f),
-                            style = Stroke(width = 2.dp.toPx()),
-                        )
-                        drawPath(path = capPath, color = Color.White)
-                    }
+                            .width(3.dp)
+                            .height(itemHeightDp + 8.dp),
+                    ) {}
                 }
             }
         }
