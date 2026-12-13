@@ -14,7 +14,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +72,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
-import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.ChapterInfo
@@ -583,33 +585,34 @@ fun PreciseSeekingPanel(
                 val tokens = GyroPlayer.Tokens
                 val barHorizontalPadding = if (effectiveIsLandscape) landscapeHorizontalInset + 14.dp else 14.dp
 
-                // 1. 信息行（固定稳定）：左播放试听（视觉左沿对齐 barHorizontalPadding）+ 时间码，右章节名
+                // 1. 信息行（固定稳定）：左播放试听（左对齐 barHorizontalPadding）+ 时间码，右章节名
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 32.dp)
-                        .padding(
-                            start = (barHorizontalPadding - 6.dp).coerceAtLeast(0.dp),
-                            end = barHorizontalPadding,
-                            top = 2.dp,
-                            bottom = 2.dp,
-                        ),
+                        .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GyroCircleActionButton(
-                        onClick = onTogglePlayPause,
-                        icon = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
-                        contentDescription = stringResource(
-                            if (isPlaying) R.string.cd_pause else R.string.cd_play
-                        ),
-                        containerColor = Color.Transparent,
-                        contentColor = tokens.ink,
-                        border = null,
-                        hasDiffuseShadow = false,
-                        size = 32.dp,
-                        iconSize = 20.dp,
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(width = 26.dp, height = 32.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onTogglePlayPause,
+                            ),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
+                            contentDescription = stringResource(
+                                if (isPlaying) R.string.cd_pause else R.string.cd_play
+                            ),
+                            tint = tokens.ink,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                     Text(
                         text = formatDuration(effectiveTimeMs, padHours = padHours),
                         style = TextStyle(

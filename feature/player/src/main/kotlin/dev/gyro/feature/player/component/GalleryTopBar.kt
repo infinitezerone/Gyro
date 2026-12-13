@@ -86,15 +86,15 @@ internal fun GalleryTopBar(
                                 .only(WindowInsetsSides.Top)
                         )
                         .padding(
-                            start = (windowLayout.landscapeHorizontalInset + 5.dp).coerceAtLeast(0.dp),
-                            end = (windowLayout.landscapeHorizontalInset + 5.dp).coerceAtLeast(0.dp),
+                            start = (windowLayout.landscapeHorizontalInset + 1.dp).coerceAtLeast(0.dp),
+                            end = (windowLayout.landscapeHorizontalInset + 1.dp).coerceAtLeast(0.dp),
                             top = LandscapeTopBarTopPadding,
                             bottom = 8.dp,
                         )
                 } else {
                     Modifier
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                        .padding(horizontal = 1.dp, vertical = 4.dp)
                 }
             )
     ) {
@@ -117,7 +117,7 @@ internal fun GalleryTopBar(
             Spacer(modifier = Modifier.weight(1f))
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
