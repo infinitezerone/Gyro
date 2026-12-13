@@ -1,14 +1,20 @@
 package dev.gyro.feature.player.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -16,14 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -38,9 +45,10 @@ import dev.gyro.feature.player.PlayerWindowLayout
 import dev.gyro.feature.player.R as PlayerR
 
 /**
- * 逐帧画廊专属顶栏：左侧退出、右侧平铺区间工具胶囊与截屏动作。
- *
- * 与底部时间轴工作台上下分离，避免把所有控制项挤在底部渐变遮罩里。
+ * 逐帧画廊专属顶栏：
+ * - 左：退出画廊圆形 HUD 按钮
+ * - 中：仅在选中「片头尾」时淡入二级切换 `[ 片头 | 片尾 ]`
+ * - 右：一级连体分段胶囊 `[ A-B | 片头尾 ]` + 截屏圆形 HUD 按钮
  */
 @Composable
 internal fun GalleryTopBar(
@@ -55,8 +63,10 @@ internal fun GalleryTopBar(
     windowLayout: PlayerWindowLayout,
     modifier: Modifier = Modifier,
 ) {
-    val loopAccent = GyroPlayer.Tokens.timelineLoopAccent
-    val skipAccent = GyroPlayer.Tokens.timelineSkipAccent
+    val tokens = GyroPlayer.Tokens
+    val loopAccent = tokens.timelineLoopAccent
+    val skipAccent = tokens.timelineSkipAccent
+    val isSkipMode = mode == GalleryRangeMode.SKIP_INTRO || mode == GalleryRangeMode.SKIP_OUTRO
 
     Box(
         modifier = modifier
@@ -64,7 +74,7 @@ internal fun GalleryTopBar(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.65f),
+                        Color.Black.copy(alpha = 0.68f),
                         Color.Black.copy(alpha = 0.25f),
                         Color.Transparent,
                     )
@@ -87,121 +97,165 @@ internal fun GalleryTopBar(
                 } else {
                     Modifier
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 }
             )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             GyroCircleActionButton(
                 onClick = onDismiss,
                 icon = GyroIcons.Close,
                 contentDescription = stringResource(PlayerR.string.gallery_action_close),
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-                border = null,
+                containerColor = tokens.hudFill,
+                contentColor = tokens.ink,
+                border = BorderStroke(0.5.dp, tokens.hudBorder),
                 hasDiffuseShadow = false,
-                size = 40.dp,
-                iconSize = 22.dp,
+                size = 38.dp,
+                iconSize = 20.dp,
+                modifier = Modifier.align(Alignment.CenterStart),
             )
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            AnimatedVisibility(
+                visible = skipEnabled && isSkipMode,
+                enter = fadeIn(animationSpec = tween(150)),
+                exit = fadeOut(animationSpec = tween(120)),
+                modifier = Modifier.align(Alignment.Center),
             ) {
-                GalleryToolPill(
-                    label = stringResource(PlayerR.string.gallery_tool_ab),
-                    selected = mode == GalleryRangeMode.AB_LOOP,
-                    configured = abConfigured,
-                    accent = loopAccent,
-                    onClick = {
-                        onSelectMode(if (mode == GalleryRangeMode.AB_LOOP) null else GalleryRangeMode.AB_LOOP)
-                    },
-                )
-                if (skipEnabled) {
-                    GalleryToolPill(
-                        label = stringResource(PlayerR.string.gallery_tool_intro),
-                        selected = mode == GalleryRangeMode.SKIP_INTRO,
-                        configured = skipIntroCalibrated,
-                        accent = skipAccent,
-                        onClick = {
-                            onSelectMode(
-                                if (mode == GalleryRangeMode.SKIP_INTRO) null else GalleryRangeMode.SKIP_INTRO
-                            )
-                        },
-                    )
-                    GalleryToolPill(
-                        label = stringResource(PlayerR.string.gallery_tool_outro),
-                        selected = mode == GalleryRangeMode.SKIP_OUTRO,
-                        configured = skipOutroCalibrated,
-                        accent = skipAccent,
-                        onClick = {
-                            onSelectMode(
-                                if (mode == GalleryRangeMode.SKIP_OUTRO) null else GalleryRangeMode.SKIP_OUTRO
-                            )
-                        },
-                    )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tokens.hudFill,
+                    border = BorderStroke(0.5.dp, tokens.hudBorder),
+                    modifier = Modifier.height(30.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GallerySegmentTab(
+                            label = stringResource(PlayerR.string.gallery_tool_intro),
+                            selected = mode == GalleryRangeMode.SKIP_INTRO,
+                            configured = skipIntroCalibrated,
+                            accent = skipAccent,
+                            onClick = { onSelectMode(GalleryRangeMode.SKIP_INTRO) },
+                        )
+                        GallerySegmentTab(
+                            label = stringResource(PlayerR.string.gallery_tool_outro),
+                            selected = mode == GalleryRangeMode.SKIP_OUTRO,
+                            configured = skipOutroCalibrated,
+                            accent = skipAccent,
+                            onClick = { onSelectMode(GalleryRangeMode.SKIP_OUTRO) },
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = tokens.hudFill,
+                    border = BorderStroke(0.5.dp, tokens.hudBorder),
+                    modifier = Modifier.height(32.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GallerySegmentTab(
+                            label = stringResource(PlayerR.string.gallery_tool_ab),
+                            selected = mode == GalleryRangeMode.AB_LOOP,
+                            configured = abConfigured,
+                            accent = loopAccent,
+                            onClick = {
+                                onSelectMode(
+                                    if (mode == GalleryRangeMode.AB_LOOP) null else GalleryRangeMode.AB_LOOP
+                                )
+                            },
+                        )
+                        if (skipEnabled) {
+                            GallerySegmentTab(
+                                label = stringResource(PlayerR.string.gallery_tool_skip),
+                                selected = isSkipMode,
+                                configured = skipIntroCalibrated || skipOutroCalibrated,
+                                accent = skipAccent,
+                                onClick = {
+                                    if (isSkipMode) {
+                                        onSelectMode(null)
+                                    } else {
+                                        val target = if (!skipIntroCalibrated && skipOutroCalibrated) {
+                                            GalleryRangeMode.SKIP_OUTRO
+                                        } else {
+                                            GalleryRangeMode.SKIP_INTRO
+                                        }
+                                        onSelectMode(target)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
 
-            GyroCircleActionButton(
-                onClick = onScreenshot,
-                icon = GyroIcons.Screenshot,
-                contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-                border = null,
-                hasDiffuseShadow = false,
-                size = 40.dp,
-                iconSize = 22.dp,
-            )
+                GyroCircleActionButton(
+                    onClick = onScreenshot,
+                    icon = GyroIcons.Screenshot,
+                    contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
+                    containerColor = tokens.hudFill,
+                    contentColor = tokens.ink,
+                    border = BorderStroke(0.5.dp, tokens.hudBorder),
+                    hasDiffuseShadow = false,
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun GalleryToolPill(
+private fun GallerySegmentTab(
     label: String,
     selected: Boolean,
     configured: Boolean,
     accent: Color,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(9.dp),
-        color = if (selected) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = if (selected) accent else Color.White.copy(alpha = 0.16f),
-        ),
-        modifier = Modifier.height(30.dp),
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) accent.copy(alpha = 0.24f) else Color.Transparent,
+        animationSpec = tween(140),
+        label = "segment_bg",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) accent else GyroPlayer.Tokens.ink.copy(alpha = 0.88f),
+        animationSpec = tween(140),
+        label = "segment_text",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (!selected && configured) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .background(color = accent, shape = RoundedCornerShape(999.dp))
-                )
-            }
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) accent else Color.White,
-                maxLines = 1,
+        if (!selected && configured) {
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .background(color = accent, shape = RoundedCornerShape(999.dp))
             )
         }
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+        )
     }
 }

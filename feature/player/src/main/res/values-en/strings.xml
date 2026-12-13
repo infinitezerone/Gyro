@@ -8,6 +8,7 @@
     <string name="sheet_quick_bg_audio_short">Audio only</string>
     <string name="skip_intro_outro_short">Skip intro/outro</string>
     <string name="gallery_tool_ab">A-B</string>
+    <string name="gallery_tool_skip">Skip</string>
     <string name="gallery_tool_intro">Intro</string>
     <string name="gallery_tool_outro">Outro</string>
     <string name="gallery_action_screenshot">Capture</string>

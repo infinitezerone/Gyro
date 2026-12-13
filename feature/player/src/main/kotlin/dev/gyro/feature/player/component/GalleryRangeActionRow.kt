@@ -1,5 +1,7 @@
 package dev.gyro.feature.player.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +13,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.theme.GyroPlayer
 
 /**
  * 逐帧画廊的内联双端点操作条：`[起点] [终点] [清除]`。
@@ -58,7 +63,7 @@ internal fun GalleryRangeActionRow(
                 text = clearLabel,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.65f),
+                color = GyroPlayer.Tokens.inkSecondary,
                 modifier = Modifier
                     .clickable(onClick = onClear)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -77,14 +82,28 @@ private fun GalleryRangeChip(
     accent: Color,
     onClick: () -> Unit,
 ) {
+    val tokens = GyroPlayer.Tokens
+    val containerColor by animateColorAsState(
+        targetValue = if (active) accent.copy(alpha = 0.22f) else tokens.hudFill,
+        animationSpec = tween(140),
+        label = "chip_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) accent else tokens.hudBorder,
+        animationSpec = tween(140),
+        label = "chip_border",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (active) accent else tokens.ink,
+        animationSpec = tween(140),
+        label = "chip_text",
+    )
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
-        color = if (active) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(
-            width = 0.5.dp,
-            color = if (active) accent else Color.White.copy(alpha = 0.18f),
-        ),
+        color = containerColor,
+        border = BorderStroke(width = 0.5.dp, color = borderColor),
         modifier = Modifier.height(28.dp),
     ) {
         Box(
@@ -93,9 +112,12 @@ private fun GalleryRangeChip(
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                color = if (active) accent else Color.White,
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = textColor,
+                    fontFeatureSettings = "tnum",
+                ),
                 maxLines = 1,
             )
         }

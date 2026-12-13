@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
@@ -9,9 +10,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,13 +53,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -335,6 +343,17 @@ fun PreciseSeekingPanel(
         val activeChapter = remember(chapters, effectiveTimeMs) {
             chapters.lastOrNull { it.timeMs <= effectiveTimeMs }
         }
+        val chapterHaptics = rememberChapterHaptics()
+        var lastChapterTimeMs by remember { mutableStateOf<Long?>(null) }
+        LaunchedEffect(activeChapter?.timeMs) {
+            val nextChapterTime = activeChapter?.timeMs
+            if (lastChapterTimeMs != null && nextChapterTime != lastChapterTimeMs &&
+                (listState.isScrollInProgress || scrubState.isActive)
+            ) {
+                chapterHaptics.tick()
+            }
+            lastChapterTimeMs = nextChapterTime
+        }
 
         val padHours = durationMs >= 3_600_000L
         // 片头/片尾标定既要求视频能定位到所在文件夹（设定按剧集保存），也要求时长足够长。
@@ -433,7 +452,14 @@ fun PreciseSeekingPanel(
                 }
                 scrubState.update((targetMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
             }
-            onPreciseSeek(targetMs, !committed)
+            // 粗调进度条手柄 & 无缩略图网络流只在松手时 seek 一次，避免拖动过程中反复中断缓冲
+            if (syncFilmstripScroll || !framePreviewAvailable) {
+                if (committed) {
+                    onPreciseSeek(targetMs, false)
+                }
+            } else {
+                onPreciseSeek(targetMs, !committed)
+            }
         }
 
         fun dragAbEndpoint(
@@ -605,115 +631,159 @@ fun PreciseSeekingPanel(
                         }
                     )
             ) {
-                // 1. 恒高信息/操作行：左时间码，右章节名或当前区间端点胶囊
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 34.dp)
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = formatDuration(effectiveTimeMs, padHours = (durationMs >= 3600_000L)),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            fontFeatureSettings = "tnum",
-                            shadow = Shadow(color = Color.Black, blurRadius = 6f)
-                        )
-                    )
-                    Text(
-                        text = " / " + formatDuration(durationMs, padHours = (durationMs >= 3600_000L)),
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontFeatureSettings = "tnum",
-                            shadow = Shadow(color = Color.Black, blurRadius = 6f)
-                        ),
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    when (scrubState.rangeMode) {
-                        null -> if (activeChapter != null) {
+                val tokens = GyroPlayer.Tokens
+                // 1. 恒高信息/操作行：默认态时间码居中对齐中轴线，进入区间编辑时平滑过渡为左时间码 + 右操作胶囊
+                AnimatedContent(
+                    targetState = scrubState.rangeMode,
+                    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
+                    label = "gallery_info_row",
+                ) { activeMode ->
+                    if (activeMode == null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 34.dp)
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                        ) {
+                            if (activeChapter != null) {
+                                Text(
+                                    text = activeChapter.title,
+                                    style = TextStyle(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = tokens.inkSecondary,
+                                        shadow = Shadow(color = Color.Black, blurRadius = 4f),
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .fillMaxWidth(0.32f),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.align(Alignment.Center),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = formatDuration(effectiveTimeMs, padHours = padHours),
+                                    style = TextStyle(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.ink,
+                                        fontFeatureSettings = "tnum",
+                                        shadow = Shadow(color = Color.Black, blurRadius = 6f),
+                                    ),
+                                )
+                                Text(
+                                    text = " / " + formatDuration(durationMs, padHours = padHours),
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = tokens.inkSecondary,
+                                        fontFeatureSettings = "tnum",
+                                        shadow = Shadow(color = Color.Black, blurRadius = 6f),
+                                    ),
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 34.dp)
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = activeChapter.title,
+                                text = formatDuration(effectiveTimeMs, padHours = padHours),
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.ink,
+                                    fontFeatureSettings = "tnum",
+                                    shadow = Shadow(color = Color.Black, blurRadius = 6f),
+                                ),
+                            )
+                            Text(
+                                text = " / " + formatDuration(durationMs, padHours = padHours),
                                 style = TextStyle(
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    shadow = Shadow(color = Color.Black, blurRadius = 4f)
+                                    fontWeight = FontWeight.Normal,
+                                    color = tokens.inkSecondary,
+                                    fontFeatureSettings = "tnum",
+                                    shadow = Shadow(color = Color.Black, blurRadius = 6f),
                                 ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            when (activeMode) {
+                                GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
+                                    startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(R.string.ab_loop_set_a),
+                                    startActive = abLoopASeconds >= 0,
+                                    onSetStart = { onSetAbLoopA(effectiveTimeMs) },
+                                    endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(R.string.ab_loop_set_b),
+                                    endActive = abLoopBSeconds >= 0,
+                                    onSetEnd = { onSetAbLoopB(effectiveTimeMs) },
+                                    accent = loopAccent,
+                                    clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
+                                        stringResource(R.string.ab_loop_clear)
+                                    } else {
+                                        null
+                                    },
+                                    onClear = onClearAbLoop.takeIf { abLoopASeconds >= 0 || abLoopBSeconds >= 0 },
+                                )
+
+                                GalleryRangeMode.SKIP_INTRO -> GalleryRangeActionRow(
+                                    startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_start),
+                                    startActive = displayedIntro != null,
+                                    onSetStart = {
+                                        commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMs)
+                                    },
+                                    endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_end),
+                                    endActive = displayedIntro != null,
+                                    onSetEnd = {
+                                        commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMs)
+                                    },
+                                    accent = skipAccent,
+                                    clearLabel = if (skipIntroCalibrated) {
+                                        stringResource(PlayerR.string.sheet_action_clear)
+                                    } else {
+                                        null
+                                    },
+                                    onClear = ({ onSaveSkipCalibration(null, skipOutroRange) })
+                                        .takeIf { skipIntroCalibrated },
+                                )
+
+                                GalleryRangeMode.SKIP_OUTRO -> GalleryRangeActionRow(
+                                    startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_start),
+                                    startActive = displayedOutro != null,
+                                    onSetStart = {
+                                        commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMs)
+                                    },
+                                    endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                                        ?: stringResource(PlayerR.string.skip_point_end),
+                                    endActive = displayedOutro != null,
+                                    onSetEnd = {
+                                        commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMs)
+                                    },
+                                    accent = skipAccent,
+                                    clearLabel = if (skipOutroCalibrated) {
+                                        stringResource(PlayerR.string.sheet_action_clear)
+                                    } else {
+                                        null
+                                    },
+                                    onClear = ({ onSaveSkipCalibration(skipIntroRange, null) })
+                                        .takeIf { skipOutroCalibrated },
+                                )
+                            }
                         }
-
-                        GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
-                            startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
-                                ?: stringResource(R.string.ab_loop_set_a),
-                            startActive = abLoopASeconds >= 0,
-                            onSetStart = { onSetAbLoopA(effectiveTimeMs) },
-                            endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
-                                ?: stringResource(R.string.ab_loop_set_b),
-                            endActive = abLoopBSeconds >= 0,
-                            onSetEnd = { onSetAbLoopB(effectiveTimeMs) },
-                            accent = loopAccent,
-                            clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
-                                stringResource(R.string.ab_loop_clear)
-                            } else {
-                                null
-                            },
-                            onClear = onClearAbLoop.takeIf { abLoopASeconds >= 0 || abLoopBSeconds >= 0 },
-                        )
-
-                        GalleryRangeMode.SKIP_INTRO -> GalleryRangeActionRow(
-                            startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
-                                ?: stringResource(PlayerR.string.skip_point_start),
-                            startActive = displayedIntro != null,
-                            onSetStart = {
-                                commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMs)
-                            },
-                            endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
-                                ?: stringResource(PlayerR.string.skip_point_end),
-                            endActive = displayedIntro != null,
-                            onSetEnd = {
-                                commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMs)
-                            },
-                            accent = skipAccent,
-                            clearLabel = if (skipIntroCalibrated) {
-                                stringResource(PlayerR.string.sheet_action_clear)
-                            } else {
-                                null
-                            },
-                            onClear = ({ onSaveSkipCalibration(null, skipOutroRange) })
-                                .takeIf { skipIntroCalibrated },
-                        )
-
-                        GalleryRangeMode.SKIP_OUTRO -> GalleryRangeActionRow(
-                            startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
-                                ?: stringResource(PlayerR.string.skip_point_start),
-                            startActive = displayedOutro != null,
-                            onSetStart = {
-                                commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMs)
-                            },
-                            endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
-                                ?: stringResource(PlayerR.string.skip_point_end),
-                            endActive = displayedOutro != null,
-                            onSetEnd = {
-                                commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMs)
-                            },
-                            accent = skipAccent,
-                            clearLabel = if (skipOutroCalibrated) {
-                                stringResource(PlayerR.string.sheet_action_clear)
-                            } else {
-                                null
-                            },
-                            onClear = ({ onSaveSkipCalibration(skipIntroRange, null) })
-                                .takeIf { skipOutroCalibrated },
-                        )
                     }
                 }
 
@@ -758,11 +828,16 @@ fun PreciseSeekingPanel(
                     modifier = Modifier.padding(horizontal = 14.dp),
                 )
 
-                // 3. 连续无缝缩略图胶卷带：左右留白精确等于视口半宽，确保首帧左缘对应 0:00、末帧右缘对应总时长
+                // 3. 连续无缝缩略图胶卷带：圆角暗槽 + 左右边缘渐隐 + 剪辑式包裹框 + 取景器指针
+                val trayShape = RoundedCornerShape(10.dp)
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(itemHeightDp),
+                        .padding(horizontal = 14.dp)
+                        .height(itemHeightDp)
+                        .clip(trayShape)
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .border(BorderStroke(0.5.dp, tokens.hudBorder), trayShape),
                     contentAlignment = Alignment.Center
                 ) {
                     val contentPaddingHorizontal = (maxWidth / 2f).coerceAtLeast(0.dp)
@@ -806,6 +881,30 @@ fun PreciseSeekingPanel(
                         }
                     }
 
+                    // 左右边缘渐隐：缩略图从两侧柔和滑入滑出
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(24.dp)
+                            .fillMaxHeight()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(24.dp)
+                            .fillMaxHeight()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                )
+                            )
+                    )
+
                     val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     GalleryFilmstripTrimOverlay(
                         range = activeFilmstripRange,
@@ -815,6 +914,7 @@ fun PreciseSeekingPanel(
                         slotWidthPx = slotWidthPx,
                         viewportWidthPx = viewportWidthPx,
                         durationMs = durationMs,
+                        padHours = padHours,
                         onEndpointDrag = { id, endpoint, targetMs, committed ->
                             when (id) {
                                 GalleryRangeIds.AB ->
@@ -833,19 +933,41 @@ fun PreciseSeekingPanel(
                         },
                     )
 
-                    // 中心高亮标尺指针线（固定在视口正中，游标左缘/右缘严丝合缝对齐起止帧）
+                    // 取景器风格中心游标：暗色外晕 + 白色细针 + 顶部小倒三角指示帽
                     Canvas(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(itemHeightDp + 6.dp)
+                            .width(12.dp)
+                            .height(itemHeightDp)
                     ) {
+                        val cx = size.width / 2f
+                        drawLine(
+                            color = Color.Black.copy(alpha = 0.55f),
+                            start = Offset(cx, 0f),
+                            end = Offset(cx, size.height),
+                            strokeWidth = 4.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
                         drawLine(
                             color = Color.White,
-                            start = Offset(size.width / 2, 0f),
-                            end = Offset(size.width / 2, size.height),
-                            strokeWidth = 2.5.dp.toPx(),
-                            cap = StrokeCap.Round
+                            start = Offset(cx, 0f),
+                            end = Offset(cx, size.height),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
                         )
+                        val capHalfW = 4.dp.toPx()
+                        val capH = 5.dp.toPx()
+                        val capPath = Path().apply {
+                            moveTo(cx - capHalfW, 0f)
+                            lineTo(cx + capHalfW, 0f)
+                            lineTo(cx, capH)
+                            close()
+                        }
+                        drawPath(
+                            path = capPath,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                        drawPath(path = capPath, color = Color.White)
                     }
                 }
             }

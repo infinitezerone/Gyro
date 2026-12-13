@@ -8,6 +8,7 @@
     <string name="sheet_quick_bg_audio_short">后台听</string>
     <string name="skip_intro_outro_short">跳过片头尾</string>
     <string name="gallery_tool_ab">A-B</string>
+    <string name="gallery_tool_skip">片头尾</string>
     <string name="gallery_tool_intro">片头</string>
     <string name="gallery_tool_outro">片尾</string>
     <string name="gallery_action_screenshot">截屏</string>
