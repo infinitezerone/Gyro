@@ -9,20 +9,10 @@ import android.provider.Settings
 import android.util.Rational
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -38,7 +28,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect as ComposeRect
@@ -51,15 +40,12 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import dev.gyro.core.designsystem.component.FavoriteFolderOption
-import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackFailureReason
@@ -67,19 +53,9 @@ import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
-import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.HwdecMode
-import dev.gyro.core.model.PlaybackProgress
-import dev.gyro.core.model.RemoteUri
-import dev.gyro.core.model.SkipPlan
-import dev.gyro.core.model.SkipProfile
-import dev.gyro.core.model.SkipRange
-import dev.gyro.core.model.SkipSegment
-import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
-import dev.gyro.core.model.VideoMediaItem
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
@@ -87,23 +63,13 @@ import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
-import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
 import dev.gyro.feature.player.component.PlayerErrorOverlayHost
 import dev.gyro.feature.player.component.PlayerErrorUiState
-import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerNoticeStage
-import dev.gyro.feature.player.component.PlayerOverlayActions
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
-import dev.gyro.feature.player.component.PlayerSkipSegmentPill
-import dev.gyro.feature.player.component.PlayerSkipUndoPill
-import dev.gyro.feature.player.component.PlayerSkipUpcomingPill
-import dev.gyro.feature.player.component.PlayerStatsOverlay
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
-import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.component.sheet.panels.SleepTimerCustomWheelSheet
-import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerInitialMinutes
 import dev.gyro.feature.player.gesture.PlayerZoomState
 
 /**
@@ -768,504 +734,4 @@ fun PlayerScreen(
         )
     }
 }
-}
-
-@Composable
-private fun BoxScope.PlayerHudHost(
-    playerState: PlayerState,
-    scrubState: PlayerScrubState,
-    isPipLayout: Boolean,
-    hideChrome: Boolean,
-    windowLayout: PlayerWindowLayout,
-    durationMs: () -> Long,
-) {
-    if (!isPipLayout && !hideChrome) {
-        PlayerHudOverlay(
-            hud = playerState.gestureHud,
-            scrubState = scrubState,
-            durationMs = durationMs,
-            windowLayout = windowLayout,
-        )
-    }
-}
-
-@Composable
-private fun BoxScope.PlayerStatsHost(
-    playerState: PlayerState,
-    viewModel: PlayerViewModel,
-    activeUri: Uri?,
-    isLifecycleStarted: Boolean,
-    isPipLayout: Boolean,
-    hideChrome: Boolean,
-    windowLayout: PlayerWindowLayout,
-    diagnosticsFlow: kotlinx.coroutines.flow.StateFlow<dev.gyro.engine.model.PlaybackDiagnostics>,
-    videoDimensions: VideoDimensions,
-    videoFrameRate: Float,
-    hwdecMode: HwdecMode,
-    hwdecCurrent: String,
-    telemetryState: PlayerTelemetryState,
-    hdrLabel: String?,
-    mediaTitle: String,
-    speed: Float,
-    deband: Boolean,
-    shaderLabel: String,
-    audioPassthrough: Boolean,
-    tracks: List<dev.gyro.engine.model.TrackInfo>,
-    secondarySubId: Int,
-    timePosMs: () -> Long,
-    bufferedPosMs: () -> Long,
-) {
-    val isStatsOverlayVisible =
-        isLifecycleStarted && !isPipLayout && !hideChrome && playerState.statsOverlayEnabled
-    if (isStatsOverlayVisible) {
-        LaunchedEffect(activeUri, mediaTitle) {
-            viewModel.refreshMediaInfo(
-                fallbackTitle = mediaTitle,
-                fallbackUri = activeUri?.toString() ?: "",
-            )
-        }
-        val primarySub = tracks.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
-        val subtitleSummary = primarySub?.let { track ->
-            val name = listOfNotNull(
-                track.title?.takeIf { it.isNotBlank() },
-                track.lang?.takeIf { it.isNotBlank() && it != track.title },
-            ).joinToString(" · ").ifBlank { "#${track.id}" }
-            if (secondarySubId > 0) "$name (+1)" else name
-        }.orEmpty()
-        val sourceTypeLabel = when {
-            activeUri == null -> ""
-            PlaybackProgress.isNetworkStreamUri(activeUri.toString()) ||
-                RemoteUri.isRemoteUri(activeUri.toString()) -> "NET"
-            else -> "LOCAL"
-        }
-        val isLandscape = windowLayout.isLandscape
-        val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
-        val horizontalSidePadding = if (isLandscape) landscapeHorizontalInset + 8.dp else 12.dp
-        val insetModifier = if (isLandscape) {
-            Modifier.windowInsetsPadding(
-                WindowInsets.displayCutout
-                    .union(WindowInsets.statusBars)
-                    .only(WindowInsetsSides.Top)
-            )
-        } else {
-            Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-        }
-        PlayerStatsOverlay(
-            diagnosticsFlow = diagnosticsFlow,
-            videoDimensions = videoDimensions,
-            videoFrameRate = videoFrameRate,
-            hwdecMode = hwdecMode,
-            bitrate = telemetryState.liveVideoBitrate,
-            hdrLabel = hdrLabel,
-            mediaInfoFlow = viewModel.mediaInfo,
-            mediaTitle = mediaTitle,
-            hwdecCurrent = hwdecCurrent,
-            speed = speed,
-            deband = deband,
-            shaderLabel = shaderLabel,
-            audioPassthrough = audioPassthrough,
-            timePosMs = timePosMs,
-            bufferedPosMs = bufferedPosMs,
-            isLandscape = isLandscape,
-            subtitleSummary = subtitleSummary,
-            sourceTypeLabel = sourceTypeLabel,
-            onDismiss = { playerState.statsOverlayEnabled = false },
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .then(insetModifier)
-                .padding(horizontal = horizontalSidePadding, vertical = 8.dp),
-        )
-    }
-}
-
-@Composable
-private fun BoxScope.PlayerControlsHost(
-    playerState: PlayerState,
-    viewModel: PlayerViewModel,
-    zoomState: PlayerZoomState,
-    viewport: PlayerViewportState,
-    composeVideoBounds: ComposeRect?,
-    mediaTitle: String,
-    isPlaying: Boolean,
-    isEnded: Boolean,
-    timePosMs: () -> Long,
-    durationMs: () -> Long,
-    bufferedPosMs: () -> Long,
-    resizeMode: ResizeMode,
-    speed: Float,
-    scrubState: PlayerScrubState,
-    overlayActions: PlayerOverlayActions,
-    subtitleEnabled: Boolean,
-    abLoopASeconds: Double,
-    abLoopBSeconds: Double,
-    chapters: List<ChapterInfo>,
-    videoBottomDp: Dp?,
-    hdrFormat: String,
-    activeUri: Uri?,
-    posterBitmap: Bitmap?,
-    framePreviewAvailable: Boolean,
-    videoAspectRatio: Float,
-    hwdecMode: dev.gyro.core.model.HwdecMode,
-    showDecoderBadge: Boolean,
-    skipIntroRange: SkipRange?,
-    skipOutroRange: SkipRange?,
-    skipProfile: SkipProfile?,
-    skipCalibrationAvailable: Boolean,
-    windowLayout: PlayerWindowLayout,
-) {
-    val scope = rememberCoroutineScope()
-    val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
-        { timeMs: Long -> viewModel.getFilmstripThumbnail(timeMs) }
-    }
-    val onResetScreenTransform = remember(playerState, scope, zoomState, viewport, composeVideoBounds) {
-        {
-            playerState.resetControlsTimeout()
-            scope.launch {
-                zoomState.animateReset(
-                    viewportSize = viewport.containerSize.toSize(),
-                    contentBounds = composeVideoBounds
-                )
-            }
-            Unit
-        }
-    }
-    PlayerControlsOverlay(
-        isVisible = playerState.showControls,
-        isLocked = playerState.isLocked,
-        title = mediaTitle.ifBlank { "Gyro Player" },
-        isPlaying = isPlaying,
-        timePosMs = timePosMs,
-        durationMs = durationMs,
-        bufferedPosMs = bufferedPosMs,
-        resizeMode = resizeMode,
-        speed = speed,
-        scrubState = scrubState,
-        actions = overlayActions,
-        isEnded = isEnded,
-        subtitleEnabled = subtitleEnabled,
-        abLoopASeconds = abLoopASeconds,
-        abLoopBSeconds = abLoopBSeconds,
-        chapters = chapters,
-        videoBottomDp = videoBottomDp,
-        hdrFormat = hdrFormat,
-        activeUri = activeUri,
-        posterBitmap = posterBitmap,
-        loadFilmstripThumbnail = loadFilmstripThumbnail,
-        framePreviewAvailable = framePreviewAvailable,
-        videoAspectRatio = videoAspectRatio,
-        hwdecMode = hwdecMode,
-        showDecoderBadge = showDecoderBadge,
-        skipIntroRange = skipIntroRange,
-        skipOutroRange = skipOutroRange,
-        skipIntroCalibrated = skipProfile?.intro != null,
-        skipOutroCalibrated = skipProfile?.outro != null,
-        skipCalibrationAvailable = skipCalibrationAvailable,
-        isScreenTransformed = zoomState.isTransformed,
-        onResetScreenTransform = onResetScreenTransform,
-        windowLayout = windowLayout,
-    )
-}
-
-@Composable
-private fun PlayerSheetMountHost(
-    playerState: PlayerState,
-    scrubState: PlayerScrubState,
-    isPipLayout: Boolean,
-    hideChrome: Boolean,
-    isLandscape: Boolean,
-    viewModel: PlayerViewModel,
-    snapshot: PlaybackSnapshot,
-    playlist: List<VideoMediaItem>,
-    currentPlaylistIndex: Int,
-    mediaTitle: String,
-    activeUri: Uri?,
-    telemetryState: PlayerTelemetryState,
-    filePickers: PlayerFilePickers,
-    onOpenSettings: () -> Unit,
-    onOpenOnlineSubtitleSources: () -> Unit,
-    onEnterPip: () -> Unit,
-    onEnterBackgroundPlayback: () -> Unit,
-    onCast: () -> Unit,
-) {
-    // Keep the sheet mounted until AnchoredSheetScaffold finishes sliding to Hidden so exit
-    // springs and drag-dismiss settle cleanly without a second wrapper animation fighting them.
-    val openSheetTab = playerState.activeSheetTab
-    val isSheetVisible = openSheetTab != null && !isPipLayout && !hideChrome
-    var mountedSheetTab by remember { mutableStateOf<PlayerSheetRoute?>(null) }
-    var showFavoritePicker by remember { mutableStateOf(false) }
-    var showCustomSleepTimerSheet by remember { mutableStateOf(false) }
-    if (isSheetVisible) {
-        mountedSheetTab = openSheetTab
-    } else if (isPipLayout || hideChrome) {
-        mountedSheetTab = null
-        showFavoritePicker = false
-        showCustomSleepTimerSheet = false
-    }
-
-    val handleEnterPip = remember(playerState, onEnterPip) {
-        {
-            playerState.activeSheetTab = null
-            mountedSheetTab = null
-            onEnterPip()
-        }
-    }
-    val handleEnterBackgroundPlayback = remember(playerState, onEnterBackgroundPlayback) {
-        {
-            playerState.activeSheetTab = null
-            mountedSheetTab = null
-            onEnterBackgroundPlayback()
-        }
-    }
-    val handleCast = remember(playerState, onCast) {
-        {
-            playerState.activeSheetTab = null
-            mountedSheetTab = null
-            onCast()
-        }
-    }
-    val handleAddToCollection = remember(playerState, activeUri) {
-        {
-            if (activeUri != null) {
-                playerState.activeSheetTab = null
-                mountedSheetTab = null
-                showFavoritePicker = true
-            }
-        }
-    }
-    val handleOpenCustomSleepTimer = remember(playerState) {
-        {
-            playerState.activeSheetTab = null
-            mountedSheetTab = null
-            showCustomSleepTimerSheet = true
-        }
-    }
-    val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
-        { mode: GalleryRangeMode ->
-            val currentMs = viewModel.timePosMs.value.coerceAtLeast(0L)
-            val duration = snapshot.durationMs
-            if (duration > 0L) {
-                scrubState.update((currentMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
-            }
-            scrubState.enterPreciseSeeking(currentMs, snapshot.isPlaying, mode)
-            viewModel.pause()
-            playerState.showControls = true
-            playerState.activeSheetTab = null
-            mountedSheetTab = null
-        }
-    }
-    val handleHidden = remember(isSheetVisible) {
-        {
-            if (!isSheetVisible) {
-                mountedSheetTab = null
-            }
-        }
-    }
-
-    mountedSheetTab?.let { tab ->
-        PlayerSheetsHost(
-            tab = tab,
-            visible = isSheetVisible,
-            isLandscape = isLandscape,
-            viewModel = viewModel,
-            playerState = playerState,
-            snapshot = snapshot,
-            playlist = playlist,
-            currentPlaylistIndex = currentPlaylistIndex,
-            mediaTitle = mediaTitle,
-            activeUri = activeUri,
-            telemetryState = telemetryState,
-            onImportCustomShader = filePickers.onImportCustomShader,
-            onAddExternalSubtitle = filePickers.onAddExternalSubtitle,
-            onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
-            onGrantSubtitleFolder = filePickers.onGrantSubtitleFolder,
-            onAddExternalAudio = filePickers.onAddExternalAudio,
-            onOpenFullSettings = onOpenSettings,
-            onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
-            onEnterPip = handleEnterPip,
-            onEnterBackgroundPlayback = handleEnterBackgroundPlayback,
-            onCast = handleCast,
-            onAddToCollection = handleAddToCollection,
-            onOpenCustomSleepTimer = handleOpenCustomSleepTimer,
-            onOpenGalleryMode = handleOpenGalleryMode,
-            onHidden = handleHidden,
-        )
-    }
-
-    if (showFavoritePicker && activeUri != null) {
-        val uriString = activeUri.toString()
-        val displayTitle = mediaTitle.ifBlank {
-            activeUri.lastPathSegment.orEmpty().ifBlank { uriString }
-        }
-        val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
-        val resources = LocalResources.current
-        FavoriteTargetPickerSheet(
-            folders = favoriteFolders.map { FavoriteFolderOption(it.id, it.title) },
-            onPickFolder = { folderId ->
-                showFavoritePicker = false
-                viewModel.addToCollection(uriString, displayTitle, folderId) { folderTitle ->
-                    val message = if (folderTitle.isNotBlank()) {
-                        resources.getString(dev.gyro.core.designsystem.R.string.favorite_added_to_fmt, folderTitle)
-                    } else {
-                        resources.getString(dev.gyro.core.designsystem.R.string.favorite_added_snackbar)
-                    }
-                    playerState.showNotice(message)
-                }
-            },
-            onCreateNewFolder = { folderName ->
-                showFavoritePicker = false
-                viewModel.addToNewCollection(uriString, displayTitle, folderName) { createdTitle ->
-                    playerState.showNotice(
-                        resources.getString(dev.gyro.core.designsystem.R.string.favorite_added_to_fmt, createdTitle),
-                    )
-                }
-            },
-            onDismiss = { showFavoritePicker = false },
-        )
-    }
-
-    if (showCustomSleepTimerSheet) {
-        val sleepTimerMode by viewModel.sleepTimerMode.collectAsStateWithLifecycle()
-        val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
-        SleepTimerCustomWheelSheet(
-            initialMinutes = resolveCustomSleepTimerInitialMinutes(sleepTimerMode, sleepTimerSec),
-            onDismiss = { showCustomSleepTimerSheet = false },
-            onConfirm = { minutes ->
-                showCustomSleepTimerSheet = false
-                viewModel.session.setSleepTimer(minutes)
-            },
-        )
-    }
-}
-
-@Composable
-private fun BoxScope.PlayerSkipSegmentHost(
-    playerState: PlayerState,
-    scrubState: PlayerScrubState,
-    viewModel: PlayerViewModel,
-    skipPlan: SkipPlan,
-    autoSkipEnabled: Boolean,
-    isAbLoopActive: Boolean,
-    pendingAutoSkipUndo: PlaybackSessionEvent.AutoSkipped?,
-    onClearAutoSkipUndo: () -> Unit,
-    isPipLayout: Boolean,
-    hideChrome: Boolean,
-    isLandscape: Boolean,
-    landscapeHorizontalInset: Dp,
-    durationMs: Long,
-    activeUri: Uri?,
-    playlist: List<VideoMediaItem>,
-    currentPlaylistIndex: Int,
-    timePosMsProvider: () -> Long,
-) {
-    val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
-    val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
-    var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
-    val suppressedAutoSkipKinds by viewModel.suppressedAutoSkipKinds.collectAsStateWithLifecycle()
-    val activeSkip by remember(isPipLayout, hideChrome, isScrubbingOrSeeking, isAbLoopActive, skipPlan) {
-        derivedStateOf {
-            if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && !isAbLoopActive && durationMs > 0L) {
-                SkipTimeline.activeAt(skipPlan, timePosMsProvider())
-            } else {
-                null
-            }
-        }
-    }
-    val upcomingSkip by remember(
-        autoSkipEnabled,
-        isPipLayout,
-        hideChrome,
-        isScrubbingOrSeeking,
-        isAbLoopActive,
-        skipPlan,
-        suppressedAutoSkipKinds,
-    ) {
-        derivedStateOf {
-            if (autoSkipEnabled && !isPipLayout && !hideChrome && !isScrubbingOrSeeking && !isAbLoopActive && durationMs > 0L) {
-                SkipTimeline.upcomingBefore(skipPlan, timePosMsProvider())
-                    ?.takeIf { it.kind !in suppressedAutoSkipKinds }
-            } else {
-                null
-            }
-        }
-    }
-    val activeSkipSegment = activeSkip?.let { active ->
-        SkipSegment(
-            kind = active.kind,
-            startMs = active.range.startMs,
-            endMs = active.range.endMs,
-        )
-    }
-    val hasNextEpisode = playlist.size > 1 && currentPlaylistIndex in 0 until playlist.lastIndex
-    // 画廊标定期间挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
-    val isSkipCalibrationOpen = scrubState.isPreciseSeeking && !isPipLayout && !hideChrome
-    DisposableEffect(viewModel, isSkipCalibrationOpen) {
-        viewModel.session.skip.setCalibrationOpen(isSkipCalibrationOpen)
-        onDispose {
-            viewModel.session.skip.setCalibrationOpen(false)
-        }
-    }
-    val showSkipPill = activeSkipSegment != null &&
-        activeSkipSegment.kind !in dismissedSkipKinds &&
-        !isAbLoopActive &&
-        !isPipLayout && !hideChrome && !playerState.isLocked &&
-        !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
-    val showUpcomingPill = !showSkipPill &&
-        upcomingSkip != null &&
-        !isAbLoopActive &&
-        !isPipLayout && !hideChrome && !playerState.isLocked &&
-        !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
-    val showUndoPill = !showSkipPill && !showUpcomingPill &&
-        pendingAutoSkipUndo != null &&
-        !isPipLayout && !hideChrome && !playerState.isLocked &&
-        !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
-    val pillPaddingStart = if (isLandscape) landscapeHorizontalInset + 16.dp else 16.dp
-    val pillPaddingBottom = if (playerState.showControls) {
-        if (isLandscape) 124.dp else 132.dp
-    } else {
-        28.dp
-    }
-
-    PlayerSkipSegmentPill(
-        visible = showSkipPill,
-        segment = activeSkipSegment,
-        hasNextEpisode = hasNextEpisode,
-        durationMs = durationMs,
-        onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
-        onDismiss = { kind -> dismissedSkipKinds = dismissedSkipKinds + kind },
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .navigationBarsPadding()
-            .padding(start = pillPaddingStart, bottom = pillPaddingBottom),
-    )
-
-    PlayerSkipUpcomingPill(
-        visible = showUpcomingPill,
-        upcoming = upcomingSkip,
-        hasNextEpisode = hasNextEpisode,
-        durationMs = durationMs,
-        onSkipNow = { target -> viewModel.session.skip.performSkip(target.kind, target.range.endMs) },
-        onCancel = { kind ->
-            viewModel.session.skip.suppressAutoSkipForCurrentItem(kind)
-            dismissedSkipKinds = dismissedSkipKinds + kind
-        },
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .navigationBarsPadding()
-            .padding(start = pillPaddingStart, bottom = pillPaddingBottom),
-    )
-
-    PlayerSkipUndoPill(
-        visible = showUndoPill,
-        kind = pendingAutoSkipUndo?.kind,
-        onUndo = {
-            pendingAutoSkipUndo?.let { undo ->
-                viewModel.session.skip.undoAutoSkip(undo.kind, undo.fromPositionMs)
-            }
-            onClearAutoSkipUndo()
-        },
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .navigationBarsPadding()
-            .padding(start = pillPaddingStart, bottom = pillPaddingBottom),
-    )
 }
