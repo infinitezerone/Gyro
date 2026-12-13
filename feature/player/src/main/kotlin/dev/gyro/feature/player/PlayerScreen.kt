@@ -733,6 +733,7 @@ fun PlayerScreen(
             viewModel = viewModel,
             skipPlan = skipPlan,
             autoSkipEnabled = true,
+            isAbLoopActive = snapshot.abLoopASeconds >= 0.0 && snapshot.abLoopBSeconds > snapshot.abLoopASeconds,
             pendingAutoSkipUndo = pendingAutoSkipUndo,
             onClearAutoSkipUndo = { pendingAutoSkipUndo = null },
             isPipLayout = isPipLayout,
@@ -1143,6 +1144,7 @@ private fun BoxScope.PlayerSkipSegmentHost(
     viewModel: PlayerViewModel,
     skipPlan: SkipPlan,
     autoSkipEnabled: Boolean,
+    isAbLoopActive: Boolean,
     pendingAutoSkipUndo: PlaybackSessionEvent.AutoSkipped?,
     onClearAutoSkipUndo: () -> Unit,
     isPipLayout: Boolean,
@@ -1159,9 +1161,9 @@ private fun BoxScope.PlayerSkipSegmentHost(
     val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
     var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
     val suppressedAutoSkipKinds by viewModel.suppressedAutoSkipKinds.collectAsStateWithLifecycle()
-    val activeSkip by remember(isPipLayout, hideChrome, isScrubbingOrSeeking, skipPlan) {
+    val activeSkip by remember(isPipLayout, hideChrome, isScrubbingOrSeeking, isAbLoopActive, skipPlan) {
         derivedStateOf {
-            if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
+            if (!isPipLayout && !hideChrome && !isScrubbingOrSeeking && !isAbLoopActive && durationMs > 0L) {
                 SkipTimeline.activeAt(skipPlan, timePosMsProvider())
             } else {
                 null
@@ -1173,11 +1175,12 @@ private fun BoxScope.PlayerSkipSegmentHost(
         isPipLayout,
         hideChrome,
         isScrubbingOrSeeking,
+        isAbLoopActive,
         skipPlan,
         suppressedAutoSkipKinds,
     ) {
         derivedStateOf {
-            if (autoSkipEnabled && !isPipLayout && !hideChrome && !isScrubbingOrSeeking && durationMs > 0L) {
+            if (autoSkipEnabled && !isPipLayout && !hideChrome && !isScrubbingOrSeeking && !isAbLoopActive && durationMs > 0L) {
                 SkipTimeline.upcomingBefore(skipPlan, timePosMsProvider())
                     ?.takeIf { it.kind !in suppressedAutoSkipKinds }
             } else {
@@ -1203,10 +1206,12 @@ private fun BoxScope.PlayerSkipSegmentHost(
     }
     val showSkipPill = activeSkipSegment != null &&
         activeSkipSegment.kind !in dismissedSkipKinds &&
+        !isAbLoopActive &&
         !isPipLayout && !hideChrome && !playerState.isLocked &&
         !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
     val showUpcomingPill = !showSkipPill &&
         upcomingSkip != null &&
+        !isAbLoopActive &&
         !isPipLayout && !hideChrome && !playerState.isLocked &&
         !isSheetVisible && !isSkipCalibrationOpen && !isScrubbingOrSeeking
     val showUndoPill = !showSkipPill && !showUpcomingPill &&

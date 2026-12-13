@@ -318,19 +318,6 @@ fun PlayerScrubBar(
                         )
                     }
 
-                    // A-B 循环高亮区间（高饱和琥珀色，在纯白进度条上同样清晰可见）
-                    if (abMinFrac != null && abMaxFrac != null) {
-                        val abLeft = (w * abMinFrac).coerceIn(leftPx, rightPx)
-                        val abRight = (w * abMaxFrac).coerceIn(leftPx, rightPx)
-                        if (abRight > abLeft) {
-                            drawRect(
-                                color = Color(0xFFFFB74D).copy(alpha = 0.90f),
-                                topLeft = Offset(abLeft, 0f),
-                                size = Size(abRight - abLeft, h)
-                            )
-                        }
-                    }
-
                     // 片头/片尾跳过区间高亮（克制天蓝色，提示可跳过区段）
                     for ((skipStartFrac, skipEndFrac) in skipHighlightFractions) {
                         val skipLeft = (w * skipStartFrac).coerceIn(leftPx, rightPx)
@@ -340,6 +327,19 @@ fun PlayerScrubBar(
                                 color = Color(0xFF64B5F6).copy(alpha = 0.55f),
                                 topLeft = Offset(skipLeft, 0f),
                                 size = Size(skipRight - skipLeft, h)
+                            )
+                        }
+                    }
+
+                    // A-B 循环高亮区间（高饱和琥珀色，绘制在跳过区间之上，重合时优先突出当前循环区间）
+                    if (abMinFrac != null && abMaxFrac != null) {
+                        val abLeft = (w * abMinFrac).coerceIn(leftPx, rightPx)
+                        val abRight = (w * abMaxFrac).coerceIn(leftPx, rightPx)
+                        if (abRight > abLeft) {
+                            drawRect(
+                                color = Color(0xFFFFB74D).copy(alpha = 0.90f),
+                                topLeft = Offset(abLeft, 0f),
+                                size = Size(abRight - abLeft, h)
                             )
                         }
                     }

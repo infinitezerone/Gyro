@@ -65,15 +65,22 @@ internal class SessionSkipCoordinator(
         }
 
         val skipConfigFlow = combine(
-            engine.state.map { it.currentUri?.toString().orEmpty() to it.durationMs }.distinctUntilChanged(),
+            engine.state.map {
+                Triple(
+                    it.currentUri?.toString().orEmpty(),
+                    it.durationMs,
+                    it.abLoopASeconds >= 0.0 && it.abLoopBSeconds > it.abLoopASeconds,
+                )
+            }.distinctUntilChanged(),
             _currentProfile,
             settingsRepository.settings.map { it.skipIntroSeconds to it.skipOutroSeconds }.distinctUntilChanged(),
             calibrationOpen,
             sessionStateHolder.sessionActive,
         ) { mediaMeta, profile, skipSettings, isCalibrating, active ->
-            val (uriString, durationMs) = mediaMeta
+            val (uriString, durationMs, abLoopActive) = mediaMeta
             val (introSec, outroSec) = skipSettings
-            val plan = if (active && !isCalibrating && uriString.isNotBlank() && durationMs > 0L) {
+            val enabled = active && !isCalibrating && !abLoopActive
+            val plan = if (enabled && uriString.isNotBlank() && durationMs > 0L) {
                 SkipTimeline.plan(
                     durationMs = durationMs,
                     profile = profile,
@@ -83,7 +90,7 @@ internal class SessionSkipCoordinator(
             } else {
                 SkipPlan()
             }
-            Triple(uriString, plan, active && !isCalibrating)
+            Triple(uriString, plan, enabled)
         }
 
         scope.launch {

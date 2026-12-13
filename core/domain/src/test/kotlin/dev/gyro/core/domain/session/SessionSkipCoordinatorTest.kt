@@ -383,4 +383,34 @@ class SessionSkipCoordinatorTest {
         assertEquals(0, session.playlist.currentIndex.value)
         assertEquals("299.5", fakeBridge.findCommands("seek").last()[1])
     }
+
+    @Test
+    fun activeAbLoopSuspendsAutoSkipAndClearingAbLoopRestoresIt() = runSkipTest {
+        settingsRepo.setAutoSkipIntroOutro(true)
+        settingsRepo.setSkipIntroSeconds(60)
+        runCurrent()
+
+        val item = VideoMediaItem(1L, "file:///shows/ep1.mkv", "Ep1", 300_000L, 100L, 0, 0, 0L, "Shows")
+        engine.attachSurface()
+        session.load(PlaybackSource.FromPlaylist(listOf(item), item))
+        runCurrent()
+
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyFlag("pause", false)
+        assertTrue(session.setAbLoopA(2.0))
+        assertTrue(session.setAbLoopB(20.0))
+        runCurrent()
+
+        fakeBridge.emitPropertyDouble("time-pos", 5.0)
+        runCurrent()
+        assertEquals(0, fakeBridge.findCommands("seek").size)
+
+        // Clearing A-B loop restores auto-skip immediately inside the intro range.
+        session.clearAbLoop()
+        runCurrent()
+        val seeks = fakeBridge.findCommands("seek")
+        assertEquals(1, seeks.size)
+        assertEquals("60.0", seeks.single()[1])
+    }
 }
