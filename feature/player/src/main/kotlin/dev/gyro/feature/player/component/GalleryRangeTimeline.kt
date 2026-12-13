@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,13 +43,13 @@ internal data class GalleryTimelineMarker(
 /**
  * 逐帧画廊的时间轴：全片比例的一条轨道，用于粗调定位与总览区间。
  *
- * 与底部栏的 [PlayerScrubBar] 分开实现，纵向手势不消费，交给面板本身的向下拖动关闭。
+ * 高频播放头与缓冲进度仅在 `Canvas` 绘制阶段通过 lambda 读取，避免每帧触发重组。
  */
 @Composable
 internal fun GalleryRangeTimeline(
     durationMs: Long,
-    playheadMs: Long,
-    bufferedMs: Long,
+    playheadMsProvider: () -> Long,
+    bufferedMsProvider: () -> Long,
     ranges: List<GalleryTimelineRange>,
     scrubState: PlayerScrubState,
     onSeekFraction: (Float) -> Unit,
@@ -60,8 +59,6 @@ internal fun GalleryRangeTimeline(
     enabled: Boolean = true,
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
-    val playheadFraction = (playheadMs.toFloat() / safeDuration).coerceIn(0f, 1f)
-    val bufferedFraction = (bufferedMs.toFloat() / safeDuration).coerceIn(0f, 1f)
     val chapterFractions = remember(chapters, durationMs) {
         if (durationMs <= 0L) {
             emptyList()
@@ -78,18 +75,18 @@ internal fun GalleryRangeTimeline(
     val latestSeek by rememberUpdatedState(onSeekFraction)
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(TimelineHeight),
     ) {
-        val edgePad: Dp = PlayheadRadius
-
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val padPx = edgePad.toPx()
+            val padPx = PlayheadRadius.toPx()
             val usablePx = (size.width - padPx * 2f).coerceAtLeast(1f)
             val centerY = size.height / 2f
             val trackHeight = 4.dp.toPx()
+            val playheadFraction = (playheadMsProvider().toFloat() / safeDuration).coerceIn(0f, 1f)
+            val bufferedFraction = (bufferedMsProvider().toFloat() / safeDuration).coerceIn(0f, 1f)
 
             fun xOf(fraction: Float): Float = padPx + fraction * usablePx
 

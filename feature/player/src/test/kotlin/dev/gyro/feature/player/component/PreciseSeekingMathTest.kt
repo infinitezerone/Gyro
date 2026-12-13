@@ -197,4 +197,52 @@ class PreciseSeekingMathTest {
         assertNull(galleryModeAutoScrollTargetMs(GalleryRangeMode.AB_LOOP, 600_000L, intro, outro))
         assertNull(galleryModeAutoScrollTargetMs(null, 600_000L, intro, outro))
     }
+
+    @Test
+    fun interpolatedPlayback_advancesSmoothlyAndReanchorsOnLargeDrift() {
+        // 16ms frame at 1.0x speed
+        assertEquals(
+            10_016L,
+            advanceInterpolatedPlaybackMs(
+                currentInterpolatedMs = 10_000L,
+                engineTimeMs = 10_000L,
+                deltaNanos = 16_000_000L,
+                playbackSpeed = 1.0f,
+                durationMs = 100_000L,
+            ),
+        )
+        // 16ms frame at 2.0x speed
+        assertEquals(
+            10_032L,
+            advanceInterpolatedPlaybackMs(
+                currentInterpolatedMs = 10_000L,
+                engineTimeMs = 10_000L,
+                deltaNanos = 16_000_000L,
+                playbackSpeed = 2.0f,
+                durationMs = 100_000L,
+            ),
+        )
+        // Re-anchors to engineTimeMs when drift exceeds threshold (e.g. A-B loop wrap)
+        assertEquals(
+            5_000L,
+            advanceInterpolatedPlaybackMs(
+                currentInterpolatedMs = 25_000L,
+                engineTimeMs = 5_000L,
+                deltaNanos = 16_000_000L,
+                playbackSpeed = 1.0f,
+                durationMs = 100_000L,
+            ),
+        )
+        // Clamps to durationMs
+        assertEquals(
+            100_000L,
+            advanceInterpolatedPlaybackMs(
+                currentInterpolatedMs = 99_990L,
+                engineTimeMs = 99_990L,
+                deltaNanos = 32_000_000L,
+                playbackSpeed = 1.0f,
+                durationMs = 100_000L,
+            ),
+        )
+    }
 }

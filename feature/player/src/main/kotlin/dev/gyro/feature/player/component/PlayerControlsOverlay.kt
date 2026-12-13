@@ -367,6 +367,7 @@ fun BoxScope.PlayerControlsOverlay(
             onSaveSkipCalibration = actions.onSaveSkipCalibration,
             onScreenshot = onScreenshot,
             isPlaying = isPlaying,
+            playbackSpeed = speed,
             onTogglePlayPause = onTogglePlayPause,
             onPausePlayback = onPausePlayback,
             windowLayout = windowLayout,

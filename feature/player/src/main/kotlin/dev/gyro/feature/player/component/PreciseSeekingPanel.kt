@@ -46,12 +46,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroPlayer
+import dev.gyro.core.designsystem.theme.GyroPlayerTokens
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipSegmentKind
@@ -86,7 +89,9 @@ import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.common.RangeEndpoint
 import dev.gyro.feature.player.component.common.SkipRangeResolver
 import dev.gyro.feature.player.rememberPlayerWindowLayout
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -205,6 +210,29 @@ internal fun galleryModeAutoScrollTargetMs(
 }
 
 /**
+ * Advances the interpolated gallery playback timestamp on each vsync frame and re-anchors to
+ * [engineTimeMs] whenever drift exceeds [driftThresholdMs] (e.g. A-B loop wrap or seek).
+ */
+internal fun advanceInterpolatedPlaybackMs(
+    currentInterpolatedMs: Long,
+    engineTimeMs: Long,
+    deltaNanos: Long,
+    playbackSpeed: Float,
+    durationMs: Long,
+    driftThresholdMs: Long = 250L,
+): Long {
+    if (durationMs <= 0L) return 0L
+    val clampedEngine = engineTimeMs.coerceIn(0L, durationMs)
+    val deltaMs = if (deltaNanos > 0L) {
+        ((deltaNanos / 1_000_000.0) * playbackSpeed.coerceAtLeast(0.1f)).roundToLong()
+    } else {
+        0L
+    }
+    val stepped = (currentInterpolatedMs + deltaMs).coerceIn(0L, durationMs)
+    return if (abs(stepped - clampedEngine) > driftThresholdMs) clampedEngine else stepped
+}
+
+/**
  * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
  *
  * 纯声明式 Compose UI 组件：
@@ -239,6 +267,7 @@ fun PreciseSeekingPanel(
     onSaveSkipCalibration: (intro: SkipRange?, outro: SkipRange?) -> Unit = { _, _ -> },
     onScreenshot: () -> Unit = {},
     isPlaying: Boolean = false,
+    playbackSpeed: Float = 1.0f,
     onTogglePlayPause: () -> Unit = {},
     onPausePlayback: () -> Unit = {},
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
@@ -253,16 +282,7 @@ fun PreciseSeekingPanel(
         exit = fadeOut(animationSpec = tween(140, easing = FastOutLinearInEasing)),
         modifier = modifier
     ) {
-        // Read the high-frequency clocks here, inside the panel's own composition scope: while the
-        // panel is hidden its content is not composed, so stable playback no longer invalidates
-        // PlayerControlsOverlay every time the position/buffer flows tick.
         val durationMs = durationMsProvider()
-        val bufferedPosMs = bufferedPosMsProvider()
-        val currentTimeMs = if (scrubState.isActive && durationMs > 0L) {
-            (scrubState.fraction * durationMs).toLong()
-        } else {
-            timePosMsProvider()
-        }
         val coroutineScope = rememberCoroutineScope()
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         val pullDownThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
@@ -279,7 +299,12 @@ fun PreciseSeekingPanel(
         val slotWidthPx = with(LocalDensity.current) { itemWidthDp.toPx() }
 
         val (initialIndex, initialOffset) = remember(durationMs, stepMs, slotWidthPx) {
-            filmstripScrollTarget(currentTimeMs, durationMs, stepMs, slotWidthPx)
+            val startMs = if (scrubState.isActive && durationMs > 0L) {
+                (scrubState.fraction * durationMs).toLong()
+            } else {
+                timePosMsProvider()
+            }
+            filmstripScrollTarget(startMs, durationMs, stepMs, slotWidthPx)
         }
         val listState = rememberLazyListState(
             initialFirstVisibleItemIndex = initialIndex,
@@ -289,7 +314,12 @@ fun PreciseSeekingPanel(
         // 首次进入精准微调时，滚动对齐至当前播放位置
         LaunchedEffect(scrubState.isPreciseSeeking, durationMs) {
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
-                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(currentTimeMs, durationMs, stepMs, slotWidthPx)
+                val targetMs = if (scrubState.isActive) {
+                    (scrubState.fraction * durationMs).toLong()
+                } else {
+                    timePosMsProvider()
+                }
+                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
                 listState.scrollToItem(targetIndex, offsetInsideStep)
             }
         }
@@ -313,7 +343,7 @@ fun PreciseSeekingPanel(
                 val layoutInfo = listState.layoutInfo
                 val firstItem = layoutInfo.visibleItemsInfo.firstOrNull()
                 if (firstItem == null) {
-                    currentTimeMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                    timePosMsProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
                 } else {
                     filmstripTimeFromVisibleItem(
                         firstVisibleIndex = firstItem.index,
@@ -328,21 +358,34 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 面板当前生效的展示时间：
-        // - 拖动上方进度条时由 scrubState.fraction 驱动
-        // - 画廊内试播时由实时播放位置 liveTimeMs 驱动
-        // - 滑动或静止在胶卷时由胶卷当前对齐的中心时间 currentScrollTimeMs 驱动
-        val liveTimeMs = if (isPlaying) timePosMsProvider() else 0L
-        val effectiveTimeMs = when {
-            scrubState.isActive && durationMs > 0L -> (scrubState.fraction * durationMs).toLong()
-            isPlaying -> liveTimeMs
-            else -> currentScrollTimeMs
-        }
+        // 60/120fps vsync 插值播放位置：仅在播放态的 frame 循环写入，外层不直接读取，避免每帧重组面板
+        val interpolatedTimeMs = remember { mutableLongStateOf(0L) }
+        val latestTimePosProvider by rememberUpdatedState(timePosMsProvider)
 
-        LaunchedEffect(isPlaying, liveTimeMs) {
-            if (isPlaying && !listState.isScrollInProgress && !scrubState.isActive && durationMs > 0L) {
-                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(liveTimeMs, durationMs, stepMs, slotWidthPx)
-                listState.scrollToItem(targetIndex, offsetInsideStep)
+        LaunchedEffect(isPlaying, playbackSpeed, durationMs, stepMs, slotWidthPx) {
+            if (!isPlaying || durationMs <= 0L) return@LaunchedEffect
+            var currentMs = latestTimePosProvider().coerceIn(0L, durationMs)
+            interpolatedTimeMs.longValue = currentMs
+            var lastFrameNanos = 0L
+            while (isActive) {
+                withFrameNanos { frameNanos ->
+                    val deltaNanos = if (lastFrameNanos == 0L) 0L else frameNanos - lastFrameNanos
+                    lastFrameNanos = frameNanos
+                    if (!listState.isScrollInProgress && !scrubState.isActive) {
+                        currentMs = advanceInterpolatedPlaybackMs(
+                            currentInterpolatedMs = currentMs,
+                            engineTimeMs = latestTimePosProvider(),
+                            deltaNanos = deltaNanos,
+                            playbackSpeed = playbackSpeed,
+                            durationMs = durationMs,
+                        )
+                        interpolatedTimeMs.longValue = currentMs
+                        val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
+                            currentMs, durationMs, stepMs, slotWidthPx,
+                        )
+                        listState.requestScrollToItem(targetIndex, offsetInsideStep)
+                    }
+                }
             }
         }
 
@@ -352,19 +395,12 @@ fun PreciseSeekingPanel(
             }
         }
 
-        val activeChapter = remember(chapters, effectiveTimeMs) {
-            chapters.lastOrNull { it.timeMs <= effectiveTimeMs }
-        }
-        val chapterHaptics = rememberChapterHaptics()
-        var lastChapterTimeMs by remember { mutableStateOf<Long?>(null) }
-        LaunchedEffect(activeChapter?.timeMs) {
-            val nextChapterTime = activeChapter?.timeMs
-            if (lastChapterTimeMs != null && nextChapterTime != lastChapterTimeMs &&
-                (listState.isScrollInProgress || scrubState.isActive)
-            ) {
-                chapterHaptics.tick()
+        val effectiveTimeMsProvider: () -> Long = {
+            when {
+                scrubState.isActive && durationMs > 0L -> (scrubState.fraction * durationMs).toLong()
+                isPlaying -> interpolatedTimeMs.longValue
+                else -> currentScrollTimeMs
             }
-            lastChapterTimeMs = nextChapterTime
         }
 
         val padHours = durationMs >= 3_600_000L
@@ -467,7 +503,7 @@ fun PreciseSeekingPanel(
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
                 val target = galleryModeAutoScrollTargetMs(
                     mode = scrubState.rangeMode,
-                    currentTimeMs = effectiveTimeMs,
+                    currentTimeMs = effectiveTimeMsProvider(),
                     introRange = skipIntroRange,
                     outroRange = skipOutroRange,
                 )
@@ -613,50 +649,22 @@ fun PreciseSeekingPanel(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    Text(
-                        text = formatDuration(effectiveTimeMs, padHours = padHours),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = tokens.ink,
-                            fontFeatureSettings = "tnum",
-                            shadow = Shadow(color = Color.Black, blurRadius = 6f),
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Text(
-                        text = " / " + formatDuration(durationMs, padHours = padHours),
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = tokens.inkSecondary,
-                            fontFeatureSettings = "tnum",
-                            shadow = Shadow(color = Color.Black, blurRadius = 6f),
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
+                    GalleryTimecodeText(
+                        effectiveTimeMsProvider = effectiveTimeMsProvider,
+                        durationMs = durationMs,
+                        padHours = padHours,
+                        tokens = tokens,
                     )
 
-                    if (activeChapter != null) {
-                        Text(
-                            text = activeChapter.title,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = tokens.inkSecondary,
-                                shadow = Shadow(color = Color.Black, blurRadius = 4f),
-                            ),
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 12.dp),
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+                    GalleryChapterText(
+                        chapters = chapters,
+                        effectiveTimeMsProvider = effectiveTimeMsProvider,
+                        isScrubbingProvider = { listState.isScrollInProgress || scrubState.isActive },
+                        tokens = tokens,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp),
+                    )
                 }
 
                 // 2. 区间操作行（仅在选中 A-B / 片头尾 时展开，不与时间码挤在同一行）
@@ -710,11 +718,11 @@ fun PreciseSeekingPanel(
                                 startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
                                     ?: stringResource(R.string.ab_loop_set_a),
                                 startActive = abLoopASeconds >= 0,
-                                onSetStart = { onSetAbLoopA(effectiveTimeMs) },
+                                onSetStart = { onSetAbLoopA(effectiveTimeMsProvider()) },
                                 endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
                                     ?: stringResource(R.string.ab_loop_set_b),
                                 endActive = abLoopBSeconds >= 0,
-                                onSetEnd = { onSetAbLoopB(effectiveTimeMs) },
+                                onSetEnd = { onSetAbLoopB(effectiveTimeMsProvider()) },
                                 accent = loopAccent,
                                 clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
                                     stringResource(R.string.ab_loop_clear)
@@ -729,13 +737,13 @@ fun PreciseSeekingPanel(
                                     ?: stringResource(PlayerR.string.skip_point_start),
                                 startActive = displayedIntro != null,
                                 onSetStart = {
-                                    commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMs)
+                                    commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMsProvider())
                                 },
                                 endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
                                     ?: stringResource(PlayerR.string.skip_point_end),
                                 endActive = displayedIntro != null,
                                 onSetEnd = {
-                                    commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMs)
+                                    commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMsProvider())
                                 },
                                 accent = skipAccent,
                                 clearLabel = if (skipIntroCalibrated) {
@@ -752,13 +760,13 @@ fun PreciseSeekingPanel(
                                     ?: stringResource(PlayerR.string.skip_point_start),
                                 startActive = displayedOutro != null,
                                 onSetStart = {
-                                    commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMs)
+                                    commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMsProvider())
                                 },
                                 endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
                                     ?: stringResource(PlayerR.string.skip_point_end),
                                 endActive = displayedOutro != null,
                                 onSetEnd = {
-                                    commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMs)
+                                    commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMsProvider())
                                 },
                                 accent = skipAccent,
                                 clearLabel = if (skipOutroCalibrated) {
@@ -773,11 +781,11 @@ fun PreciseSeekingPanel(
                     }
                 }
 
-                // 3. 区间时间轴（与上方行统一边距，留出与下方游标指针的呼吸间距）
+                // 3. 区间时间轴（与上方行统一边距，高频状态仅在绘制阶段读取）
                 GalleryRangeTimeline(
                     durationMs = durationMs,
-                    playheadMs = effectiveTimeMs,
-                    bufferedMs = bufferedPosMs,
+                    playheadMsProvider = effectiveTimeMsProvider,
+                    bufferedMsProvider = bufferedPosMsProvider,
                     ranges = timelineRanges,
                     scrubState = scrubState,
                     markers = timelineMarkers,
@@ -813,7 +821,7 @@ fun PreciseSeekingPanel(
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(totalSteps) { idx ->
+                        items(count = totalSteps, key = { it }) { idx ->
                             val itemTimeMs = (idx.toLong() * stepMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
                             val slotFraction = filmstripSlotFraction(idx, durationMs, stepMs)
                             val slotActualWidthDp = (itemWidthDp * slotFraction).coerceAtLeast(1.dp)
@@ -838,14 +846,12 @@ fun PreciseSeekingPanel(
                         }
                     }
 
-                    val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     GalleryFilmstripTrimOverlay(
                         range = activeFilmstripRange,
                         marker = activeFilmstripMarker,
-                        centerTimeMs = effectiveTimeMs,
+                        centerTimeMsProvider = effectiveTimeMsProvider,
                         stepMs = stepMs,
                         slotWidthPx = slotWidthPx,
-                        viewportWidthPx = viewportWidthPx,
                     )
 
                     // 中心高亮标尺指针线：圆润纯白细针 + 柔和阴影，高对比同时不显生硬
@@ -956,6 +962,96 @@ private fun FilmstripThumbnailCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * 叶子级时间码展示：按整秒派生，避免 60/120fps 播放插值或拖动时每帧重组外层面板。
+ */
+@Composable
+private fun GalleryTimecodeText(
+    effectiveTimeMsProvider: () -> Long,
+    durationMs: Long,
+    padHours: Boolean,
+    tokens: GyroPlayerTokens,
+) {
+    val currentSecond by remember(effectiveTimeMsProvider) {
+        derivedStateOf { (effectiveTimeMsProvider() / 1_000L).coerceAtLeast(0L) }
+    }
+    val formattedDuration = remember(durationMs, padHours) {
+        " / " + formatDuration(durationMs, padHours = padHours)
+    }
+
+    Text(
+        text = formatDuration(currentSecond * 1_000L, padHours = padHours),
+        style = TextStyle(
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = tokens.ink,
+            fontFeatureSettings = "tnum",
+            shadow = Shadow(color = Color.Black, blurRadius = 6f),
+        ),
+        maxLines = 1,
+        softWrap = false,
+    )
+    Text(
+        text = formattedDuration,
+        style = TextStyle(
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            color = tokens.inkSecondary,
+            fontFeatureSettings = "tnum",
+            shadow = Shadow(color = Color.Black, blurRadius = 6f),
+        ),
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/**
+ * 叶子级章节标题与触觉反馈：仅在跨章节时重组自身并触发一次轻震动。
+ */
+@Composable
+private fun GalleryChapterText(
+    chapters: List<ChapterInfo>,
+    effectiveTimeMsProvider: () -> Long,
+    isScrubbingProvider: () -> Boolean,
+    tokens: GyroPlayerTokens,
+    modifier: Modifier = Modifier,
+) {
+    val activeChapter by remember(chapters, effectiveTimeMsProvider) {
+        derivedStateOf {
+            val timeMs = effectiveTimeMsProvider()
+            chapters.lastOrNull { it.timeMs <= timeMs }
+        }
+    }
+    val chapterHaptics = rememberChapterHaptics()
+    var lastChapterTimeMs by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(activeChapter?.timeMs) {
+        val nextChapterTime = activeChapter?.timeMs
+        if (lastChapterTimeMs != null && nextChapterTime != lastChapterTimeMs && isScrubbingProvider()) {
+            chapterHaptics.tick()
+        }
+        lastChapterTimeMs = nextChapterTime
+    }
+
+    val chapter = activeChapter
+    if (chapter != null) {
+        Text(
+            text = chapter.title,
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.inkSecondary,
+                shadow = Shadow(color = Color.Black, blurRadius = 4f),
+            ),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
+        )
+    } else {
+        Spacer(modifier = modifier)
     }
 }
 

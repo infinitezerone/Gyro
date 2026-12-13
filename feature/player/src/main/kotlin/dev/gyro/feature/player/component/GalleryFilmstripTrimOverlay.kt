@@ -16,21 +16,21 @@ import androidx.compose.ui.unit.dp
  * - Spotlight 聚光：区间外压暗、区间内全亮 + 顶部/底部强调色边框 + 起止边界线
  * - 单点标记：仅设置 A 或 B 时在对应帧位置画竖线标记
  *
- * 不消费任何触摸事件，确保整条胶卷任意位置都能丝滑拖动。
+ * 中心时间仅在 `Canvas` 绘制阶段读取，滚动或播放期间零重组。
  */
 @Composable
 internal fun GalleryFilmstripTrimOverlay(
     range: GalleryTimelineRange?,
     marker: GalleryTimelineMarker?,
-    centerTimeMs: Long,
+    centerTimeMsProvider: () -> Long,
     stepMs: Long,
     slotWidthPx: Float,
-    viewportWidthPx: Float,
     modifier: Modifier = Modifier,
 ) {
-    if (stepMs <= 0L || slotWidthPx <= 0f || viewportWidthPx <= 0f) return
+    if (stepMs <= 0L || slotWidthPx <= 0f) return
 
     Canvas(modifier = modifier.fillMaxSize().clipToBounds()) {
+        val centerTimeMs = centerTimeMsProvider()
         if (range == null && marker != null) {
             val centerX = size.width / 2f
             val x = centerX + ((marker.timeMs - centerTimeMs).toFloat() / stepMs.toFloat()) * slotWidthPx
