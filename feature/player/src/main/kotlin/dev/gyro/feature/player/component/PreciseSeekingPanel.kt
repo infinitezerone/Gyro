@@ -2,15 +2,15 @@ package dev.gyro.feature.player.component
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -570,23 +571,24 @@ fun PreciseSeekingPanel(
                         if (effectiveIsLandscape) {
                             Modifier
                                 .navigationBarsPadding()
-                                .padding(horizontal = landscapeHorizontalInset)
-                                .padding(bottom = 24.dp)
+                                .padding(bottom = 20.dp)
                         } else {
                             Modifier
                                 .displayCutoutPadding()
                                 .navigationBarsPadding()
-                                .padding(bottom = 36.dp)
+                                .padding(bottom = 32.dp)
                         }
                     )
             ) {
                 val tokens = GyroPlayer.Tokens
-                // 1. 恒高信息/操作行：左播放试听 + 时间码，右侧平滑切换章节名与区间端点胶囊
+                val barHorizontalPadding = if (effectiveIsLandscape) landscapeHorizontalInset + 14.dp else 14.dp
+
+                // 1. 信息行（固定稳定）：左播放试听 + 时间码，右章节名
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 34.dp)
-                        .padding(start = 10.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GyroCircleActionButton(
@@ -612,6 +614,8 @@ fun PreciseSeekingPanel(
                             fontFeatureSettings = "tnum",
                             shadow = Shadow(color = Color.Black, blurRadius = 6f),
                         ),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                     Text(
                         text = " / " + formatDuration(durationMs, padHours = padHours),
@@ -622,30 +626,78 @@ fun PreciseSeekingPanel(
                             fontFeatureSettings = "tnum",
                             shadow = Shadow(color = Color.Black, blurRadius = 6f),
                         ),
+                        maxLines = 1,
+                        softWrap = false,
                     )
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    if (activeChapter != null) {
+                        Text(
+                            text = activeChapter.title,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.inkSecondary,
+                                shadow = Shadow(color = Color.Black, blurRadius = 4f),
+                            ),
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp),
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
 
-                    AnimatedContent(
-                        targetState = scrubState.rangeMode,
-                        transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
-                        label = "gallery_info_right",
-                    ) { activeMode ->
-                        when (activeMode) {
-                            null -> if (activeChapter != null) {
-                                Text(
-                                    text = activeChapter.title,
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = tokens.inkSecondary,
-                                        shadow = Shadow(color = Color.Black, blurRadius = 4f),
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                // 2. 区间操作行（仅在选中 A-B / 片头尾 时展开，不与时间码挤在同一行）
+                val activeRangeMode = scrubState.rangeMode
+                AnimatedVisibility(
+                    visible = activeRangeMode != null,
+                    enter = fadeIn(animationSpec = tween(150)) + expandVertically(animationSpec = tween(180)),
+                    exit = fadeOut(animationSpec = tween(110)) + shrinkVertically(animationSpec = tween(160)),
+                ) {
+                    val mode = activeRangeMode ?: return@AnimatedVisibility
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = barHorizontalPadding)
+                            .padding(top = 4.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (mode == GalleryRangeMode.SKIP_INTRO || mode == GalleryRangeMode.SKIP_OUTRO) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = tokens.hudFill,
+                                border = BorderStroke(0.5.dp, tokens.hudBorder),
+                                modifier = Modifier.height(28.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    GallerySegmentTab(
+                                        label = stringResource(PlayerR.string.gallery_tool_intro),
+                                        selected = mode == GalleryRangeMode.SKIP_INTRO,
+                                        configured = skipIntroCalibrated,
+                                        accent = skipAccent,
+                                        onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_INTRO) },
+                                    )
+                                    GallerySegmentTab(
+                                        label = stringResource(PlayerR.string.gallery_tool_outro),
+                                        selected = mode == GalleryRangeMode.SKIP_OUTRO,
+                                        configured = skipOutroCalibrated,
+                                        accent = skipAccent,
+                                        onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_OUTRO) },
+                                    )
+                                }
                             }
+                        }
 
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        when (mode) {
                             GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
                                 startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
                                     ?: stringResource(R.string.ab_loop_set_a),
@@ -713,7 +765,7 @@ fun PreciseSeekingPanel(
                     }
                 }
 
-                // 2. 区间时间轴紧贴胶卷
+                // 3. 区间时间轴（与上方行统一边距，留出与下方游标指针的呼吸间距）
                 GalleryRangeTimeline(
                     durationMs = durationMs,
                     playheadMs = effectiveTimeMs,
@@ -735,8 +787,10 @@ fun PreciseSeekingPanel(
                             }
                         }
                     },
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = barHorizontalPadding),
                 )
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // 3. 连续无缝缩略图胶卷带：全宽平铺到屏幕边缘 + 区间聚光指示 + 中心细针游标
                 BoxWithConstraints(

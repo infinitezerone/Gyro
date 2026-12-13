@@ -152,9 +152,20 @@ fun PlayerBottomBar(
         }
         val displayPos = if (!scrubState.isActive && isEnded && totalMs > 0L) totalMs else rawPos
 
-        // 1. 竖屏下半区左右辅助行与「还原屏幕」胶囊叠放在同一个 Box 中：
-        // 胶囊浮在底部不影响锁屏/截图的垂直流式高度，避免画面变换切换时按钮上下跳动。
+        // 1. 竖屏先放临时胶囊（还原画面 / A-B 清除），再放锁屏/截图行，避免窄屏下与左右按钮挤压重叠。
         if (!isLandscape) {
+            BottomBarTransientPills(
+                isVisible = isVisible,
+                isScreenTransformed = isScreenTransformed,
+                onResetScreenTransform = onResetScreenTransform,
+                abLoopASeconds = abLoopASeconds,
+                abLoopBSeconds = abLoopBSeconds,
+                padHours = totalMs >= 3_600_000L,
+                onClearAbLoop = onClearAbLoop,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 6.dp),
+            )
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (!isVisible) {
                     Spacer(modifier = Modifier.height(sideRowHeight + sideRowBottomPadding))
@@ -194,19 +205,6 @@ fun PlayerBottomBar(
                         )
                     }
                 }
-
-                BottomBarTransientPills(
-                    isVisible = isVisible,
-                    isScreenTransformed = isScreenTransformed,
-                    onResetScreenTransform = onResetScreenTransform,
-                    abLoopASeconds = abLoopASeconds,
-                    abLoopBSeconds = abLoopBSeconds,
-                    padHours = totalMs >= 3_600_000L,
-                    onClearAbLoop = onClearAbLoop,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
-                )
             }
         } else {
             BottomBarTransientPills(
