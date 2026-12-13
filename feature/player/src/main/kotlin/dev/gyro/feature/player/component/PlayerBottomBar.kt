@@ -2,10 +2,10 @@ package dev.gyro.feature.player.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -518,7 +518,7 @@ private fun BottomBarTransientPills(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RestoreScreenTransformPill(
@@ -554,53 +554,60 @@ private fun AbLoopActivePill(
             "B ${formatDuration((abLoopBSeconds * 1000.0).toLong(), padHours)}"
         else -> ""
     }
+    var displayedLabel by remember { mutableStateOf("") }
+    if (label.isNotEmpty()) {
+        displayedLabel = label
+    }
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(180)) + scaleIn(
-            animationSpec = tween(180),
-            initialScale = 0.85f
+        enter = fadeIn(animationSpec = tween(160)) + expandHorizontally(
+            animationSpec = tween(200),
+            expandFrom = Alignment.CenterHorizontally,
         ),
-        exit = fadeOut(animationSpec = tween(180)) + scaleOut(
-            animationSpec = tween(180),
-            targetScale = 0.85f
+        exit = fadeOut(animationSpec = tween(120)) + shrinkHorizontally(
+            animationSpec = tween(200),
+            shrinkTowards = Alignment.CenterHorizontally,
         ),
         modifier = modifier
     ) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(16.dp),
-            color = Color.Black.copy(alpha = 0.70f),
-            border = BorderStroke(0.6.dp, accent.copy(alpha = 0.75f)),
-            shadowElevation = 4.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+        Box(modifier = Modifier.padding(horizontal = 4.dp)) {
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Black.copy(alpha = 0.70f),
+                border = BorderStroke(0.6.dp, accent.copy(alpha = 0.75f)),
+                shadowElevation = 4.dp
             ) {
-                Icon(
-                    imageVector = GyroIcons.Repeat,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = label,
-                    style = TextStyle(
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    maxLines = 1,
-                )
-                Icon(
-                    imageVector = GyroIcons.Close,
-                    contentDescription = stringResource(R.string.ab_loop_clear),
-                    tint = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.size(13.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.Repeat,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = displayedLabel,
+                        style = TextStyle(
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Icon(
+                        imageVector = GyroIcons.Close,
+                        contentDescription = stringResource(R.string.ab_loop_clear),
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
             }
         }
     }
@@ -614,40 +621,44 @@ private fun RestoreScreenTransformPill(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(180)) + scaleIn(
-            animationSpec = tween(180),
-            initialScale = 0.85f
+        enter = fadeIn(animationSpec = tween(160)) + expandHorizontally(
+            animationSpec = tween(200),
+            expandFrom = Alignment.CenterHorizontally,
         ),
-        exit = fadeOut(animationSpec = tween(180)) + scaleOut(
-            animationSpec = tween(180),
-            targetScale = 0.85f
+        exit = fadeOut(animationSpec = tween(120)) + shrinkHorizontally(
+            animationSpec = tween(200),
+            shrinkTowards = Alignment.CenterHorizontally,
         ),
         modifier = modifier
     ) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(16.dp),
-            color = Color.Black.copy(alpha = 0.70f),
-            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
-            shadowElevation = 4.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+        Box(modifier = Modifier.padding(horizontal = 4.dp)) {
+            Surface(
+                onClick = onClick,
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Black.copy(alpha = 0.70f),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
+                shadowElevation = 4.dp
             ) {
-                Icon(
-                    imageVector = GyroIcons.FitScreen,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = stringResource(R.string.action_restore_screen),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.FitScreen,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.action_restore_screen),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
