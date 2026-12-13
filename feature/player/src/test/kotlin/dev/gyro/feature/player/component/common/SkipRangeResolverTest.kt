@@ -91,4 +91,71 @@ class SkipRangeResolverTest {
         assertEquals(1_210_000L, oStart)
         assertEquals(1_300_000L, oEnd)
     }
+
+    @Test
+    fun resettingStartMoreThanMaxSpanBeforeExistingEndShiftsEndSoStartLandsOnTarget() {
+        val existingIntro = SkipRange(360_000L, 450_000L) // 06:00 ~ 07:30
+        val (candStart, candEnd) = SkipRangeResolver.resolveCandidateBounds(
+            SkipSegmentKind.INTRO, RangeEndpoint.START, 0L, existing = existingIntro, durationMs = durationMs,
+        )
+        val clamped = SkipTimeline.clampRangeForBar(
+            kind = SkipSegmentKind.INTRO,
+            candidateStartMs = candStart,
+            candidateEndMs = candEnd,
+            adjustStart = true,
+            durationMs = durationMs,
+        )
+        assertNotNull(clamped)
+        assertEquals(0L, clamped!!.startMs)
+        assertEquals(90_000L, clamped.endMs)
+    }
+
+    @Test
+    fun resettingEndMoreThanMaxSpanAfterExistingStartShiftsStartSoEndLandsOnTarget() {
+        val existingIntro = SkipRange(0L, 90_000L) // 00:00 ~ 01:30
+        val (candStart, candEnd) = SkipRangeResolver.resolveCandidateBounds(
+            SkipSegmentKind.INTRO, RangeEndpoint.END, 360_000L, existing = existingIntro, durationMs = durationMs,
+        )
+        val clamped = SkipTimeline.clampRangeForBar(
+            kind = SkipSegmentKind.INTRO,
+            candidateStartMs = candStart,
+            candidateEndMs = candEnd,
+            adjustStart = false,
+            durationMs = durationMs,
+        )
+        assertNotNull(clamped)
+        assertEquals(270_000L, clamped!!.startMs)
+        assertEquals(360_000L, clamped.endMs)
+    }
+
+    @Test
+    fun firstCalibrationBeyondMaxSegmentMsUsesFallbackSpanInsteadOfClampingTarget() {
+        val (introStart, introEnd) = SkipRangeResolver.resolveCandidateBounds(
+            SkipSegmentKind.INTRO, RangeEndpoint.END, 400_000L, existing = null, durationMs = durationMs,
+        )
+        val clampedIntro = SkipTimeline.clampRangeForBar(
+            kind = SkipSegmentKind.INTRO,
+            candidateStartMs = introStart,
+            candidateEndMs = introEnd,
+            adjustStart = false,
+            durationMs = durationMs,
+        )
+        assertNotNull(clampedIntro)
+        assertEquals(310_000L, clampedIntro!!.startMs)
+        assertEquals(400_000L, clampedIntro.endMs)
+
+        val (outroStart, outroEnd) = SkipRangeResolver.resolveCandidateBounds(
+            SkipSegmentKind.OUTRO, RangeEndpoint.START, 1_000_000L, existing = null, durationMs = durationMs,
+        )
+        val clampedOutro = SkipTimeline.clampRangeForBar(
+            kind = SkipSegmentKind.OUTRO,
+            candidateStartMs = outroStart,
+            candidateEndMs = outroEnd,
+            adjustStart = true,
+            durationMs = durationMs,
+        )
+        assertNotNull(clampedOutro)
+        assertEquals(1_000_000L, clampedOutro!!.startMs)
+        assertEquals(1_090_000L, clampedOutro.endMs)
+    }
 }

@@ -90,20 +90,24 @@ internal fun GalleryRangeTimeline(
 
             fun xOf(fraction: Float): Float = padPx + fraction * usablePx
 
-            drawLine(
+            val trackTop = centerY - trackHeight / 2f
+            val trackRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+
+            drawRoundRect(
                 color = Color.White.copy(alpha = 0.22f),
-                start = Offset(padPx, centerY),
-                end = Offset(padPx + usablePx, centerY),
-                strokeWidth = trackHeight,
-                cap = StrokeCap.Round,
+                topLeft = Offset(padPx, trackTop),
+                size = Size(usablePx, trackHeight),
+                cornerRadius = trackRadius,
             )
             if (bufferedFraction > 0f) {
-                drawLine(
+                val bufferedWidth = (bufferedFraction * usablePx)
+                    .coerceAtLeast(trackHeight)
+                    .coerceAtMost(usablePx)
+                drawRoundRect(
                     color = Color.White.copy(alpha = 0.36f),
-                    start = Offset(padPx, centerY),
-                    end = Offset(xOf(bufferedFraction), centerY),
-                    strokeWidth = trackHeight,
-                    cap = StrokeCap.Round,
+                    topLeft = Offset(padPx, trackTop),
+                    size = Size(bufferedWidth, trackHeight),
+                    cornerRadius = trackRadius,
                 )
             }
             ranges.forEach { range ->
@@ -111,11 +115,13 @@ internal fun GalleryRangeTimeline(
                 val endFraction = (range.endMs.toFloat() / safeDuration).coerceIn(0f, 1f)
                 val left = xOf(startFraction)
                 val right = xOf(endFraction)
+                val rangeWidth = (right - left).coerceAtLeast(trackHeight).coerceAtMost(usablePx)
+                val clampedLeft = left.coerceAtMost(padPx + usablePx - rangeWidth).coerceAtLeast(padPx)
                 drawRoundRect(
                     color = range.color.copy(alpha = if (range.highlighted) 0.90f else 0.55f),
-                    topLeft = Offset(left, centerY - trackHeight / 2f),
-                    size = Size((right - left).coerceAtLeast(trackHeight), trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f),
+                    topLeft = Offset(clampedLeft, trackTop),
+                    size = Size(rangeWidth, trackHeight),
+                    cornerRadius = trackRadius,
                 )
             }
             chapterFractions.forEach { fraction ->
