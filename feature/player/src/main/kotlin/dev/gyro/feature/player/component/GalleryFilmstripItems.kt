@@ -1,0 +1,226 @@
+package dev.gyro.feature.player.component
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gyro.core.designsystem.icon.GyroIcons
+import dev.gyro.core.designsystem.theme.GyroPlayerTokens
+import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.time.formatDuration
+
+/**
+ * Degraded stand-in for the filmstrip: ticks sit on each slot's left boundary so time matches
+ * the center cursor line pixel-for-pixel.
+ */
+@Composable
+internal fun TimeRulerCard(
+    timeMs: Long,
+    durationMs: Long,
+    cardWidth: Dp,
+    cardHeight: Dp,
+) {
+    Box(
+        modifier = Modifier.size(width = cardWidth, height = cardHeight)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(14.dp)
+                    .background(Color.White.copy(alpha = 0.50f))
+            )
+            if (cardWidth >= 34.dp) {
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = formatDuration(timeMs, padHours = durationMs >= 3600_000L),
+                    fontSize = 9.sp,
+                    color = Color.White.copy(alpha = 0.78f),
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 胶卷单张缩略图展示卡片：尾段不足完整步长时按比例裁切右侧，避免最后一帧横向挤压失真。
+ */
+@Composable
+internal fun FilmstripThumbnailCard(
+    timeMs: Long,
+    fallbackBitmap: Bitmap?,
+    slotWidth: Dp,
+    fullImageWidth: Dp,
+    cardHeight: Dp = 70.dp,
+    loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)?,
+) {
+    val frameBitmap by produceState<Bitmap?>(initialValue = fallbackBitmap, key1 = timeMs, key2 = loadThumbnail) {
+        if (loadThumbnail != null) {
+            value = loadThumbnail(timeMs) ?: fallbackBitmap
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(width = slotWidth, height = cardHeight)
+            .clipToBounds()
+            .background(Color.Black),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val bitmap = frameBitmap
+        if (bitmap != null) {
+            val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .requiredWidth(fullImageWidth)
+                    .height(cardHeight)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .requiredWidth(fullImageWidth)
+                    .height(cardHeight)
+                    .background(Color(0xFF1A1A1D)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Movie,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 叶子级时间码展示：按整秒派生，避免 60/120fps 播放插值或拖动时每帧重组外层面板。
+ */
+@Composable
+internal fun GalleryTimecodeText(
+    effectiveTimeMsProvider: () -> Long,
+    durationMs: Long,
+    padHours: Boolean,
+    tokens: GyroPlayerTokens,
+) {
+    val currentSecond by remember(effectiveTimeMsProvider) {
+        derivedStateOf { (effectiveTimeMsProvider() / 1_000L).coerceAtLeast(0L) }
+    }
+    val formattedDuration = remember(durationMs, padHours) {
+        " / " + formatDuration(durationMs, padHours = padHours)
+    }
+
+    Text(
+        text = formatDuration(currentSecond * 1_000L, padHours = padHours),
+        style = TextStyle(
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = tokens.ink,
+            fontFeatureSettings = "tnum",
+            shadow = Shadow(color = Color.Black, blurRadius = 6f),
+        ),
+        maxLines = 1,
+        softWrap = false,
+    )
+    Text(
+        text = formattedDuration,
+        style = TextStyle(
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            color = tokens.inkSecondary,
+            fontFeatureSettings = "tnum",
+            shadow = Shadow(color = Color.Black, blurRadius = 6f),
+        ),
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/**
+ * 叶子级章节标题与触觉反馈：仅在跨章节时重组自身并触发一次轻震动。
+ */
+@Composable
+internal fun GalleryChapterText(
+    chapters: List<ChapterInfo>,
+    effectiveTimeMsProvider: () -> Long,
+    isScrubbingProvider: () -> Boolean,
+    tokens: GyroPlayerTokens,
+    modifier: Modifier = Modifier,
+) {
+    val activeChapter by remember(chapters, effectiveTimeMsProvider) {
+        derivedStateOf {
+            val timeMs = effectiveTimeMsProvider()
+            chapters.lastOrNull { it.timeMs <= timeMs }
+        }
+    }
+    val chapterHaptics = rememberChapterHaptics()
+    var lastChapterTimeMs by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(activeChapter?.timeMs) {
+        val nextChapterTime = activeChapter?.timeMs
+        if (lastChapterTimeMs != null && nextChapterTime != lastChapterTimeMs && isScrubbingProvider()) {
+            chapterHaptics.tick()
+        }
+        lastChapterTimeMs = nextChapterTime
+    }
+
+    val chapter = activeChapter
+    if (chapter != null) {
+        Text(
+            text = chapter.title,
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.inkSecondary,
+                shadow = Shadow(color = Color.Black, blurRadius = 4f),
+            ),
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
+        )
+    } else {
+        Spacer(modifier = modifier)
+    }
+}
