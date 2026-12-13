@@ -583,12 +583,17 @@ fun PreciseSeekingPanel(
                 val tokens = GyroPlayer.Tokens
                 val barHorizontalPadding = if (effectiveIsLandscape) landscapeHorizontalInset + 14.dp else 14.dp
 
-                // 1. 信息行（固定稳定）：左播放试听 + 时间码，右章节名
+                // 1. 信息行（固定稳定）：左播放试听（视觉左沿对齐 barHorizontalPadding）+ 时间码，右章节名
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 32.dp)
-                        .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
+                        .padding(
+                            start = (barHorizontalPadding - 6.dp).coerceAtLeast(0.dp),
+                            end = barHorizontalPadding,
+                            top = 2.dp,
+                            bottom = 2.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GyroCircleActionButton(

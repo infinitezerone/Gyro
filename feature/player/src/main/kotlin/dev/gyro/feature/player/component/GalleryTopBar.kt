@@ -86,15 +86,15 @@ internal fun GalleryTopBar(
                                 .only(WindowInsetsSides.Top)
                         )
                         .padding(
-                            start = windowLayout.landscapeHorizontalInset + LandscapeBarHorizontalExtra,
-                            end = windowLayout.landscapeHorizontalInset + LandscapeBarHorizontalExtra,
+                            start = (windowLayout.landscapeHorizontalInset + 5.dp).coerceAtLeast(0.dp),
+                            end = (windowLayout.landscapeHorizontalInset + 5.dp).coerceAtLeast(0.dp),
                             top = LandscapeTopBarTopPadding,
                             bottom = 8.dp,
                         )
                 } else {
                     Modifier
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 5.dp, vertical = 4.dp)
                 }
             )
     ) {
