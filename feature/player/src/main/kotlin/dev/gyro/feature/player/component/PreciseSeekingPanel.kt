@@ -798,8 +798,6 @@ fun PreciseSeekingPanel(
                     modifier = Modifier.padding(horizontal = barHorizontalPadding),
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
-
                 // 3. 连续无缝缩略图胶卷带：全宽平铺到屏幕边缘 + 区间聚光指示 + 中心细针游标
                 BoxWithConstraints(
                     modifier = Modifier

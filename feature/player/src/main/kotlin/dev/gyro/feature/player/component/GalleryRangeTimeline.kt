@@ -197,5 +197,5 @@ internal fun GalleryRangeTimeline(
     }
 }
 
-private val TimelineHeight: Dp = 32.dp
+private val TimelineHeight: Dp = 26.dp
 private val PlayheadRadius: Dp = 5.dp
