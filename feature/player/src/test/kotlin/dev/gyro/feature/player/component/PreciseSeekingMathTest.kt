@@ -1,5 +1,7 @@
 package dev.gyro.feature.player.component
 
+import dev.gyro.core.model.SkipRange
+import dev.gyro.feature.player.GalleryRangeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -156,5 +158,43 @@ class PreciseSeekingMathTest {
                 viewportWidthPx = 1000f,
             )
         )
+    }
+
+    @Test
+    fun modeAutoScrollTarget_scrollsOnlyWhenCalibratedAndFarFromSegment() {
+        val intro = SkipRange(0L, 90_000L)
+        val outro = SkipRange(1_320_000L, 1_440_000L)
+
+        // Far from calibrated intro -> jumps to intro.endMs
+        assertEquals(
+            90_000L,
+            galleryModeAutoScrollTargetMs(GalleryRangeMode.SKIP_INTRO, 600_000L, intro, outro),
+        )
+        // Near calibrated intro (within 15s margin) -> stays put
+        assertNull(
+            galleryModeAutoScrollTargetMs(GalleryRangeMode.SKIP_INTRO, 100_000L, intro, outro),
+        )
+        // Uncalibrated intro -> stays put
+        assertNull(
+            galleryModeAutoScrollTargetMs(GalleryRangeMode.SKIP_INTRO, 600_000L, null, outro),
+        )
+
+        // Far from calibrated outro -> jumps to outro.startMs
+        assertEquals(
+            1_320_000L,
+            galleryModeAutoScrollTargetMs(GalleryRangeMode.SKIP_OUTRO, 600_000L, intro, outro),
+        )
+        // Near calibrated outro -> stays put
+        assertNull(
+            galleryModeAutoScrollTargetMs(GalleryRangeMode.SKIP_OUTRO, 1_310_000L, intro, outro),
+        )
+        // Uncalibrated outro -> stays put
+        assertNull(
+            galleryModeAutoScrollTargetMs(GalleryRangeMode.SKIP_OUTRO, 600_000L, intro, null),
+        )
+
+        // AB_LOOP / null never auto-scroll
+        assertNull(galleryModeAutoScrollTargetMs(GalleryRangeMode.AB_LOOP, 600_000L, intro, outro))
+        assertNull(galleryModeAutoScrollTargetMs(null, 600_000L, intro, outro))
     }
 }

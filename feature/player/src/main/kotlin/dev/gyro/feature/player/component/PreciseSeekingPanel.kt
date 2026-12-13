@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -166,6 +165,37 @@ internal fun filmstripRangeOverlayBoundsPx(
     val endX = centerX + ((endMs - centerTimeMs).toFloat() / stepMs.toFloat()) * slotWidthPx
     if (endX < 0f || startX > viewportWidthPx) return null
     return startX to endX
+}
+
+/**
+ * Switches into an already-calibrated Intro/Outro tool while far away from that segment:
+ * returns the edge most commonly fine-tuned (`intro.endMs` or `outro.startMs`), or `null` when
+ * the playhead is already near the segment or the segment has not been calibrated yet.
+ */
+internal fun galleryModeAutoScrollTargetMs(
+    mode: GalleryRangeMode?,
+    currentTimeMs: Long,
+    introRange: SkipRange?,
+    outroRange: SkipRange?,
+    nearbyMarginMs: Long = 15_000L,
+): Long? = when (mode) {
+    GalleryRangeMode.SKIP_INTRO -> introRange?.let { range ->
+        if (currentTimeMs !in (range.startMs - nearbyMarginMs)..(range.endMs + nearbyMarginMs)) {
+            range.endMs
+        } else {
+            null
+        }
+    }
+
+    GalleryRangeMode.SKIP_OUTRO -> outroRange?.let { range ->
+        if (currentTimeMs !in (range.startMs - nearbyMarginMs)..(range.endMs + nearbyMarginMs)) {
+            range.startMs
+        } else {
+            null
+        }
+    }
+
+    GalleryRangeMode.AB_LOOP, null -> null
 }
 
 /**
@@ -325,33 +355,6 @@ fun PreciseSeekingPanel(
         val displayedIntro = previewed(GalleryRangeIds.INTRO, skipIntroRange)
         val displayedOutro = previewed(GalleryRangeIds.OUTRO, skipOutroRange)
 
-        // 尚未标定时也画一段建议区间：剪辑式选区一进来就看得见，拖任一端即变为真实区间。
-        val fallbackSpanMs = SkipRangeResolver.FALLBACK_SPAN_MS
-        val abFallback = if (durationMs > AB_MIN_SPAN_MS) {
-            // 只设了 A 或只设了 B 时，把建议区间挂在已设定的那一端上，读数不会和胶囊对不上。
-            val startAnchor = when {
-                abLoopASeconds >= 0 ->
-                    (abLoopASeconds * 1000).toLong().coerceIn(0L, durationMs - AB_MIN_SPAN_MS)
-                abLoopBSeconds >= 0 ->
-                    ((abLoopBSeconds * 1000).toLong() - fallbackSpanMs)
-                        .coerceIn(0L, durationMs - AB_MIN_SPAN_MS)
-                else -> effectiveTimeMs.coerceIn(0L, durationMs - AB_MIN_SPAN_MS)
-            }
-            SkipRange(startAnchor, minOf(durationMs, startAnchor + fallbackSpanMs))
-        } else {
-            null
-        }
-        val introFallback = if (durationMs > AB_MIN_SPAN_MS) {
-            SkipRange(0L, minOf(fallbackSpanMs, durationMs))
-        } else {
-            null
-        }
-        val outroFallback = if (durationMs > AB_MIN_SPAN_MS) {
-            SkipRange(maxOf(0L, durationMs - fallbackSpanMs), durationMs)
-        } else {
-            null
-        }
-
         // A/B 胶囊分别显示各自已设定的时间，只设了一端也能立刻看到读数。
         val abStartMs = displayedAb?.startMs
             ?: (abLoopASeconds * 1000).toLong().takeIf { abLoopASeconds >= 0 }
@@ -361,24 +364,14 @@ fun PreciseSeekingPanel(
         val timelineRanges = buildList {
             when (scrubState.rangeMode) {
                 GalleryRangeMode.AB_LOOP -> {
-                    (displayedAb ?: abFallback)?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent,
-                                placeholder = displayedAb == null,
-                            ),
-                        )
+                    displayedAb?.let {
+                        add(GalleryTimelineRange(GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent))
                     }
                 }
 
                 GalleryRangeMode.SKIP_INTRO -> {
-                    (displayedIntro ?: introFallback)?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
-                                placeholder = displayedIntro == null,
-                            ),
-                        )
+                    displayedIntro?.let {
+                        add(GalleryTimelineRange(GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent))
                     }
                     skipOutroRange?.let {
                         add(
@@ -399,13 +392,8 @@ fun PreciseSeekingPanel(
                             ),
                         )
                     }
-                    (displayedOutro ?: outroFallback)?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
-                                placeholder = displayedOutro == null,
-                            ),
-                        )
+                    displayedOutro?.let {
+                        add(GalleryTimelineRange(GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent))
                     }
                 }
 
@@ -413,8 +401,32 @@ fun PreciseSeekingPanel(
             }
         }
 
-        fun syncHandlePreview(targetMs: Long, committed: Boolean) {
-            if (durationMs > 0L) {
+        val timelineMarkers = buildList {
+            if (scrubState.rangeMode == GalleryRangeMode.AB_LOOP && displayedAb == null) {
+                abStartMs?.let { add(GalleryTimelineMarker(it, loopAccent)) }
+                    ?: abEndMs?.let { add(GalleryTimelineMarker(it, loopAccent)) }
+            }
+        }
+
+        LaunchedEffect(scrubState.rangeMode) {
+            if (scrubState.isPreciseSeeking && durationMs > 0L) {
+                val target = galleryModeAutoScrollTargetMs(
+                    mode = scrubState.rangeMode,
+                    currentTimeMs = effectiveTimeMs,
+                    introRange = skipIntroRange,
+                    outroRange = skipOutroRange,
+                )
+                if (target != null) {
+                    val (targetIndex, offsetInsideStep) = filmstripScrollTarget(target, durationMs, stepMs, slotWidthPx)
+                    listState.scrollToItem(targetIndex, offsetInsideStep)
+                    scrubState.update((target.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
+                    onPreciseSeek(target, false)
+                }
+            }
+        }
+
+        fun syncHandlePreview(targetMs: Long, committed: Boolean, syncFilmstripScroll: Boolean) {
+            if (durationMs > 0L && syncFilmstripScroll) {
                 val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
                 coroutineScope.launch {
                     listState.scrollToItem(targetIndex, offsetInsideStep)
@@ -424,8 +436,13 @@ fun PreciseSeekingPanel(
             onPreciseSeek(targetMs, !committed)
         }
 
-        fun dragAbEndpoint(endpoint: RangeEndpoint, targetMs: Long, committed: Boolean) {
-            val base = displayedAb ?: abFallback ?: return
+        fun dragAbEndpoint(
+            endpoint: RangeEndpoint,
+            targetMs: Long,
+            committed: Boolean,
+            syncFilmstripScroll: Boolean,
+        ) {
+            val base = displayedAb ?: return
             val maxStart = (base.endMs - AB_MIN_SPAN_MS).coerceAtLeast(0L)
             val minEnd = (base.startMs + AB_MIN_SPAN_MS).coerceAtMost(durationMs)
             val (start, end) = if (endpoint == RangeEndpoint.START) {
@@ -435,7 +452,7 @@ fun PreciseSeekingPanel(
             }
             val handlePosMs = if (endpoint == RangeEndpoint.START) start else end
             dragPreview = GalleryRangePreview(GalleryRangeIds.AB, start, end, activeHandleMs = handlePosMs)
-            syncHandlePreview(handlePosMs, committed)
+            syncHandlePreview(handlePosMs, committed, syncFilmstripScroll)
             if (committed) {
                 onSetAbLoopA(start)
                 onSetAbLoopB(end)
@@ -448,13 +465,10 @@ fun PreciseSeekingPanel(
             endpoint: RangeEndpoint,
             targetMs: Long,
             committed: Boolean,
+            syncFilmstripScroll: Boolean,
         ) {
-            // 未标定时以建议区间为基准，保证「另一端粘在屏幕上看到的位置」。
-            val existing = if (kind == SkipSegmentKind.INTRO) {
-                displayedIntro ?: introFallback
-            } else {
-                displayedOutro ?: outroFallback
-            }
+            val existing = if (kind == SkipSegmentKind.INTRO) displayedIntro else displayedOutro
+            if (existing == null) return
             val sibling = if (kind == SkipSegmentKind.INTRO) skipOutroRange else skipIntroRange
             val (candStartMs, candEndMs) = SkipRangeResolver.resolveCandidateBounds(
                 kind = kind,
@@ -474,7 +488,7 @@ fun PreciseSeekingPanel(
             val id = if (kind == SkipSegmentKind.INTRO) GalleryRangeIds.INTRO else GalleryRangeIds.OUTRO
             val handlePosMs = if (endpoint == RangeEndpoint.START) clamped.startMs else clamped.endMs
             dragPreview = GalleryRangePreview(id, clamped.startMs, clamped.endMs, activeHandleMs = handlePosMs)
-            syncHandlePreview(handlePosMs, committed)
+            syncHandlePreview(handlePosMs, committed, syncFilmstripScroll)
             if (committed) {
                 if (kind == SkipSegmentKind.INTRO) {
                     onSaveSkipCalibration(clamped, skipOutroRange)
@@ -521,6 +535,12 @@ fun PreciseSeekingPanel(
         }
 
         val activeFilmstripRange = timelineRanges.firstOrNull { it.editable }
+        val activeFilmstripMarker = timelineMarkers.firstOrNull()
+        val filmstripCenterTimeMs = if (scrubState.isActive && durationMs > 0L) {
+            (scrubState.fraction * durationMs).toLong()
+        } else {
+            currentScrollTimeMs
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             GalleryTopBar(
@@ -704,6 +724,7 @@ fun PreciseSeekingPanel(
                     bufferedMs = bufferedPosMs,
                     ranges = timelineRanges,
                     scrubState = scrubState,
+                    markers = timelineMarkers,
                     chapters = chapters,
                     enabled = durationMs > 0L,
                     onSeekFraction = { frac ->
@@ -720,11 +741,18 @@ fun PreciseSeekingPanel(
                     },
                     onEndpointDrag = { id, endpoint, targetMs, committed ->
                         when (id) {
-                            GalleryRangeIds.AB -> dragAbEndpoint(endpoint, targetMs, committed)
+                            GalleryRangeIds.AB ->
+                                dragAbEndpoint(endpoint, targetMs, committed, syncFilmstripScroll = true)
                             GalleryRangeIds.INTRO ->
-                                dragSkipEndpoint(SkipSegmentKind.INTRO, endpoint, targetMs, committed)
+                                dragSkipEndpoint(
+                                    SkipSegmentKind.INTRO, endpoint, targetMs, committed,
+                                    syncFilmstripScroll = true,
+                                )
                             GalleryRangeIds.OUTRO ->
-                                dragSkipEndpoint(SkipSegmentKind.OUTRO, endpoint, targetMs, committed)
+                                dragSkipEndpoint(
+                                    SkipSegmentKind.OUTRO, endpoint, targetMs, committed,
+                                    syncFilmstripScroll = true,
+                                )
                         }
                     },
                     modifier = Modifier.padding(horizontal = 14.dp),
@@ -778,46 +806,32 @@ fun PreciseSeekingPanel(
                         }
                     }
 
-                    if (activeFilmstripRange != null) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val bounds = filmstripRangeOverlayBoundsPx(
-                                startMs = activeFilmstripRange.startMs,
-                                endMs = activeFilmstripRange.endMs,
-                                centerTimeMs = effectiveTimeMs,
-                                stepMs = stepMs,
-                                slotWidthPx = slotWidthPx,
-                                viewportWidthPx = size.width,
-                            ) ?: return@Canvas
-                            val left = bounds.first.coerceIn(0f, size.width)
-                            val right = bounds.second.coerceIn(0f, size.width)
-                            if (right > left) {
-                                val fillAlpha = if (activeFilmstripRange.placeholder) 0.14f else 0.22f
-                                drawRect(
-                                    color = activeFilmstripRange.color.copy(alpha = fillAlpha),
-                                    topLeft = Offset(left, 0f),
-                                    size = Size(right - left, size.height),
-                                )
+                    val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                    GalleryFilmstripTrimOverlay(
+                        range = activeFilmstripRange,
+                        marker = activeFilmstripMarker,
+                        filmstripCenterTimeMs = filmstripCenterTimeMs,
+                        stepMs = stepMs,
+                        slotWidthPx = slotWidthPx,
+                        viewportWidthPx = viewportWidthPx,
+                        durationMs = durationMs,
+                        onEndpointDrag = { id, endpoint, targetMs, committed ->
+                            when (id) {
+                                GalleryRangeIds.AB ->
+                                    dragAbEndpoint(endpoint, targetMs, committed, syncFilmstripScroll = false)
+                                GalleryRangeIds.INTRO ->
+                                    dragSkipEndpoint(
+                                        SkipSegmentKind.INTRO, endpoint, targetMs, committed,
+                                        syncFilmstripScroll = false,
+                                    )
+                                GalleryRangeIds.OUTRO ->
+                                    dragSkipEndpoint(
+                                        SkipSegmentKind.OUTRO, endpoint, targetMs, committed,
+                                        syncFilmstripScroll = false,
+                                    )
                             }
-                            val edgeAlpha = if (activeFilmstripRange.placeholder) 0.55f else 0.90f
-                            val edgeWidthPx = 2.dp.toPx()
-                            if (bounds.first in 0f..size.width) {
-                                drawLine(
-                                    color = activeFilmstripRange.color.copy(alpha = edgeAlpha),
-                                    start = Offset(bounds.first, 0f),
-                                    end = Offset(bounds.first, size.height),
-                                    strokeWidth = edgeWidthPx,
-                                )
-                            }
-                            if (bounds.second in 0f..size.width) {
-                                drawLine(
-                                    color = activeFilmstripRange.color.copy(alpha = edgeAlpha),
-                                    start = Offset(bounds.second, 0f),
-                                    end = Offset(bounds.second, size.height),
-                                    strokeWidth = edgeWidthPx,
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
 
                     // 中心高亮标尺指针线（固定在视口正中，游标左缘/右缘严丝合缝对齐起止帧）
                     Canvas(

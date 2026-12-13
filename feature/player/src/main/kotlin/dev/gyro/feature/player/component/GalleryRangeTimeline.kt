@@ -46,6 +46,12 @@ internal data class GalleryTimelineRange(
     val editable: Boolean = true,
 )
 
+/** 画廊时间轴上的单点标记（如仅设置了 A 或仅设置了 B）。 */
+internal data class GalleryTimelineMarker(
+    val timeMs: Long,
+    val color: Color,
+)
+
 /**
  * 逐帧画廊的时间轴：全片比例的一条轨道，叠加可拖端点的手柄。
  *
@@ -62,6 +68,7 @@ internal fun GalleryRangeTimeline(
     onSeekFraction: (Float) -> Unit,
     onEndpointDrag: (id: String, endpoint: RangeEndpoint, positionMs: Long, committed: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    markers: List<GalleryTimelineMarker> = emptyList(),
     chapters: List<ChapterInfo> = emptyList(),
     enabled: Boolean = true,
 ) {
@@ -140,6 +147,17 @@ internal fun GalleryRangeTimeline(
                     start = Offset(x, centerY - 6.dp.toPx()),
                     end = Offset(x, centerY + 6.dp.toPx()),
                     strokeWidth = 1.dp.toPx(),
+                )
+            }
+            markers.forEach { marker ->
+                val markerFraction = (marker.timeMs.toFloat() / safeDuration).coerceIn(0f, 1f)
+                val x = xOf(markerFraction)
+                drawLine(
+                    color = marker.color,
+                    start = Offset(x, centerY - 7.dp.toPx()),
+                    end = Offset(x, centerY + 7.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
             }
             drawCircle(
