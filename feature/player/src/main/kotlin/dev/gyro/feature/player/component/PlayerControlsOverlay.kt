@@ -366,7 +366,7 @@ fun BoxScope.PlayerControlsOverlay(
             onSaveSkipCalibration = actions.onSaveSkipCalibration,
             onScreenshot = onScreenshot,
             windowLayout = windowLayout,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

@@ -20,13 +20,14 @@ data class PlayerScrubSnapshot(
 /**
  * 逐帧画廊里正在编辑的区间类型。
  *
- * 只有两类：A-B 循环是一段循环区间，跳过片头/片尾是两段跳过区间（片头与片尾同时显示）。
- * 它只描述「当前编辑哪一类」，不含区间数据本身；区间仍由 A-B 状态 / SkipProfile 持有。
+ * 一次只编辑单段区间（A-B 循环 / 片头 / 片尾），避免多组手柄和动作行同时堆叠。
+ * 它只描述「当前编辑哪一段」，不含区间数据本身；区间仍由 A-B 状态 / SkipProfile 持有。
  * 纯 UI 展开状态、只服务播放器，因此留在 `:feature:player` 而不是 `:core:model`。
  */
 enum class GalleryRangeMode {
     AB_LOOP,
-    SKIP,
+    SKIP_INTRO,
+    SKIP_OUTRO,
 }
 
 /**

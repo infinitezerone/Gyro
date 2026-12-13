@@ -269,7 +269,7 @@ private fun PlaybackModesGroup(
                 icon = GyroIcons.FastForward,
                 value = skipSummary,
                 valueHighlighted = skipProfile != null,
-                onClick = { callbacks.onOpenGalleryMode(GalleryRangeMode.SKIP) },
+                onClick = { callbacks.onOpenGalleryMode(GalleryRangeMode.SKIP_INTRO) },
             )
         }
     }

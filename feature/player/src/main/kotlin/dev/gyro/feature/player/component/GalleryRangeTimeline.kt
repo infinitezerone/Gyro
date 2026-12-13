@@ -42,6 +42,8 @@ internal data class GalleryTimelineRange(
     val color: Color,
     /** 尚未落库的建议区间：画得淡一些，拖任一端即变成真实区间。 */
     val placeholder: Boolean = false,
+    /** 非当前焦点的上下文区间只读展示，不挂手柄。 */
+    val editable: Boolean = true,
 )
 
 /**
@@ -119,8 +121,13 @@ internal fun GalleryRangeTimeline(
                 val endFraction = (range.endMs.toFloat() / safeDuration).coerceIn(0f, 1f)
                 val left = xOf(startFraction)
                 val right = xOf(endFraction)
+                val alpha = when {
+                    !range.editable -> 0.28f
+                    range.placeholder -> 0.32f
+                    else -> 0.85f
+                }
                 drawRoundRect(
-                    color = range.color.copy(alpha = if (range.placeholder) 0.32f else 0.85f),
+                    color = range.color.copy(alpha = alpha),
                     topLeft = Offset(left, centerY - trackHeight / 2f),
                     size = Size((right - left).coerceAtLeast(trackHeight), trackHeight),
                     cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f),
@@ -190,6 +197,7 @@ internal fun GalleryRangeTimeline(
         )
 
         ranges.forEach { range ->
+            if (!range.editable) return@forEach
             TimelineEndpointHandle(
                 range = range,
                 endpoint = RangeEndpoint.START,
@@ -273,5 +281,5 @@ private fun TimelineEndpointHandle(
     }
 }
 
-private val TimelineHeight: Dp = 44.dp
+private val TimelineHeight: Dp = 36.dp
 private val TimelineHandleSize: Dp = 28.dp

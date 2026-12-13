@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.component
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PreciseSeekingMathTest {
@@ -92,6 +93,67 @@ class PreciseSeekingMathTest {
                 slotWidthPx = slotWidthPx,
                 stepMs = stepMs,
                 durationMs = 120_000L,
+            )
+        )
+    }
+
+    @Test
+    fun rangeOverlayBounds_computesCenteredPartiallyVisibleAndOffscreenRanges() {
+        // viewportWidth=1000 -> centerX=500; stepMs=3000, slotWidthPx=120 -> 40px per second
+        val centered = filmstripRangeOverlayBoundsPx(
+            startMs = 6_000L,
+            endMs = 12_000L,
+            centerTimeMs = 9_000L,
+            stepMs = 3_000L,
+            slotWidthPx = 120f,
+            viewportWidthPx = 1000f,
+        )!!
+        assertEquals(380f, centered.first, 0.01f)
+        assertEquals(620f, centered.second, 0.01f)
+
+        // Partially offscreen on the left (start=-700px, end=500px)
+        val partial = filmstripRangeOverlayBoundsPx(
+            startMs = 0L,
+            endMs = 30_000L,
+            centerTimeMs = 30_000L,
+            stepMs = 3_000L,
+            slotWidthPx = 120f,
+            viewportWidthPx = 1000f,
+        )!!
+        assertEquals(-700f, partial.first, 0.01f)
+        assertEquals(500f, partial.second, 0.01f)
+
+        // Completely offscreen to the right
+        assertNull(
+            filmstripRangeOverlayBoundsPx(
+                startMs = 60_000L,
+                endMs = 90_000L,
+                centerTimeMs = 10_000L,
+                stepMs = 3_000L,
+                slotWidthPx = 120f,
+                viewportWidthPx = 1000f,
+            )
+        )
+
+        // Degenerate / invalid inputs
+        assertNull(
+            filmstripRangeOverlayBoundsPx(
+                startMs = 10_000L,
+                endMs = 10_000L,
+                centerTimeMs = 10_000L,
+                stepMs = 3_000L,
+                slotWidthPx = 120f,
+                viewportWidthPx = 1000f,
+            )
+        )
+        assertNull(
+            filmstripRangeOverlayBoundsPx(
+                startMs = 0L,
+                endMs = 10_000L,
+                centerTimeMs = 5_000L,
+                stepMs = 0L,
+                slotWidthPx = 120f,
+                viewportWidthPx = 1000f,
             )
         )
     }

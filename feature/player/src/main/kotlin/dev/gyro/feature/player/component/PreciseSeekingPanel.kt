@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,6 +148,27 @@ internal fun filmstripTimeFromVisibleItem(
 }
 
 /**
+ * Computes the horizontal pixel span `[startX, endX]` of a time range `[startMs, endMs]` within
+ * the filmstrip viewport when [centerTimeMs] sits at the viewport center. Returns `null` when
+ * inputs are invalid or the range lies completely outside `[0f, viewportWidthPx]`.
+ */
+internal fun filmstripRangeOverlayBoundsPx(
+    startMs: Long,
+    endMs: Long,
+    centerTimeMs: Long,
+    stepMs: Long,
+    slotWidthPx: Float,
+    viewportWidthPx: Float,
+): Pair<Float, Float>? {
+    if (stepMs <= 0L || slotWidthPx <= 0f || viewportWidthPx <= 0f || endMs <= startMs) return null
+    val centerX = viewportWidthPx / 2f
+    val startX = centerX + ((startMs - centerTimeMs).toFloat() / stepMs.toFloat()) * slotWidthPx
+    val endX = centerX + ((endMs - centerTimeMs).toFloat() / stepMs.toFloat()) * slotWidthPx
+    if (endX < 0f || startX > viewportWidthPx) return null
+    return startX to endX
+}
+
+/**
  * YouTube 风格精准选帧胶片微调面板 (PreciseSeekingPanel)
  *
  * 纯声明式 Compose UI 组件：
@@ -186,9 +210,8 @@ fun PreciseSeekingPanel(
 
     AnimatedVisibility(
         visible = scrubState.isPreciseSeeking,
-        enter = fadeIn(animationSpec = tween(180)) + slideInVertically(animationSpec = tween(220)) { it },
-        exit = fadeOut(animationSpec = tween(120, easing = FastOutLinearInEasing)) +
-            slideOutVertically(animationSpec = tween(140, easing = FastOutLinearInEasing)) { it },
+        enter = fadeIn(animationSpec = tween(180)),
+        exit = fadeOut(animationSpec = tween(140, easing = FastOutLinearInEasing)),
         modifier = modifier
     ) {
         // Read the high-frequency clocks here, inside the panel's own composition scope: while the
@@ -266,13 +289,17 @@ fun PreciseSeekingPanel(
             }
         }
 
+        // 拖动手柄时的本地预览：只在松手时提交，避免每帧都写状态或落库。
+        var dragPreview by remember { mutableStateOf<GalleryRangePreview?>(null) }
+
         // 面板当前生效的展示时间：
+        // - 拖动手柄时优先显示手柄所在时间（主画面与胶卷同步跟随）
         // - 拖动上方进度条时由 scrubState.fraction 驱动
         // - 滑动或静止在胶卷时由胶卷当前对齐的中心时间 currentScrollTimeMs 驱动
-        val effectiveTimeMs = if (scrubState.isActive && durationMs > 0L) {
-            (scrubState.fraction * durationMs).toLong()
-        } else {
-            currentScrollTimeMs
+        val effectiveTimeMs = when {
+            dragPreview != null -> dragPreview!!.activeHandleMs
+            scrubState.isActive && durationMs > 0L -> (scrubState.fraction * durationMs).toLong()
+            else -> currentScrollTimeMs
         }
 
         val activeChapter = remember(chapters, effectiveTimeMs) {
@@ -285,9 +312,6 @@ fun PreciseSeekingPanel(
 
         val loopAccent = GyroPlayer.Tokens.timelineLoopAccent
         val skipAccent = GyroPlayer.Tokens.timelineSkipAccent
-
-        // 拖动手柄时的本地预览：只在松手时提交，避免每帧都写状态或落库。
-        var dragPreview by remember { mutableStateOf<GalleryRangePreview?>(null) }
 
         fun previewed(id: String, range: SkipRange?): SkipRange? =
             dragPreview?.takeIf { it.id == id }?.let { SkipRange(it.startMs, it.endMs) } ?: range
@@ -335,34 +359,69 @@ fun PreciseSeekingPanel(
             ?: (abLoopBSeconds * 1000).toLong().takeIf { abLoopBSeconds >= 0 }
 
         val timelineRanges = buildList {
-            if (scrubState.rangeMode == GalleryRangeMode.AB_LOOP) {
-                (displayedAb ?: abFallback)?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent,
-                            placeholder = displayedAb == null,
-                        ),
-                    )
+            when (scrubState.rangeMode) {
+                GalleryRangeMode.AB_LOOP -> {
+                    (displayedAb ?: abFallback)?.let {
+                        add(
+                            GalleryTimelineRange(
+                                GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent,
+                                placeholder = displayedAb == null,
+                            ),
+                        )
+                    }
                 }
+
+                GalleryRangeMode.SKIP_INTRO -> {
+                    (displayedIntro ?: introFallback)?.let {
+                        add(
+                            GalleryTimelineRange(
+                                GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
+                                placeholder = displayedIntro == null,
+                            ),
+                        )
+                    }
+                    skipOutroRange?.let {
+                        add(
+                            GalleryTimelineRange(
+                                GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
+                                editable = false,
+                            ),
+                        )
+                    }
+                }
+
+                GalleryRangeMode.SKIP_OUTRO -> {
+                    skipIntroRange?.let {
+                        add(
+                            GalleryTimelineRange(
+                                GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
+                                editable = false,
+                            ),
+                        )
+                    }
+                    (displayedOutro ?: outroFallback)?.let {
+                        add(
+                            GalleryTimelineRange(
+                                GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
+                                placeholder = displayedOutro == null,
+                            ),
+                        )
+                    }
+                }
+
+                null -> Unit
             }
-            if (scrubState.rangeMode == GalleryRangeMode.SKIP) {
-                (displayedIntro ?: introFallback)?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
-                            placeholder = displayedIntro == null,
-                        ),
-                    )
+        }
+
+        fun syncHandlePreview(targetMs: Long, committed: Boolean) {
+            if (durationMs > 0L) {
+                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
+                coroutineScope.launch {
+                    listState.scrollToItem(targetIndex, offsetInsideStep)
                 }
-                (displayedOutro ?: outroFallback)?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
-                            placeholder = displayedOutro == null,
-                        ),
-                    )
-                }
+                scrubState.update((targetMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
             }
+            onPreciseSeek(targetMs, !committed)
         }
 
         fun dragAbEndpoint(endpoint: RangeEndpoint, targetMs: Long, committed: Boolean) {
@@ -374,7 +433,9 @@ fun PreciseSeekingPanel(
             } else {
                 base.startMs to targetMs.coerceIn(minEnd, durationMs)
             }
-            dragPreview = GalleryRangePreview(GalleryRangeIds.AB, start, end)
+            val handlePosMs = if (endpoint == RangeEndpoint.START) start else end
+            dragPreview = GalleryRangePreview(GalleryRangeIds.AB, start, end, activeHandleMs = handlePosMs)
+            syncHandlePreview(handlePosMs, committed)
             if (committed) {
                 onSetAbLoopA(start)
                 onSetAbLoopB(end)
@@ -411,7 +472,9 @@ fun PreciseSeekingPanel(
                 siblingRange = sibling,
             ) ?: return
             val id = if (kind == SkipSegmentKind.INTRO) GalleryRangeIds.INTRO else GalleryRangeIds.OUTRO
-            dragPreview = GalleryRangePreview(id, clamped.startMs, clamped.endMs)
+            val handlePosMs = if (endpoint == RangeEndpoint.START) clamped.startMs else clamped.endMs
+            dragPreview = GalleryRangePreview(id, clamped.startMs, clamped.endMs, activeHandleMs = handlePosMs)
+            syncHandlePreview(handlePosMs, committed)
             if (committed) {
                 if (kind == SkipSegmentKind.INTRO) {
                     onSaveSkipCalibration(clamped, skipOutroRange)
@@ -449,278 +512,327 @@ fun PreciseSeekingPanel(
 
         // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）。
         // 时间轴抬手也走这条路径，因此同一个位置只会真正 seek 一次（ViewModel 内按帧去重）。
-        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems) {
-            if (!scrubState.isActive && hasLaidOutItems && durationMs > 0L) {
+        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, dragPreview) {
+            if (!scrubState.isActive && dragPreview == null && hasLaidOutItems && durationMs > 0L) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 scrubState.update(frac)
                 onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.50f),
-                            Color.Black.copy(alpha = 0.85f)
-                        )
-                    )
-                )
-                .pointerInput(Unit) {
-                    var totalDragY = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { totalDragY = 0f },
-                        onVerticalDrag = { change, dragAmount ->
-                            totalDragY += dragAmount
-                            // 在胶卷面板上向下滑动超过阈值时收起微调面板
-                            if (totalDragY >= pullDownThresholdPx) {
-                                change.consume()
-                                totalDragY = 0f
-                                currentOnDismiss()
-                            }
-                        }
-                    )
-                }
-                .then(
-                    if (effectiveIsLandscape) {
-                        Modifier
-                            .padding(horizontal = landscapeHorizontalInset)
-                            .padding(bottom = LandscapeBottomBarBottomPadding)
-                    } else {
-                        Modifier
-                            .displayCutoutPadding()
-                            .padding(bottom = PortraitBarBottomPadding)
-                    }
-                )
-        ) {
-            // 1. 顶行：章节提示（若有） + 精准时间码
-            Row(
+        val activeFilmstripRange = timelineRanges.firstOrNull { it.editable }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            GalleryTopBar(
+                mode = scrubState.rangeMode,
+                onSelectMode = { scrubState.selectRangeMode(it) },
+                skipEnabled = skipToolsAvailable,
+                abConfigured = abLoopASeconds >= 0 || abLoopBSeconds >= 0,
+                skipIntroCalibrated = skipIntroCalibrated,
+                skipOutroCalibrated = skipOutroCalibrated,
+                onScreenshot = onScreenshot,
+                onDismiss = currentOnDismiss,
+                windowLayout = windowLayout,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (activeChapter != null) {
-                    Text(
-                        text = activeChapter.title,
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.88f),
-                            shadow = Shadow(color = Color.Black, blurRadius = 4f)
-                        ),
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-
-                // 精准时间码
-                Text(
-                    text = formatDuration(effectiveTimeMs, padHours = (durationMs >= 3600_000L)),
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(color = Color.Black, blurRadius = 6f)
-                    )
-                )
-                Text(
-                    text = " / " + formatDuration(durationMs, padHours = (durationMs >= 3600_000L)),
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(color = Color.Black, blurRadius = 6f)
+                    .align(Alignment.TopCenter)
+                    .animateEnterExit(
+                        enter = slideInVertically(animationSpec = tween(200)) { -it },
+                        exit = slideOutVertically(animationSpec = tween(140, easing = FastOutLinearInEasing)) { -it },
                     ),
-                    modifier = Modifier.padding(end = 6.dp)
-                )
-
-                GalleryScreenshotAction(onScreenshot = onScreenshot)
-                Spacer(modifier = Modifier.width(6.dp))
-                GalleryRangeEntry(
-                    mode = scrubState.rangeMode,
-                    onSelectMode = { scrubState.selectRangeMode(it) },
-                    skipEnabled = skipToolsAvailable,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            when (scrubState.rangeMode) {
-                GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
-                    startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
-                        ?: stringResource(R.string.ab_loop_set_a),
-                    startActive = abLoopASeconds >= 0,
-                    onSetStart = { onSetAbLoopA(effectiveTimeMs) },
-                    endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
-                        ?: stringResource(R.string.ab_loop_set_b),
-                    endActive = abLoopBSeconds >= 0,
-                    onSetEnd = { onSetAbLoopB(effectiveTimeMs) },
-                    accent = loopAccent,
-                    leadingLabel = stringResource(R.string.ab_loop_title),
-                    clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
-                        stringResource(R.string.ab_loop_clear)
-                    } else {
-                        null
-                    },
-                    onClear = onClearAbLoop.takeIf { abLoopASeconds >= 0 || abLoopBSeconds >= 0 },
-                )
-
-                GalleryRangeMode.SKIP -> {
-                    GalleryRangeActionRow(
-                        startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
-                            ?: stringResource(PlayerR.string.skip_point_start),
-                        startActive = displayedIntro != null,
-                        onSetStart = {
-                            commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMs)
-                        },
-                        endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
-                            ?: stringResource(PlayerR.string.skip_point_end),
-                        endActive = displayedIntro != null,
-                        onSetEnd = {
-                            commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMs)
-                        },
-                        accent = skipAccent,
-                        leadingLabel = stringResource(PlayerR.string.gallery_tool_intro),
-                        clearLabel = if (skipIntroCalibrated) {
-                            stringResource(PlayerR.string.sheet_action_clear)
-                        } else {
-                            null
-                        },
-                        onClear = ({ onSaveSkipCalibration(null, skipOutroRange) })
-                            .takeIf { skipIntroCalibrated },
-                    )
-                    GalleryRangeActionRow(
-                        startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
-                            ?: stringResource(PlayerR.string.skip_point_start),
-                        startActive = displayedOutro != null,
-                        onSetStart = {
-                            commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMs)
-                        },
-                        endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
-                            ?: stringResource(PlayerR.string.skip_point_end),
-                        endActive = displayedOutro != null,
-                        onSetEnd = {
-                            commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMs)
-                        },
-                        accent = skipAccent,
-                        leadingLabel = stringResource(PlayerR.string.gallery_tool_outro),
-                        clearLabel = if (skipOutroCalibrated) {
-                            stringResource(PlayerR.string.sheet_action_clear)
-                        } else {
-                            null
-                        },
-                        onClear = ({ onSaveSkipCalibration(skipIntroRange, null) })
-                            .takeIf { skipOutroCalibrated },
-                    )
-                }
-
-                null -> Unit
-            }
-
-            // 1.5 区间时间轴紧贴胶卷：参数行在上，轨道贴着缩略图，拖端点时视线不用来回跳。
-            GalleryRangeTimeline(
-                durationMs = durationMs,
-                playheadMs = effectiveTimeMs,
-                bufferedMs = bufferedPosMs,
-                ranges = timelineRanges,
-                scrubState = scrubState,
-                chapters = chapters,
-                enabled = durationMs > 0L,
-                onSeekFraction = { frac ->
-                    // 抬手提交：与胶卷停稳共用 onPreciseSeek，同一帧不会被 seek 两次。
-                    if (durationMs > 0L) {
-                        onPreciseSeek((frac * durationMs).toLong(), false)
-                    }
-                    if (durationMs > 0L) {
-                        val targetMs = (frac * durationMs).toLong()
-                        val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
-                        coroutineScope.launch {
-                            listState.scrollToItem(targetIndex, offsetInsideStep)
-                        }
-                    }
-                },
-                onEndpointDrag = { id, endpoint, targetMs, committed ->
-                    when (id) {
-                        GalleryRangeIds.AB -> dragAbEndpoint(endpoint, targetMs, committed)
-                        GalleryRangeIds.INTRO ->
-                            dragSkipEndpoint(SkipSegmentKind.INTRO, endpoint, targetMs, committed)
-                        GalleryRangeIds.OUTRO ->
-                            dragSkipEndpoint(SkipSegmentKind.OUTRO, endpoint, targetMs, committed)
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 14.dp),
             )
 
-            // 3. 连续无缝缩略图胶卷带：左右留白精确等于视口半宽，确保首帧左缘对应 0:00、末帧右缘对应总时长
-            BoxWithConstraints(
+            Column(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .animateEnterExit(
+                        enter = slideInVertically(animationSpec = tween(220)) { it },
+                        exit = slideOutVertically(animationSpec = tween(140, easing = FastOutLinearInEasing)) { it },
+                    )
                     .fillMaxWidth()
-                    .height(itemHeightDp),
-                contentAlignment = Alignment.Center
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.50f),
+                                Color.Black.copy(alpha = 0.85f)
+                            )
+                        )
+                    )
+                    .pointerInput(Unit) {
+                        var totalDragY = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { totalDragY = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                totalDragY += dragAmount
+                                // 在胶卷面板上向下滑动超过阈值时收起微调面板
+                                if (totalDragY >= pullDownThresholdPx) {
+                                    change.consume()
+                                    totalDragY = 0f
+                                    currentOnDismiss()
+                                }
+                            }
+                        )
+                    }
+                    .then(
+                        if (effectiveIsLandscape) {
+                            Modifier
+                                .padding(horizontal = landscapeHorizontalInset)
+                                .padding(bottom = LandscapeBottomBarBottomPadding)
+                        } else {
+                            Modifier
+                                .displayCutoutPadding()
+                                .padding(bottom = PortraitBarBottomPadding)
+                        }
+                    )
             ) {
-                val contentPaddingHorizontal = (maxWidth / 2f).coerceAtLeast(0.dp)
-                LazyRow(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = contentPaddingHorizontal),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                // 1. 恒高信息/操作行：左时间码，右章节名或当前区间端点胶囊
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 34.dp)
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(totalSteps) { idx ->
-                        val itemTimeMs = (idx.toLong() * stepMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
-                        val slotFraction = filmstripSlotFraction(idx, durationMs, stepMs)
-                        val slotActualWidthDp = (itemWidthDp * slotFraction).coerceAtLeast(1.dp)
+                    Text(
+                        text = formatDuration(effectiveTimeMs, padHours = (durationMs >= 3600_000L)),
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontFeatureSettings = "tnum",
+                            shadow = Shadow(color = Color.Black, blurRadius = 6f)
+                        )
+                    )
+                    Text(
+                        text = " / " + formatDuration(durationMs, padHours = (durationMs >= 3600_000L)),
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontFeatureSettings = "tnum",
+                            shadow = Shadow(color = Color.Black, blurRadius = 6f)
+                        ),
+                    )
 
-                        val onItemClick = {
-                            coroutineScope.launch {
-                                listState.scrollToItem(idx, 0)
-                            }
-                            onPreciseSeek(itemTimeMs, false)
-                        }
-                        if (framePreviewAvailable) {
-                            FilmstripThumbnailCard(
-                                timeMs = itemTimeMs,
-                                fallbackBitmap = fallbackBitmap,
-                                slotWidth = slotActualWidthDp,
-                                fullImageWidth = itemWidthDp,
-                                cardHeight = itemHeightDp,
-                                loadThumbnail = loadThumbnail,
-                                onClick = onItemClick
-                            )
-                        } else {
-                            TimeRulerCard(
-                                timeMs = itemTimeMs,
-                                durationMs = durationMs,
-                                cardWidth = slotActualWidthDp,
-                                cardHeight = itemHeightDp,
-                                onClick = onItemClick
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    when (scrubState.rangeMode) {
+                        null -> if (activeChapter != null) {
+                            Text(
+                                text = activeChapter.title,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    shadow = Shadow(color = Color.Black, blurRadius = 4f)
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+
+                        GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
+                            startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
+                                ?: stringResource(R.string.ab_loop_set_a),
+                            startActive = abLoopASeconds >= 0,
+                            onSetStart = { onSetAbLoopA(effectiveTimeMs) },
+                            endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
+                                ?: stringResource(R.string.ab_loop_set_b),
+                            endActive = abLoopBSeconds >= 0,
+                            onSetEnd = { onSetAbLoopB(effectiveTimeMs) },
+                            accent = loopAccent,
+                            clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
+                                stringResource(R.string.ab_loop_clear)
+                            } else {
+                                null
+                            },
+                            onClear = onClearAbLoop.takeIf { abLoopASeconds >= 0 || abLoopBSeconds >= 0 },
+                        )
+
+                        GalleryRangeMode.SKIP_INTRO -> GalleryRangeActionRow(
+                            startText = displayedIntro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                                ?: stringResource(PlayerR.string.skip_point_start),
+                            startActive = displayedIntro != null,
+                            onSetStart = {
+                                commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.START, effectiveTimeMs)
+                            },
+                            endText = displayedIntro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                                ?: stringResource(PlayerR.string.skip_point_end),
+                            endActive = displayedIntro != null,
+                            onSetEnd = {
+                                commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMs)
+                            },
+                            accent = skipAccent,
+                            clearLabel = if (skipIntroCalibrated) {
+                                stringResource(PlayerR.string.sheet_action_clear)
+                            } else {
+                                null
+                            },
+                            onClear = ({ onSaveSkipCalibration(null, skipOutroRange) })
+                                .takeIf { skipIntroCalibrated },
+                        )
+
+                        GalleryRangeMode.SKIP_OUTRO -> GalleryRangeActionRow(
+                            startText = displayedOutro?.startMs?.let { formatDuration(it, padHours = padHours) }
+                                ?: stringResource(PlayerR.string.skip_point_start),
+                            startActive = displayedOutro != null,
+                            onSetStart = {
+                                commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.START, effectiveTimeMs)
+                            },
+                            endText = displayedOutro?.endMs?.let { formatDuration(it, padHours = padHours) }
+                                ?: stringResource(PlayerR.string.skip_point_end),
+                            endActive = displayedOutro != null,
+                            onSetEnd = {
+                                commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMs)
+                            },
+                            accent = skipAccent,
+                            clearLabel = if (skipOutroCalibrated) {
+                                stringResource(PlayerR.string.sheet_action_clear)
+                            } else {
+                                null
+                            },
+                            onClear = ({ onSaveSkipCalibration(skipIntroRange, null) })
+                                .takeIf { skipOutroCalibrated },
+                        )
                     }
                 }
 
-                // 中心高亮标尺指针线（固定在视口正中，游标左缘/右缘严丝合缝对齐起止帧）
-                Canvas(
+                // 2. 区间时间轴紧贴胶卷
+                GalleryRangeTimeline(
+                    durationMs = durationMs,
+                    playheadMs = effectiveTimeMs,
+                    bufferedMs = bufferedPosMs,
+                    ranges = timelineRanges,
+                    scrubState = scrubState,
+                    chapters = chapters,
+                    enabled = durationMs > 0L,
+                    onSeekFraction = { frac ->
+                        if (durationMs > 0L) {
+                            onPreciseSeek((frac * durationMs).toLong(), false)
+                        }
+                        if (durationMs > 0L) {
+                            val targetMs = (frac * durationMs).toLong()
+                            val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
+                            coroutineScope.launch {
+                                listState.scrollToItem(targetIndex, offsetInsideStep)
+                            }
+                        }
+                    },
+                    onEndpointDrag = { id, endpoint, targetMs, committed ->
+                        when (id) {
+                            GalleryRangeIds.AB -> dragAbEndpoint(endpoint, targetMs, committed)
+                            GalleryRangeIds.INTRO ->
+                                dragSkipEndpoint(SkipSegmentKind.INTRO, endpoint, targetMs, committed)
+                            GalleryRangeIds.OUTRO ->
+                                dragSkipEndpoint(SkipSegmentKind.OUTRO, endpoint, targetMs, committed)
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+
+                // 3. 连续无缝缩略图胶卷带：左右留白精确等于视口半宽，确保首帧左缘对应 0:00、末帧右缘对应总时长
+                BoxWithConstraints(
                     modifier = Modifier
-                        .width(3.dp)
-                        .height(itemHeightDp + 6.dp)
+                        .fillMaxWidth()
+                        .height(itemHeightDp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    drawLine(
-                        color = Color.White,
-                        start = Offset(size.width / 2, 0f),
-                        end = Offset(size.width / 2, size.height),
-                        strokeWidth = 2.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+                    val contentPaddingHorizontal = (maxWidth / 2f).coerceAtLeast(0.dp)
+                    LazyRow(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = contentPaddingHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(totalSteps) { idx ->
+                            val itemTimeMs = (idx.toLong() * stepMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            val slotFraction = filmstripSlotFraction(idx, durationMs, stepMs)
+                            val slotActualWidthDp = (itemWidthDp * slotFraction).coerceAtLeast(1.dp)
+
+                            val onItemClick = {
+                                coroutineScope.launch {
+                                    listState.scrollToItem(idx, 0)
+                                }
+                                onPreciseSeek(itemTimeMs, false)
+                            }
+                            if (framePreviewAvailable) {
+                                FilmstripThumbnailCard(
+                                    timeMs = itemTimeMs,
+                                    fallbackBitmap = fallbackBitmap,
+                                    slotWidth = slotActualWidthDp,
+                                    fullImageWidth = itemWidthDp,
+                                    cardHeight = itemHeightDp,
+                                    loadThumbnail = loadThumbnail,
+                                    onClick = onItemClick
+                                )
+                            } else {
+                                TimeRulerCard(
+                                    timeMs = itemTimeMs,
+                                    durationMs = durationMs,
+                                    cardWidth = slotActualWidthDp,
+                                    cardHeight = itemHeightDp,
+                                    onClick = onItemClick
+                                )
+                            }
+                        }
+                    }
+
+                    if (activeFilmstripRange != null) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val bounds = filmstripRangeOverlayBoundsPx(
+                                startMs = activeFilmstripRange.startMs,
+                                endMs = activeFilmstripRange.endMs,
+                                centerTimeMs = effectiveTimeMs,
+                                stepMs = stepMs,
+                                slotWidthPx = slotWidthPx,
+                                viewportWidthPx = size.width,
+                            ) ?: return@Canvas
+                            val left = bounds.first.coerceIn(0f, size.width)
+                            val right = bounds.second.coerceIn(0f, size.width)
+                            if (right > left) {
+                                val fillAlpha = if (activeFilmstripRange.placeholder) 0.14f else 0.22f
+                                drawRect(
+                                    color = activeFilmstripRange.color.copy(alpha = fillAlpha),
+                                    topLeft = Offset(left, 0f),
+                                    size = Size(right - left, size.height),
+                                )
+                            }
+                            val edgeAlpha = if (activeFilmstripRange.placeholder) 0.55f else 0.90f
+                            val edgeWidthPx = 2.dp.toPx()
+                            if (bounds.first in 0f..size.width) {
+                                drawLine(
+                                    color = activeFilmstripRange.color.copy(alpha = edgeAlpha),
+                                    start = Offset(bounds.first, 0f),
+                                    end = Offset(bounds.first, size.height),
+                                    strokeWidth = edgeWidthPx,
+                                )
+                            }
+                            if (bounds.second in 0f..size.width) {
+                                drawLine(
+                                    color = activeFilmstripRange.color.copy(alpha = edgeAlpha),
+                                    start = Offset(bounds.second, 0f),
+                                    end = Offset(bounds.second, size.height),
+                                    strokeWidth = edgeWidthPx,
+                                )
+                            }
+                        }
+                    }
+
+                    // 中心高亮标尺指针线（固定在视口正中，游标左缘/右缘严丝合缝对齐起止帧）
+                    Canvas(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(itemHeightDp + 6.dp)
+                    ) {
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(size.width / 2, 0f),
+                            end = Offset(size.width / 2, size.height),
+                            strokeWidth = 2.5.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
                 }
             }
         }
@@ -842,18 +954,5 @@ private data class GalleryRangePreview(
     val id: String,
     val startMs: Long,
     val endMs: Long,
+    val activeHandleMs: Long,
 )
-
-/** 画廊顶行的截屏动作：只放图标，给右侧的区间入口胶囊让出宽度。 */
-@Composable
-private fun GalleryScreenshotAction(onScreenshot: () -> Unit) {
-    Icon(
-        imageVector = GyroIcons.Screenshot,
-        contentDescription = stringResource(PlayerR.string.gallery_action_screenshot),
-        tint = Color.White.copy(alpha = 0.9f),
-        modifier = Modifier
-            .clickable(onClick = onScreenshot)
-            .padding(horizontal = 6.dp, vertical = 6.dp)
-            .size(16.dp),
-    )
-}

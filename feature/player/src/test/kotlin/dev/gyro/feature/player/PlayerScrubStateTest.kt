@@ -46,8 +46,11 @@ class PlayerScrubStateTest {
         state.selectRangeMode(GalleryRangeMode.AB_LOOP)
         assertEquals(null, state.rangeMode)
 
-        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false, mode = GalleryRangeMode.SKIP)
-        assertEquals(GalleryRangeMode.SKIP, state.rangeMode)
+        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false, mode = GalleryRangeMode.SKIP_INTRO)
+        assertEquals(GalleryRangeMode.SKIP_INTRO, state.rangeMode)
+
+        state.selectRangeMode(GalleryRangeMode.SKIP_OUTRO)
+        assertEquals(GalleryRangeMode.SKIP_OUTRO, state.rangeMode)
 
         state.selectRangeMode(null)
         assertEquals(null, state.rangeMode)
@@ -56,7 +59,7 @@ class PlayerScrubStateTest {
     @Test
     fun exitPreciseSeekingCollapsesTheExpandedRangeMode() {
         val state = PlayerScrubState()
-        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false, mode = GalleryRangeMode.SKIP)
+        state.enterPreciseSeeking(originMs = 0L, wasPlaying = false, mode = GalleryRangeMode.SKIP_INTRO)
 
         state.exitPreciseSeeking()
 
