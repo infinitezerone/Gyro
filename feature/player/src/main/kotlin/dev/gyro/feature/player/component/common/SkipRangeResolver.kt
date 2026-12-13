@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component.common
 
 import dev.gyro.core.model.SkipRange
 import dev.gyro.core.model.SkipSegmentKind
+import dev.gyro.core.model.SkipTimeline
 
 /**
  * 把「用户刚拖动/点选了某个手柄」翻译成一段候选区间，之后再交给
@@ -31,8 +32,32 @@ internal object SkipRangeResolver {
     ): Pair<Long, Long> {
         if (existing != null) {
             return when (handle) {
-                RangeEndpoint.START -> targetMs to existing.endMs
-                RangeEndpoint.END -> existing.startMs to targetMs
+                RangeEndpoint.START -> {
+                    if (targetMs <= existing.endMs - SkipTimeline.MIN_BAR_RANGE_MS) {
+                        targetMs to existing.endMs
+                    } else {
+                        when (kind) {
+                            SkipSegmentKind.OUTRO -> targetMs to durationMs
+                            SkipSegmentKind.INTRO -> {
+                                val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
+                                targetMs to minOf(durationMs, targetMs + span)
+                            }
+                        }
+                    }
+                }
+                RangeEndpoint.END -> {
+                    if (targetMs >= existing.startMs + SkipTimeline.MIN_BAR_RANGE_MS) {
+                        existing.startMs to targetMs
+                    } else {
+                        when (kind) {
+                            SkipSegmentKind.INTRO -> 0L to targetMs
+                            SkipSegmentKind.OUTRO -> {
+                                val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
+                                maxOf(0L, targetMs - span) to targetMs
+                            }
+                        }
+                    }
+                }
             }
         }
         return when (kind) {
