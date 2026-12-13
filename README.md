@@ -52,8 +52,8 @@
   - **Local Library & Collections**: Folder browsing, custom folder grants, folder hiding, favorites & collections, M3U playlist import, local search, playback history, and one-tap cache cleanup.
 - **Playback Controls & Viewing Tools**
   - **Customizable Gestures**: Two-finger zoom, pan, and 90°-snap rotation; switchable vertical swipe mode (brightness/volume or swipe up/down to switch videos); configurable double-tap seek, hold-to-speed, sensitivity, and edge exclusion.
-  - **A-B Loop & Frame Seeking**: Draggable timeline bar with live marking, ±1s nudging, and a thumbnail filmstrip gallery for frame-accurate seeking.
-  - **Skip Intro & Outro**: Scoped per folder or collection, supporting cold-open intros and post-credits outros with timeline fine-tuning.
+  - **Dedicated Gallery Mode & A-B Loop**: Swipe up on the scrub bar for a full-screen thumbnail filmstrip with coarse timeline scrubbing, smooth in-gallery playback preview, A-B loop marking with a one-tap clear pill, and automatic A-B priority over intro/outro skipping.
+  - **Skip Intro & Outro**: Scoped per folder or collection, supporting cold-open intros and post-credits outros with gallery-based start/end calibration.
   - **Everyday Utilities**: Sleep timer (presets + wheel picker), chapters, PiP, background audio with lock-screen & headset controls, real-time stats overlay & media info, screenshots (with or without subtitles), and English / Simplified Chinese UI.
 - **Subtitles & Audio**
   - **Dual Subtitles & Deep Styling**: Primary and secondary subtitles (with independent position & delay), ASS/SSA override modes, style presets, custom `.ttf`/`.otf` font import, and character encoding selection.
