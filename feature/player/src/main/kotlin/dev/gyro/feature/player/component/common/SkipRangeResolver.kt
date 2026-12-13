@@ -29,72 +29,76 @@ internal object SkipRangeResolver {
         targetMs: Long,
         existing: SkipRange?,
         durationMs: Long,
-    ): Pair<Long, Long> {
-        if (existing != null) {
-            return when (handle) {
-                RangeEndpoint.START -> {
-                    val withinRange = targetMs <= existing.endMs - SkipTimeline.MIN_BAR_RANGE_MS &&
-                        existing.endMs - targetMs <= SkipTimeline.MAX_SEGMENT_MS
-                    if (withinRange) {
-                        targetMs to existing.endMs
-                    } else {
-                        when (kind) {
-                            SkipSegmentKind.OUTRO -> {
-                                targetMs to minOf(durationMs, targetMs + SkipTimeline.MAX_SEGMENT_MS)
-                            }
-                            SkipSegmentKind.INTRO -> {
-                                val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
-                                targetMs to minOf(durationMs, targetMs + span)
-                            }
-                        }
-                    }
+    ): Pair<Long, Long> = if (existing != null) {
+        resolveWithExisting(kind, handle, targetMs, existing, durationMs)
+    } else {
+        resolveFirstCalibration(kind, handle, targetMs, durationMs)
+    }
+
+    private fun resolveWithExisting(
+        kind: SkipSegmentKind,
+        handle: RangeEndpoint,
+        targetMs: Long,
+        existing: SkipRange,
+        durationMs: Long,
+    ): Pair<Long, Long> = when (handle) {
+        RangeEndpoint.START -> {
+            val withinRange = targetMs <= existing.endMs - SkipTimeline.MIN_BAR_RANGE_MS &&
+                existing.endMs - targetMs <= SkipTimeline.MAX_SEGMENT_MS
+            when {
+                withinRange -> targetMs to existing.endMs
+                kind == SkipSegmentKind.OUTRO -> {
+                    targetMs to minOf(durationMs, targetMs + SkipTimeline.MAX_SEGMENT_MS)
                 }
-                RangeEndpoint.END -> {
-                    val withinRange = targetMs >= existing.startMs + SkipTimeline.MIN_BAR_RANGE_MS &&
-                        targetMs - existing.startMs <= SkipTimeline.MAX_SEGMENT_MS
-                    if (withinRange) {
-                        existing.startMs to targetMs
-                    } else {
-                        when (kind) {
-                            SkipSegmentKind.INTRO -> {
-                                if (targetMs <= SkipTimeline.MAX_SEGMENT_MS) {
-                                    0L to targetMs
-                                } else {
-                                    val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
-                                    maxOf(0L, targetMs - span) to targetMs
-                                }
-                            }
-                            SkipSegmentKind.OUTRO -> {
-                                val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
-                                maxOf(0L, targetMs - span) to targetMs
-                            }
-                        }
-                    }
+                else -> {
+                    val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
+                    targetMs to minOf(durationMs, targetMs + span)
                 }
             }
         }
-        return when (kind) {
-            SkipSegmentKind.INTRO -> when (handle) {
-                RangeEndpoint.START -> targetMs to minOf(durationMs, targetMs + FALLBACK_SPAN_MS)
-                RangeEndpoint.END -> {
-                    if (targetMs <= SkipTimeline.MAX_SEGMENT_MS) {
-                        0L to targetMs
-                    } else {
-                        maxOf(0L, targetMs - FALLBACK_SPAN_MS) to targetMs
-                    }
-                }
-            }
 
-            SkipSegmentKind.OUTRO -> when (handle) {
-                RangeEndpoint.START -> {
-                    if (durationMs - targetMs <= SkipTimeline.MAX_SEGMENT_MS) {
-                        targetMs to durationMs
-                    } else {
-                        targetMs to minOf(durationMs, targetMs + FALLBACK_SPAN_MS)
-                    }
+        RangeEndpoint.END -> {
+            val withinRange = targetMs >= existing.startMs + SkipTimeline.MIN_BAR_RANGE_MS &&
+                targetMs - existing.startMs <= SkipTimeline.MAX_SEGMENT_MS
+            when {
+                withinRange -> existing.startMs to targetMs
+                kind == SkipSegmentKind.INTRO && targetMs <= SkipTimeline.MAX_SEGMENT_MS -> {
+                    0L to targetMs
                 }
-                RangeEndpoint.END -> maxOf(0L, targetMs - FALLBACK_SPAN_MS) to targetMs
+                else -> {
+                    val span = existing.lengthMs.coerceIn(SkipTimeline.MIN_BAR_RANGE_MS, FALLBACK_SPAN_MS)
+                    maxOf(0L, targetMs - span) to targetMs
+                }
             }
+        }
+    }
+
+    private fun resolveFirstCalibration(
+        kind: SkipSegmentKind,
+        handle: RangeEndpoint,
+        targetMs: Long,
+        durationMs: Long,
+    ): Pair<Long, Long> = when (kind) {
+        SkipSegmentKind.INTRO -> when (handle) {
+            RangeEndpoint.START -> targetMs to minOf(durationMs, targetMs + FALLBACK_SPAN_MS)
+            RangeEndpoint.END -> {
+                if (targetMs <= SkipTimeline.MAX_SEGMENT_MS) {
+                    0L to targetMs
+                } else {
+                    maxOf(0L, targetMs - FALLBACK_SPAN_MS) to targetMs
+                }
+            }
+        }
+
+        SkipSegmentKind.OUTRO -> when (handle) {
+            RangeEndpoint.START -> {
+                if (durationMs - targetMs <= SkipTimeline.MAX_SEGMENT_MS) {
+                    targetMs to durationMs
+                } else {
+                    targetMs to minOf(durationMs, targetMs + FALLBACK_SPAN_MS)
+                }
+            }
+            RangeEndpoint.END -> maxOf(0L, targetMs - FALLBACK_SPAN_MS) to targetMs
         }
     }
 }
