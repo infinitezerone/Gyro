@@ -102,8 +102,6 @@ jobs:
 
           assets=(
             "app/build/outputs/apk/release/app-arm64-v8a-release.apk"
-            "app/build/outputs/apk/release/app-universal-release.apk"
-            "app/build/outputs/mapping/release/mapping.txt"
           )
 
           VERSION_CODE=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
