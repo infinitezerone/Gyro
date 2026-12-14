@@ -41,8 +41,8 @@ imports — `AndroidFeatureConventionPlugin` injects `:core:model`, `:core:data`
 | `:feature:history` | ✓ | ✓ | ✓ |  | ✓ |  | ✓ |
 | `:feature:search` | ✓ | ✓ | ✓ |  | ✓ | ✓ | ✓ |
 | `:feature:player` | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
-| `:feature:settings` | ✓ | ✓ |  |  | ✓ |  |  |
-| **dependents** | 8 | 8 | 6 | 1 | 8 | 2 | 5 |
+| `:feature:settings` | ✓ | ✓ | ✓ |  | ✓ |  |  |
+| **dependents** | 8 | 8 | 7 | 1 | 8 | 2 | 5 |
 
 `✓` declared and imported · `⚠` declared but no main source imports it (injected by the feature convention plugin) · blank = not declared
 

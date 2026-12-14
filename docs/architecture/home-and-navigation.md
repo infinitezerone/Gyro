@@ -120,6 +120,7 @@ flowchart TB
 | `Screen.SubtitleSettings` | — | Settings detail | `MpvConfigEditor`, `OnlineSubtitleSources`, `SubtitleFonts` |
 | `Screen.SubtitleFonts` | — | Settings detail | — |
 | `Screen.OnlineSubtitleSources` | — | Settings detail | — |
+| `Screen.AiSubtitleSettings` | — | Settings detail | — |
 <!-- GENERATED:NAV_ROUTES:END -->
 
 ## Search Scopes

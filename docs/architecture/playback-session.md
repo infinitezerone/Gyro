@@ -16,6 +16,7 @@ flowchart LR
     mod_feature_player[":feature:player"]
     mod_feature_remote[":feature:remote"]
     mod_feature_search[":feature:search"]
+    mod_feature_settings[":feature:settings"]
   end
   subgraph sg_focus["Subsystem Focus"]
     mod_core_domain[":core:domain"]
@@ -38,6 +39,7 @@ flowchart LR
   mod_feature_player --> mod_core_domain
   mod_feature_remote --> mod_core_domain
   mod_feature_search --> mod_core_domain
+  mod_feature_settings --> mod_core_domain
 ```
 <!-- GENERATED:EGO_SESSION:END -->
 
