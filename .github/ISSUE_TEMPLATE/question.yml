@@ -1,0 +1,39 @@
+name: Question
+description: Ask how to use Gyro or whether something is supported
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questions are welcome here. If something is broken, please use the bug report form instead; if you want a new feature, use the feature request form.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do, and where do you get stuck?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Settings you changed, menus you checked, workarounds you attempted — anything that saves a round trip.
+  - type: input
+    id: version-device
+    attributes:
+      label: Gyro version & device (optional)
+      description: Helps when the answer depends on your version or device. Find the version in Settings > About.
+      placeholder: v1.0.5, Pixel 8, Android 14
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Player
+        - Library
+        - Network sources (SMB / WebDAV / OpenList)
+        - Subtitles
+        - Audio
+        - Settings
+        - Other

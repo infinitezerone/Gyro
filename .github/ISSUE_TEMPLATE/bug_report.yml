@@ -1,17 +1,26 @@
 name: Bug report
 description: Report a problem with Gyro
+title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. A clear report helps fix it faster — version, device and steps to reproduce matter most.
+        Thanks for reporting. Please search existing issues first, and check whether the problem still happens on the latest release. A clear report helps fix it faster — version, device and steps to reproduce matter most.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and did not find this problem already reported
+          required: true
+        - label: This still happens on the latest release
   - type: input
     id: version
     attributes:
       label: Gyro version
-      description: e.g. v1.0.4. Find it in Settings > About.
-      placeholder: v1.0.4
+      description: e.g. v1.0.5. Find it in Settings > About.
+      placeholder: v1.0.5
     validations:
       required: true
   - type: input
@@ -32,6 +41,7 @@ body:
         - WebDAV
         - OpenList / Alist
         - Direct URL
+        - Playlist (M3U)
         - Not playback-related
     validations:
       required: true
@@ -46,11 +56,29 @@ body:
         - gpu
         - Not sure
         - Not playback-related
+  - type: dropdown
+    id: decode
+    attributes:
+      label: Decoding mode (if playback-related)
+      description: Find it in Player settings. Leave as "Not sure" if you don't know.
+      options:
+        - Auto
+        - Hardware (zero-copy)
+        - Hardware (copy-back)
+        - Software
+        - Not sure
+        - Not playback-related
+  - type: textarea
+    id: media-info
+    attributes:
+      label: Media info (if playback-related)
+      description: Codec, resolution, HDR format, audio / subtitle tracks — copy from the stats overlay or media info if you can. Do not attach the media file itself.
+      placeholder: e.g. HEVC 2160p HDR10, AAC 5.1, ASS subtitles
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: What did you do, step by step? What file / stream were you playing? Does it happen every time?
+      description: What did you do, step by step? What file / stream were you playing? Does it happen every time, or only sometimes?
       placeholder: |
         1. Open …
         2. Play …
@@ -70,8 +98,7 @@ body:
     id: evidence
     attributes:
       label: Screenshots / screen recording
-      description: Attach a screenshot or short recording if you can. Gyro does not have in-app log export yet, so logs are optional — steps and a screenshot are enough.
-      render: shell
+      description: Drag a screenshot or short recording here if you can. Gyro does not have in-app log export yet, so logs are optional — steps and a screenshot are enough.
   - type: textarea
     id: logs
     attributes:

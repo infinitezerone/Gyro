@@ -1,17 +1,25 @@
 name: Feature request
 description: Suggest an idea for Gyro
+title: "[Feature] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        One idea per issue, please. Tell us the problem first — a good proposal usually starts from a real use case.
+        One idea per issue, please, and search existing issues first — your idea may already be tracked. Tell us the problem first; a good proposal usually starts from a real use case.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and did not find this idea already requested
+          required: true
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What are you trying to do, and what gets in the way today?
-      placeholder: e.g. During playback I cannot see the current volume / brightness level…
+      description: What are you trying to do, and what gets in the way today? How often does this come up?
+      placeholder: e.g. When I watch a series from my NAS, I have to …
     validations:
       required: true
   - type: textarea
@@ -19,14 +27,14 @@ body:
     attributes:
       label: Proposal
       description: How should it work? Where should it live (player, library, settings…)?
-      placeholder: e.g. Show volume and brightness indicators from 1 to 100 while swiping…
+      placeholder: e.g. Add a … option in the player menu that …
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: Is there a workaround today? Have you seen this in another player?
+      description: Is there a workaround today? Have you seen this in another player? A screenshot or link helps.
   - type: dropdown
     id: scope
     attributes:
@@ -34,9 +42,11 @@ body:
       multiple: true
       options:
         - Player
+        - Gallery / precise seeking
         - Library
         - Network sources
         - Subtitles
         - Audio
         - Settings
+        - Performance / stability
         - Other
