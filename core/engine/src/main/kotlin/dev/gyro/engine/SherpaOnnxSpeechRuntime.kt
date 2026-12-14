@@ -51,26 +51,20 @@ class SherpaOnnxSpeechRuntime(
             val activeVad = ensureVadLocked(vadModelPath, segment.sampleRateHz)
             activeVad.reset()
             val floatSamples = pcm16LeToFloatArray(segment.pcm16)
-            activeVad.acceptWaveform(floatSamples)
-            activeVad.flush()
-
             val result = mutableListOf<AudioPcmSegment>()
-            while (!activeVad.empty()) {
-                val speech = activeVad.front()
-                activeVad.pop()
-                if (speech.samples.isNotEmpty()) {
-                    val startOffsetMs = (speech.start * 1000L) / segment.sampleRateHz
-                    val durationMs = (speech.samples.size * 1000L) / segment.sampleRateHz
-                    val segStartMs = segment.startMs + startOffsetMs
-                    result += AudioPcmSegment(
-                        startMs = segStartMs,
-                        endMs = segStartMs + durationMs.coerceAtLeast(1L),
-                        sampleRateHz = segment.sampleRateHz,
-                        channels = 1,
-                        pcm16 = floatArrayToPcm16Le(speech.samples),
-                    )
-                }
+
+            var offset = 0
+            val window = FloatArray(VAD_WINDOW_SIZE)
+            while (offset < floatSamples.size) {
+                val count = minOf(VAD_WINDOW_SIZE, floatSamples.size - offset)
+                java.util.Arrays.fill(window, 0f)
+                System.arraycopy(floatSamples, offset, window, 0, count)
+                activeVad.acceptWaveform(window)
+                drainVadSegments(activeVad, segment, result)
+                offset += VAD_WINDOW_SIZE
             }
+            activeVad.flush()
+            drainVadSegments(activeVad, segment, result)
             activeVad.reset()
             result
         }
@@ -113,6 +107,29 @@ class SherpaOnnxSpeechRuntime(
         }
     }
 
+    private fun drainVadSegments(
+        activeVad: Vad,
+        sourceSegment: AudioPcmSegment,
+        out: MutableList<AudioPcmSegment>,
+    ) {
+        while (!activeVad.empty()) {
+            val speech = activeVad.front()
+            activeVad.pop()
+            if (speech.samples.isNotEmpty()) {
+                val startOffsetMs = (speech.start * 1000L) / sourceSegment.sampleRateHz
+                val durationMs = (speech.samples.size * 1000L) / sourceSegment.sampleRateHz
+                val segStartMs = sourceSegment.startMs + startOffsetMs
+                out += AudioPcmSegment(
+                    startMs = segStartMs,
+                    endMs = segStartMs + durationMs.coerceAtLeast(1L),
+                    sampleRateHz = sourceSegment.sampleRateHz,
+                    channels = 1,
+                    pcm16 = floatArrayToPcm16Le(speech.samples),
+                )
+            }
+        }
+    }
+
     private fun ensureVadLocked(vadModelPath: String, sampleRateHz: Int): Vad {
         val current = vad
         if (current != null && loadedVadPath == vadModelPath) {
@@ -122,10 +139,10 @@ class SherpaOnnxSpeechRuntime(
         val sileroConfig = SileroVadModelConfig(
             model = vadModelPath,
             threshold = 0.45f,
-            minSilenceDuration = 0.25f,
-            minSpeechDuration = 0.20f,
-            windowSize = 512,
-            maxSpeechDuration = 20.0f,
+            minSilenceDuration = 0.35f,
+            minSpeechDuration = 0.25f,
+            windowSize = VAD_WINDOW_SIZE,
+            maxSpeechDuration = 15.0f,
         )
         val vadConfig = VadModelConfig(
             sileroVadModelConfig = sileroConfig,
@@ -380,5 +397,6 @@ internal fun floatArrayToPcm16Le(samples: FloatArray): ByteArray {
     return bytes
 }
 
+private const val VAD_WINDOW_SIZE = 512
 private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
 private val WHITESPACE_REGEX = Regex("\\s+")

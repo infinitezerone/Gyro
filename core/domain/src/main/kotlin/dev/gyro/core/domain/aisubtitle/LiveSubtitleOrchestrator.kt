@@ -243,6 +243,7 @@ class LiveSubtitleOrchestrator(
         if (sessionEpoch.get() != context.epoch) return false
         val recognized = context.transcriptionEngine.transcribe(span, context.config.sourceLanguage)
         if (sessionEpoch.get() != context.epoch) return false
+        onLog("asr ok ${span.startMs}..${span.endMs}ms cues=${recognized.size} preview=${recognized.firstOrNull()?.originalText?.take(40).orEmpty()}")
         if (recognized.isEmpty()) return true
 
         val finalized = translateIfAvailable(recognized, span.startMs, context)
