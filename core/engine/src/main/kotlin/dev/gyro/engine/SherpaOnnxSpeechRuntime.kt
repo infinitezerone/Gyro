@@ -184,10 +184,10 @@ class SherpaOnnxSpeechRuntime(
         numThreads: Int,
     ): OfflineModelConfig {
         val encoder = requireFile(rootDir, "Moonshine encoder") { name ->
-            name.endsWith(".onnx") && name.contains("encoder", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("encoder", ignoreCase = true)
         }
         val mergedDecoder = requireFile(rootDir, "Moonshine decoder") { name ->
-            name.endsWith(".onnx") && name.contains("decoder", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("decoder", ignoreCase = true)
         }
         val tokensFile = requireTokensFile(rootDir)
         return OfflineModelConfig(
@@ -208,10 +208,10 @@ class SherpaOnnxSpeechRuntime(
         numThreads: Int,
     ): OfflineModelConfig {
         val encoder = requireFile(rootDir, "Whisper encoder") { name ->
-            name.endsWith(".onnx") && name.contains("encoder", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("encoder", ignoreCase = true)
         }
         val decoder = requireFile(rootDir, "Whisper decoder") { name ->
-            name.endsWith(".onnx") && name.contains("decoder", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("decoder", ignoreCase = true)
         }
         val tokensFile = requireTokensFile(rootDir)
         return OfflineModelConfig(
@@ -234,13 +234,13 @@ class SherpaOnnxSpeechRuntime(
         numThreads: Int,
     ): OfflineModelConfig {
         val encoderAdaptor = requireFile(rootDir, "FunASR-Nano encoder_adaptor") { name ->
-            name.endsWith(".onnx") && name.contains("encoder_adaptor", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("encoder_adaptor", ignoreCase = true)
         }
         val llm = requireFile(rootDir, "FunASR-Nano llm") { name ->
-            name.endsWith(".onnx") && name.contains("llm", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("llm", ignoreCase = true)
         }
         val embedding = requireFile(rootDir, "FunASR-Nano embedding") { name ->
-            name.endsWith(".onnx") && name.contains("embedding", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("embedding", ignoreCase = true)
         }
         val tokenizerDir = requireTokenizerDir(rootDir)
         return OfflineModelConfig(
@@ -263,13 +263,13 @@ class SherpaOnnxSpeechRuntime(
         numThreads: Int,
     ): OfflineModelConfig {
         val convFrontend = requireFile(rootDir, "Qwen3-ASR conv_frontend") { name ->
-            name.endsWith(".onnx") && name.contains("conv_frontend", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("conv_frontend", ignoreCase = true)
         }
         val encoder = requireFile(rootDir, "Qwen3-ASR encoder") { name ->
-            name.endsWith(".onnx") && name.contains("encoder", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("encoder", ignoreCase = true)
         }
         val decoder = requireFile(rootDir, "Qwen3-ASR decoder") { name ->
-            name.endsWith(".onnx") && name.contains("decoder", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("decoder", ignoreCase = true)
         }
         val tokenizerDir = requireTokenizerDir(rootDir)
         return OfflineModelConfig(
@@ -290,7 +290,7 @@ class SherpaOnnxSpeechRuntime(
         numThreads: Int,
     ): OfflineModelConfig {
         val modelFile = requireFile(rootDir, "Parakeet NeMo CTC model") { name ->
-            name.endsWith(".onnx") && name.contains("model", ignoreCase = true)
+            isModelWeightFile(name) && name.contains("model", ignoreCase = true)
         }
         val tokensFile = requireTokensFile(rootDir)
         return OfflineModelConfig(
@@ -303,6 +303,9 @@ class SherpaOnnxSpeechRuntime(
             debug = false,
         )
     }
+
+    private fun isModelWeightFile(name: String): Boolean =
+        name.endsWith(".onnx", ignoreCase = true) || name.endsWith(".ort", ignoreCase = true)
 
     private fun requireTokensFile(rootDir: File): File =
         requireFile(rootDir, "tokens.txt") { name ->

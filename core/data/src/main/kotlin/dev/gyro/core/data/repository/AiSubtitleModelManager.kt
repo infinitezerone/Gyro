@@ -504,7 +504,9 @@ class DefaultAiSubtitleModelManager internal constructor(
         File(rootDir, id.name.lowercase())
 
     private fun hasModelFiles(dir: File): Boolean =
-        dir.walkTopDown().any { it.isFile && (it.name.endsWith(".onnx") || it.name == "tokens.txt") }
+        dir.walkTopDown().any {
+            it.isFile && (it.name.endsWith(".onnx") || it.name.endsWith(".ort") || it.name == "tokens.txt")
+        }
 
     private fun dirSizeBytes(dir: File): Long =
         dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
