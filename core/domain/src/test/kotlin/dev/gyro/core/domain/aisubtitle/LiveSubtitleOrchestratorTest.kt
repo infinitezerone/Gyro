@@ -292,4 +292,73 @@ class LiveSubtitleOrchestratorTest {
 
         workerScope.cancel()
     }
+
+    @Test
+    fun tailSpanTouchingChunkBoundary_isDeferredAndExtractedCleanlyNextPass() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val requestedStarts = mutableListOf<Long>()
+
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? {
+                requestedStarts += fromMs
+                return if (fromMs >= 10_000L) {
+                    null
+                } else {
+                    AudioPcmSegment(fromMs, fromMs + maxDurationMs, pcm16 = byteArrayOf(1, 2, 3, 4))
+                }
+            }
+        }
+
+        val vad = object : SpeechActivityDetector {
+            override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
+                when (segment.startMs) {
+                    0L -> listOf(
+                        AudioPcmSegment(1_000L, 3_000L, pcm16 = byteArrayOf(1)),
+                        AudioPcmSegment(6_500L, 8_000L, pcm16 = byteArrayOf(2)),
+                    )
+                    6_500L -> listOf(
+                        AudioPcmSegment(6_500L, 9_500L, pcm16 = byteArrayOf(2, 3)),
+                    )
+                    else -> emptyList()
+                }
+        }
+
+        val transcribedTexts = mutableListOf<String>()
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "tail-test-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String): List<LiveSubtitleCue> {
+                val text = "line_${segment.startMs}_${segment.endMs}"
+                transcribedTexts += text
+                return listOf(LiveSubtitleCue(segment.startMs, segment.endMs, text))
+            }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            vad = vad,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            config = AiSubtitleConfig(lookaheadWindowMs = 12_000L, chunkDurationMs = 8_000L),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(0L, 6_500L), requestedStarts)
+        assertEquals(listOf("line_1000_3000", "line_6500_9500"), transcribedTexts)
+
+        workerScope.cancel()
+    }
 }

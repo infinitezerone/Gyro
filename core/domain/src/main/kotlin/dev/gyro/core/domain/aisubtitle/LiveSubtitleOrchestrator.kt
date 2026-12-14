@@ -36,6 +36,8 @@ class LiveSubtitleOrchestrator(
         const val SEEK_BACKWARD_TOLERANCE_MS = 1_000L
         const val SEEK_FORWARD_JUMP_MS = 3_500L
         const val MAX_CONSECUTIVE_SPAN_FAILURES = 3
+        const val TAIL_CLIP_GUARD_MS = 250L
+        const val MIN_DEFER_ADVANCE_MS = 500L
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -211,8 +213,17 @@ class LiveSubtitleOrchestrator(
         if (sessionEpoch.get() != context.epoch) return true
         onLog("extract ok ${rawSegment.startMs}..${rawSegment.endMs}ms bytes=${rawSegment.pcm16.size} vadSpans=${speechSpans.size}")
 
+        val hitChunkLimit = (rawSegment.endMs - rawSegment.startMs) >= (chunkLimit - TAIL_CLIP_GUARD_MS)
+        val lastSpan = speechSpans.lastOrNull()
+        val deferTail = hitChunkLimit &&
+            lastSpan != null &&
+            (rawSegment.endMs - lastSpan.endMs) <= TAIL_CLIP_GUARD_MS &&
+            lastSpan.startMs > (rawSegment.startMs + MIN_DEFER_ADVANCE_MS)
+        val spansToProcess = if (deferTail) speechSpans.dropLast(1) else speechSpans
+        val coveredEndMs = lastSpan?.startMs?.takeIf { deferTail } ?: rawSegment.endMs
+
         var chunkHadFailure = false
-        for (span in speechSpans) {
+        for (span in spansToProcess) {
             try {
                 if (!processSpeechSpan(span, context)) return true
                 context.consecutiveFailures = 0
@@ -230,7 +241,7 @@ class LiveSubtitleOrchestrator(
         }
 
         if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
-            cache.markCovered(rawSegment.startMs, rawSegment.endMs)
+            cache.markCovered(rawSegment.startMs, coveredEndMs)
             publishRunningState(context.transcriptionEngine)
         }
         return !chunkHadFailure

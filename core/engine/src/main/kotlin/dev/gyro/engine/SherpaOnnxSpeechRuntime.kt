@@ -139,7 +139,7 @@ class SherpaOnnxSpeechRuntime(
         val sileroConfig = SileroVadModelConfig(
             model = vadModelPath,
             threshold = 0.45f,
-            minSilenceDuration = 0.35f,
+            minSilenceDuration = 0.50f,
             minSpeechDuration = 0.25f,
             windowSize = VAD_WINDOW_SIZE,
             maxSpeechDuration = 15.0f,
