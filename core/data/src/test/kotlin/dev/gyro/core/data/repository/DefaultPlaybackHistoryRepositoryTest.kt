@@ -276,6 +276,7 @@ class DefaultPlaybackHistoryRepositoryTest {
                 perFileState = dev.gyro.core.model.PerFilePlaybackState(
                     audioTrackId = 2,
                     subtitleTrackId = 0,
+                    secondarySubtitleTrackId = null,
                 ),
             )
             advanceUntilIdle()
@@ -283,6 +284,47 @@ class DefaultPlaybackHistoryRepositoryTest {
             val loaded = repo.getProgress(uri)
             assertEquals(2, loaded?.perFileState?.audioTrackId)
             assertEquals(0, loaded?.perFileState?.subtitleTrackId)
+            assertEquals(null, loaded?.perFileState?.secondarySubtitleTrackId)
+        } finally {
+            repoScope.cancel()
+        }
+    }
+
+    @Test
+    fun saveProgress_persistsAndClearsSecondarySubtitleTrackId() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope)
+            val uri = TestUri("file:///movies/bilingual.mkv")
+
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 45_000L,
+                durationMs = 300_000L,
+                title = "Movie",
+                perFileState = dev.gyro.core.model.PerFilePlaybackState(
+                    audioTrackId = 1,
+                    subtitleTrackId = 1,
+                    secondarySubtitleTrackId = 2,
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(2, repo.getProgress(uri)?.perFileState?.secondarySubtitleTrackId)
+
+            repo.saveProgress(
+                uri = uri,
+                positionMs = 60_000L,
+                durationMs = 300_000L,
+                title = "Movie",
+                perFileState = dev.gyro.core.model.PerFilePlaybackState(
+                    audioTrackId = 1,
+                    subtitleTrackId = 1,
+                    secondarySubtitleTrackId = null,
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(null, repo.getProgress(uri)?.perFileState?.secondarySubtitleTrackId)
         } finally {
             repoScope.cancel()
         }

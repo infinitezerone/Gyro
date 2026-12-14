@@ -12,11 +12,14 @@ data class PerFilePlaybackState(
     /** Selected track IDs per file (`0` = explicitly disabled, `> 0` = selected track, `null` = unset). */
     val audioTrackId: Int? = null,
     val subtitleTrackId: Int? = null,
+    /** Selected secondary subtitle track ID per file (`> 0` = selected track, `null` = unset/off). */
+    val secondarySubtitleTrackId: Int? = null,
 ) {
     /** True when restoring this state would be a no-op; such rows need no reapply pass at all. */
     val isDefault: Boolean
         get() = subtitleDelaySec == 0.0 && audioDelaySec == 0.0 &&
-            audioTrackId == null && subtitleTrackId == null
+            audioTrackId == null && subtitleTrackId == null &&
+            secondarySubtitleTrackId == null
 }
 
 /**

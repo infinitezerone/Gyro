@@ -46,6 +46,9 @@ class SavePlaybackProgressUseCase @Inject constructor(
             } else {
                 null
             }
+            val savedSecondarySubTrackId = snapshot.secondarySubId.takeIf {
+                it > 0 && savedSubTrackId != null && savedSubTrackId > 0 && it != savedSubTrackId
+            }
             // Always persist the state, even all-default: an explicit zero must survive as
             // "this file was zeroed on purpose", not collapse into "never adjusted" - the
             // engine resets these properties per file, so a lost zero would let the previous
@@ -60,6 +63,7 @@ class SavePlaybackProgressUseCase @Inject constructor(
                     audioDelaySec = snapshot.audioDelaySec,
                     audioTrackId = savedAudioTrackId,
                     subtitleTrackId = savedSubTrackId,
+                    secondarySubtitleTrackId = savedSecondarySubTrackId,
                 ),
                 videoWidth = snapshot.videoDimensions.width,
                 videoHeight = snapshot.videoDimensions.height,

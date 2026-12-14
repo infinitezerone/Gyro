@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import dev.gyro.core.database.dao.FavoriteNodeDao
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
@@ -27,7 +30,7 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         MediaSyncStateEntity::class,
         SkipProfileEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -41,6 +44,14 @@ abstract class GyroDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "gyro.db"
 
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "ALTER TABLE playback_history ADD COLUMN secondarySubtitleTrackId INTEGER DEFAULT NULL"
+                )
+            }
+        }
+
         fun create(context: Context): GyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -48,6 +59,7 @@ abstract class GyroDatabase : RoomDatabase() {
                 DB_NAME
             )
                 .setDriver(BundledSQLiteDriver())
+                .addMigrations(MIGRATION_3_4)
                 // Do NOT chain fallbackToDestructiveMigrationOnDowngrade(): in room3 it overwrites
                 // requireMigration=true and breaks upgrade fallback; fallbackToDestructiveMigration
                 // already enables destructive downgrade fallback.

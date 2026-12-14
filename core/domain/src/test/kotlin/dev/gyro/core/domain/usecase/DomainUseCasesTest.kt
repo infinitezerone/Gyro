@@ -1621,6 +1621,109 @@ class DomainUseCasesTest {
     }
 
     @Test
+    fun testSaveAndRestorePerFileSecondarySubtitleTrackSelection() = runCaseTest {
+        val videoUri = TestUri("file:///movies/bilingual_sub.mkv")
+        fun seedContainerTracks() {
+            fakeBridge.properties["track-list/count"] = 3L
+            fakeBridge.properties["track-list/0/id"] = 1L
+            fakeBridge.properties["track-list/0/type"] = "audio"
+            fakeBridge.properties["track-list/0/lang"] = "eng"
+            fakeBridge.properties["track-list/0/selected"] = true
+            fakeBridge.properties["track-list/1/id"] = 1L
+            fakeBridge.properties["track-list/1/type"] = "sub"
+            fakeBridge.properties["track-list/1/lang"] = "eng"
+            fakeBridge.properties["track-list/1/codec"] = "subrip"
+            fakeBridge.properties["track-list/1/selected"] = true
+            fakeBridge.properties["track-list/2/id"] = 2L
+            fakeBridge.properties["track-list/2/type"] = "sub"
+            fakeBridge.properties["track-list/2/lang"] = "chi"
+            fakeBridge.properties["track-list/2/codec"] = "subrip"
+            fakeBridge.properties["track-list/2/selected"] = false
+        }
+
+        val session = buildSession()
+        engine.attachSurface()
+        session.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+
+        seedContainerTracks()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyDouble("time-pos", 20.0)
+        fakeBridge.emitTracksChanged()
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        session.selectTrack(TrackType.SECONDARY_SUBTITLE, 2)
+        assertEquals(2, engine.state.value.secondarySubId)
+        session.endSession(SessionEndReason.USER_EXIT)
+        runCurrent()
+
+        val savedState = historyRepo.getProgress(videoUri)?.perFileState
+        assertEquals(1, savedState?.subtitleTrackId)
+        assertEquals(2, savedState?.secondarySubtitleTrackId)
+
+        // Reopen: secondary subtitle track 2 must be restored automatically.
+        val secondSession = buildSession()
+        secondSession.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+        seedContainerTracks()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitPropertyDouble("time-pos", 20.0)
+        fakeBridge.emitTracksChanged()
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        assertEquals("2", fakeBridge.properties["secondary-sid"])
+        assertEquals(2, engine.state.value.secondarySubId)
+
+        // Disable secondary subtitle and exit: persisted secondarySubtitleTrackId must clear to null.
+        secondSession.selectTrack(TrackType.SECONDARY_SUBTITLE, 0)
+        assertEquals(0, engine.state.value.secondarySubId)
+        secondSession.endSession(SessionEndReason.USER_EXIT)
+        runCurrent()
+
+        assertEquals(null, historyRepo.getProgress(videoUri)?.perFileState?.secondarySubtitleTrackId)
+
+        val thirdSession = buildSession()
+        thirdSession.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+        seedContainerTracks()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        assertEquals("no", fakeBridge.properties["secondary-sid"])
+        assertEquals(0, engine.state.value.secondarySubId)
+
+        // Stale secondarySubtitleTrackId must NOT be restored when primary subtitle is disabled.
+        historyRepo.saveProgress(
+            uri = videoUri,
+            positionMs = 40_000L,
+            durationMs = 300_000L,
+            title = "Bilingual",
+            perFileState = dev.gyro.core.model.PerFilePlaybackState(
+                audioTrackId = 1,
+                subtitleTrackId = 0,
+                secondarySubtitleTrackId = 2,
+            ),
+        )
+        runCurrent()
+
+        val fourthSession = buildSession()
+        fourthSession.load(PlaybackSource.Single(uri = videoUri))
+        runCurrent()
+        seedContainerTracks()
+        fakeBridge.emitPropertyDouble("duration", 300.0)
+        fakeBridge.emitTracksChanged()
+        fakeBridge.emitFileLoaded()
+        runCurrent()
+
+        assertEquals("no", fakeBridge.properties["sid"])
+        assertEquals("no", fakeBridge.properties["secondary-sid"])
+        assertEquals(0, engine.state.value.secondarySubId)
+    }
+
+    @Test
     fun testAbLoop_isClearedOnExitAndNotRestoredOnReopen() = runCaseTest {
         val videoUri = TestUri("file:///movies/loop_clip.mkv")
         val session = buildSession()

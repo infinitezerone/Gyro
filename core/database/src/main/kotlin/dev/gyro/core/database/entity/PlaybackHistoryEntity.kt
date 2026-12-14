@@ -25,6 +25,7 @@ data class PlaybackHistoryEntity(
     val audioDelaySec: Double? = null,
     val audioTrackId: Int? = null,
     val subtitleTrackId: Int? = null,
+    val secondarySubtitleTrackId: Int? = null,
     val httpHeadersRaw: String = "",
 ) {
     fun toModel(): PlaybackProgress = PlaybackProgress(
@@ -55,12 +56,14 @@ data class PlaybackHistoryEntity(
                 audioDelaySec = progress.perFileState?.audioDelaySec,
                 audioTrackId = progress.perFileState?.audioTrackId,
                 subtitleTrackId = progress.perFileState?.subtitleTrackId,
+                secondarySubtitleTrackId = progress.perFileState?.secondarySubtitleTrackId,
                 httpHeadersRaw = progress.httpHeadersRaw,
             )
 
         private fun PlaybackHistoryEntity.perFileStateOrNull(): PerFilePlaybackState? {
             if (subtitleDelaySec == null && audioDelaySec == null &&
-                audioTrackId == null && subtitleTrackId == null
+                audioTrackId == null && subtitleTrackId == null &&
+                secondarySubtitleTrackId == null
             ) {
                 return null
             }
@@ -69,6 +72,7 @@ data class PlaybackHistoryEntity(
                 audioDelaySec = audioDelaySec ?: 0.0,
                 audioTrackId = audioTrackId,
                 subtitleTrackId = subtitleTrackId,
+                secondarySubtitleTrackId = secondarySubtitleTrackId,
             )
         }
     }

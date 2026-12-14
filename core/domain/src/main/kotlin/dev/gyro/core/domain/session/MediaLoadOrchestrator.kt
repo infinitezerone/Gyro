@@ -15,6 +15,7 @@ import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.SessionPhase
+import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -236,7 +237,11 @@ internal class MediaLoadOrchestrator(
 
             val savedAudioTrackId = progress?.perFileState?.audioTrackId
             val savedSubTrackId = progress?.perFileState?.subtitleTrackId
-            if ((trackPreferenceHolder.hasPreferences() || savedAudioTrackId != null || savedSubTrackId != null) &&
+            val savedSecondarySubTrackId = progress?.perFileState?.secondarySubtitleTrackId?.takeIf { it > 0 }
+            if ((trackPreferenceHolder.hasPreferences() ||
+                    savedAudioTrackId != null ||
+                    savedSubTrackId != null ||
+                    savedSecondarySubTrackId != null) &&
                 isCurrentLoad()
             ) {
                 if (awaitLoadSettled(targetUri, isCurrentLoad)) {
@@ -261,6 +266,23 @@ internal class MediaLoadOrchestrator(
                             } else if (tracks.any { it.type == TrackType.SUBTITLE && it.id == targetSub && !it.isSelected }) {
                                 engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
                             }
+                        }
+                    }
+                    if (savedSecondarySubTrackId != null) {
+                        val currentTracks = engine.state.value.tracks
+                        val activePrimarySubId = currentTracks
+                            .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
+                            ?.id
+                            ?: 0
+                        if (activePrimarySubId > 0 &&
+                            savedSecondarySubTrackId != activePrimarySubId &&
+                            currentTracks.any {
+                                it.type == TrackType.SUBTITLE &&
+                                    it.id == savedSecondarySubTrackId &&
+                                    it.subtitleKind != SubtitleTrackKind.BITMAP
+                            }
+                        ) {
+                            engine.trackManager.selectSecondarySubtitle(savedSecondarySubTrackId)
                         }
                     }
                 }
