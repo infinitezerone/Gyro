@@ -52,5 +52,5 @@
 - [ ] 预留并接入端侧离线 ASR / 翻译后端（`AiSubtitleBackendKind.ON_DEVICE_LOCAL`，如 `sherpa-onnx` + 按需模型下载管理器，并接入现有的空间清理管理体系）
 
 ### P5 · 稳定性、限流兜底与端到端测试
-- [ ] 为云端请求补充 429 限流退避、超时重试、单段失败降级（不中断整体超前队列，可局部展示原文）
-- [ ] 补充 `LiveSubtitleOrchestrator` + `MpvAudioPcmExtractor` + Fake HTTP 服务端的联调集成测试（覆盖快速 Seek 竞态、断网恢复、SRT 导出回读一致）
+- [x] 为云端请求补充 429 限流退避、超时重试、单段失败降级（不中断整体超前队列，可局部展示原文）
+- [x] 补充 `LiveSubtitleOrchestrator` + `MpvAudioPcmExtractor` + Fake HTTP 服务端的联调集成测试（覆盖快速 Seek 竞态、断网恢复、SRT 导出回读一致）

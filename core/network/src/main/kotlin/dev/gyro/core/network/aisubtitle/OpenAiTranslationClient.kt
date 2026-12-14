@@ -71,13 +71,19 @@ class OpenAiTranslationClient @Inject constructor(
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
-        val responseText = withContext(ioDispatcher) {
-            httpClient.newCall(request).execute().use { response ->
-                val rawBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw IOException("Translation HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}")
+        val responseText = executeOpenAiWithRetry {
+            withContext(ioDispatcher) {
+                httpClient.newCall(request).execute().use { response ->
+                    val rawBody = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw OpenAiHttpException(
+                            statusCode = response.code,
+                            retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
+                            message = "Translation HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}",
+                        )
+                    }
+                    rawBody
                 }
-                rawBody
             }
         }
 

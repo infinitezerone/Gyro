@@ -34,6 +34,7 @@ class LiveSubtitleOrchestrator(
     private companion object {
         const val SEEK_BACKWARD_TOLERANCE_MS = 1_000L
         const val SEEK_FORWARD_JUMP_MS = 3_500L
+        const val MAX_CONSECUTIVE_SPAN_FAILURES = 3
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -203,8 +204,20 @@ class LiveSubtitleOrchestrator(
         val speechSpans = vad.detectSpeechSpans(rawSegment)
         if (sessionEpoch.get() != context.epoch) return true
 
+        var consecutiveFailures = 0
         for (span in speechSpans) {
-            if (!processSpeechSpan(span, context)) return true
+            try {
+                if (!processSpeechSpan(span, context)) return true
+                consecutiveFailures = 0
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (sessionEpoch.get() != context.epoch) return true
+                consecutiveFailures++
+                if (consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
+                    throw t
+                }
+            }
         }
 
         if (sessionEpoch.get() == context.epoch) {
@@ -244,7 +257,13 @@ class LiveSubtitleOrchestrator(
             positionMs = spanStartMs,
             limit = context.config.contextWindowLines,
         )
-        return translator.translate(cues, contextHistory, targetLang)
+        return try {
+            translator.translate(cues, contextHistory, targetLang)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            cues
+        }
     }
 
     private fun publishRunningState(engine: SpeechTranscriptionEngine) {

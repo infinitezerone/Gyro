@@ -81,13 +81,19 @@ class OpenAiTranscriptionClient @Inject constructor(
             .post(bodyBuilder.build())
             .build()
 
-        val responseText = withContext(ioDispatcher) {
-            httpClient.newCall(request).execute().use { response ->
-                val rawBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw IOException("ASR HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}")
+        val responseText = executeOpenAiWithRetry {
+            withContext(ioDispatcher) {
+                httpClient.newCall(request).execute().use { response ->
+                    val rawBody = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw OpenAiHttpException(
+                            statusCode = response.code,
+                            retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
+                            message = "ASR HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}",
+                        )
+                    }
+                    rawBody
                 }
-                rawBody
             }
         }
 

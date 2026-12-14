@@ -202,4 +202,56 @@ class OpenAiSubtitleClientsTest {
             assertTrue(failResult.isFailure)
         }
     }
+
+    @Test
+    fun retryPolicy_retries429And503AndFailsImmediatelyOn401() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(429)
+                    .setHeader("Retry-After", "0")
+                    .setBody("rate limit"),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(503)
+                    .setBody("temporarily unavailable"),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody("""{"text":"Recovered line"}"""),
+            )
+            server.start()
+
+            val client = OpenAiTranscriptionClient(OkHttpClient(), Dispatchers.IO)
+            val cues = client.transcribe(
+                baseUrl = server.url("/v1").toString(),
+                apiKey = "sk-key",
+                model = "whisper-1",
+                segment = AudioPcmSegment(0L, 1_000L, pcm16 = byteArrayOf(1, 2)),
+                sourceLanguage = "auto",
+            )
+            assertEquals(3, server.requestCount)
+            assertEquals("Recovered line", cues.single().originalText)
+        }
+
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(401).setBody("unauthorized"))
+            server.start()
+
+            val client = OpenAiTranscriptionClient(OkHttpClient(), Dispatchers.IO)
+            val failed = runCatching {
+                client.transcribe(
+                    baseUrl = server.url("/v1").toString(),
+                    apiKey = "sk-bad",
+                    model = "whisper-1",
+                    segment = AudioPcmSegment(0L, 1_000L, pcm16 = byteArrayOf(1, 2)),
+                    sourceLanguage = "auto",
+                )
+            }
+            assertTrue(failed.isFailure)
+            assertEquals(1, server.requestCount)
+        }
+    }
 }
