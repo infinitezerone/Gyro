@@ -70,7 +70,6 @@ fun StorageManagementScreen(
     viewModel: StorageManagementViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToSubtitleFonts: () -> Unit = {},
 ) {
     val report by viewModel.report.collectAsStateWithLifecycle()
     val isClearing by viewModel.isClearing.collectAsStateWithLifecycle()
@@ -84,7 +83,6 @@ fun StorageManagementScreen(
         onBack = onBack,
         onClearAllCache = viewModel::clearAllCache,
         onClearBucket = viewModel::clearBucket,
-        onNavigateToSubtitleFonts = onNavigateToSubtitleFonts,
         modifier = modifier,
     )
 }
@@ -97,7 +95,6 @@ fun StorageManagementContent(
     onClearAllCache: ((Long) -> Unit) -> Unit,
     onClearBucket: (StorageBucketId, (Long) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToSubtitleFonts: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -171,30 +168,15 @@ fun StorageManagementContent(
                             userDataBuckets.forEachIndexed { index, bucket ->
                                 if (index > 0) GyroGroupDivider(insetStart = 38.dp)
                                 val meta = bucketUiMeta(bucket.id)
-                                val opensFonts = bucket.id == StorageBucketId.SUBTITLE_FONTS
                                 StorageBucketCleanupRow(
                                     bucket = bucket,
                                     title = stringResource(meta.titleRes),
                                     subtitle = stringResource(meta.subtitleRes),
                                     dotColor = meta.color(),
-                                    actionLabel = if (opensFonts) {
-                                        stringResource(R.string.storage_action_manage_short)
-                                    } else {
-                                        stringResource(R.string.storage_action_clear_short)
-                                    },
-                                    actionStyle = if (opensFonts) {
-                                        GyroButtonStyle.Tonal
-                                    } else {
-                                        GyroButtonStyle.Destructive
-                                    },
-                                    actionEnabled = !isClearing && (opensFonts || (bucket.clearable && bucket.bytes > 0L)),
-                                    onActionClick = {
-                                        if (opensFonts) {
-                                            onNavigateToSubtitleFonts()
-                                        } else if (bucket.clearable && bucket.bytes > 0L) {
-                                            pendingBucketConfirm = bucket
-                                        }
-                                    },
+                                    actionLabel = stringResource(R.string.storage_action_clear_short),
+                                    actionStyle = GyroButtonStyle.Destructive,
+                                    actionEnabled = !isClearing && bucket.clearable && bucket.bytes > 0L,
+                                    onActionClick = { pendingBucketConfirm = bucket },
                                 )
                             }
                         }
@@ -475,11 +457,6 @@ private fun bucketUiMeta(id: StorageBucketId): StorageBucketUiMeta = when (id) {
         titleRes = R.string.storage_bucket_external_subs_title,
         subtitleRes = R.string.storage_bucket_external_subs_subtitle,
         color = { Color(0xFF38BDF8) },
-    )
-    StorageBucketId.SUBTITLE_FONTS -> StorageBucketUiMeta(
-        titleRes = R.string.storage_bucket_subtitle_fonts_title,
-        subtitleRes = R.string.storage_bucket_subtitle_fonts_subtitle,
-        color = { Color(0xFFF472B6) },
     )
     StorageBucketId.CUSTOM_SHADERS -> StorageBucketUiMeta(
         titleRes = R.string.storage_bucket_custom_shaders_title,

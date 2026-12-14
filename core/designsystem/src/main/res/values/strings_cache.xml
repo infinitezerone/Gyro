@@ -16,7 +16,6 @@
     <string name="storage_action_clear_all_cache">一键清理全部缓存</string>
     <string name="storage_action_clear_all_cache_fmt">一键清理缓存 · %1$s</string>
     <string name="storage_action_clear_short">清理</string>
-    <string name="storage_action_manage_short">管理</string>
     <string name="storage_section_temp_cache">临时缓存（可自动重建）</string>
     <string name="storage_section_saved_resources">已保存资源（需手动管理）</string>
     <string name="storage_measuring">计算中…</string>
@@ -34,8 +33,6 @@
 
     <string name="storage_bucket_external_subs_title">已关联外挂字幕</string>
     <string name="storage_bucket_external_subs_subtitle">单文件手动加载的外挂字幕本地副本</string>
-    <string name="storage_bucket_subtitle_fonts_title">自定义字幕字体</string>
-    <string name="storage_bucket_subtitle_fonts_subtitle">已导入的 .ttf / .otf 字体文件，点击进入字体管理</string>
     <string name="storage_bucket_custom_shaders_title">自定义着色器</string>
     <string name="storage_bucket_custom_shaders_subtitle">已导入的 .glsl 后处理着色器文件</string>
 

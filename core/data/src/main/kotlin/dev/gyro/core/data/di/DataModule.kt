@@ -32,7 +32,6 @@ import dev.gyro.core.data.storage.ExternalSubtitlesBucketProvider
 import dev.gyro.core.data.storage.ShaderCacheBucketProvider
 import dev.gyro.core.data.storage.StorageBucketProvider
 import dev.gyro.core.data.storage.SubtitleCacheBucketProvider
-import dev.gyro.core.data.storage.SubtitleFontsBucketProvider
 import dev.gyro.core.data.storage.ThumbnailCacheBucketProvider
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
@@ -174,11 +173,5 @@ interface DataModule {
     @IntoSet
     fun bindExternalSubtitlesBucketProvider(
         impl: ExternalSubtitlesBucketProvider,
-    ): StorageBucketProvider
-
-    @Binds
-    @IntoSet
-    fun bindSubtitleFontsBucketProvider(
-        impl: SubtitleFontsBucketProvider,
     ): StorageBucketProvider
 }

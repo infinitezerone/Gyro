@@ -70,8 +70,8 @@ class DefaultAppCacheRepositoryTest {
             val extSubDir = File(filesDir, "external_subtitles").apply { mkdirs() }
             File(extSubDir, "deadbeef.srt").writeBytes(ByteArray(500))
 
-            val fontsDir = File(filesDir, "sub_fonts").apply { mkdirs() }
-            File(fontsDir, "font.ttf").writeBytes(ByteArray(1024))
+            val shadersDir = File(filesDir, "shaders/custom").apply { mkdirs() }
+            File(shadersDir, "upscale.glsl").writeBytes(ByteArray(1024))
 
             val repo = DefaultAppCacheRepository(
                 cacheDir = cacheDir,
@@ -95,9 +95,9 @@ class DefaultAppCacheRepositoryTest {
                         dir = extSubDir,
                     ),
                     fakeDirBucketProvider(
-                        id = StorageBucketId.SUBTITLE_FONTS,
+                        id = StorageBucketId.CUSTOM_SHADERS,
                         group = StorageBucketGroup.USER_DATA,
-                        dir = fontsDir,
+                        dir = shadersDir,
                         clearable = false,
                     ),
                 ),
@@ -126,8 +126,8 @@ class DefaultAppCacheRepositoryTest {
             val extSubDir = File(filesDir, "external_subtitles").apply { mkdirs() }
             val extFile = File(extSubDir, "kept.srt").apply { writeBytes(ByteArray(400)) }
 
-            val fontsDir = File(filesDir, "sub_fonts").apply { mkdirs() }
-            val fontFile = File(fontsDir, "kept.ttf").apply { writeBytes(ByteArray(800)) }
+            val shadersDir = File(filesDir, "shaders/custom").apply { mkdirs() }
+            val shaderFile = File(shadersDir, "kept.glsl").apply { writeBytes(ByteArray(800)) }
 
             val repo = DefaultAppCacheRepository(
                 cacheDir = cacheDir,
@@ -146,9 +146,9 @@ class DefaultAppCacheRepositoryTest {
                         clearable = true,
                     ),
                     fakeDirBucketProvider(
-                        id = StorageBucketId.SUBTITLE_FONTS,
+                        id = StorageBucketId.CUSTOM_SHADERS,
                         group = StorageBucketGroup.USER_DATA,
-                        dir = fontsDir,
+                        dir = shadersDir,
                         clearable = false,
                     ),
                 ),
@@ -160,11 +160,11 @@ class DefaultAppCacheRepositoryTest {
             assertFalse(residualFile.exists())
             // User data must NEVER be removed by clearCache().
             assertTrue(extFile.isFile)
-            assertTrue(fontFile.isFile)
+            assertTrue(shaderFile.isFile)
 
             // Non-clearable bucket returns 0 and stays intact.
-            assertEquals(0L, repo.clearBucket(StorageBucketId.SUBTITLE_FONTS))
-            assertTrue(fontFile.isFile)
+            assertEquals(0L, repo.clearBucket(StorageBucketId.CUSTOM_SHADERS))
+            assertTrue(shaderFile.isFile)
 
             // Explicitly clearing EXTERNAL_SUBTITLES removes it.
             assertEquals(400L, repo.clearBucket(StorageBucketId.EXTERNAL_SUBTITLES))

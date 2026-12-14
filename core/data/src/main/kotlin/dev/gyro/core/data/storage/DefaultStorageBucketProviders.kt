@@ -8,7 +8,6 @@ import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
-import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.StorageBucketGroup
 import dev.gyro.core.model.StorageBucketId
 import dev.gyro.core.model.StorageBucketUsage
@@ -162,28 +161,4 @@ class ExternalSubtitlesBucketProvider @Inject constructor(
         val after = externalSubtitleStore.measureUsage().first
         return (before - after).coerceAtLeast(0L)
     }
-}
-
-@Singleton
-class SubtitleFontsBucketProvider @Inject constructor(
-    @ApplicationContext private val context: Context,
-    @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
-) : StorageBucketProvider {
-
-    override val id: StorageBucketId = StorageBucketId.SUBTITLE_FONTS
-    override val group: StorageBucketGroup = StorageBucketGroup.USER_DATA
-    override val clearable: Boolean = false
-
-    override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
-        val (bytes, count) = measureDirectoryUsage(File(context.filesDir, SUBTITLE_FONTS_DIR_NAME))
-        StorageBucketUsage(
-            id = id,
-            group = group,
-            bytes = bytes,
-            itemCount = count,
-            clearable = clearable,
-        )
-    }
-
-    override suspend fun clear(): Long = 0L
 }

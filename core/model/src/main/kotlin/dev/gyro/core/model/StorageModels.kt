@@ -19,7 +19,6 @@ enum class StorageBucketId {
     SHADER_CACHE,
     OTHER_CACHE,
     EXTERNAL_SUBTITLES,
-    SUBTITLE_FONTS,
     CUSTOM_SHADERS,
 }
 

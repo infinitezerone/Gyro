@@ -566,9 +566,6 @@ fun GyroNavDisplay(
                     onBack = {
                         if (appState.popBack() == null) onFinish()
                     },
-                    onNavigateToSubtitleFonts = {
-                        appState.navigateToSubtitleFonts()
-                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
