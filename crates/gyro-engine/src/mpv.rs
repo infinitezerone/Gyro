@@ -64,6 +64,23 @@ pub const MPV_RENDER_FRAME_INFO_REDRAW: u64 = 1 << 1;
 pub const MPV_RENDER_UPDATE_FRAME: u64 = 1;
 
 #[repr(C)]
+pub struct MpvEvent {
+    pub event_id: c_int,
+    pub error: c_int,
+    pub reply_userdata: u64,
+    pub data: *mut c_void,
+}
+
+#[repr(C)]
+pub struct MpvEventEndFile {
+    pub reason: c_int,
+    pub error: c_int,
+    pub playlist_entry_id: i64,
+    pub playlist_insert_id: i64,
+    pub playlist_insert_num_entries: c_int,
+}
+
+#[repr(C)]
 pub struct MpvRenderParam {
     pub param_type: c_int,
     pub data: *mut c_void,

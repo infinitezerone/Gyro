@@ -108,6 +108,18 @@ internal object GyroNative {
     external fun isZeroCopySafe(): Boolean
     external fun getGpuRenderer(): String
 
+    // ---------- Headless Lookahead Audio Extraction ----------
+    external fun extractAudioPcmToFile(
+        uri: String,
+        outputPath: String,
+        audioTrackIndex: Int,
+        fromMs: Long,
+        maxDurationMs: Long,
+        httpHeaders: String?
+    ): Boolean
+
+    external fun cancelAudioExtraction()
+
     // ---------- Native Callback Dispatchers (Called from Rust) ----------
 
     @JvmStatic

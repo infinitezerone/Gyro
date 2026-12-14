@@ -337,6 +337,16 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             sig: "()J".into(),
             fn_ptr: native_current_epoch as *mut c_void,
         },
+        jni::NativeMethod {
+            name: "extractAudioPcmToFile".into(),
+            sig: "(Ljava/lang/String;Ljava/lang/String;IJJLjava/lang/String;)Z".into(),
+            fn_ptr: native_extract_audio_pcm_to_file as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "cancelAudioExtraction".into(),
+            sig: "()V".into(),
+            fn_ptr: native_cancel_audio_extraction as *mut c_void,
+        },
     ];
     env.register_native_methods(class, &methods)
 }
@@ -1143,5 +1153,58 @@ jni_fn! {
             let _ = (env, bitmap, include_subtitles);
             0
         }
+    }
+}
+
+jni_fn! {
+    fn native_extract_audio_pcm_to_file(
+        env: JNIEnv,
+        _class: JClass,
+        uri: JString,
+        output_path: JString,
+        audio_track_index: jint,
+        from_ms: jlong,
+        max_duration_ms: jlong,
+        http_headers: JString
+    ) -> jboolean, default = 0; {
+        let mut env = env;
+        let uri_str = match jstr_to_cstring(&mut env, &uri) {
+            Ok(c) => c.to_string_lossy().into_owned(),
+            Err(_) => return 0,
+        };
+        let path_str = match jstr_to_cstring(&mut env, &output_path) {
+            Ok(c) => c.to_string_lossy().into_owned(),
+            Err(_) => return 0,
+        };
+        let headers_str = if http_headers.is_null() {
+            None
+        } else {
+            jstr_to_cstring(&mut env, &http_headers)
+                .ok()
+                .map(|c| c.to_string_lossy().into_owned())
+        };
+        match crate::audio_extract::extract_pcm_to_file(
+            &uri_str,
+            &path_str,
+            audio_track_index,
+            from_ms,
+            max_duration_ms,
+            headers_str.as_deref(),
+        ) {
+            Ok(()) => 1,
+            Err(err) => {
+                nlog(&format!("audio_extract: {err}"));
+                0
+            }
+        }
+    }
+}
+
+jni_fn! {
+    fn native_cancel_audio_extraction(
+        _env: JNIEnv,
+        _class: JClass
+    ) {
+        crate::audio_extract::cancel_audio_extraction();
     }
 }

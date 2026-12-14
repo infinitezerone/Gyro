@@ -1,0 +1,26 @@
+package dev.gyro.core.domain.aisubtitle
+
+import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.engine.api.AudioPcmExtractor
+
+/**
+ * 将 `:core:engine-api` 的 [AudioPcmExtractor] 适配为 AI 实时字幕编排器的 [LookaheadAudioFeeder]。
+ */
+class EngineLookaheadAudioFeeder(
+    private val extractor: AudioPcmExtractor,
+    private val httpHeadersProvider: () -> String? = { null },
+) : LookaheadAudioFeeder {
+
+    override suspend fun readSegment(
+        mediaUri: String,
+        audioTrackIndex: Int?,
+        fromMs: Long,
+        maxDurationMs: Long,
+    ): AudioPcmSegment? = extractor.extractPcm(
+        mediaUri = mediaUri,
+        audioTrackIndex = audioTrackIndex,
+        fromMs = fromMs,
+        maxDurationMs = maxDurationMs,
+        httpHeadersRaw = httpHeadersProvider(),
+    )
+}

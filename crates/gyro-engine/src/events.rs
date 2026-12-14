@@ -13,9 +13,9 @@ use std::thread::JoinHandle;
 
 use crate::logic::{FrameCounter, FrameHealthMonitor, SampleThrottle};
 use crate::mpv::{
-    mpv_handle, mpv_handle_guarded, with_api, MpvApi, HANDLE_VALID, JAVA_EVENT_FIRST_FRAME,
-    JAVA_EVENT_RENDER_BACKEND, MPV_END_FILE_REASON_EOF, MPV_ERROR_SUCCESS, MPV_EVENT_END_FILE,
-    MPV_EVENT_FILE_LOADED, MPV_EVENT_LOG_MESSAGE, MPV_EVENT_PLAYBACK_RESTART,
+    mpv_handle, mpv_handle_guarded, with_api, MpvApi, MpvEvent, MpvEventEndFile, HANDLE_VALID,
+    JAVA_EVENT_FIRST_FRAME, JAVA_EVENT_RENDER_BACKEND, MPV_END_FILE_REASON_EOF, MPV_ERROR_SUCCESS,
+    MPV_EVENT_END_FILE, MPV_EVENT_FILE_LOADED, MPV_EVENT_LOG_MESSAGE, MPV_EVENT_PLAYBACK_RESTART,
     MPV_EVENT_PROPERTY_CHANGE, MPV_EVENT_SHUTDOWN, MPV_EVENT_START_FILE, MPV_FORMAT_DOUBLE,
     MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_STRING,
 };
@@ -184,14 +184,6 @@ pub fn call_static(env: &mut JNIEnv, name: &str, sig: &str, args: &[JValue]) {
 }
 
 #[repr(C)]
-struct MpvEvent {
-    event_id: c_int,
-    error: c_int,
-    reply_userdata: u64,
-    data: *mut c_void,
-}
-
-#[repr(C)]
 struct MpvEventProperty {
     name: *const c_char,
     format: c_int,
@@ -204,15 +196,6 @@ struct MpvEventLogMessage {
     level: *const c_char,
     text: *const c_char,
     log_level: c_int,
-}
-
-#[repr(C)]
-struct MpvEventEndFile {
-    reason: c_int,
-    error: c_int,
-    playlist_entry_id: i64,
-    playlist_insert_id: i64,
-    playlist_insert_num_entries: c_int,
 }
 
 fn is_throttled_property(name: &str) -> bool {
