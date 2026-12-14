@@ -2,17 +2,26 @@ package dev.gyro.core.data.thumbnail
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.request.CachePolicy
 import coil3.request.Options
 import coil3.size.Dimension
 import coil3.size.Size
+import coil3.toUri
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import io.mockk.verify
+import java.io.File
 import kotlinx.coroutines.test.runTest
+import okio.Path.Companion.toOkioPath
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -29,6 +38,7 @@ class ContentThumbnailFetcherTest {
     fun setUp() {
         mockkStatic(Uri::class)
         every { context.contentResolver } returns contentResolver
+        every { Uri.parse(any()) } returns mockk(relaxed = true)
     }
 
     @After
@@ -38,9 +48,7 @@ class ContentThumbnailFetcherTest {
 
     @Test
     fun factory_returnsNullForNonContentUri() {
-        val fileUri = mockk<Uri> {
-            every { scheme } returns "file"
-        }
+        val fileUri = "file:///storage/emulated/0/Movies/test.mp4".toUri()
         val factory = ContentThumbnailFetcher.Factory(context)
 
         val fetcher = factory.create(fileUri, options, imageLoader)
@@ -49,9 +57,7 @@ class ContentThumbnailFetcherTest {
 
     @Test
     fun factory_createsFetcherForContentUri() {
-        val contentUri = mockk<Uri> {
-            every { scheme } returns "content"
-        }
+        val contentUri = "content://media/external/video/media/42".toUri()
         val factory = ContentThumbnailFetcher.Factory(context)
 
         val fetcher = factory.create(contentUri, options, imageLoader)
@@ -73,5 +79,40 @@ class ContentThumbnailFetcherTest {
 
         // 应当静默捕获异常并返回 null，由下游的 VideoFrameDecoder 接管
         assertNull(result)
+    }
+
+    @Test
+    fun fetch_returnsDiskCachedThumbnailWithoutCallingContentResolver() = runTest {
+        val cacheFile = File.createTempFile("thumb_cache_", ".jpg").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+            deleteOnExit()
+        }
+        val contentUri = mockk<Uri> {
+            every { scheme } returns "content"
+            every { this@mockk.toString() } returns "content://media/external/video/media/42"
+        }
+        val snapshot = mockk<DiskCache.Snapshot>(relaxed = true) {
+            every { data } returns cacheFile.toOkioPath()
+        }
+        val diskCache = mockk<DiskCache> {
+            every { openSnapshot(any()) } returns snapshot
+        }
+        every { options.size } returns Size(Dimension.Pixels(240), Dimension.Pixels(135))
+        every { options.diskCachePolicy } returns CachePolicy.ENABLED
+
+        mockkStatic(BitmapFactory::class)
+        val cachedBitmap = mockk<Bitmap>(relaxed = true)
+        every { BitmapFactory.decodeFile(cacheFile.absolutePath) } returns cachedBitmap
+
+        val fetcher = ContentThumbnailFetcher(context, contentUri, options, diskCache)
+        val result = fetcher.fetch()
+
+        assertNotNull(result)
+        assertEquals(
+            "content_thumb:content://media/external/video/media/42:240x135",
+            ContentThumbnailFetcher.diskCacheKey(contentUri, 240, 135),
+        )
+        verify(exactly = 0) { contentResolver.loadThumbnail(any(), any(), any()) }
+        verify(exactly = 1) { snapshot.close() }
     }
 }

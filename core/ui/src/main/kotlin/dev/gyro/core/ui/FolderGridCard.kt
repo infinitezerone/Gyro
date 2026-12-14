@@ -171,8 +171,12 @@ fun FolderCardIcon(
         modifier = modifier,
         previewContent = thumbnailUri?.let { uri ->
             {
+                // Share the default 320x180 size key with VideoCard so folder covers and video
+                // items reuse the same memory and disk cache entries without placeholder flicker.
                 VideoThumbnail(
                     uri = uri,
+                    crossfade = false,
+                    showPlaceholder = false,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

@@ -2,8 +2,10 @@ package dev.gyro.core.data.thumbnail
 
 import android.content.Context
 import coil3.ImageLoader
+import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.video.VideoFrameDecoder
+import okio.Path.Companion.toOkioPath
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
@@ -24,7 +26,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
  */
 object VideoThumbnailLoader {
     private const val MAX_MEMORY_CACHE_PERCENT = 0.12
-    private const val MAX_CONCURRENT_FETCHERS = 4
+    private const val MAX_DISK_CACHE_BYTES = 64L * 1024L * 1024L
+    private const val DISK_CACHE_DIR_NAME = "coil3_disk_cache"
+    private const val MAX_CONCURRENT_FETCHERS = 6
     private const val MAX_CONCURRENT_DECODERS = 2
     private const val IDLE_THREAD_KEEP_ALIVE_SECONDS = 30L
 
@@ -38,6 +42,12 @@ object VideoThumbnailLoader {
                 .memoryCache {
                     MemoryCache.Builder()
                         .maxSizePercent(appContext, MAX_MEMORY_CACHE_PERCENT)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(appContext.cacheDir.resolve(DISK_CACHE_DIR_NAME).toOkioPath())
+                        .maxSizeBytes(MAX_DISK_CACHE_BYTES)
                         .build()
                 }
                 .fetcherCoroutineContext(newBoundedDispatcher("gyro-thumb-fetch", MAX_CONCURRENT_FETCHERS))
