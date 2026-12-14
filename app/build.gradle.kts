@@ -57,9 +57,6 @@ android {
         buildConfigField("String", "MPV_VERSION", "\"$bundledMpvVersion\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            abiFilters += nativeAbis
-        }
     }
 
     packaging {
