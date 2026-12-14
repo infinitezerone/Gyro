@@ -361,4 +361,79 @@ class LiveSubtitleOrchestratorTest {
 
         workerScope.cancel()
     }
+
+    @Test
+    fun windowCues_areBatchTranslatedTogetherWithNonOverlappingReadingPadding() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? = if (fromMs > 0L) {
+                null
+            } else {
+                AudioPcmSegment(0L, 15_000L, pcm16 = byteArrayOf(1, 2, 3, 4))
+            }
+        }
+        val vad = object : SpeechActivityDetector {
+            override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
+                listOf(
+                    AudioPcmSegment(1_000L, 1_400L, pcm16 = byteArrayOf(1)),
+                    AudioPcmSegment(2_000L, 2_300L, pcm16 = byteArrayOf(2)),
+                    AudioPcmSegment(5_000L, 5_500L, pcm16 = byteArrayOf(3)),
+                )
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "batch-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "ja_${segment.startMs}"))
+        }
+        val translationBatches = mutableListOf<Int>()
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "batch-translator"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>,
+                contextHistory: List<LiveSubtitleCue>,
+                targetLanguage: String,
+            ): List<LiveSubtitleCue> {
+                translationBatches += cues.size
+                return cues.map { it.copy(translatedText = "zh_${it.originalText}") }
+            }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            vad = vad,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            translationEngine = translator,
+            config = AiSubtitleConfig(lookaheadWindowMs = 25_000L, chunkDurationMs = 15_000L, targetLanguage = "zh-CN"),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(3), translationBatches)
+        val cues = orchestrator.snapshotCues()
+        assertEquals(3, cues.size)
+        // Cue 0 (1000..1400) padded to 1950 (clamped before Cue 1 at 2000 - 50)
+        assertEquals(1_950L, cues[0].endMs)
+        // Cue 1 (2000..2300) padded to min display 1200ms -> 3200
+        assertEquals(3_200L, cues[1].endMs)
+        // Cue 2 (5000..5500) padded to min display 1200ms -> 6200
+        assertEquals(6_200L, cues[2].endMs)
+
+        workerScope.cancel()
+    }
 }

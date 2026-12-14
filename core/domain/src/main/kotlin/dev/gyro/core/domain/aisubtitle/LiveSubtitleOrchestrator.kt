@@ -38,6 +38,9 @@ class LiveSubtitleOrchestrator(
         const val MAX_CONSECUTIVE_SPAN_FAILURES = 3
         const val TAIL_CLIP_GUARD_MS = 250L
         const val MIN_DEFER_ADVANCE_MS = 500L
+        const val CUE_TAIL_HOLD_MS = 400L
+        const val MIN_CUE_DISPLAY_MS = 1_200L
+        const val CUE_GAP_MS = 50L
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -222,15 +225,42 @@ class LiveSubtitleOrchestrator(
         val spansToProcess = if (deferTail) speechSpans.dropLast(1) else speechSpans
         val coveredEndMs = lastSpan?.startMs?.takeIf { deferTail } ?: rawSegment.endMs
 
+        val (windowCues, chunkHadFailure) = transcribeWindowSpans(spansToProcess, context)
+
+        if (windowCues.isNotEmpty() && sessionEpoch.get() == context.epoch) {
+            val paddedCues = applyReadingTimePadding(windowCues, hardLimitMs = coveredEndMs)
+            val finalized = translateIfAvailable(paddedCues, paddedCues.first().startMs, context)
+            if (sessionEpoch.get() != context.epoch) return true
+            cache.upsertCues(finalized)
+        }
+
+        if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
+            cache.markCovered(rawSegment.startMs, coveredEndMs)
+            publishRunningState(context.transcriptionEngine)
+        } else if (windowCues.isNotEmpty() && sessionEpoch.get() == context.epoch) {
+            publishRunningState(context.transcriptionEngine)
+        }
+        return !chunkHadFailure
+    }
+
+    private suspend fun transcribeWindowSpans(
+        spans: List<AudioPcmSegment>,
+        context: LookaheadContext,
+    ): Pair<List<LiveSubtitleCue>, Boolean> {
         var chunkHadFailure = false
-        for (span in spansToProcess) {
+        val windowCues = mutableListOf<LiveSubtitleCue>()
+        for (span in spans) {
             try {
-                if (!processSpeechSpan(span, context)) return true
+                if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
+                val recognized = context.transcriptionEngine.transcribe(span, context.config.sourceLanguage)
+                if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
+                onLog("asr ok ${span.startMs}..${span.endMs}ms cues=${recognized.size} preview=${recognized.firstOrNull()?.originalText?.take(40).orEmpty()}")
+                windowCues += recognized
                 context.consecutiveFailures = 0
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                if (sessionEpoch.get() != context.epoch) return true
+                if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
                 chunkHadFailure = true
                 context.consecutiveFailures++
                 onLog("span failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES): ${t.message}")
@@ -239,29 +269,26 @@ class LiveSubtitleOrchestrator(
                 }
             }
         }
-
-        if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
-            cache.markCovered(rawSegment.startMs, coveredEndMs)
-            publishRunningState(context.transcriptionEngine)
-        }
-        return !chunkHadFailure
+        return windowCues to chunkHadFailure
     }
 
-    private suspend fun processSpeechSpan(
-        span: AudioPcmSegment,
-        context: LookaheadContext,
-    ): Boolean {
-        if (sessionEpoch.get() != context.epoch) return false
-        val recognized = context.transcriptionEngine.transcribe(span, context.config.sourceLanguage)
-        if (sessionEpoch.get() != context.epoch) return false
-        onLog("asr ok ${span.startMs}..${span.endMs}ms cues=${recognized.size} preview=${recognized.firstOrNull()?.originalText?.take(40).orEmpty()}")
-        if (recognized.isEmpty()) return true
-
-        val finalized = translateIfAvailable(recognized, span.startMs, context)
-        if (sessionEpoch.get() != context.epoch) return false
-        cache.upsertCues(finalized)
-        publishRunningState(context.transcriptionEngine)
-        return true
+    private fun applyReadingTimePadding(
+        cues: List<LiveSubtitleCue>,
+        hardLimitMs: Long,
+    ): List<LiveSubtitleCue> {
+        if (cues.isEmpty()) return emptyList()
+        val sorted = cues.sortedBy { it.startMs }
+        return sorted.mapIndexed { index, cue ->
+            val desiredEnd = maxOf(cue.endMs + CUE_TAIL_HOLD_MS, cue.startMs + MIN_CUE_DISPLAY_MS)
+            val nextStart = sorted.getOrNull(index + 1)?.startMs
+            val upperBound = when {
+                nextStart != null -> (nextStart - CUE_GAP_MS).coerceAtLeast(cue.endMs)
+                hardLimitMs >= cue.endMs -> hardLimitMs
+                else -> desiredEnd
+            }
+            val finalEnd = desiredEnd.coerceAtMost(upperBound).coerceAtLeast(cue.endMs)
+            cue.copy(endMs = finalEnd)
+        }
     }
 
     private suspend fun translateIfAvailable(

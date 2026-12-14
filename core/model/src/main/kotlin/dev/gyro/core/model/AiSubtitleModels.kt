@@ -59,8 +59,8 @@ data class LiveSubtitleCue(
 data class AiSubtitleConfig(
     val sourceLanguage: String = "auto",
     val targetLanguage: String? = null,
-    val lookaheadWindowMs: Long = 12_000L,
-    val chunkDurationMs: Long = 5_000L,
+    val lookaheadWindowMs: Long = 25_000L,
+    val chunkDurationMs: Long = 15_000L,
     val contextWindowLines: Int = 3,
 )
 
@@ -80,8 +80,8 @@ data class AiSubtitleSettings(
     val translationModel: String = DEFAULT_TRANSLATION_MODEL,
     val sourceLanguage: String = "auto",
     val targetLanguage: String = "zh-CN",
-    val lookaheadWindowMs: Long = 12_000L,
-    val chunkDurationMs: Long = 5_000L,
+    val lookaheadWindowMs: Long = 25_000L,
+    val chunkDurationMs: Long = 15_000L,
     val contextWindowLines: Int = 3,
     val showBilingual: Boolean = true,
     val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
@@ -173,6 +173,11 @@ object OnDeviceAsrModelCatalog {
         "https://hk.gh-proxy.org/",
         "https://ghproxy.net/",
     )
+
+    const val TEN_VAD_FILE_NAME = "ten-vad.onnx"
+    const val TEN_VAD_URL = "$RELEASE_BASE/$TEN_VAD_FILE_NAME"
+    val TEN_VAD_CANDIDATE_URLS: List<String> =
+        MIRROR_PREFIXES.map { "$it$TEN_VAD_URL" } + TEN_VAD_URL
 
     const val SILERO_VAD_FILE_NAME = "silero_vad_v5.onnx"
     const val SILERO_VAD_URL = "$RELEASE_BASE/$SILERO_VAD_FILE_NAME"

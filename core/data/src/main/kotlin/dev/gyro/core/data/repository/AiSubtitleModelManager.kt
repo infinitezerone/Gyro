@@ -97,8 +97,10 @@ class DefaultAiSubtitleModelManager internal constructor(
     }
 
     override fun resolveSileroVadFile(): File? {
-        val file = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
-        return file.takeIf { it.isFile && it.length() > MIN_VALID_VAD_BYTES }
+        val tenVad = File(rootDir, OnDeviceAsrModelCatalog.TEN_VAD_FILE_NAME)
+        if (tenVad.isFile && tenVad.length() > MIN_VALID_VAD_BYTES) return tenVad
+        val silero = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
+        return silero.takeIf { it.isFile && it.length() > MIN_VALID_VAD_BYTES }
     }
 
     override fun cancelDownload(id: OnDeviceAsrModelId) {
@@ -286,11 +288,11 @@ class DefaultAiSubtitleModelManager internal constructor(
             return existing
         }
         rootDir.mkdirs()
-        val target = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
-        val part = File(rootDir, "${OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME}.part")
+        val target = File(rootDir, OnDeviceAsrModelCatalog.TEN_VAD_FILE_NAME)
+        val part = File(rootDir, "${OnDeviceAsrModelCatalog.TEN_VAD_FILE_NAME}.part")
         try {
             downloadWithMirrorFallback(
-                urls = OnDeviceAsrModelCatalog.SILERO_VAD_CANDIDATE_URLS,
+                urls = OnDeviceAsrModelCatalog.TEN_VAD_CANDIDATE_URLS,
                 destFile = part,
                 modelId = modelIdForCancel,
                 onProgress = { _, _, _ -> },

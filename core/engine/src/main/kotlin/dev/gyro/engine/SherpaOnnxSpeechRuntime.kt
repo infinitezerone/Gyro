@@ -10,6 +10,7 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.k2fsa.sherpa.onnx.TenVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import dev.gyro.core.model.AudioPcmSegment
@@ -52,19 +53,20 @@ class SherpaOnnxSpeechRuntime(
             activeVad.reset()
             val floatSamples = pcm16LeToFloatArray(segment.pcm16)
             val result = mutableListOf<AudioPcmSegment>()
+            val windowSize = if (isTenVadModel(vadModelPath)) TEN_VAD_WINDOW_SIZE else SILERO_VAD_WINDOW_SIZE
 
             var offset = 0
-            val window = FloatArray(VAD_WINDOW_SIZE)
+            val window = FloatArray(windowSize)
             while (offset < floatSamples.size) {
-                val count = minOf(VAD_WINDOW_SIZE, floatSamples.size - offset)
+                val count = minOf(windowSize, floatSamples.size - offset)
                 java.util.Arrays.fill(window, 0f)
                 System.arraycopy(floatSamples, offset, window, 0, count)
                 activeVad.acceptWaveform(window)
-                drainVadSegments(activeVad, segment, result)
-                offset += VAD_WINDOW_SIZE
+                drainVadSegments(activeVad, segment, floatSamples, result)
+                offset += windowSize
             }
             activeVad.flush()
-            drainVadSegments(activeVad, segment, result)
+            drainVadSegments(activeVad, segment, floatSamples, result)
             activeVad.reset()
             result
         }
@@ -110,23 +112,35 @@ class SherpaOnnxSpeechRuntime(
     private fun drainVadSegments(
         activeVad: Vad,
         sourceSegment: AudioPcmSegment,
+        sourceSamples: FloatArray,
         out: MutableList<AudioPcmSegment>,
     ) {
+        val sampleRate = sourceSegment.sampleRateHz
+        val padSamples = ((VAD_EDGE_PADDING_MS * sampleRate) / 1000L).toInt()
         while (!activeVad.empty()) {
             val speech = activeVad.front()
             activeVad.pop()
-            if (speech.samples.isNotEmpty()) {
-                val startOffsetMs = (speech.start * 1000L) / sourceSegment.sampleRateHz
-                val durationMs = (speech.samples.size * 1000L) / sourceSegment.sampleRateHz
-                val segStartMs = sourceSegment.startMs + startOffsetMs
-                out += AudioPcmSegment(
-                    startMs = segStartMs,
-                    endMs = segStartMs + durationMs.coerceAtLeast(1L),
-                    sampleRateHz = sourceSegment.sampleRateHz,
-                    channels = 1,
-                    pcm16 = floatArrayToPcm16Le(speech.samples),
-                )
-            }
+            if (speech.samples.isEmpty()) continue
+            val rawDurationMs = (speech.samples.size * 1000L) / sampleRate
+            if (rawDurationMs < MIN_SPEECH_MS) continue
+
+            val rawStartIdx = speech.start.toInt().coerceIn(0, sourceSamples.size)
+            val rawEndIdx = (rawStartIdx + speech.samples.size).coerceIn(rawStartIdx, sourceSamples.size)
+            val paddedStartIdx = (rawStartIdx - padSamples).coerceAtLeast(0)
+            val paddedEndIdx = (rawEndIdx + padSamples).coerceAtMost(sourceSamples.size)
+            if (paddedEndIdx <= paddedStartIdx) continue
+
+            val paddedSlice = sourceSamples.copyOfRange(paddedStartIdx, paddedEndIdx)
+            val startOffsetMs = (paddedStartIdx * 1000L) / sampleRate
+            val durationMs = (paddedSlice.size * 1000L) / sampleRate
+            val segStartMs = sourceSegment.startMs + startOffsetMs
+            out += AudioPcmSegment(
+                startMs = segStartMs,
+                endMs = segStartMs + durationMs.coerceAtLeast(1L),
+                sampleRateHz = sampleRate,
+                channels = 1,
+                pcm16 = floatArrayToPcm16Le(paddedSlice),
+            )
         }
     }
 
@@ -136,21 +150,37 @@ class SherpaOnnxSpeechRuntime(
             return current
         }
         current?.release()
-        val sileroConfig = SileroVadModelConfig(
-            model = vadModelPath,
-            threshold = 0.45f,
-            minSilenceDuration = 0.50f,
-            minSpeechDuration = 0.25f,
-            windowSize = VAD_WINDOW_SIZE,
-            maxSpeechDuration = 15.0f,
-        )
-        val vadConfig = VadModelConfig(
-            sileroVadModelConfig = sileroConfig,
-            sampleRate = sampleRateHz,
-            numThreads = 2,
-            provider = "cpu",
-            debug = false,
-        )
+        val vadConfig = if (isTenVadModel(vadModelPath)) {
+            VadModelConfig(
+                tenVadModelConfig = TenVadModelConfig(
+                    model = vadModelPath,
+                    threshold = 0.50f,
+                    minSilenceDuration = 0.50f,
+                    minSpeechDuration = 0.25f,
+                    windowSize = TEN_VAD_WINDOW_SIZE,
+                    maxSpeechDuration = 15.0f,
+                ),
+                sampleRate = sampleRateHz,
+                numThreads = 2,
+                provider = "cpu",
+                debug = false,
+            )
+        } else {
+            VadModelConfig(
+                sileroVadModelConfig = SileroVadModelConfig(
+                    model = vadModelPath,
+                    threshold = 0.45f,
+                    minSilenceDuration = 0.50f,
+                    minSpeechDuration = 0.25f,
+                    windowSize = SILERO_VAD_WINDOW_SIZE,
+                    maxSpeechDuration = 15.0f,
+                ),
+                sampleRate = sampleRateHz,
+                numThreads = 2,
+                provider = "cpu",
+                debug = false,
+            )
+        }
         val created = Vad(assetManager = null, config = vadConfig)
         vad = created
         loadedVadPath = vadModelPath
@@ -397,6 +427,12 @@ internal fun floatArrayToPcm16Le(samples: FloatArray): ByteArray {
     return bytes
 }
 
-private const val VAD_WINDOW_SIZE = 512
+private fun isTenVadModel(vadModelPath: String): Boolean =
+    File(vadModelPath).name.contains("ten-vad", ignoreCase = true)
+
+private const val TEN_VAD_WINDOW_SIZE = 256
+private const val SILERO_VAD_WINDOW_SIZE = 512
+private const val VAD_EDGE_PADDING_MS = 150L
+private const val MIN_SPEECH_MS = 250L
 private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
 private val WHITESPACE_REGEX = Regex("\\s+")
