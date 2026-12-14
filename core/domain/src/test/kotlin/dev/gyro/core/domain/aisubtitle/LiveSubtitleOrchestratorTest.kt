@@ -102,7 +102,7 @@ class LiveSubtitleOrchestratorTest {
         assertEquals(AiSubtitleBackendKind.ON_DEVICE_LOCAL, stateAtStart.backendKind)
         assertEquals(10_000L, stateAtStart.bufferedUntilMs)
 
-        // Advance playback to 500ms -> hits cached cue for [0, 5s) and tops up [10s, 10.5s).
+        // Advance playback to 500ms -> hits cached cue for [0, 5s) and fetches a full 5s chunk [10s, 15s).
         orchestrator.onPlaybackPositionChanged(500L)
         advanceUntilIdle()
         assertEquals(3, asrCalls.get())
@@ -111,7 +111,7 @@ class LiveSubtitleOrchestratorTest {
             (orchestrator.state.value as AiSubtitleSessionState.Running).activeCue?.translatedText,
         )
 
-        // Advance past 5s -> horizon shifts forward so [10.5s, 15.5s) gets prefetched.
+        // Advance past 5s -> horizon shifts to 15.5s so remaining [15s, 16s) gets prefetched.
         orchestrator.onPlaybackPositionChanged(5_500L)
         advanceUntilIdle()
 
@@ -184,6 +184,63 @@ class LiveSubtitleOrchestratorTest {
         val committedTexts = orchestrator.snapshotCues().map { it.originalText }
         assertTrue(committedTexts.none { it.startsWith("STALE") })
         assertEquals(listOf("FRESH_60000"), committedTexts)
+
+        workerScope.cancel()
+    }
+
+    @Test
+    fun incrementalPlaybackTicks_alwaysRequestFullChunkDuration() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val requestedDurations = mutableListOf<Long>()
+
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? {
+                requestedDurations += maxDurationMs
+                return if (fromMs >= 24_000L) {
+                    null
+                } else {
+                    AudioPcmSegment(fromMs, fromMs + maxDurationMs, pcm16 = byteArrayOf(1, 2, 3, 4))
+                }
+            }
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "fake-asr"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) = listOf(
+                LiveSubtitleCue(segment.startMs, segment.endMs, "Cue@${segment.startMs}"),
+            )
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            config = AiSubtitleConfig(lookaheadWindowMs = 12_000L, chunkDurationMs = 8_000L),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        // Simulate small 100ms playback ticks that push horizonMs just past bufferedUntil.
+        orchestrator.onPlaybackPositionChanged(4_100L)
+        advanceUntilIdle()
+        orchestrator.onPlaybackPositionChanged(12_100L)
+        advanceUntilIdle()
+
+        assertTrue(requestedDurations.isNotEmpty())
+        assertTrue(requestedDurations.all { it == 8_000L })
+        assertEquals(3, orchestrator.snapshotCues().size)
 
         workerScope.cancel()
     }

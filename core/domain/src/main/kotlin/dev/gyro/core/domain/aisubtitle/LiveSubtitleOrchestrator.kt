@@ -191,7 +191,7 @@ class LiveSubtitleOrchestrator(
         val horizonMs = currentPlayhead + context.config.lookaheadWindowMs
         val gapStartMs = cache.nextUncoveredPositionMs(currentPlayhead, horizonMs) ?: return false
 
-        val chunkLimit = minOf(context.config.chunkDurationMs, (horizonMs - gapStartMs).coerceAtLeast(1L))
+        val chunkLimit = context.config.chunkDurationMs.coerceAtLeast(1L)
         val rawSegment = audioFeeder.readSegment(
             mediaUri = context.mediaUri,
             audioTrackIndex = context.audioTrackIndex,
