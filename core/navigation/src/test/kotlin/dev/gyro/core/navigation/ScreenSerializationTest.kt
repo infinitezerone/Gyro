@@ -68,6 +68,7 @@ class ScreenSerializationTest {
             Screen.AudioSettings,
             Screen.SubtitleSettings,
             Screen.SubtitleFonts,
+            Screen.AiSubtitleSettings,
             Screen.FolderDetail(FolderId("ms:Movies")),
             Screen.FolderDetail(null),
             Screen.Search(FolderId("ms:Anime")),

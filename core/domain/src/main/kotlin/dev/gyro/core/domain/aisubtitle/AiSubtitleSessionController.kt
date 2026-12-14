@@ -29,6 +29,7 @@ class AiSubtitleSessionController internal constructor(
     private val translationEngine: SubtitleTranslationEngine?,
     scope: CoroutineScope,
     workerDispatcher: CoroutineDispatcher,
+    private val transcriptionClient: OpenAiTranscriptionClient? = null,
 ) {
 
     @Inject
@@ -52,6 +53,7 @@ class AiSubtitleSessionController internal constructor(
         },
         scope = appScope,
         workerDispatcher = workerDispatcher,
+        transcriptionClient = transcriptionClient,
     )
 
     private object NoOpLookaheadAudioFeeder : LookaheadAudioFeeder {
@@ -150,6 +152,10 @@ class AiSubtitleSessionController internal constructor(
 
     fun exportSrt(bilingual: Boolean = true): String =
         orchestrator.exportSrt(bilingual = bilingual)
+
+    suspend fun testConnection(baseUrl: String, apiKey: String): Result<Int> =
+        transcriptionClient?.testConnection(baseUrl, apiKey)
+            ?: Result.failure(IllegalStateException("OpenAI transcription client is unavailable"))
 
     fun stop() {
         activeKey = null

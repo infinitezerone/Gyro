@@ -986,5 +986,24 @@
     <string name="ai_subtitle_export_success">已导出并挂载为外挂字幕</string>
     <string name="ai_subtitle_export_failed">导出 AI 字幕失败</string>
     <string name="ai_subtitle_open_settings">配置 AI 字幕服务</string>
+    <string name="ai_subtitle_settings_title">AI 实时字幕</string>
+    <string name="ai_subtitle_settings_subtitle">配置语音识别与上下文翻译服务</string>
+    <string name="ai_subtitle_bilingual_title">双语显示（译文 + 原文）</string>
+    <string name="ai_subtitle_presets_section">常用服务商预设</string>
+    <string name="ai_subtitle_asr_section">语音识别 (ASR)</string>
+    <string name="ai_subtitle_translation_section">上下文翻译</string>
+    <string name="ai_subtitle_translation_enable">启用实时翻译</string>
+    <string name="ai_subtitle_base_url_label">API Base URL</string>
+    <string name="ai_subtitle_api_key_label">API Key</string>
+    <string name="ai_subtitle_model_label">模型名称</string>
+    <string name="ai_subtitle_source_lang_label">源语言（auto 为自动检测）</string>
+    <string name="ai_subtitle_target_lang_label">目标语言（如 zh-CN / en / ja）</string>
+    <string name="ai_subtitle_translation_override_hint">留空则复用 ASR 的 Base URL 与 API Key</string>
+    <string name="ai_subtitle_test_connection">测试 API 连通性</string>
+    <string name="ai_subtitle_test_testing">正在测试连接…</string>
+    <string name="ai_subtitle_test_success_fmt">连接成功（检测到 %1$d 个模型）</string>
+    <string name="ai_subtitle_test_failed_fmt">连接失败：%1$s</string>
+    <string name="ai_subtitle_save_changes">保存配置</string>
+    <string name="ai_subtitle_saved_notice">AI 字幕配置已保存</string>
 
 </resources>

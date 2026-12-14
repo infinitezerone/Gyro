@@ -9,6 +9,7 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -91,6 +92,43 @@ class OpenAiTranscriptionClient @Inject constructor(
         }
 
         return parseTranscriptionResponse(responseText, segment)
+    }
+
+    suspend fun testConnection(
+        baseUrl: String,
+        apiKey: String,
+    ): Result<Int> {
+        val trimmedKey = apiKey.trim()
+        if (trimmedKey.isEmpty()) {
+            return Result.failure(IOException("API key is blank"))
+        }
+        return try {
+            val url = resolveOpenAiEndpoint(baseUrl, "models")
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $trimmedKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val bodyText = withContext(ioDispatcher) {
+                httpClient.newCall(request).execute().use { response ->
+                    val rawBody = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        throw IOException("HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}")
+                    }
+                    rawBody
+                }
+            }
+            val modelCount = runCatching {
+                val root = json.parseToJsonElement(bodyText).jsonObject
+                (root["data"] as? JsonArray)?.size ?: 0
+            }.getOrDefault(0)
+            Result.success(modelCount)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
 
     internal fun parseTranscriptionResponse(

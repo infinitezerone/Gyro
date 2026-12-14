@@ -55,6 +55,7 @@ import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
 import dev.gyro.feature.settings.storage.StorageManagementScreen
+import dev.gyro.feature.settings.subtitle.AiSubtitleSettingsScreen
 import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.player.MainActivityViewModel
 
@@ -499,6 +500,9 @@ fun GyroNavDisplay(
                     onNavigateToOnlineSubtitleSources = {
                         appState.navigateToOnlineSubtitleSources()
                     },
+                    onNavigateToAiSubtitleSettings = {
+                        appState.navigateToAiSubtitleSettings()
+                    },
                     onNavigateToSubtitleFonts = {
                         appState.navigateToSubtitleFonts()
                     },
@@ -523,6 +527,17 @@ fun GyroNavDisplay(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
             ) {
                 OnlineSubtitleSourcesScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.AiSubtitleSettings>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                AiSubtitleSettingsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()

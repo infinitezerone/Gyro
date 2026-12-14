@@ -48,7 +48,7 @@
 - [x] 支持将已生成的 `LiveSubtitleTimelineCache` 导出为 `.srt` 文件并自动复用 `ExternalSubtitleStore` 挂载为常规外挂字幕
 
 ### P4 · 设置页与端侧离线引擎扩展
-- [ ] 在设置页增加「AI 字幕」配置页：常见服务商预设（OpenAI / Groq / 硅基流动 / DeepSeek / 自定义）、API 连通性测试、双语显示偏好
+- [x] 在设置页增加「AI 字幕」配置页：常见服务商预设（OpenAI / Groq / 硅基流动 / DeepSeek / 自定义）、API 连通性测试、双语显示偏好
 - [ ] 预留并接入端侧离线 ASR / 翻译后端（`AiSubtitleBackendKind.ON_DEVICE_LOCAL`，如 `sherpa-onnx` + 按需模型下载管理器，并接入现有的空间清理管理体系）
 
 ### P5 · 稳定性、限流兜底与端到端测试

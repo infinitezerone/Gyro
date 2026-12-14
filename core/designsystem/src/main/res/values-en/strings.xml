@@ -977,5 +977,24 @@
     <string name="ai_subtitle_export_success">Exported and loaded as external subtitle</string>
     <string name="ai_subtitle_export_failed">Failed to export AI subtitle</string>
     <string name="ai_subtitle_open_settings">Configure AI subtitle service</string>
+    <string name="ai_subtitle_settings_title">AI live subtitles</string>
+    <string name="ai_subtitle_settings_subtitle">Configure speech recognition and translation</string>
+    <string name="ai_subtitle_bilingual_title">Bilingual display (translated + original)</string>
+    <string name="ai_subtitle_presets_section">Provider presets</string>
+    <string name="ai_subtitle_asr_section">Speech recognition (ASR)</string>
+    <string name="ai_subtitle_translation_section">Context translation</string>
+    <string name="ai_subtitle_translation_enable">Enable live translation</string>
+    <string name="ai_subtitle_base_url_label">API Base URL</string>
+    <string name="ai_subtitle_api_key_label">API Key</string>
+    <string name="ai_subtitle_model_label">Model name</string>
+    <string name="ai_subtitle_source_lang_label">Source language (auto to detect)</string>
+    <string name="ai_subtitle_target_lang_label">Target language (e.g. zh-CN / en / ja)</string>
+    <string name="ai_subtitle_translation_override_hint">Leave blank to reuse ASR Base URL and API Key</string>
+    <string name="ai_subtitle_test_connection">Test API connection</string>
+    <string name="ai_subtitle_test_testing">Testing connection…</string>
+    <string name="ai_subtitle_test_success_fmt">Connected (%1$d models found)</string>
+    <string name="ai_subtitle_test_failed_fmt">Connection failed: %1$s</string>
+    <string name="ai_subtitle_save_changes">Save configuration</string>
+    <string name="ai_subtitle_saved_notice">AI subtitle settings saved</string>
 
 </resources>

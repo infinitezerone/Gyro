@@ -134,6 +134,10 @@ class GyroAppState(
         backStack.add(Screen.OnlineSubtitleSources)
     }
 
+    fun navigateToAiSubtitleSettings() {
+        backStack.add(Screen.AiSubtitleSettings)
+    }
+
     /**
      * Player → Online subtitle sources. In single-pane mode, pushes only [Screen.OnlineSubtitleSources]
      * so a single Back press returns directly to the player; in two-pane mode, keeps [Screen.Settings]

@@ -12,6 +12,8 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
+import dev.gyro.core.domain.aisubtitle.AiSubtitleSessionController
+import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
@@ -51,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     mpvConfigRepository: MpvConfigRepository,
     engineCoreInfoProvider: EngineCoreInfoProvider,
     private val appCacheRepository: AppCacheRepository,
+    private val aiSubtitleController: AiSubtitleSessionController,
 ) : ViewModel() {
     val engineCoreInfo: StateFlow<EngineCoreInfo> = engineCoreInfoProvider.engineCoreInfo
     val appVersionName: String = engineCoreInfoProvider.appVersionName
@@ -404,4 +407,13 @@ class SettingsViewModel @Inject constructor(
             repository.applySubtitleStylePreset(preset)
         }
     }
+
+    fun updateAiSubtitleSettings(transform: (AiSubtitleSettings) -> AiSubtitleSettings) {
+        viewModelScope.launch {
+            repository.updateAiSubtitleSettings(transform)
+        }
+    }
+
+    suspend fun testAiSubtitleConnection(baseUrl: String, apiKey: String): Result<Int> =
+        aiSubtitleController.testConnection(baseUrl, apiKey)
 }

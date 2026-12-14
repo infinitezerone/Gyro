@@ -178,4 +178,28 @@ class OpenAiSubtitleClientsTest {
             assertEquals("再见", translated[1].translatedText)
         }
     }
+
+    @Test
+    fun transcriptionClient_testConnection_returnsModelCountOrFailure() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody("""{"data":[{"id":"whisper-1"},{"id":"gpt-4o-mini"}]}"""),
+            )
+            server.enqueue(MockResponse().setResponseCode(401).setBody("invalid api key"))
+            server.start()
+
+            val client = OpenAiTranscriptionClient(OkHttpClient(), Dispatchers.IO)
+            val okResult = client.testConnection(server.url("/v1").toString(), "sk-valid")
+            assertTrue(okResult.isSuccess)
+            assertEquals(2, okResult.getOrNull())
+
+            val recorded = server.takeRequest()
+            assertEquals("GET", recorded.method)
+            assertEquals("/v1/models", recorded.path)
+            assertEquals("Bearer sk-valid", recorded.getHeader("Authorization"))
+
+            val failResult = client.testConnection(server.url("/v1").toString(), "sk-bad")
+            assertTrue(failResult.isFailure)
+        }
+    }
 }
