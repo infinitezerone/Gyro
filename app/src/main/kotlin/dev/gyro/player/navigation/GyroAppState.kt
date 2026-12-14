@@ -102,6 +102,10 @@ class GyroAppState(
         backStack.add(Screen.FolderManagement)
     }
 
+    fun navigateToStorageManagement() {
+        backStack.add(Screen.StorageManagement)
+    }
+
     fun navigateToMpvConfig() {
         backStack.add(Screen.MpvConfigEditor)
     }

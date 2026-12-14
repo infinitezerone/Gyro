@@ -4,6 +4,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
@@ -27,6 +28,12 @@ import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.storage.ExternalSubtitlesBucketProvider
+import dev.gyro.core.data.storage.ShaderCacheBucketProvider
+import dev.gyro.core.data.storage.StorageBucketProvider
+import dev.gyro.core.data.storage.SubtitleCacheBucketProvider
+import dev.gyro.core.data.storage.SubtitleFontsBucketProvider
+import dev.gyro.core.data.storage.ThumbnailCacheBucketProvider
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
@@ -144,4 +151,34 @@ interface DataModule {
     fun bindExternalSubtitleStore(
         impl: DefaultExternalSubtitleStore,
     ): ExternalSubtitleStore
+
+    @Binds
+    @IntoSet
+    fun bindThumbnailCacheBucketProvider(
+        impl: ThumbnailCacheBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindSubtitleCacheBucketProvider(
+        impl: SubtitleCacheBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindShaderCacheBucketProvider(
+        impl: ShaderCacheBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindExternalSubtitlesBucketProvider(
+        impl: ExternalSubtitlesBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindSubtitleFontsBucketProvider(
+        impl: SubtitleFontsBucketProvider,
+    ): StorageBucketProvider
 }

@@ -12,24 +12,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.gyro.core.designsystem.component.LocalSnackbarHostState
-import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.common.permission.MediaPermissionSnapshot
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.BackgroundPlaybackSwitchRow
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroDayNightIcon
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -51,7 +46,6 @@ import dev.gyro.core.model.PlaybackOrientation
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.ThemeMode
 import dev.gyro.core.model.UserSettings
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -59,6 +53,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenFolderManagement: () -> Unit = {},
+    onNavigateToStorageManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
@@ -84,12 +79,12 @@ fun SettingsScreen(
         appVersionName = viewModel.appVersionName,
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
+        onNavigateToStorageManagement = onNavigateToStorageManagement,
         onNavigateToGestures = onNavigateToGestures,
         onNavigateToVideoRendering = onNavigateToVideoRendering,
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
-        onClearCache = viewModel::clearCache,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
@@ -113,12 +108,12 @@ fun SettingsContent(
     engineCoreInfo: EngineCoreInfo = EngineCoreInfo(),
     appVersionName: String = "",
     onOpenFolderManagement: () -> Unit = {},
+    onNavigateToStorageManagement: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
-    onClearCache: ((Long) -> Unit) -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
@@ -132,12 +127,8 @@ fun SettingsContent(
     var dayNightIconCenter by remember { mutableStateOf(Offset.Zero) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showOrientationSheet by remember { mutableStateOf(false) }
-    var showClearCacheConfirm by remember { mutableStateOf(false) }
     var appLanguageTag by remember { mutableStateOf(currentAppLanguageTag()) }
-    val snackbarHostState = LocalSnackbarHostState.current
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val resources = LocalResources.current
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -330,20 +321,10 @@ fun SettingsContent(
                             Formatter.formatShortFileSize(context, bytes)
                         }.orEmpty()
                         GyroNavigationRow(
-                            title = stringResource(R.string.settings_clear_cache),
+                            title = stringResource(R.string.settings_storage_management),
                             icon = GyroIcons.Delete,
                             value = cacheSizeLabel,
-                            onClick = {
-                                if ((cacheBytes ?: 0L) > 0L) {
-                                    showClearCacheConfirm = true
-                                } else {
-                                    scope.launch {
-                                        snackbarHostState.showTransient(
-                                            resources.getString(R.string.settings_clear_cache_empty),
-                                        )
-                                    }
-                                }
-                            },
+                            onClick = onNavigateToStorageManagement,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
@@ -427,28 +408,6 @@ fun SettingsContent(
                 showOrientationSheet = false
             },
             onDismiss = { showOrientationSheet = false },
-        )
-    }
-
-    if (showClearCacheConfirm) {
-        val cacheFormatted = Formatter.formatShortFileSize(context, (cacheBytes ?: 0L).coerceAtLeast(0L))
-        GyroConfirmDialog(
-            title = stringResource(R.string.settings_clear_cache_dialog_title),
-            message = stringResource(R.string.settings_clear_cache_dialog_msg, cacheFormatted),
-            confirmText = stringResource(R.string.settings_clear_cache_confirm),
-            onConfirm = {
-                showClearCacheConfirm = false
-                onClearCache { freed ->
-                    val freedText = Formatter.formatShortFileSize(context, freed.coerceAtLeast(0L))
-                    scope.launch {
-                        snackbarHostState.showTransient(
-                            resources.getString(R.string.settings_clear_cache_done, freedText),
-                        )
-                    }
-                }
-            },
-            onDismiss = { showClearCacheConfirm = false },
-            isDestructive = true,
         )
     }
 }

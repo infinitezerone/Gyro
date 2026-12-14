@@ -2,8 +2,42 @@
 <resources>
     <string name="settings_clear_cache">清理缓存</string>
     <string name="settings_clear_cache_dialog_title">清理缓存</string>
-    <string name="settings_clear_cache_dialog_msg">将清除缩略图、在线字幕和着色器缓存（共 %1$s），不会影响你的媒体库、合集或设置。</string>
+    <string name="settings_clear_cache_dialog_msg">将清除缩略图、在线与远程字幕以及着色器编译缓存（共 %1$s），不会影响自定义字体、外部字幕关联、媒体库或设置。</string>
     <string name="settings_clear_cache_confirm">清理</string>
     <string name="settings_clear_cache_empty">暂无可清理的缓存</string>
     <string name="settings_clear_cache_done">已释放 %1$s 缓存空间</string>
+
+    <string name="settings_storage_management">存储与空间管理</string>
+    <string name="storage_overview_title">临时缓存</string>
+    <string name="storage_overview_subtitle_fmt">已占用 %1$s · 一键清理仅删除可重建的临时文件</string>
+    <string name="storage_overview_empty_subtitle">暂无临时缓存占用</string>
+    <string name="storage_action_clear_all_cache">一键清理全部缓存</string>
+    <string name="storage_section_temp_cache">临时缓存</string>
+    <string name="storage_section_saved_resources">已保存资源</string>
+    <string name="storage_measuring">计算中…</string>
+    <string name="storage_empty_value">0 B</string>
+    <string name="storage_count_size_fmt">%1$d 项 · %2$s</string>
+
+    <string name="storage_bucket_thumbnail_title">缩略图与封面缓存</string>
+    <string name="storage_bucket_thumbnail_subtitle">视频网格预览图与内存/磁盘封面缓存</string>
+    <string name="storage_bucket_subtitle_cache_title">在线与远程字幕缓存</string>
+    <string name="storage_bucket_subtitle_cache_subtitle">在线字幕搜索与 SMB/WebDAV 临时下载缓存</string>
+    <string name="storage_bucket_shader_cache_title">着色器编译缓存</string>
+    <string name="storage_bucket_shader_cache_subtitle">mpv / libplacebo GPU 着色器编译产物</string>
+    <string name="storage_bucket_other_cache_title">其他临时缓存</string>
+    <string name="storage_bucket_other_cache_subtitle">应用缓存目录中的其余临时文件</string>
+
+    <string name="storage_bucket_external_subs_title">已关联外挂字幕</string>
+    <string name="storage_bucket_external_subs_subtitle">单文件手动加载的外挂字幕本地副本</string>
+    <string name="storage_bucket_subtitle_fonts_title">自定义字幕字体</string>
+    <string name="storage_bucket_subtitle_fonts_subtitle">已导入的 .ttf / .otf 字体文件，点击进入字体管理</string>
+    <string name="storage_bucket_custom_shaders_title">自定义着色器</string>
+    <string name="storage_bucket_custom_shaders_subtitle">已导入的 .glsl 后处理着色器文件</string>
+
+    <string name="storage_clear_bucket_dialog_title">清理%1$s</string>
+    <string name="storage_clear_cache_bucket_dialog_msg">将删除「%1$s」（%2$s），需要时应用会自动重新生成。</string>
+    <string name="storage_clear_external_subs_dialog_msg">将清空全部已保存的外挂字幕本地副本（%1$s）并解除播放历史中的字幕绑定，确定继续？</string>
+    <string name="storage_clear_custom_shaders_dialog_msg">将删除全部已导入的自定义着色器（%1$s）并停用当前生效的着色器，确定继续？</string>
+    <string name="storage_clear_bucket_done">已清理「%1$s」，释放 %2$s</string>
+    <string name="storage_clear_bucket_empty">暂无可清理的「%1$s」</string>
 </resources>

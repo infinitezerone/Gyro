@@ -61,6 +61,7 @@ class ScreenSerializationTest {
         val routes: List<Screen> = listOf(
             Screen.Settings,
             Screen.FolderManagement,
+            Screen.StorageManagement,
             Screen.MpvConfigEditor,
             Screen.GestureSettings,
             Screen.VideoRenderingSettings,

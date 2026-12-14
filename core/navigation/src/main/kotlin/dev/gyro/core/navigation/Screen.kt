@@ -65,6 +65,9 @@ sealed interface Screen : NavKey {
     data object FolderManagement : Screen
 
     @Serializable
+    data object StorageManagement : Screen
+
+    @Serializable
     data object MpvConfigEditor : Screen
 
     @Serializable

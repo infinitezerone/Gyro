@@ -54,6 +54,7 @@ import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
+import dev.gyro.feature.settings.storage.StorageManagementScreen
 import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.player.MainActivityViewModel
 
@@ -452,6 +453,9 @@ fun GyroNavDisplay(
                     onOpenFolderManagement = {
                         appState.openSettingsDetail(Screen.FolderManagement, isTwoPane)
                     },
+                    onNavigateToStorageManagement = {
+                        appState.openSettingsDetail(Screen.StorageManagement, isTwoPane)
+                    },
                     onNavigateToGestures = {
                         appState.openSettingsDetail(Screen.GestureSettings, isTwoPane)
                     },
@@ -550,6 +554,20 @@ fun GyroNavDisplay(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.StorageManagement>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                StorageManagementScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    onNavigateToSubtitleFonts = {
+                        appState.navigateToSubtitleFonts()
                     },
                     modifier = Modifier.fillMaxSize()
                 )

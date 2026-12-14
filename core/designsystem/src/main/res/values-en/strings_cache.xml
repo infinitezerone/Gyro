@@ -2,8 +2,42 @@
 <resources>
     <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_clear_cache_dialog_title">Clear cache</string>
-    <string name="settings_clear_cache_dialog_msg">Removes thumbnail, online subtitle, and shader caches (%1$s). Your library, collections, and settings are kept.</string>
+    <string name="settings_clear_cache_dialog_msg">Removes thumbnail, subtitle, and shader caches (%1$s). Your custom fonts, linked subtitles, library, and settings are kept.</string>
     <string name="settings_clear_cache_confirm">Clear</string>
     <string name="settings_clear_cache_empty">Cache is already empty</string>
     <string name="settings_clear_cache_done">Freed %1$s of cache</string>
+
+    <string name="settings_storage_management">Storage &amp; cache</string>
+    <string name="storage_overview_title">Temporary cache</string>
+    <string name="storage_overview_subtitle_fmt">%1$s used · Only disposable files are removed</string>
+    <string name="storage_overview_empty_subtitle">No temporary cache on disk</string>
+    <string name="storage_action_clear_all_cache">Clear all cache</string>
+    <string name="storage_section_temp_cache">Temporary cache</string>
+    <string name="storage_section_saved_resources">Saved resources</string>
+    <string name="storage_measuring">Calculating…</string>
+    <string name="storage_empty_value">0 B</string>
+    <string name="storage_count_size_fmt">%1$d items · %2$s</string>
+
+    <string name="storage_bucket_thumbnail_title">Thumbnail cache</string>
+    <string name="storage_bucket_thumbnail_subtitle">Video grid previews and artwork cache</string>
+    <string name="storage_bucket_subtitle_cache_title">Online &amp; remote subtitle cache</string>
+    <string name="storage_bucket_subtitle_cache_subtitle">Online search and SMB/WebDAV temporary subtitle cache</string>
+    <string name="storage_bucket_shader_cache_title">Shader compile cache</string>
+    <string name="storage_bucket_shader_cache_subtitle">Compiled mpv / libplacebo GPU shader cache</string>
+    <string name="storage_bucket_other_cache_title">Other cache</string>
+    <string name="storage_bucket_other_cache_subtitle">Remaining temporary files in the cache directory</string>
+
+    <string name="storage_bucket_external_subs_title">Linked external subtitles</string>
+    <string name="storage_bucket_external_subs_subtitle">App-private copies of manually picked subtitles</string>
+    <string name="storage_bucket_subtitle_fonts_title">Custom subtitle fonts</string>
+    <string name="storage_bucket_subtitle_fonts_subtitle">Imported .ttf / .otf fonts, tap to manage</string>
+    <string name="storage_bucket_custom_shaders_title">Custom shaders</string>
+    <string name="storage_bucket_custom_shaders_subtitle">Imported .glsl post-processing shader files</string>
+
+    <string name="storage_clear_bucket_dialog_title">Clear %1$s</string>
+    <string name="storage_clear_cache_bucket_dialog_msg">Removes %1$s (%2$s). They will be regenerated automatically when needed.</string>
+    <string name="storage_clear_external_subs_dialog_msg">Removes all saved external subtitle copies (%1$s) and unlinks them from playback history. Continue?</string>
+    <string name="storage_clear_custom_shaders_dialog_msg">Deletes all imported custom GLSL shaders (%1$s) and disables active shaders. Continue?</string>
+    <string name="storage_clear_bucket_done">Cleared %1$s, freed %2$s</string>
+    <string name="storage_clear_bucket_empty">Nothing to clear for %1$s</string>
 </resources>

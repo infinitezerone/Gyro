@@ -4,8 +4,11 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import dev.gyro.core.data.storage.StorageBucketProvider
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.domain.storage.CustomShadersBucketProvider
 import javax.inject.Singleton
 
 @Module
@@ -15,4 +18,10 @@ abstract class DomainModule {
     @Binds
     @Singleton
     abstract fun bindPlaybackSession(impl: DefaultPlaybackSession): PlaybackSession
+
+    @Binds
+    @IntoSet
+    abstract fun bindCustomShadersBucketProvider(
+        impl: CustomShadersBucketProvider,
+    ): StorageBucketProvider
 }

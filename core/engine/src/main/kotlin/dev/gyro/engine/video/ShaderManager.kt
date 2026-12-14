@@ -3,6 +3,7 @@ package dev.gyro.engine.video
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import dev.gyro.core.model.CUSTOM_SHADERS_DIR_NAME
 import dev.gyro.engine.trace.EngineLog
 import java.io.File
 import java.io.IOException
@@ -18,7 +19,7 @@ class ShaderManager(
 
     companion object {
         private const val TAG = "ShaderManager"
-        const val CUSTOM_DIR = "shaders/custom"
+        const val CUSTOM_DIR = CUSTOM_SHADERS_DIR_NAME
     }
 
     private val customDir: File by lazy {

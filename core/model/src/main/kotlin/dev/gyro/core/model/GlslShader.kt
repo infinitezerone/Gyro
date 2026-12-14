@@ -1,5 +1,7 @@
 package dev.gyro.core.model
 
+const val CUSTOM_SHADERS_DIR_NAME = "shaders/custom"
+
 /**
  * Metadata for an active custom GLSL post-processing shader in the player pipeline.
  */
