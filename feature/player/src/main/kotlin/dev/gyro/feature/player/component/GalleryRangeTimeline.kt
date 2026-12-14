@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.gesture.DragAxis
+import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_DOMINANCE
 import kotlin.math.abs
 
 /** 画廊时间轴上的区间高亮；[highlighted] 区分当前正在编辑的主区间与只读上下文区间。 */
@@ -165,31 +167,44 @@ internal fun GalleryRangeTimeline(
                         fun fractionAt(x: Float): Float =
                             ((x - padPx) / usablePx).coerceIn(0f, 1f)
 
-                        var scrubbing = false
+                        var axis: DragAxis? = null
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull() ?: break
                             if (change.pressed) {
-                                if (!scrubbing && abs(change.position.x - down.position.x) >= touchSlopPx) {
-                                    scrubbing = true
-                                    change.consume()
-                                    scrubState.begin(fractionAt(change.position.x))
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                if (axis == null) {
+                                    if (change.isConsumed) break
+                                    if (abs(dy) >= touchSlopPx && abs(dy) > abs(dx)) {
+                                        axis = DragAxis.VERTICAL
+                                        break
+                                    } else if (abs(dx) >= touchSlopPx && abs(dx) > abs(dy) * HORIZONTAL_SEEK_DOMINANCE) {
+                                        axis = DragAxis.HORIZONTAL
+                                        change.consume()
+                                        scrubState.begin(fractionAt(change.position.x))
+                                    }
                                 }
-                                if (scrubbing) {
+                                if (axis == DragAxis.HORIZONTAL) {
                                     change.consume()
                                     scrubState.update(fractionAt(change.position.x))
                                 }
                             } else {
-                                change.consume()
-                                if (scrubbing) {
+                                if (axis == DragAxis.HORIZONTAL) {
+                                    change.consume()
                                     val fraction = scrubState.fraction
                                     scrubState.end(fraction)
                                     latestSeek(fraction)
-                                } else {
-                                    val fraction = fractionAt(down.position.x)
-                                    scrubState.begin(fraction)
-                                    scrubState.end(fraction)
-                                    latestSeek(fraction)
+                                } else if (axis == null && !change.isConsumed) {
+                                    val dx = abs(change.position.x - down.position.x)
+                                    val dy = abs(change.position.y - down.position.y)
+                                    if (dx < touchSlopPx && dy < touchSlopPx) {
+                                        change.consume()
+                                        val fraction = fractionAt(down.position.x)
+                                        scrubState.begin(fraction)
+                                        scrubState.end(fraction)
+                                        latestSeek(fraction)
+                                    }
                                 }
                                 break
                             }
