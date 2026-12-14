@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -53,10 +54,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -141,7 +146,7 @@ fun PreciseSeekingPanel(
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         val haptic = LocalHapticFeedback.current
         val pullDownThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-        var suppressFilmstripSeek by remember { mutableStateOf(false) }
+        val timeController = remember { GalleryTimeController() }
         val effectiveIsLandscape = windowLayout.isLandscape
         val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
@@ -167,9 +172,12 @@ fun PreciseSeekingPanel(
             initialFirstVisibleItemScrollOffset = initialOffset
         )
 
-        // 首次进入精准微调时，滚动对齐至当前播放位置
+        // 首次进入精准微调时，重置单一时间驱动源并滚动对齐至当前位置
         LaunchedEffect(scrubState.isPreciseSeeking, durationMs) {
-            suppressFilmstripSeek = false
+            timeController.onEnterGallery(
+                isScrubActive = scrubState.isActive,
+                isPlaying = isPlaying,
+            )
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
                 val targetMs = if (scrubState.isActive) {
                     (scrubState.fraction * durationMs).toLong()
@@ -181,9 +189,11 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 1. 拖动上方进度条时，联动水平滚动缩略图胶卷条
-        LaunchedEffect(scrubState.fraction, scrubState.isActive) {
-            if (scrubState.isActive && !listState.isScrollInProgress && durationMs > 0L) {
+        // 1. 拖动上方进度条时（TIMELINE_DRAG），单向联动水平滚动缩略图胶卷条
+        LaunchedEffect(scrubState.fraction, timeController.driver) {
+            if (timeController.driver == GalleryTimeDriver.TIMELINE_DRAG &&
+                !listState.isScrollInProgress && durationMs > 0L
+            ) {
                 val targetMs = (scrubState.fraction * durationMs).toLong()
                 val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
                 listState.scrollToItem(targetIndex, offsetInsideStep)
@@ -191,7 +201,7 @@ fun PreciseSeekingPanel(
         }
 
         val hasLaidOutItems by remember {
-            derivedStateOf { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }
+            computedStateOf { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }
         }
 
         // 2. 缩略图胶卷条当前指示的时间（以 LazyRow 视口正中心线对齐为准，起点=首帧左沿，终点=末帧右沿）
@@ -215,12 +225,14 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 60/120fps vsync 插值播放位置：仅在播放态的 frame 循环写入，外层不直接读取，避免每帧重组面板
+        // 60/120fps vsync 插值播放位置：仅在 ENGINE_PLAYING 下运行
         val interpolatedTimeMs = remember { mutableLongStateOf(0L) }
         val latestTimePosProvider by rememberUpdatedState(timePosMsProvider)
 
-        LaunchedEffect(isPlaying, playbackSpeed, durationMs, stepMs, slotWidthPx) {
-            if (!isPlaying || durationMs <= 0L) return@LaunchedEffect
+        LaunchedEffect(timeController.driver, playbackSpeed, durationMs, stepMs, slotWidthPx) {
+            if (timeController.driver != GalleryTimeDriver.ENGINE_PLAYING || durationMs <= 0L) {
+                return@LaunchedEffect
+            }
             var currentMs = latestTimePosProvider().coerceIn(0L, durationMs)
             interpolatedTimeMs.longValue = currentMs
             var lastFrameNanos = 0L
@@ -228,7 +240,7 @@ fun PreciseSeekingPanel(
                 withFrameNanos { frameNanos ->
                     val deltaNanos = if (lastFrameNanos == 0L) 0L else frameNanos - lastFrameNanos
                     lastFrameNanos = frameNanos
-                    if (!listState.isScrollInProgress && !scrubState.isActive) {
+                    if (!listState.isScrollInProgress) {
                         currentMs = advanceInterpolatedPlaybackMs(
                             currentInterpolatedMs = currentMs,
                             engineTimeMs = latestTimePosProvider(),
@@ -246,9 +258,9 @@ fun PreciseSeekingPanel(
             }
         }
 
-        LaunchedEffect(listState.isScrollInProgress, scrubState.isActive) {
-            if (listState.isScrollInProgress || scrubState.isActive) {
-                suppressFilmstripSeek = false
+        LaunchedEffect(scrubState.isActive) {
+            if (scrubState.isActive) {
+                timeController.onTimelineDragStart()
                 if (isPlaying) {
                     onPausePlayback()
                 }
@@ -256,14 +268,13 @@ fun PreciseSeekingPanel(
         }
 
         LaunchedEffect(isPlaying) {
-            if (isPlaying) {
-                suppressFilmstripSeek = false
-            }
+            timeController.onPlayingChanged(isPlaying)
         }
 
+        // 引擎驱动（暂停/逐帧）：单向同步胶卷条与时间轴进度，不回发 seek
         val externalTimeMs = latestTimePosProvider()
-        LaunchedEffect(externalTimeMs, suppressFilmstripSeek) {
-            if (suppressFilmstripSeek && !isPlaying && !scrubState.isActive &&
+        LaunchedEffect(externalTimeMs, timeController.driver) {
+            if (timeController.driver == GalleryTimeDriver.ENGINE_PAUSED &&
                 !listState.isScrollInProgress && scrubState.isPreciseSeeking && durationMs > 0L
             ) {
                 val clampedMs = externalTimeMs.coerceIn(0L, durationMs)
@@ -279,12 +290,13 @@ fun PreciseSeekingPanel(
         }
 
         val effectiveTimeMsProvider: () -> Long = {
-            when {
-                scrubState.isActive && durationMs > 0L -> (scrubState.fraction * durationMs).toLong()
-                isPlaying -> interpolatedTimeMs.longValue
-                suppressFilmstripSeek -> latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
-                else -> currentScrollTimeMs
-            }
+            timeController.resolveEffectiveTimeMs(
+                durationMs = durationMs,
+                scrubFraction = scrubState.fraction,
+                interpolatedMs = interpolatedTimeMs.longValue,
+                engineTimeMs = latestTimePosProvider(),
+                filmstripScrollMs = currentScrollTimeMs,
+            )
         }
 
         val padHours = durationMs >= 3_600_000L
@@ -392,7 +404,7 @@ fun PreciseSeekingPanel(
                     outroRange = skipOutroRange,
                 )
                 if (target != null) {
-                    suppressFilmstripSeek = false
+                    timeController.onProgrammaticJump()
                     val (targetIndex, offsetInsideStep) = filmstripScrollTarget(target, durationMs, stepMs, slotWidthPx)
                     listState.scrollToItem(targetIndex, offsetInsideStep)
                     scrubState.update((target.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
@@ -426,13 +438,17 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）。
-        // 时间轴抬手也走这条路径，因此同一个位置只会真正 seek 一次（ViewModel 内按帧去重）。
-        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, isPlaying, suppressFilmstripSeek) {
-            if (!isPlaying && !scrubState.isActive && !suppressFilmstripSeek && hasLaidOutItems && durationMs > 0L) {
+        // 只有真实用户手势驱动（FILMSTRIP_DRAG）才允许向引擎发 seek，彻底杜绝程序同步滚动引起的回环。
+        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, timeController.driver) {
+            if (timeController.driver == GalleryTimeDriver.FILMSTRIP_DRAG &&
+                hasLaidOutItems && durationMs > 0L
+            ) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 scrubState.update(frac)
                 onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
+                if (!listState.isScrollInProgress) {
+                    timeController.onFilmstripSettled()
+                }
             }
         }
 
@@ -532,7 +548,7 @@ fun PreciseSeekingPanel(
                         iconSize = 18.dp,
                         tint = tokens.ink,
                         onClick = {
-                            suppressFilmstripSeek = true
+                            timeController.onFrameStep()
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onFrameStep(false)
                         },
@@ -552,7 +568,7 @@ fun PreciseSeekingPanel(
                         iconSize = 18.dp,
                         tint = tokens.ink,
                         onClick = {
-                            suppressFilmstripSeek = true
+                            timeController.onFrameStep()
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onFrameStep(true)
                         },
@@ -701,7 +717,7 @@ fun PreciseSeekingPanel(
                     chapters = chapters,
                     enabled = durationMs > 0L,
                     onSeekFraction = { frac ->
-                        suppressFilmstripSeek = false
+                        timeController.onTimelineDragEnd()
                         if (durationMs > 0L) {
                             onPreciseSeek((frac * durationMs).toLong(), false)
                         }
@@ -724,9 +740,25 @@ fun PreciseSeekingPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     val contentPaddingHorizontal = (maxWidth / 2f).coerceAtLeast(0.dp)
+                    val latestIsPlaying by rememberUpdatedState(isPlaying)
+                    val filmstripNestedScroll = remember(timeController) {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (source == NestedScrollSource.UserInput) {
+                                    timeController.onFilmstripUserInput()
+                                    if (latestIsPlaying) {
+                                        onPausePlayback()
+                                    }
+                                }
+                                return Offset.Zero
+                            }
+                        }
+                    }
                     LazyRow(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(filmstripNestedScroll),
                         contentPadding = PaddingValues(horizontal = contentPaddingHorizontal),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically
