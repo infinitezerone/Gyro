@@ -45,6 +45,10 @@ pub(crate) fn build_extract_options(
         ("audio-channels", "mono".to_string()),
         ("audio-samplerate", TARGET_SAMPLE_RATE.to_string()),
         ("audio-format", "s16".to_string()),
+        (
+            "af",
+            "lavfi=[highpass=f=85,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]".to_string(),
+        ),
         ("untimed", "yes".to_string()),
         ("audio-pitch-correction", "no".to_string()),
         ("gapless-audio", "no".to_string()),
@@ -254,6 +258,10 @@ mod tests {
         assert_eq!(lookup("audio-channels"), Some("mono"));
         assert_eq!(lookup("audio-samplerate"), Some("16000"));
         assert_eq!(lookup("audio-format"), Some("s16"));
+        assert_eq!(
+            lookup("af"),
+            Some("lavfi=[highpass=f=85,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]")
+        );
         assert_eq!(lookup("start"), Some("12.500"));
         assert_eq!(lookup("length"), Some("10.000"));
         assert_eq!(lookup("aid"), None);
