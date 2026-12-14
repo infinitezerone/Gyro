@@ -131,7 +131,8 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
 dependencies {
     api(project(":core:engine-api"))
     api(project(":core:model"))
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    compileOnly(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    testImplementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.lifecycle.runtime.ktx)

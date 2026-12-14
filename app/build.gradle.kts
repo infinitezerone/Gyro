@@ -169,6 +169,7 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
+    implementation(fileTree(mapOf("dir" to "../core/engine/libs", "include" to listOf("*.aar"))))
 
     testImplementation(project(":core:engine"))
     testImplementation(project(":core:database"))
