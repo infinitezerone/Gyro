@@ -370,6 +370,7 @@ fun BoxScope.PlayerControlsOverlay(
             playbackSpeed = speed,
             onTogglePlayPause = onTogglePlayPause,
             onPausePlayback = onPausePlayback,
+            onFrameStep = actions.onFrameStep,
             windowLayout = windowLayout,
             modifier = Modifier.fillMaxSize()
         )

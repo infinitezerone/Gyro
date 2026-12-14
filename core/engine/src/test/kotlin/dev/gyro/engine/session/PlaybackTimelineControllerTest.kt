@@ -521,6 +521,29 @@ class PlaybackTimelineControllerTest {
         assertEquals(20_500L, timeline.timePosMs.value)
     }
 
+    @Test
+    fun frameStep_issuesMpvStepCommandsClearsPendingSeekAndRequiresLoadedFile() {
+        timeline.frameStep(forward = true)
+        timeline.frameStep(forward = false)
+        assertTrue(bridge.commands.isEmpty())
+
+        fileLoaded()
+        timeline.seekTo(10_000L)
+        timeline.frameStep(forward = true)
+        timeline.onPositionChanged(10.042)
+        assertEquals(10_042L, timeline.timePosMs.value)
+
+        timeline.frameStep(forward = false)
+        assertEquals(
+            listOf(
+                listOf("seek", "10.0", "absolute"),
+                listOf("frame-step"),
+                listOf("frame-back-step"),
+            ),
+            bridge.commands,
+        )
+    }
+
     private fun fileLoaded() {
         geometry.onFileLoaded("test://video", hasVideo = true)
         timeline.onFileLoaded()

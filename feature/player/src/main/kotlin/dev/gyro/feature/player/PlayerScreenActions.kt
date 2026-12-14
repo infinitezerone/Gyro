@@ -190,6 +190,10 @@ fun createPlayerOverlayActions(
             onResetControlsTimeout()
             viewModel.onPreciseSeek(targetMs, isScrubbing)
         },
+        onFrameStep = { forward ->
+            onResetControlsTimeout()
+            viewModel.frameStep(forward)
+        },
         onSelectHwdec = { mode ->
             onResetControlsTimeout()
             viewModel.session.setHwdec(mode)

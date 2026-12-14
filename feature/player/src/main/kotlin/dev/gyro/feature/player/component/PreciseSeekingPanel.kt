@@ -47,11 +47,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -117,6 +119,7 @@ fun PreciseSeekingPanel(
     playbackSpeed: Float = 1.0f,
     onTogglePlayPause: () -> Unit = {},
     onPausePlayback: () -> Unit = {},
+    onFrameStep: (Boolean) -> Unit = {},
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
@@ -239,6 +242,25 @@ fun PreciseSeekingPanel(
         LaunchedEffect(listState.isScrollInProgress, scrubState.isActive) {
             if (isPlaying && (listState.isScrollInProgress || scrubState.isActive)) {
                 onPausePlayback()
+            }
+        }
+
+        val externalTimeMs = latestTimePosProvider()
+        var lastSyncedExternalTimeMs by remember { mutableLongStateOf(externalTimeMs) }
+        LaunchedEffect(externalTimeMs) {
+            if (externalTimeMs != lastSyncedExternalTimeMs) {
+                lastSyncedExternalTimeMs = externalTimeMs
+                if (!isPlaying && !scrubState.isActive && !listState.isScrollInProgress &&
+                    scrubState.isPreciseSeeking && durationMs > 0L
+                ) {
+                    val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
+                        externalTimeMs.coerceIn(0L, durationMs),
+                        durationMs,
+                        stepMs,
+                        slotWidthPx,
+                    )
+                    listState.scrollToItem(targetIndex, offsetInsideStep)
+                }
             }
         }
 
@@ -468,7 +490,7 @@ fun PreciseSeekingPanel(
                 val tokens = GyroPlayer.Tokens
                 val barHorizontalPadding = if (effectiveIsLandscape) landscapeHorizontalInset + 14.dp else 14.dp
 
-                // 1. 信息行（固定稳定）：左播放试听（左对齐 barHorizontalPadding）+ 时间码，右章节名
+                // 1. 信息行（固定稳定）：左逐帧与播放 `[ ◀| ] [ ▶/⏸ ] [ |▶ ]` + 时间码，右章节名
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -476,26 +498,30 @@ fun PreciseSeekingPanel(
                         .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 26.dp, height = 32.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = onTogglePlayPause,
-                            ),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
-                            contentDescription = stringResource(
-                                if (isPlaying) R.string.cd_pause else R.string.cd_play
-                            ),
-                            tint = tokens.ink,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    GalleryTransportIconButton(
+                        imageVector = GyroIcons.SkipPrevious,
+                        contentDescription = stringResource(PlayerR.string.gallery_action_prev_frame),
+                        iconSize = 18.dp,
+                        tint = tokens.ink,
+                        onClick = { onFrameStep(false) },
+                    )
+                    GalleryTransportIconButton(
+                        imageVector = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.cd_pause else R.string.cd_play
+                        ),
+                        iconSize = 20.dp,
+                        tint = tokens.ink,
+                        onClick = onTogglePlayPause,
+                    )
+                    GalleryTransportIconButton(
+                        imageVector = GyroIcons.SkipNext,
+                        contentDescription = stringResource(PlayerR.string.gallery_action_next_frame),
+                        iconSize = 18.dp,
+                        tint = tokens.ink,
+                        onClick = { onFrameStep(true) },
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
                     GalleryTimecodeText(
                         effectiveTimeMsProvider = effectiveTimeMsProvider,
                         durationMs = durationMs,
@@ -722,4 +748,33 @@ private object GalleryRangeIds {
     const val AB = "ab"
     const val INTRO = "intro"
     const val OUTRO = "outro"
+}
+
+@Composable
+private fun GalleryTransportIconButton(
+    imageVector: ImageVector,
+    contentDescription: String,
+    iconSize: Dp,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(width = 28.dp, height = 32.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
 }

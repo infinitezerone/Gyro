@@ -13,4 +13,6 @@
     <string name="gallery_tool_outro">Outro</string>
     <string name="gallery_action_screenshot">Capture</string>
     <string name="gallery_action_close">Exit gallery</string>
+    <string name="gallery_action_prev_frame">Previous frame</string>
+    <string name="gallery_action_next_frame">Next frame</string>
 </resources>

@@ -75,6 +75,7 @@ interface PlaybackSession {
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
     fun seekRelative(offsetMs: Long)
+    fun frameStep(forward: Boolean) {}
     fun seekToChapter(index: Int)
     fun setSpeed(speed: Float)
     fun setAbLoopA(seconds: Double): Boolean

@@ -260,6 +260,13 @@ open class PlaybackTimelineController internal constructor(
         bridge.command(arrayOf("seek", "$seconds", "relative"))
     }
 
+    fun frameStep(forward: Boolean) {
+        if (!isFileLoaded) return
+        pendingSeek = null
+        atEof = false
+        bridge.command(arrayOf(if (forward) "frame-step" else "frame-back-step"))
+    }
+
     fun seekToChapter(index: Int) {
         val chapterList = trackManager.chapters.value
         if (index !in chapterList.indices) {

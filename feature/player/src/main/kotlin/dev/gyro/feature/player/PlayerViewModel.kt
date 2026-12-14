@@ -690,6 +690,8 @@ class PlayerViewModel internal constructor(
 
     fun seekRelative(deltaMs: Long) = session.seekRelative(deltaMs)
 
+    fun frameStep(forward: Boolean) = session.frameStep(forward)
+
     fun setSpeed(speed: Float) = session.setSpeed(speed)
 
     fun addExternalSubtitle(uri: Uri) {

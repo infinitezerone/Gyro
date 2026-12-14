@@ -109,6 +109,7 @@ interface PlayerEngine {
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
     fun seekRelative(offsetMs: Long)
+    fun frameStep(forward: Boolean) {}
     fun seekToChapter(index: Int)
 
     fun load(item: MediaItem)

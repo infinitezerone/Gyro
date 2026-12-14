@@ -492,6 +492,7 @@ class DefaultPlaybackSession internal constructor(
     override fun togglePlayPause() = engine.togglePlayPause()
     override fun seekTo(positionMs: Long) = engine.seekTo(positionMs)
     override fun seekRelative(offsetMs: Long) = engine.seekRelative(offsetMs)
+    override fun frameStep(forward: Boolean) = engine.frameStep(forward)
     override fun seekToChapter(index: Int) = engine.seekToChapter(index)
     override fun setSpeed(speed: Float) = engine.setSpeed(speed)
 

@@ -27,6 +27,7 @@ data class PlayerOverlayActions(
     val onPausePlayback: () -> Unit = {},
     val onResumePlayback: () -> Unit = {},
     val onPreciseSeek: (Long, Boolean) -> Unit = { _, _ -> },
+    val onFrameStep: (Boolean) -> Unit = {},
     val onSelectHwdec: (HwdecMode) -> Unit = {},
     val onCast: () -> Unit = {},
 )

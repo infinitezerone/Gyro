@@ -13,4 +13,6 @@
     <string name="gallery_tool_outro">片尾</string>
     <string name="gallery_action_screenshot">截屏</string>
     <string name="gallery_action_close">退出画廊</string>
+    <string name="gallery_action_prev_frame">上一帧</string>
+    <string name="gallery_action_next_frame">下一帧</string>
 </resources>
