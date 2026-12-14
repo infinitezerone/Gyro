@@ -126,15 +126,7 @@ fun createPlayerOverlayActions(
         },
         onToggleOrientation = {
             onResetControlsTimeout()
-            playerState.hasManualOrientationOverride = true
-            activity?.let { act ->
-                val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                act.requestedOrientation = if (isLandscape) {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                }
-            }
+            toggleScreenOrientation(playerState, activity, configuration)
         },
         onBack = {
             onResetControlsTimeout()
@@ -145,14 +137,7 @@ fun createPlayerOverlayActions(
         },
         onToggleSubtitle = {
             onResetControlsTimeout()
-            if (subtitleEnabled) {
-                viewModel.session.selectTrack(TrackType.SUBTITLE, 0)
-            } else if (!hasSubtitleTracks) {
-                playerState.hideControls()
-                playerState.activeSheetTab = PlayerSheetRoute.SUBTITLES
-            } else {
-                viewModel.session.selectTrack(TrackType.SUBTITLE, lastSubTrackId.coerceAtLeast(1))
-            }
+            toggleSubtitleTrack(viewModel, playerState, subtitleEnabled, lastSubTrackId, hasSubtitleTracks)
         },
         onSetAbLoopA = { positionMs ->
             onResetControlsTimeout()
@@ -199,4 +184,37 @@ fun createPlayerOverlayActions(
             viewModel.session.setHwdec(mode)
         },
     )
+}
+
+private fun toggleScreenOrientation(
+    playerState: PlayerState,
+    activity: Activity?,
+    configuration: Configuration,
+) {
+    playerState.hasManualOrientationOverride = true
+    activity?.let { act ->
+        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        act.requestedOrientation = if (isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+}
+
+private fun toggleSubtitleTrack(
+    viewModel: PlayerViewModel,
+    playerState: PlayerState,
+    subtitleEnabled: Boolean,
+    lastSubTrackId: Int,
+    hasSubtitleTracks: Boolean,
+) {
+    when {
+        subtitleEnabled -> viewModel.session.selectTrack(TrackType.SUBTITLE, 0)
+        !hasSubtitleTracks -> {
+            playerState.hideControls()
+            playerState.activeSheetTab = PlayerSheetRoute.SUBTITLES
+        }
+        else -> viewModel.session.selectTrack(TrackType.SUBTITLE, lastSubTrackId.coerceAtLeast(1))
+    }
 }

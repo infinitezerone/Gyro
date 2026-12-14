@@ -68,88 +68,14 @@ internal fun resolveGalleryTimelineAnnotations(
     val abEndMs = abLoopRange?.endMs
         ?: (rangeState.abLoopBSeconds * 1000).toLong().takeIf { rangeState.abLoopBSeconds >= 0 }
 
-    val intro = rangeState.skipIntroRange
-    val outro = rangeState.skipOutroRange
-
-    val timelineRanges = buildList {
-        when (rangeMode) {
-            GalleryRangeMode.AB_LOOP -> {
-                abLoopRange?.let {
-                    add(GalleryTimelineRange(GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent))
-                }
-            }
-
-            GalleryRangeMode.SKIP_INTRO -> {
-                intro?.let {
-                    add(GalleryTimelineRange(GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent))
-                }
-                outro?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.OUTRO,
-                            it.startMs,
-                            it.endMs,
-                            skipAccent,
-                            highlighted = false,
-                        ),
-                    )
-                }
-            }
-
-            GalleryRangeMode.SKIP_OUTRO -> {
-                intro?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.INTRO,
-                            it.startMs,
-                            it.endMs,
-                            skipAccent,
-                            highlighted = false,
-                        ),
-                    )
-                }
-                outro?.let {
-                    add(GalleryTimelineRange(GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent))
-                }
-            }
-
-            null -> {
-                abLoopRange?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.AB,
-                            it.startMs,
-                            it.endMs,
-                            loopAccent,
-                            highlighted = false,
-                        ),
-                    )
-                }
-                intro?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.INTRO,
-                            it.startMs,
-                            it.endMs,
-                            skipAccent,
-                            highlighted = false,
-                        ),
-                    )
-                }
-                outro?.let {
-                    add(
-                        GalleryTimelineRange(
-                            GalleryRangeIds.OUTRO,
-                            it.startMs,
-                            it.endMs,
-                            skipAccent,
-                            highlighted = false,
-                        ),
-                    )
-                }
-            }
-        }
-    }
+    val timelineRanges = buildGalleryTimelineRanges(
+        rangeMode = rangeMode,
+        abLoopRange = abLoopRange,
+        intro = rangeState.skipIntroRange,
+        outro = rangeState.skipOutroRange,
+        loopAccent = loopAccent,
+        skipAccent = skipAccent,
+    )
 
     val timelineMarkers = buildList {
         if ((rangeMode == GalleryRangeMode.AB_LOOP || rangeMode == null) && abLoopRange == null) {
@@ -164,4 +90,41 @@ internal fun resolveGalleryTimelineAnnotations(
         timelineRanges = timelineRanges,
         timelineMarkers = timelineMarkers,
     )
+}
+
+private fun buildGalleryTimelineRanges(
+    rangeMode: GalleryRangeMode?,
+    abLoopRange: SkipRange?,
+    intro: SkipRange?,
+    outro: SkipRange?,
+    loopAccent: Color,
+    skipAccent: Color,
+): List<GalleryTimelineRange> = buildList {
+    when (rangeMode) {
+        GalleryRangeMode.AB_LOOP -> addOptionalRange(GalleryRangeIds.AB, abLoopRange, loopAccent, highlighted = true)
+        GalleryRangeMode.SKIP_INTRO -> {
+            addOptionalRange(GalleryRangeIds.INTRO, intro, skipAccent, highlighted = true)
+            addOptionalRange(GalleryRangeIds.OUTRO, outro, skipAccent, highlighted = false)
+        }
+        GalleryRangeMode.SKIP_OUTRO -> {
+            addOptionalRange(GalleryRangeIds.INTRO, intro, skipAccent, highlighted = false)
+            addOptionalRange(GalleryRangeIds.OUTRO, outro, skipAccent, highlighted = true)
+        }
+        null -> {
+            addOptionalRange(GalleryRangeIds.AB, abLoopRange, loopAccent, highlighted = false)
+            addOptionalRange(GalleryRangeIds.INTRO, intro, skipAccent, highlighted = false)
+            addOptionalRange(GalleryRangeIds.OUTRO, outro, skipAccent, highlighted = false)
+        }
+    }
+}
+
+private fun MutableList<GalleryTimelineRange>.addOptionalRange(
+    id: String,
+    range: SkipRange?,
+    accent: Color,
+    highlighted: Boolean,
+) {
+    range?.let {
+        add(GalleryTimelineRange(id, it.startMs, it.endMs, accent, highlighted = highlighted))
+    }
 }

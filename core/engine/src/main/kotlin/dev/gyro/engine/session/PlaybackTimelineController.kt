@@ -102,43 +102,10 @@ open class PlaybackTimelineController internal constructor(
 
     override fun onEvent(event: MpvEvent) {
         when (event) {
-            is MpvEvent.Lifecycle -> when (event.id) {
-                MpvNativeBridge.Event.FILE_LOADED -> onFileLoaded()
-                MpvNativeBridge.Event.END_FILE -> markEof(unloaded = true)
-                MpvNativeBridge.Event.PLAYBACK_RESTART -> {
-                    atEof = false
-                    if (pendingSeek != null && bridge.getPropertyBoolean("seeking") != true) {
-                        pendingSeek = null
-                        bridge.getPropertyDouble("time-pos")?.let { posSec ->
-                            _timePosMs.value = (posSec * 1000.0).toLong().coerceAtLeast(0L)
-                        }
-                    }
-                }
-                MpvNativeBridge.Event.SHUTDOWN -> {
-                    fileLoaded = false
-                    loadedAtGeometryState = null
-                    atEof = false
-                    _bufferedPosMs.value = 0L
-                }
-            }
-            is MpvEvent.EndFile -> when (event.reason) {
-                MpvNativeBridge.EndReason.EOF -> markEof(unloaded = true)
-                MpvNativeBridge.EndReason.QUIT,
-                MpvNativeBridge.EndReason.ERROR -> {
-                    fileLoaded = false
-                    loadedAtGeometryState = null
-                    atEof = false
-                    _bufferedPosMs.value = 0L
-                }
-            }
+            is MpvEvent.Lifecycle -> onLifecycleEvent(event.id)
+            is MpvEvent.EndFile -> onEndFileEvent(event.reason)
             is MpvEvent.FlagProperty -> if (event.name == "eof-reached") {
-                if (event.value) {
-                    if (!store.current.hasActiveAbLoop) {
-                        markEof(unloaded = false)
-                    }
-                } else {
-                    atEof = false
-                }
+                onEofReachedChanged(event.value)
             }
             is MpvEvent.DoubleProperty -> when (event.name) {
                 "time-pos" -> onPositionChanged(event.value)
@@ -147,6 +114,46 @@ open class PlaybackTimelineController internal constructor(
             }
             else -> Unit
         }
+    }
+
+    private fun onLifecycleEvent(id: Int) {
+        when (id) {
+            MpvNativeBridge.Event.FILE_LOADED -> onFileLoaded()
+            MpvNativeBridge.Event.END_FILE -> markEof(unloaded = true)
+            MpvNativeBridge.Event.PLAYBACK_RESTART -> {
+                atEof = false
+                if (pendingSeek != null && bridge.getPropertyBoolean("seeking") != true) {
+                    pendingSeek = null
+                    bridge.getPropertyDouble("time-pos")?.let { posSec ->
+                        _timePosMs.value = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                    }
+                }
+            }
+            MpvNativeBridge.Event.SHUTDOWN -> clearPlaybackState()
+        }
+    }
+
+    private fun onEndFileEvent(reason: Int) {
+        when (reason) {
+            MpvNativeBridge.EndReason.EOF -> markEof(unloaded = true)
+            MpvNativeBridge.EndReason.QUIT,
+            MpvNativeBridge.EndReason.ERROR -> clearPlaybackState()
+        }
+    }
+
+    private fun onEofReachedChanged(reached: Boolean) {
+        if (!reached) {
+            atEof = false
+        } else if (!store.current.hasActiveAbLoop) {
+            markEof(unloaded = false)
+        }
+    }
+
+    private fun clearPlaybackState() {
+        fileLoaded = false
+        loadedAtGeometryState = null
+        atEof = false
+        _bufferedPosMs.value = 0L
     }
 
     /**

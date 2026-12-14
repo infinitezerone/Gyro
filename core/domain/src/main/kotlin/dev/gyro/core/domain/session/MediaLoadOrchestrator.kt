@@ -18,6 +18,7 @@ import dev.gyro.engine.api.PlayerEngine
 import dev.gyro.engine.api.media.MediaItem
 import dev.gyro.engine.model.SessionPhase
 import dev.gyro.engine.model.SubtitleTrackKind
+import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -253,12 +254,9 @@ internal class MediaLoadOrchestrator(
 
             val savedAudioTrackId = progress?.perFileState?.audioTrackId
             val savedSecondarySubTrackId = progress?.perFileState?.secondarySubtitleTrackId?.takeIf { it > 0 }
-            if ((trackPreferenceHolder.hasPreferences() ||
-                    savedAudioTrackId != null ||
-                    savedSubTrackId != null ||
-                    savedSecondarySubTrackId != null) &&
-                isCurrentLoad()
-            ) {
+            val hasTrackPreferences = trackPreferenceHolder.hasPreferences() ||
+                listOf(savedAudioTrackId, savedSubTrackId, savedSecondarySubTrackId).any { it != null }
+            if (hasTrackPreferences && isCurrentLoad()) {
                 if (awaitLoadSettled(targetUri, isCurrentLoad)) {
                     val tracks = engine.state.value.tracks
                     val uriKey = targetUri.toString()
@@ -289,14 +287,7 @@ internal class MediaLoadOrchestrator(
                             .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
                             ?.id
                             ?: 0
-                        if (activePrimarySubId > 0 &&
-                            savedSecondarySubTrackId != activePrimarySubId &&
-                            currentTracks.any {
-                                it.type == TrackType.SUBTITLE &&
-                                    it.id == savedSecondarySubTrackId &&
-                                    it.subtitleKind != SubtitleTrackKind.BITMAP
-                            }
-                        ) {
+                        if (isEligibleSecondarySubtitle(currentTracks, activePrimarySubId, savedSecondarySubTrackId)) {
                             engine.trackManager.selectSecondarySubtitle(savedSecondarySubTrackId)
                         }
                     }
@@ -305,6 +296,19 @@ internal class MediaLoadOrchestrator(
         }
         serviceLauncher.start()
         return job
+    }
+
+    private fun isEligibleSecondarySubtitle(
+        tracks: List<TrackInfo>,
+        primarySubId: Int,
+        secondarySubId: Int,
+    ): Boolean {
+        if (primarySubId <= 0 || secondarySubId == primarySubId) return false
+        return tracks.any {
+            it.type == TrackType.SUBTITLE &&
+                it.id == secondarySubId &&
+                it.subtitleKind != SubtitleTrackKind.BITMAP
+        }
     }
 
     private suspend fun awaitLoadSettled(targetUri: Uri, isCurrentLoad: () -> Boolean): Boolean {

@@ -65,14 +65,19 @@ data class PlaybackHistoryEntity(
                 httpHeadersRaw = progress.httpHeadersRaw,
             )
 
+        private fun PlaybackHistoryEntity.hasPerFileState(): Boolean {
+            if (!externalSubtitlesRaw.isNullOrBlank()) return true
+            return listOf<Any?>(
+                subtitleDelaySec,
+                audioDelaySec,
+                audioTrackId,
+                subtitleTrackId,
+                secondarySubtitleTrackId,
+            ).any { it != null }
+        }
+
         private fun PlaybackHistoryEntity.perFileStateOrNull(): PerFilePlaybackState? {
-            if (subtitleDelaySec == null && audioDelaySec == null &&
-                audioTrackId == null && subtitleTrackId == null &&
-                secondarySubtitleTrackId == null &&
-                externalSubtitlesRaw.isNullOrBlank()
-            ) {
-                return null
-            }
+            if (!hasPerFileState()) return null
             return PerFilePlaybackState(
                 subtitleDelaySec = subtitleDelaySec ?: 0.0,
                 audioDelaySec = audioDelaySec ?: 0.0,
