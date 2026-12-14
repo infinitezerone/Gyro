@@ -3,11 +3,14 @@ package dev.gyro.core.domain.aisubtitle
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.OnDeviceAsrModelId
+import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
 import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
 import dev.gyro.engine.api.PlayerEngine
@@ -15,6 +18,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -25,11 +29,13 @@ import kotlinx.coroutines.flow.StateFlow
 class AiSubtitleSessionController internal constructor(
     audioFeeder: LookaheadAudioFeeder,
     vad: SpeechActivityDetector,
-    private val transcriptionEngine: SpeechTranscriptionEngine,
+    private val cloudTranscriptionEngine: SpeechTranscriptionEngine,
+    private val onDeviceTranscriptionEngine: SpeechTranscriptionEngine,
     private val translationEngine: SubtitleTranslationEngine?,
     scope: CoroutineScope,
     workerDispatcher: CoroutineDispatcher,
     private val transcriptionClient: OpenAiTranscriptionClient? = null,
+    private val modelManager: AiSubtitleModelManager? = null,
     private val onLog: (String) -> Unit = {},
 ) {
 
@@ -39,22 +45,34 @@ class AiSubtitleSessionController internal constructor(
         transcriptionClient: OpenAiTranscriptionClient,
         translationClient: OpenAiTranslationClient,
         settingsRepository: SettingsRepository,
+        modelManager: AiSubtitleModelManager,
         @ApplicationScope appScope: CoroutineScope,
         @Dispatcher(GyroDispatchers.IO) workerDispatcher: CoroutineDispatcher,
     ) : this(
         audioFeeder = playerEngine.audioPcmExtractor
             ?.let { EngineLookaheadAudioFeeder(it) }
             ?: NoOpLookaheadAudioFeeder,
-        vad = EnergyThresholdVad(),
-        transcriptionEngine = OpenAiCompatibleTranscriptionEngine(transcriptionClient) {
+        vad = SileroWithFallbackVad(
+            runtime = playerEngine.onDeviceSpeechRuntime,
+            modelManager = modelManager,
+            fallbackVad = EnergyThresholdVad(),
+            settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
+        ),
+        cloudTranscriptionEngine = OpenAiCompatibleTranscriptionEngine(transcriptionClient) {
             settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings()
         },
+        onDeviceTranscriptionEngine = OnDeviceSherpaTranscriptionEngine(
+            runtime = playerEngine.onDeviceSpeechRuntime,
+            modelManager = modelManager,
+            settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
+        ),
         translationEngine = OpenAiCompatibleTranslationEngine(translationClient) {
             settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings()
         },
         scope = appScope,
         workerDispatcher = workerDispatcher,
         transcriptionClient = transcriptionClient,
+        modelManager = modelManager,
         onLog = { msg -> runCatching { android.util.Log.i("Gyro/AiSubtitle", msg) } },
     )
 
@@ -71,6 +89,8 @@ class AiSubtitleSessionController internal constructor(
         val mediaUri: String,
         val audioTrackIndex: Int?,
         val backendKind: AiSubtitleBackendKind,
+        val localModelId: OnDeviceAsrModelId,
+        val useSileroVad: Boolean,
         val asrBaseUrl: String,
         val asrApiKey: String,
         val asrModel: String,
@@ -96,6 +116,15 @@ class AiSubtitleSessionController internal constructor(
     @Volatile
     private var activeKey: SessionKey? = null
 
+    private val emptyModelStates = MutableStateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>(emptyMap())
+    private val emptySileroVadState = MutableStateFlow(false)
+
+    val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>
+        get() = modelManager?.modelStates ?: emptyModelStates
+
+    val sileroVadInstalled: StateFlow<Boolean>
+        get() = modelManager?.sileroVadInstalled ?: emptySileroVadState
+
     val state: StateFlow<AiSubtitleSessionState>
         get() = orchestrator.state
 
@@ -118,6 +147,8 @@ class AiSubtitleSessionController internal constructor(
             mediaUri = mediaUri,
             audioTrackIndex = audioTrackIndex,
             backendKind = clean.backendKind,
+            localModelId = clean.localModelId,
+            useSileroVad = clean.useSileroVad,
             asrBaseUrl = clean.asrBaseUrl,
             asrApiKey = clean.asrApiKey,
             asrModel = clean.asrModel,
@@ -134,10 +165,19 @@ class AiSubtitleSessionController internal constructor(
 
         if (activeKey != nextKey) {
             activeKey = nextKey
-            onLog("session start uri=$mediaUri track=$audioTrackIndex model=${clean.asrModel} pos=${positionMs}ms")
+            val activeTranscriptionEngine = when (clean.backendKind) {
+                AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
+                AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
+            }
+            val modelLabel = if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                clean.localModelId.name
+            } else {
+                clean.asrModel
+            }
+            onLog("session start uri=$mediaUri track=$audioTrackIndex backend=${clean.backendKind} model=$modelLabel pos=${positionMs}ms")
             orchestrator.start(
                 mediaUri = mediaUri,
-                transcriptionEngine = transcriptionEngine,
+                transcriptionEngine = activeTranscriptionEngine,
                 translationEngine = translationEngine,
                 config = clean.toRuntimeConfig(),
                 audioTrackIndex = audioTrackIndex,
@@ -160,6 +200,17 @@ class AiSubtitleSessionController internal constructor(
     suspend fun testConnection(baseUrl: String, apiKey: String): Result<Int> =
         transcriptionClient?.testConnection(baseUrl, apiKey)
             ?: Result.failure(IllegalStateException("OpenAI transcription client is unavailable"))
+
+    suspend fun downloadModel(id: OnDeviceAsrModelId): Result<Unit> =
+        modelManager?.downloadModel(id)?.map { }
+            ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
+
+    suspend fun downloadSileroVad(): Result<Unit> =
+        modelManager?.downloadSileroVad()?.map { }
+            ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
+
+    suspend fun deleteModel(id: OnDeviceAsrModelId): Long =
+        modelManager?.deleteModel(id) ?: 0L
 
     fun stop() {
         activeKey = null

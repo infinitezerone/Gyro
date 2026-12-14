@@ -126,6 +126,10 @@ class GyroPlayerEngine(
         context?.let { MpvAudioPcmExtractor(it) }
     }
 
+    override val onDeviceSpeechRuntime: dev.gyro.engine.api.OnDeviceSpeechRuntime? by lazy {
+        context?.let { SherpaOnnxSpeechRuntime(ioDispatcher) }
+    }
+
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
     override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 

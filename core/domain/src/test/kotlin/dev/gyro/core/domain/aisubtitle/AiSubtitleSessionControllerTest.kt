@@ -58,7 +58,8 @@ class AiSubtitleSessionControllerTest {
             val controller = AiSubtitleSessionController(
                 audioFeeder = feeder,
                 vad = PassThroughVad,
-                transcriptionEngine = asr,
+                cloudTranscriptionEngine = asr,
+                onDeviceTranscriptionEngine = asr,
                 translationEngine = null,
                 scope = scope,
                 workerDispatcher = Dispatchers.Default,

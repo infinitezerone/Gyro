@@ -1,0 +1,381 @@
+package dev.gyro.engine
+
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineFunAsrNanoModelConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
+import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.k2fsa.sherpa.onnx.Vad
+import com.k2fsa.sherpa.onnx.VadModelConfig
+import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.OnDeviceAsrModelId
+import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * 基于 sherpa-onnx 的端侧离线 Silero VAD 与多模型 ASR 运行时。
+ *
+ * 懒加载并按路径/模型 ID 缓存原生实例；切换模型或释放时安全销毁旧实例。
+ */
+class SherpaOnnxSpeechRuntime(
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : OnDeviceSpeechRuntime {
+
+    private val mutex = Mutex()
+
+    private var loadedVadPath: String? = null
+    private var vad: Vad? = null
+
+    private var loadedAsrKey: Pair<OnDeviceAsrModelId, String>? = null
+    private var loadedLanguageHint: String? = null
+    private var recognizer: OfflineRecognizer? = null
+
+    override suspend fun detectSpeech(
+        vadModelPath: String,
+        segment: AudioPcmSegment,
+    ): List<AudioPcmSegment> = withContext(ioDispatcher) {
+        if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs || segment.sampleRateHz <= 0) {
+            return@withContext emptyList()
+        }
+        mutex.withLock {
+            val activeVad = ensureVadLocked(vadModelPath, segment.sampleRateHz)
+            activeVad.reset()
+            val floatSamples = pcm16LeToFloatArray(segment.pcm16)
+            activeVad.acceptWaveform(floatSamples)
+            activeVad.flush()
+
+            val result = mutableListOf<AudioPcmSegment>()
+            while (!activeVad.empty()) {
+                val speech = activeVad.front()
+                activeVad.pop()
+                if (speech.samples.isNotEmpty()) {
+                    val startOffsetMs = (speech.start * 1000L) / segment.sampleRateHz
+                    val durationMs = (speech.samples.size * 1000L) / segment.sampleRateHz
+                    val segStartMs = segment.startMs + startOffsetMs
+                    result += AudioPcmSegment(
+                        startMs = segStartMs,
+                        endMs = segStartMs + durationMs.coerceAtLeast(1L),
+                        sampleRateHz = segment.sampleRateHz,
+                        channels = 1,
+                        pcm16 = floatArrayToPcm16Le(speech.samples),
+                    )
+                }
+            }
+            activeVad.reset()
+            result
+        }
+    }
+
+    override suspend fun transcribe(
+        modelId: OnDeviceAsrModelId,
+        modelDir: String,
+        segment: AudioPcmSegment,
+        languageHint: String,
+    ): String = withContext(ioDispatcher) {
+        if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs || segment.sampleRateHz <= 0) {
+            return@withContext ""
+        }
+        val normalizedLang = normalizeLanguageHint(languageHint)
+        mutex.withLock {
+            val activeRecognizer = ensureRecognizerLocked(modelId, modelDir, normalizedLang)
+            val stream = activeRecognizer.createStream()
+            try {
+                stream.acceptWaveform(pcm16LeToFloatArray(segment.pcm16), segment.sampleRateHz)
+                activeRecognizer.decode(stream)
+                val rawText = activeRecognizer.getResult(stream).text
+                sanitizeSherpaText(rawText)
+            } finally {
+                stream.release()
+            }
+        }
+    }
+
+    override suspend fun release() {
+        mutex.withLock {
+            vad?.release()
+            vad = null
+            loadedVadPath = null
+
+            recognizer?.release()
+            recognizer = null
+            loadedAsrKey = null
+            loadedLanguageHint = null
+        }
+    }
+
+    private fun ensureVadLocked(vadModelPath: String, sampleRateHz: Int): Vad {
+        val current = vad
+        if (current != null && loadedVadPath == vadModelPath) {
+            return current
+        }
+        current?.release()
+        val sileroConfig = SileroVadModelConfig(
+            model = vadModelPath,
+            threshold = 0.45f,
+            minSilenceDuration = 0.25f,
+            minSpeechDuration = 0.20f,
+            windowSize = 512,
+            maxSpeechDuration = 20.0f,
+        )
+        val vadConfig = VadModelConfig(
+            sileroVadModelConfig = sileroConfig,
+            sampleRate = sampleRateHz,
+            numThreads = 2,
+            provider = "cpu",
+            debug = false,
+        )
+        val created = Vad(assetManager = null, config = vadConfig)
+        vad = created
+        loadedVadPath = vadModelPath
+        return created
+    }
+
+    private fun ensureRecognizerLocked(
+        modelId: OnDeviceAsrModelId,
+        modelDir: String,
+        languageHint: String,
+    ): OfflineRecognizer {
+        val key = modelId to modelDir
+        val current = recognizer
+        if (current != null && loadedAsrKey == key && loadedLanguageHint == languageHint) {
+            return current
+        }
+        current?.release()
+        val config = buildRecognizerConfig(modelId, File(modelDir), languageHint)
+        val created = OfflineRecognizer(assetManager = null, config = config)
+        recognizer = created
+        loadedAsrKey = key
+        loadedLanguageHint = languageHint
+        return created
+    }
+
+    private fun buildRecognizerConfig(
+        modelId: OnDeviceAsrModelId,
+        rootDir: File,
+        languageHint: String,
+    ): OfflineRecognizerConfig {
+        val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val modelConfig = when (modelId) {
+            OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8 -> buildSenseVoiceConfig(rootDir, languageHint, numThreads)
+            OnDeviceAsrModelId.WHISPER_TURBO_INT8 -> buildWhisperConfig(rootDir, languageHint, numThreads)
+            OnDeviceAsrModelId.FUNASR_NANO_INT8 -> buildFunAsrNanoConfig(rootDir, languageHint, numThreads)
+            OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 -> buildQwen3AsrConfig(rootDir, numThreads)
+            OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 -> buildParakeetConfig(rootDir, numThreads)
+        }
+        return OfflineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
+            modelConfig = modelConfig,
+            decodingMethod = "greedy_search",
+        )
+    }
+
+    private fun buildSenseVoiceConfig(
+        rootDir: File,
+        languageHint: String,
+        numThreads: Int,
+    ): OfflineModelConfig {
+        val modelFile = requireFile(rootDir, "SenseVoice model") { name ->
+            name.endsWith(".onnx") && name.contains("model", ignoreCase = true)
+        }
+        val tokensFile = requireTokensFile(rootDir)
+        val lang = languageHint.ifBlank { "auto" }
+        return OfflineModelConfig(
+            senseVoice = OfflineSenseVoiceModelConfig(
+                model = modelFile.absolutePath,
+                language = lang,
+                useInverseTextNormalization = true,
+            ),
+            tokens = tokensFile.absolutePath,
+            numThreads = numThreads,
+            provider = "cpu",
+            debug = false,
+        )
+    }
+
+    private fun buildWhisperConfig(
+        rootDir: File,
+        languageHint: String,
+        numThreads: Int,
+    ): OfflineModelConfig {
+        val encoder = requireFile(rootDir, "Whisper encoder") { name ->
+            name.endsWith(".onnx") && name.contains("encoder", ignoreCase = true)
+        }
+        val decoder = requireFile(rootDir, "Whisper decoder") { name ->
+            name.endsWith(".onnx") && name.contains("decoder", ignoreCase = true)
+        }
+        val tokensFile = requireTokensFile(rootDir)
+        return OfflineModelConfig(
+            whisper = OfflineWhisperModelConfig(
+                encoder = encoder.absolutePath,
+                decoder = decoder.absolutePath,
+                language = languageHint,
+                task = "transcribe",
+            ),
+            tokens = tokensFile.absolutePath,
+            numThreads = numThreads,
+            provider = "cpu",
+            debug = false,
+        )
+    }
+
+    private fun buildFunAsrNanoConfig(
+        rootDir: File,
+        languageHint: String,
+        numThreads: Int,
+    ): OfflineModelConfig {
+        val encoderAdaptor = requireFile(rootDir, "FunASR-Nano encoder_adaptor") { name ->
+            name.endsWith(".onnx") && name.contains("encoder_adaptor", ignoreCase = true)
+        }
+        val llm = requireFile(rootDir, "FunASR-Nano llm") { name ->
+            name.endsWith(".onnx") && name.contains("llm", ignoreCase = true)
+        }
+        val embedding = requireFile(rootDir, "FunASR-Nano embedding") { name ->
+            name.endsWith(".onnx") && name.contains("embedding", ignoreCase = true)
+        }
+        val tokenizerDir = requireTokenizerDir(rootDir)
+        return OfflineModelConfig(
+            funasrNano = OfflineFunAsrNanoModelConfig(
+                encoderAdaptor = encoderAdaptor.absolutePath,
+                llm = llm.absolutePath,
+                embedding = embedding.absolutePath,
+                tokenizer = tokenizerDir.absolutePath,
+                language = languageHint,
+                itn = true,
+            ),
+            numThreads = numThreads,
+            provider = "cpu",
+            debug = false,
+        )
+    }
+
+    private fun buildQwen3AsrConfig(
+        rootDir: File,
+        numThreads: Int,
+    ): OfflineModelConfig {
+        val convFrontend = requireFile(rootDir, "Qwen3-ASR conv_frontend") { name ->
+            name.endsWith(".onnx") && name.contains("conv_frontend", ignoreCase = true)
+        }
+        val encoder = requireFile(rootDir, "Qwen3-ASR encoder") { name ->
+            name.endsWith(".onnx") && name.contains("encoder", ignoreCase = true)
+        }
+        val decoder = requireFile(rootDir, "Qwen3-ASR decoder") { name ->
+            name.endsWith(".onnx") && name.contains("decoder", ignoreCase = true)
+        }
+        val tokenizerDir = requireTokenizerDir(rootDir)
+        return OfflineModelConfig(
+            qwen3Asr = OfflineQwen3AsrModelConfig(
+                convFrontend = convFrontend.absolutePath,
+                encoder = encoder.absolutePath,
+                decoder = decoder.absolutePath,
+                tokenizer = tokenizerDir.absolutePath,
+            ),
+            numThreads = numThreads,
+            provider = "cpu",
+            debug = false,
+        )
+    }
+
+    private fun buildParakeetConfig(
+        rootDir: File,
+        numThreads: Int,
+    ): OfflineModelConfig {
+        val modelFile = requireFile(rootDir, "Parakeet NeMo CTC model") { name ->
+            name.endsWith(".onnx") && name.contains("model", ignoreCase = true)
+        }
+        val tokensFile = requireTokensFile(rootDir)
+        return OfflineModelConfig(
+            nemo = OfflineNemoEncDecCtcModelConfig(
+                model = modelFile.absolutePath,
+            ),
+            tokens = tokensFile.absolutePath,
+            numThreads = numThreads,
+            provider = "cpu",
+            debug = false,
+        )
+    }
+
+    private fun requireTokensFile(rootDir: File): File =
+        requireFile(rootDir, "tokens.txt") { name ->
+            name.endsWith("tokens.txt", ignoreCase = true)
+        }
+
+    private fun requireTokenizerDir(rootDir: File): File {
+        val tokenizerFile = findFile(rootDir) { name ->
+            name.equals("tokenizer.json", ignoreCase = true) ||
+                name.equals("vocab.json", ignoreCase = true) ||
+                name.equals("tokenizer_config.json", ignoreCase = true)
+        }
+        return tokenizerFile?.parentFile
+            ?: throw IllegalStateException("Tokenizer directory not found under ${rootDir.absolutePath}")
+    }
+
+    private fun requireFile(
+        rootDir: File,
+        label: String,
+        predicate: (String) -> Boolean,
+    ): File = findFile(rootDir, predicate)
+        ?: throw IllegalStateException("$label not found under ${rootDir.absolutePath}")
+
+    private fun findFile(rootDir: File, predicate: (String) -> Boolean): File? {
+        if (!rootDir.exists()) return null
+        return rootDir.walkTopDown()
+            .filter { it.isFile && !it.name.startsWith("._") }
+            .sortedBy { it.name.length }
+            .firstOrNull { predicate(it.name) }
+    }
+}
+
+private fun normalizeLanguageHint(raw: String): String {
+    val trimmed = raw.trim().lowercase()
+    return when {
+        trimmed.isBlank() || trimmed == "auto" -> ""
+        trimmed.startsWith("zh") -> "zh"
+        trimmed.startsWith("ja") -> "ja"
+        trimmed.startsWith("en") -> "en"
+        trimmed.startsWith("ko") -> "ko"
+        trimmed.startsWith("yue") -> "yue"
+        else -> trimmed.substringBefore('-').substringBefore('_')
+    }
+}
+
+internal fun sanitizeSherpaText(raw: String): String {
+    val strippedTags = raw.replace(SHERPA_TAG_REGEX, " ")
+        .replace(WHITESPACE_REGEX, " ")
+        .trim()
+    return strippedTags
+}
+
+internal fun pcm16LeToFloatArray(pcm16Le: ByteArray): FloatArray {
+    val sampleCount = pcm16Le.size / 2
+    val floats = FloatArray(sampleCount)
+    for (i in 0 until sampleCount) {
+        val lo = pcm16Le[i * 2].toInt() and 0xFF
+        val hi = pcm16Le[i * 2 + 1].toInt()
+        val sample = ((hi shl 8) or lo).toShort()
+        floats[i] = sample / 32768.0f
+    }
+    return floats
+}
+
+internal fun floatArrayToPcm16Le(samples: FloatArray): ByteArray {
+    val bytes = ByteArray(samples.size * 2)
+    for (i in samples.indices) {
+        val clamped = (samples[i].coerceIn(-1.0f, 1.0f) * 32767.0f).toInt().toShort()
+        bytes[i * 2] = (clamped.toInt() and 0xFF).toByte()
+        bytes[i * 2 + 1] = ((clamped.toInt() ushr 8) and 0xFF).toByte()
+    }
+    return bytes
+}
+
+private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
+private val WHITESPACE_REGEX = Regex("\\s+")

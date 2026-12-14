@@ -1,0 +1,165 @@
+package dev.gyro.core.domain.aisubtitle
+
+import dev.gyro.core.data.repository.AiSubtitleModelManager
+import dev.gyro.core.model.AiSubtitleBackendKind
+import dev.gyro.core.model.AiSubtitleSettings
+import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.OnDeviceAsrModelId
+import dev.gyro.core.model.OnDeviceModelInstallState
+import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OnDeviceSubtitleAdaptersTest {
+
+    private class FakeSpeechRuntime(
+        var vadResult: List<AudioPcmSegment> = emptyList(),
+        var vadError: Throwable? = null,
+        var transcribeResult: String = "",
+    ) : OnDeviceSpeechRuntime {
+        var lastVadPath: String? = null
+        var lastModelId: OnDeviceAsrModelId? = null
+        var lastModelDir: String? = null
+        var lastLanguageHint: String? = null
+
+        override suspend fun detectSpeech(
+            vadModelPath: String,
+            segment: AudioPcmSegment,
+        ): List<AudioPcmSegment> {
+            lastVadPath = vadModelPath
+            vadError?.let { throw it }
+            return vadResult
+        }
+
+        override suspend fun transcribe(
+            modelId: OnDeviceAsrModelId,
+            modelDir: String,
+            segment: AudioPcmSegment,
+            languageHint: String,
+        ): String {
+            lastModelId = modelId
+            lastModelDir = modelDir
+            lastLanguageHint = languageHint
+            return transcribeResult
+        }
+
+        override suspend fun release() = Unit
+    }
+
+    private class FakeModelManager(
+        private val vadFile: File? = null,
+        private val modelDirs: Map<OnDeviceAsrModelId, File> = emptyMap(),
+    ) : AiSubtitleModelManager {
+        override val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>> =
+            MutableStateFlow(emptyMap())
+        override val sileroVadInstalled: StateFlow<Boolean> =
+            MutableStateFlow(vadFile != null)
+
+        override fun resolveInstalledModelDir(id: OnDeviceAsrModelId): File? = modelDirs[id]
+        override fun resolveSileroVadFile(): File? = vadFile
+        override suspend fun downloadSileroVad(): Result<File> = error("unused")
+        override suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File> = error("unused")
+        override suspend fun deleteModel(id: OnDeviceAsrModelId): Long = 0L
+        override suspend fun clearAll(): Long = 0L
+        override suspend fun measureUsage(): Pair<Long, Int> = 0L to 0
+    }
+
+    private fun sampleSegment(startMs: Long = 1_000L, endMs: Long = 3_000L) = AudioPcmSegment(
+        startMs = startMs,
+        endMs = endMs,
+        sampleRateHz = 16_000,
+        channels = 1,
+        pcm16 = ByteArray(640) { 1 },
+    )
+
+    @Test
+    fun `SileroWithFallbackVad uses Silero runtime when enabled and model installed`() = runTest {
+        val sileroSpan = sampleSegment(1_200L, 2_500L)
+        val runtime = FakeSpeechRuntime(vadResult = listOf(sileroSpan))
+        val vadFile = File("/tmp/silero_vad_v5.onnx")
+        val fallback = object : SpeechActivityDetector {
+            override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
+                error("Fallback should not be called")
+        }
+
+        val vad = SileroWithFallbackVad(
+            runtime = runtime,
+            modelManager = FakeModelManager(vadFile = vadFile),
+            fallbackVad = fallback,
+            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+        )
+
+        val spans = vad.detectSpeechSpans(sampleSegment())
+        assertEquals(listOf(sileroSpan), spans)
+        assertEquals(vadFile.absolutePath, runtime.lastVadPath)
+    }
+
+    @Test
+    fun `SileroWithFallbackVad falls back when Silero runtime throws or disabled`() = runTest {
+        val input = sampleSegment()
+        val fallbackSpan = sampleSegment(1_000L, 1_500L)
+        val fallback = object : SpeechActivityDetector {
+            override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
+                listOf(fallbackSpan)
+        }
+
+        val throwingRuntime = FakeSpeechRuntime(vadError = IllegalStateException("corrupt model"))
+        val vadWithError = SileroWithFallbackVad(
+            runtime = throwingRuntime,
+            modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
+            fallbackVad = fallback,
+            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+        )
+        assertEquals(listOf(fallbackSpan), vadWithError.detectSpeechSpans(input))
+
+        val vadDisabled = SileroWithFallbackVad(
+            runtime = FakeSpeechRuntime(),
+            modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
+            fallbackVad = fallback,
+            settingsProvider = { AiSubtitleSettings(useSileroVad = false) },
+        )
+        assertEquals(listOf(fallbackSpan), vadDisabled.detectSpeechSpans(input))
+    }
+
+    @Test
+    fun `OnDeviceSherpaTranscriptionEngine reports availability and transcribes`() = runTest {
+        val modelDir = File("/tmp/models/whisper_turbo")
+        val runtime = FakeSpeechRuntime(transcribeResult = "こんにちは世界")
+        val manager = FakeModelManager(
+            modelDirs = mapOf(OnDeviceAsrModelId.WHISPER_TURBO_INT8 to modelDir),
+        )
+        var selectedModel = OnDeviceAsrModelId.WHISPER_TURBO_INT8
+
+        val engine = OnDeviceSherpaTranscriptionEngine(
+            runtime = runtime,
+            modelManager = manager,
+            settingsProvider = {
+                AiSubtitleSettings(
+                    backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                    localModelId = selectedModel,
+                )
+            },
+        )
+
+        assertEquals(AiSubtitleBackendKind.ON_DEVICE_LOCAL, engine.backendKind)
+        assertTrue(engine.isAvailable())
+
+        val cues = engine.transcribe(sampleSegment(5_000L, 7_500L), "ja")
+        assertEquals(1, cues.size)
+        assertEquals("こんにちは世界", cues[0].originalText)
+        assertEquals(5_000L, cues[0].startMs)
+        assertEquals(7_500L, cues[0].endMs)
+        assertEquals(OnDeviceAsrModelId.WHISPER_TURBO_INT8, runtime.lastModelId)
+        assertEquals(modelDir.absolutePath, runtime.lastModelDir)
+        assertEquals("ja", runtime.lastLanguageHint)
+
+        selectedModel = OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8
+        assertFalse(engine.isAvailable())
+    }
+}
