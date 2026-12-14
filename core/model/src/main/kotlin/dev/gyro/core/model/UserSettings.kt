@@ -123,6 +123,7 @@ data class UserSettings(
     val onlineSubtitleSources: Map<String, OnlineSubtitleSourceConfig> = emptyMap(),
     val customOnlineSubtitleSources: List<CustomOnlineSubtitleSource> = emptyList(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
+    val aiSubtitle: AiSubtitleSettings = AiSubtitleSettings(),
     val localFolderViewMode: String = VIEW_MODE_GRID,
     val localFolderSortOrder: String = "NAME_ASC",
     val folderDetailViewMode: String = VIEW_MODE_LIST,

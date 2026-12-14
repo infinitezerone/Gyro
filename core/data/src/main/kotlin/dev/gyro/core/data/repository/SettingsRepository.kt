@@ -1,5 +1,6 @@
 package dev.gyro.core.data.repository
 
+import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.CustomOnlineSubtitleSource
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.GamutMappingMode
@@ -223,4 +224,13 @@ interface SettingsRepository {
                 subtitleBackColor = preset.backColorHex.trim().ifBlank { current.subtitleBackColor },
             )
         }
+
+    suspend fun updateAiSubtitleSettings(
+        transform: (AiSubtitleSettings) -> AiSubtitleSettings,
+    ): UserSettings = updateSettings { current ->
+        current.copy(aiSubtitle = transform(current.aiSubtitle).sanitized())
+    }
+
+    suspend fun setAiSubtitleEnabled(enabled: Boolean): UserSettings =
+        updateAiSubtitleSettings { it.copy(enabled = enabled) }
 }

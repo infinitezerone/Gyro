@@ -441,4 +441,34 @@ class SettingsRepositoryTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun aiSubtitleSettings_persistSanitizedValues() = runBlocking {
+        val scope = newScope()
+        try {
+            val store = newStore(scope, "ai_subtitle")
+            val repo = newRepo(store, scope)
+
+            repo.setAiSubtitleEnabled(true)
+            repo.updateAiSubtitleSettings {
+                it.copy(
+                    asrBaseUrl = "  https://api.siliconflow.cn/v1  ",
+                    asrApiKey = "  sk-sf-123  ",
+                    asrModel = "  FunAudioLLM/SenseVoiceSmall  ",
+                    lookaheadWindowMs = 1_000L,
+                    contextWindowLines = 99,
+                )
+            }
+
+            val reopened = newRepo(store, scope)
+                .awaitSettings { it.aiSubtitle.enabled && it.aiSubtitle.asrApiKey == "sk-sf-123" }
+            assertTrue(reopened.aiSubtitle.enabled)
+            assertEquals("https://api.siliconflow.cn/v1", reopened.aiSubtitle.asrBaseUrl)
+            assertEquals("FunAudioLLM/SenseVoiceSmall", reopened.aiSubtitle.asrModel)
+            assertEquals(4_000L, reopened.aiSubtitle.lookaheadWindowMs)
+            assertEquals(10, reopened.aiSubtitle.contextWindowLines)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

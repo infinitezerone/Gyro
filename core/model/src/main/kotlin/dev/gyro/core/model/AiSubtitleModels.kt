@@ -1,9 +1,12 @@
 package dev.gyro.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * 语音识别 / 翻译引擎所属的运行后端类型。
  * 上层编排仅依赖契约接口，通过此枚举区分能力展示与设置提示。
  */
+@Serializable
 enum class AiSubtitleBackendKind {
     CLOUD_OPENAI_COMPATIBLE,
     ON_DEVICE_LOCAL,
@@ -60,6 +63,70 @@ data class AiSubtitleConfig(
     val chunkDurationMs: Long = 8_000L,
     val contextWindowLines: Int = 3,
 )
+
+/**
+ * 持久化在 DataStore 中的 AI 实时字幕配置。
+ */
+@Serializable
+data class AiSubtitleSettings(
+    val enabled: Boolean = false,
+    val backendKind: AiSubtitleBackendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
+    val asrBaseUrl: String = DEFAULT_OPENAI_BASE_URL,
+    val asrApiKey: String = "",
+    val asrModel: String = DEFAULT_ASR_MODEL,
+    val translationEnabled: Boolean = true,
+    val translationBaseUrl: String = "",
+    val translationApiKey: String = "",
+    val translationModel: String = DEFAULT_TRANSLATION_MODEL,
+    val sourceLanguage: String = "auto",
+    val targetLanguage: String = "zh-CN",
+    val lookaheadWindowMs: Long = 12_000L,
+    val chunkDurationMs: Long = 8_000L,
+    val contextWindowLines: Int = 3,
+    val showBilingual: Boolean = true,
+) {
+    val effectiveTranslationBaseUrl: String
+        get() = translationBaseUrl.trim().ifBlank { asrBaseUrl.trim() }
+
+    val effectiveTranslationApiKey: String
+        get() = translationApiKey.trim().ifBlank { asrApiKey.trim() }
+
+    fun sanitized(): AiSubtitleSettings = copy(
+        asrBaseUrl = asrBaseUrl.trim(),
+        asrApiKey = asrApiKey.trim(),
+        asrModel = asrModel.trim(),
+        translationBaseUrl = translationBaseUrl.trim(),
+        translationApiKey = translationApiKey.trim(),
+        translationModel = translationModel.trim(),
+        sourceLanguage = sourceLanguage.trim().ifBlank { "auto" },
+        targetLanguage = targetLanguage.trim(),
+        lookaheadWindowMs = lookaheadWindowMs.coerceIn(MIN_LOOKAHEAD_WINDOW_MS, MAX_LOOKAHEAD_WINDOW_MS),
+        chunkDurationMs = chunkDurationMs.coerceIn(MIN_CHUNK_DURATION_MS, MAX_CHUNK_DURATION_MS),
+        contextWindowLines = contextWindowLines.coerceIn(0, MAX_CONTEXT_WINDOW_LINES),
+    )
+
+    fun toRuntimeConfig(): AiSubtitleConfig {
+        val clean = sanitized()
+        return AiSubtitleConfig(
+            sourceLanguage = clean.sourceLanguage,
+            targetLanguage = clean.targetLanguage.takeIf { clean.translationEnabled && it.isNotBlank() },
+            lookaheadWindowMs = clean.lookaheadWindowMs,
+            chunkDurationMs = clean.chunkDurationMs,
+            contextWindowLines = clean.contextWindowLines,
+        )
+    }
+
+    companion object {
+        const val DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+        const val DEFAULT_ASR_MODEL = "whisper-1"
+        const val DEFAULT_TRANSLATION_MODEL = "gpt-4o-mini"
+        const val MIN_LOOKAHEAD_WINDOW_MS = 4_000L
+        const val MAX_LOOKAHEAD_WINDOW_MS = 60_000L
+        const val MIN_CHUNK_DURATION_MS = 2_000L
+        const val MAX_CHUNK_DURATION_MS = 30_000L
+        const val MAX_CONTEXT_WINDOW_LINES = 10
+    }
+}
 
 /**
  * 实时 AI 字幕会话对外暴露的状态机快照。

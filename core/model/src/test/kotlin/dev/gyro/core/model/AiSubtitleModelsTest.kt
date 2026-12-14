@@ -1,7 +1,11 @@
 package dev.gyro.core.model
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiSubtitleModelsTest {
@@ -55,5 +59,69 @@ class AiSubtitleModelsTest {
             append("2\n00:01:05,500 --> 00:01:08,250\n你好，世界\n\n")
         }
         assertEquals(expectedMonolingual, SrtFormatter.format(cues, bilingual = false))
+    }
+
+    @Test
+    fun aiSubtitleSettings_sanitizesClampsAndResolvesTranslationFallback() {
+        val raw = AiSubtitleSettings(
+            enabled = true,
+            asrBaseUrl = "  https://api.groq.com/openai/v1  ",
+            asrApiKey = "  gsk_123  ",
+            asrModel = "  whisper-large-v3  ",
+            translationEnabled = true,
+            translationBaseUrl = "   ",
+            translationApiKey = "",
+            translationModel = "  llama-3.3-70b  ",
+            sourceLanguage = "  ",
+            targetLanguage = "  zh-CN  ",
+            lookaheadWindowMs = 999_999L,
+            chunkDurationMs = 500L,
+            contextWindowLines = 42,
+        )
+
+        val clean = raw.sanitized()
+        assertEquals("https://api.groq.com/openai/v1", clean.asrBaseUrl)
+        assertEquals("gsk_123", clean.asrApiKey)
+        assertEquals("whisper-large-v3", clean.asrModel)
+        assertEquals("https://api.groq.com/openai/v1", clean.effectiveTranslationBaseUrl)
+        assertEquals("gsk_123", clean.effectiveTranslationApiKey)
+        assertEquals("auto", clean.sourceLanguage)
+        assertEquals("zh-CN", clean.targetLanguage)
+        assertEquals(AiSubtitleSettings.MAX_LOOKAHEAD_WINDOW_MS, clean.lookaheadWindowMs)
+        assertEquals(AiSubtitleSettings.MIN_CHUNK_DURATION_MS, clean.chunkDurationMs)
+        assertEquals(AiSubtitleSettings.MAX_CONTEXT_WINDOW_LINES, clean.contextWindowLines)
+
+        val runtimeOn = clean.toRuntimeConfig()
+        assertEquals("zh-CN", runtimeOn.targetLanguage)
+        assertEquals(AiSubtitleSettings.MAX_LOOKAHEAD_WINDOW_MS, runtimeOn.lookaheadWindowMs)
+
+        val runtimeOff = clean.copy(translationEnabled = false).toRuntimeConfig()
+        assertNull(runtimeOff.targetLanguage)
+    }
+
+    @Test
+    fun userSettingsJson_backwardsCompatibleWhenAiSubtitleIsAbsent() {
+        val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+        val legacyJson = """{"autoResume":false,"seekStepSeconds":15}"""
+        val decoded = json.decodeFromString(UserSettings.serializer(), legacyJson)
+
+        assertFalse(decoded.autoResume)
+        assertEquals(15, decoded.seekStepSeconds)
+        assertFalse(decoded.aiSubtitle.enabled)
+        assertEquals(AiSubtitleSettings.DEFAULT_OPENAI_BASE_URL, decoded.aiSubtitle.asrBaseUrl)
+        assertTrue(decoded.aiSubtitle.translationEnabled)
+
+        val roundTrip = json.decodeFromString(
+            UserSettings.serializer(),
+            json.encodeToString(
+                UserSettings.serializer(),
+                decoded.copy(aiSubtitle = decoded.aiSubtitle.copy(enabled = true, asrApiKey = "sk-test")),
+            ),
+        )
+        assertTrue(roundTrip.aiSubtitle.enabled)
+        assertEquals("sk-test", roundTrip.aiSubtitle.asrApiKey)
     }
 }
