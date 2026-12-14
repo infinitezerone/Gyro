@@ -29,14 +29,14 @@
 - [ ] 验证高频 Seek / 快速切集 / 退出播放器时 `cancelAudioExtraction()` 与 `HeadlessMpvGuard` 的句柄释放无泄漏、无残留临时文件
 
 ### P1 · 云端 OpenAI 兼容 ASR + 上下文翻译引擎（最快闭环）
-- [ ] 新增 PCM16 转轻量 WAV（RIFF Header + `AudioPcmSegment.pcm16`）编码器
-- [ ] 实现 `OpenAiCompatibleTranscriptionEngine`（multipart `/v1/audio/transcriptions`，支持 Whisper / Groq / SiliconFlow / 自建 Faster-Whisper 等 `verbose_json` 时间戳片段解析）
-- [ ] 实现 `OpenAiCompatibleTranslationEngine`（`/v1/chat/completions`，传入最近 `contextWindowLines` 条已定稿台词保证人称、术语与语气连贯，批量结构化输出翻译）
-- [ ] 在 DataStore / `SettingsRepository` 中增加 AI 字幕持久化配置：
-  - [ ] 开关状态、ASR/翻译 Base URL、API Key、模型名称、源语言、目标语言、超前窗口时长
+- [x] 新增 PCM16 转轻量 WAV（RIFF Header + `AudioPcmSegment.pcm16`）编码器
+- [x] 实现 `OpenAiCompatibleTranscriptionEngine`（multipart `/v1/audio/transcriptions`，支持 Whisper / Groq / SiliconFlow / 自建 Faster-Whisper 等 `verbose_json` 时间戳片段解析）
+- [x] 实现 `OpenAiCompatibleTranslationEngine`（`/v1/chat/completions`，传入最近 `contextWindowLines` 条已定稿台词保证人称、术语与语气连贯，批量结构化输出翻译）
+- [x] 在 DataStore / `SettingsRepository` 中增加 AI 字幕持久化配置：
+  - [x] 开关状态、ASR/翻译 Base URL、API Key、模型名称、源语言、目标语言、超前窗口时长
 
 ### P2 · 语音活动检测（VAD）降本与静音过滤
-- [ ] 先实现纯 Kotlin 轻量能量阈值 + 最小静音切分 `EnergyThresholdVad`（跳过纯背景音/片头片尾静音段，减少无效云端请求并按自然句读切片）
+- [x] 先实现纯 Kotlin 轻量能量阈值 + 最小静音切分 `EnergyThresholdVad`（跳过纯背景音/片头片尾静音段，减少无效云端请求并按自然句读切片）
 - [ ] 后续可选接入端侧 Silero VAD（更精准的人声端点检测，避免背景音乐误触发）
 
 ### P3 · 播放器 UI 与播放生命周期集成
