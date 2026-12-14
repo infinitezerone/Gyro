@@ -408,9 +408,33 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val aiSubtitleModelStates: StateFlow<Map<dev.gyro.core.model.OnDeviceAsrModelId, dev.gyro.core.model.OnDeviceModelInstallState>>
+        get() = aiSubtitleController.modelStates
+
+    val sileroVadInstalled: StateFlow<Boolean>
+        get() = aiSubtitleController.sileroVadInstalled
+
     fun updateAiSubtitleSettings(transform: (AiSubtitleSettings) -> AiSubtitleSettings) {
         viewModelScope.launch {
             repository.updateAiSubtitleSettings(transform)
+        }
+    }
+
+    fun downloadAiSubtitleModel(id: dev.gyro.core.model.OnDeviceAsrModelId) {
+        viewModelScope.launch {
+            aiSubtitleController.downloadModel(id)
+        }
+    }
+
+    fun downloadSileroVad() {
+        viewModelScope.launch {
+            aiSubtitleController.downloadSileroVad()
+        }
+    }
+
+    fun deleteAiSubtitleModel(id: dev.gyro.core.model.OnDeviceAsrModelId) {
+        viewModelScope.launch {
+            aiSubtitleController.deleteModel(id)
         }
     }
 

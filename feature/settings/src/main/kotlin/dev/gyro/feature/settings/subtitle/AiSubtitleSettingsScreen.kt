@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -40,8 +43,14 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSettings
+import dev.gyro.core.model.OnDeviceAsrModelCatalog
+import dev.gyro.core.model.OnDeviceAsrModelId
+import dev.gyro.core.model.OnDeviceAsrModelSpec
+import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.feature.settings.SettingsViewModel
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -51,18 +60,25 @@ fun AiSubtitleSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val modelStates by viewModel.aiSubtitleModelStates.collectAsStateWithLifecycle()
+    val sileroVadInstalled by viewModel.sileroVadInstalled.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val savedNotice = stringResource(R.string.ai_subtitle_saved_notice)
 
     AiSubtitleSettingsContent(
         persisted = settings.aiSubtitle,
+        modelStates = modelStates,
+        sileroVadInstalled = sileroVadInstalled,
         onBack = onBack,
         onSave = { updated ->
             viewModel.updateAiSubtitleSettings { updated }
             scope.launch { snackbarHostState.showSnackbar(savedNotice) }
         },
         onTestConnection = viewModel::testAiSubtitleConnection,
+        onDownloadModel = viewModel::downloadAiSubtitleModel,
+        onDeleteModel = viewModel::deleteAiSubtitleModel,
+        onDownloadSileroVad = viewModel::downloadSileroVad,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
@@ -75,6 +91,11 @@ internal fun AiSubtitleSettingsContent(
     onBack: () -> Unit,
     onSave: (AiSubtitleSettings) -> Unit,
     onTestConnection: suspend (String, String) -> Result<Int>,
+    modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState> = emptyMap(),
+    sileroVadInstalled: Boolean = false,
+    onDownloadModel: (OnDeviceAsrModelId) -> Unit = {},
+    onDeleteModel: (OnDeviceAsrModelId) -> Unit = {},
+    onDownloadSileroVad: () -> Unit = {},
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
     modifier: Modifier = Modifier,
 ) {
@@ -129,31 +150,70 @@ internal fun AiSubtitleSettingsContent(
             }
 
             item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    GyroSectionHeader(title = stringResource(R.string.ai_subtitle_presets_section))
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PresetChipsRow(
-                            current = draft,
-                            onApply = { updated ->
-                                draft = updated
-                                testStatus = null
-                            },
-                        )
-                    }
-                }
+                BackendSwitcherSection(
+                    backendKind = draft.backendKind,
+                    onSelect = { kind ->
+                        draft = draft.copy(backendKind = kind)
+                        testStatus = null
+                    },
+                )
             }
 
             item {
-                AsrSection(
-                    draft = draft,
-                    onDraftChange = { draft = it },
+                SileroVadSection(
+                    useSileroVad = draft.useSileroVad,
+                    sileroVadInstalled = sileroVadInstalled,
+                    onToggle = { enabled ->
+                        draft = draft.copy(useSileroVad = enabled)
+                        onSave(draft)
+                    },
+                    onDownloadSileroVad = onDownloadSileroVad,
                 )
+            }
+
+            if (draft.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) {
+                item {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        GyroSectionHeader(title = stringResource(R.string.ai_subtitle_presets_section))
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PresetChipsRow(
+                                current = draft,
+                                onApply = { updated ->
+                                    draft = updated
+                                    testStatus = null
+                                },
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    AsrSection(
+                        draft = draft,
+                        onDraftChange = { draft = it },
+                    )
+                }
+            } else {
+                item {
+                    LocalModelsSection(
+                        selectedModelId = draft.localModelId,
+                        sourceLanguage = draft.sourceLanguage,
+                        modelStates = modelStates,
+                        onSelectModel = { modelId ->
+                            draft = draft.copy(localModelId = modelId)
+                            onSave(draft)
+                        },
+                        onDownloadModel = onDownloadModel,
+                        onDeleteModel = onDeleteModel,
+                        onSourceLanguageChange = { draft = draft.copy(sourceLanguage = it) },
+                    )
+                }
             }
 
             item {
@@ -180,28 +240,42 @@ internal fun AiSubtitleSettingsContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        val successFmt = stringResource(R.string.ai_subtitle_test_success_fmt)
-                        val failedFmt = stringResource(R.string.ai_subtitle_test_failed_fmt)
-                        OutlinedButton(
-                            onClick = {
-                                if (isTesting) return@OutlinedButton
-                                isTesting = true
-                                testStatus = testingLabel
-                                scope.launch {
-                                    val result = onTestConnection(draft.asrBaseUrl, draft.asrApiKey)
-                                    testStatus = result.fold(
-                                        onSuccess = { count -> String.format(successFmt, count) },
-                                        onFailure = { err ->
-                                            String.format(failedFmt, err.message ?: err::class.simpleName)
-                                        },
-                                    )
-                                    isTesting = false
-                                }
-                            },
-                            enabled = !isTesting,
-                            modifier = Modifier.weight(1f),
+                        if (draft.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE ||
+                            draft.translationEnabled
                         ) {
-                            Text(text = stringResource(R.string.ai_subtitle_test_connection))
+                            val successFmt = stringResource(R.string.ai_subtitle_test_success_fmt)
+                            val failedFmt = stringResource(R.string.ai_subtitle_test_failed_fmt)
+                            val testUrl = if (draft.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) {
+                                draft.asrBaseUrl
+                            } else {
+                                draft.effectiveTranslationBaseUrl
+                            }
+                            val testKey = if (draft.backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) {
+                                draft.asrApiKey
+                            } else {
+                                draft.effectiveTranslationApiKey
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (isTesting) return@OutlinedButton
+                                    isTesting = true
+                                    testStatus = testingLabel
+                                    scope.launch {
+                                        val result = onTestConnection(testUrl, testKey)
+                                        testStatus = result.fold(
+                                            onSuccess = { count -> String.format(successFmt, count) },
+                                            onFailure = { err ->
+                                                String.format(failedFmt, err.message ?: err::class.simpleName)
+                                            },
+                                        )
+                                        isTesting = false
+                                    }
+                                },
+                                enabled = !isTesting,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(text = stringResource(R.string.ai_subtitle_test_connection))
+                            }
                         }
 
                         Button(
@@ -372,4 +446,250 @@ private fun TranslationSection(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BackendSwitcherSection(
+    backendKind: AiSubtitleBackendKind,
+    onSelect: (AiSubtitleBackendKind) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        GyroSectionHeader(title = stringResource(R.string.ai_subtitle_backend_section))
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GyroChip(
+                label = stringResource(R.string.ai_subtitle_backend_cloud),
+                selected = backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
+                onClick = { onSelect(AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) },
+            )
+            GyroChip(
+                label = stringResource(R.string.ai_subtitle_backend_local),
+                selected = backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                onClick = { onSelect(AiSubtitleBackendKind.ON_DEVICE_LOCAL) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SileroVadSection(
+    useSileroVad: Boolean,
+    sileroVadInstalled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onDownloadSileroVad: () -> Unit,
+) {
+    var isDownloadingVad by remember { mutableStateOf(false) }
+    LaunchedEffect(sileroVadInstalled) {
+        if (sileroVadInstalled) isDownloadingVad = false
+    }
+    GyroSettingsGroup {
+        GyroSwitchRow(
+            title = stringResource(R.string.ai_subtitle_silero_vad_title),
+            subtitle = stringResource(
+                if (sileroVadInstalled) {
+                    R.string.ai_subtitle_silero_vad_installed
+                } else {
+                    R.string.ai_subtitle_silero_vad_missing
+                },
+            ),
+            checked = useSileroVad,
+            onCheckedChange = onToggle,
+        )
+        if (!sileroVadInstalled) {
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        isDownloadingVad = true
+                        onDownloadSileroVad()
+                    },
+                    enabled = !isDownloadingVad,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isDownloadingVad) {
+                                R.string.ai_subtitle_silero_vad_downloading
+                            } else {
+                                R.string.ai_subtitle_silero_vad_download
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalModelsSection(
+    selectedModelId: OnDeviceAsrModelId,
+    sourceLanguage: String,
+    modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState>,
+    onSelectModel: (OnDeviceAsrModelId) -> Unit,
+    onDownloadModel: (OnDeviceAsrModelId) -> Unit,
+    onDeleteModel: (OnDeviceAsrModelId) -> Unit,
+    onSourceLanguageChange: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        GyroSectionHeader(title = stringResource(R.string.ai_subtitle_local_models_section))
+        GyroSettingsGroup {
+            OnDeviceAsrModelCatalog.models.forEachIndexed { index, spec ->
+                if (index > 0) {
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                }
+                val state = modelStates[spec.id] ?: OnDeviceModelInstallState.NotInstalled
+                LocalModelRow(
+                    spec = spec,
+                    state = state,
+                    isSelected = spec.id == selectedModelId,
+                    onSelect = { onSelectModel(spec.id) },
+                    onDownload = { onDownloadModel(spec.id) },
+                    onDelete = { onDeleteModel(spec.id) },
+                )
+            }
+        }
+        GyroTextField(
+            value = sourceLanguage,
+            onValueChange = onSourceLanguageChange,
+            label = stringResource(R.string.ai_subtitle_source_lang_label),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun LocalModelRow(
+    spec: OnDeviceAsrModelSpec,
+    state: OnDeviceModelInstallState,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = spec.displayName, style = GyroTypography.Body)
+                Text(
+                    text = spec.languagesSummary,
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
+                )
+            }
+        }
+        when (state) {
+            is OnDeviceModelInstallState.NotInstalled -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_subtitle_model_not_installed_fmt, spec.approxSizeMb),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    OutlinedButton(onClick = onDownload) {
+                        Text(text = stringResource(R.string.ai_subtitle_model_download))
+                    }
+                }
+            }
+            is OnDeviceModelInstallState.Downloading -> {
+                val pct = (state.progress * 100).toInt().coerceIn(0, 100)
+                Text(
+                    text = "${formatModelBytes(state.downloadedBytes)} / ${formatModelBytes(state.totalBytes)} ($pct%)",
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
+                )
+                LinearProgressIndicator(
+                    progress = { state.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            is OnDeviceModelInstallState.Extracting -> {
+                Text(
+                    text = stringResource(R.string.ai_subtitle_model_extracting),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
+                )
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            is OnDeviceModelInstallState.Installed -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.ai_subtitle_model_installed_fmt,
+                            formatModelBytes(state.sizeBytes),
+                        ),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onDelete) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_delete))
+                        }
+                        if (isSelected) {
+                            Button(onClick = {}, enabled = false) {
+                                Text(text = stringResource(R.string.ai_subtitle_model_in_use))
+                            }
+                        } else {
+                            OutlinedButton(onClick = onSelect) {
+                                Text(text = stringResource(R.string.ai_subtitle_model_use))
+                            }
+                        }
+                    }
+                }
+            }
+            is OnDeviceModelInstallState.Failed -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_subtitle_model_failed_fmt, state.reason),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(onClick = onDownload) {
+                        Text(text = stringResource(R.string.ai_subtitle_model_download))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatModelBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.1f MB", mb)
 }

@@ -255,8 +255,9 @@ internal fun PlayerSheetsHost(
         skipCalibrationAvailable = skipCalibrationAvailable,
         aiSubtitleState = aiSubtitleState,
         aiSubtitleEnabled = liveSettings.aiSubtitle.enabled,
-        aiSubtitleConfigured = liveSettings.aiSubtitle.asrApiKey.isNotBlank() &&
-            liveSettings.aiSubtitle.asrBaseUrl.isNotBlank(),
+        aiSubtitleConfigured = liveSettings.aiSubtitle.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL ||
+            (liveSettings.aiSubtitle.asrApiKey.isNotBlank() &&
+                liveSettings.aiSubtitle.asrBaseUrl.isNotBlank()),
     )
 
     val coroutineScope = rememberCoroutineScope()

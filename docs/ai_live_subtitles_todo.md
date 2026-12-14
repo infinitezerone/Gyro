@@ -37,7 +37,7 @@
 
 ### P2 · 语音活动检测（VAD）降本与静音过滤
 - [x] 先实现纯 Kotlin 轻量能量阈值 + 最小静音切分 `EnergyThresholdVad`（跳过纯背景音/片头片尾静音段，减少无效云端请求并按自然句读切片）
-- [ ] 后续可选接入端侧 Silero VAD（更精准的人声端点检测，避免背景音乐误触发）
+- [x] 后续可选接入端侧 Silero VAD（更精准的人声端点检测，避免背景音乐误触发）
 
 ### P3 · 播放器 UI 与播放生命周期集成
 - [x] 在 DI 模块注入 `MpvAudioPcmExtractor`、`EngineLookaheadAudioFeeder`、`LiveSubtitleOrchestrator` 及默认引擎实例
@@ -49,7 +49,7 @@
 
 ### P4 · 设置页与端侧离线引擎扩展
 - [x] 在设置页增加「AI 字幕」配置页：常见服务商预设（OpenAI / Groq / 硅基流动 / DeepSeek / 自定义）、API 连通性测试、双语显示偏好
-- [ ] 预留并接入端侧离线 ASR / 翻译后端（`AiSubtitleBackendKind.ON_DEVICE_LOCAL`，如 `sherpa-onnx` + 按需模型下载管理器，并接入现有的空间清理管理体系）
+- [x] 预留并接入端侧离线 ASR / 翻译后端（`AiSubtitleBackendKind.ON_DEVICE_LOCAL`，如 `sherpa-onnx` + 按需模型下载管理器，并接入现有的空间清理管理体系）
 
 ### P5 · 稳定性、限流兜底与端到端测试
 - [x] 为云端请求补充 429 限流退避、超时重试、单段失败降级（不中断整体超前队列，可局部展示原文）
