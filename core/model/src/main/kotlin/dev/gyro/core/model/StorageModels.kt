@@ -20,6 +20,7 @@ enum class StorageBucketId {
     OTHER_CACHE,
     EXTERNAL_SUBTITLES,
     CUSTOM_SHADERS,
+    AI_SUBTITLE_MODELS,
 }
 
 /**

@@ -5,8 +5,10 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DefaultAiSubtitleModelManager
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
@@ -28,6 +30,7 @@ import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.storage.AiSubtitleModelsBucketProvider
 import dev.gyro.core.data.storage.ExternalSubtitlesBucketProvider
 import dev.gyro.core.data.storage.ShaderCacheBucketProvider
 import dev.gyro.core.data.storage.StorageBucketProvider
@@ -152,6 +155,12 @@ interface DataModule {
     ): ExternalSubtitleStore
 
     @Binds
+    @Singleton
+    fun bindAiSubtitleModelManager(
+        impl: DefaultAiSubtitleModelManager,
+    ): AiSubtitleModelManager
+
+    @Binds
     @IntoSet
     fun bindThumbnailCacheBucketProvider(
         impl: ThumbnailCacheBucketProvider,
@@ -173,5 +182,11 @@ interface DataModule {
     @IntoSet
     fun bindExternalSubtitlesBucketProvider(
         impl: ExternalSubtitlesBucketProvider,
+    ): StorageBucketProvider
+
+    @Binds
+    @IntoSet
+    fun bindAiSubtitleModelsBucketProvider(
+        impl: AiSubtitleModelsBucketProvider,
     ): StorageBucketProvider
 }

@@ -84,6 +84,8 @@ data class AiSubtitleSettings(
     val chunkDurationMs: Long = 5_000L,
     val contextWindowLines: Int = 3,
     val showBilingual: Boolean = true,
+    val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8,
+    val useSileroVad: Boolean = true,
 ) {
     val effectiveTranslationBaseUrl: String
         get() = translationBaseUrl.trim().ifBlank { asrBaseUrl.trim() }
@@ -125,6 +127,109 @@ data class AiSubtitleSettings(
         const val MIN_CHUNK_DURATION_MS = 2_000L
         const val MAX_CHUNK_DURATION_MS = 30_000L
         const val MAX_CONTEXT_WINDOW_LINES = 10
+    }
+}
+
+/**
+ * 可按需下载的端侧离线 ASR 模型标识（基于 sherpa-onnx INT8 ONNX）。
+ */
+@Serializable
+enum class OnDeviceAsrModelId {
+    SENSE_VOICE_SMALL_INT8,
+    WHISPER_TURBO_INT8,
+    FUNASR_NANO_INT8,
+    QWEN3_ASR_0_6B_INT8,
+    PARAKEET_TDT_JA_INT8,
+}
+
+data class OnDeviceAsrModelSpec(
+    val id: OnDeviceAsrModelId,
+    val displayName: String,
+    val languagesSummary: String,
+    val approxSizeMb: Int,
+    val archiveFileName: String,
+    val downloadUrl: String,
+    val mirrorUrl: String,
+)
+
+sealed interface OnDeviceModelInstallState {
+    data object NotInstalled : OnDeviceModelInstallState
+    data class Downloading(
+        val progress: Float,
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+    ) : OnDeviceModelInstallState
+    data object Extracting : OnDeviceModelInstallState
+    data class Installed(val sizeBytes: Long) : OnDeviceModelInstallState
+    data class Failed(val reason: String) : OnDeviceModelInstallState
+}
+
+object OnDeviceAsrModelCatalog {
+    private const val RELEASE_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
+    private const val MIRROR_PREFIX = "https://gh-proxy.org/"
+
+    const val SILERO_VAD_FILE_NAME = "silero_vad_v5.onnx"
+    const val SILERO_VAD_URL = "$RELEASE_BASE/$SILERO_VAD_FILE_NAME"
+    const val SILERO_VAD_MIRROR_URL = "$MIRROR_PREFIX$SILERO_VAD_URL"
+
+    val models: List<OnDeviceAsrModelSpec> = listOf(
+        spec(
+            id = OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8,
+            displayName = "SenseVoiceSmall (INT8)",
+            languagesSummary = "中 / 日 / 英 / 韩 / 粤 · 轻量极速",
+            approxSizeMb = 158,
+            archiveFileName = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+        ),
+        spec(
+            id = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
+            displayName = "Whisper large-v3-turbo (INT8)",
+            languagesSummary = "99 语种 · 日漫/强 BGM 稳健推荐",
+            approxSizeMb = 538,
+            archiveFileName = "sherpa-onnx-whisper-turbo.tar.bz2",
+        ),
+        spec(
+            id = OnDeviceAsrModelId.FUNASR_NANO_INT8,
+            displayName = "Fun-ASR-Nano-2512 (INT8)",
+            languagesSummary = "中 / 日 / 英 / 方言 · Qwen 融合轻量化",
+            approxSizeMb = 803,
+            archiveFileName = "sherpa-onnx-funasr-nano-int8-2025-12-30.tar.bz2",
+        ),
+        spec(
+            id = OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8,
+            displayName = "Qwen3-ASR-0.6B (INT8)",
+            languagesSummary = "52 语种/方言 · Qwen 语音大模型",
+            approxSizeMb = 838,
+            archiveFileName = "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
+        ),
+        spec(
+            id = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
+            displayName = "Parakeet TDT-CTC 0.6B (INT8)",
+            languagesSummary = "日语专精 · 高速 NeMo 模型",
+            approxSizeMb = 467,
+            archiveFileName = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2",
+        ),
+    )
+
+    fun specFor(id: OnDeviceAsrModelId): OnDeviceAsrModelSpec =
+        models.first { it.id == id }
+
+    private fun spec(
+        id: OnDeviceAsrModelId,
+        displayName: String,
+        languagesSummary: String,
+        approxSizeMb: Int,
+        archiveFileName: String,
+    ): OnDeviceAsrModelSpec {
+        val direct = "$RELEASE_BASE/$archiveFileName"
+        return OnDeviceAsrModelSpec(
+            id = id,
+            displayName = displayName,
+            languagesSummary = languagesSummary,
+            approxSizeMb = approxSizeMb,
+            archiveFileName = archiveFileName,
+            downloadUrl = direct,
+            mirrorUrl = "$MIRROR_PREFIX$direct",
+        )
     }
 }
 

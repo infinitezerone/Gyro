@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
+import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
@@ -161,4 +162,27 @@ class ExternalSubtitlesBucketProvider @Inject constructor(
         val after = externalSubtitleStore.measureUsage().first
         return (before - after).coerceAtLeast(0L)
     }
+}
+
+@Singleton
+class AiSubtitleModelsBucketProvider @Inject constructor(
+    private val modelManager: AiSubtitleModelManager,
+) : StorageBucketProvider {
+
+    override val id: StorageBucketId = StorageBucketId.AI_SUBTITLE_MODELS
+    override val group: StorageBucketGroup = StorageBucketGroup.USER_DATA
+    override val clearable: Boolean = true
+
+    override suspend fun measure(): StorageBucketUsage {
+        val (bytes, count) = modelManager.measureUsage()
+        return StorageBucketUsage(
+            id = id,
+            group = group,
+            bytes = bytes,
+            itemCount = count,
+            clearable = clearable,
+        )
+    }
+
+    override suspend fun clear(): Long = modelManager.clearAll()
 }

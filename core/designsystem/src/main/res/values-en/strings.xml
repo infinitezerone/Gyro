@@ -996,5 +996,8 @@
     <string name="ai_subtitle_test_failed_fmt">Connection failed: %1$s</string>
     <string name="ai_subtitle_save_changes">Save configuration</string>
     <string name="ai_subtitle_saved_notice">AI subtitle settings saved</string>
+    <string name="storage_bucket_ai_models_title">AI offline subtitle models</string>
+    <string name="storage_bucket_ai_models_subtitle">Downloaded on-device speech recognition and VAD models</string>
+    <string name="storage_clear_ai_models_dialog_msg">All downloaded AI offline subtitle models (%1$s) will be deleted. You can re-download them anytime.</string>
 
 </resources>

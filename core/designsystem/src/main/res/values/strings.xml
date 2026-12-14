@@ -1005,5 +1005,8 @@
     <string name="ai_subtitle_test_failed_fmt">连接失败：%1$s</string>
     <string name="ai_subtitle_save_changes">保存配置</string>
     <string name="ai_subtitle_saved_notice">AI 字幕配置已保存</string>
+    <string name="storage_bucket_ai_models_title">AI 离线字幕模型</string>
+    <string name="storage_bucket_ai_models_subtitle">已下载的本地语音识别与 VAD 模型文件</string>
+    <string name="storage_clear_ai_models_dialog_msg">将删除所有已下载的 AI 离线字幕模型，释放 %1$s 空间，之后可随时重新下载。</string>
 
 </resources>

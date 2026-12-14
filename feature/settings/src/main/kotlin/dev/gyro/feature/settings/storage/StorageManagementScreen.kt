@@ -215,6 +215,7 @@ fun StorageManagementContent(
         val message = when (bucket.id) {
             StorageBucketId.EXTERNAL_SUBTITLES -> stringResource(R.string.storage_clear_external_subs_dialog_msg, sizeText)
             StorageBucketId.CUSTOM_SHADERS -> stringResource(R.string.storage_clear_custom_shaders_dialog_msg, sizeText)
+            StorageBucketId.AI_SUBTITLE_MODELS -> stringResource(R.string.storage_clear_ai_models_dialog_msg, sizeText)
             else -> stringResource(R.string.storage_clear_cache_bucket_dialog_msg, bucketTitle, sizeText)
         }
         GyroConfirmDialog(
@@ -462,5 +463,10 @@ private fun bucketUiMeta(id: StorageBucketId): StorageBucketUiMeta = when (id) {
         titleRes = R.string.storage_bucket_custom_shaders_title,
         subtitleRes = R.string.storage_bucket_custom_shaders_subtitle,
         color = { Color(0xFFA78BFA) },
+    )
+    StorageBucketId.AI_SUBTITLE_MODELS -> StorageBucketUiMeta(
+        titleRes = R.string.storage_bucket_ai_models_title,
+        subtitleRes = R.string.storage_bucket_ai_models_subtitle,
+        color = { Color(0xFFFB923C) },
     )
 }
