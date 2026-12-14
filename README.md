@@ -36,9 +36,7 @@
 </p>
 
 - **Requirements**: Android 10 (API 29) or higher
-- **Which APK to pick**:
-  - **`arm64-v8a`** — recommended for most modern Android phones
-  - **`universal`** — choose this if you are unsure about your device architecture
+- **Which APK to pick**: **`arm64-v8a`** — for virtually all modern Android phones
 
 ## Features
 

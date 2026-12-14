@@ -115,13 +115,14 @@ android {
 
     splits {
         abi {
-            // Per-ABI APKs for direct distribution (roughly halves each download), plus the
-            // universal one for sideloading onto unknown devices. ABI list stays coupled to
-            // the nativeAbis cargo builds for, so a split can never advertise a missing .so.
+            // Per-ABI APKs for direct distribution (roughly halves each download). No
+            // universal APK: it doubles the download for the rare unknown-architecture
+            // device. ABI list stays coupled to the nativeAbis cargo builds for, so a
+            // split can never advertise a missing .so.
             isEnable = true
             reset()
             include(*nativeAbis.toTypedArray())
-            isUniversalApk = true
+            isUniversalApk = false
         }
     }
 }
