@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -140,6 +141,7 @@ fun PreciseSeekingPanel(
         val currentOnDismiss by rememberUpdatedState(onDismiss)
         val haptic = LocalHapticFeedback.current
         val pullDownThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+        var suppressFilmstripSeek by remember { mutableStateOf(false) }
         val effectiveIsLandscape = windowLayout.isLandscape
         val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
@@ -167,6 +169,7 @@ fun PreciseSeekingPanel(
 
         // 首次进入精准微调时，滚动对齐至当前播放位置
         LaunchedEffect(scrubState.isPreciseSeeking, durationMs) {
+            suppressFilmstripSeek = false
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
                 val targetMs = if (scrubState.isActive) {
                     (scrubState.fraction * durationMs).toLong()
@@ -244,27 +247,34 @@ fun PreciseSeekingPanel(
         }
 
         LaunchedEffect(listState.isScrollInProgress, scrubState.isActive) {
-            if (isPlaying && (listState.isScrollInProgress || scrubState.isActive)) {
-                onPausePlayback()
+            if (listState.isScrollInProgress || scrubState.isActive) {
+                suppressFilmstripSeek = false
+                if (isPlaying) {
+                    onPausePlayback()
+                }
+            }
+        }
+
+        LaunchedEffect(isPlaying) {
+            if (isPlaying) {
+                suppressFilmstripSeek = false
             }
         }
 
         val externalTimeMs = latestTimePosProvider()
-        var lastSyncedExternalTimeMs by remember { mutableLongStateOf(externalTimeMs) }
-        LaunchedEffect(externalTimeMs) {
-            if (externalTimeMs != lastSyncedExternalTimeMs) {
-                lastSyncedExternalTimeMs = externalTimeMs
-                if (!isPlaying && !scrubState.isActive && !listState.isScrollInProgress &&
-                    scrubState.isPreciseSeeking && durationMs > 0L
-                ) {
-                    val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
-                        externalTimeMs.coerceIn(0L, durationMs),
-                        durationMs,
-                        stepMs,
-                        slotWidthPx,
-                    )
-                    listState.scrollToItem(targetIndex, offsetInsideStep)
-                }
+        LaunchedEffect(externalTimeMs, suppressFilmstripSeek) {
+            if (suppressFilmstripSeek && !isPlaying && !scrubState.isActive &&
+                !listState.isScrollInProgress && scrubState.isPreciseSeeking && durationMs > 0L
+            ) {
+                val clampedMs = externalTimeMs.coerceIn(0L, durationMs)
+                scrubState.update((clampedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
+                val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
+                    clampedMs,
+                    durationMs,
+                    stepMs,
+                    slotWidthPx,
+                )
+                listState.scrollToItem(targetIndex, offsetInsideStep)
             }
         }
 
@@ -272,6 +282,7 @@ fun PreciseSeekingPanel(
             when {
                 scrubState.isActive && durationMs > 0L -> (scrubState.fraction * durationMs).toLong()
                 isPlaying -> interpolatedTimeMs.longValue
+                suppressFilmstripSeek -> latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
                 else -> currentScrollTimeMs
             }
         }
@@ -381,6 +392,7 @@ fun PreciseSeekingPanel(
                     outroRange = skipOutroRange,
                 )
                 if (target != null) {
+                    suppressFilmstripSeek = false
                     val (targetIndex, offsetInsideStep) = filmstripScrollTarget(target, durationMs, stepMs, slotWidthPx)
                     listState.scrollToItem(targetIndex, offsetInsideStep)
                     scrubState.update((target.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
@@ -416,8 +428,8 @@ fun PreciseSeekingPanel(
 
         // 滑动胶卷条时派发精准 Seek 事件给业务层统一调度（速度自适应抑制 + 停稳精准 Seek）。
         // 时间轴抬手也走这条路径，因此同一个位置只会真正 seek 一次（ViewModel 内按帧去重）。
-        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, isPlaying) {
-            if (!isPlaying && !scrubState.isActive && hasLaidOutItems && durationMs > 0L) {
+        LaunchedEffect(currentScrollTimeMs, listState.isScrollInProgress, hasLaidOutItems, isPlaying, suppressFilmstripSeek) {
+            if (!isPlaying && !scrubState.isActive && !suppressFilmstripSeek && hasLaidOutItems && durationMs > 0L) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 scrubState.update(frac)
                 onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
@@ -520,6 +532,7 @@ fun PreciseSeekingPanel(
                         iconSize = 18.dp,
                         tint = tokens.ink,
                         onClick = {
+                            suppressFilmstripSeek = true
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onFrameStep(false)
                         },
@@ -539,6 +552,7 @@ fun PreciseSeekingPanel(
                         iconSize = 18.dp,
                         tint = tokens.ink,
                         onClick = {
+                            suppressFilmstripSeek = true
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onFrameStep(true)
                         },
@@ -687,6 +701,7 @@ fun PreciseSeekingPanel(
                     chapters = chapters,
                     enabled = durationMs > 0L,
                     onSeekFraction = { frac ->
+                        suppressFilmstripSeek = false
                         if (durationMs > 0L) {
                             onPreciseSeek((frac * durationMs).toLong(), false)
                         }
