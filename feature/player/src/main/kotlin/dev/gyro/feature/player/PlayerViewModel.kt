@@ -17,6 +17,7 @@ import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.domain.aisubtitle.AiSubtitleSessionController
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSource
@@ -28,6 +29,7 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
@@ -50,6 +52,7 @@ import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.RenderBackendState
+import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -124,6 +127,7 @@ class PlayerViewModel internal constructor(
     private val favoritesRepository: FavoritesRepository,
     engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
     private val playbackHistoryRepository: PlaybackHistoryRepository? = null,
+    private val aiSubtitleController: AiSubtitleSessionController? = null,
 ) : ViewModel() {
 
     @Inject
@@ -139,6 +143,7 @@ class PlayerViewModel internal constructor(
         favoritesRepository: FavoritesRepository,
         playbackHistoryRepository: PlaybackHistoryRepository,
         engineCoreInfoProvider: EngineCoreInfoProvider,
+        aiSubtitleController: AiSubtitleSessionController,
     ) : this(
         session,
         settingsRepository,
@@ -151,6 +156,7 @@ class PlayerViewModel internal constructor(
         favoritesRepository,
         engineCoreInfoProvider,
         playbackHistoryRepository,
+        aiSubtitleController,
     )
 
     val bundledMpvVersion: String = engineCoreInfoProvider.engineCoreInfo.value.mpvVersion
@@ -197,6 +203,85 @@ class PlayerViewModel internal constructor(
             SharingStarted.Eagerly,
             settingsRepository.currentSettings ?: UserSettings(),
         )
+
+    val aiSubtitleState: StateFlow<AiSubtitleSessionState> =
+        aiSubtitleController?.state ?: MutableStateFlow(AiSubtitleSessionState.Idle)
+
+    init {
+        if (aiSubtitleController != null) {
+            viewModelScope.launch {
+                combine(
+                    session.currentUri,
+                    session.state,
+                    session.timePosMs,
+                    settings,
+                ) { uri, snapshot, timePosMs, currentSettings ->
+                    AiSubtitleSyncInput(
+                        mediaUri = uri?.toString(),
+                        audioTrackIndex = snapshot.tracks.firstOrNull {
+                            it.type == TrackType.AUDIO && it.isSelected
+                        }?.id,
+                        positionMs = timePosMs,
+                        isActivePlayback = snapshot.playbackState != PlaybackState.IDLE &&
+                            snapshot.playbackState != PlaybackState.ERROR &&
+                            snapshot.playbackState != PlaybackState.ENDED,
+                        settings = currentSettings.aiSubtitle,
+                    )
+                }.collect { input ->
+                    aiSubtitleController.syncPlayback(
+                        mediaUri = input.mediaUri,
+                        audioTrackIndex = input.audioTrackIndex,
+                        positionMs = input.positionMs,
+                        isActivePlayback = input.isActivePlayback,
+                        settings = input.settings,
+                    )
+                }
+            }
+        }
+    }
+
+    private data class AiSubtitleSyncInput(
+        val mediaUri: String?,
+        val audioTrackIndex: Int?,
+        val positionMs: Long,
+        val isActivePlayback: Boolean,
+        val settings: dev.gyro.core.model.AiSubtitleSettings,
+    )
+
+    override fun onCleared() {
+        aiSubtitleController?.stop()
+        super.onCleared()
+    }
+
+    fun setAiSubtitleEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAiSubtitleEnabled(enabled)
+        }
+    }
+
+    suspend fun exportAiSubtitlesToExternalTrack(
+        cacheDir: File,
+        mediaTitle: String,
+    ): Boolean {
+        val srt = aiSubtitleController?.exportSrt(
+            bilingual = settings.value.aiSubtitle.showBilingual,
+        ).orEmpty()
+        if (srt.isBlank()) return false
+
+        val safeName = mediaTitle
+            .trim()
+            .ifBlank { "ai_subtitles" }
+            .replace(Regex("""[\\/:*?"<>|]+"""), "_")
+            .take(64)
+        val outDir = File(cacheDir, "ai_subtitles").apply { mkdirs() }
+        val tempFile = File(outDir, "$safeName.ai.srt")
+        return try {
+            tempFile.writeText(srt, Charsets.UTF_8)
+            session.addExternalSubtitle(Uri.fromFile(tempFile))
+        } finally {
+            runCatching { tempFile.delete() }
+        }
+    }
 
     /** 渲染后端提示：唯一事实来自 [PlaybackSession.renderBackendState]，这里只做纯映射。 */
     val renderBackendNotice: StateFlow<RenderBackendNotice> = session.renderBackendState

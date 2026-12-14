@@ -1,6 +1,7 @@
 package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Stable
+import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.DebandStrength
@@ -128,6 +129,9 @@ data class PlayerSheetUiState(
     val skipProfile: SkipProfile? = null,
     /** 能否保存标定：识别不到所在文件夹时只能当场手动跳过，不能落库。 */
     val skipCalibrationAvailable: Boolean = true,
+    val aiSubtitleState: AiSubtitleSessionState = AiSubtitleSessionState.Idle,
+    val aiSubtitleEnabled: Boolean = false,
+    val aiSubtitleConfigured: Boolean = false,
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }
@@ -228,4 +232,6 @@ class PlayerSheetCallbacks(
     val onSetSkipIntroSeconds: (Int) -> Unit = {},
     val onSetSkipOutroSeconds: (Int) -> Unit = {},
     val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
+    val onToggleAiSubtitle: (Boolean) -> Unit = {},
+    val onExportAiSubtitles: () -> Unit = {},
 )

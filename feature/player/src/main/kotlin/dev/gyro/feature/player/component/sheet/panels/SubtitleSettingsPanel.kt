@@ -18,6 +18,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroMpvConfBanner
 import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
@@ -25,11 +26,13 @@ import dev.gyro.core.designsystem.component.GyroOptionItem
 import dev.gyro.core.designsystem.component.GyroRadioRow
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSubtitleCodepageOptions
+import dev.gyro.core.designsystem.component.GyroSwitchRow
 import dev.gyro.core.designsystem.component.SubtitleFontPickerSheet
 import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
 import dev.gyro.core.model.SubAssOverrideMode
@@ -84,6 +87,8 @@ internal fun SubtitleSettingsPanelContent(
             PrimarySubtitlesSection(state = state, callbacks = callbacks)
             SubtitleAcquireSection(state = state, callbacks = callbacks)
         }
+
+        AiSubtitleSection(state = state, callbacks = callbacks)
 
         if (secondaryCandidates.isNotEmpty()) {
             SecondarySubtitleSection(
@@ -231,6 +236,70 @@ private fun SubtitleAcquireSection(
                     onClick = callbacks.onGrantSubtitleFolder,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AiSubtitleSection(
+    state: PlayerSheetUiState,
+    callbacks: PlayerSheetCallbacks,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SheetSectionHeader(title = stringResource(R.string.ai_subtitle_section_title))
+        GyroSettingsGroup {
+            GyroSwitchRow(
+                title = stringResource(R.string.ai_subtitle_toggle_title),
+                subtitle = stringResource(
+                    if (state.aiSubtitleConfigured) {
+                        R.string.ai_subtitle_toggle_summary_ready
+                    } else {
+                        R.string.ai_subtitle_toggle_summary_unconfigured
+                    },
+                ),
+                icon = GyroIcons.AutoAwesome,
+                checked = state.aiSubtitleEnabled,
+                onCheckedChange = callbacks.onToggleAiSubtitle,
+            )
+
+            when (val aiState = state.aiSubtitleState) {
+                is AiSubtitleSessionState.Running -> {
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    GyroInfoRow(
+                        title = stringResource(
+                            R.string.ai_subtitle_status_running,
+                            formatDuration(aiState.bufferedUntilMs),
+                            aiState.processedCuesCount,
+                        ),
+                        value = "",
+                        icon = GyroIcons.Info,
+                    )
+                    if (aiState.processedCuesCount > 0) {
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroActionRow(
+                            title = stringResource(R.string.ai_subtitle_export_srt),
+                            icon = GyroIcons.Save,
+                            onClick = callbacks.onExportAiSubtitles,
+                        )
+                    }
+                }
+                is AiSubtitleSessionState.Error -> {
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                    GyroInfoRow(
+                        title = stringResource(R.string.ai_subtitle_status_error, aiState.reason),
+                        value = "",
+                        icon = GyroIcons.Info,
+                    )
+                }
+                AiSubtitleSessionState.Idle -> Unit
+            }
+
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroNavigationRow(
+                title = stringResource(R.string.ai_subtitle_open_settings),
+                icon = GyroIcons.Settings,
+                onClick = callbacks.onOpenFullSettings,
+            )
         }
     }
 }

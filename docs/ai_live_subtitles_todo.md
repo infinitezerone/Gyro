@@ -40,12 +40,12 @@
 - [ ] 后续可选接入端侧 Silero VAD（更精准的人声端点检测，避免背景音乐误触发）
 
 ### P3 · 播放器 UI 与播放生命周期集成
-- [ ] 在 DI 模块注入 `MpvAudioPcmExtractor`、`EngineLookaheadAudioFeeder`、`LiveSubtitleOrchestrator` 及默认引擎实例
-- [ ] 在 `PlaybackSession` / `PlayerViewModel` 中联动：
-  - [ ] 随 `time-pos` 推进调用 `onPlaybackPositionChanged(positionMs)`，Seek/切换音轨/切集同步触发 `onSeek` / `start` / `stop`
-  - [ ] 播放器顶部/字幕面板快捷开关 AI 实时字幕与当前状态胶囊（预热缓冲秒数、已识别句数、错误信息）
-- [ ] 实现 Compose 双语字幕叠加渲染层（跟随 `activeCue` 实时渲染原文 + 译文，样式尽量与系统字幕统一并避免遮挡 HUD/手势区）
-- [ ] 支持将已生成的 `LiveSubtitleTimelineCache` 导出为 `.srt` 文件并自动复用 `ExternalSubtitleStore` 挂载为常规外挂字幕
+- [x] 在 DI 模块注入 `MpvAudioPcmExtractor`、`EngineLookaheadAudioFeeder`、`LiveSubtitleOrchestrator` 及默认引擎实例
+- [x] 在 `PlaybackSession` / `PlayerViewModel` 中联动：
+  - [x] 随 `time-pos` 推进调用 `onPlaybackPositionChanged(positionMs)`，Seek/切换音轨/切集同步触发 `onSeek` / `start` / `stop`
+  - [x] 播放器顶部/字幕面板快捷开关 AI 实时字幕与当前状态胶囊（预热缓冲秒数、已识别句数、错误信息）
+- [x] 实现 Compose 双语字幕叠加渲染层（跟随 `activeCue` 实时渲染原文 + 译文，样式尽量与系统字幕统一并避免遮挡 HUD/手势区）
+- [x] 支持将已生成的 `LiveSubtitleTimelineCache` 导出为 `.srt` 文件并自动复用 `ExternalSubtitleStore` 挂载为常规外挂字幕
 
 ### P4 · 设置页与端侧离线引擎扩展
 - [ ] 在设置页增加「AI 字幕」配置页：常见服务商预设（OpenAI / Groq / 硅基流动 / DeepSeek / 自定义）、API 连通性测试、双语显示偏好

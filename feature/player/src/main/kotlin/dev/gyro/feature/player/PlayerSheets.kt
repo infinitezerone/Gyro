@@ -9,8 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.SkipScopeKeys
@@ -133,6 +136,7 @@ internal fun PlayerSheetsHost(
     val mediaInfo by viewModel.mediaInfo.collectAsStateWithLifecycle()
     val customShaders by viewModel.customShaders.collectAsStateWithLifecycle()
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val aiSubtitleState by viewModel.aiSubtitleState.collectAsStateWithLifecycle()
     val subtitleFolderCoverage by viewModel.subtitleFolderCoverage.collectAsStateWithLifecycle()
     val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
     val skipCalibrationAvailable = remember(activeUri, playlist) {
@@ -249,13 +253,21 @@ internal fun PlayerSheetsHost(
         autoSkipIntroOutro = liveSettings.autoSkipIntroOutro,
         skipProfile = skipProfile,
         skipCalibrationAvailable = skipCalibrationAvailable,
+        aiSubtitleState = aiSubtitleState,
+        aiSubtitleEnabled = liveSettings.aiSubtitle.enabled,
+        aiSubtitleConfigured = liveSettings.aiSubtitle.asrApiKey.isNotBlank() &&
+            liveSettings.aiSubtitle.asrBaseUrl.isNotBlank(),
     )
 
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     val sheetCallbacks = remember(
         viewModel,
         playerState,
         sheetNav,
         resources,
+        coroutineScope,
+        context,
         onImportCustomShader,
         onAddExternalSubtitle,
         onImportSubtitleFonts,
@@ -273,6 +285,34 @@ internal fun PlayerSheetsHost(
         createPlayerSheetCallbacks(
             viewModel = viewModel,
             playerState = playerState,
+            onToggleAiSubtitle = viewModel::setAiSubtitleEnabled,
+            onExportAiSubtitles = {
+                coroutineScope.launch {
+                    val hasCues = (viewModel.aiSubtitleState.value as? dev.gyro.core.model.AiSubtitleSessionState.Running)
+                        ?.processedCuesCount
+                        ?.let { it > 0 }
+                        ?: false
+                    if (!hasCues) {
+                        playerState.showNotice(
+                            resources.getString(dev.gyro.core.designsystem.R.string.ai_subtitle_export_empty),
+                        )
+                        return@launch
+                    }
+                    val ok = viewModel.exportAiSubtitlesToExternalTrack(
+                        cacheDir = context.cacheDir,
+                        mediaTitle = mediaTitle,
+                    )
+                    playerState.showNotice(
+                        resources.getString(
+                            if (ok) {
+                                dev.gyro.core.designsystem.R.string.ai_subtitle_export_success
+                            } else {
+                                dev.gyro.core.designsystem.R.string.ai_subtitle_export_failed
+                            },
+                        ),
+                    )
+                }
+            },
             onOpenOnlineSubtitleSearch = {
                 viewModel.prepareOnlineSubtitleSearch()
                 sheetNav.push(PlayerSheetRoute.ONLINE_SUBTITLES)
@@ -355,6 +395,8 @@ internal fun PlayerSheetsHost(
 internal fun createPlayerSheetCallbacks(
     viewModel: PlayerViewModel,
     playerState: PlayerState,
+    onToggleAiSubtitle: (Boolean) -> Unit = viewModel::setAiSubtitleEnabled,
+    onExportAiSubtitles: () -> Unit = {},
     onOpenOnlineSubtitleSearch: () -> Unit = {},
     onImportCustomShader: () -> Unit = {},
     onAutoSwitchedToHwPlus: () -> Unit = {},
@@ -456,5 +498,7 @@ internal fun createPlayerSheetCallbacks(
         onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
         onSetSkipOutroSeconds = viewModel::setSkipOutroSeconds,
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
+        onToggleAiSubtitle = onToggleAiSubtitle,
+        onExportAiSubtitles = onExportAiSubtitles,
     )
 }

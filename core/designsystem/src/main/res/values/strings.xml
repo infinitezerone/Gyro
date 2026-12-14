@@ -975,4 +975,16 @@
     <string name="remote_filter_video_empty_desc">已开启「只看视频」过滤</string>
     <string name="remote_filter_show_all">显示全部文件</string>
 
+    <string name="ai_subtitle_section_title">AI 实时字幕</string>
+    <string name="ai_subtitle_toggle_title">启用 AI 实时字幕</string>
+    <string name="ai_subtitle_toggle_summary_ready">超前分析音轨并实时生成字幕</string>
+    <string name="ai_subtitle_toggle_summary_unconfigured">请先在设置中配置 API Key</string>
+    <string name="ai_subtitle_status_running">已预热至 %1$s · 已识别 %2$d 句</string>
+    <string name="ai_subtitle_status_error">识别异常：%1$s</string>
+    <string name="ai_subtitle_export_srt">导出为外挂字幕 (.srt)</string>
+    <string name="ai_subtitle_export_empty">暂无已识别的 AI 字幕可导出</string>
+    <string name="ai_subtitle_export_success">已导出并挂载为外挂字幕</string>
+    <string name="ai_subtitle_export_failed">导出 AI 字幕失败</string>
+    <string name="ai_subtitle_open_settings">配置 AI 字幕服务</string>
+
 </resources>

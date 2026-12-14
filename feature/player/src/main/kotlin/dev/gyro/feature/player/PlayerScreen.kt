@@ -61,6 +61,7 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
+import dev.gyro.feature.player.component.AiLiveSubtitleOverlay
 import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
@@ -159,6 +160,7 @@ fun PlayerScreen(
     val hdrFormat = snapshot.hdrFormat
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val aiSubtitleState by viewModel.aiSubtitleState.collectAsStateWithLifecycle()
     val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
     val renderBackendNotice by viewModel.renderBackendNotice.collectAsStateWithLifecycle()
 
@@ -544,6 +546,16 @@ fun PlayerScreen(
             freezeViewportFullscreen = freezeViewportFullscreen,
             onSurfaceViewAvailable = { surfaceViewRef = it },
         )
+
+        if (!isPipLayout) {
+            AiLiveSubtitleOverlay(
+                state = aiSubtitleState,
+                showBilingual = liveSettings.aiSubtitle.showBilingual,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 64.dp),
+            )
+        }
 
         // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡
         PlayerErrorOverlayHost(
