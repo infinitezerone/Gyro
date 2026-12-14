@@ -115,4 +115,16 @@ class RemoteProtocolSpecTest {
         assertNull(SmbProtocolSpec.validateProtocolFields(RemoteSourceForm(params = RemoteSourceParams.Smb())))
         assertNull(OpenListProtocolSpec.validateProtocolFields(RemoteSourceForm(params = RemoteSourceParams.OpenList())))
     }
+
+    @Test
+    fun allProtocols_coverEveryRemoteSourceTypeWithValidDefaults() {
+        assertEquals(RemoteSourceType.entries.toSet(), RemoteProtocolSpec.all.map { it.type }.toSet())
+        RemoteSourceType.entries.forEach { type ->
+            val spec = RemoteProtocolSpec.forType(type)
+            assertEquals(type, spec.type)
+            assertTrue("Missing schemes for $type", spec.supportedSchemes.isNotEmpty())
+            assertTrue("Invalid default port for $type", spec.defaultPort(false) in 1..65535)
+            assertTrue("Invalid TLS port for $type", spec.defaultPort(true) in 1..65535)
+        }
+    }
 }

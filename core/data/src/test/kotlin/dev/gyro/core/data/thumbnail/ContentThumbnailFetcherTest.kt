@@ -12,6 +12,7 @@ import coil3.request.Options
 import coil3.size.Dimension
 import coil3.size.Size
 import coil3.toUri
+import coil3.video.VideoFrameDecoder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -24,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -114,5 +116,31 @@ class ContentThumbnailFetcherTest {
         )
         verify(exactly = 0) { contentResolver.loadThumbnail(any(), any(), any()) }
         verify(exactly = 1) { snapshot.close() }
+    }
+
+    @Test
+    fun imageLoaderPipeline_routesAndroidContentUriToContentThumbnailFetcher() {
+        every { context.applicationContext } returns context
+        val realLoader = ImageLoader.Builder(context)
+            .memoryCache(null)
+            .diskCache(null)
+            .components {
+                add(ContentThumbnailFetcher.Factory(context))
+                add(VideoFrameDecoder.Factory())
+            }
+            .build()
+
+        val androidUri = mockk<Uri> {
+            every { scheme } returns "content"
+            every { this@mockk.toString() } returns "content://media/external/video/media/42"
+        }
+
+        val mapped = realLoader.components.map(androidUri, options)
+        val fetcher = realLoader.components.newFetcher(mapped, options, realLoader)?.first
+
+        assertTrue(
+            "Expected ContentThumbnailFetcher to intercept Android content:// URIs before VideoFrameDecoder, got $fetcher",
+            fetcher is ContentThumbnailFetcher,
+        )
     }
 }
