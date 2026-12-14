@@ -47,7 +47,7 @@ pub(crate) fn build_extract_options(
         ("audio-format", "s16".to_string()),
         (
             "af",
-            "lavfi=[highpass=f=85,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]".to_string(),
+            "lavfi=[highpass=f=85,lowpass=f=7500]".to_string(),
         ),
         ("untimed", "yes".to_string()),
         ("audio-pitch-correction", "no".to_string()),
@@ -59,6 +59,8 @@ pub(crate) fn build_extract_options(
         ("ytdl", "no".to_string()),
         ("demuxer-max-bytes", "4MiB".to_string()),
         ("demuxer-max-back-bytes", "0".to_string()),
+        ("hr-seek", "yes".to_string()),
+        ("hr-seek-framedrop", "no".to_string()),
         ("start", format!("{start_sec:.3}")),
         ("length", format!("{length_sec:.3}")),
     ];
@@ -260,8 +262,9 @@ mod tests {
         assert_eq!(lookup("audio-format"), Some("s16"));
         assert_eq!(
             lookup("af"),
-            Some("lavfi=[highpass=f=85,lowpass=f=7500,dynaudnorm=f=150:g=15:p=0.9]")
+            Some("lavfi=[highpass=f=85,lowpass=f=7500]")
         );
+        assert_eq!(lookup("hr-seek"), Some("yes"));
         assert_eq!(lookup("start"), Some("12.500"));
         assert_eq!(lookup("length"), Some("10.000"));
         assert_eq!(lookup("aid"), None);
