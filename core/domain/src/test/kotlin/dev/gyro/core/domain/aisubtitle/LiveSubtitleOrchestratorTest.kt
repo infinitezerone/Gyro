@@ -1,0 +1,190 @@
+package dev.gyro.core.domain.aisubtitle
+
+import dev.gyro.core.model.AiSubtitleBackendKind
+import dev.gyro.core.model.AiSubtitleConfig
+import dev.gyro.core.model.AiSubtitleSessionState
+import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.LiveSubtitleCue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveSubtitleOrchestratorTest {
+
+    @Test
+    fun lookaheadPipeline_prefetchesWindowTranslatesWithContextAndHitsCacheOnBackSeek() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val asrCalls = AtomicInteger(0)
+        val recordedContext = mutableListOf<List<String>>()
+
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? = if (fromMs >= 16_000L) {
+                null
+            } else {
+                AudioPcmSegment(
+                    startMs = fromMs,
+                    endMs = minOf(16_000L, fromMs + maxDurationMs),
+                    pcm16 = byteArrayOf(1, 2, 3, 4),
+                )
+            }
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "fake-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String): List<LiveSubtitleCue> {
+                asrCalls.incrementAndGet()
+                return listOf(
+                    LiveSubtitleCue(
+                        startMs = segment.startMs + 200L,
+                        endMs = segment.endMs - 200L,
+                        originalText = "Line@${segment.startMs}",
+                    ),
+                )
+            }
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "fake-translator"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>,
+                contextHistory: List<LiveSubtitleCue>,
+                targetLanguage: String,
+            ): List<LiveSubtitleCue> {
+                recordedContext += contextHistory.map { it.originalText }
+                return cues.map { it.copy(translatedText = "[$targetLanguage] ${it.originalText}") }
+            }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            translationEngine = translator,
+            config = AiSubtitleConfig(
+                sourceLanguage = "en",
+                targetLanguage = "zh",
+                lookaheadWindowMs = 10_000L,
+                chunkDurationMs = 5_000L,
+                contextWindowLines = 2,
+            ),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        // Lookahead window [0, 10_000) processed in two 5s chunks without playback advancing yet.
+        assertEquals(2, asrCalls.get())
+        assertEquals(listOf(emptyList(), listOf("Line@0")), recordedContext)
+
+        val stateAtStart = orchestrator.state.value as AiSubtitleSessionState.Running
+        assertEquals(AiSubtitleBackendKind.ON_DEVICE_LOCAL, stateAtStart.backendKind)
+        assertEquals(10_000L, stateAtStart.bufferedUntilMs)
+
+        // Advance playback to 500ms -> hits cached cue for [0, 5s) and tops up [10s, 10.5s).
+        orchestrator.onPlaybackPositionChanged(500L)
+        advanceUntilIdle()
+        assertEquals(3, asrCalls.get())
+        assertEquals(
+            "[zh] Line@0",
+            (orchestrator.state.value as AiSubtitleSessionState.Running).activeCue?.translatedText,
+        )
+
+        // Advance past 5s -> horizon shifts forward so [10.5s, 15.5s) gets prefetched.
+        orchestrator.onPlaybackPositionChanged(5_500L)
+        advanceUntilIdle()
+
+        assertEquals(4, asrCalls.get())
+        val runningAt5500 = orchestrator.state.value as AiSubtitleSessionState.Running
+        assertEquals("[zh] Line@5000", runningAt5500.activeCue?.translatedText)
+
+        // Seek backwards to 500ms -> [500, 10500) is already covered in cache -> 0 extra ASR calls!
+        orchestrator.onSeek(500L)
+        advanceUntilIdle()
+        assertEquals(4, asrCalls.get())
+        assertTrue(orchestrator.exportSrt(bilingual = true).contains("[zh] Line@0\nLine@0"))
+
+        workerScope.cancel()
+    }
+
+    @Test
+    fun seekEpochIsolation_discardsInFlightStaleTranscriptionResults() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val firstAsrStarted = CompletableDeferred<Unit>()
+        val releaseFirstAsr = CompletableDeferred<Unit>()
+
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment = AudioPcmSegment(
+                startMs = fromMs,
+                endMs = fromMs + maxDurationMs,
+                pcm16 = byteArrayOf(1),
+            )
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "gate-asr"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String): List<LiveSubtitleCue> {
+                if (segment.startMs < 10_000L) {
+                    firstAsrStarted.complete(Unit)
+                    releaseFirstAsr.await()
+                    return listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "STALE_0"))
+                }
+                return listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "FRESH_${segment.startMs}"))
+            }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            config = AiSubtitleConfig(lookaheadWindowMs = 5_000L, chunkDurationMs = 5_000L),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+        firstAsrStarted.await()
+
+        // Seek far forward while [0, 5000) ASR is still in flight.
+        orchestrator.onSeek(60_000L)
+        releaseFirstAsr.complete(Unit)
+        advanceUntilIdle()
+
+        val committedTexts = orchestrator.snapshotCues().map { it.originalText }
+        assertTrue(committedTexts.none { it.startsWith("STALE") })
+        assertEquals(listOf("FRESH_60000"), committedTexts)
+
+        workerScope.cancel()
+    }
+}
