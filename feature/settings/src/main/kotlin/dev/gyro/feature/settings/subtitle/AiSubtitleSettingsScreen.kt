@@ -331,7 +331,7 @@ private fun PresetChipsRow(
             onApply(
                 current.copy(
                     asrBaseUrl = "https://api.siliconflow.cn/v1",
-                    asrModel = "FunAudioLLM/SenseVoiceSmall",
+                    asrModel = "TeleAI/TeleSpeechASR",
                     translationBaseUrl = "",
                     translationModel = "Qwen/Qwen2.5-7B-Instruct",
                 ),

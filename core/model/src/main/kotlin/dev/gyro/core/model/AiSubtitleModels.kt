@@ -84,7 +84,7 @@ data class AiSubtitleSettings(
     val chunkDurationMs: Long = 5_000L,
     val contextWindowLines: Int = 3,
     val showBilingual: Boolean = true,
-    val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8,
+    val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
     val useSileroVad: Boolean = true,
 ) {
     val effectiveTranslationBaseUrl: String
@@ -135,7 +135,6 @@ data class AiSubtitleSettings(
  */
 @Serializable
 enum class OnDeviceAsrModelId {
-    SENSE_VOICE_SMALL_INT8,
     WHISPER_TURBO_INT8,
     FUNASR_NANO_INT8,
     QWEN3_ASR_0_6B_INT8,
@@ -173,13 +172,6 @@ object OnDeviceAsrModelCatalog {
     const val SILERO_VAD_MIRROR_URL = "$MIRROR_PREFIX$SILERO_VAD_URL"
 
     val models: List<OnDeviceAsrModelSpec> = listOf(
-        spec(
-            id = OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8,
-            displayName = "SenseVoiceSmall (INT8)",
-            languagesSummary = "中 / 日 / 英 / 韩 / 粤 · 轻量极速",
-            approxSizeMb = 158,
-            archiveFileName = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
-        ),
         spec(
             id = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
             displayName = "Whisper large-v3-turbo (INT8)",

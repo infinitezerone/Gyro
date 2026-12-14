@@ -7,7 +7,6 @@ import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
@@ -166,7 +165,6 @@ class SherpaOnnxSpeechRuntime(
     ): OfflineRecognizerConfig {
         val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val modelConfig = when (modelId) {
-            OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8 -> buildSenseVoiceConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.WHISPER_TURBO_INT8 -> buildWhisperConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.FUNASR_NANO_INT8 -> buildFunAsrNanoConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 -> buildQwen3AsrConfig(rootDir, numThreads)
@@ -176,29 +174,6 @@ class SherpaOnnxSpeechRuntime(
             featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
             modelConfig = modelConfig,
             decodingMethod = "greedy_search",
-        )
-    }
-
-    private fun buildSenseVoiceConfig(
-        rootDir: File,
-        languageHint: String,
-        numThreads: Int,
-    ): OfflineModelConfig {
-        val modelFile = requireFile(rootDir, "SenseVoice model") { name ->
-            name.endsWith(".onnx") && name.contains("model", ignoreCase = true)
-        }
-        val tokensFile = requireTokensFile(rootDir)
-        val lang = languageHint.ifBlank { "auto" }
-        return OfflineModelConfig(
-            senseVoice = OfflineSenseVoiceModelConfig(
-                model = modelFile.absolutePath,
-                language = lang,
-                useInverseTextNormalization = true,
-            ),
-            tokens = tokensFile.absolutePath,
-            numThreads = numThreads,
-            provider = "cpu",
-            debug = false,
         )
     }
 

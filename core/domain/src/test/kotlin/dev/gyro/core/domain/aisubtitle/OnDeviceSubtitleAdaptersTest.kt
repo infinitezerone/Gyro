@@ -159,7 +159,7 @@ class OnDeviceSubtitleAdaptersTest {
         assertEquals(modelDir.absolutePath, runtime.lastModelDir)
         assertEquals("ja", runtime.lastLanguageHint)
 
-        selectedModel = OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8
+        selectedModel = OnDeviceAsrModelId.FUNASR_NANO_INT8
         assertFalse(engine.isAvailable())
     }
 }

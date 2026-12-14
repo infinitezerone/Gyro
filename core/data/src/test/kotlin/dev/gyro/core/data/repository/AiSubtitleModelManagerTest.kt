@@ -53,23 +53,23 @@ class AiSubtitleModelManagerTest {
     @Test
     fun measureUsage_deleteModel_andClearAll_manageDiskFootprint() = runBlocking {
         val root = tempFolder.newFolder("models_usage")
-        val modelDir = File(root, OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8.name.lowercase()).apply { mkdirs() }
+        val modelDir = File(root, OnDeviceAsrModelId.WHISPER_TURBO_INT8.name.lowercase()).apply { mkdirs() }
         File(modelDir, "model.int8.onnx").writeBytes(ByteArray(1_024))
         File(modelDir, "tokens.txt").writeText("tok")
 
         val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
-        assertNotNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8))
+        assertNotNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.WHISPER_TURBO_INT8))
         assertTrue(
-            manager.modelStates.value[OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8] is OnDeviceModelInstallState.Installed,
+            manager.modelStates.value[OnDeviceAsrModelId.WHISPER_TURBO_INT8] is OnDeviceModelInstallState.Installed,
         )
 
         val (bytes, count) = manager.measureUsage()
         assertTrue(bytes >= 1_027L)
         assertEquals(1, count)
 
-        val freed = manager.deleteModel(OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8)
+        val freed = manager.deleteModel(OnDeviceAsrModelId.WHISPER_TURBO_INT8)
         assertTrue(freed >= 1_027L)
-        assertNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.SENSE_VOICE_SMALL_INT8))
+        assertNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.WHISPER_TURBO_INT8))
 
         File(root, "silero_vad_v5.onnx").writeBytes(ByteArray(120_000))
         val cleared = manager.clearAll()
