@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -20,16 +21,26 @@ internal enum class GalleryTimeDriver {
 
 /**
  * Unidirectional state holder coordinating the four Gallery timeline inputs
- * (engine playback, paused/frame-stepped engine time, timeline scrubbing, and filmstrip scrolling).
+ * (engine playback, paused/frame-stepped engine time, timeline scrubbing, and filmstrip scrolling)
+ * and owning the vsync [interpolatedTimeMs] so mode transitions never expose stale 0ms state.
  */
 @Stable
 internal class GalleryTimeController(
     initialDriver: GalleryTimeDriver = GalleryTimeDriver.ENGINE_PAUSED,
+    initialInterpolatedTimeMs: Long = 0L,
 ) {
     var driver: GalleryTimeDriver by mutableStateOf(initialDriver)
         private set
 
-    fun onEnterGallery(isScrubActive: Boolean, isPlaying: Boolean) {
+    var interpolatedTimeMs: Long by mutableLongStateOf(initialInterpolatedTimeMs.coerceAtLeast(0L))
+        private set
+
+    fun onEnterGallery(
+        isScrubActive: Boolean,
+        isPlaying: Boolean,
+        currentTimeMs: Long = 0L,
+    ) {
+        interpolatedTimeMs = currentTimeMs.coerceAtLeast(0L)
         driver = when {
             isScrubActive -> GalleryTimeDriver.TIMELINE_DRAG
             isPlaying -> GalleryTimeDriver.ENGINE_PLAYING
@@ -65,18 +76,25 @@ internal class GalleryTimeController(
         driver = GalleryTimeDriver.ENGINE_PAUSED
     }
 
-    fun onPlayingChanged(isPlaying: Boolean) {
+    fun onPlayingChanged(
+        isPlaying: Boolean,
+        currentTimeMs: Long = interpolatedTimeMs,
+    ) {
         if (isPlaying) {
+            interpolatedTimeMs = currentTimeMs.coerceAtLeast(0L)
             driver = GalleryTimeDriver.ENGINE_PLAYING
         } else if (driver == GalleryTimeDriver.ENGINE_PLAYING) {
             driver = GalleryTimeDriver.ENGINE_PAUSED
         }
     }
 
+    fun updateInterpolatedTime(timeMs: Long) {
+        interpolatedTimeMs = timeMs.coerceAtLeast(0L)
+    }
+
     fun resolveEffectiveTimeMs(
         durationMs: Long,
         scrubFraction: Float,
-        interpolatedMs: Long,
         engineTimeMs: Long,
         filmstripScrollMs: Long,
     ): Long = when (driver) {
@@ -85,7 +103,7 @@ internal class GalleryTimeController(
         } else {
             0L
         }
-        GalleryTimeDriver.ENGINE_PLAYING -> interpolatedMs
+        GalleryTimeDriver.ENGINE_PLAYING -> interpolatedTimeMs
         GalleryTimeDriver.ENGINE_PAUSED -> engineTimeMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         GalleryTimeDriver.FILMSTRIP_DRAG -> filmstripScrollMs
     }

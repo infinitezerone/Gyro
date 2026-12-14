@@ -344,33 +344,37 @@ fun BoxScope.PlayerControlsOverlay(
             bufferedPosMsProvider = bufferedPosMs,
             chapters = chapters,
             fallbackBitmap = posterBitmap,
-            onPreciseSeek = actions.onPreciseSeek,
+            rangeState = GalleryRangeState(
+                abLoopASeconds = abLoopASeconds,
+                abLoopBSeconds = abLoopBSeconds,
+                skipIntroRange = skipIntroRange,
+                skipOutroRange = skipOutroRange,
+                skipIntroCalibrated = skipIntroCalibrated,
+                skipOutroCalibrated = skipOutroCalibrated,
+                skipCalibrationAvailable = skipCalibrationAvailable,
+            ),
+            actions = GalleryPanelActions(
+                onPreciseSeek = actions.onPreciseSeek,
+                onDismiss = {
+                    scrubState.exitPreciseSeeking()
+                    if (scrubState.wasPlayingBeforePreciseSeek && !isPlaying) {
+                        onResumePlayback()
+                    }
+                },
+                onSetAbLoopA = onSetAbLoopA,
+                onSetAbLoopB = onSetAbLoopB,
+                onClearAbLoop = onClearAbLoop,
+                onSaveSkipCalibration = actions.onSaveSkipCalibration,
+                onScreenshot = onScreenshot,
+                onTogglePlayPause = onTogglePlayPause,
+                onPausePlayback = onPausePlayback,
+                onFrameStep = actions.onFrameStep,
+            ),
             loadThumbnail = loadFilmstripThumbnail,
             framePreviewAvailable = framePreviewAvailable,
-            onDismiss = {
-                scrubState.exitPreciseSeeking()
-                if (scrubState.wasPlayingBeforePreciseSeek && !isPlaying) {
-                    onResumePlayback()
-                }
-            },
             videoAspectRatio = videoAspectRatio,
-            abLoopASeconds = abLoopASeconds,
-            abLoopBSeconds = abLoopBSeconds,
-            onSetAbLoopA = onSetAbLoopA,
-            onSetAbLoopB = onSetAbLoopB,
-            onClearAbLoop = onClearAbLoop,
-            skipIntroRange = skipIntroRange,
-            skipOutroRange = skipOutroRange,
-            skipIntroCalibrated = skipIntroCalibrated,
-            skipOutroCalibrated = skipOutroCalibrated,
-            skipCalibrationAvailable = skipCalibrationAvailable,
-            onSaveSkipCalibration = actions.onSaveSkipCalibration,
-            onScreenshot = onScreenshot,
             isPlaying = isPlaying,
             playbackSpeed = speed,
-            onTogglePlayPause = onTogglePlayPause,
-            onPausePlayback = onPausePlayback,
-            onFrameStep = actions.onFrameStep,
             windowLayout = windowLayout,
             modifier = Modifier.fillMaxSize()
         )

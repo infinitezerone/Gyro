@@ -45,12 +45,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,34 +103,19 @@ fun PreciseSeekingPanel(
     bufferedPosMsProvider: () -> Long,
     chapters: List<ChapterInfo>,
     fallbackBitmap: Bitmap?,
-    onPreciseSeek: (targetMs: Long, isScrubbing: Boolean) -> Unit,
+    rangeState: GalleryRangeState,
+    actions: GalleryPanelActions,
     modifier: Modifier = Modifier,
     loadThumbnail: (suspend (timeMs: Long) -> Bitmap?)? = null,
     framePreviewAvailable: Boolean = true,
-    onDismiss: () -> Unit = {},
     videoAspectRatio: Float = 16f / 9f,
-    abLoopASeconds: Double = -1.0,
-    abLoopBSeconds: Double = -1.0,
-    onSetAbLoopA: (Long) -> Unit = {},
-    onSetAbLoopB: (Long) -> Unit = {},
-    onClearAbLoop: () -> Unit = {},
-    skipIntroRange: SkipRange? = null,
-    skipOutroRange: SkipRange? = null,
-    skipIntroCalibrated: Boolean = false,
-    skipOutroCalibrated: Boolean = false,
-    skipCalibrationAvailable: Boolean = false,
-    onSaveSkipCalibration: (intro: SkipRange?, outro: SkipRange?) -> Unit = { _, _ -> },
-    onScreenshot: () -> Unit = {},
     isPlaying: Boolean = false,
     playbackSpeed: Float = 1.0f,
-    onTogglePlayPause: () -> Unit = {},
-    onPausePlayback: () -> Unit = {},
-    onFrameStep: (Boolean) -> Unit = {},
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // The panel has no close button: a pull-down on the scrub bar closes it, and back should do the
     // same instead of leaving the player.
-    BackHandler(enabled = scrubState.isPreciseSeeking) { onDismiss() }
+    BackHandler(enabled = scrubState.isPreciseSeeking) { actions.onDismiss() }
 
     AnimatedVisibility(
         visible = scrubState.isPreciseSeeking,
@@ -143,10 +125,12 @@ fun PreciseSeekingPanel(
     ) {
         val durationMs = durationMsProvider()
         val coroutineScope = rememberCoroutineScope()
-        val currentOnDismiss by rememberUpdatedState(onDismiss)
+        val currentOnDismiss by rememberUpdatedState(actions.onDismiss)
         val haptic = LocalHapticFeedback.current
         val pullDownThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-        val timeController = remember { GalleryTimeController() }
+        val timeController = remember {
+            GalleryTimeController(initialInterpolatedTimeMs = timePosMsProvider())
+        }
         val effectiveIsLandscape = windowLayout.isLandscape
         val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
@@ -172,8 +156,6 @@ fun PreciseSeekingPanel(
             initialFirstVisibleItemScrollOffset = initialOffset
         )
 
-        // 60/120fps vsync 插值播放位置：仅在 ENGINE_PLAYING 下运行；提前声明以便进入画廊及恢复播放时立即对齐
-        val interpolatedTimeMs = remember { mutableLongStateOf(timePosMsProvider().coerceAtLeast(0L)) }
         val latestTimePosProvider by rememberUpdatedState(timePosMsProvider)
 
         // 首次进入精准微调时，重置单一时间驱动源并滚动对齐至当前位置
@@ -183,10 +165,10 @@ fun PreciseSeekingPanel(
             } else {
                 latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
             }
-            interpolatedTimeMs.longValue = targetMs
             timeController.onEnterGallery(
                 isScrubActive = scrubState.isActive,
                 isPlaying = isPlaying,
+                currentTimeMs = targetMs,
             )
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
                 val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
@@ -235,7 +217,7 @@ fun PreciseSeekingPanel(
                 return@LaunchedEffect
             }
             var currentMs = latestTimePosProvider().coerceIn(0L, durationMs)
-            interpolatedTimeMs.longValue = currentMs
+            timeController.updateInterpolatedTime(currentMs)
             var lastFrameNanos = 0L
             while (isActive) {
                 withFrameNanos { frameNanos ->
@@ -249,7 +231,7 @@ fun PreciseSeekingPanel(
                             playbackSpeed = playbackSpeed,
                             durationMs = durationMs,
                         )
-                        interpolatedTimeMs.longValue = currentMs
+                        timeController.updateInterpolatedTime(currentMs)
                         val (targetIndex, offsetInsideStep) = filmstripScrollTarget(
                             currentMs, durationMs, stepMs, slotWidthPx,
                         )
@@ -263,16 +245,16 @@ fun PreciseSeekingPanel(
             if (scrubState.isActive) {
                 timeController.onTimelineDragStart()
                 if (isPlaying) {
-                    onPausePlayback()
+                    actions.onPausePlayback()
                 }
             }
         }
 
         LaunchedEffect(isPlaying) {
-            if (isPlaying) {
-                interpolatedTimeMs.longValue = latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
-            }
-            timeController.onPlayingChanged(isPlaying)
+            timeController.onPlayingChanged(
+                isPlaying = isPlaying,
+                currentTimeMs = latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L)),
+            )
         }
 
         // 引擎驱动（暂停/逐帧）：单向同步胶卷条与时间轴进度，不回发 seek
@@ -297,7 +279,6 @@ fun PreciseSeekingPanel(
             timeController.resolveEffectiveTimeMs(
                 durationMs = durationMs,
                 scrubFraction = scrubState.fraction,
-                interpolatedMs = interpolatedTimeMs.longValue,
                 engineTimeMs = latestTimePosProvider(),
                 filmstripScrollMs = currentScrollTimeMs,
             )
@@ -305,121 +286,45 @@ fun PreciseSeekingPanel(
 
         val padHours = durationMs >= 3_600_000L
         // 片头/片尾标定既要求视频能定位到所在文件夹（设定按剧集保存），也要求时长足够长。
-        val skipToolsAvailable = skipCalibrationAvailable && SkipTimeline.supportsCalibration(durationMs)
+        val skipToolsAvailable = rangeState.skipCalibrationAvailable && SkipTimeline.supportsCalibration(durationMs)
 
         val loopAccent = GyroPlayer.Tokens.timelineLoopAccent
         val skipAccent = GyroPlayer.Tokens.timelineSkipAccent
 
-        val abLoopRange = if (abLoopASeconds >= 0 && abLoopBSeconds >= 0) {
-            SkipRange((abLoopASeconds * 1000).toLong(), (abLoopBSeconds * 1000).toLong())
-        } else {
-            null
-        }
-        val displayedAb = abLoopRange
-        val displayedIntro = skipIntroRange
-        val displayedOutro = skipOutroRange
-
-        // A/B 胶囊分别显示各自已设定的时间，只设了一端也能立刻看到读数。
-        val abStartMs = displayedAb?.startMs
-            ?: (abLoopASeconds * 1000).toLong().takeIf { abLoopASeconds >= 0 }
-        val abEndMs = displayedAb?.endMs
-            ?: (abLoopBSeconds * 1000).toLong().takeIf { abLoopBSeconds >= 0 }
-
-        val timelineRanges = buildList {
-            when (scrubState.rangeMode) {
-                GalleryRangeMode.AB_LOOP -> {
-                    displayedAb?.let {
-                        add(GalleryTimelineRange(GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent))
-                    }
-                }
-
-                GalleryRangeMode.SKIP_INTRO -> {
-                    displayedIntro?.let {
-                        add(GalleryTimelineRange(GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent))
-                    }
-                    skipOutroRange?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
-                                highlighted = false,
-                            ),
-                        )
-                    }
-                }
-
-                GalleryRangeMode.SKIP_OUTRO -> {
-                    skipIntroRange?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
-                                highlighted = false,
-                            ),
-                        )
-                    }
-                    displayedOutro?.let {
-                        add(GalleryTimelineRange(GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent))
-                    }
-                }
-
-                null -> {
-                    displayedAb?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.AB, it.startMs, it.endMs, loopAccent,
-                                highlighted = false,
-                            ),
-                        )
-                    }
-                    skipIntroRange?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.INTRO, it.startMs, it.endMs, skipAccent,
-                                highlighted = false,
-                            ),
-                        )
-                    }
-                    skipOutroRange?.let {
-                        add(
-                            GalleryTimelineRange(
-                                GalleryRangeIds.OUTRO, it.startMs, it.endMs, skipAccent,
-                                highlighted = false,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-
-        val timelineMarkers = buildList {
-            if ((scrubState.rangeMode == GalleryRangeMode.AB_LOOP || scrubState.rangeMode == null) &&
-                displayedAb == null
-            ) {
-                abStartMs?.let { add(GalleryTimelineMarker(it, loopAccent)) }
-                    ?: abEndMs?.let { add(GalleryTimelineMarker(it, loopAccent)) }
-            }
-        }
+        val annotations = resolveGalleryTimelineAnnotations(
+            rangeMode = scrubState.rangeMode,
+            rangeState = rangeState,
+            loopAccent = loopAccent,
+            skipAccent = skipAccent,
+        )
+        val abStartMs = annotations.abStartMs
+        val abEndMs = annotations.abEndMs
+        val displayedIntro = rangeState.skipIntroRange
+        val displayedOutro = rangeState.skipOutroRange
+        val timelineRanges = annotations.timelineRanges
+        val timelineMarkers = annotations.timelineMarkers
 
         LaunchedEffect(scrubState.rangeMode) {
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
                 val target = galleryModeAutoScrollTargetMs(
                     mode = scrubState.rangeMode,
                     currentTimeMs = effectiveTimeMsProvider(),
-                    introRange = skipIntroRange,
-                    outroRange = skipOutroRange,
+                    introRange = rangeState.skipIntroRange,
+                    outroRange = rangeState.skipOutroRange,
                 )
                 if (target != null) {
                     timeController.onProgrammaticJump()
                     val (targetIndex, offsetInsideStep) = filmstripScrollTarget(target, durationMs, stepMs, slotWidthPx)
                     listState.scrollToItem(targetIndex, offsetInsideStep)
                     scrubState.update((target.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
-                    onPreciseSeek(target, false)
+                    actions.onPreciseSeek(target, false)
                 }
             }
         }
 
         fun commitSkipEndpoint(kind: SkipSegmentKind, handle: RangeEndpoint, targetMs: Long) {
-            val existing = if (kind == SkipSegmentKind.INTRO) skipIntroRange else skipOutroRange
-            val sibling = if (kind == SkipSegmentKind.INTRO) skipOutroRange else skipIntroRange
+            val existing = if (kind == SkipSegmentKind.INTRO) rangeState.skipIntroRange else rangeState.skipOutroRange
+            val sibling = if (kind == SkipSegmentKind.INTRO) rangeState.skipOutroRange else rangeState.skipIntroRange
             val (candStartMs, candEndMs) = SkipRangeResolver.resolveCandidateBounds(
                 kind = kind,
                 handle = handle,
@@ -437,8 +342,8 @@ fun PreciseSeekingPanel(
                 siblingRange = sibling,
             ) ?: return
             when (kind) {
-                SkipSegmentKind.INTRO -> onSaveSkipCalibration(clamped, skipOutroRange)
-                SkipSegmentKind.OUTRO -> onSaveSkipCalibration(skipIntroRange, clamped)
+                SkipSegmentKind.INTRO -> actions.onSaveSkipCalibration(clamped, rangeState.skipOutroRange)
+                SkipSegmentKind.OUTRO -> actions.onSaveSkipCalibration(rangeState.skipIntroRange, clamped)
             }
         }
 
@@ -449,7 +354,7 @@ fun PreciseSeekingPanel(
             ) {
                 val frac = (currentScrollTimeMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                 scrubState.update(frac)
-                onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
+                actions.onPreciseSeek(currentScrollTimeMs, listState.isScrollInProgress)
                 if (!listState.isScrollInProgress) {
                     timeController.onFilmstripSettled()
                 }
@@ -467,7 +372,7 @@ fun PreciseSeekingPanel(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onTogglePlayPause,
+                        onClick = actions.onTogglePlayPause,
                     ),
             )
 
@@ -475,10 +380,10 @@ fun PreciseSeekingPanel(
                 mode = scrubState.rangeMode,
                 onSelectMode = { scrubState.selectRangeMode(it) },
                 skipEnabled = skipToolsAvailable,
-                abConfigured = abLoopASeconds >= 0 || abLoopBSeconds >= 0,
-                skipIntroCalibrated = skipIntroCalibrated,
-                skipOutroCalibrated = skipOutroCalibrated,
-                onScreenshot = onScreenshot,
+                abConfigured = rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0,
+                skipIntroCalibrated = rangeState.skipIntroCalibrated,
+                skipOutroCalibrated = rangeState.skipOutroCalibrated,
+                onScreenshot = actions.onScreenshot,
                 onDismiss = currentOnDismiss,
                 windowLayout = windowLayout,
                 modifier = Modifier
@@ -554,7 +459,7 @@ fun PreciseSeekingPanel(
                         onClick = {
                             timeController.onFrameStep()
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onFrameStep(false)
+                            actions.onFrameStep(false)
                         },
                     )
                     GalleryTransportIconButton(
@@ -564,7 +469,7 @@ fun PreciseSeekingPanel(
                         ),
                         iconSize = 20.dp,
                         tint = tokens.ink,
-                        onClick = onTogglePlayPause,
+                        onClick = actions.onTogglePlayPause,
                     )
                     GalleryTransportIconButton(
                         imageVector = GyroIcons.SkipNext,
@@ -574,7 +479,7 @@ fun PreciseSeekingPanel(
                         onClick = {
                             timeController.onFrameStep()
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onFrameStep(true)
+                            actions.onFrameStep(true)
                         },
                         modifier = Modifier.padding(end = 4.dp),
                     )
@@ -625,14 +530,14 @@ fun PreciseSeekingPanel(
                                     GallerySegmentTab(
                                         label = stringResource(PlayerR.string.gallery_tool_intro),
                                         selected = mode == GalleryRangeMode.SKIP_INTRO,
-                                        configured = skipIntroCalibrated,
+                                        configured = rangeState.skipIntroCalibrated,
                                         accent = skipAccent,
                                         onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_INTRO) },
                                     )
                                     GallerySegmentTab(
                                         label = stringResource(PlayerR.string.gallery_tool_outro),
                                         selected = mode == GalleryRangeMode.SKIP_OUTRO,
-                                        configured = skipOutroCalibrated,
+                                        configured = rangeState.skipOutroCalibrated,
                                         accent = skipAccent,
                                         onClick = { scrubState.selectRangeMode(GalleryRangeMode.SKIP_OUTRO) },
                                     )
@@ -646,19 +551,21 @@ fun PreciseSeekingPanel(
                             GalleryRangeMode.AB_LOOP -> GalleryRangeActionRow(
                                 startText = abStartMs?.let { "A " + formatDuration(it, padHours = padHours) }
                                     ?: stringResource(R.string.ab_loop_set_a),
-                                startActive = abLoopASeconds >= 0,
-                                onSetStart = { onSetAbLoopA(effectiveTimeMsProvider()) },
+                                startActive = rangeState.abLoopASeconds >= 0,
+                                onSetStart = { actions.onSetAbLoopA(effectiveTimeMsProvider()) },
                                 endText = abEndMs?.let { "B " + formatDuration(it, padHours = padHours) }
                                     ?: stringResource(R.string.ab_loop_set_b),
-                                endActive = abLoopBSeconds >= 0,
-                                onSetEnd = { onSetAbLoopB(effectiveTimeMsProvider()) },
+                                endActive = rangeState.abLoopBSeconds >= 0,
+                                onSetEnd = { actions.onSetAbLoopB(effectiveTimeMsProvider()) },
                                 accent = loopAccent,
-                                clearLabel = if (abLoopASeconds >= 0 || abLoopBSeconds >= 0) {
+                                clearLabel = if (rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0) {
                                     stringResource(R.string.ab_loop_clear)
                                 } else {
                                     null
                                 },
-                                onClear = onClearAbLoop.takeIf { abLoopASeconds >= 0 || abLoopBSeconds >= 0 },
+                                onClear = actions.onClearAbLoop.takeIf {
+                                    rangeState.abLoopASeconds >= 0 || rangeState.abLoopBSeconds >= 0
+                                },
                             )
 
                             GalleryRangeMode.SKIP_INTRO -> GalleryRangeActionRow(
@@ -675,13 +582,13 @@ fun PreciseSeekingPanel(
                                     commitSkipEndpoint(SkipSegmentKind.INTRO, RangeEndpoint.END, effectiveTimeMsProvider())
                                 },
                                 accent = skipAccent,
-                                clearLabel = if (skipIntroCalibrated) {
+                                clearLabel = if (rangeState.skipIntroCalibrated) {
                                     stringResource(PlayerR.string.sheet_action_clear)
                                 } else {
                                     null
                                 },
-                                onClear = ({ onSaveSkipCalibration(null, skipOutroRange) })
-                                    .takeIf { skipIntroCalibrated },
+                                onClear = ({ actions.onSaveSkipCalibration(null, rangeState.skipOutroRange) })
+                                    .takeIf { rangeState.skipIntroCalibrated },
                             )
 
                             GalleryRangeMode.SKIP_OUTRO -> GalleryRangeActionRow(
@@ -698,13 +605,13 @@ fun PreciseSeekingPanel(
                                     commitSkipEndpoint(SkipSegmentKind.OUTRO, RangeEndpoint.END, effectiveTimeMsProvider())
                                 },
                                 accent = skipAccent,
-                                clearLabel = if (skipOutroCalibrated) {
+                                clearLabel = if (rangeState.skipOutroCalibrated) {
                                     stringResource(PlayerR.string.sheet_action_clear)
                                 } else {
                                     null
                                 },
-                                onClear = ({ onSaveSkipCalibration(skipIntroRange, null) })
-                                    .takeIf { skipOutroCalibrated },
+                                onClear = ({ actions.onSaveSkipCalibration(rangeState.skipIntroRange, null) })
+                                    .takeIf { rangeState.skipOutroCalibrated },
                             )
                         }
                     }
@@ -723,7 +630,7 @@ fun PreciseSeekingPanel(
                     onSeekFraction = { frac ->
                         timeController.onTimelineDragEnd()
                         if (durationMs > 0L) {
-                            onPreciseSeek((frac * durationMs).toLong(), false)
+                            actions.onPreciseSeek((frac * durationMs).toLong(), false)
                         }
                         if (durationMs > 0L) {
                             val targetMs = (frac * durationMs).toLong()
@@ -751,7 +658,7 @@ fun PreciseSeekingPanel(
                                 if (source == NestedScrollSource.UserInput) {
                                     timeController.onFilmstripUserInput()
                                     if (latestIsPlaying) {
-                                        onPausePlayback()
+                                        actions.onPausePlayback()
                                     }
                                 }
                                 return Offset.Zero
@@ -814,13 +721,6 @@ fun PreciseSeekingPanel(
             }
         }
     }
-}
-
-/** 时间轴区段标识。 */
-private object GalleryRangeIds {
-    const val AB = "ab"
-    const val INTRO = "intro"
-    const val OUTRO = "outro"
 }
 
 @Composable
