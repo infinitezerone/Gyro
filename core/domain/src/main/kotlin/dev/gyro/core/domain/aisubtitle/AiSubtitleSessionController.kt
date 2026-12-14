@@ -30,6 +30,7 @@ class AiSubtitleSessionController internal constructor(
     scope: CoroutineScope,
     workerDispatcher: CoroutineDispatcher,
     private val transcriptionClient: OpenAiTranscriptionClient? = null,
+    private val onLog: (String) -> Unit = {},
 ) {
 
     @Inject
@@ -54,6 +55,7 @@ class AiSubtitleSessionController internal constructor(
         scope = appScope,
         workerDispatcher = workerDispatcher,
         transcriptionClient = transcriptionClient,
+        onLog = { msg -> runCatching { android.util.Log.i("Gyro/AiSubtitle", msg) } },
     )
 
     private object NoOpLookaheadAudioFeeder : LookaheadAudioFeeder {
@@ -88,6 +90,7 @@ class AiSubtitleSessionController internal constructor(
         vad = vad,
         scope = scope,
         workerDispatcher = workerDispatcher,
+        onLog = onLog,
     )
 
     @Volatile
@@ -131,6 +134,7 @@ class AiSubtitleSessionController internal constructor(
 
         if (activeKey != nextKey) {
             activeKey = nextKey
+            onLog("session start uri=$mediaUri track=$audioTrackIndex model=${clean.asrModel} pos=${positionMs}ms")
             orchestrator.start(
                 mediaUri = mediaUri,
                 transcriptionEngine = transcriptionEngine,

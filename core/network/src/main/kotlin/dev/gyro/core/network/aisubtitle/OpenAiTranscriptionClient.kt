@@ -81,11 +81,23 @@ class OpenAiTranscriptionClient @Inject constructor(
             .post(bodyBuilder.build())
             .build()
 
+        runCatching {
+            android.util.Log.i(
+                "Gyro/AiSubtitle",
+                "ASR POST $url model=$trimmedModel wavBytes=${wavBytes.size} range=${segment.startMs}..${segment.endMs}",
+            )
+        }
         val responseText = executeOpenAiWithRetry {
             withContext(ioDispatcher) {
                 httpClient.newCall(request).execute().use { response ->
                     val rawBody = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
+                        runCatching {
+                            android.util.Log.w(
+                                "Gyro/AiSubtitle",
+                                "ASR HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}",
+                            )
+                        }
                         throw OpenAiHttpException(
                             statusCode = response.code,
                             retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
@@ -97,7 +109,11 @@ class OpenAiTranscriptionClient @Inject constructor(
             }
         }
 
-        return parseTranscriptionResponse(responseText, segment)
+        val cues = parseTranscriptionResponse(responseText, segment)
+        runCatching {
+            android.util.Log.i("Gyro/AiSubtitle", "ASR ok cues=${cues.size} bodyLen=${responseText.length}")
+        }
+        return cues
     }
 
     suspend fun testConnection(

@@ -71,11 +71,23 @@ class OpenAiTranslationClient @Inject constructor(
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
+        runCatching {
+            android.util.Log.i(
+                "Gyro/AiSubtitle",
+                "Translation POST $url model=$trimmedModel lines=${cues.size} ctx=${contextHistory.size}",
+            )
+        }
         val responseText = executeOpenAiWithRetry {
             withContext(ioDispatcher) {
                 httpClient.newCall(request).execute().use { response ->
                     val rawBody = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
+                        runCatching {
+                            android.util.Log.w(
+                                "Gyro/AiSubtitle",
+                                "Translation HTTP ${response.code}: ${rawBody.take(ERROR_SNIPPET_LIMIT)}",
+                            )
+                        }
                         throw OpenAiHttpException(
                             statusCode = response.code,
                             retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),

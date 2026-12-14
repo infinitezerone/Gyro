@@ -244,4 +244,52 @@ class LiveSubtitleOrchestratorTest {
 
         workerScope.cancel()
     }
+
+    @Test
+    fun repeatedSingleSpanAsrFailures_doNotMarkCoveredAndSurfaceError() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment = AudioPcmSegment(fromMs, fromMs + maxDurationMs, pcm16 = byteArrayOf(1, 2, 3, 4))
+        }
+        val failingAsr = object : SpeechTranscriptionEngine {
+            override val id = "failing-asr"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String): List<LiveSubtitleCue> {
+                throw IllegalStateException("ASR HTTP 400: unsupported format")
+            }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = failingAsr,
+            config = AiSubtitleConfig(lookaheadWindowMs = 12_000L, chunkDurationMs = 8_000L),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        // Retry 1 & 2 yield without marking covered; 3rd consecutive failure surfaces Error.
+        orchestrator.onPlaybackPositionChanged(200L)
+        advanceUntilIdle()
+        orchestrator.onPlaybackPositionChanged(400L)
+        advanceUntilIdle()
+
+        val state = orchestrator.state.value
+        assertTrue(state is AiSubtitleSessionState.Error)
+        assertTrue((state as AiSubtitleSessionState.Error).reason.contains("ASR HTTP 400"))
+
+        workerScope.cancel()
+    }
 }

@@ -137,10 +137,26 @@ class MpvAudioPcmExtractor internal constructor(
                 maxDurationMs = maxDurationMs,
                 httpHeaders = formatMpvHttpHeaderFields(httpHeadersRaw),
             )
-            if (!ok || !outputFile.isFile) return null
+            if (!ok || !outputFile.isFile) {
+                runCatching {
+                    android.util.Log.w(
+                        "Gyro/AiSubtitle",
+                        "extractToFile returned false uri=$resolvedUri from=${fromMs}ms dur=${maxDurationMs}ms track=$audioTrackIndex",
+                    )
+                }
+                return null
+            }
 
             val pcmBytes = normalizePcmS16LeBytes(outputFile.readBytes())
-            if (pcmBytes.isEmpty()) return null
+            if (pcmBytes.isEmpty()) {
+                runCatching {
+                    android.util.Log.w(
+                        "Gyro/AiSubtitle",
+                        "extractToFile produced empty PCM from=${fromMs}ms dur=${maxDurationMs}ms",
+                    )
+                }
+                return null
+            }
 
             val sampleCount = pcmBytes.size / BYTES_PER_SAMPLE
             val actualDurationMs = (sampleCount * 1000L) / TARGET_SAMPLE_RATE_HZ

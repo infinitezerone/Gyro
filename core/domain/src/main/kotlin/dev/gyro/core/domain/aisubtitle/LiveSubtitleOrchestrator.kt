@@ -29,6 +29,7 @@ class LiveSubtitleOrchestrator(
     private val vad: SpeechActivityDetector = PassThroughVad,
     private val scope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
+    private val onLog: (String) -> Unit = {},
 ) {
 
     private companion object {
@@ -151,6 +152,7 @@ class LiveSubtitleOrchestrator(
         val config: AiSubtitleConfig,
         val audioTrackIndex: Int?,
         val signal: Channel<Unit>,
+        var consecutiveFailures: Int = 0,
     )
 
     private fun launchLookaheadWorker(epoch: Long) {
@@ -192,6 +194,7 @@ class LiveSubtitleOrchestrator(
         val gapStartMs = cache.nextUncoveredPositionMs(currentPlayhead, horizonMs) ?: return false
 
         val chunkLimit = context.config.chunkDurationMs.coerceAtLeast(1L)
+        onLog("extract start from=${gapStartMs}ms limit=${chunkLimit}ms track=${context.audioTrackIndex}")
         val rawSegment = audioFeeder.readSegment(
             mediaUri = context.mediaUri,
             audioTrackIndex = context.audioTrackIndex,
@@ -199,32 +202,38 @@ class LiveSubtitleOrchestrator(
             maxDurationMs = chunkLimit,
         )
         if (sessionEpoch.get() != context.epoch) return true
-        if (rawSegment == null || rawSegment.endMs <= rawSegment.startMs) return false
+        if (rawSegment == null || rawSegment.endMs <= rawSegment.startMs) {
+            onLog("extract empty/eof from=${gapStartMs}ms")
+            return false
+        }
 
         val speechSpans = vad.detectSpeechSpans(rawSegment)
         if (sessionEpoch.get() != context.epoch) return true
+        onLog("extract ok ${rawSegment.startMs}..${rawSegment.endMs}ms bytes=${rawSegment.pcm16.size} vadSpans=${speechSpans.size}")
 
-        var consecutiveFailures = 0
+        var chunkHadFailure = false
         for (span in speechSpans) {
             try {
                 if (!processSpeechSpan(span, context)) return true
-                consecutiveFailures = 0
+                context.consecutiveFailures = 0
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 if (sessionEpoch.get() != context.epoch) return true
-                consecutiveFailures++
-                if (consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
+                chunkHadFailure = true
+                context.consecutiveFailures++
+                onLog("span failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES): ${t.message}")
+                if (context.consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
                     throw t
                 }
             }
         }
 
-        if (sessionEpoch.get() == context.epoch) {
+        if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
             cache.markCovered(rawSegment.startMs, rawSegment.endMs)
             publishRunningState(context.transcriptionEngine)
         }
-        return true
+        return !chunkHadFailure
     }
 
     private suspend fun processSpeechSpan(
@@ -261,7 +270,8 @@ class LiveSubtitleOrchestrator(
             translator.translate(cues, contextHistory, targetLang)
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            onLog("translation degraded to original: ${t.message}")
             cues
         }
     }
