@@ -544,6 +544,32 @@ class PlaybackTimelineControllerTest {
         )
     }
 
+    @Test
+    fun playbackRestart_reconcilesPendingSeekWithActualMpvPosition() {
+        fileLoaded()
+        timeline.seekTo(20_000L)
+        timeline.onPositionChanged(17.0)
+        assertEquals(20_000L, timeline.timePosMs.value)
+
+        bridge.properties["time-pos"] = 17.0
+        timeline.onEvent(MpvEvent.Lifecycle(MpvNativeBridge.Event.PLAYBACK_RESTART))
+        assertEquals(17_000L, timeline.timePosMs.value)
+
+        timeline.onPositionChanged(17.2)
+        assertEquals(17_200L, timeline.timePosMs.value)
+    }
+
+    @Test
+    fun playbackRestart_whileAnotherSeekInFlight_preservesPendingSeek() {
+        fileLoaded()
+        timeline.seekTo(20_000L)
+
+        bridge.properties["seeking"] = true
+        bridge.properties["time-pos"] = 5.0
+        timeline.onEvent(MpvEvent.Lifecycle(MpvNativeBridge.Event.PLAYBACK_RESTART))
+        assertEquals(20_000L, timeline.timePosMs.value)
+    }
+
     private fun fileLoaded() {
         geometry.onFileLoaded("test://video", hasVideo = true)
         timeline.onFileLoaded()

@@ -107,6 +107,12 @@ open class PlaybackTimelineController internal constructor(
                 MpvNativeBridge.Event.END_FILE -> markEof(unloaded = true)
                 MpvNativeBridge.Event.PLAYBACK_RESTART -> {
                     atEof = false
+                    if (pendingSeek != null && bridge.getPropertyBoolean("seeking") != true) {
+                        pendingSeek = null
+                        bridge.getPropertyDouble("time-pos")?.let { posSec ->
+                            _timePosMs.value = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                        }
+                    }
                 }
                 MpvNativeBridge.Event.SHUTDOWN -> {
                     fileLoaded = false

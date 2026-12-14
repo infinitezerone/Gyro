@@ -172,18 +172,23 @@ fun PreciseSeekingPanel(
             initialFirstVisibleItemScrollOffset = initialOffset
         )
 
+        // 60/120fps vsync 插值播放位置：仅在 ENGINE_PLAYING 下运行；提前声明以便进入画廊及恢复播放时立即对齐
+        val interpolatedTimeMs = remember { mutableLongStateOf(timePosMsProvider().coerceAtLeast(0L)) }
+        val latestTimePosProvider by rememberUpdatedState(timePosMsProvider)
+
         // 首次进入精准微调时，重置单一时间驱动源并滚动对齐至当前位置
         LaunchedEffect(scrubState.isPreciseSeeking, durationMs) {
+            val targetMs = if (scrubState.isActive && durationMs > 0L) {
+                (scrubState.fraction * durationMs).toLong().coerceIn(0L, durationMs)
+            } else {
+                latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
+            }
+            interpolatedTimeMs.longValue = targetMs
             timeController.onEnterGallery(
                 isScrubActive = scrubState.isActive,
                 isPlaying = isPlaying,
             )
             if (scrubState.isPreciseSeeking && durationMs > 0L) {
-                val targetMs = if (scrubState.isActive) {
-                    (scrubState.fraction * durationMs).toLong()
-                } else {
-                    timePosMsProvider()
-                }
                 val (targetIndex, offsetInsideStep) = filmstripScrollTarget(targetMs, durationMs, stepMs, slotWidthPx)
                 listState.scrollToItem(targetIndex, offsetInsideStep)
             }
@@ -225,10 +230,6 @@ fun PreciseSeekingPanel(
             }
         }
 
-        // 60/120fps vsync 插值播放位置：仅在 ENGINE_PLAYING 下运行
-        val interpolatedTimeMs = remember { mutableLongStateOf(0L) }
-        val latestTimePosProvider by rememberUpdatedState(timePosMsProvider)
-
         LaunchedEffect(timeController.driver, playbackSpeed, durationMs, stepMs, slotWidthPx) {
             if (timeController.driver != GalleryTimeDriver.ENGINE_PLAYING || durationMs <= 0L) {
                 return@LaunchedEffect
@@ -268,6 +269,9 @@ fun PreciseSeekingPanel(
         }
 
         LaunchedEffect(isPlaying) {
+            if (isPlaying) {
+                interpolatedTimeMs.longValue = latestTimePosProvider().coerceIn(0L, durationMs.coerceAtLeast(0L))
+            }
             timeController.onPlayingChanged(isPlaying)
         }
 
