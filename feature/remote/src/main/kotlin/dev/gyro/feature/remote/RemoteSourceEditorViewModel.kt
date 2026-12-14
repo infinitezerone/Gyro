@@ -19,9 +19,8 @@ import dev.gyro.core.model.RemoteSourceHeaders
 import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.defaultPort
-import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
+import dev.gyro.feature.remote.protocol.RemoteAddressParser
+import dev.gyro.feature.remote.protocol.RemoteProtocolSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,11 +111,7 @@ data class RemoteSourceForm(
             else -> ""
         },
         isAnonymous = isAnonymous,
-        params = when (val p = params) {
-            is RemoteSourceParams.Smb -> p.copy(share = p.share.trim(), domain = p.domain.trim())
-            is RemoteSourceParams.WebDav -> p.copy(basePath = p.basePath.trim())
-            is RemoteSourceParams.OpenList -> p.copy(basePath = p.basePath.trim())
-        },
+        params = RemoteProtocolSpec.forType(type).normalizeParams(params),
         createdAtEpochMs = 0L,
         hasPassword = !isAnonymous && when (passwordState) {
             is PasswordInputState.KeepExisting -> true
@@ -276,24 +271,9 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
 
     fun updateUseTls(useTls: Boolean) {
         _state.update { state ->
-            val currentPort = state.form.port.trim()
-            val updatedForm = when (val p = state.form.params) {
-                is RemoteSourceParams.WebDav -> {
-                    val swap = currentPort.isEmpty() || currentPort == "80" || currentPort == "443"
-                    state.form.copy(
-                        params = p.copy(useTls = useTls),
-                        port = if (swap) (if (useTls) "443" else "80") else state.form.port,
-                    )
-                }
-                is RemoteSourceParams.OpenList -> {
-                    val swap = currentPort.isEmpty() || currentPort == "5244" || currentPort == "443"
-                    state.form.copy(
-                        params = p.copy(useTls = useTls),
-                        port = if (swap) (if (useTls) "443" else "5244") else state.form.port,
-                    )
-                }
-                else -> return@update state
-            }
+            val updatedForm = RemoteProtocolSpec.forType(state.form.type)
+                .toggleTls(state.form, useTls)
+                ?: return@update state
             state.copy(
                 form = updatedForm,
                 hasInputError = false,
@@ -311,7 +291,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         val currentHost = _state.value.form.host
         val looksLikePaste = raw.length - currentHost.length > 2
         if (looksLikePaste) {
-            tryParseHostUrl(_state.value.form, raw)?.let { parsedForm ->
+            RemoteAddressParser.parseHostUrl(_state.value.form, raw)?.let { parsedForm ->
                 _state.update {
                     it.copy(
                         form = parsedForm,
@@ -327,7 +307,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     }
 
     fun applyServerUrl(raw: String): Boolean {
-        val parsedForm = tryParseHostUrl(_state.value.form, raw) ?: return false
+        val parsedForm = RemoteAddressParser.parseHostUrl(_state.value.form, raw) ?: return false
         _state.update {
             it.copy(
                 form = parsedForm,
@@ -345,177 +325,14 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     }
 
     private fun normalizeHostInputIfNeeded() {
-        val currentForm = _state.value.form
-        if (currentForm.host.isBlank()) return
-        val parsedForm = tryParseHostUrl(currentForm, currentForm.host)
-            ?: tryParseBareAddress(currentForm, currentForm.host)
-            ?: return
+        val parsedForm = RemoteAddressParser.normalizeHostInput(_state.value.form) ?: return
         _state.update { it.copy(form = parsedForm) }
     }
 
-    /**
-     * 解析不带协议头的裸地址：`host:port`、`host:port/path`、`host/path`、`[IPv6]:port`、UNC `\\NAS\share`。
-     * 保守策略：结构无法确认为合法地址（如 `fe80::1`、`host:abc`）时返回 null，表单保持原样，不误拆输入。
-     */
-    private fun tryParseBareAddress(form: RemoteSourceForm, raw: String): RemoteSourceForm? {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || "://" in trimmed) return null
-        // 反斜杠归一（Windows UNC 复制与手输混合），并剥离 UNC 的前导双斜杠。
-        val unified = trimmed.replace('\\', '/')
-        val noLeadingSlashes = unified.removePrefix("//")
-        if (noLeadingSlashes.isEmpty()) return null
-        val slashIdx = noLeadingSlashes.indexOf('/')
-        val address = if (slashIdx >= 0) noLeadingSlashes.substring(0, slashIdx) else noLeadingSlashes
-        val pathPart = if (slashIdx >= 0) noLeadingSlashes.substring(slashIdx) else ""
-        if (address.isEmpty()) return null
-        val (hostPart, portPart) = when {
-            address.startsWith("[") -> {
-                val end = address.indexOf(']')
-                if (end < 0) return null
-                val ipv6 = address.substring(1, end)
-                if (ipv6.isBlank()) return null
-                val rest = address.substring(end + 1)
-                when {
-                    rest.isEmpty() -> ipv6 to null
-                    rest.startsWith(":") -> {
-                        val port = rest.substring(1)
-                        if (!isBarePort(port)) return null
-                        ipv6 to port
-                    }
-                    else -> return null
-                }
-            }
-            else -> {
-                val colonIdx = address.indexOf(':')
-                if (colonIdx < 0) {
-                    address to null
-                } else {
-                    val port = address.substring(colonIdx + 1)
-                    // 冒号后不是合法端口时整体不拆（保护 `fe80::1` 等未加括号的 IPv6）
-                    if (!isBarePort(port)) return null
-                    address.substring(0, colonIdx) to port
-                }
-            }
-        }
-        if (hostPart.isBlank() || hostPart.any { it.isWhitespace() }) return null
-        // 地址显式带端口时才覆盖，不冲掉用户手填端口。
-        val appliedForm = form.copy(
-            host = hostPart,
-            port = portPart ?: form.port,
-        )
-        return when (val current = form.params) {
-            is RemoteSourceParams.Smb -> {
-                val share = pathPart.split('/')
-                    .firstOrNull { it.isNotBlank() }
-                if (share != null) appliedForm.copy(params = current.copy(share = share)) else appliedForm
-            }
-            is RemoteSourceParams.WebDav -> {
-                val basePath = pathPart.trimEnd('/')
-                if (basePath.isNotBlank()) {
-                    appliedForm.copy(params = current.copy(basePath = basePath))
-                } else {
-                    appliedForm
-                }
-            }
-            is RemoteSourceParams.OpenList -> {
-                val basePath = pathPart.trimEnd('/')
-                if (basePath.isNotBlank()) {
-                    appliedForm.copy(params = current.copy(basePath = basePath))
-                } else {
-                    appliedForm
-                }
-            }
-        }
-    }
-
-    private fun isBarePort(value: String): Boolean =
-        value.isNotEmpty() && value.all(Char::isDigit) && value.toIntOrNull() in 1..65535
-
-    private fun tryParseHostUrl(form: RemoteSourceForm, raw: String): RemoteSourceForm? {
-        val trimmed = raw.trim()
-        if ("://" !in trimmed) return null
-        val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
-        val scheme = parsed.scheme?.lowercase() ?: return null
-        val parsedHost = parsed.host?.takeIf { it.isNotBlank() } ?: return null
-        val (parsedUsername, parsedPassword) = parseUserInfo(parsed.rawUserInfo)
-        val hasCredential = parsedUsername != null
-        val (defaultPort, nextParams) = resolveParsedServerParams(form, parsed, scheme) ?: return null
-        val portStr = (if (parsed.port > 0) parsed.port else defaultPort).toString()
-        return form.copy(
-            params = nextParams,
-            name = form.name.ifBlank { parsedHost },
-            host = parsedHost,
-            port = portStr,
-            isAnonymous = if (hasCredential) false else form.isAnonymous,
-            username = parsedUsername ?: form.username,
-            passwordState = if (hasCredential && parsedPassword != null) {
-                PasswordInputState.Editing(parsedPassword)
-            } else {
-                form.passwordState
-            },
-        )
-    }
-
-    private fun resolveParsedServerParams(
-        form: RemoteSourceForm,
-        parsed: URI,
-        scheme: String,
-    ): Pair<Int, RemoteSourceParams>? = when (scheme) {
-        "smb" -> {
-            val firstShare = parsed.path
-                ?.split('/')
-                ?.firstOrNull { it.isNotBlank() }
-                .orEmpty()
-            val smbParams = (form.params as? RemoteSourceParams.Smb ?: RemoteSourceParams.Smb())
-                .copy(share = firstShare.ifEmpty { form.share })
-            445 to smbParams
-        }
-        in HTTP_LIKE_SCHEMES -> {
-            val tls = scheme in TLS_HTTP_SCHEMES
-            val keepOpenList = form.type == RemoteSourceType.OPENLIST && scheme in OPENLIST_HTTP_SCHEMES
-            val defaultHttpPort = if (tls) 443 else if (keepOpenList) 5244 else 80
-            val path = parsed.path?.takeIf { it.isNotBlank() && it != "/" }.orEmpty()
-            val httpParams = if (keepOpenList) {
-                (form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList())
-                    .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
-            } else {
-                (form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
-                    .copy(basePath = path.ifEmpty { form.basePath }, useTls = tls)
-            }
-            defaultHttpPort to httpParams
-        }
-        else -> null
-    }
-
-    private fun parseUserInfo(rawUserInfo: String?): Pair<String?, String?> {
-        if (rawUserInfo.isNullOrBlank()) return null to null
-        val colonIdx = rawUserInfo.indexOf(':')
-        val rawUser = if (colonIdx >= 0) rawUserInfo.substring(0, colonIdx) else rawUserInfo
-        val rawPass = if (colonIdx >= 0) rawUserInfo.substring(colonIdx + 1) else null
-        val decodedUser = decodeUriPart(rawUser).takeIf { it.isNotBlank() } ?: return null to null
-        val decodedPass = rawPass?.let(::decodeUriPart)
-        return decodedUser to decodedPass
-    }
-
-    private fun decodeUriPart(value: String): String =
-        runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrDefault(value)
-
     companion object {
-        private val TLS_HTTP_SCHEMES = setOf("https", "davs", "webdavs")
-        private val OPENLIST_HTTP_SCHEMES = setOf("http", "https")
-        private val HTTP_LIKE_SCHEMES = setOf("http", "https", "dav", "davs", "webdav", "webdavs")
-        private val SUPPORTED_SERVER_SCHEMES = setOf("smb") + HTTP_LIKE_SCHEMES
-
         /** 识别剪贴板内容是否为合法的远程服务器地址，返回标准化展示文案。 */
-        fun extractClipboardServerUrl(raw: String?): String? {
-            val trimmed = raw?.trim().orEmpty()
-            if (trimmed.isEmpty() || "\n" in trimmed || "\r" in trimmed || "://" !in trimmed) return null
-            val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
-            val scheme = parsed.scheme?.lowercase() ?: return null
-            if (scheme !in SUPPORTED_SERVER_SCHEMES) return null
-            if (parsed.host.isNullOrBlank()) return null
-            return trimmed
-        }
+        fun extractClipboardServerUrl(raw: String?): String? =
+            RemoteAddressParser.extractClipboardServerUrl(raw)
     }
 
     fun updateType(type: RemoteSourceType) {
@@ -557,21 +374,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         } else {
             rawForm
         }
-        val valid = form.host.isNotBlank() &&
-            (form.isAnonymous || form.username.isNotBlank()) &&
-            RemoteSourceForm.isPortValid(form.port)
-        if (!valid) {
-            _state.update { it.copy(hasInputError = true) }
-            return null
-        }
-        // 自定义请求头校验（格式 / 逗号）：错误信息进 testError 展示在测试连接同一位置。
-        RemoteSourceHeaders.validate(form.customHeaders)?.let { error ->
-            _state.update {
-                it.copy(
-                    hasInputError = true,
-                    testError = RemoteTestError.HeaderFormat(error),
-                )
-            }
+        if (!validateFormForConnection(form, clearTestFlagsOnError = false)) {
             return null
         }
         if (!force) {
@@ -671,23 +474,10 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     fun applyDiscoveredSmbHost(host: DiscoveredSmbHost) {
         smbDiscoveryJob?.cancel()
         _state.update { it.copy(isDiscoveringSmb = false) }
-        val fallbackPort = when (host.type) {
-            RemoteSourceType.SMB -> 445
-            RemoteSourceType.WEBDAV -> if (host.useTls) 443 else 80
-            RemoteSourceType.OPENLIST -> if (host.useTls) 443 else 5244
-        }
-        val targetPort = if (host.port > 0) host.port else fallbackPort
+        val spec = RemoteProtocolSpec.forType(host.type)
+        val targetPort = if (host.port > 0) host.port else spec.defaultPort(host.useTls)
         _state.update { state ->
-            val params = when (host.type) {
-                RemoteSourceType.SMB ->
-                    state.form.params as? RemoteSourceParams.Smb ?: RemoteSourceParams.Smb()
-                RemoteSourceType.WEBDAV ->
-                    (state.form.params as? RemoteSourceParams.WebDav ?: RemoteSourceParams.WebDav())
-                        .copy(useTls = host.useTls)
-                RemoteSourceType.OPENLIST ->
-                    (state.form.params as? RemoteSourceParams.OpenList ?: RemoteSourceParams.OpenList())
-                        .copy(useTls = host.useTls)
-            }
+            val params = spec.applyDiscoveredHost(state.form.params, host.useTls)
             state.copy(
                 form = state.form.copy(
                     params = params,
@@ -726,21 +516,7 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
         if (_state.value.isTesting) return false
         normalizeHostInputIfNeeded()
         val form = _state.value.form
-        val connectionValid = form.host.isNotBlank() &&
-            (form.isAnonymous || form.username.isNotBlank()) &&
-            RemoteSourceForm.isPortValid(form.port)
-        if (!connectionValid) {
-            _state.update { it.copy(hasInputError = true, testSucceeded = false, testError = null) }
-            return false
-        }
-        RemoteSourceHeaders.validate(form.customHeaders)?.let { error ->
-            _state.update {
-                it.copy(
-                    hasInputError = true,
-                    testSucceeded = false,
-                    testError = RemoteTestError.HeaderFormat(error),
-                )
-            }
+        if (!validateFormForConnection(form, clearTestFlagsOnError = true)) {
             return false
         }
         val model = currentModel()
@@ -774,6 +550,36 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
             }
             false
         }
+    }
+
+    private fun validateFormForConnection(
+        form: RemoteSourceForm,
+        clearTestFlagsOnError: Boolean,
+    ): Boolean {
+        val connectionValid = form.host.isNotBlank() &&
+            (form.isAnonymous || form.username.isNotBlank()) &&
+            RemoteSourceForm.isPortValid(form.port)
+        if (!connectionValid) {
+            _state.update {
+                it.copy(
+                    hasInputError = true,
+                    testSucceeded = if (clearTestFlagsOnError) false else it.testSucceeded,
+                    testError = if (clearTestFlagsOnError) null else it.testError,
+                )
+            }
+            return false
+        }
+        RemoteProtocolSpec.forType(form.type).validateProtocolFields(form)?.let { error ->
+            _state.update {
+                it.copy(
+                    hasInputError = true,
+                    testSucceeded = if (clearTestFlagsOnError) false else it.testSucceeded,
+                    testError = error,
+                )
+            }
+            return false
+        }
+        return true
     }
 
     private fun currentModel(): RemoteSource {
