@@ -163,7 +163,7 @@ class OpenAiTranscriptionClient @Inject constructor(
         val cues = segmentsArray?.let { parseSegmentArray(it, segment) }.orEmpty()
         if (cues.isNotEmpty()) return cues
 
-        val fallbackText = root["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val fallbackText = sanitizeAsrText(root["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
         if (fallbackText.isEmpty()) return emptyList()
         return listOf(
             LiveSubtitleCue(
@@ -180,7 +180,7 @@ class OpenAiTranscriptionClient @Inject constructor(
         segment: AudioPcmSegment,
     ): List<LiveSubtitleCue> = segmentsArray.mapNotNull { element ->
         val obj = element as? JsonObject ?: return@mapNotNull null
-        val text = obj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val text = sanitizeAsrText(obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
         if (text.isEmpty()) return@mapNotNull null
 
         val startSec = obj["start"]?.jsonPrimitive?.doubleOrNull ?: 0.0
@@ -203,4 +203,24 @@ class OpenAiTranscriptionClient @Inject constructor(
         val AUDIO_WAV_MEDIA_TYPE = "audio/wav".toMediaType()
         const val ERROR_SNIPPET_LIMIT = 200
     }
+}
+
+private val INLINE_TAG_REGEX = Regex("""<\|[^|>]+\|>""")
+private val BRACKET_NOISE_REGEX = Regex(
+    """(?i)\[(?:music|bgm|applause|laughter|silence|noise|音乐|掌声|笑声)]|\((?:music|bgm|applause|laughter|silence|noise)\)""",
+)
+private val SYMBOL_NOISE_REGEX = Regex("""[🎼🎵🎶🎤🎧🔊😊😡😢😮😀😄😭]""")
+private val LEADING_PUNCTUATION_REGEX = Regex("""^[、，,。.\s·\-—:：;；]+""")
+private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
+
+internal fun sanitizeAsrText(raw: String): String {
+    if (raw.isBlank()) return ""
+    var cleaned = raw
+        .replace(INLINE_TAG_REGEX, " ")
+        .replace(BRACKET_NOISE_REGEX, " ")
+        .replace(SYMBOL_NOISE_REGEX, " ")
+        .replace(MULTI_SPACE_REGEX, " ")
+        .trim()
+    cleaned = cleaned.replace(LEADING_PUNCTUATION_REGEX, "").trim()
+    return if (cleaned.all { it.isWhitespace() || it in "、，,。·-—!！?？…" }) "" else cleaned
 }

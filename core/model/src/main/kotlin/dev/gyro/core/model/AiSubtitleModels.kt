@@ -60,7 +60,7 @@ data class AiSubtitleConfig(
     val sourceLanguage: String = "auto",
     val targetLanguage: String? = null,
     val lookaheadWindowMs: Long = 12_000L,
-    val chunkDurationMs: Long = 8_000L,
+    val chunkDurationMs: Long = 5_000L,
     val contextWindowLines: Int = 3,
 )
 
@@ -81,7 +81,7 @@ data class AiSubtitleSettings(
     val sourceLanguage: String = "auto",
     val targetLanguage: String = "zh-CN",
     val lookaheadWindowMs: Long = 12_000L,
-    val chunkDurationMs: Long = 8_000L,
+    val chunkDurationMs: Long = 5_000L,
     val contextWindowLines: Int = 3,
     val showBilingual: Boolean = true,
 ) {

@@ -254,4 +254,17 @@ class OpenAiSubtitleClientsTest {
             assertEquals(1, server.requestCount)
         }
     }
+
+    @Test
+    fun sanitizeAsrText_stripsSenseVoiceEmojisTagsAndMusicOnlyLines() {
+        assertEquals(
+            "あの リーマンショック を て よく わから ない です けど。",
+            sanitizeAsrText("🎼、あの リーマンショック を て よく わから ない です けど。"),
+        )
+        assertEquals(
+            "こんにちは",
+            sanitizeAsrText("<|ja|><|BGM|><|NEUTRAL|> こんにちは"),
+        )
+        assertEquals("", sanitizeAsrText("🎼🎵 [Music] (BGM) 、。"))
+    }
 }

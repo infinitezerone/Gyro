@@ -182,8 +182,10 @@ class OpenAiTranslationClient @Inject constructor(
         const val TRANSLATION_TEMPERATURE = 0.2
         const val ERROR_SNIPPET_LIMIT = 200
         const val SYSTEM_PROMPT =
-            "You are a subtitle translator. Translate each string in `lines` into `target_language`, " +
-                "using `context` only to keep pronouns, terminology, and tone consistent. " +
+            "You are a professional film and anime subtitle translator. Translate each spoken line in " +
+                "`lines` into natural, concise, idiomatic `target_language` suitable for on-screen subtitles. " +
+                "Use `context` only to keep character pronouns, terminology, and tone consistent. " +
+                "Ignore or omit any stray sound-effect markers or music tags if present. " +
                 "Return strictly a JSON object {\"translations\": [\"...\"]} with the exact same " +
                 "number of items and order as `lines`."
     }
