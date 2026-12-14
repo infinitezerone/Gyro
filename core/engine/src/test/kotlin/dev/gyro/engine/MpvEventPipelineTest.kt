@@ -320,7 +320,8 @@ class MpvEventPipelineTest {
         val epoch2Event = MpvEvent.LongProperty("time-pos", 100L, epoch = 2L)
         pipeline.publish(epoch2Event)
 
-        awaitTrue { received.size == 1 }
+        awaitTrue { received.isNotEmpty() }
+        assertEquals(1, received.size)
         assertEquals(100L, (received[0] as MpvEvent.LongProperty).value)
         assertEquals(2L, received[0].epoch)
     }

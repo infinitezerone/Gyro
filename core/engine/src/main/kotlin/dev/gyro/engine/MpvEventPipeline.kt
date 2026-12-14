@@ -87,7 +87,7 @@ class MpvEventPipeline(
     }
 
     private val pumpScope: CoroutineScope =
-        parentScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        parentScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
 
     private val pumpJobs: List<Job> = listOf(
         pumpScope.launch {
@@ -128,6 +128,9 @@ class MpvEventPipeline(
      * event, including the one that reports why the engine stalled.
      */
     private suspend fun emitFromPump(event: MpvEvent) {
+        if (event.epoch < _currentEpoch.get()) {
+            return
+        }
         EventDelivery.enter()
         try {
             _events.emit(event)
