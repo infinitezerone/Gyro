@@ -2,6 +2,7 @@ plugins {
     id("gyro.android.application")
     id("gyro.android.hilt")
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.baselineprofile)
 }
 
 // Must match the ABIs :core:engine compiles the Rust engine for, see gyro.nativeAbis.
@@ -124,6 +125,11 @@ android {
     }
 }
 
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
+}
+
 // AGP only auto-creates a missing debug.keystore during validateSigningDebug; without this edge,
 // running `assembleRelease` on a clean environment (e.g. R8 smoke CI) fails before R8 even runs.
 if (providers.environmentVariable("GYRO_KEYSTORE_PATH").orNull == null) {
@@ -148,6 +154,11 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
     }
 }
 
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
+}
+
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:database"))
@@ -156,6 +167,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation(project(":core:engine"))
     testImplementation(project(":core:database"))
