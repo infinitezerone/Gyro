@@ -79,6 +79,7 @@ class DefaultPlaybackHistoryRepositoryTest {
                     delegate.deleteByUri(uriString)
                 }
                 override suspend fun clearAll() = delegate.clearAll()
+                override suspend fun clearAllExternalSubtitles() = delegate.clearAllExternalSubtitles()
                 override suspend fun trimOldHistory(keepCount: Int) = delegate.trimOldHistory(keepCount)
             }
 
@@ -327,6 +328,62 @@ class DefaultPlaybackHistoryRepositoryTest {
             assertEquals(null, repo.getProgress(uri)?.perFileState?.secondarySubtitleTrackId)
         } finally {
             repoScope.cancel()
+        }
+    }
+
+    @Test
+    fun externalSubtitles_roundTripsAndGarbageCollectsOnDeleteAndClear() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        val storeDir = java.nio.file.Files.createTempDirectory("gyro_ext_sub_repo_test").toFile()
+        try {
+            val store = DefaultExternalSubtitleStore(storeDir, testDispatcher)
+            val sub1File = java.io.File(storeDir, "src1.srt").apply {
+                writeText("1\n00:00:01,000 --> 00:00:02,000\nOne\n")
+            }
+            val sub2File = java.io.File(storeDir, "src2.srt").apply {
+                writeText("1\n00:00:01,000 --> 00:00:02,000\nTwo\n")
+            }
+            val p1 = store.importFromUri(TestUri("file://${sub1File.absolutePath}"))!!
+            val p2 = store.importFromUri(TestUri("file://${sub2File.absolutePath}"))!!
+            sub1File.delete()
+            sub2File.delete()
+
+            val dao = FakePlaybackHistoryDao()
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope, store)
+            val uri1 = TestUri("file:///movies/a.mkv")
+            val uri2 = TestUri("file:///movies/b.mkv")
+
+            repo.saveProgress(
+                uri = uri1,
+                positionMs = 30_000L,
+                durationMs = 120_000L,
+                title = "A",
+                perFileState = dev.gyro.core.model.PerFilePlaybackState(externalSubtitles = listOf(p1)),
+            )
+            repo.saveProgress(
+                uri = uri2,
+                positionMs = 30_000L,
+                durationMs = 120_000L,
+                title = "B",
+                perFileState = dev.gyro.core.model.PerFilePlaybackState(externalSubtitles = listOf(p2)),
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf(p1), repo.getProgress(uri1)?.perFileState?.externalSubtitles)
+            assertEquals(2, store.measureUsage().second)
+
+            repo.deleteProgress(uri1)
+            advanceUntilIdle()
+            assertNull(store.resolveFile(p1))
+            assertEquals(1, store.measureUsage().second)
+
+            repo.clearAllExternalSubtitles()
+            advanceUntilIdle()
+            assertEquals(emptyList<dev.gyro.core.model.PersistedExternalSubtitle>(), repo.getProgress(uri2)?.perFileState?.externalSubtitles)
+            assertEquals(0, store.measureUsage().second)
+        } finally {
+            repoScope.cancel()
+            storeDir.deleteRecursively()
         }
     }
 }

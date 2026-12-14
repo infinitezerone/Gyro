@@ -1,5 +1,64 @@
 package dev.gyro.core.model
 
+const val EXTERNAL_SUBTITLES_DIR_NAME = "external_subtitles"
+
+/**
+ * Reference to a manually loaded external subtitle persisted in app-private storage.
+ *
+ * [fileName] is a single flat file name inside `filesDir/external_subtitles/` (content-addressed
+ * `<sha256_16>.<ext>`), never a directory path.
+ */
+data class PersistedExternalSubtitle(
+    val fileName: String,
+    val title: String? = null,
+) {
+    companion object {
+        fun isValidFileName(fileName: String): Boolean {
+            if (fileName.isBlank()) return false
+            if (fileName.contains('/') || fileName.contains('\\') || fileName.contains("..")) return false
+            if (fileName.any { it == '\t' || it == '\r' || it == '\n' }) return false
+            return true
+        }
+
+        fun serialize(list: List<PersistedExternalSubtitle>): String {
+            if (list.isEmpty()) return ""
+            val dedup = LinkedHashMap<String, PersistedExternalSubtitle>(list.size)
+            for (item in list) {
+                if (!isValidFileName(item.fileName)) continue
+                val cleanTitle = item.title
+                    ?.replace("\r", " ")
+                    ?.replace("\n", " ")
+                    ?.replace("\t", " ")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                dedup.putIfAbsent(item.fileName, PersistedExternalSubtitle(item.fileName, cleanTitle))
+            }
+            return dedup.values.joinToString("\n") { sub ->
+                if (sub.title != null) "${sub.fileName}\t${sub.title}" else sub.fileName
+            }
+        }
+
+        fun parse(raw: String): List<PersistedExternalSubtitle> {
+            if (raw.isBlank()) return emptyList()
+            val dedup = LinkedHashMap<String, PersistedExternalSubtitle>()
+            for (line in raw.lineSequence()) {
+                val cleanLine = line.trimEnd('\r')
+                if (cleanLine.isBlank()) continue
+                val tabIndex = cleanLine.indexOf('\t')
+                val fileName = (if (tabIndex >= 0) cleanLine.substring(0, tabIndex) else cleanLine).trim()
+                if (!isValidFileName(fileName)) continue
+                val title = if (tabIndex >= 0) {
+                    cleanLine.substring(tabIndex + 1).trim().takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                dedup.putIfAbsent(fileName, PersistedExternalSubtitle(fileName, title))
+            }
+            return dedup.values.toList()
+        }
+    }
+}
+
 /**
  * Per-file playback adjustments worth remembering across sessions: A/V sync calibration and track
  * selection. mpv holds these as runtime properties; the app persists them next to the resume
@@ -14,12 +73,15 @@ data class PerFilePlaybackState(
     val subtitleTrackId: Int? = null,
     /** Selected secondary subtitle track ID per file (`> 0` = selected track, `null` = unset/off). */
     val secondarySubtitleTrackId: Int? = null,
+    /** Manually added external subtitles persisted in app-private storage for this file. */
+    val externalSubtitles: List<PersistedExternalSubtitle> = emptyList(),
 ) {
     /** True when restoring this state would be a no-op; such rows need no reapply pass at all. */
     val isDefault: Boolean
         get() = subtitleDelaySec == 0.0 && audioDelaySec == 0.0 &&
             audioTrackId == null && subtitleTrackId == null &&
-            secondarySubtitleTrackId == null
+            secondarySubtitleTrackId == null &&
+            externalSubtitles.isEmpty()
 }
 
 /**

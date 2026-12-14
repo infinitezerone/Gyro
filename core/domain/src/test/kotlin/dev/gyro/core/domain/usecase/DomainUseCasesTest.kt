@@ -27,6 +27,7 @@ import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.session.PlaybackSessionStateHolder
 import dev.gyro.core.domain.session.PlaylistStateHolder
+import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
 import dev.gyro.core.model.CustomFolderDetail
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.HwdecMode
@@ -399,6 +400,8 @@ class DomainUseCasesTest {
         settingsRepository: SettingsRepository = settingsRepo,
         scope: CoroutineScope = testScope,
         playerEngine: GyroPlayerEngine = engine,
+        externalSubtitleStore: dev.gyro.core.data.repository.ExternalSubtitleStore = dev.gyro.core.data.repository.NoOpExternalSubtitleStore,
+        externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
     ) = DefaultPlaybackSession(
         engine = playerEngine,
         mediaRepository = mediaRepo,
@@ -408,10 +411,12 @@ class DomainUseCasesTest {
         subtitleRepository = subRepo,
         thumbnailRepository = fakeThumbnailRepo,
         serviceLauncher = fakeServiceLauncher,
-        saveProgressUseCase = SavePlaybackProgressUseCase(playerEngine, historyRepo),
+        saveProgressUseCase = SavePlaybackProgressUseCase(playerEngine, historyRepo, externalSubtitleHolder),
         sessionStateHolder = sessionStateHolder,
         playlistStateHolder = playlistStateHolder,
         scope = scope,
+        externalSubtitleStore = externalSubtitleStore,
+        externalSubtitleHolder = externalSubtitleHolder,
     )
 
     @Test
@@ -1721,6 +1726,61 @@ class DomainUseCasesTest {
         assertEquals("no", fakeBridge.properties["sid"])
         assertEquals("no", fakeBridge.properties["secondary-sid"])
         assertEquals(0, engine.state.value.secondarySubId)
+    }
+
+    @Test
+    fun testManuallyAddedExternalSubtitle_persistsInternallyAndRemountsOnReopen() = runCaseTest {
+        val storeDir = java.nio.file.Files.createTempDirectory("gyro_ext_sub_domain_test").toFile()
+        val pickedSubFile = java.nio.file.Files.createTempFile("picked_sub_", ".srt").toFile().apply {
+            writeText("1\n00:00:01,000 --> 00:00:03,000\nPersisted Line\n")
+        }
+        try {
+            val store = dev.gyro.core.data.repository.DefaultExternalSubtitleStore(storeDir, testDispatcher)
+            val videoUri = TestUri("file:///movies/foreign.mkv")
+            val session = buildSession(
+                externalSubtitleStore = store,
+                externalSubtitleHolder = SessionExternalSubtitleHolder(),
+            )
+            engine.attachSurface()
+            session.load(PlaybackSource.Single(uri = videoUri))
+            runCurrent()
+
+            fakeBridge.emitPropertyDouble("duration", 300.0)
+            fakeBridge.emitPropertyDouble("time-pos", 20.0)
+            fakeBridge.emitFileLoaded()
+            runCurrent()
+
+            assertTrue(session.addExternalSubtitle(TestUri("file://${pickedSubFile.absolutePath}")))
+            runCurrent()
+
+            // Simulate user deleting the original external subtitle file; app-private copy must still work.
+            pickedSubFile.delete()
+            session.endSession(SessionEndReason.USER_EXIT)
+            runCurrent()
+
+            val savedSubs = historyRepo.getProgress(videoUri)?.perFileState?.externalSubtitles.orEmpty()
+            assertEquals(1, savedSubs.size)
+            val storedFile = store.resolveFile(savedSubs.first())
+            assertTrue(storedFile != null && storedFile.isFile)
+
+            fakeBridge.commands.clear()
+            val reopenSession = buildSession(
+                externalSubtitleStore = store,
+                externalSubtitleHolder = SessionExternalSubtitleHolder(),
+            )
+            reopenSession.load(PlaybackSource.Single(uri = videoUri))
+            runCurrent()
+            fakeBridge.emitPropertyDouble("duration", 300.0)
+            fakeBridge.emitFileLoaded()
+            runCurrent()
+
+            val subAdds = fakeBridge.commands.filter { it.firstOrNull() == "sub-add" }
+            assertEquals(1, subAdds.size)
+            assertEquals(storedFile!!.absolutePath, subAdds.first()[1])
+        } finally {
+            pickedSubFile.delete()
+            storeDir.deleteRecursively()
+        }
     }
 
     @Test

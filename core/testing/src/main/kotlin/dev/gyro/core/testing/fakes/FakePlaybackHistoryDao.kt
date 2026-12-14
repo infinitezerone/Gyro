@@ -47,6 +47,17 @@ class FakePlaybackHistoryDao : PlaybackHistoryDao {
         updateFlow()
     }
 
+    override suspend fun clearAllExternalSubtitles() {
+        var changed = false
+        storage.entries.forEach { entry ->
+            if (entry.value.externalSubtitlesRaw != null) {
+                entry.setValue(entry.value.copy(externalSubtitlesRaw = null))
+                changed = true
+            }
+        }
+        if (changed) updateFlow()
+    }
+
     override suspend fun trimOldHistory(keepCount: Int) {
         val sorted = storage.values.sortedByDescending { it.updatedAt }
         if (sorted.size > keepCount) {

@@ -1,7 +1,9 @@
 package dev.gyro.core.domain.session
 
 import android.net.Uri
+import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
@@ -41,6 +43,8 @@ internal class MediaLoadOrchestrator(
     private val trackPreferenceHolder: SessionTrackPreferenceHolder,
     private val scope: CoroutineScope,
     private val browseRemoteDirectory: BrowseRemoteDirectoryUseCase? = null,
+    private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
+    private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
 ) {
 
     fun load(source: PlaybackSource): Job? {
@@ -153,6 +157,8 @@ internal class MediaLoadOrchestrator(
             if (!isCurrentLoad()) return@launchLoad
 
             val progress = historyRepository.getProgress(targetUri)
+            val savedExternalSubs = progress?.perFileState?.externalSubtitles.orEmpty()
+            externalSubtitleHolder.setForUri(targetUri, savedExternalSubs)
             val startPos = startPosOverrideMs?.coerceAtLeast(0L)
                 ?: if (settings.autoResume && progress != null && !progress.isCompleted && progress.positionMs >= 2000L) {
                     progress.positionMs
@@ -201,7 +207,8 @@ internal class MediaLoadOrchestrator(
                 }
             }
 
-            if ((settings.subAutoLoad || externalSubtitles.isNotEmpty()) && isCurrentLoad()) {
+            val savedSubTrackId = progress?.perFileState?.subtitleTrackId
+            if ((settings.subAutoLoad || externalSubtitles.isNotEmpty() || savedExternalSubs.isNotEmpty()) && isCurrentLoad()) {
                 if (awaitLoadSettled(targetUri, isCurrentLoad)) {
                     suspend fun mountSubtitle(subUri: Uri, select: Boolean, title: String?) {
                         currentCoroutineContext().ensureActive()
@@ -227,6 +234,15 @@ internal class MediaLoadOrchestrator(
                             mountSubtitle(subUri, select = true, title = null)
                         }
                     }
+                    for (sub in savedExternalSubs) {
+                        if (!isCurrentLoad()) break
+                        val file = externalSubtitleStore.resolveFile(sub) ?: continue
+                        engine.trackManager.addSubtitle(
+                            path = file.absolutePath,
+                            select = (savedSubTrackId != 0),
+                            title = sub.title,
+                        )
+                    }
                     val orderedSubs = externalSubtitles.filter { !it.select } + externalSubtitles.filter { it.select }
                     for (sub in orderedSubs) {
                         if (!isCurrentLoad()) break
@@ -236,7 +252,6 @@ internal class MediaLoadOrchestrator(
             }
 
             val savedAudioTrackId = progress?.perFileState?.audioTrackId
-            val savedSubTrackId = progress?.perFileState?.subtitleTrackId
             val savedSecondarySubTrackId = progress?.perFileState?.secondarySubtitleTrackId?.takeIf { it > 0 }
             if ((trackPreferenceHolder.hasPreferences() ||
                     savedAudioTrackId != null ||

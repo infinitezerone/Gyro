@@ -34,6 +34,9 @@ interface PlaybackHistoryDao {
     @Query("DELETE FROM playback_history")
     suspend fun clearAll()
 
+    @Query("UPDATE playback_history SET externalSubtitlesRaw = NULL WHERE externalSubtitlesRaw IS NOT NULL")
+    suspend fun clearAllExternalSubtitles()
+
     /**
      * Keep record count within [keepCount] (e.g. 500 records), deleting oldest.
      */

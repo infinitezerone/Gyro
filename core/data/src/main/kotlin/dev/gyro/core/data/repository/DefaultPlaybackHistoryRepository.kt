@@ -6,6 +6,7 @@ import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
 import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.PerFilePlaybackState
+import dev.gyro.core.model.PersistedExternalSubtitle
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.network.RemoteCredentialsCipher
 import kotlinx.coroutines.CancellationException
@@ -31,13 +32,15 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
     private val dao: PlaybackHistoryDao,
     @ApplicationScope private val appScope: CoroutineScope,
     private val cipher: RemoteCredentialsCipher,
+    private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
 ) : PlaybackHistoryRepository {
 
     /** 供不注入 Keystore 的 JVM 单元测试直接构造。 */
     constructor(
         dao: PlaybackHistoryDao,
         appScope: CoroutineScope,
-    ) : this(dao, appScope, PassThroughRemoteCredentialsCipher)
+        externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
+    ) : this(dao, appScope, PassThroughRemoteCredentialsCipher, externalSubtitleStore)
 
     private val writesSinceTrim = AtomicInteger(0)
     private val writeMutex = Mutex()
@@ -88,6 +91,7 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         writeMutex.withLock {
             uriDeleteSequence[uri.toString()] = writeSequence.incrementAndGet()
             dao.deleteByUri(uri.toString())
+            pruneUnreferencedExternalSubtitles()
         }
     }
 
@@ -96,7 +100,26 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
             clearEpoch.incrementAndGet()
             uriDeleteSequence.clear()
             dao.clearAll()
+            externalSubtitleStore.clearAll()
         }
+    }
+
+    override suspend fun clearAllExternalSubtitles() {
+        writeMutex.withLock {
+            dao.clearAllExternalSubtitles()
+            externalSubtitleStore.clearAll()
+        }
+    }
+
+    private suspend fun pruneUnreferencedExternalSubtitles() {
+        val referenced = dao.getAllHistory()
+            .asSequence()
+            .flatMap { entity ->
+                PersistedExternalSubtitle.parse(entity.externalSubtitlesRaw.orEmpty()).asSequence()
+            }
+            .map { it.fileName }
+            .toSet()
+        externalSubtitleStore.pruneUnreferenced(referenced)
     }
 
     override fun saveProgress(
@@ -132,6 +155,7 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                 // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
                 if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
                     dao.deleteByUri(uriStr)
+                    pruneUnreferencedExternalSubtitles()
                 }
             }
             return
@@ -178,11 +202,15 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                     audioTrackId = perFileState?.audioTrackId,
                     subtitleTrackId = perFileState?.subtitleTrackId,
                     secondarySubtitleTrackId = perFileState?.secondarySubtitleTrackId,
+                    externalSubtitlesRaw = perFileState?.externalSubtitles
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let(PersistedExternalSubtitle::serialize),
                     httpHeadersRaw = effectiveHeadersRaw,
                 )
             )
             if (writesSinceTrim.incrementAndGet() % TRIM_INTERVAL == 0) {
                 dao.trimOldHistory(MAX_ENTRIES)
+                pruneUnreferencedExternalSubtitles()
             }
         }
     }

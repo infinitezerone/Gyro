@@ -2,8 +2,10 @@ package dev.gyro.core.domain.session
 
 import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
+import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
+import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SkipProfileRepository
@@ -78,6 +80,8 @@ class DefaultPlaybackSession internal constructor(
     private val playlistStateHolder: PlaylistStateHolder = PlaylistStateHolder(),
     private val skipProfileRepository: SkipProfileRepository = NoOpSkipProfileRepository,
     private val browseRemoteDirectory: BrowseRemoteDirectoryUseCase? = null,
+    private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
+    private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
 ) : PlaybackSession {
 
     @Inject
@@ -93,6 +97,8 @@ class DefaultPlaybackSession internal constructor(
         saveProgressUseCase: SavePlaybackProgressUseCase,
         skipProfileRepository: SkipProfileRepository,
         browseRemoteDirectory: BrowseRemoteDirectoryUseCase,
+        externalSubtitleStore: ExternalSubtitleStore,
+        externalSubtitleHolder: SessionExternalSubtitleHolder,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         engine = engine,
@@ -109,6 +115,8 @@ class DefaultPlaybackSession internal constructor(
         playlistStateHolder = PlaylistStateHolder(),
         skipProfileRepository = skipProfileRepository,
         browseRemoteDirectory = browseRemoteDirectory,
+        externalSubtitleStore = externalSubtitleStore,
+        externalSubtitleHolder = externalSubtitleHolder,
     )
 
     constructor(
@@ -155,6 +163,8 @@ class DefaultPlaybackSession internal constructor(
         trackPreferenceHolder = trackPreferenceHolder,
         scope = scope,
         browseRemoteDirectory = browseRemoteDirectory,
+        externalSubtitleStore = externalSubtitleStore,
+        externalSubtitleHolder = externalSubtitleHolder,
     )
 
     private val skipCoordinator = SessionSkipCoordinator(
@@ -447,6 +457,7 @@ class DefaultPlaybackSession internal constructor(
         trackPreferenceHolder.clear()
         skipCoordinator.reset()
         saveProgressUseCase()
+        externalSubtitleHolder.clear()
         playlistStateHolder.clear()
         if (result.restoreHwdec != null) {
             engine.setHwdec(result.restoreHwdec)
@@ -550,6 +561,18 @@ class DefaultPlaybackSession internal constructor(
 
     override suspend fun addExternalSubtitle(uri: Uri): Boolean {
         val expectedMedia = currentUri.value
+        val persisted = externalSubtitleStore.importFromUri(uri)
+        val persistedFile = persisted?.let(externalSubtitleStore::resolveFile)
+        if (persisted != null && persistedFile != null && expectedMedia != null) {
+            if (currentUri.value != expectedMedia) return false
+            engine.trackManager.addSubtitle(
+                path = persistedFile.absolutePath,
+                select = true,
+                title = persisted.title,
+            )
+            externalSubtitleHolder.addForUri(expectedMedia, persisted)
+            return true
+        }
         return subtitleRepository.openSubtitle(uri) { target ->
             if (currentUri.value != expectedMedia) {
                 false

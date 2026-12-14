@@ -4,6 +4,7 @@ import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import dev.gyro.core.model.PerFilePlaybackState
+import dev.gyro.core.model.PersistedExternalSubtitle
 import dev.gyro.core.model.PlaybackProgress
 
 @Entity(
@@ -26,6 +27,7 @@ data class PlaybackHistoryEntity(
     val audioTrackId: Int? = null,
     val subtitleTrackId: Int? = null,
     val secondarySubtitleTrackId: Int? = null,
+    val externalSubtitlesRaw: String? = null,
     val httpHeadersRaw: String = "",
 ) {
     fun toModel(): PlaybackProgress = PlaybackProgress(
@@ -57,13 +59,17 @@ data class PlaybackHistoryEntity(
                 audioTrackId = progress.perFileState?.audioTrackId,
                 subtitleTrackId = progress.perFileState?.subtitleTrackId,
                 secondarySubtitleTrackId = progress.perFileState?.secondarySubtitleTrackId,
+                externalSubtitlesRaw = progress.perFileState?.externalSubtitles
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let(PersistedExternalSubtitle::serialize),
                 httpHeadersRaw = progress.httpHeadersRaw,
             )
 
         private fun PlaybackHistoryEntity.perFileStateOrNull(): PerFilePlaybackState? {
             if (subtitleDelaySec == null && audioDelaySec == null &&
                 audioTrackId == null && subtitleTrackId == null &&
-                secondarySubtitleTrackId == null
+                secondarySubtitleTrackId == null &&
+                externalSubtitlesRaw.isNullOrBlank()
             ) {
                 return null
             }
@@ -73,6 +79,7 @@ data class PlaybackHistoryEntity(
                 audioTrackId = audioTrackId,
                 subtitleTrackId = subtitleTrackId,
                 secondarySubtitleTrackId = secondarySubtitleTrackId,
+                externalSubtitles = PersistedExternalSubtitle.parse(externalSubtitlesRaw.orEmpty()),
             )
         }
     }

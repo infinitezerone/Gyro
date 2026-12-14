@@ -2,6 +2,7 @@ package dev.gyro.core.domain.usecase
 
 import android.net.Uri
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
+import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.engine.api.PlayerEngine
@@ -19,7 +20,12 @@ import javax.inject.Inject
 class SavePlaybackProgressUseCase @Inject constructor(
     private val engine: PlayerEngine,
     private val historyRepository: PlaybackHistoryRepository,
+    private val externalSubtitleHolder: SessionExternalSubtitleHolder,
 ) {
+    constructor(
+        engine: PlayerEngine,
+        historyRepository: PlaybackHistoryRepository,
+    ) : this(engine, historyRepository, SessionExternalSubtitleHolder())
     operator fun invoke(expectedUri: Uri? = null) {
         val snapshot = engine.state.value
         val activeUri = snapshot.currentUri ?: return
@@ -64,6 +70,7 @@ class SavePlaybackProgressUseCase @Inject constructor(
                     audioTrackId = savedAudioTrackId,
                     subtitleTrackId = savedSubTrackId,
                     secondarySubtitleTrackId = savedSecondarySubTrackId,
+                    externalSubtitles = externalSubtitleHolder.getForUri(activeUri),
                 ),
                 videoWidth = snapshot.videoDimensions.width,
                 videoHeight = snapshot.videoDimensions.height,

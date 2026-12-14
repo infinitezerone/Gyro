@@ -63,4 +63,27 @@ class PlaybackProgressTest {
         assertEquals(0f, zeroDur.progressFraction, 0.001f)
         assertFalse(zeroDur.isCompleted)
     }
+
+    @Test
+    fun testPersistedExternalSubtitle_serializeParseDedupAndRejectsTraversal() {
+        val serialized = PersistedExternalSubtitle.serialize(
+            listOf(
+                PersistedExternalSubtitle("abcd1234abcd1234.srt", "English\tSub\n1"),
+                PersistedExternalSubtitle("abcd1234abcd1234.srt", "Duplicate"),
+                PersistedExternalSubtitle("../escape.srt", "Bad"),
+                PersistedExternalSubtitle("sub/dir.ass", "Bad2"),
+                PersistedExternalSubtitle("efgh5678efgh5678.ass", null),
+            ),
+        )
+        val parsed = PersistedExternalSubtitle.parse(serialized + "\n..\\win.srt\n")
+        assertEquals(
+            listOf(
+                PersistedExternalSubtitle("abcd1234abcd1234.srt", "English Sub 1"),
+                PersistedExternalSubtitle("efgh5678efgh5678.ass", null),
+            ),
+            parsed,
+        )
+        assertFalse(PerFilePlaybackState(externalSubtitles = parsed).isDefault)
+        assertTrue(PerFilePlaybackState().isDefault)
+    }
 }

@@ -8,6 +8,7 @@ import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
+import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
 import dev.gyro.core.data.repository.DefaultM3uImportRepository
 import dev.gyro.core.data.remote.DefaultRemoteMediaResolver
@@ -24,6 +25,7 @@ import dev.gyro.core.data.repository.DefaultSubtitleRepository
 import dev.gyro.core.data.repository.DefaultThumbnailRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.MediaRepository
+import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
@@ -136,4 +138,10 @@ interface DataModule {
     fun bindAppCacheRepository(
         impl: DefaultAppCacheRepository,
     ): AppCacheRepository
+
+    @Binds
+    @Singleton
+    fun bindExternalSubtitleStore(
+        impl: DefaultExternalSubtitleStore,
+    ): ExternalSubtitleStore
 }

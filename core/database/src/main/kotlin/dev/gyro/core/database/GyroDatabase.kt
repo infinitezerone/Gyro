@@ -30,7 +30,7 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         MediaSyncStateEntity::class,
         SkipProfileEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -52,6 +52,14 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "ALTER TABLE playback_history ADD COLUMN externalSubtitlesRaw TEXT DEFAULT NULL"
+                )
+            }
+        }
+
         fun create(context: Context): GyroDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -59,7 +67,7 @@ abstract class GyroDatabase : RoomDatabase() {
                 DB_NAME
             )
                 .setDriver(BundledSQLiteDriver())
-                .addMigrations(MIGRATION_3_4)
+                .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                 // Do NOT chain fallbackToDestructiveMigrationOnDowngrade(): in room3 it overwrites
                 // requireMigration=true and breaks upgrade fallback; fallbackToDestructiveMigration
                 // already enables destructive downgrade fallback.

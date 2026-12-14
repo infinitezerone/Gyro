@@ -39,4 +39,6 @@ interface PlaybackHistoryRepository {
     suspend fun deleteProgress(uri: Uri)
 
     suspend fun clearAll() {}
+
+    suspend fun clearAllExternalSubtitles() {}
 }
