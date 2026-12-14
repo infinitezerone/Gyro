@@ -38,6 +38,10 @@ import validate_commits  # noqa: E402
 FORBIDDEN_PATTERN = re.compile(
     r"\.(apk|dex|hprof|so|py[cod])$|(^|/)target/|(^|/)build/|(^|/)__pycache__/"
 )
+ANDROID_PREFIXES = ("app/", "core/", "feature/", "baselineprofile/", "build-logic/", "gradle/")
+ANDROID_SUFFIXES = (".kt", ".kts", ".xml")
+RUST_PREFIXES = ("rust/",)
+RUST_FILES = ("Cargo.toml", "Cargo.lock")
 RECORD_SEP = "\x1e"
 FIELD_SEP = "\x1f"
 
@@ -111,6 +115,43 @@ def check_files_hygiene(paths: list[str]) -> bool:
     return ok
 
 
+def check_architecture_diagrams() -> bool:
+    """Runs sync_architecture_diagrams.py --check to prevent CI hygiene drift."""
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "sync_architecture_diagrams.py"), "--check"],
+        cwd=REPO_ROOT,
+    )
+    if proc.returncode != 0:
+        print(
+            "FAIL: Architecture diagrams or symbol anchors are out of sync. "
+            "Run: python3 scripts/sync_architecture_diagrams.py --write",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
+def touches_android_sources(paths: list[str]) -> bool:
+    """Returns True if any changed path affects Kotlin/Android/Gradle sources."""
+    return any(
+        p.endswith(ANDROID_SUFFIXES) or p.startswith(ANDROID_PREFIXES)
+        for p in paths
+    )
+
+
+def touches_rust_sources(paths: list[str]) -> bool:
+    """Returns True if any changed path affects the Rust workspace."""
+    return any(
+        p.startswith(RUST_PREFIXES) or p in RUST_FILES or p.endswith("/Cargo.toml")
+        for p in paths
+    )
+
+
+def gradlew_path() -> str:
+    """Returns the platform-specific Gradle wrapper executable path."""
+    return str(REPO_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
+
+
 def check_commit_range(revset: str, require_wc_description: bool = False) -> bool:
     """Validates commit messages in revset via validate_commits.check_commit_message."""
     template = (
@@ -163,9 +204,14 @@ def run_rust_checks() -> None:
     run_streaming(["cargo", "test", "--workspace"], "Rust test")
 
 
+def run_detekt_checks() -> None:
+    """Runs Detekt across all Gradle modules before pushing Kotlin/Gradle changes."""
+    run_streaming([gradlew_path(), "detekt"], "Android Detekt")
+
+
 def run_android_checks() -> None:
     """Runs Gradle unit tests, debug APK assembly (with boundary/JNI checks), Detekt, Lint, and Kover."""
-    gradlew = str(REPO_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
+    gradlew = gradlew_path()
     run_streaming([gradlew, "testDebugUnitTest", "--continue"], "Android unit tests")
     run_streaming([gradlew, "assembleDebug"], "Android assembleDebug")
     run_streaming(
@@ -219,6 +265,8 @@ def cmd_commit(args: argparse.Namespace) -> int:
 def cmd_check(args: argparse.Namespace) -> int:
     paths = list_all_tracked_files() if args.all else list_changed_files(args.rev)
     ok = check_files_hygiene(paths)
+    if not check_architecture_diagrams():
+        ok = False
     if not check_commit_range(args.rev):
         ok = False
     if not ok:
@@ -248,13 +296,22 @@ def cmd_push(args: argparse.Namespace) -> int:
     changed = list_changed_files(revset)
     if not check_files_hygiene(changed):
         return 1
+    if not check_architecture_diagrams():
+        return 1
     if not check_commit_range(revset):
         return 1
 
-    if args.rust or args.full:
-        run_rust_checks()
-    if args.full:
-        run_android_checks()
+    if not args.no_verify:
+        if args.full:
+            run_rust_checks()
+            run_android_checks()
+        else:
+            if args.rust or touches_rust_sources(changed):
+                run_rust_checks()
+            if args.android:
+                run_android_checks()
+            elif touches_android_sources(changed):
+                run_detekt_checks()
 
     if args.dry_run:
         print(
@@ -293,7 +350,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_push = sub.add_parser("push", help="Validate unpushed history, move bookmark, and push.")
     p_push.add_argument("--bookmark", default="master", help="Target bookmark to update and push.")
     p_push.add_argument("--rust", action="store_true", help="Run Rust checks before pushing.")
+    p_push.add_argument("--android", action="store_true", help="Run full Android CI checks before pushing.")
     p_push.add_argument("--full", action="store_true", help="Run full Rust + Android CI checks before pushing.")
+    p_push.add_argument("--no-verify", action="store_true", help="Skip automatic Rust/Detekt gates before pushing.")
     p_push.add_argument("--dry-run", action="store_true", help="Validate without moving bookmark or pushing.")
     p_push.set_defaults(func=cmd_push)
 
