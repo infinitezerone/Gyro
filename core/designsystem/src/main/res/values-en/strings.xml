@@ -1006,6 +1006,8 @@
     <string name="ai_subtitle_silero_vad_downloading">Downloading…</string>
     <string name="ai_subtitle_local_models_section">On-device offline models</string>
     <string name="ai_subtitle_model_download">Download</string>
+    <string name="ai_subtitle_model_cancel">Cancel</string>
+    <string name="ai_subtitle_model_import_local">Import file</string>
     <string name="ai_subtitle_model_use">Use</string>
     <string name="ai_subtitle_model_in_use">In use</string>
     <string name="ai_subtitle_model_delete">Delete</string>

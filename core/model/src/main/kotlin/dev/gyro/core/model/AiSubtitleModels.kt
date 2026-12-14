@@ -135,6 +135,7 @@ data class AiSubtitleSettings(
  */
 @Serializable
 enum class OnDeviceAsrModelId {
+    MOONSHINE_BASE_JA_INT8,
     WHISPER_TURBO_INT8,
     FUNASR_NANO_INT8,
     QWEN3_ASR_0_6B_INT8,
@@ -149,6 +150,7 @@ data class OnDeviceAsrModelSpec(
     val archiveFileName: String,
     val downloadUrl: String,
     val mirrorUrl: String,
+    val candidateUrls: List<String> = listOf(mirrorUrl, downloadUrl),
 )
 
 sealed interface OnDeviceModelInstallState {
@@ -157,6 +159,7 @@ sealed interface OnDeviceModelInstallState {
         val progress: Float,
         val downloadedBytes: Long,
         val totalBytes: Long,
+        val bytesPerSecond: Long = 0L,
     ) : OnDeviceModelInstallState
     data object Extracting : OnDeviceModelInstallState
     data class Installed(val sizeBytes: Long) : OnDeviceModelInstallState
@@ -165,13 +168,26 @@ sealed interface OnDeviceModelInstallState {
 
 object OnDeviceAsrModelCatalog {
     private const val RELEASE_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
-    private const val MIRROR_PREFIX = "https://gh-proxy.org/"
+    private val MIRROR_PREFIXES = listOf(
+        "https://gh-proxy.org/",
+        "https://hk.gh-proxy.org/",
+        "https://ghproxy.net/",
+    )
 
     const val SILERO_VAD_FILE_NAME = "silero_vad_v5.onnx"
     const val SILERO_VAD_URL = "$RELEASE_BASE/$SILERO_VAD_FILE_NAME"
-    const val SILERO_VAD_MIRROR_URL = "$MIRROR_PREFIX$SILERO_VAD_URL"
+    val SILERO_VAD_MIRROR_URL = "${MIRROR_PREFIXES.first()}$SILERO_VAD_URL"
+    val SILERO_VAD_CANDIDATE_URLS: List<String> =
+        MIRROR_PREFIXES.map { "$it$SILERO_VAD_URL" } + SILERO_VAD_URL
 
     val models: List<OnDeviceAsrModelSpec> = listOf(
+        spec(
+            id = OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8,
+            displayName = "Moonshine v2 Base 日语 (INT8)",
+            languagesSummary = "日语专精 · 轻量极速 · 自带标点",
+            approxSizeMb = 99,
+            archiveFileName = "sherpa-onnx-moonshine-base-ja-quantized-2026-02-27.tar.bz2",
+        ),
         spec(
             id = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
             displayName = "Whisper large-v3-turbo (INT8)",
@@ -213,6 +229,7 @@ object OnDeviceAsrModelCatalog {
         archiveFileName: String,
     ): OnDeviceAsrModelSpec {
         val direct = "$RELEASE_BASE/$archiveFileName"
+        val candidates = MIRROR_PREFIXES.map { "$it$direct" } + direct
         return OnDeviceAsrModelSpec(
             id = id,
             displayName = displayName,
@@ -220,7 +237,8 @@ object OnDeviceAsrModelCatalog {
             approxSizeMb = approxSizeMb,
             archiveFileName = archiveFileName,
             downloadUrl = direct,
-            mirrorUrl = "$MIRROR_PREFIX$direct",
+            mirrorUrl = candidates.first(),
+            candidateUrls = candidates,
         )
     }
 }

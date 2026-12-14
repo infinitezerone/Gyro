@@ -65,6 +65,8 @@ class OnDeviceSubtitleAdaptersTest {
         override fun resolveSileroVadFile(): File? = vadFile
         override suspend fun downloadSileroVad(): Result<File> = error("unused")
         override suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File> = error("unused")
+        override fun cancelDownload(id: OnDeviceAsrModelId) = Unit
+        override suspend fun importLocalArchive(id: OnDeviceAsrModelId, archiveStream: java.io.InputStream): Result<File> = error("unused")
         override suspend fun deleteModel(id: OnDeviceAsrModelId): Long = 0L
         override suspend fun clearAll(): Long = 0L
         override suspend fun measureUsage(): Pair<Long, Int> = 0L to 0

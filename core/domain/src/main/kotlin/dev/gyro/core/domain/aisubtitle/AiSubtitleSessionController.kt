@@ -205,6 +205,17 @@ class AiSubtitleSessionController internal constructor(
         modelManager?.downloadModel(id)?.map { }
             ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
 
+    fun cancelModelDownload(id: OnDeviceAsrModelId) {
+        modelManager?.cancelDownload(id)
+    }
+
+    suspend fun importLocalModelArchive(
+        id: OnDeviceAsrModelId,
+        archiveStream: java.io.InputStream,
+    ): Result<Unit> =
+        modelManager?.importLocalArchive(id, archiveStream)?.map { }
+            ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
+
     suspend fun downloadSileroVad(): Result<Unit> =
         modelManager?.downloadSileroVad()?.map { }
             ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))

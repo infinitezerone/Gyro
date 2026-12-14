@@ -1,5 +1,7 @@
 package dev.gyro.feature.settings.subtitle
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +68,19 @@ fun AiSubtitleSettingsScreen(
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     val savedNotice = stringResource(R.string.ai_subtitle_saved_notice)
+    val context = LocalContext.current
+    var pendingImportModelId by remember { mutableStateOf<OnDeviceAsrModelId?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val targetId = pendingImportModelId
+        pendingImportModelId = null
+        if (uri != null && targetId != null) {
+            viewModel.importAiSubtitleModelArchive(targetId) {
+                context.contentResolver.openInputStream(uri)
+            }
+        }
+    }
 
     AiSubtitleSettingsContent(
         persisted = settings.aiSubtitle,
@@ -77,6 +93,11 @@ fun AiSubtitleSettingsScreen(
         },
         onTestConnection = viewModel::testAiSubtitleConnection,
         onDownloadModel = viewModel::downloadAiSubtitleModel,
+        onCancelDownload = viewModel::cancelAiSubtitleModelDownload,
+        onImportModel = { modelId ->
+            pendingImportModelId = modelId
+            importLauncher.launch(arrayOf("*/*"))
+        },
         onDeleteModel = viewModel::deleteAiSubtitleModel,
         onDownloadSileroVad = viewModel::downloadSileroVad,
         snackbarHostState = snackbarHostState,
@@ -94,6 +115,8 @@ internal fun AiSubtitleSettingsContent(
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState> = emptyMap(),
     sileroVadInstalled: Boolean = false,
     onDownloadModel: (OnDeviceAsrModelId) -> Unit = {},
+    onCancelDownload: (OnDeviceAsrModelId) -> Unit = {},
+    onImportModel: (OnDeviceAsrModelId) -> Unit = {},
     onDeleteModel: (OnDeviceAsrModelId) -> Unit = {},
     onDownloadSileroVad: () -> Unit = {},
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
@@ -210,6 +233,8 @@ internal fun AiSubtitleSettingsContent(
                             onSave(draft)
                         },
                         onDownloadModel = onDownloadModel,
+                        onCancelDownload = onCancelDownload,
+                        onImportModel = onImportModel,
                         onDeleteModel = onDeleteModel,
                         onSourceLanguageChange = { draft = draft.copy(sourceLanguage = it) },
                     )
@@ -538,6 +563,8 @@ private fun LocalModelsSection(
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState>,
     onSelectModel: (OnDeviceAsrModelId) -> Unit,
     onDownloadModel: (OnDeviceAsrModelId) -> Unit,
+    onCancelDownload: (OnDeviceAsrModelId) -> Unit,
+    onImportModel: (OnDeviceAsrModelId) -> Unit,
     onDeleteModel: (OnDeviceAsrModelId) -> Unit,
     onSourceLanguageChange: (String) -> Unit,
 ) {
@@ -558,6 +585,8 @@ private fun LocalModelsSection(
                     isSelected = spec.id == selectedModelId,
                     onSelect = { onSelectModel(spec.id) },
                     onDownload = { onDownloadModel(spec.id) },
+                    onCancel = { onCancelDownload(spec.id) },
+                    onImport = { onImportModel(spec.id) },
                     onDelete = { onDeleteModel(spec.id) },
                 )
             }
@@ -578,6 +607,8 @@ private fun LocalModelRow(
     isSelected: Boolean,
     onSelect: () -> Unit,
     onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onImport: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Column(
@@ -612,18 +643,34 @@ private fun LocalModelRow(
                         style = GyroTypography.Caption,
                         color = GyroColors.TextSecondary,
                     )
-                    OutlinedButton(onClick = onDownload) {
-                        Text(text = stringResource(R.string.ai_subtitle_model_download))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onImport) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_import_local))
+                        }
+                        OutlinedButton(onClick = onDownload) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_download))
+                        }
                     }
                 }
             }
             is OnDeviceModelInstallState.Downloading -> {
                 val pct = (state.progress * 100).toInt().coerceIn(0, 100)
-                Text(
-                    text = "${formatModelBytes(state.downloadedBytes)} / ${formatModelBytes(state.totalBytes)} ($pct%)",
-                    style = GyroTypography.Caption,
-                    color = GyroColors.TextSecondary,
-                )
+                val speedSuffix = formatSpeed(state.bytesPerSecond)
+                val totalLabel = if (state.totalBytes > 0L) formatModelBytes(state.totalBytes) else "…"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${formatModelBytes(state.downloadedBytes)} / $totalLabel ($pct%)$speedSuffix",
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    TextButton(onClick = onCancel) {
+                        Text(text = stringResource(R.string.ai_subtitle_model_cancel))
+                    }
+                }
                 LinearProgressIndicator(
                     progress = { state.progress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
@@ -679,12 +726,26 @@ private fun LocalModelRow(
                         color = GyroColors.TextSecondary,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedButton(onClick = onDownload) {
-                        Text(text = stringResource(R.string.ai_subtitle_model_download))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onImport) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_import_local))
+                        }
+                        OutlinedButton(onClick = onDownload) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_download))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+private fun formatSpeed(bytesPerSecond: Long): String {
+    if (bytesPerSecond <= 0L) return ""
+    return if (bytesPerSecond >= 1024L * 1024L) {
+        String.format(Locale.US, " · %.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+    } else {
+        String.format(Locale.US, " · %d KB/s", (bytesPerSecond / 1024L).coerceAtLeast(1L))
     }
 }
 

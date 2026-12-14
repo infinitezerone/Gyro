@@ -426,6 +426,20 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun cancelAiSubtitleModelDownload(id: dev.gyro.core.model.OnDeviceAsrModelId) {
+        aiSubtitleController.cancelModelDownload(id)
+    }
+
+    fun importAiSubtitleModelArchive(
+        id: dev.gyro.core.model.OnDeviceAsrModelId,
+        streamProvider: () -> java.io.InputStream?,
+    ) {
+        viewModelScope.launch {
+            val stream = streamProvider() ?: return@launch
+            aiSubtitleController.importLocalModelArchive(id, stream)
+        }
+    }
+
     fun downloadSileroVad() {
         viewModelScope.launch {
             aiSubtitleController.downloadSileroVad()

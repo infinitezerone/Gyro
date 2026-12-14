@@ -1015,6 +1015,8 @@
     <string name="ai_subtitle_silero_vad_downloading">下载中…</string>
     <string name="ai_subtitle_local_models_section">端侧离线模型管理</string>
     <string name="ai_subtitle_model_download">下载</string>
+    <string name="ai_subtitle_model_cancel">取消</string>
+    <string name="ai_subtitle_model_import_local">本地导入</string>
     <string name="ai_subtitle_model_use">选用</string>
     <string name="ai_subtitle_model_in_use">当前使用</string>
     <string name="ai_subtitle_model_delete">删除</string>

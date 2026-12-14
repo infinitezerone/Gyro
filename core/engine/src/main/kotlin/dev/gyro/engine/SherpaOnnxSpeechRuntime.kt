@@ -3,6 +3,7 @@ package dev.gyro.engine
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineFunAsrNanoModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -165,6 +166,7 @@ class SherpaOnnxSpeechRuntime(
     ): OfflineRecognizerConfig {
         val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val modelConfig = when (modelId) {
+            OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8 -> buildMoonshineConfig(rootDir, numThreads)
             OnDeviceAsrModelId.WHISPER_TURBO_INT8 -> buildWhisperConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.FUNASR_NANO_INT8 -> buildFunAsrNanoConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 -> buildQwen3AsrConfig(rootDir, numThreads)
@@ -174,6 +176,29 @@ class SherpaOnnxSpeechRuntime(
             featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
             modelConfig = modelConfig,
             decodingMethod = "greedy_search",
+        )
+    }
+
+    private fun buildMoonshineConfig(
+        rootDir: File,
+        numThreads: Int,
+    ): OfflineModelConfig {
+        val encoder = requireFile(rootDir, "Moonshine encoder") { name ->
+            name.endsWith(".onnx") && name.contains("encoder", ignoreCase = true)
+        }
+        val mergedDecoder = requireFile(rootDir, "Moonshine decoder") { name ->
+            name.endsWith(".onnx") && name.contains("decoder", ignoreCase = true)
+        }
+        val tokensFile = requireTokensFile(rootDir)
+        return OfflineModelConfig(
+            moonshine = OfflineMoonshineModelConfig(
+                encoder = encoder.absolutePath,
+                mergedDecoder = mergedDecoder.absolutePath,
+            ),
+            tokens = tokensFile.absolutePath,
+            numThreads = numThreads,
+            provider = "cpu",
+            debug = false,
         )
     }
 

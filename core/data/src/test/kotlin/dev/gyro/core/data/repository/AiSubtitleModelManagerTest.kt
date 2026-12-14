@@ -77,6 +77,32 @@ class AiSubtitleModelManagerTest {
         assertNull(manager.resolveSileroVadFile())
     }
 
+    @Test
+    fun importLocalArchive_extractsAndInstallsModel() = runBlocking {
+        val root = tempFolder.newFolder("models_import")
+        val archive = tempFolder.newFile("moonshine-ja.tar.bz2")
+        writeTarBz2(
+            archive,
+            listOf(
+                "moonshine-base-ja/encoder_model.onnx" to ByteArray(64) { 7 },
+                "moonshine-base-ja/decoder_model_merged.onnx" to ByteArray(64) { 9 },
+                "moonshine-base-ja/tokens.txt" to "tok\n".toByteArray(),
+            ),
+        )
+
+        val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
+        val result = archive.inputStream().use { stream ->
+            manager.importLocalArchive(OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8, stream)
+        }
+        assertTrue(result.isSuccess)
+        val installedDir = manager.resolveInstalledModelDir(OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8)
+        assertNotNull(installedDir)
+        assertTrue(File(installedDir, "encoder_model.onnx").isFile)
+        assertTrue(
+            manager.modelStates.value[OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8] is OnDeviceModelInstallState.Installed,
+        )
+    }
+
     private fun writeTarBz2(outFile: File, entries: List<Pair<String, ByteArray>>) {
         FileOutputStream(outFile).use { fos ->
             BZip2CompressorOutputStream(fos).use { bzOut ->

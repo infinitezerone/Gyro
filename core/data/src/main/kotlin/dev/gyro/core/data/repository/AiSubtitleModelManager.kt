@@ -14,6 +14,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -32,7 +36,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 
 /**
  * 端侧离线 AI 字幕模型管理器：
- * 负责 Silero VAD 与 sherpa-onnx INT8 ASR 模型包的按需下载、安全解压、本地路径解析与空间清理。
+ * 负责 Silero VAD 与 sherpa-onnx INT8 ASR 模型包的按需下载、断点续传、取消、本地导入与空间清理。
  */
 interface AiSubtitleModelManager {
     val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>
@@ -43,6 +47,8 @@ interface AiSubtitleModelManager {
 
     suspend fun downloadSileroVad(): Result<File>
     suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File>
+    fun cancelDownload(id: OnDeviceAsrModelId)
+    suspend fun importLocalArchive(id: OnDeviceAsrModelId, archiveStream: InputStream): Result<File>
     suspend fun deleteModel(id: OnDeviceAsrModelId): Long
     suspend fun clearAll(): Long
     suspend fun measureUsage(): Pair<Long, Int>
@@ -51,7 +57,7 @@ interface AiSubtitleModelManager {
 @Singleton
 class DefaultAiSubtitleModelManager internal constructor(
     private val rootDir: File,
-    private val httpClient: OkHttpClient,
+    httpClient: OkHttpClient,
     private val ioDispatcher: CoroutineDispatcher,
 ) : AiSubtitleModelManager {
 
@@ -66,7 +72,17 @@ class DefaultAiSubtitleModelManager internal constructor(
         ioDispatcher = ioDispatcher,
     )
 
-    private val writeMutex = Mutex()
+    private val downloadClient: OkHttpClient = httpClient.newBuilder()
+        .connectTimeout(CONNECT_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .readTimeout(READ_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .callTimeout(0L, TimeUnit.SECONDS)
+        .build()
+
+    private val vadMutex = Mutex()
+    private val modelMutexes = ConcurrentHashMap<OnDeviceAsrModelId, Mutex>()
+    private val activeCalls = ConcurrentHashMap<OnDeviceAsrModelId, Call>()
+    private val cancelledFlags = ConcurrentHashMap<OnDeviceAsrModelId, AtomicBoolean>()
+
     private val _modelStates = MutableStateFlow(scanAllStates())
     override val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>> =
         _modelStates.asStateFlow()
@@ -85,42 +101,25 @@ class DefaultAiSubtitleModelManager internal constructor(
         return file.takeIf { it.isFile && it.length() > MIN_VALID_VAD_BYTES }
     }
 
+    override fun cancelDownload(id: OnDeviceAsrModelId) {
+        cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
+        activeCalls[id]?.cancel()
+    }
+
     override suspend fun downloadSileroVad(): Result<File> = withContext(ioDispatcher) {
-        writeMutex.withLock {
-            resolveSileroVadFile()?.let { existing ->
-                _sileroVadInstalled.value = true
-                return@withLock Result.success(existing)
-            }
-            rootDir.mkdirs()
-            val target = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
-            val part = File(rootDir, "${OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME}.part")
+        vadMutex.withLock {
             try {
-                downloadWithMirrorFallback(
-                    urls = listOf(
-                        OnDeviceAsrModelCatalog.SILERO_VAD_MIRROR_URL,
-                        OnDeviceAsrModelCatalog.SILERO_VAD_URL,
-                    ),
-                    destFile = part,
-                    onProgress = { _, _ -> },
-                )
-                if (!part.renameTo(target)) {
-                    part.copyTo(target, overwrite = true)
-                    part.delete()
-                }
-                _sileroVadInstalled.value = true
-                Result.success(target)
+                Result.success(ensureSileroVadLocked())
             } catch (ce: CancellationException) {
-                part.delete()
                 throw ce
             } catch (t: Throwable) {
-                part.delete()
                 Result.failure(t)
             }
         }
     }
 
     override suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File> = withContext(ioDispatcher) {
-        writeMutex.withLock {
+        mutexFor(id).withLock {
             resolveInstalledModelDir(id)?.let { existing ->
                 updateState(id, OnDeviceModelInstallState.Installed(dirSizeBytes(existing)))
                 return@withLock Result.success(existing)
@@ -131,53 +130,100 @@ class DefaultAiSubtitleModelManager internal constructor(
             val archivePart = File(rootDir, "${spec.archiveFileName}.part")
             val stagingDir = File(rootDir, "${id.name.lowercase()}_staging")
             val finalDir = modelDirFor(id)
+            cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(false)
+
+            val existingBytes = if (archivePart.isFile) archivePart.length() else 0L
+            updateState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
 
             try {
-                ensureSileroVadLocked()
-                updateState(id, OnDeviceModelInstallState.Downloading(0f, 0L, 0L))
+                vadMutex.withLock { ensureSileroVadLocked(modelIdForCancel = id) }
+                throwIfCancelled(id)
+
                 downloadWithMirrorFallback(
-                    urls = listOf(spec.mirrorUrl, spec.downloadUrl),
+                    urls = spec.candidateUrls,
                     destFile = archivePart,
-                    onProgress = { downloaded, total ->
+                    modelId = id,
+                    onProgress = { downloaded, total, speed ->
                         val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
-                        updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total))
+                        updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
                     },
                 )
+                throwIfCancelled(id)
 
-                updateState(id, OnDeviceModelInstallState.Extracting)
-                stagingDir.deleteRecursively()
-                stagingDir.mkdirs()
-                extractTarBz2(archivePart, stagingDir)
-                flattenSingleRootIfNeeded(stagingDir)
-
-                finalDir.deleteRecursively()
-                if (!stagingDir.renameTo(finalDir)) {
-                    stagingDir.copyRecursively(finalDir, overwrite = true)
-                    stagingDir.deleteRecursively()
-                }
-                archivePart.delete()
-
-                val installedBytes = dirSizeBytes(finalDir)
-                updateState(id, OnDeviceModelInstallState.Installed(installedBytes))
-                Result.success(finalDir)
+                installFromArchiveFile(id, archivePart, stagingDir, finalDir, deleteArchiveOnSuccess = true)
             } catch (ce: CancellationException) {
-                archivePart.delete()
                 stagingDir.deleteRecursively()
                 updateState(id, OnDeviceModelInstallState.NotInstalled)
                 throw ce
             } catch (t: Throwable) {
-                archivePart.delete()
                 stagingDir.deleteRecursively()
-                updateState(id, OnDeviceModelInstallState.Failed(t.message ?: t::class.simpleName ?: "Download failed"))
+                if (isCancelled(id)) {
+                    updateState(id, OnDeviceModelInstallState.NotInstalled)
+                    Result.failure(CancellationException("Download cancelled"))
+                } else {
+                    val reason = t.message ?: t::class.simpleName ?: "Download failed"
+                    updateState(id, OnDeviceModelInstallState.Failed(reason))
+                    Result.failure(t)
+                }
+            } finally {
+                activeCalls.remove(id)
+            }
+        }
+    }
+
+    override suspend fun importLocalArchive(
+        id: OnDeviceAsrModelId,
+        archiveStream: InputStream,
+    ): Result<File> = withContext(ioDispatcher) {
+        mutexFor(id).withLock {
+            val spec = OnDeviceAsrModelCatalog.specFor(id)
+            rootDir.mkdirs()
+            val tempArchive = File(rootDir, "${spec.archiveFileName}.import.tmp")
+            val archivePart = File(rootDir, "${spec.archiveFileName}.part")
+            val stagingDir = File(rootDir, "${id.name.lowercase()}_staging")
+            val finalDir = modelDirFor(id)
+
+            try {
+                updateState(id, OnDeviceModelInstallState.Extracting)
+                archiveStream.use { input ->
+                    copyStreamToFile(input, tempArchive)
+                }
+                val result = installFromArchiveFile(
+                    id = id,
+                    archiveFile = tempArchive,
+                    stagingDir = stagingDir,
+                    finalDir = finalDir,
+                    deleteArchiveOnSuccess = true,
+                )
+                if (result.isSuccess) {
+                    archivePart.delete()
+                }
+                result
+            } catch (ce: CancellationException) {
+                tempArchive.delete()
+                stagingDir.deleteRecursively()
+                updateState(id, OnDeviceModelInstallState.NotInstalled)
+                throw ce
+            } catch (t: Throwable) {
+                tempArchive.delete()
+                stagingDir.deleteRecursively()
+                val reason = t.message ?: t::class.simpleName ?: "Import failed"
+                updateState(id, OnDeviceModelInstallState.Failed(reason))
                 Result.failure(t)
             }
         }
     }
 
     override suspend fun deleteModel(id: OnDeviceAsrModelId): Long = withContext(ioDispatcher) {
-        writeMutex.withLock {
+        cancelDownload(id)
+        mutexFor(id).withLock {
+            val spec = OnDeviceAsrModelCatalog.specFor(id)
+            val partFile = File(rootDir, "${spec.archiveFileName}.part")
+            val partBytes = if (partFile.isFile) partFile.length() else 0L
+            partFile.delete()
+
             val dir = modelDirFor(id)
-            val freed = if (dir.exists()) dirSizeBytes(dir) else 0L
+            val freed = (if (dir.exists()) dirSizeBytes(dir) else 0L) + partBytes
             dir.deleteRecursively()
             updateState(id, OnDeviceModelInstallState.NotInstalled)
             freed
@@ -185,7 +231,8 @@ class DefaultAiSubtitleModelManager internal constructor(
     }
 
     override suspend fun clearAll(): Long = withContext(ioDispatcher) {
-        writeMutex.withLock {
+        OnDeviceAsrModelId.entries.forEach { cancelDownload(it) }
+        vadMutex.withLock {
             val before = measureUsageLocked().first
             rootDir.deleteRecursively()
             _sileroVadInstalled.value = false
@@ -195,52 +242,91 @@ class DefaultAiSubtitleModelManager internal constructor(
     }
 
     override suspend fun measureUsage(): Pair<Long, Int> = withContext(ioDispatcher) {
-        writeMutex.withLock {
+        vadMutex.withLock {
             measureUsageLocked()
         }
     }
 
-    private fun ensureSileroVadLocked() {
-        if (resolveSileroVadFile() != null) {
-            _sileroVadInstalled.value = true
-            return
+    private fun installFromArchiveFile(
+        id: OnDeviceAsrModelId,
+        archiveFile: File,
+        stagingDir: File,
+        finalDir: File,
+        deleteArchiveOnSuccess: Boolean,
+    ): Result<File> {
+        updateState(id, OnDeviceModelInstallState.Extracting)
+        stagingDir.deleteRecursively()
+        stagingDir.mkdirs()
+        try {
+            extractTarBz2(archiveFile, stagingDir)
+        } catch (t: Throwable) {
+            // 归档损坏时清理坏包，避免后续断点续传继续踩到损坏数据
+            archiveFile.delete()
+            throw t
         }
+        flattenSingleRootIfNeeded(stagingDir)
+
+        finalDir.deleteRecursively()
+        if (!stagingDir.renameTo(finalDir)) {
+            stagingDir.copyRecursively(finalDir, overwrite = true)
+            stagingDir.deleteRecursively()
+        }
+        if (deleteArchiveOnSuccess) {
+            archiveFile.delete()
+        }
+
+        val installedBytes = dirSizeBytes(finalDir)
+        updateState(id, OnDeviceModelInstallState.Installed(installedBytes))
+        return Result.success(finalDir)
+    }
+
+    private fun ensureSileroVadLocked(modelIdForCancel: OnDeviceAsrModelId? = null): File {
+        resolveSileroVadFile()?.let { existing ->
+            _sileroVadInstalled.value = true
+            return existing
+        }
+        rootDir.mkdirs()
         val target = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
         val part = File(rootDir, "${OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME}.part")
         try {
             downloadWithMirrorFallback(
-                urls = listOf(
-                    OnDeviceAsrModelCatalog.SILERO_VAD_MIRROR_URL,
-                    OnDeviceAsrModelCatalog.SILERO_VAD_URL,
-                ),
+                urls = OnDeviceAsrModelCatalog.SILERO_VAD_CANDIDATE_URLS,
                 destFile = part,
-                onProgress = { _, _ -> },
+                modelId = modelIdForCancel,
+                onProgress = { _, _, _ -> },
             )
             if (!part.renameTo(target)) {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
             _sileroVadInstalled.value = true
+            return target
         } finally {
-            part.delete()
+            if (part.exists() && target.exists()) {
+                part.delete()
+            }
         }
     }
 
     private fun downloadWithMirrorFallback(
         urls: List<String>,
         destFile: File,
-        onProgress: (Long, Long) -> Unit,
+        modelId: OnDeviceAsrModelId?,
+        onProgress: (Long, Long, Long) -> Unit,
     ) {
         var lastError: Throwable? = null
         for (url in urls) {
+            if (modelId != null) throwIfCancelled(modelId)
             try {
-                downloadSingleUrl(url, destFile, onProgress)
+                downloadSingleUrl(url, destFile, modelId, onProgress)
                 return
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
+                if (modelId != null && isCancelled(modelId)) {
+                    throw CancellationException("Download cancelled")
+                }
                 lastError = t
-                destFile.delete()
             }
         }
         throw lastError ?: IOException("All download URLs failed")
@@ -249,27 +335,80 @@ class DefaultAiSubtitleModelManager internal constructor(
     private fun downloadSingleUrl(
         url: String,
         destFile: File,
-        onProgress: (Long, Long) -> Unit,
+        modelId: OnDeviceAsrModelId?,
+        onProgress: (Long, Long, Long) -> Unit,
     ) {
-        val request = Request.Builder().url(url).get().build()
-        httpClient.newCall(request).execute().use { response ->
+        val existingBytes = if (destFile.isFile) destFile.length() else 0L
+        val requestBuilder = Request.Builder().url(url).get()
+        if (existingBytes > 0L) {
+            requestBuilder.header("Range", "bytes=$existingBytes-")
+        }
+        val call = downloadClient.newCall(requestBuilder.build())
+        if (modelId != null) activeCalls[modelId] = call
+
+        call.execute().use { response ->
+            if (response.code == HTTP_RANGE_NOT_SATISFIABLE && existingBytes > 0L) {
+                destFile.delete()
+                downloadSingleUrl(url, destFile, modelId, onProgress)
+                return
+            }
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code} downloading $url")
             }
             val body = response.body ?: throw IOException("Empty response body for $url")
-            val total = body.contentLength()
-            body.byteStream().use { input ->
-                FileOutputStream(destFile).use { output ->
-                    val buffer = ByteArray(DEFAULT_COPY_BUFFER_SIZE)
-                    var downloaded = 0L
-                    var read = input.read(buffer)
-                    while (read >= 0) {
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        onProgress(downloaded, total)
-                        read = input.read(buffer)
+            val append = response.code == HTTP_PARTIAL_CONTENT && existingBytes > 0L
+            val baseOffset = if (append) existingBytes else 0L
+            val contentLen = body.contentLength()
+            val total = if (contentLen > 0L) baseOffset + contentLen else -1L
+
+            streamToFileWithSpeed(
+                input = body.byteStream(),
+                destFile = destFile,
+                append = append,
+                baseOffset = baseOffset,
+                total = total,
+                modelId = modelId,
+                onProgress = onProgress,
+            )
+        }
+    }
+
+    private fun streamToFileWithSpeed(
+        input: InputStream,
+        destFile: File,
+        append: Boolean,
+        baseOffset: Long,
+        total: Long,
+        modelId: OnDeviceAsrModelId?,
+        onProgress: (Long, Long, Long) -> Unit,
+    ) {
+        input.use { stream ->
+            FileOutputStream(destFile, append).use { output ->
+                val buffer = ByteArray(DEFAULT_COPY_BUFFER_SIZE)
+                var downloaded = baseOffset
+                var windowBytes = 0L
+                var lastReportNs = System.nanoTime()
+                var lastSpeed = 0L
+
+                onProgress(downloaded, total, 0L)
+                var read = stream.read(buffer)
+                while (read >= 0) {
+                    if (modelId != null) throwIfCancelled(modelId)
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    windowBytes += read
+
+                    val nowNs = System.nanoTime()
+                    val elapsedNs = nowNs - lastReportNs
+                    if (elapsedNs >= PROGRESS_INTERVAL_NS) {
+                        lastSpeed = ((windowBytes * NANOS_PER_SECOND) / elapsedNs).coerceAtLeast(0L)
+                        onProgress(downloaded, total, lastSpeed)
+                        lastReportNs = nowNs
+                        windowBytes = 0L
                     }
+                    read = stream.read(buffer)
                 }
+                onProgress(downloaded, total, lastSpeed)
             }
         }
     }
@@ -349,6 +488,18 @@ class DefaultAiSubtitleModelManager internal constructor(
         return dirSizeBytes(rootDir) to (installedModels + vadCount)
     }
 
+    private fun mutexFor(id: OnDeviceAsrModelId): Mutex =
+        modelMutexes.computeIfAbsent(id) { Mutex() }
+
+    private fun isCancelled(id: OnDeviceAsrModelId): Boolean =
+        cancelledFlags[id]?.get() == true
+
+    private fun throwIfCancelled(id: OnDeviceAsrModelId) {
+        if (isCancelled(id)) {
+            throw CancellationException("Download cancelled")
+        }
+    }
+
     private fun modelDirFor(id: OnDeviceAsrModelId): File =
         File(rootDir, id.name.lowercase())
 
@@ -366,5 +517,11 @@ class DefaultAiSubtitleModelManager internal constructor(
         const val MODELS_DIR_NAME = "ai_subtitle_models"
         const val MIN_VALID_VAD_BYTES = 100_000L
         const val DEFAULT_COPY_BUFFER_SIZE = 32 * 1024
+        const val CONNECT_TIMEOUT_SEC = 8L
+        const val READ_TIMEOUT_SEC = 20L
+        const val HTTP_PARTIAL_CONTENT = 206
+        const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        const val PROGRESS_INTERVAL_NS = 200_000_000L
+        const val NANOS_PER_SECOND = 1_000_000_000L
     }
 }
