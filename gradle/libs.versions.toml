@@ -24,6 +24,7 @@ okhttp = "4.12.0"
 retrofit = "2.11.0"
 okhttp-digest = "3.1.0"
 smbj = "0.14.0"
+commons-compress = "1.27.1"
 mockk = "1.13.16"
 junit = "4.13.2"
 robolectric = "4.17"
@@ -77,6 +78,7 @@ retrofit-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "con
 okhttp-digest = { group = "io.github.rburgst", name = "okhttp-digest", version.ref = "okhttp-digest" }
 mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
+apache-commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commons-compress" }
 
 # Build-logic plugin classpath: convention plugins compile against these, never bundle them.
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
