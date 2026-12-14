@@ -82,6 +82,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroPlayer
+import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -244,35 +245,25 @@ fun BoxScope.PlayerHudOverlay(
         ) {
             val speedState = hudState as? GestureHudState.Speed
             if (speedState != null) {
+                val speedLabel = PlaybackSpeed.format(speedState.speed).removeSuffix(".0")
                 Box(
                     modifier = Modifier
-                        .height(36.dp)
+                        .height(34.dp)
                         .exteriorPillShadow()
                         .clip(CircleShape)
                         .background(GyroPlayer.Tokens.hudFill)
                         .border(0.5.dp, GyroPlayer.Tokens.hudBorder, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = GyroIcons.FastForward,
-                            contentDescription = stringResource(R.string.speed_title),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                    Text(
+                        text = stringResource(R.string.hud_speed_indicator, speedLabel),
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
-                        Text(
-                            text = stringResource(R.string.hud_speed_indicator, speedState.speed),
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        )
-                    }
+                    )
                 }
             }
         }

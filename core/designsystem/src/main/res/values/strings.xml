@@ -279,7 +279,7 @@
     <string name="common_off">关闭</string>
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
-    <string name="hud_speed_indicator">%1$.1fx 播放中</string>
+    <string name="hud_speed_indicator">%1$sx</string>
     <string name="hud_rewind_seconds">-%1$d秒</string>
     <string name="hud_forward_seconds">+%1$d秒</string>
 
