@@ -210,6 +210,7 @@ class PlayerViewModel internal constructor(
     init {
         if (aiSubtitleController != null) {
             viewModelScope.launch {
+                var readyUri: String? = null
                 combine(
                     session.currentUri,
                     session.state,
@@ -222,17 +223,25 @@ class PlayerViewModel internal constructor(
                             it.type == TrackType.AUDIO && it.isSelected
                         }?.id,
                         positionMs = timePosMs,
-                        isActivePlayback = snapshot.playbackState != PlaybackState.IDLE &&
-                            snapshot.playbackState != PlaybackState.ERROR &&
-                            snapshot.playbackState != PlaybackState.ENDED,
+                        playbackState = snapshot.playbackState,
                         settings = currentSettings.aiSubtitle,
                     )
                 }.collect { input ->
+                    val currentUri = input.mediaUri
+                    if (currentUri.isNullOrBlank() ||
+                        input.playbackState == PlaybackState.IDLE ||
+                        input.playbackState == PlaybackState.ERROR ||
+                        input.playbackState == PlaybackState.ENDED
+                    ) {
+                        readyUri = null
+                    } else if (currentUri != readyUri) {
+                        readyUri = if (input.playbackState == PlaybackState.READY) currentUri else null
+                    }
                     aiSubtitleController.syncPlayback(
-                        mediaUri = input.mediaUri,
+                        mediaUri = currentUri,
                         audioTrackIndex = input.audioTrackIndex,
                         positionMs = input.positionMs,
-                        isActivePlayback = input.isActivePlayback,
+                        isActivePlayback = readyUri != null && readyUri == currentUri,
                         settings = input.settings,
                     )
                 }
@@ -244,7 +253,7 @@ class PlayerViewModel internal constructor(
         val mediaUri: String?,
         val audioTrackIndex: Int?,
         val positionMs: Long,
-        val isActivePlayback: Boolean,
+        val playbackState: PlaybackState,
         val settings: dev.gyro.core.model.AiSubtitleSettings,
     )
 
