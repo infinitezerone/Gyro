@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -59,15 +60,20 @@ internal fun GalleryRangeActionRow(
             onClick = onSetEnd,
         )
         if (clearLabel != null && onClear != null) {
-            Text(
-                text = clearLabel,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = GyroPlayer.Tokens.inkSecondary,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = 34.dp)
                     .clickable(onClick = onClear)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = clearLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroPlayer.Tokens.inkSecondary,
+                )
+            }
         }
     }
 }
@@ -104,10 +110,10 @@ private fun GalleryRangeChip(
         shape = RoundedCornerShape(8.dp),
         color = containerColor,
         border = BorderStroke(width = 0.5.dp, color = borderColor),
-        modifier = Modifier.height(28.dp),
+        modifier = Modifier.height(34.dp),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

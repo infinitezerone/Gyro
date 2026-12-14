@@ -40,6 +40,7 @@ open class PlaybackLifecycleController(
     private val onFact: (PlaybackFact) -> Unit = {},
     private val scopeProvider: () -> CoroutineScope? = { null },
     private val seekBufferingDelayMs: Long = DEFAULT_SEEK_BUFFERING_DELAY_MS,
+    private val elapsedRealtimeMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : EngineSubsystem {
 
     private var cumulativeVoDropped: Long = 0L
@@ -59,6 +60,9 @@ open class PlaybackLifecycleController(
     var requestedHwdec: String? = null
         private set
 
+    @Volatile
+    private var frameStepSuppressUntilMs: Long = 0L
+
     private val bufferingLock = Any()
     private var isPausedForCache: Boolean = false
     private var isSeeking: Boolean = false
@@ -69,6 +73,7 @@ open class PlaybackLifecycleController(
     companion object {
         private const val TAG = "PlaybackLifecycle"
         const val DEFAULT_SEEK_BUFFERING_DELAY_MS = 500L
+        private const val FRAME_STEP_SUPPRESS_WINDOW_MS = 500L
         private val NoOpReplay: () -> Unit = {}
 
         internal fun currentSessionTarget(phase: SessionPhase): String = when (phase) {
@@ -303,6 +308,11 @@ open class PlaybackLifecycleController(
             is MpvEvent.FlagProperty -> {
                 when (event.name) {
                     "pause" -> {
+                        if (event.value) {
+                            frameStepSuppressUntilMs = 0L
+                        } else if (elapsedRealtimeMs() < frameStepSuppressUntilMs) {
+                            return
+                        }
                         store.update {
                             when (it.playbackState) {
                                 PlaybackState.ENDED,
@@ -515,10 +525,19 @@ open class PlaybackLifecycleController(
         cumulativeDecDropped = 0L
         lastRawDecDrop = 0L
         requestedHwdec = null
+        frameStepSuppressUntilMs = 0L
         release()
     }
 
+    internal fun beginFrameStep() {
+        frameStepSuppressUntilMs = elapsedRealtimeMs() + FRAME_STEP_SUPPRESS_WINDOW_MS
+        store.update { state ->
+            if (state.isPlaying) state.copy(isPlaying = false) else state
+        }
+    }
+
     fun play() {
+        frameStepSuppressUntilMs = 0L
         val currentDuration = store.current.durationMs
         val currentPos = getTimePosMs()
         val isAtEnd = store.current.playbackState == PlaybackState.ENDED ||

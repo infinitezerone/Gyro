@@ -492,7 +492,11 @@ class GyroPlayerEngine(
 
     override fun seekTo(positionMs: Long) = timeline.seekTo(positionMs)
     override fun seekRelative(offsetMs: Long) = timeline.seekRelative(offsetMs)
-    override fun frameStep(forward: Boolean) = timeline.frameStep(forward)
+    override fun frameStep(forward: Boolean) {
+        if (!timeline.isFileLoaded) return
+        playback.beginFrameStep()
+        timeline.frameStep(forward)
+    }
     override fun seekToChapter(index: Int) = timeline.seekToChapter(index)
 
     override fun setAbLoopA(seconds: Double) = abLoop.setLoopA(seconds)

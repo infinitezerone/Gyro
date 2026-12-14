@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -54,8 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -135,7 +138,8 @@ fun PreciseSeekingPanel(
         val durationMs = durationMsProvider()
         val coroutineScope = rememberCoroutineScope()
         val currentOnDismiss by rememberUpdatedState(onDismiss)
-        val pullDownThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
+        val haptic = LocalHapticFeedback.current
+        val pullDownThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
         val effectiveIsLandscape = windowLayout.isLandscape
         val landscapeHorizontalInset = windowLayout.landscapeHorizontalInset
 
@@ -424,6 +428,17 @@ fun PreciseSeekingPanel(
         val activeFilmstripMarker = timelineMarkers.firstOrNull()
 
         Box(modifier = Modifier.fillMaxSize()) {
+            // 点击画面空白处直接切换播放 / 暂停试听
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onTogglePlayPause,
+                    ),
+            )
+
             GalleryTopBar(
                 mode = scrubState.rangeMode,
                 onSelectMode = { scrubState.selectRangeMode(it) },
@@ -464,7 +479,7 @@ fun PreciseSeekingPanel(
                         detectVerticalDragGestures(
                             onDragStart = { totalDragY = 0f },
                             onVerticalDrag = { change, dragAmount ->
-                                totalDragY += dragAmount
+                                totalDragY = (totalDragY + dragAmount).coerceAtLeast(0f)
                                 // 在胶卷面板上向下滑动超过阈值时收起微调面板
                                 if (totalDragY >= pullDownThresholdPx) {
                                     change.consume()
@@ -494,8 +509,9 @@ fun PreciseSeekingPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 32.dp)
+                        .heightIn(min = 36.dp)
                         .padding(horizontal = barHorizontalPadding, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GalleryTransportIconButton(
@@ -503,7 +519,10 @@ fun PreciseSeekingPanel(
                         contentDescription = stringResource(PlayerR.string.gallery_action_prev_frame),
                         iconSize = 18.dp,
                         tint = tokens.ink,
-                        onClick = { onFrameStep(false) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFrameStep(false)
+                        },
                     )
                     GalleryTransportIconButton(
                         imageVector = if (isPlaying) GyroIcons.Pause else GyroIcons.Play,
@@ -519,7 +538,10 @@ fun PreciseSeekingPanel(
                         contentDescription = stringResource(PlayerR.string.gallery_action_next_frame),
                         iconSize = 18.dp,
                         tint = tokens.ink,
-                        onClick = { onFrameStep(true) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFrameStep(true)
+                        },
                         modifier = Modifier.padding(end = 4.dp),
                     )
                     GalleryTimecodeText(
@@ -761,10 +783,10 @@ private fun GalleryTransportIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(width = 28.dp, height = 32.dp)
+            .size(width = 36.dp, height = 40.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                indication = ripple(bounded = false, radius = 20.dp),
                 role = Role.Button,
                 onClick = onClick,
             ),

@@ -310,4 +310,41 @@ class PlaybackLifecycleControllerTest {
         controller.onEvent(MpvEvent.FlagProperty("eof-reached", true))
         assertEquals(PlaybackState.ERROR, store.current.playbackState)
     }
+
+    @Test
+    fun beginFrameStep_suppressesTransientUnpauseFlickerUntilPausedOrPlayRequested() {
+        var nowMs = 1_000L
+        val stepController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            elapsedRealtimeMs = { nowMs },
+        )
+        store.update {
+            it.copy(
+                session = SessionPhase.Loaded("file:///tmp/a.mp4"),
+                playbackState = PlaybackState.READY,
+                isPlaying = true,
+            )
+        }
+
+        stepController.beginFrameStep()
+        assertFalse(store.current.isPlaying)
+
+        // mpv emits pause=false briefly while decoding the stepped frame, then pause=true.
+        nowMs += 50L
+        stepController.onEvent(MpvEvent.FlagProperty("pause", false))
+        assertFalse(store.current.isPlaying)
+
+        nowMs += 50L
+        stepController.onEvent(MpvEvent.FlagProperty("pause", true))
+        assertFalse(store.current.isPlaying)
+
+        // Explicit user play() cancels any remaining suppression immediately.
+        stepController.beginFrameStep()
+        stepController.play()
+        stepController.onEvent(MpvEvent.FlagProperty("pause", false))
+        assertTrue(store.current.isPlaying)
+    }
 }
