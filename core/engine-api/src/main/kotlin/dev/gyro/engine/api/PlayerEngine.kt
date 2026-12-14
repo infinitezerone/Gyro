@@ -83,6 +83,8 @@ interface PlayerEngine {
     val trackManager: TrackController
     val tuning: TuningController
     val shaders: ShaderExtension
+    val audioPcmExtractor: AudioPcmExtractor?
+        get() = null
 
     fun play()
     fun pause()

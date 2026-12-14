@@ -122,6 +122,10 @@ class GyroPlayerEngine(
     private val _engineCoreInfo = MutableStateFlow(EngineCoreInfo())
     override val engineCoreInfo: StateFlow<EngineCoreInfo> = _engineCoreInfo.asStateFlow()
 
+    override val audioPcmExtractor: dev.gyro.engine.api.AudioPcmExtractor? by lazy {
+        context?.let { MpvAudioPcmExtractor(it) }
+    }
+
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
     override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 
