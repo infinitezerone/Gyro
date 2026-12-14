@@ -11,8 +11,13 @@
     <string name="storage_overview_title">Temporary cache</string>
     <string name="storage_overview_subtitle_fmt">%1$s used · Only disposable files are removed</string>
     <string name="storage_overview_empty_subtitle">No temporary cache on disk</string>
+    <string name="storage_total_used_label">Managed app storage</string>
+    <string name="storage_total_breakdown_fmt">Cache %1$s · Saved %2$s</string>
     <string name="storage_action_clear_all_cache">Clear all cache</string>
-    <string name="storage_section_temp_cache">Temporary cache</string>
+    <string name="storage_action_clear_all_cache_fmt">Clear all cache · %1$s</string>
+    <string name="storage_action_clear_short">Clear</string>
+    <string name="storage_action_manage_short">Manage</string>
+    <string name="storage_section_temp_cache">Temporary cache (rebuilt as needed)</string>
     <string name="storage_section_saved_resources">Saved resources</string>
     <string name="storage_measuring">Calculating…</string>
     <string name="storage_empty_value">0 B</string>

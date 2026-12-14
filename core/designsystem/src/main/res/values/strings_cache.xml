@@ -11,9 +11,14 @@
     <string name="storage_overview_title">临时缓存</string>
     <string name="storage_overview_subtitle_fmt">已占用 %1$s · 一键清理仅删除可重建的临时文件</string>
     <string name="storage_overview_empty_subtitle">暂无临时缓存占用</string>
+    <string name="storage_total_used_label">应用已管理空间</string>
+    <string name="storage_total_breakdown_fmt">临时缓存 %1$s · 已保存资源 %2$s</string>
     <string name="storage_action_clear_all_cache">一键清理全部缓存</string>
-    <string name="storage_section_temp_cache">临时缓存</string>
-    <string name="storage_section_saved_resources">已保存资源</string>
+    <string name="storage_action_clear_all_cache_fmt">一键清理缓存 · %1$s</string>
+    <string name="storage_action_clear_short">清理</string>
+    <string name="storage_action_manage_short">管理</string>
+    <string name="storage_section_temp_cache">临时缓存（可自动重建）</string>
+    <string name="storage_section_saved_resources">已保存资源（需手动管理）</string>
     <string name="storage_measuring">计算中…</string>
     <string name="storage_empty_value">0 B</string>
     <string name="storage_count_size_fmt">%1$d 项 · %2$s</string>
