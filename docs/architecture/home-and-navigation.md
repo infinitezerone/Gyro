@@ -110,8 +110,9 @@ flowchart TB
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
-| `Screen.Settings` | — | Settings list | `AudioSettings`, `FolderManagement`, `GestureSettings`, `MpvConfigEditor`, `SubtitleSettings`, `VideoRenderingSettings` |
+| `Screen.Settings` | — | Settings list | `AudioSettings`, `FolderManagement`, `GestureSettings`, `MpvConfigEditor`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
 | `Screen.FolderManagement` | — | Home / Settings detail | — |
+| `Screen.StorageManagement` | — | Settings detail | — |
 | `Screen.MpvConfigEditor` | — | Settings detail | — |
 | `Screen.GestureSettings` | — | Settings detail | — |
 | `Screen.VideoRenderingSettings` | — | Settings detail | `MpvConfigEditor` |

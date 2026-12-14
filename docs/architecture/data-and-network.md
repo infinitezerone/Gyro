@@ -61,7 +61,7 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v3** (`6` tables).
+> Extracted from `GyroDatabase` **v5** (`6` tables).
 
 ```mermaid
 erDiagram
@@ -107,6 +107,8 @@ erDiagram
     Double audioDelaySec
     Int audioTrackId
     Int subtitleTrackId
+    Int secondarySubtitleTrackId
+    String externalSubtitlesRaw
     String httpHeadersRaw
   }
   remote_sources {
