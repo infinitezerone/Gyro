@@ -547,10 +547,10 @@
     <!-- Quick Action Matrix & Loop -->
     <string name="playback_mode_title">播放方式</string>
     <string name="loop_mode_title">循环模式</string>
-    <string name="loop_mode_stop">单集播放</string>
+    <string name="loop_mode_stop">播完即停</string>
     <string name="loop_mode_none">顺序连播</string>
     <string name="loop_mode_all">列表循环</string>
-    <string name="loop_mode_single">单片循环</string>
+    <string name="loop_mode_single">单集循环</string>
 
     <!-- Subtitle Preview & Styling Enhancements -->
     <string name="sub_preview_sample_cn">字幕样式预览</string>
