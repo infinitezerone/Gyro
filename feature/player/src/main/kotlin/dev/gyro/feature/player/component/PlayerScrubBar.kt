@@ -7,8 +7,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,18 +30,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.core.model.SkipRange
-import dev.gyro.feature.player.gesture.DragAxis
 import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_COMMIT_FACTOR
-import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_DOMINANCE
-import dev.gyro.feature.player.gesture.VERTICAL_DRAG_DOMINANCE
-import kotlin.math.abs
+import dev.gyro.feature.player.gesture.ScrubVerticalPolicy
+import dev.gyro.feature.player.gesture.scrubBarGesture
 
 private val ScrubBarPullUpThreshold = 24.dp
 
@@ -124,6 +119,7 @@ fun PlayerScrubBar(
     val haptics = rememberChapterHaptics()
 
     val currentTimePosMs by rememberUpdatedState(timePosMs)
+    val currentEnablePreciseSeekPullUp by rememberUpdatedState(enablePreciseSeekPullUp)
     val currentOnSeekToFraction by rememberUpdatedState(onSeekToFraction)
     val currentOnEnterPreciseSeeking by rememberUpdatedState(onEnterPreciseSeeking)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -133,95 +129,41 @@ fun PlayerScrubBar(
         modifier = modifier
             .fillMaxWidth()
             .height(20.dp) // 保持恒定触控高度，根除布局抖动反馈环
-            .pointerInput(durationMs) {
-                if (durationMs <= 0L) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    val width = size.width.toFloat()
-                    if (width <= 0f) return@awaitEachGesture
-
-                    val startX = down.position.x
-                    val startY = down.position.y
-
-                    // 方向锁定：手势一旦判定为横向快进，本次手势后续的上滑一律失效，避免快进途中
-                    // 手抖上抬就弹出精准选帧面板。null 表示尚未判定，此时仍允许两个方向竞争。
-                    var axis: DragAxis? = null
-                    val pullUpGatePx = maxOf(pullUpThresholdPx, touchSlopPx)
-
-                    // Whether the finger landed while the precise panel was already open. Inside the
-                    // panel the pull-up branch stays disabled: it is already open, so an upward drift
-                    // while scrubbing must not re-trigger it.
-                    val startedInsidePreciseSeeking = scrubState.isPreciseSeeking
-
+            .scrubBarGesture(
+                key1 = durationMs,
+                enabled = durationMs > 0L,
+                scrubState = scrubState,
+                touchSlopPx = touchSlopPx,
+                consumeDown = true,
+                horizontalCommitFactor = HORIZONTAL_SEEK_COMMIT_FACTOR,
+                verticalPolicyProvider = {
+                    if (currentEnablePreciseSeekPullUp && !scrubState.isPreciseSeeking) {
+                        ScrubVerticalPolicy.PULL_UP_TO_PRECISE_SEEK
+                    } else {
+                        ScrubVerticalPolicy.NONE
+                    }
+                },
+                pullUpThresholdPx = pullUpThresholdPx,
+                pullDownDismissThresholdPxProvider = {
+                    if (scrubState.isPreciseSeeking) pullDownThresholdPx else 0f
+                },
+                fractionForX = { x, width -> (x / width).coerceIn(0f, 1f) },
+                onSeekFraction = { currentOnSeekToFraction(it) },
+                onPullUpPreciseSeek = {
                     val currentPlaybackFraction = if (durationMs > 0L) {
                         (currentTimePosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull() ?: break
-                        if (change.pressed) {
-                            val curX = change.position.x
-                            val deltaX = curX - startX
-                            val deltaY = change.position.y - startY
-
-                            // 处于精准微调面板中时，在进度条上向下滑动直接收起面板
-                            if (scrubState.isPreciseSeeking && deltaY >= pullDownThresholdPx && deltaY > abs(deltaX)) {
-                                change.consume()
-                                currentHaptics.tick()
-                                currentOnDismiss()
-                                break
-                            }
-
-                            if (axis == null) {
-                                // 上滑优先判定：门槛高于横向提交距离，且要求纵向明显主导。
-                                // 激活时以当前播放进度为基准展开，绝不瞬移跳转到碰触的 X 坐标。
-                                if (enablePreciseSeekPullUp &&
-                                    !startedInsidePreciseSeeking &&
-                                    deltaY <= -pullUpGatePx &&
-                                    abs(deltaY) > abs(deltaX) * VERTICAL_DRAG_DOMINANCE
-                                ) {
-                                    axis = DragAxis.VERTICAL
-                                    change.consume()
-                                    scrubState.begin(currentPlaybackFraction)
-                                    currentHaptics.tick()
-                                    currentOnEnterPreciseSeeking(currentTimePosMs)
-                                } else if (abs(deltaX) >= touchSlopPx * HORIZONTAL_SEEK_COMMIT_FACTOR &&
-                                    abs(deltaX) > abs(deltaY) * HORIZONTAL_SEEK_DOMINANCE
-                                ) {
-                                    axis = DragAxis.HORIZONTAL
-                                    change.consume()
-                                    scrubState.begin((curX / width).coerceIn(0f, 1f))
-                                }
-                            }
-
-                            if (axis == DragAxis.HORIZONTAL) {
-                                change.consume()
-                                scrubState.update((curX / width).coerceIn(0f, 1f))
-                            }
-                        } else {
-                            if (axis != null) {
-                                change.consume()
-                                val finalFraction = scrubState.fraction
-                                scrubState.end(finalFraction)
-                                // 呼出精准选帧面板的手势结束时仅停留保持面板，不触发盲目跳转
-                                if (axis == DragAxis.HORIZONTAL) {
-                                    currentOnSeekToFraction(finalFraction)
-                                }
-                            } else {
-                                // 原地轻点/点击进度条（未发生拖拽且未呼出精准微调），在抬手时触发跳转
-                                change.consume()
-                                val tapFraction = (startX / width).coerceIn(0f, 1f)
-                                scrubState.begin(tapFraction)
-                                scrubState.end(tapFraction)
-                                currentOnSeekToFraction(tapFraction)
-                            }
-                            break
-                        }
+                    } else {
+                        0f
                     }
-                }
-            },
+                    scrubState.begin(currentPlaybackFraction)
+                    currentHaptics.tick()
+                    currentOnEnterPreciseSeeking(currentTimePosMs)
+                },
+                onPullDownDismiss = {
+                    currentHaptics.tick()
+                    currentOnDismiss()
+                },
+            ),
         contentAlignment = Alignment.CenterStart
     ) {
         val totalWidth = maxWidth

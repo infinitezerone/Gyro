@@ -1,8 +1,6 @@
 package dev.gyro.feature.player.component
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,15 +15,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.model.ChapterInfo
 import dev.gyro.feature.player.PlayerScrubState
-import dev.gyro.feature.player.gesture.DragAxis
-import dev.gyro.feature.player.gesture.HORIZONTAL_SEEK_DOMINANCE
-import kotlin.math.abs
+import dev.gyro.feature.player.gesture.ScrubVerticalPolicy
+import dev.gyro.feature.player.gesture.scrubBarGesture
 
 /** 画廊时间轴上的区间高亮；[highlighted] 区分当前正在编辑的主区间与只读上下文区间。 */
 internal data class GalleryTimelineRange(
@@ -76,6 +73,7 @@ internal fun GalleryRangeTimeline(
     }
     val latestSeek by rememberUpdatedState(onSeekFraction)
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
+    val playheadRadiusPx = with(LocalDensity.current) { PlayheadRadius.toPx() }
 
     Box(
         modifier = modifier
@@ -158,59 +156,21 @@ internal fun GalleryRangeTimeline(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(enabled, safeDuration) {
-                    if (!enabled) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val padPx = PlayheadRadius.toPx()
-                        val usablePx = (size.width - padPx * 2f).coerceAtLeast(1f)
-                        fun fractionAt(x: Float): Float =
-                            ((x - padPx) / usablePx).coerceIn(0f, 1f)
-
-                        var axis: DragAxis? = null
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            if (change.pressed) {
-                                val dx = change.position.x - down.position.x
-                                val dy = change.position.y - down.position.y
-                                if (axis == null) {
-                                    if (change.isConsumed) break
-                                    if (abs(dy) >= touchSlopPx && abs(dy) > abs(dx)) {
-                                        axis = DragAxis.VERTICAL
-                                        break
-                                    } else if (abs(dx) >= touchSlopPx && abs(dx) > abs(dy) * HORIZONTAL_SEEK_DOMINANCE) {
-                                        axis = DragAxis.HORIZONTAL
-                                        change.consume()
-                                        scrubState.begin(fractionAt(change.position.x))
-                                    }
-                                }
-                                if (axis == DragAxis.HORIZONTAL) {
-                                    change.consume()
-                                    scrubState.update(fractionAt(change.position.x))
-                                }
-                            } else {
-                                if (axis == DragAxis.HORIZONTAL) {
-                                    change.consume()
-                                    val fraction = scrubState.fraction
-                                    scrubState.end(fraction)
-                                    latestSeek(fraction)
-                                } else if (axis == null && !change.isConsumed) {
-                                    val dx = abs(change.position.x - down.position.x)
-                                    val dy = abs(change.position.y - down.position.y)
-                                    if (dx < touchSlopPx && dy < touchSlopPx) {
-                                        change.consume()
-                                        val fraction = fractionAt(down.position.x)
-                                        scrubState.begin(fraction)
-                                        scrubState.end(fraction)
-                                        latestSeek(fraction)
-                                    }
-                                }
-                                break
-                            }
-                        }
-                    }
-                },
+                .scrubBarGesture(
+                    key1 = enabled,
+                    key2 = safeDuration,
+                    enabled = enabled,
+                    scrubState = scrubState,
+                    touchSlopPx = touchSlopPx,
+                    consumeDown = false,
+                    horizontalCommitFactor = 1f,
+                    verticalPolicyProvider = { ScrubVerticalPolicy.YIELD_TO_PARENT },
+                    fractionForX = { x, width ->
+                        val usablePx = (width - playheadRadiusPx * 2f).coerceAtLeast(1f)
+                        ((x - playheadRadiusPx) / usablePx).coerceIn(0f, 1f)
+                    },
+                    onSeekFraction = { latestSeek(it) },
+                ),
         )
     }
 }
