@@ -6,6 +6,7 @@ import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import dev.gyro.engine.api.StreamingVadSession
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -31,6 +32,29 @@ class SileroWithFallbackVad(
             }
         }
         return fallbackVad.detectSpeechSpans(segment)
+    }
+}
+
+/**
+ * 打开端侧连续状态机 TEN/Silero VAD 会话；若未启用或未下载模型则返回 null 交由调用方回退。
+ */
+class SileroStreamingVadFactory(
+    private val runtime: OnDeviceSpeechRuntime?,
+    private val modelManager: AiSubtitleModelManager?,
+    private val settingsProvider: () -> AiSubtitleSettings,
+) : StreamingVadFactory {
+
+    override suspend fun openSession(): StreamingVadSession? {
+        val settings = settingsProvider()
+        val vadFile = if (settings.useSileroVad) modelManager?.resolveSileroVadFile() else null
+        if (runtime == null || vadFile == null) return null
+        return try {
+            runtime.openVadSession(vadFile.absolutePath)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
     }
 }
 

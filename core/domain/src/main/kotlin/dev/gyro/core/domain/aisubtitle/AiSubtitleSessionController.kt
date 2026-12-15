@@ -44,6 +44,8 @@ class AiSubtitleSessionController internal constructor(
     private val modelManager: AiSubtitleModelManager? = null,
     private val onDeviceSpeechRuntime: OnDeviceSpeechRuntime? = null,
     private val trackPublisher: LiveSubtitleTrackPublisher? = null,
+    private val streamFactory: LookaheadAudioStreamFactory? = null,
+    private val streamingVadFactory: StreamingVadFactory? = null,
     private val onLog: (String) -> Unit = {},
 ) {
 
@@ -88,6 +90,14 @@ class AiSubtitleSessionController internal constructor(
         trackPublisher = LiveSubtitleTrackPublisher(
             cacheRootDir = context.cacheDir,
             trackController = playerEngine.trackManager,
+        ),
+        streamFactory = playerEngine.audioPcmStreamFactory?.let { factory ->
+            EngineLookaheadAudioStreamFactory(factory) { playerEngine.activeHttpHeaderFields }
+        },
+        streamingVadFactory = SileroStreamingVadFactory(
+            runtime = playerEngine.onDeviceSpeechRuntime,
+            modelManager = modelManager,
+            settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
         ),
         onLog = { msg -> runCatching { android.util.Log.i("Gyro/AiSubtitle", msg) } },
     )
@@ -135,6 +145,8 @@ class AiSubtitleSessionController internal constructor(
             )
         },
         isNativeTrackMountedProvider = { trackPublisher?.isMounted == true },
+        streamFactory = streamFactory,
+        streamingVadFactory = streamingVadFactory,
     )
 
     @Volatile

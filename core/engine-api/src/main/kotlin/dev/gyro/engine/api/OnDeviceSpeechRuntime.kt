@@ -2,6 +2,16 @@ package dev.gyro.engine.api
 
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.OnDeviceAsrModelId
+import java.io.Closeable
+
+/**
+ * 连续状态机 VAD 会话：跨音频切片保持内部隐状态，在检测到自然句尾时实时吐出完整人声片段。
+ */
+interface StreamingVadSession : Closeable {
+    suspend fun feed(segment: AudioPcmSegment): List<AudioPcmSegment>
+    suspend fun flush(): List<AudioPcmSegment>
+    suspend fun reset()
+}
 
 /**
  * 端侧离线语音活动检测（VAD）与离线语音识别（ASR）运行时接口。
@@ -11,13 +21,21 @@ import dev.gyro.core.model.OnDeviceAsrModelId
  */
 interface OnDeviceSpeechRuntime {
     /**
-     * 使用 Silero VAD 对 [segment] 进行语音片段切分。
+     * 使用 Silero/TEN VAD 对 [segment] 进行语音片段切分。
      * 返回非空片段列表表示检测到人声；空列表表示纯静音/背景声。
      */
     suspend fun detectSpeech(
         vadModelPath: String,
         segment: AudioPcmSegment,
     ): List<AudioPcmSegment>
+
+    /**
+     * 打开连续状态机 VAD 会话（用于持久单连接音频流）；默认返回 null 表示不支持。
+     */
+    suspend fun openVadSession(
+        vadModelPath: String,
+        sampleRateHz: Int = 16_000,
+    ): StreamingVadSession? = null
 
     /**
      * 使用指定的本地离线 ASR 模型目录 [modelDir] 转写 [segment]。

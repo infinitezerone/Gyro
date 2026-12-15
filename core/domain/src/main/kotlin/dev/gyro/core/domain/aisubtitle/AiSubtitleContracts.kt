@@ -4,6 +4,8 @@ import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.engine.api.AudioExtractResult
+import dev.gyro.engine.api.AudioPcmStream
+import dev.gyro.engine.api.StreamingVadSession
 
 /**
  * Stage 1: 超前音频解码提供器（如轻量 `MediaExtractor` + `MediaCodec`）。
@@ -26,6 +28,24 @@ interface LookaheadAudioFeeder {
         readSegment(mediaUri, audioTrackIndex, fromMs, maxDurationMs)
             ?.let { AudioExtractResult.Segment(it) }
             ?: AudioExtractResult.EndOfStream
+}
+
+/**
+ * 持久单连接流式音频解码工厂：从 [startMs] 起持续输出 16kHz 单声道 PCM16 切片。
+ */
+interface LookaheadAudioStreamFactory {
+    suspend fun openStream(
+        mediaUri: String,
+        audioTrackIndex: Int?,
+        startMs: Long,
+    ): AudioPcmStream?
+}
+
+/**
+ * 连续状态机 VAD 会话工厂；返回 null 时回退到能量阈值分段器。
+ */
+fun interface StreamingVadFactory {
+    suspend fun openSession(): StreamingVadSession?
 }
 
 /**

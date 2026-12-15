@@ -16,6 +16,8 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import dev.gyro.engine.api.StreamingVadSession
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -92,6 +94,134 @@ class SherpaOnnxSpeechRuntime(
                 sanitizeSherpaText(rawText)
             } finally {
                 stream.release()
+            }
+        }
+    }
+
+    override suspend fun openVadSession(
+        vadModelPath: String,
+        sampleRateHz: Int,
+    ): StreamingVadSession = withContext(ioDispatcher) {
+        mutex.withLock {
+            val activeVad = ensureVadLocked(vadModelPath, sampleRateHz)
+            activeVad.reset()
+        }
+        SherpaStreamingVadSession(
+            vadModelPath = vadModelPath,
+            sampleRateHz = sampleRateHz,
+            windowSize = if (isTenVadModel(vadModelPath)) TEN_VAD_WINDOW_SIZE else SILERO_VAD_WINDOW_SIZE,
+        )
+    }
+
+    private inner class SherpaStreamingVadSession(
+        private val vadModelPath: String,
+        private val sampleRateHz: Int,
+        private val windowSize: Int,
+    ) : StreamingVadSession {
+        private var sessionOriginMs: Long? = null
+        private var expectedNextMs: Long? = null
+        private var remainder = FloatArray(0)
+        private var closed = false
+
+        override suspend fun feed(segment: AudioPcmSegment): List<AudioPcmSegment> = withContext(ioDispatcher) {
+            if (closed || segment.pcm16.isEmpty() || segment.endMs <= segment.startMs || segment.sampleRateHz <= 0) {
+                return@withContext emptyList()
+            }
+            val incoming = pcm16LeToFloatArray(segment.pcm16)
+            mutex.withLock {
+                if (closed) return@withLock emptyList()
+                val activeVad = ensureVadLocked(vadModelPath, sampleRateHz)
+                val out = mutableListOf<AudioPcmSegment>()
+
+                val prevExpected = expectedNextMs
+                if (prevExpected != null && abs(segment.startMs - prevExpected) > STREAM_DISCONTINUITY_MS) {
+                    drainRemainderAndFlushLocked(activeVad, out)
+                }
+                if (sessionOriginMs == null) {
+                    sessionOriginMs = segment.startMs
+                }
+
+                val combined = concatFloats(remainder, incoming)
+                var offset = 0
+                val window = FloatArray(windowSize)
+                while (offset + windowSize <= combined.size) {
+                    System.arraycopy(combined, offset, window, 0, windowSize)
+                    activeVad.acceptWaveform(window)
+                    drainStreamingUtterancesLocked(activeVad, out)
+                    offset += windowSize
+                }
+                remainder = if (offset < combined.size) {
+                    combined.copyOfRange(offset, combined.size)
+                } else {
+                    FloatArray(0)
+                }
+                expectedNextMs = segment.endMs
+                out
+            }
+        }
+
+        override suspend fun flush(): List<AudioPcmSegment> = withContext(ioDispatcher) {
+            if (closed) return@withContext emptyList()
+            mutex.withLock {
+                if (closed) return@withLock emptyList()
+                val activeVad = ensureVadLocked(vadModelPath, sampleRateHz)
+                val out = mutableListOf<AudioPcmSegment>()
+                drainRemainderAndFlushLocked(activeVad, out)
+                out
+            }
+        }
+
+        override suspend fun reset() {
+            if (closed) return
+            withContext(ioDispatcher) {
+                mutex.withLock {
+                    if (!closed) {
+                        vad?.reset()
+                        sessionOriginMs = null
+                        expectedNextMs = null
+                        remainder = FloatArray(0)
+                    }
+                }
+            }
+        }
+
+        override fun close() {
+            closed = true
+            remainder = FloatArray(0)
+            sessionOriginMs = null
+            expectedNextMs = null
+        }
+
+        private fun drainRemainderAndFlushLocked(activeVad: Vad, out: MutableList<AudioPcmSegment>) {
+            if (remainder.isNotEmpty()) {
+                val window = FloatArray(windowSize)
+                System.arraycopy(remainder, 0, window, 0, remainder.size)
+                activeVad.acceptWaveform(window)
+                remainder = FloatArray(0)
+            }
+            activeVad.flush()
+            drainStreamingUtterancesLocked(activeVad, out)
+            activeVad.reset()
+            sessionOriginMs = null
+            expectedNextMs = null
+        }
+
+        private fun drainStreamingUtterancesLocked(activeVad: Vad, out: MutableList<AudioPcmSegment>) {
+            val originMs = sessionOriginMs ?: return
+            while (!activeVad.empty()) {
+                val speech = activeVad.front()
+                activeVad.pop()
+                if (speech.samples.isEmpty()) continue
+                val durationMs = (speech.samples.size * 1000L) / sampleRateHz
+                if (durationMs < MIN_SPEECH_MS) continue
+                val segStartMs = originMs + (speech.start.toLong() * 1000L) / sampleRateHz
+                out += AudioPcmSegment(
+                    startMs = segStartMs.coerceAtLeast(0L),
+                    endMs = segStartMs.coerceAtLeast(0L) + durationMs.coerceAtLeast(1L),
+                    sampleRateHz = sampleRateHz,
+                    channels = 1,
+                    pcm16 = floatArrayToPcm16Le(speech.samples),
+                )
             }
         }
     }
@@ -430,9 +560,18 @@ internal fun floatArrayToPcm16Le(samples: FloatArray): ByteArray {
 private fun isTenVadModel(vadModelPath: String): Boolean =
     File(vadModelPath).name.contains("ten-vad", ignoreCase = true)
 
+private fun concatFloats(a: FloatArray, b: FloatArray): FloatArray {
+    if (a.isEmpty()) return b
+    val out = FloatArray(a.size + b.size)
+    System.arraycopy(a, 0, out, 0, a.size)
+    System.arraycopy(b, 0, out, a.size, b.size)
+    return out
+}
+
 private const val TEN_VAD_WINDOW_SIZE = 256
 private const val SILERO_VAD_WINDOW_SIZE = 512
 private const val VAD_EDGE_PADDING_MS = 150L
 private const val MIN_SPEECH_MS = 250L
+private const val STREAM_DISCONTINUITY_MS = 500L
 private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
 private val WHITESPACE_REGEX = Regex("\\s+")

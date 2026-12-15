@@ -34,6 +34,8 @@ class LiveSubtitleOrchestrator(
     private val onLog: (String) -> Unit = {},
     private val onCuesUpdated: (cues: List<LiveSubtitleCue>, coveredIntervals: List<Pair<Long, Long>>) -> Unit = { _, _ -> },
     private val isNativeTrackMountedProvider: () -> Boolean = { false },
+    private val streamFactory: LookaheadAudioStreamFactory? = null,
+    private val streamingVadFactory: StreamingVadFactory? = null,
 ) {
 
     private companion object {
@@ -197,6 +199,11 @@ class LiveSubtitleOrchestrator(
 
         lookaheadJob = scope.launch(workerDispatcher) {
             try {
+                val handledByStream = streamFactory?.let { factory ->
+                    runStreamingPipeline(factory, context)
+                } ?: false
+                if (handledByStream) return@launch
+
                 while (isActive && sessionEpoch.get() == epoch) {
                     if (!processNextGap(context)) {
                         context.signal.receive()
@@ -213,6 +220,36 @@ class LiveSubtitleOrchestrator(
                 }
             }
         }
+    }
+
+    private suspend fun runStreamingPipeline(
+        factory: LookaheadAudioStreamFactory,
+        context: LookaheadContext,
+    ): Boolean {
+        val pipeline = StreamingSubtitlePipeline(
+            streamFactory = factory,
+            streamingVadFactory = streamingVadFactory,
+            cache = cache,
+            playheadProvider = { playheadMs },
+            isEpochActive = { ep -> sessionEpoch.get() == ep },
+            applyPadding = { cues, hardLimit -> applyReadingTimePadding(cues, hardLimit) },
+            publishState = { engine -> publishRunningState(engine) },
+            onCuesUpdated = {
+                onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+            },
+            onLog = onLog,
+        )
+        return pipeline.run(
+            StreamingSubtitlePipeline.RunParams(
+                epoch = context.epoch,
+                mediaUri = context.mediaUri,
+                audioTrackIndex = context.audioTrackIndex,
+                transcriptionEngine = context.transcriptionEngine,
+                translationEngine = context.translationEngine,
+                config = context.config,
+                signal = context.signal,
+            ),
+        )
     }
 
     private sealed interface GapReadOutcome {

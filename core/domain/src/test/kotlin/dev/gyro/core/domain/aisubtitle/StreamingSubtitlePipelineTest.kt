@@ -1,0 +1,212 @@
+package dev.gyro.core.domain.aisubtitle
+
+import dev.gyro.core.model.AiSubtitleBackendKind
+import dev.gyro.core.model.AiSubtitleConfig
+import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.LiveSubtitleCue
+import dev.gyro.engine.api.AudioExtractResult
+import dev.gyro.engine.api.AudioPcmStream
+import dev.gyro.engine.api.StreamingVadSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StreamingSubtitlePipelineTest {
+
+    @Test
+    fun streamingPipeline_crossesChunkBoundariesWithoutDeferTailAndTranslates() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+
+        val chunks = listOf(
+            AudioPcmSegment(0L, 1_000L, pcm16 = byteArrayOf(1, 2)),
+            AudioPcmSegment(1_000L, 2_000L, pcm16 = byteArrayOf(3, 4)),
+            AudioPcmSegment(2_000L, 3_000L, pcm16 = byteArrayOf(5, 6)),
+        )
+        var readIdx = 0
+        var closed = false
+        val fakeStream = object : AudioPcmStream {
+            override suspend fun readChunk(maxSamples: Int): AudioExtractResult =
+                if (readIdx < chunks.size) {
+                    AudioExtractResult.Segment(chunks[readIdx++])
+                } else {
+                    AudioExtractResult.EndOfStream
+                }
+
+            override suspend fun seek(positionMs: Long) = true
+            override fun cancel() = Unit
+            override fun close() {
+                closed = true
+            }
+        }
+
+        // Emits one complete utterance spanning 500ms..2500ms when chunk #2 arrives
+        val fakeVad = object : StreamingVadSession {
+            private var seen = 0
+            override suspend fun feed(segment: AudioPcmSegment): List<AudioPcmSegment> {
+                seen++
+                return if (seen == 2) {
+                    listOf(AudioPcmSegment(500L, 2_500L, pcm16 = byteArrayOf(10, 20)))
+                } else {
+                    emptyList()
+                }
+            }
+
+            override suspend fun flush(): List<AudioPcmSegment> = emptyList()
+            override suspend fun reset() = Unit
+            override fun close() = Unit
+        }
+
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "stream-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "Cross-boundary line"))
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "stream-tr"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>,
+                contextHistory: List<LiveSubtitleCue>,
+                targetLanguage: String,
+            ) = cues.map { it.copy(translatedText = "跨边界句") }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = fakeStream
+            },
+            streamingVadFactory = StreamingVadFactory { fakeVad },
+        )
+
+        orchestrator.start(
+            mediaUri = "https://example.com/stream.mkv",
+            transcriptionEngine = asr,
+            translationEngine = translator,
+            config = AiSubtitleConfig(lookaheadWindowMs = 10_000L, targetLanguage = "zh-CN"),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        val cues = orchestrator.snapshotCues()
+        assertEquals(1, cues.size)
+        assertEquals("Cross-boundary line", cues[0].originalText)
+        assertEquals("跨边界句", cues[0].translatedText)
+
+        orchestrator.stop()
+        advanceUntilIdle()
+        assertTrue(closed)
+        workerScope.cancel()
+    }
+
+    @Test
+    fun streamingPipeline_pausesOnLookaheadHorizonAndFallsBackWhenOpenReturnsNull() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        var readCalls = 0
+        val fakeStream = object : AudioPcmStream {
+            override suspend fun readChunk(maxSamples: Int): AudioExtractResult {
+                val start = readCalls * 2_000L
+                readCalls++
+                return AudioExtractResult.Segment(AudioPcmSegment(start, start + 2_000L, pcm16 = byteArrayOf(1, 2)))
+            }
+
+            override suspend fun seek(positionMs: Long) = true
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        val fakeVad = object : StreamingVadSession {
+            override suspend fun feed(segment: AudioPcmSegment) = emptyList<AudioPcmSegment>()
+            override suspend fun flush() = emptyList<AudioPcmSegment>()
+            override suspend fun reset() = Unit
+            override fun close() = Unit
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "dummy"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) = emptyList<LiveSubtitleCue>()
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = fakeStream
+            },
+            streamingVadFactory = StreamingVadFactory { fakeVad },
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            config = AiSubtitleConfig(lookaheadWindowMs = 4_000L),
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+        // 0..2000, 2000..4000 -> cursor reaches 4000ms horizon and suspends
+        assertEquals(2, readCalls)
+
+        orchestrator.onPlaybackPositionChanged(2_000L)
+        advanceUntilIdle()
+        // horizon advances to 6000ms -> reads 4000..6000 and suspends again
+        assertEquals(3, readCalls)
+
+        orchestrator.stop()
+
+        // Fallback test when openStream returns null
+        var feederCalled = false
+        val fallbackOrchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? {
+                    feederCalled = true
+                    return null
+                }
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = null
+            },
+        )
+        fallbackOrchestrator.start("file:///fallback.mkv", asr, initialPositionMs = 0L)
+        advanceUntilIdle()
+        assertTrue(feederCalled)
+        fallbackOrchestrator.stop()
+        workerScope.cancel()
+    }
+}
