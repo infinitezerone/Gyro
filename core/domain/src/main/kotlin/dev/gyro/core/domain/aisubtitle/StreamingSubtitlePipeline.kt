@@ -230,7 +230,8 @@ internal class StreamingSubtitlePipeline(
             }
 
             if (recognized.isNotEmpty() && coroutineContextIsActive(params.epoch)) {
-                deliverRecognizedBatch(recognized, maxCoveredEnd, params, leadMs)
+                val postAsrLeadMs = recognized.first().startMs - playheadProvider()
+                deliverRecognizedBatch(recognized, maxCoveredEnd, params, postAsrLeadMs)
             } else if (coroutineContextIsActive(params.epoch)) {
                 publishState(params.transcriptionEngine)
             }
@@ -315,14 +316,14 @@ internal class StreamingSubtitlePipeline(
 
     private companion object {
         const val WORK_QUEUE_CAPACITY = 8
-        const val MAX_CONSUMER_BATCH = 4
+        const val MAX_CONSUMER_BATCH = 3
         const val MAX_FAILURES = 3
         const val READ_RETRY_BACKOFF_MS = 500L
         const val SEEK_SKIP_THRESHOLD_MS = 2_000L
-        const val STEADY_LEAD_THRESHOLD_MS = 5_000L
-        const val URGENT_ORIGINAL_LEAD_MS = 2_500L
-        const val STEADY_BATCH_WAIT_MS = 1_500L
-        const val MAX_BATCH_SPAN_MS = 12_000L
+        const val STEADY_LEAD_THRESHOLD_MS = 14_000L
+        const val URGENT_ORIGINAL_LEAD_MS = 3_500L
+        const val STEADY_BATCH_WAIT_MS = 600L
+        const val MAX_BATCH_SPAN_MS = 9_000L
         const val MIN_ROLLING_CONTEXT_LINES = 6
     }
 }
