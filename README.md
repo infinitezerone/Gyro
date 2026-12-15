@@ -51,6 +51,14 @@
 
 ## Features
 
+- **Rendering & HDR**: Powered by `mpv` and `libplacebo` (`gpu-next`), with HDR10 / HLG tone mapping and live-switchable custom GLSL shaders.
+- **Network Streaming & Library**: Stream directly from SMB, WebDAV, and OpenList / Alist with LAN discovery, remote thumbnails, and Keystore-encrypted credentials.
+- **Gestures & Viewing Tools**: Two-finger zoom/pan/rotation, swipe-up full-screen thumbnail Gallery Mode, A-B loop, and per-folder intro/outro skipping.
+- **Dual Subtitles & Audio**: Primary/secondary subtitles, custom font import, online subtitle search, plus a 10-band equalizer and Night Mode.
+
+<details>
+<summary>Full feature list</summary>
+
 - **Rendering & Picture Quality**
   - **Dual Render Backends**: Switchable `gpu-next` (`libplacebo`), classic `gpu`, and Auto fallback, with zero-copy hardware, copy-back, and software decoding.
   - **HDR & Color Pipeline**: HDR10 / HLG playback, selectable tone-mapping curves (`Spline`, `BT.2390`, `BT.2446a`), inverse tone mapping (`gpu-next`), interpolation, 4-level debanding, deinterlacing, and brightness/contrast/saturation calibration.
@@ -68,6 +76,8 @@
   - **Dual Subtitles & Deep Styling**: Primary and secondary subtitles (with independent position & delay), ASS/SSA override modes, style presets, custom `.ttf`/`.otf` font import, and character encoding selection.
   - **Subtitle Discovery**: Automatic local subtitle matching, external subtitle loading, and online search via Thunder, OpenSubtitles, ASSRT, or custom JSON sources.
   - **Audio Enhancement**: External audio tracks, 10-band graphical equalizer (31 Hz – 16 kHz), Night Mode loudness leveling, stereo downmix with normalization, audio passthrough, delay calibration, and up to 200% software volume boost.
+
+</details>
 
 ## Building from Source
 
