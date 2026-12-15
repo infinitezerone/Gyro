@@ -121,6 +121,8 @@ class SherpaOnnxSpeechRuntime(
         private var sessionOriginMs: Long? = null
         private var expectedNextMs: Long? = null
         private var remainder = FloatArray(0)
+        private var history = FloatArray(0)
+        private var historyBaseSample: Long = 0L
         private var closed = false
 
         override suspend fun feed(segment: AudioPcmSegment): List<AudioPcmSegment> = withContext(ioDispatcher) {
@@ -140,6 +142,7 @@ class SherpaOnnxSpeechRuntime(
                 if (sessionOriginMs == null) {
                     sessionOriginMs = segment.startMs
                 }
+                appendHistoryLocked(incoming)
 
                 val combined = concatFloats(remainder, incoming)
                 var offset = 0
@@ -180,6 +183,8 @@ class SherpaOnnxSpeechRuntime(
                         sessionOriginMs = null
                         expectedNextMs = null
                         remainder = FloatArray(0)
+                        history = FloatArray(0)
+                        historyBaseSample = 0L
                     }
                 }
             }
@@ -188,8 +193,21 @@ class SherpaOnnxSpeechRuntime(
         override fun close() {
             closed = true
             remainder = FloatArray(0)
+            history = FloatArray(0)
+            historyBaseSample = 0L
             sessionOriginMs = null
             expectedNextMs = null
+        }
+
+        private fun appendHistoryLocked(incoming: FloatArray) {
+            val combined = concatFloats(history, incoming)
+            val excess = combined.size - MAX_STREAM_HISTORY_SAMPLES
+            if (excess > 0) {
+                history = combined.copyOfRange(excess, combined.size)
+                historyBaseSample += excess.toLong()
+            } else {
+                history = combined
+            }
         }
 
         private fun drainRemainderAndFlushLocked(activeVad: Vad, out: MutableList<AudioPcmSegment>) {
@@ -204,23 +222,44 @@ class SherpaOnnxSpeechRuntime(
             activeVad.reset()
             sessionOriginMs = null
             expectedNextMs = null
+            history = FloatArray(0)
+            historyBaseSample = 0L
         }
 
         private fun drainStreamingUtterancesLocked(activeVad: Vad, out: MutableList<AudioPcmSegment>) {
             val originMs = sessionOriginMs ?: return
+            val padSamples = (VAD_EDGE_PADDING_MS * sampleRateHz) / 1000L
             while (!activeVad.empty()) {
                 val speech = activeVad.front()
                 activeVad.pop()
                 if (speech.samples.isEmpty()) continue
-                val durationMs = (speech.samples.size * 1000L) / sampleRateHz
-                if (durationMs < MIN_SPEECH_MS) continue
-                val segStartMs = originMs + (speech.start.toLong() * 1000L) / sampleRateHz
+                val rawDurationMs = (speech.samples.size * 1000L) / sampleRateHz
+                if (rawDurationMs < MIN_SPEECH_MS) continue
+
+                val rawStart = speech.start.toLong()
+                val rawEnd = rawStart + speech.samples.size.toLong()
+                val historyEnd = historyBaseSample + history.size.toLong()
+                val (finalStartSample, finalSamples) = if (history.isNotEmpty() && rawStart >= historyBaseSample) {
+                    val paddedStart = (rawStart - padSamples).coerceAtLeast(historyBaseSample)
+                    val paddedEnd = (rawEnd + padSamples).coerceAtMost(historyEnd)
+                    if (paddedEnd > paddedStart) {
+                        val fromIdx = (paddedStart - historyBaseSample).toInt()
+                        val toIdx = (paddedEnd - historyBaseSample).toInt()
+                        paddedStart to history.copyOfRange(fromIdx, toIdx)
+                    } else {
+                        rawStart to speech.samples
+                    }
+                } else {
+                    rawStart to speech.samples
+                }
+                val durationMs = (finalSamples.size * 1000L) / sampleRateHz
+                val segStartMs = originMs + (finalStartSample * 1000L) / sampleRateHz
                 out += AudioPcmSegment(
                     startMs = segStartMs.coerceAtLeast(0L),
                     endMs = segStartMs.coerceAtLeast(0L) + durationMs.coerceAtLeast(1L),
                     sampleRateHz = sampleRateHz,
                     channels = 1,
-                    pcm16 = floatArrayToPcm16Le(speech.samples),
+                    pcm16 = floatArrayToPcm16Le(finalSamples),
                 )
             }
         }
@@ -573,5 +612,6 @@ private const val SILERO_VAD_WINDOW_SIZE = 512
 private const val VAD_EDGE_PADDING_MS = 150L
 private const val MIN_SPEECH_MS = 180L
 private const val STREAM_DISCONTINUITY_MS = 500L
+private const val MAX_STREAM_HISTORY_SAMPLES = 16_000 * 20
 private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
 private val WHITESPACE_REGEX = Regex("\\s+")
