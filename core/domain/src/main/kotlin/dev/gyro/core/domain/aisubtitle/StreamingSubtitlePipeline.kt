@@ -13,7 +13,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 持久单连接流式字幕流水线（生产者-消费者异步解耦）：
@@ -207,8 +206,7 @@ internal class StreamingSubtitlePipeline(
                 continue
             }
             val firstSpeech = first as PipelineItem.Speech
-            val leadMs = firstSpeech.span.startMs - playheadProvider()
-            val batch = collectAdaptiveBatch(firstSpeech, queue, leadMs)
+            val batch = collectReadyBatch(firstSpeech, queue)
             val recognized = mutableListOf<LiveSubtitleCue>()
             var maxCoveredEnd = firstSpeech.coveredToMs
 
@@ -230,36 +228,20 @@ internal class StreamingSubtitlePipeline(
             }
 
             if (recognized.isNotEmpty() && coroutineContextIsActive(params.epoch)) {
-                val postAsrLeadMs = recognized.first().startMs - playheadProvider()
-                deliverRecognizedBatch(recognized, maxCoveredEnd, params, postAsrLeadMs)
+                deliverRecognizedBatch(recognized, maxCoveredEnd, params)
             } else if (coroutineContextIsActive(params.epoch)) {
                 publishState(params.transcriptionEngine)
             }
         }
     }
 
-    private suspend fun collectAdaptiveBatch(
+    private fun collectReadyBatch(
         first: PipelineItem.Speech,
         queue: Channel<PipelineItem>,
-        leadMs: Long,
     ): List<PipelineItem.Speech> {
         val batch = mutableListOf(first)
         while (batch.size < MAX_CONSUMER_BATCH) {
             val next = queue.tryReceive().getOrNull() ?: break
-            if (next is PipelineItem.Silence) {
-                cache.markCovered(next.startMs, next.endMs)
-                continue
-            }
-            batch += next as PipelineItem.Speech
-        }
-        if (leadMs < STEADY_LEAD_THRESHOLD_MS) return batch
-
-        while (batch.size < MAX_CONSUMER_BATCH) {
-            val spanMs = batch.last().span.endMs - batch.first().span.startMs
-            if (spanMs >= MAX_BATCH_SPAN_MS) break
-            val next = withTimeoutOrNull(STEADY_BATCH_WAIT_MS) {
-                queue.receiveCatching().getOrNull()
-            } ?: break
             if (next is PipelineItem.Silence) {
                 cache.markCovered(next.startMs, next.endMs)
                 continue
@@ -273,26 +255,14 @@ internal class StreamingSubtitlePipeline(
         recognized: List<LiveSubtitleCue>,
         hardLimitMs: Long,
         params: RunParams,
-        leadMs: Long,
     ) {
         val padded = applyPadding(recognized, hardLimitMs)
-        val targetLang = params.config.targetLanguage?.takeIf { it.isNotBlank() }
-        val translator = params.translationEngine?.takeIf { it.isAvailable() }
+        cache.upsertCues(padded)
+        publishState(params.transcriptionEngine)
+        onCuesUpdated()
 
-        if (targetLang == null || translator == null) {
-            cache.upsertCues(padded)
-            publishState(params.transcriptionEngine)
-            onCuesUpdated()
-            return
-        }
-
-        val deferOriginalReload = leadMs >= URGENT_ORIGINAL_LEAD_MS
-        if (!deferOriginalReload) {
-            cache.upsertCues(padded)
-            publishState(params.transcriptionEngine)
-            onCuesUpdated()
-        }
-
+        val targetLang = params.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return
+        val translator = params.translationEngine?.takeIf { it.isAvailable() } ?: return
         val contextLines = maxOf(params.config.contextWindowLines, MIN_ROLLING_CONTEXT_LINES)
         val history = cache.recentCommittedBefore(padded.first().startMs, contextLines)
         val translated = try {
@@ -301,10 +271,9 @@ internal class StreamingSubtitlePipeline(
             throw ce
         } catch (t: Throwable) {
             onLog("stream translation degraded: ${t.message}")
-            padded
+            return
         }
-        if (!coroutineContextIsActive(params.epoch)) return
-        if (deferOriginalReload || translated.any { !it.translatedText.isNullOrBlank() }) {
+        if (coroutineContextIsActive(params.epoch) && translated.any { !it.translatedText.isNullOrBlank() }) {
             cache.upsertCues(translated)
             publishState(params.transcriptionEngine)
             onCuesUpdated()
@@ -320,10 +289,6 @@ internal class StreamingSubtitlePipeline(
         const val MAX_FAILURES = 3
         const val READ_RETRY_BACKOFF_MS = 500L
         const val SEEK_SKIP_THRESHOLD_MS = 2_000L
-        const val STEADY_LEAD_THRESHOLD_MS = 14_000L
-        const val URGENT_ORIGINAL_LEAD_MS = 3_500L
-        const val STEADY_BATCH_WAIT_MS = 600L
-        const val MAX_BATCH_SPAN_MS = 9_000L
         const val MIN_ROLLING_CONTEXT_LINES = 6
     }
 }

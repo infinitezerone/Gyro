@@ -3,19 +3,18 @@ package dev.gyro.core.domain.aisubtitle
 import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.SrtFormatter
 import dev.gyro.engine.api.controller.TrackController
-import dev.gyro.engine.model.TrackType
 import java.io.File
 import java.security.MessageDigest
 
 /**
- * 将 AI 实时字幕增量持久化为确定性 `.srt` 缓存文件并挂载为 `libmpv` 原生字幕轨：
- * - 首次产出台词时通过 `sub-add` 挂载并选中；
- * - 后续增量更新按节流间隔原子写入 `.srt` 并触发 `sub-reload`，避免频繁磁盘 IO 与闪烁；
- * - 同片同音轨二刷时直接复用本地 `.srt` 与已覆盖区间，零重复识别。
+ * 将 AI 实时字幕增量持久化为确定性 `.srt` 与 `.covered` 缓存文件：
+ * - 实时播放期间由 Compose 层直接零延迟渲染内存态字幕，避免 `sub-reload` 引起的掉帧与抽屉抖动；
+ * - 同片同音轨二刷时直接从磁盘恢复 `.srt` 与已覆盖区间，零重复识别，并支持播后导出。
  */
+@Suppress("UNUSED_PARAMETER")
 class LiveSubtitleTrackPublisher(
     private val cacheRootDir: File,
-    private val trackController: TrackController,
+    trackController: TrackController,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
 
@@ -67,9 +66,7 @@ class LiveSubtitleTrackPublisher(
                 return null
             }
 
-            if (parsedCues.isNotEmpty()) {
-                mountTrackLocked(srtFile)
-            }
+            isMounted = false
             return CachedSubtitleSnapshot(
                 cues = parsedCues,
                 coveredIntervals = coveredIntervals,
@@ -77,6 +74,7 @@ class LiveSubtitleTrackPublisher(
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun publish(
         cues: List<LiveSubtitleCue>,
         coveredIntervals: List<Pair<Long, Long>>,
@@ -91,16 +89,10 @@ class LiveSubtitleTrackPublisher(
             writeCoveredIntervals(coveredFile, coveredIntervals)
             val srtText = SrtFormatter.format(cues, bilingual = bilingual)
             if (srtText.isBlank()) return
-            if (isMounted && !forceReload && srtText == lastPublishedSrtText) return
+            if (!forceReload && srtText == lastPublishedSrtText) return
 
             writeAtomically(srtFile, srtText)
             lastPublishedSrtText = srtText
-            if (!isMounted) {
-                mountTrackLocked(srtFile)
-            } else {
-                val trackId = findMountedTrackId()
-                trackController.reloadSubtitle(trackId)
-            }
         }
     }
 
@@ -110,37 +102,12 @@ class LiveSubtitleTrackPublisher(
         }
     }
 
-    private fun mountTrackLocked(srtFile: File) {
-        trackController.addSubtitle(
-            path = srtFile.absolutePath,
-            select = true,
-            title = AI_TRACK_TITLE,
-        )
-        isMounted = true
-    }
-
     private fun detachLocked() {
-        if (isMounted) {
-            val trackId = findMountedTrackId()
-            if (trackId != null) {
-                trackController.removeSubtitle(trackId)
-            }
-        }
         isMounted = false
         activeHash = null
         activeSrtFile = null
         activeCoveredFile = null
         lastPublishedSrtText = null
-    }
-
-    private fun findMountedTrackId(): Int? {
-        val fileName = activeSrtFile?.name
-        return trackController.tracks.value.firstOrNull { track ->
-            track.type == TrackType.SUBTITLE && (
-                track.title == AI_TRACK_TITLE ||
-                    (fileName != null && track.title?.contains(fileName) == true)
-                )
-        }?.id
     }
 
     private fun writeAtomically(target: File, content: String) {

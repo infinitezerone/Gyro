@@ -81,7 +81,7 @@ class LiveSubtitleTrackPublisherTest {
     }
 
     @Test
-    fun publish_mountsOnceThrottlesReloadAndSecondPlayHydratesCache() {
+    fun publish_persistsSilentlyWithoutMpvReloadAndSecondPlayHydratesCache() {
         var nowMs = 10_000L
         val trackController = FakeTrackController()
         val cacheRoot = tempFolder.newFolder("cache")
@@ -94,38 +94,21 @@ class LiveSubtitleTrackPublisherTest {
         assertNull(publisher.prepareSession("file:///ep1.mkv|1|ja|zh-CN", bilingual = true))
         assertFalse(publisher.isMounted)
 
-        // Same cues do not trigger redundant reload
         val cue1 = LiveSubtitleCue(0L, 2_000L, "Line 1", "第一句")
         publisher.publish(listOf(cue1), listOf(0L to 5_000L), bilingual = true)
-        assertTrue(publisher.isMounted)
-        assertEquals(1, trackController.added.size)
+        assertFalse(publisher.isMounted)
+        assertEquals(0, trackController.added.size)
         assertEquals(0, trackController.reloaded.size)
 
-        publisher.publish(listOf(cue1), listOf(0L to 6_000L), bilingual = true)
-        assertEquals(0, trackController.reloaded.size)
-
-        // Simulate mpv naming external subtitle track by filename instead of title
-        val srtName = java.io.File(trackController.added.first().first).name
-        trackController.tracks.value = listOf(
-            TrackInfo(
-                id = 99,
-                type = TrackType.SUBTITLE,
-                title = srtName,
-                lang = null,
-                isSelected = true,
-            ),
-        )
-
-        // Changed cues ALWAYS trigger reloadSubtitle(99) immediately (never dropped)
         val cue2 = LiveSubtitleCue(2_500L, 4_000L, "Line 2", "第二句")
         publisher.publish(listOf(cue1, cue2), listOf(0L to 10_000L), bilingual = true)
-        assertEquals(listOf<Int?>(99), trackController.reloaded)
+        assertEquals(0, trackController.reloaded.size)
 
         publisher.detach()
         assertFalse(publisher.isMounted)
-        assertEquals(listOf<Int?>(99), trackController.removed)
+        assertEquals(0, trackController.removed.size)
 
-        // Second play of the same session hydrates from disk immediately
+        // Second play of the same session hydrates cues & covered intervals from disk
         val secondPublisher = LiveSubtitleTrackPublisher(
             cacheRootDir = cacheRoot,
             trackController = trackController,
@@ -135,7 +118,6 @@ class LiveSubtitleTrackPublisherTest {
         assertNotNull(snapshot)
         assertEquals(2, snapshot!!.cues.size)
         assertEquals(listOf(0L to 10_000L), snapshot.coveredIntervals)
-        assertTrue(secondPublisher.isMounted)
-        assertEquals(2, trackController.added.size)
+        assertFalse(secondPublisher.isMounted)
     }
 }
