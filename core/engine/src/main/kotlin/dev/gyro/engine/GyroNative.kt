@@ -120,6 +120,25 @@ internal object GyroNative {
 
     external fun cancelAudioExtraction()
 
+    // ---------- Persistent FFmpeg Audio Stream (AI Subtitles) ----------
+    external fun openFfmpegAudioStream(
+        uri: String,
+        fd: Int,
+        audioTrackIndex: Int,
+        startMs: Long,
+        httpHeaders: String?
+    ): Long
+
+    external fun readFfmpegAudioStream(
+        handle: Long,
+        maxSamples: Int,
+        outRangeMs: LongArray
+    ): ByteArray?
+
+    external fun seekFfmpegAudioStream(handle: Long, positionMs: Long): Boolean
+    external fun cancelFfmpegAudioStream(handle: Long)
+    external fun closeFfmpegAudioStream(handle: Long)
+
     // ---------- Native Callback Dispatchers (Called from Rust) ----------
 
     @JvmStatic

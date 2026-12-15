@@ -85,6 +85,8 @@ interface PlayerEngine {
     val shaders: ShaderExtension
     val audioPcmExtractor: AudioPcmExtractor?
         get() = null
+    val audioPcmStreamFactory: AudioPcmStreamFactory?
+        get() = null
     val onDeviceSpeechRuntime: OnDeviceSpeechRuntime?
         get() = null
     val activeHttpHeaderFields: String?

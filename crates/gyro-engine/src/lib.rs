@@ -9,6 +9,7 @@
 
 pub mod audio_extract;
 pub mod events;
+pub mod ffmpeg_audio;
 pub mod jni;
 pub mod logic;
 pub mod mpv;

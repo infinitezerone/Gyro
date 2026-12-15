@@ -1,0 +1,650 @@
+#include <dlfcn.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/avutil.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/dict.h>
+#include <libavutil/error.h>
+#include <libavutil/frame.h>
+#include <libavutil/mathematics.h>
+#include <libavutil/mem.h>
+#include <libavutil/opt.h>
+#include <libavutil/samplefmt.h>
+#include <libswresample/swresample.h>
+
+#define GYRO_TARGET_SAMPLE_RATE 16000
+#define GYRO_AVIO_BUF_SIZE 32768
+
+typedef struct {
+    int loaded;
+    char init_err[256];
+
+    unsigned (*avformat_version)(void);
+    unsigned (*avcodec_version)(void);
+    unsigned (*avutil_version)(void);
+    unsigned (*swresample_version)(void);
+
+    AVFormatContext *(*avformat_alloc_context)(void);
+    int (*avformat_open_input)(AVFormatContext **ps, const char *url, const AVInputFormat *fmt, AVDictionary **options);
+    int (*avformat_find_stream_info)(AVFormatContext *ic, AVDictionary **options);
+    int (*av_find_best_stream)(AVFormatContext *ic, enum AVMediaType type, int wanted_stream_nb, int related_stream, const AVCodec **decoder_ret, int flags);
+    int (*av_read_frame)(AVFormatContext *s, AVPacket *pkt);
+    int (*av_seek_frame)(AVFormatContext *s, int stream_index, int64_t timestamp, int flags);
+    void (*avformat_close_input)(AVFormatContext **s);
+    void (*avformat_free_context)(AVFormatContext *s);
+
+    AVIOContext *(*avio_alloc_context)(
+        unsigned char *buffer,
+        int buffer_size,
+        int write_flag,
+        void *opaque,
+        int (*read_packet)(void *opaque, uint8_t *buf, int buf_size),
+        int (*write_packet)(void *opaque, const uint8_t *buf, int buf_size),
+        int64_t (*seek)(void *opaque, int64_t offset, int whence));
+    void (*avio_context_free)(AVIOContext **s);
+
+    const AVCodec *(*avcodec_find_decoder)(enum AVCodecID id);
+    AVCodecContext *(*avcodec_alloc_context3)(const AVCodec *codec);
+    int (*avcodec_parameters_to_context)(AVCodecContext *codec, const AVCodecParameters *par);
+    int (*avcodec_open2)(AVCodecContext *avctx, const AVCodec *codec, AVDictionary **options);
+    int (*avcodec_send_packet)(AVCodecContext *avctx, const AVPacket *avpkt);
+    int (*avcodec_receive_frame)(AVCodecContext *avctx, AVFrame *frame);
+    void (*avcodec_flush_buffers)(AVCodecContext *avctx);
+    void (*avcodec_free_context)(AVCodecContext **avctx);
+
+    AVPacket *(*av_packet_alloc)(void);
+    void (*av_packet_free)(AVPacket **pkt);
+    void (*av_packet_unref)(AVPacket *pkt);
+
+    AVFrame *(*av_frame_alloc)(void);
+    void (*av_frame_free)(AVFrame **frame);
+    void (*av_frame_unref)(AVFrame *frame);
+
+    int (*av_dict_set)(AVDictionary **pm, const char *key, const char *value, int flags);
+    void (*av_dict_free)(AVDictionary **m);
+
+    void *(*av_malloc)(size_t size);
+    void (*av_free)(void *ptr);
+    int (*av_strerror)(int errnum, char *errbuf, size_t errbuf_size);
+    int64_t (*av_rescale_q)(int64_t a, AVRational bq, AVRational cq);
+    void (*av_channel_layout_default)(AVChannelLayout *ch_layout, int nb_channels);
+    void (*av_channel_layout_uninit)(AVChannelLayout *channel_layout);
+    int (*av_channel_layout_copy)(AVChannelLayout *dst, const AVChannelLayout *src);
+
+    int (*swr_alloc_set_opts2)(
+        struct SwrContext **ps,
+        const AVChannelLayout *out_ch_layout,
+        enum AVSampleFormat out_sample_fmt,
+        int out_sample_rate,
+        const AVChannelLayout *in_ch_layout,
+        enum AVSampleFormat in_sample_fmt,
+        int in_sample_rate,
+        int log_offset,
+        void *log_ctx);
+    int (*swr_init)(struct SwrContext *s);
+    int (*swr_convert)(struct SwrContext *s, uint8_t * const *out, int out_count, const uint8_t * const *in, int in_count);
+    int (*swr_get_out_samples)(struct SwrContext *s, int in_samples);
+    void (*swr_free)(struct SwrContext **s);
+} FfmpegApi;
+
+static FfmpegApi g_ff;
+static pthread_once_t g_ff_once = PTHREAD_ONCE_INIT;
+
+static void set_err(char *err_buf, size_t err_cap, const char *msg) {
+    if (err_buf && err_cap > 0) {
+        snprintf(err_buf, err_cap, "%s", msg ? msg : "unknown error");
+    }
+}
+
+static void set_av_err(char *err_buf, size_t err_cap, const char *prefix, int code) {
+    char av_msg[128] = {0};
+    if (g_ff.av_strerror) {
+        g_ff.av_strerror(code, av_msg, sizeof(av_msg));
+    } else {
+        snprintf(av_msg, sizeof(av_msg), "err=%d", code);
+    }
+    if (err_buf && err_cap > 0) {
+        snprintf(err_buf, err_cap, "%s: %s (%d)", prefix, av_msg, code);
+    }
+}
+
+#define LOAD_SYM(lib, field)                                                       \
+    do {                                                                           \
+        g_ff.field = dlsym((lib), #field);                                         \
+        if (!g_ff.field) {                                                         \
+            snprintf(g_ff.init_err, sizeof(g_ff.init_err),                         \
+                     "missing FFmpeg symbol: %s", #field);                         \
+            return;                                                                \
+        }                                                                          \
+    } while (0)
+
+static void init_ffmpeg_api(void) {
+    void *avutil = dlopen("libavutil.so", RTLD_NOW | RTLD_LOCAL);
+    void *swr = dlopen("libswresample.so", RTLD_NOW | RTLD_LOCAL);
+    void *avcodec = dlopen("libavcodec.so", RTLD_NOW | RTLD_LOCAL);
+    void *avformat = dlopen("libavformat.so", RTLD_NOW | RTLD_LOCAL);
+    if (!avutil || !swr || !avcodec || !avformat) {
+        snprintf(g_ff.init_err, sizeof(g_ff.init_err),
+                 "dlopen FFmpeg failed: %s", dlerror());
+        return;
+    }
+
+    LOAD_SYM(avformat, avformat_version);
+    LOAD_SYM(avcodec, avcodec_version);
+    LOAD_SYM(avutil, avutil_version);
+    LOAD_SYM(swr, swresample_version);
+
+    if ((g_ff.avformat_version() >> 16) != LIBAVFORMAT_VERSION_MAJOR ||
+        (g_ff.avcodec_version() >> 16) != LIBAVCODEC_VERSION_MAJOR ||
+        (g_ff.avutil_version() >> 16) != LIBAVUTIL_VERSION_MAJOR ||
+        (g_ff.swresample_version() >> 16) != LIBSWRESAMPLE_VERSION_MAJOR) {
+        snprintf(g_ff.init_err, sizeof(g_ff.init_err),
+                 "FFmpeg ABI mismatch: runtime=(%u,%u,%u,%u) headers=(%u,%u,%u,%u)",
+                 g_ff.avformat_version() >> 16,
+                 g_ff.avcodec_version() >> 16,
+                 g_ff.avutil_version() >> 16,
+                 g_ff.swresample_version() >> 16,
+                 (unsigned)LIBAVFORMAT_VERSION_MAJOR,
+                 (unsigned)LIBAVCODEC_VERSION_MAJOR,
+                 (unsigned)LIBAVUTIL_VERSION_MAJOR,
+                 (unsigned)LIBSWRESAMPLE_VERSION_MAJOR);
+        return;
+    }
+
+    LOAD_SYM(avformat, avformat_alloc_context);
+    LOAD_SYM(avformat, avformat_open_input);
+    LOAD_SYM(avformat, avformat_find_stream_info);
+    LOAD_SYM(avformat, av_find_best_stream);
+    LOAD_SYM(avformat, av_read_frame);
+    LOAD_SYM(avformat, av_seek_frame);
+    LOAD_SYM(avformat, avformat_close_input);
+    LOAD_SYM(avformat, avformat_free_context);
+    LOAD_SYM(avformat, avio_alloc_context);
+    LOAD_SYM(avformat, avio_context_free);
+
+    LOAD_SYM(avcodec, avcodec_find_decoder);
+    LOAD_SYM(avcodec, avcodec_alloc_context3);
+    LOAD_SYM(avcodec, avcodec_parameters_to_context);
+    LOAD_SYM(avcodec, avcodec_open2);
+    LOAD_SYM(avcodec, avcodec_send_packet);
+    LOAD_SYM(avcodec, avcodec_receive_frame);
+    LOAD_SYM(avcodec, avcodec_flush_buffers);
+    LOAD_SYM(avcodec, avcodec_free_context);
+    LOAD_SYM(avcodec, av_packet_alloc);
+    LOAD_SYM(avcodec, av_packet_free);
+    LOAD_SYM(avcodec, av_packet_unref);
+
+    LOAD_SYM(avutil, av_frame_alloc);
+    LOAD_SYM(avutil, av_frame_free);
+    LOAD_SYM(avutil, av_frame_unref);
+    LOAD_SYM(avutil, av_dict_set);
+    LOAD_SYM(avutil, av_dict_free);
+    LOAD_SYM(avutil, av_malloc);
+    LOAD_SYM(avutil, av_free);
+    LOAD_SYM(avutil, av_strerror);
+    LOAD_SYM(avutil, av_rescale_q);
+    LOAD_SYM(avutil, av_channel_layout_default);
+    LOAD_SYM(avutil, av_channel_layout_uninit);
+    LOAD_SYM(avutil, av_channel_layout_copy);
+
+    LOAD_SYM(swr, swr_alloc_set_opts2);
+    LOAD_SYM(swr, swr_init);
+    LOAD_SYM(swr, swr_convert);
+    LOAD_SYM(swr, swr_get_out_samples);
+    LOAD_SYM(swr, swr_free);
+
+    g_ff.loaded = 1;
+}
+
+typedef struct GyroFfmpegAudioStream {
+    AVFormatContext *fmt_ctx;
+    AVIOContext *avio_ctx;
+    AVCodecContext *dec_ctx;
+    struct SwrContext *swr_ctx;
+    AVPacket *pkt;
+    AVFrame *frame;
+
+    int fd;
+    int audio_stream_idx;
+    AVRational time_base;
+    atomic_int cancelled;
+
+    int16_t *pcm_buf;
+    int pcm_cap;
+    int pcm_len;
+    int pcm_head;
+    int64_t pcm_start_ms;
+    int64_t next_expected_ms;
+    int64_t seek_discard_before_ms;
+
+    int demux_eof;
+    int dec_flushed;
+    int swr_flushed;
+} GyroFfmpegAudioStream;
+
+static int fd_read_packet(void *opaque, uint8_t *buf, int buf_size) {
+    GyroFfmpegAudioStream *s = (GyroFfmpegAudioStream *)opaque;
+    if (!s || s->fd < 0) return AVERROR_EOF;
+    if (atomic_load_explicit(&s->cancelled, memory_order_acquire)) return AVERROR_EXIT;
+    ssize_t n;
+    do {
+        n = read(s->fd, buf, (size_t)buf_size);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) return AVERROR(errno);
+    if (n == 0) return AVERROR_EOF;
+    return (int)n;
+}
+
+static int64_t fd_seek(void *opaque, int64_t offset, int whence) {
+    GyroFfmpegAudioStream *s = (GyroFfmpegAudioStream *)opaque;
+    if (!s || s->fd < 0) return -1;
+    if (whence == AVSEEK_SIZE) {
+        off_t cur = lseek(s->fd, 0, SEEK_CUR);
+        if (cur < 0) return -1;
+        off_t end = lseek(s->fd, 0, SEEK_END);
+        lseek(s->fd, cur, SEEK_SET);
+        return (int64_t)end;
+    }
+    int real_whence = whence & ~AVSEEK_FORCE;
+    off_t res = lseek(s->fd, (off_t)offset, real_whence);
+    return (res < 0) ? AVERROR(errno) : (int64_t)res;
+}
+
+static int interrupt_cb(void *opaque) {
+    GyroFfmpegAudioStream *s = (GyroFfmpegAudioStream *)opaque;
+    return s && atomic_load_explicit(&s->cancelled, memory_order_acquire) ? 1 : 0;
+}
+
+static int select_audio_stream_index(AVFormatContext *fmt, int audio_track_1based) {
+    if (audio_track_1based > 0) {
+        int seen = 0;
+        for (unsigned i = 0; i < fmt->nb_streams; i++) {
+            if (fmt->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+                seen++;
+                if (seen == audio_track_1based) {
+                    return (int)i;
+                }
+            }
+        }
+    }
+    return g_ff.av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
+}
+
+static int is_http_uri(const char *uri) {
+    return uri && (strncmp(uri, "http://", 7) == 0 || strncmp(uri, "https://", 8) == 0);
+}
+
+static int ensure_pcm_capacity(GyroFfmpegAudioStream *s, int needed_samples) {
+    if (s->pcm_head > 0) {
+        int remaining = s->pcm_len - s->pcm_head;
+        if (remaining > 0) {
+            memmove(s->pcm_buf, s->pcm_buf + s->pcm_head, (size_t)remaining * sizeof(int16_t));
+        }
+        s->pcm_len = remaining;
+        s->pcm_head = 0;
+    }
+    if (s->pcm_len + needed_samples <= s->pcm_cap) return 0;
+    int new_cap = s->pcm_cap > 0 ? s->pcm_cap : 16384;
+    while (new_cap < s->pcm_len + needed_samples) {
+        new_cap *= 2;
+    }
+    int16_t *next = (int16_t *)realloc(s->pcm_buf, (size_t)new_cap * sizeof(int16_t));
+    if (!next) return AVERROR(ENOMEM);
+    s->pcm_buf = next;
+    s->pcm_cap = new_cap;
+    return 0;
+}
+
+static void append_resampled_samples(
+    GyroFfmpegAudioStream *s,
+    const uint8_t * const *in_data,
+    int in_samples,
+    int64_t frame_pts_ms
+) {
+    int max_out = g_ff.swr_get_out_samples(s->swr_ctx, in_samples);
+    if (max_out <= 0) return;
+    if (ensure_pcm_capacity(s, max_out) < 0) return;
+
+    uint8_t *out_ptr = (uint8_t *)(s->pcm_buf + s->pcm_len);
+    int converted = g_ff.swr_convert(s->swr_ctx, &out_ptr, max_out, in_data, in_samples);
+    if (converted <= 0) return;
+
+    if (s->pcm_len == s->pcm_head) {
+        s->pcm_start_ms = frame_pts_ms;
+    }
+
+    int start_offset = 0;
+    if (s->seek_discard_before_ms > 0) {
+        int64_t chunk_end_ms = frame_pts_ms + ((int64_t)converted * 1000LL) / GYRO_TARGET_SAMPLE_RATE;
+        if (chunk_end_ms <= s->seek_discard_before_ms) {
+            return;
+        }
+        if (frame_pts_ms < s->seek_discard_before_ms) {
+            int64_t skip_ms = s->seek_discard_before_ms - frame_pts_ms;
+            start_offset = (int)((skip_ms * GYRO_TARGET_SAMPLE_RATE) / 1000LL);
+            if (start_offset >= converted) return;
+            s->pcm_start_ms = s->seek_discard_before_ms;
+        }
+        s->seek_discard_before_ms = 0;
+    }
+
+    if (start_offset > 0) {
+        int kept = converted - start_offset;
+        memmove(s->pcm_buf + s->pcm_len, s->pcm_buf + s->pcm_len + start_offset, (size_t)kept * sizeof(int16_t));
+        s->pcm_len += kept;
+    } else {
+        s->pcm_len += converted;
+    }
+    s->next_expected_ms = s->pcm_start_ms + ((int64_t)(s->pcm_len - s->pcm_head) * 1000LL) / GYRO_TARGET_SAMPLE_RATE;
+}
+
+void gyro_ff_audio_close(GyroFfmpegAudioStream *s) {
+    if (!s) return;
+    if (s->pkt) g_ff.av_packet_free(&s->pkt);
+    if (s->frame) g_ff.av_frame_free(&s->frame);
+    if (s->swr_ctx) g_ff.swr_free(&s->swr_ctx);
+    if (s->dec_ctx) g_ff.avcodec_free_context(&s->dec_ctx);
+    if (s->fmt_ctx) g_ff.avformat_close_input(&s->fmt_ctx);
+    if (s->avio_ctx) {
+        if (s->avio_ctx->buffer) {
+            g_ff.av_free(s->avio_ctx->buffer);
+            s->avio_ctx->buffer = NULL;
+        }
+        g_ff.avio_context_free(&s->avio_ctx);
+    }
+    free(s->pcm_buf);
+    free(s);
+}
+
+int gyro_ff_audio_seek(GyroFfmpegAudioStream *s, int64_t target_ms, char *err_buf, size_t err_cap) {
+    if (!s || !s->fmt_ctx || !s->dec_ctx) {
+        set_err(err_buf, err_cap, "stream is not open");
+        return -1;
+    }
+    int64_t clamped_ms = target_ms < 0 ? 0 : target_ms;
+    AVRational ms_tb = {1, 1000};
+    int64_t ts = g_ff.av_rescale_q(clamped_ms, ms_tb, s->time_base);
+    int rc = g_ff.av_seek_frame(s->fmt_ctx, s->audio_stream_idx, ts, AVSEEK_FLAG_BACKWARD);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "av_seek_frame", rc);
+        return rc;
+    }
+    g_ff.avcodec_flush_buffers(s->dec_ctx);
+    if (s->swr_ctx) {
+        g_ff.swr_init(s->swr_ctx);
+    }
+    s->pcm_head = 0;
+    s->pcm_len = 0;
+    s->pcm_start_ms = clamped_ms;
+    s->next_expected_ms = clamped_ms;
+    s->seek_discard_before_ms = clamped_ms;
+    s->demux_eof = 0;
+    s->dec_flushed = 0;
+    s->swr_flushed = 0;
+    return 0;
+}
+
+GyroFfmpegAudioStream *gyro_ff_audio_open(
+    const char *uri,
+    int fd,
+    int audio_track_1based,
+    int64_t start_ms,
+    const char *headers_crlf,
+    char *err_buf,
+    size_t err_cap
+) {
+    pthread_once(&g_ff_once, init_ffmpeg_api);
+    if (!g_ff.loaded) {
+        set_err(err_buf, err_cap, g_ff.init_err);
+        return NULL;
+    }
+
+    GyroFfmpegAudioStream *s = (GyroFfmpegAudioStream *)calloc(1, sizeof(GyroFfmpegAudioStream));
+    if (!s) {
+        set_err(err_buf, err_cap, "oom allocating stream");
+        return NULL;
+    }
+    s->fd = fd;
+    s->audio_stream_idx = -1;
+    atomic_init(&s->cancelled, 0);
+
+    s->fmt_ctx = g_ff.avformat_alloc_context();
+    s->pkt = g_ff.av_packet_alloc();
+    s->frame = g_ff.av_frame_alloc();
+    if (!s->fmt_ctx || !s->pkt || !s->frame) {
+        set_err(err_buf, err_cap, "failed to allocate FFmpeg contexts");
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+
+    s->fmt_ctx->interrupt_callback.callback = interrupt_cb;
+    s->fmt_ctx->interrupt_callback.opaque = s;
+
+    AVDictionary *opts = NULL;
+    if (fd >= 0) {
+        unsigned char *avio_buf = (unsigned char *)g_ff.av_malloc(GYRO_AVIO_BUF_SIZE);
+        if (!avio_buf) {
+            set_err(err_buf, err_cap, "oom allocating avio buffer");
+            gyro_ff_audio_close(s);
+            return NULL;
+        }
+        s->avio_ctx = g_ff.avio_alloc_context(
+            avio_buf, GYRO_AVIO_BUF_SIZE, 0, s, fd_read_packet, NULL, fd_seek);
+        if (!s->avio_ctx) {
+            g_ff.av_free(avio_buf);
+            set_err(err_buf, err_cap, "avio_alloc_context failed");
+            gyro_ff_audio_close(s);
+            return NULL;
+        }
+        s->fmt_ctx->pb = s->avio_ctx;
+    } else if (is_http_uri(uri)) {
+        g_ff.av_dict_set(&opts, "reconnect", "1", 0);
+        g_ff.av_dict_set(&opts, "reconnect_streamed", "1", 0);
+        g_ff.av_dict_set(&opts, "reconnect_delay_max", "3", 0);
+        g_ff.av_dict_set(&opts, "rw_timeout", "15000000", 0);
+        if (headers_crlf && headers_crlf[0] != '\0') {
+            g_ff.av_dict_set(&opts, "headers", headers_crlf, 0);
+        }
+    }
+
+    const char *open_target = (fd >= 0) ? NULL : uri;
+    int rc = g_ff.avformat_open_input(&s->fmt_ctx, open_target, NULL, &opts);
+    g_ff.av_dict_free(&opts);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "avformat_open_input", rc);
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+
+    rc = g_ff.avformat_find_stream_info(s->fmt_ctx, NULL);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "avformat_find_stream_info", rc);
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+
+    int stream_idx = select_audio_stream_index(s->fmt_ctx, audio_track_1based);
+    if (stream_idx < 0) {
+        set_err(err_buf, err_cap, "no audio stream found");
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+    s->audio_stream_idx = stream_idx;
+    AVStream *st = s->fmt_ctx->streams[stream_idx];
+    s->time_base = st->time_base;
+
+    const AVCodec *codec = g_ff.avcodec_find_decoder(st->codecpar->codec_id);
+    if (!codec) {
+        set_err(err_buf, err_cap, "audio decoder not found");
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+    s->dec_ctx = g_ff.avcodec_alloc_context3(codec);
+    if (!s->dec_ctx) {
+        set_err(err_buf, err_cap, "avcodec_alloc_context3 failed");
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+    rc = g_ff.avcodec_parameters_to_context(s->dec_ctx, st->codecpar);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "avcodec_parameters_to_context", rc);
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+    s->dec_ctx->pkt_timebase = st->time_base;
+    rc = g_ff.avcodec_open2(s->dec_ctx, codec, NULL);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "avcodec_open2", rc);
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+
+    AVChannelLayout in_layout = {0};
+    if (s->dec_ctx->ch_layout.nb_channels > 0) {
+        g_ff.av_channel_layout_copy(&in_layout, &s->dec_ctx->ch_layout);
+    } else {
+        g_ff.av_channel_layout_default(&in_layout, 2);
+    }
+    AVChannelLayout out_layout = AV_CHANNEL_LAYOUT_MONO;
+    rc = g_ff.swr_alloc_set_opts2(
+        &s->swr_ctx,
+        &out_layout,
+        AV_SAMPLE_FMT_S16,
+        GYRO_TARGET_SAMPLE_RATE,
+        &in_layout,
+        s->dec_ctx->sample_fmt,
+        s->dec_ctx->sample_rate > 0 ? s->dec_ctx->sample_rate : GYRO_TARGET_SAMPLE_RATE,
+        0,
+        NULL);
+    g_ff.av_channel_layout_uninit(&in_layout);
+    if (rc < 0 || !s->swr_ctx) {
+        set_av_err(err_buf, err_cap, "swr_alloc_set_opts2", rc);
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+    rc = g_ff.swr_init(s->swr_ctx);
+    if (rc < 0) {
+        set_av_err(err_buf, err_cap, "swr_init", rc);
+        gyro_ff_audio_close(s);
+        return NULL;
+    }
+
+    if (start_ms > 0) {
+        if (gyro_ff_audio_seek(s, start_ms, err_buf, err_cap) < 0) {
+            gyro_ff_audio_close(s);
+            return NULL;
+        }
+    }
+    return s;
+}
+
+int gyro_ff_audio_read(
+    GyroFfmpegAudioStream *s,
+    int16_t *out_buf,
+    int max_samples,
+    int64_t *out_start_ms,
+    int64_t *out_end_ms,
+    char *err_buf,
+    size_t err_cap
+) {
+    if (!s || !out_buf || max_samples <= 0) {
+        set_err(err_buf, err_cap, "invalid read arguments");
+        return -1;
+    }
+
+    AVRational ms_tb = {1, 1000};
+    while ((s->pcm_len - s->pcm_head) < max_samples && !s->swr_flushed) {
+        if (atomic_load_explicit(&s->cancelled, memory_order_acquire)) {
+            set_err(err_buf, err_cap, "cancelled");
+            return -1;
+        }
+
+        int recv_rc = g_ff.avcodec_receive_frame(s->dec_ctx, s->frame);
+        if (recv_rc == 0) {
+            int64_t pts = s->frame->best_effort_timestamp;
+            int64_t pts_ms = (pts != AV_NOPTS_VALUE)
+                ? g_ff.av_rescale_q(pts, s->time_base, ms_tb)
+                : s->next_expected_ms;
+            if (pts_ms < 0) pts_ms = 0;
+            append_resampled_samples(
+                s, (const uint8_t * const *)s->frame->extended_data, s->frame->nb_samples, pts_ms);
+            g_ff.av_frame_unref(s->frame);
+            continue;
+        }
+        if (recv_rc == AVERROR_EOF) {
+            append_resampled_samples(s, NULL, 0, s->next_expected_ms);
+            s->swr_flushed = 1;
+            break;
+        }
+        if (recv_rc != AVERROR(EAGAIN)) {
+            set_av_err(err_buf, err_cap, "avcodec_receive_frame", recv_rc);
+            return -1;
+        }
+
+        if (s->demux_eof) {
+            if (!s->dec_flushed) {
+                g_ff.avcodec_send_packet(s->dec_ctx, NULL);
+                s->dec_flushed = 1;
+                continue;
+            }
+            s->swr_flushed = 1;
+            break;
+        }
+
+        int read_rc = g_ff.av_read_frame(s->fmt_ctx, s->pkt);
+        if (read_rc == AVERROR_EOF) {
+            s->demux_eof = 1;
+            g_ff.avcodec_send_packet(s->dec_ctx, NULL);
+            s->dec_flushed = 1;
+            continue;
+        }
+        if (read_rc < 0) {
+            set_av_err(err_buf, err_cap, "av_read_frame", read_rc);
+            return -1;
+        }
+        if (s->pkt->stream_index == s->audio_stream_idx) {
+            int send_rc = g_ff.avcodec_send_packet(s->dec_ctx, s->pkt);
+            if (send_rc < 0 && send_rc != AVERROR(EAGAIN)) {
+                g_ff.av_packet_unref(s->pkt);
+                set_av_err(err_buf, err_cap, "avcodec_send_packet", send_rc);
+                return -1;
+            }
+        }
+        g_ff.av_packet_unref(s->pkt);
+    }
+
+    int avail = s->pcm_len - s->pcm_head;
+    if (avail <= 0) {
+        return 0;
+    }
+    int to_copy = avail < max_samples ? avail : max_samples;
+    memcpy(out_buf, s->pcm_buf + s->pcm_head, (size_t)to_copy * sizeof(int16_t));
+
+    int64_t start_ms = s->pcm_start_ms;
+    int64_t dur_ms = ((int64_t)to_copy * 1000LL) / GYRO_TARGET_SAMPLE_RATE;
+    if (out_start_ms) *out_start_ms = start_ms;
+    if (out_end_ms) *out_end_ms = start_ms + (dur_ms > 0 ? dur_ms : 1);
+
+    s->pcm_head += to_copy;
+    s->pcm_start_ms += dur_ms;
+    if (s->pcm_head >= s->pcm_len) {
+        s->pcm_head = 0;
+        s->pcm_len = 0;
+    }
+    return to_copy;
+}
+
+void gyro_ff_audio_cancel(GyroFfmpegAudioStream *s) {
+    if (s) {
+        atomic_store_explicit(&s->cancelled, 1, memory_order_release);
+    }
+}

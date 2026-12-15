@@ -126,6 +126,10 @@ class GyroPlayerEngine(
         context?.let { MpvAudioPcmExtractor(it) }
     }
 
+    override val audioPcmStreamFactory: dev.gyro.engine.api.AudioPcmStreamFactory? by lazy {
+        context?.let { FfmpegAudioPcmStreamFactory(it) }
+    }
+
     override val onDeviceSpeechRuntime: dev.gyro.engine.api.OnDeviceSpeechRuntime? by lazy {
         context?.let { SherpaOnnxSpeechRuntime(ioDispatcher) }
     }
