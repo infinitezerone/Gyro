@@ -153,12 +153,9 @@ internal class StreamingSubtitlePipeline(
         queue: Channel<SpeechWork>,
     ): Long {
         val spans = vadSession.feed(segment)
-        if (spans.isEmpty()) {
-            cache.markCovered(segment.startMs, segment.endMs)
-        } else {
-            for (span in spans) {
-                queue.send(SpeechWork(span = span, coveredThroughMs = maxOf(span.endMs, segment.endMs)))
-            }
+        cache.markCovered(segment.startMs, segment.endMs)
+        for (span in spans) {
+            queue.send(SpeechWork(span = span, coveredThroughMs = maxOf(span.endMs, segment.endMs)))
         }
         return segment.endMs
     }
@@ -193,7 +190,6 @@ internal class StreamingSubtitlePipeline(
                     val cues = params.transcriptionEngine.transcribe(item.span, params.config.sourceLanguage)
                     recognized += cues
                     consecutiveAsrFailures = 0
-                    cache.markCovered(item.span.startMs, item.span.endMs)
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
