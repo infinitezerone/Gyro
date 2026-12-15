@@ -11,14 +11,24 @@
   - 数据模型：`core/model/src/main/kotlin/dev/gyro/core/model/AiSubtitleModels.kt`（`AudioPcmSegment`、`LiveSubtitleCue`、`AiSubtitleConfig`、`AiSubtitleSessionState`、`SrtFormatter`）
   - 契约接口与时间轴缓存：`core/domain/src/main/kotlin/dev/gyro/core/domain/aisubtitle/AiSubtitleContracts.kt`、`LiveSubtitleTimelineCache.kt`
   - 超前窗口编排与切集/Seek 瞬时作废：`LiveSubtitleOrchestrator.kt`（单调递增 `sessionEpoch`）+ 单元测试
-- [x] **旁路无画面 `libmpv` 超前音频抽取器**（`crates/gyro-engine` / `:core:engine-api` / `:core:engine` / `:core:domain`）
-  - Rust 独立无画面实例（`vid=no`、`ao=pcm`、16kHz mono s16）：`crates/gyro-engine/src/audio_extract.rs`（含 RAII `HeadlessMpvGuard` 与可抢占取消 `cancel_audio_extraction()`）
-  - JNI 契约导出：`crates/gyro-engine/src/jni.rs`、`core/engine/src/main/kotlin/dev/gyro/engine/GyroNative.kt`
-  - Engine 抽象与实现：`AudioPcmExtractor.kt`、`MpvAudioPcmExtractor.kt`（`content://` 转 `fd://`、HTTP Header 编码、协程取消联动）+ Domain 适配 `EngineLookaheadAudioFeeder.kt` + 单元测试
+- [x] **旁路无画面 `libmpv` 超前音频抽取器**（保留作回退兜底）
+- [x] **持久单连接 FFmpeg 音频流 + 连续状态机 VAD**（`crates/gyro-engine/c/ffmpeg_audio_stream.c`、`ffmpeg_audio.rs`、`FfmpegAudioPcmStreamFactory.kt`、`StreamingSubtitlePipeline.kt`）
+  - 运行时 `dlopen` `libavformat`/`libavcodec`/`libavutil`/`libswresample`（主版本校验 `63`），支持 `http(s)` 自动重连、HTTP Headers 透传、`content://` `fd` 自定义 `AVIOContext`、精确 `AVFrame.pts`、`swr_convert` 重采样与样本级 Seek 裁剪
+  - 连续状态机 TEN/Silero VAD（`SherpaStreamingVadSession` + `150ms` 前后预卷）+ 生产者-消费者有界队列异步解码/识别
+- [x] **端侧内存与翻译可靠性加固**
+  - `OpenAiTranslationClient` 改为带 `id` 键值映射防错位，支持 HTTP 400 自动去掉 `response_format` 回退重试
+  - `LiveSubtitleTimelineCache` 相邻重叠改为裁剪而非删除整句；`stop()` 释放端侧 ONNX 内存、`ENDED` 保留缓存供导出
+  - 实时阶段走 Compose 内存层（0 `sub-reload` 掉帧与抽屉抖动），后台静默持久化 `.srt`/`.covered` 供二刷秒开
 
 ---
 
 ## 待办清单（TODO）
+
+### P6 · 已知问题与后续优化（2026-12-16 实机排查）
+- [ ] **修复缓存 Key 未隔离模型与 VAD 开关**：`AiSubtitleSessionController` 的 `cacheKey` 需补充 `backendKind`、`localModelId / asrModel` 与 `useSileroVad`，避免切换模型或关闭端侧 VAD 时继续命中旧 `.srt`/`.covered`
+- [ ] **排查极轻声/强 BGM 片段漏句（如 `14:03..14:06`）**：修完缓存 Key 后对比关闭 TEN-VAD 与切换 Whisper Turbo，确认是 VAD 阈值过严还是 Moonshine v2 模型漏识别
+- [ ] **翻译人名/专有名词漂移优化**：将当前播放媒体标题（`mediaTitle`）注入翻译上下文，减少同角色译名（如 `くるみ`）跨批飘移
+- [ ] **合入 `master` 前整理提交历史**：将 `feat/ai-live-subtitles` 上的调试修补提交 `squash` 为干净的垂直切片
 
 ### P0 · 旁路音频抽取实机/模拟器验证
 - [ ] 在模拟器与真机上验证打包的 `libmpv.so` 支持 `ao=pcm` 无头Headerless PCM 输出
