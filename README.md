@@ -19,11 +19,22 @@
   <img alt="Powered by mpv" height="20" src="https://img.shields.io/badge/Powered%20by-mpv-6F42C1?style=flat-square" />
 </p>
 
-<!-- Screenshots: add compressed .webp images under docs/assets/ and uncomment below
 <p align="center">
   <img src="docs/assets/player.webp" width="100%" alt="Gyro Player" />
 </p>
--->
+
+<details>
+<summary>More screenshots (Controls, Local Library, Settings)</summary>
+
+<p align="center">
+  <img src="docs/assets/controls.webp" width="100%" alt="Player Controls & Settings" />
+</p>
+
+| Local Library | Settings |
+| :---: | :---: |
+| <img src="docs/assets/library.webp" width="260" alt="Local Library" /> | <img src="docs/assets/settings.webp" width="260" alt="Settings" /> |
+
+</details>
 
 ---
 

@@ -19,11 +19,22 @@
   <img alt="Powered by mpv" height="20" src="https://img.shields.io/badge/Powered%20by-mpv-6F42C1?style=flat-square" />
 </p>
 
-<!-- 截图展示位：将压缩后的 .webp 截图放入 docs/assets/ 后取消下方注释即可
 <p align="center">
   <img src="docs/assets/player.webp" width="100%" alt="Gyro 播放界面" />
 </p>
--->
+
+<details>
+<summary>更多界面截图（播放控制面板、本地媒体库、设置）</summary>
+
+<p align="center">
+  <img src="docs/assets/controls.webp" width="100%" alt="播放控制与设置面板" />
+</p>
+
+| 本地媒体库 | 设置 |
+| :---: | :---: |
+| <img src="docs/assets/library.webp" width="260" alt="本地媒体库" /> | <img src="docs/assets/settings.webp" width="260" alt="设置界面" /> |
+
+</details>
 
 ---
 
