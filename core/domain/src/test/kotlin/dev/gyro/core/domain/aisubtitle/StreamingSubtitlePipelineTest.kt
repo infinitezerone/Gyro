@@ -209,4 +209,71 @@ class StreamingSubtitlePipelineTest {
         fallbackOrchestrator.stop()
         workerScope.cancel()
     }
+
+    @Test
+    fun duplicateSeekAtSamePositionDoesNotReopenStreamAndUntranscribedSpeechIsNotCovered() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        var openCount = 0
+        val fakeStream = object : AudioPcmStream {
+            private var idx = 0
+            override suspend fun readChunk(maxSamples: Int): AudioExtractResult {
+                return if (idx == 0) {
+                    idx++
+                    AudioExtractResult.Segment(AudioPcmSegment(10_000L, 11_000L, pcm16 = byteArrayOf(1, 2)))
+                } else {
+                    AudioExtractResult.EndOfStream
+                }
+            }
+
+            override suspend fun seek(positionMs: Long) = true
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        val fakeVad = object : StreamingVadSession {
+            override suspend fun feed(segment: AudioPcmSegment) = listOf(segment)
+            override suspend fun flush() = emptyList<AudioPcmSegment>()
+            override suspend fun reset() = Unit
+            override fun close() = Unit
+        }
+        val failingAsr = object : SpeechTranscriptionEngine {
+            override val id = "fail-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String): List<LiveSubtitleCue> {
+                throw IllegalStateException("asr transient")
+            }
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long): AudioPcmStream {
+                    openCount++
+                    return fakeStream
+                }
+            },
+            streamingVadFactory = StreamingVadFactory { fakeVad },
+        )
+
+        orchestrator.start("file:///demo.mkv", failingAsr, initialPositionMs = 10_000L)
+        orchestrator.onSeek(10_200L)
+        advanceUntilIdle()
+
+        // Duplicate onSeek within tolerance did not re-open the stream
+        assertEquals(1, openCount)
+        // Because ASR failed, 10_000..11_000 was NOT marked covered
+        assertTrue(orchestrator.snapshotCoveredIntervals().isEmpty())
+        orchestrator.stop()
+        workerScope.cancel()
+    }
 }

@@ -7,6 +7,7 @@ import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.SrtFormatter
 import dev.gyro.engine.api.AudioExtractResult
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -117,11 +118,11 @@ class LiveSubtitleOrchestrator(
         val isSeekJump = normalized < previous - SEEK_BACKWARD_TOLERANCE_MS ||
             normalized > previous + SEEK_FORWARD_JUMP_MS
 
-        playheadMs = normalized
         if (isSeekJump) {
             onSeek(normalized)
             return
         }
+        playheadMs = normalized
 
         if (_state.value is AiSubtitleSessionState.Running) {
             publishRunningState(engine)
@@ -132,6 +133,9 @@ class LiveSubtitleOrchestrator(
     fun onSeek(positionMs: Long) {
         val normalized = positionMs.coerceAtLeast(0L)
         val engine = activeTranscription ?: return
+        if (lookaheadJob?.isActive == true && abs(normalized - playheadMs) <= SEEK_BACKWARD_TOLERANCE_MS) {
+            return
+        }
         val epoch = sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
         wakeSignal = Channel(Channel.CONFLATED)

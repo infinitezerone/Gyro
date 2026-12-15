@@ -42,10 +42,18 @@ internal class StreamingSubtitlePipeline(
         val signal: Channel<Unit>,
     )
 
-    private data class SpeechWork(
-        val span: AudioPcmSegment,
-        val coveredThroughMs: Long,
-    )
+    private sealed interface PipelineItem {
+        data class Speech(
+            val span: AudioPcmSegment,
+            val coveredFromMs: Long,
+            val coveredToMs: Long,
+        ) : PipelineItem
+
+        data class Silence(
+            val startMs: Long,
+            val endMs: Long,
+        ) : PipelineItem
+    }
 
     suspend fun run(params: RunParams): Boolean {
         val initialStart = cache.nextUncoveredPositionMs(
@@ -60,7 +68,7 @@ internal class StreamingSubtitlePipeline(
         ) ?: return false
 
         val vadSession = streamingVadFactory?.openSession() ?: BufferedEnergyStreamingVad()
-        val queue = Channel<SpeechWork>(capacity = WORK_QUEUE_CAPACITY)
+        val queue = Channel<PipelineItem>(capacity = WORK_QUEUE_CAPACITY)
         onLog("stream open ok start=${initialStart}ms vad=${vadSession::class.simpleName}")
 
         try {
@@ -87,7 +95,7 @@ internal class StreamingSubtitlePipeline(
         params: RunParams,
         stream: AudioPcmStream,
         vadSession: StreamingVadSession,
-        queue: Channel<SpeechWork>,
+        queue: Channel<PipelineItem>,
         initialStartMs: Long,
     ) {
         var cursorMs = initialStartMs
@@ -150,46 +158,68 @@ internal class StreamingSubtitlePipeline(
     private suspend fun emitVadSpans(
         segment: AudioPcmSegment,
         vadSession: StreamingVadSession,
-        queue: Channel<SpeechWork>,
+        queue: Channel<PipelineItem>,
     ): Long {
         val spans = vadSession.feed(segment)
-        cache.markCovered(segment.startMs, segment.endMs)
-        for (span in spans) {
-            queue.send(SpeechWork(span = span, coveredThroughMs = maxOf(span.endMs, segment.endMs)))
+        if (spans.isEmpty()) {
+            queue.send(PipelineItem.Silence(segment.startMs, segment.endMs))
+        } else {
+            for (span in spans) {
+                queue.send(
+                    PipelineItem.Speech(
+                        span = span,
+                        coveredFromMs = minOf(segment.startMs, span.startMs),
+                        coveredToMs = maxOf(segment.endMs, span.endMs),
+                    ),
+                )
+            }
         }
         return segment.endMs
     }
 
     private suspend fun flushFinalVadSpans(
         vadSession: StreamingVadSession,
-        queue: Channel<SpeechWork>,
+        queue: Channel<PipelineItem>,
         cursorMs: Long,
     ) {
         val tail = vadSession.flush()
         for (span in tail) {
-            queue.send(SpeechWork(span = span, coveredThroughMs = maxOf(span.endMs, cursorMs)))
+            queue.send(
+                PipelineItem.Speech(
+                    span = span,
+                    coveredFromMs = span.startMs,
+                    coveredToMs = maxOf(span.endMs, cursorMs),
+                ),
+            )
         }
     }
 
     private suspend fun runConsumer(
         params: RunParams,
-        queue: Channel<SpeechWork>,
+        queue: Channel<PipelineItem>,
     ) {
         var consecutiveAsrFailures = 0
         for (first in queue) {
             if (!coroutineContextIsActive(params.epoch)) break
-            val leadMs = first.span.startMs - playheadProvider()
-            val batch = collectAdaptiveBatch(first, queue, leadMs)
+            if (first is PipelineItem.Silence) {
+                cache.markCovered(first.startMs, first.endMs)
+                publishState(params.transcriptionEngine)
+                continue
+            }
+            val firstSpeech = first as PipelineItem.Speech
+            val leadMs = firstSpeech.span.startMs - playheadProvider()
+            val batch = collectAdaptiveBatch(firstSpeech, queue, leadMs)
             val recognized = mutableListOf<LiveSubtitleCue>()
-            var maxCoveredEnd = first.coveredThroughMs
+            var maxCoveredEnd = firstSpeech.coveredToMs
 
             for (item in batch) {
                 if (!coroutineContextIsActive(params.epoch)) break
-                maxCoveredEnd = maxOf(maxCoveredEnd, item.coveredThroughMs)
+                maxCoveredEnd = maxOf(maxCoveredEnd, item.coveredToMs)
                 try {
                     val cues = params.transcriptionEngine.transcribe(item.span, params.config.sourceLanguage)
                     recognized += cues
                     consecutiveAsrFailures = 0
+                    cache.markCovered(item.coveredFromMs, item.coveredToMs)
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
@@ -208,14 +238,18 @@ internal class StreamingSubtitlePipeline(
     }
 
     private suspend fun collectAdaptiveBatch(
-        first: SpeechWork,
-        queue: Channel<SpeechWork>,
+        first: PipelineItem.Speech,
+        queue: Channel<PipelineItem>,
         leadMs: Long,
-    ): List<SpeechWork> {
+    ): List<PipelineItem.Speech> {
         val batch = mutableListOf(first)
         while (batch.size < MAX_CONSUMER_BATCH) {
             val next = queue.tryReceive().getOrNull() ?: break
-            batch += next
+            if (next is PipelineItem.Silence) {
+                cache.markCovered(next.startMs, next.endMs)
+                continue
+            }
+            batch += next as PipelineItem.Speech
         }
         if (leadMs < STEADY_LEAD_THRESHOLD_MS) return batch
 
@@ -225,7 +259,11 @@ internal class StreamingSubtitlePipeline(
             val next = withTimeoutOrNull(STEADY_BATCH_WAIT_MS) {
                 queue.receiveCatching().getOrNull()
             } ?: break
-            batch += next
+            if (next is PipelineItem.Silence) {
+                cache.markCovered(next.startMs, next.endMs)
+                continue
+            }
+            batch += next as PipelineItem.Speech
         }
         return batch
     }
