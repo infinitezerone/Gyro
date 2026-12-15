@@ -22,6 +22,7 @@ ABIS=(arm64-v8a x86_64)
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$repo_root/app/src/main/jniLibs"
+headers_dest="$repo_root/crates/gyro-engine/ffmpeg-include"
 base="https://github.com/$MPV_REPO/releases/download/$MPV_RELEASE"
 
 tmpdir="$(mktemp -d -t "mpv-libs-XXXXXX")"
@@ -87,5 +88,20 @@ for abi in "${ABIS[@]}"; do
   fi
   echo "   ok ($(du -sh "$target" | cut -f1))"
 done
+
+if [ "$FORCE" -ne 1 ] && [ -f "$headers_dest/libavformat/avformat.h" ]; then
+  echo "== ffmpeg-headers already present, skipping (pass --force to re-download)"
+else
+  headers_archive="$tmpdir/ffmpeg-headers.tar.gz"
+  echo "== ffmpeg-headers: downloading $MPV_RELEASE from $MPV_REPO"
+  if download_asset "ffmpeg-headers.tar.gz" "$headers_archive"; then
+    rm -rf "$headers_dest"
+    mkdir -p "$headers_dest"
+    tar -xzf "$headers_archive" -C "$headers_dest"
+    echo "   ok ($(du -sh "$headers_dest" | cut -f1))"
+  else
+    echo "!! Warning: ffmpeg-headers.tar.gz not found in $MPV_RELEASE; run build-mpv-libs workflow to publish it." >&2
+  fi
+fi
 
 echo "Done. libmpv $MPV_RELEASE is in app/src/main/jniLibs"

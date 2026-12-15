@@ -140,6 +140,16 @@ jobs:
 
           package_abi arm64 arm64-v8a aarch64-linux-android
           package_abi x86_64 x86_64 x86_64-linux-android
+
+          mkdir -p dist/ffmpeg-headers
+          cp -R \
+            mpv-android-src/buildscripts/prefix/arm64/include/libavformat \
+            mpv-android-src/buildscripts/prefix/arm64/include/libavcodec \
+            mpv-android-src/buildscripts/prefix/arm64/include/libavutil \
+            mpv-android-src/buildscripts/prefix/arm64/include/libswresample \
+            dist/ffmpeg-headers/
+          tar -czf dist/ffmpeg-headers.tar.gz -C dist/ffmpeg-headers .
+          rm -rf dist/ffmpeg-headers
           ls -lh dist/
 
       - name: Publish to GitHub Release (mpv-libs-latest)
@@ -151,11 +161,13 @@ jobs:
             gh release upload "$tag" \
               dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz \
               dist/mpv-libs-symbols-arm64-v8a.tar.gz dist/mpv-libs-symbols-x86_64.tar.gz \
+              dist/ffmpeg-headers.tar.gz \
               dist/SHA256SUMS-arm64-v8a.txt dist/SHA256SUMS-x86_64.txt --clobber
           else
             gh release create "$tag" \
               dist/mpv-libs-arm64-v8a.tar.gz dist/mpv-libs-x86_64.tar.gz \
               dist/mpv-libs-symbols-arm64-v8a.tar.gz dist/mpv-libs-symbols-x86_64.tar.gz \
+              dist/ffmpeg-headers.tar.gz \
               dist/SHA256SUMS-arm64-v8a.txt dist/SHA256SUMS-x86_64.txt \
               --title "mpv native libraries (latest)" \
               --notes "Prebuilt libmpv + FFmpeg + libc++_shared for Gyro (arm64-v8a, x86_64) built from mpv master with patches/mpv applied."
