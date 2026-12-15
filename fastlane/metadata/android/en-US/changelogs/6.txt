@@ -1,6 +1,4 @@
 v1.0.5:
 - Redesigned precise seeking into a dedicated full-screen gallery mode combining filmstrip fine-tuning, coarse timeline scrubbing, and in-gallery playback preview
-- Unified A-B loop and skip intro/outro calibration inside gallery mode with playhead-based endpoint stamping and matching highlights on the main scrub bar
-- Added a one-tap A-B loop clear pill to the player bottom bar with smoother layout transitions and alignment polish
-- Improved gallery playback smoothness with vsync-interpolated scrolling and draw-phase timeline reads
-- Fixed skip range recalibration past max span, timeline edge alignment at 00:00, and prioritized active A-B loops over auto-skipping intro/outro
+- Unified A-B loop and skip intro/outro calibration inside gallery mode with playhead-based endpoint stamping and matching highlights on the main scrub bar; an active A-B loop now takes priority over auto-skipping intro/outro
+- Added a one-tap A-B loop clear pill to the player bottom bar
