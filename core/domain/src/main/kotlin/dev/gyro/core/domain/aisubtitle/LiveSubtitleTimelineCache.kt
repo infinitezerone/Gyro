@@ -1,6 +1,7 @@
 package dev.gyro.core.domain.aisubtitle
 
 import dev.gyro.core.model.LiveSubtitleCue
+import kotlin.math.abs
 
 /**
  * 线程安全的 AI 字幕时间区间缓存：
@@ -38,15 +39,34 @@ class LiveSubtitleTimelineCache {
     fun upsertCues(incoming: List<LiveSubtitleCue>) {
         if (incoming.isEmpty()) return
         synchronized(lock) {
-            for (cue in incoming) {
-                if (cue.endMs <= cue.startMs) continue
+            for (rawCue in incoming) {
+                if (rawCue.endMs <= rawCue.startMs) continue
+                var cue = rawCue
                 cues.removeAll { existing ->
-                    existing.startMs < cue.endMs && existing.endMs > cue.startMs
+                    abs(existing.startMs - cue.startMs) <= SAME_CUE_START_TOLERANCE_MS ||
+                        (existing.startMs >= cue.startMs && existing.endMs <= cue.endMs)
                 }
-                cues.add(cue)
+                for (i in cues.indices) {
+                    val existing = cues[i]
+                    if (existing.startMs < cue.startMs && existing.endMs > cue.startMs) {
+                        val trimmedEnd = (cue.startMs - OVERLAP_GAP_MS).coerceAtLeast(existing.startMs + 1L)
+                        cues[i] = existing.copy(endMs = trimmedEnd)
+                    } else if (existing.startMs > cue.startMs && existing.startMs < cue.endMs) {
+                        val trimmedEnd = (existing.startMs - OVERLAP_GAP_MS).coerceAtLeast(cue.startMs + 1L)
+                        cue = cue.copy(endMs = minOf(cue.endMs, trimmedEnd))
+                    }
+                }
+                if (cue.endMs > cue.startMs) {
+                    cues.add(cue)
+                }
             }
             cues.sortWith(compareBy<LiveSubtitleCue> { it.startMs }.thenBy { it.endMs })
         }
+    }
+
+    private companion object {
+        const val SAME_CUE_START_TOLERANCE_MS = 200L
+        const val OVERLAP_GAP_MS = 50L
     }
 
     /**

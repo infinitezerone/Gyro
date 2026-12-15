@@ -588,4 +588,24 @@ class LiveSubtitleOrchestratorTest {
         assertTrue(running.isNativeTrackMounted)
         workerScope.cancel()
     }
+
+    @Test
+    fun timelineCacheTrimsSlightOverlapInsteadOfDeletingNeighborCue() {
+        val cache = LiveSubtitleTimelineCache()
+        cache.upsertCues(listOf(LiveSubtitleCue(888_430L, 892_600L, "Prev line", "上一句")))
+        // Next cue's 150ms pre-roll overlaps Prev line's tail hold by 300ms
+        cache.upsertCues(listOf(LiveSubtitleCue(892_300L, 896_600L, "Next line", "下一句")))
+
+        val cues = cache.snapshotCommittedCues()
+        assertEquals(2, cues.size)
+        assertEquals(892_250L, cues[0].endMs)
+        assertEquals("上一句", cues[0].translatedText)
+        assertEquals("下一句", cues[1].translatedText)
+
+        // Updating same cue with revised translation still replaces cleanly
+        cache.upsertCues(listOf(LiveSubtitleCue(888_430L, 892_250L, "Prev line", "修正译文")))
+        val updated = cache.snapshotCommittedCues()
+        assertEquals(2, updated.size)
+        assertEquals("修正译文", updated[0].translatedText)
+    }
 }
