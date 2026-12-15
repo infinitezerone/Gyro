@@ -32,6 +32,8 @@ class LiveSubtitleOrchestrator(
     private val scope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
     private val onLog: (String) -> Unit = {},
+    private val onCuesUpdated: (cues: List<LiveSubtitleCue>, coveredIntervals: List<Pair<Long, Long>>) -> Unit = { _, _ -> },
+    private val isNativeTrackMountedProvider: () -> Boolean = { false },
 ) {
 
     private companion object {
@@ -140,6 +142,17 @@ class LiveSubtitleOrchestrator(
         SrtFormatter.format(cache.snapshotCommittedCues(), bilingual = bilingual)
 
     fun snapshotCues(): List<LiveSubtitleCue> = cache.snapshotCommittedCues()
+
+    fun snapshotCoveredIntervals(): List<Pair<Long, Long>> = cache.snapshotCoveredIntervals()
+
+    fun hydrate(
+        cues: List<LiveSubtitleCue>,
+        coveredIntervals: List<Pair<Long, Long>>,
+    ) {
+        if (cues.isEmpty() && coveredIntervals.isEmpty()) return
+        cache.hydrate(cues, coveredIntervals)
+        activeTranscription?.let { publishRunningState(it) }
+    }
 
     fun pauseWorker() {
         sessionEpoch.incrementAndGet()
@@ -257,14 +270,23 @@ class LiveSubtitleOrchestrator(
 
         if (windowCues.isNotEmpty() && sessionEpoch.get() == context.epoch) {
             val paddedCues = applyReadingTimePadding(windowCues, hardLimitMs = coveredEndMs)
+            cache.upsertCues(paddedCues)
+            publishRunningState(context.transcriptionEngine)
+            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+
             val finalized = translateIfAvailable(paddedCues, paddedCues.first().startMs, context)
             if (sessionEpoch.get() != context.epoch) return true
-            cache.upsertCues(finalized)
+            if (finalized.any { !it.translatedText.isNullOrBlank() }) {
+                cache.upsertCues(finalized)
+                publishRunningState(context.transcriptionEngine)
+                onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+            }
         }
 
         if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
             cache.markCovered(rawSegment.startMs, coveredEndMs)
             publishRunningState(context.transcriptionEngine)
+            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
         } else if (windowCues.isNotEmpty() && sessionEpoch.get() == context.epoch) {
             publishRunningState(context.transcriptionEngine)
         }
@@ -350,6 +372,7 @@ class LiveSubtitleOrchestrator(
             bufferedUntilMs = cache.bufferedUntil(pos),
             processedCuesCount = cache.committedCount(),
             backendKind = engine.backendKind,
+            isNativeTrackMounted = isNativeTrackMountedProvider(),
         )
     }
 }

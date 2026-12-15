@@ -31,7 +31,9 @@ internal fun AiLiveSubtitleOverlay(
     showBilingual: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val activeCue = (state as? AiSubtitleSessionState.Running)?.activeCue
+    val running = state as? AiSubtitleSessionState.Running
+    if (running?.isNativeTrackMounted == true) return
+    val activeCue = running?.activeCue
     val original = activeCue?.originalText?.trim().orEmpty()
     val translated = activeCue?.translatedText?.trim().orEmpty()
     val hasContent = original.isNotEmpty() || translated.isNotEmpty()

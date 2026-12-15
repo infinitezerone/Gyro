@@ -22,6 +22,8 @@ interface TrackController {
     fun selectSecondarySubtitle(id: Int) = selectTrack(TrackType.SECONDARY_SUBTITLE, id)
     fun selectEdition(id: Int) {}
     fun addSubtitle(path: String, select: Boolean = true, title: String? = null)
+    fun reloadSubtitle(id: Int? = null) {}
+    fun removeSubtitle(id: Int? = null) {}
     fun addAudioTrack(path: String)
 
     private companion object {

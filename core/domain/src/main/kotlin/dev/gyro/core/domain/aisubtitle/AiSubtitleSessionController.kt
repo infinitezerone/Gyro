@@ -1,5 +1,7 @@
 package dev.gyro.core.domain.aisubtitle
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -41,11 +43,13 @@ class AiSubtitleSessionController internal constructor(
     private val transcriptionClient: OpenAiTranscriptionClient? = null,
     private val modelManager: AiSubtitleModelManager? = null,
     private val onDeviceSpeechRuntime: OnDeviceSpeechRuntime? = null,
+    private val trackPublisher: LiveSubtitleTrackPublisher? = null,
     private val onLog: (String) -> Unit = {},
 ) {
 
     @Inject
     constructor(
+        @ApplicationContext context: Context,
         playerEngine: PlayerEngine,
         transcriptionClient: OpenAiTranscriptionClient,
         translationClient: OpenAiTranslationClient,
@@ -81,6 +85,10 @@ class AiSubtitleSessionController internal constructor(
         transcriptionClient = transcriptionClient,
         modelManager = modelManager,
         onDeviceSpeechRuntime = playerEngine.onDeviceSpeechRuntime,
+        trackPublisher = LiveSubtitleTrackPublisher(
+            cacheRootDir = context.cacheDir,
+            trackController = playerEngine.trackManager,
+        ),
         onLog = { msg -> runCatching { android.util.Log.i("Gyro/AiSubtitle", msg) } },
     )
 
@@ -119,7 +127,18 @@ class AiSubtitleSessionController internal constructor(
         scope = scope,
         workerDispatcher = workerDispatcher,
         onLog = onLog,
+        onCuesUpdated = { cues, covered ->
+            trackPublisher?.publish(
+                cues = cues,
+                coveredIntervals = covered,
+                bilingual = showBilingual,
+            )
+        },
+        isNativeTrackMountedProvider = { trackPublisher?.isMounted == true },
     )
+
+    @Volatile
+    private var showBilingual: Boolean = true
 
     @Volatile
     private var activeKey: SessionKey? = null
@@ -176,6 +195,7 @@ class AiSubtitleSessionController internal constructor(
 
         if (activeKey != nextKey) {
             activeKey = nextKey
+            showBilingual = clean.showBilingual
             val activeTranscriptionEngine = when (clean.backendKind) {
                 AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
                 AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
@@ -185,7 +205,17 @@ class AiSubtitleSessionController internal constructor(
             } else {
                 clean.asrModel
             }
-            onLog("session start uri=$mediaUri track=$audioTrackIndex backend=${clean.backendKind} model=$modelLabel pos=${positionMs}ms")
+            val cacheKey = listOf(
+                mediaUri,
+                audioTrackIndex?.toString().orEmpty(),
+                clean.sourceLanguage,
+                clean.targetLanguage.takeIf { clean.translationEnabled }.orEmpty(),
+            ).joinToString("|")
+            val cachedSnapshot = trackPublisher?.prepareSession(
+                sessionKey = cacheKey,
+                bilingual = clean.showBilingual,
+            )
+            onLog("session start uri=$mediaUri track=$audioTrackIndex backend=${clean.backendKind} model=$modelLabel pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}")
             orchestrator.start(
                 mediaUri = mediaUri,
                 transcriptionEngine = activeTranscriptionEngine,
@@ -194,7 +224,19 @@ class AiSubtitleSessionController internal constructor(
                 audioTrackIndex = audioTrackIndex,
                 initialPositionMs = positionMs,
             )
+            if (cachedSnapshot != null) {
+                orchestrator.hydrate(cachedSnapshot.cues, cachedSnapshot.coveredIntervals)
+            }
         } else {
+            if (showBilingual != clean.showBilingual) {
+                showBilingual = clean.showBilingual
+                trackPublisher?.publish(
+                    cues = orchestrator.snapshotCues(),
+                    coveredIntervals = orchestrator.snapshotCoveredIntervals(),
+                    bilingual = showBilingual,
+                    forceReload = true,
+                )
+            }
             orchestrator.onPlaybackPositionChanged(positionMs)
         }
     }
@@ -251,6 +293,7 @@ class AiSubtitleSessionController internal constructor(
         seekDebounceJob = null
         activeKey = null
         orchestrator.stop()
+        trackPublisher?.detach()
         if (onDeviceSpeechRuntime != null) {
             scope.launch(workerDispatcher) {
                 runCatching { onDeviceSpeechRuntime.release() }

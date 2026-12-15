@@ -228,6 +228,24 @@ class TrackAndChapterManager(
         // sub-add 命令由 mpv 执行后会发布 TRACKS_CHANGED 事件，自动触发后台权威刷新
     }
 
+    override fun reloadSubtitle(id: Int?) {
+        val args = if (id != null && id > 0) {
+            arrayOf("sub-reload", id.toString())
+        } else {
+            arrayOf("sub-reload")
+        }
+        bridge.command(args)
+    }
+
+    override fun removeSubtitle(id: Int?) {
+        val args = if (id != null && id > 0) {
+            arrayOf("sub-remove", id.toString())
+        } else {
+            arrayOf("sub-remove")
+        }
+        bridge.command(args)
+    }
+
     override fun addAudioTrack(path: String) {
         bridge.command(arrayOf("audio-add", path, "select"))
         // audio-add 命令由 mpv 执行后会发布 TRACKS_CHANGED 事件，自动触发后台权威刷新

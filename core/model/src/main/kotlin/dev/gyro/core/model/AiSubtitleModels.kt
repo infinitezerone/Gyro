@@ -259,6 +259,7 @@ sealed interface AiSubtitleSessionState {
         val bufferedUntilMs: Long,
         val processedCuesCount: Int,
         val backendKind: AiSubtitleBackendKind,
+        val isNativeTrackMounted: Boolean = false,
     ) : AiSubtitleSessionState
 
     data class Error(
@@ -310,6 +311,56 @@ object SrtFormatter {
             }
         }
     }
+
+    fun parse(
+        srt: String,
+        bilingual: Boolean = true,
+    ): List<LiveSubtitleCue> {
+        if (srt.isBlank()) return emptyList()
+        val normalized = srt.replace("\r\n", "\n").replace('\r', '\n').trim()
+        val blocks = normalized.split(Regex("""\n\s*\n+"""))
+        val cues = mutableListOf<LiveSubtitleCue>()
+        for (block in blocks) {
+            val lines = block.lines().map { it.trimEnd() }.filter { it.isNotBlank() }
+            if (lines.size < 2) continue
+            val timeLineIdx = lines.indexOfFirst { TIMESTAMP_RANGE_REGEX.matches(it.trim()) }
+            if (timeLineIdx < 0) continue
+            val match = TIMESTAMP_RANGE_REGEX.matchEntire(lines[timeLineIdx].trim()) ?: continue
+            val startMs = parseTimestamp(match.groupValues[1]) ?: continue
+            val endMs = parseTimestamp(match.groupValues[2]) ?: continue
+            if (endMs <= startMs) continue
+
+            val textLines = lines.drop(timeLineIdx + 1).map { it.trim() }.filter { it.isNotEmpty() }
+            if (textLines.isEmpty()) continue
+
+            val (originalText, translatedText) = if (bilingual && textLines.size >= 2) {
+                textLines.drop(1).joinToString(" ") to textLines.first()
+            } else {
+                textLines.joinToString(" ") to null
+            }
+            cues += LiveSubtitleCue(
+                startMs = startMs,
+                endMs = endMs,
+                originalText = originalText,
+                translatedText = translatedText,
+                isProvisional = false,
+            )
+        }
+        return cues
+    }
+
+    private fun parseTimestamp(raw: String): Long? {
+        val m = TIMESTAMP_REGEX.matchEntire(raw.trim()) ?: return null
+        val h = m.groupValues[1].toLongOrNull() ?: return null
+        val min = m.groupValues[2].toLongOrNull() ?: return null
+        val s = m.groupValues[3].toLongOrNull() ?: return null
+        val ms = m.groupValues[4].padEnd(3, '0').take(3).toLongOrNull() ?: return null
+        return h * 3_600_000L + min * 60_000L + s * 1_000L + ms
+    }
+
+    private val TIMESTAMP_REGEX = Regex("""(\d{1,3}):(\d{2}):(\d{2})[,.](\d{1,3})""")
+    private val TIMESTAMP_RANGE_REGEX =
+        Regex("""(\d{1,3}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,3}:\d{2}:\d{2}[,.]\d{1,3}).*""")
 
     private fun formatTimestamp(ms: Long): String {
         val clamped = ms.coerceAtLeast(0L)

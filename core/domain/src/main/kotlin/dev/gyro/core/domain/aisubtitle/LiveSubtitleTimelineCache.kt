@@ -106,6 +106,20 @@ class LiveSubtitleTimelineCache {
         cues.filter { !it.isProvisional }
     }
 
+    fun snapshotCoveredIntervals(): List<Pair<Long, Long>> = synchronized(lock) {
+        covered.map { it.startMs to it.endMs }
+    }
+
+    fun hydrate(
+        cues: List<LiveSubtitleCue>,
+        coveredIntervals: List<Pair<Long, Long>>,
+    ) {
+        upsertCues(cues)
+        for ((startMs, endMs) in coveredIntervals) {
+            markCovered(startMs, endMs)
+        }
+    }
+
     fun clear() {
         synchronized(lock) {
             covered.clear()

@@ -519,4 +519,73 @@ class LiveSubtitleOrchestratorTest {
         assertTrue(orchestrator.exportSrt(bilingual = false).contains("Line at end"))
         workerScope.cancel()
     }
+
+    @Test
+    fun twoStageDeliveryAndHydrateSkipAlreadyCoveredIntervals() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val extractedStarts = mutableListOf<Long>()
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? {
+                extractedStarts += fromMs
+                return if (fromMs < 10_000L) {
+                    AudioPcmSegment(fromMs, fromMs + 4_000L, pcm16 = byteArrayOf(1, 2))
+                } else {
+                    null
+                }
+            }
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "Orig ${segment.startMs}"))
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "tr"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>,
+                contextHistory: List<LiveSubtitleCue>,
+                targetLanguage: String,
+            ) = cues.map { it.copy(translatedText = "译:${it.originalText}") }
+        }
+        val updates = mutableListOf<List<LiveSubtitleCue>>()
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            onCuesUpdated = { cues, _ -> updates += cues },
+            isNativeTrackMountedProvider = { true },
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///demo.mkv",
+            transcriptionEngine = asr,
+            translationEngine = translator,
+            config = AiSubtitleConfig(lookaheadWindowMs = 12_000L, chunkDurationMs = 5_000L, targetLanguage = "zh-CN"),
+            initialPositionMs = 0L,
+        )
+        orchestrator.hydrate(
+            cues = listOf(LiveSubtitleCue(0L, 4_000L, "Cached", "已缓存")),
+            coveredIntervals = listOf(0L to 5_000L),
+        )
+        advanceUntilIdle()
+
+        // Covered interval 0..5000 was skipped; extraction started at 5000ms
+        assertEquals(listOf(5_000L, 9_000L), extractedStarts)
+        // Two-stage delivery: original cue emitted before translation, then updated with translation
+        assertTrue(updates.any { list -> list.any { it.originalText == "Orig 5000" && it.translatedText == null } })
+        assertTrue(updates.any { list -> list.any { it.originalText == "Orig 5000" && it.translatedText == "译:Orig 5000" } })
+        val running = orchestrator.state.value as AiSubtitleSessionState.Running
+        assertTrue(running.isNativeTrackMounted)
+        workerScope.cancel()
+    }
 }
