@@ -94,20 +94,30 @@ class LiveSubtitleTrackPublisherTest {
         assertNull(publisher.prepareSession("file:///ep1.mkv|1|ja|zh-CN", bilingual = true))
         assertFalse(publisher.isMounted)
 
+        // Same cues do not trigger redundant reload
         val cue1 = LiveSubtitleCue(0L, 2_000L, "Line 1", "第一句")
         publisher.publish(listOf(cue1), listOf(0L to 5_000L), bilingual = true)
         assertTrue(publisher.isMounted)
         assertEquals(1, trackController.added.size)
         assertEquals(0, trackController.reloaded.size)
 
-        // Within 1500ms throttle -> reload is skipped
-        nowMs += 500L
-        val cue2 = LiveSubtitleCue(2_500L, 4_000L, "Line 2", "第二句")
-        publisher.publish(listOf(cue1, cue2), listOf(0L to 5_000L), bilingual = true)
+        publisher.publish(listOf(cue1), listOf(0L to 6_000L), bilingual = true)
         assertEquals(0, trackController.reloaded.size)
 
-        // Past 1500ms -> reloadSubtitle(99) is invoked
-        nowMs += 1_500L
+        // Simulate mpv naming external subtitle track by filename instead of title
+        val srtName = java.io.File(trackController.added.first().first).name
+        trackController.tracks.value = listOf(
+            TrackInfo(
+                id = 99,
+                type = TrackType.SUBTITLE,
+                title = srtName,
+                lang = null,
+                isSelected = true,
+            ),
+        )
+
+        // Changed cues ALWAYS trigger reloadSubtitle(99) immediately (never dropped)
+        val cue2 = LiveSubtitleCue(2_500L, 4_000L, "Line 2", "第二句")
         publisher.publish(listOf(cue1, cue2), listOf(0L to 10_000L), bilingual = true)
         assertEquals(listOf<Int?>(99), trackController.reloaded)
 

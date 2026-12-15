@@ -154,7 +154,6 @@ internal class StreamingSubtitlePipeline(
         val spans = vadSession.feed(segment)
         if (spans.isEmpty()) {
             cache.markCovered(segment.startMs, segment.endMs)
-            onCuesUpdated()
         } else {
             for (span in spans) {
                 queue.send(SpeechWork(span = span, coveredThroughMs = maxOf(span.endMs, segment.endMs)))

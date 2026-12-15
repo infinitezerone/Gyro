@@ -30,7 +30,7 @@ class LiveSubtitleTrackPublisher(
     private var activeHash: String? = null
     private var activeSrtFile: File? = null
     private var activeCoveredFile: File? = null
-    private var lastReloadMs: Long = 0L
+    private var lastPublishedSrtText: String? = null
 
     @Volatile
     var isMounted: Boolean = false
@@ -51,6 +51,7 @@ class LiveSubtitleTrackPublisher(
             activeHash = hash
             activeSrtFile = srtFile
             activeCoveredFile = coveredFile
+            lastPublishedSrtText = null
 
             if (!srtFile.isFile || srtFile.length() <= 0L) {
                 isMounted = false
@@ -90,17 +91,15 @@ class LiveSubtitleTrackPublisher(
             writeCoveredIntervals(coveredFile, coveredIntervals)
             val srtText = SrtFormatter.format(cues, bilingual = bilingual)
             if (srtText.isBlank()) return
+            if (isMounted && !forceReload && srtText == lastPublishedSrtText) return
 
             writeAtomically(srtFile, srtText)
+            lastPublishedSrtText = srtText
             if (!isMounted) {
                 mountTrackLocked(srtFile)
             } else {
-                val now = clockMs()
-                if (forceReload || (now - lastReloadMs) >= MIN_RELOAD_INTERVAL_MS) {
-                    val trackId = findMountedTrackId()
-                    trackController.reloadSubtitle(trackId)
-                    lastReloadMs = now
-                }
+                val trackId = findMountedTrackId()
+                trackController.reloadSubtitle(trackId)
             }
         }
     }
@@ -118,7 +117,6 @@ class LiveSubtitleTrackPublisher(
             title = AI_TRACK_TITLE,
         )
         isMounted = true
-        lastReloadMs = clockMs()
     }
 
     private fun detachLocked() {
@@ -132,13 +130,18 @@ class LiveSubtitleTrackPublisher(
         activeHash = null
         activeSrtFile = null
         activeCoveredFile = null
-        lastReloadMs = 0L
+        lastPublishedSrtText = null
     }
 
-    private fun findMountedTrackId(): Int? =
-        trackController.tracks.value
-            .firstOrNull { it.type == TrackType.SUBTITLE && it.title == AI_TRACK_TITLE }
-            ?.id
+    private fun findMountedTrackId(): Int? {
+        val fileName = activeSrtFile?.name
+        return trackController.tracks.value.firstOrNull { track ->
+            track.type == TrackType.SUBTITLE && (
+                track.title == AI_TRACK_TITLE ||
+                    (fileName != null && track.title?.contains(fileName) == true)
+                )
+        }?.id
+    }
 
     private fun writeAtomically(target: File, content: String) {
         val tempFile = File(target.parentFile, "${target.name}.tmp")
@@ -176,6 +179,5 @@ class LiveSubtitleTrackPublisher(
     companion object {
         const val AI_TRACK_TITLE = "Gyro AI"
         private const val CACHE_SUBDIR = "ai_live_subtitles"
-        private const val MIN_RELOAD_INTERVAL_MS = 1_500L
     }
 }

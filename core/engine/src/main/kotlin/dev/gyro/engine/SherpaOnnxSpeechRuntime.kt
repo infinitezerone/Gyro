@@ -284,9 +284,9 @@ class SherpaOnnxSpeechRuntime(
             VadModelConfig(
                 tenVadModelConfig = TenVadModelConfig(
                     model = vadModelPath,
-                    threshold = 0.50f,
-                    minSilenceDuration = 0.50f,
-                    minSpeechDuration = 0.25f,
+                    threshold = 0.38f,
+                    minSilenceDuration = 0.40f,
+                    minSpeechDuration = 0.20f,
                     windowSize = TEN_VAD_WINDOW_SIZE,
                     maxSpeechDuration = 15.0f,
                 ),
@@ -299,9 +299,9 @@ class SherpaOnnxSpeechRuntime(
             VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
                     model = vadModelPath,
-                    threshold = 0.45f,
-                    minSilenceDuration = 0.50f,
-                    minSpeechDuration = 0.25f,
+                    threshold = 0.38f,
+                    minSilenceDuration = 0.40f,
+                    minSpeechDuration = 0.20f,
                     windowSize = SILERO_VAD_WINDOW_SIZE,
                     maxSpeechDuration = 15.0f,
                 ),
@@ -571,7 +571,7 @@ private fun concatFloats(a: FloatArray, b: FloatArray): FloatArray {
 private const val TEN_VAD_WINDOW_SIZE = 256
 private const val SILERO_VAD_WINDOW_SIZE = 512
 private const val VAD_EDGE_PADDING_MS = 150L
-private const val MIN_SPEECH_MS = 250L
+private const val MIN_SPEECH_MS = 180L
 private const val STREAM_DISCONTINUITY_MS = 500L
 private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
 private val WHITESPACE_REGEX = Regex("\\s+")
