@@ -27,7 +27,7 @@ internal interface FfmpegAudioStreamBridge {
         httpHeaders: String?,
     ): Long
 
-    fun readStream(handle: Long, maxSamples: Int, outRangeMs: LongArray): ByteArray?
+    fun readStream(handle: Long, maxSamples: Int): ByteArray?
     fun seekStream(handle: Long, positionMs: Long): Boolean
     fun cancelStream(handle: Long)
     fun closeStream(handle: Long)
@@ -52,8 +52,8 @@ internal object GyroFfmpegAudioStreamBridge : FfmpegAudioStreamBridge {
         httpHeaders = httpHeaders,
     )
 
-    override fun readStream(handle: Long, maxSamples: Int, outRangeMs: LongArray): ByteArray? =
-        GyroNative.readFfmpegAudioStream(handle, maxSamples, outRangeMs)
+    override fun readStream(handle: Long, maxSamples: Int): ByteArray? =
+        GyroNative.readFfmpegAudioStream(handle, maxSamples)
 
     override fun seekStream(handle: Long, positionMs: Long): Boolean =
         GyroNative.seekFfmpegAudioStream(handle, positionMs)
@@ -151,16 +151,22 @@ private class FfmpegAudioPcmStream(
             opMutex.withLock {
                 if (closed.get()) return@withLock AudioExtractResult.Failure("Stream is closed")
                 withContext(ioDispatcher) {
-                    val rangeMeta = LongArray(3)
-                    val bytes = nativeBridge.readStream(handle, maxSamples.coerceAtLeast(1), rangeMeta)
+                    val framed = nativeBridge.readStream(handle, maxSamples.coerceAtLeast(1))
                         ?: return@withContext AudioExtractResult.Failure("FFmpeg audio read failed")
-                    val aligned = normalizePcmS16LeBytes(bytes)
+                    if (framed.isEmpty()) {
+                        return@withContext AudioExtractResult.EndOfStream
+                    }
+                    if (framed.size < HEADER_BYTES) {
+                        return@withContext AudioExtractResult.Failure("Malformed FFmpeg audio frame")
+                    }
+                    val startMs = readLeLong(framed, 0).coerceAtLeast(0L)
+                    val headerEndMs = readLeLong(framed, 8)
+                    val aligned = normalizePcmS16LeBytes(framed.copyOfRange(HEADER_BYTES, framed.size))
                     if (aligned.isEmpty()) {
                         return@withContext AudioExtractResult.EndOfStream
                     }
-                    val startMs = rangeMeta[0].coerceAtLeast(0L)
                     val sampleDurationMs = ((aligned.size / BYTES_PER_SAMPLE) * 1000L) / TARGET_SAMPLE_RATE_HZ
-                    val endMs = rangeMeta[1].coerceAtLeast(startMs + sampleDurationMs.coerceAtLeast(1L))
+                    val endMs = headerEndMs.coerceAtLeast(startMs + sampleDurationMs.coerceAtLeast(1L))
                     AudioExtractResult.Segment(
                         AudioPcmSegment(
                             startMs = startMs,
@@ -200,7 +206,16 @@ private class FfmpegAudioPcmStream(
         runCatching { pfd?.close() }
     }
 
+    private fun readLeLong(bytes: ByteArray, offset: Int): Long {
+        var result = 0L
+        for (i in 0 until 8) {
+            result = result or ((bytes[offset + i].toLong() and 0xFFL) shl (i * 8))
+        }
+        return result
+    }
+
     private companion object {
+        const val HEADER_BYTES = 16
         const val TARGET_SAMPLE_RATE_HZ = 16_000
         const val BYTES_PER_SAMPLE = 2
     }

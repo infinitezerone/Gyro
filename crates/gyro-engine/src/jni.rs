@@ -354,7 +354,7 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
         },
         jni::NativeMethod {
             name: "readFfmpegAudioStream".into(),
-            sig: "(JI[J)[B".into(),
+            sig: "(JI)[B".into(),
             fn_ptr: native_read_ffmpeg_audio_stream as *mut c_void,
         },
         jni::NativeMethod {
@@ -1277,8 +1277,7 @@ jni_fn! {
         env: JNIEnv,
         _class: JClass,
         handle: jlong,
-        max_samples: jint,
-        out_range_ms: jni::objects::JLongArray
+        max_samples: jint
     ) -> jni::sys::jbyteArray, default = std::ptr::null_mut(); {
         match crate::ffmpeg_audio::read_stream(handle, max_samples) {
             Ok(crate::ffmpeg_audio::ReadChunk::Samples {
@@ -1286,20 +1285,16 @@ jni_fn! {
                 start_ms,
                 end_ms,
             }) => {
-                if !out_range_ms.is_null() {
-                    let meta = [start_ms, end_ms, (pcm_le.len() / 2) as i64];
-                    let _ = env.set_long_array_region(&out_range_ms, 0, &meta);
-                }
-                match env.byte_array_from_slice(&pcm_le) {
+                let mut framed = Vec::with_capacity(16 + pcm_le.len());
+                framed.extend_from_slice(&start_ms.to_le_bytes());
+                framed.extend_from_slice(&end_ms.to_le_bytes());
+                framed.extend_from_slice(&pcm_le);
+                match env.byte_array_from_slice(&framed) {
                     Ok(arr) => arr.into_raw(),
                     Err(_) => std::ptr::null_mut(),
                 }
             }
             Ok(crate::ffmpeg_audio::ReadChunk::Eof) => {
-                if !out_range_ms.is_null() {
-                    let meta = [0i64, 0i64, 0i64];
-                    let _ = env.set_long_array_region(&out_range_ms, 0, &meta);
-                }
                 match env.new_byte_array(0) {
                     Ok(arr) => arr.into_raw(),
                     Err(_) => std::ptr::null_mut(),

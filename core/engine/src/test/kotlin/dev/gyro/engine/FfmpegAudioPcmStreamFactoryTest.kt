@@ -54,13 +54,13 @@ class FfmpegAudioPcmStreamFactoryTest {
                 return 42L
             }
 
-            override fun readStream(handle: Long, maxSamples: Int, outRangeMs: LongArray): ByteArray? {
+            override fun readStream(handle: Long, maxSamples: Int): ByteArray? {
                 readCallCount++
                 return if (readCallCount == 1) {
-                    outRangeMs[0] = 1_500L
-                    outRangeMs[1] = 2_500L
-                    outRangeMs[2] = 16_000L
-                    ByteArray(32_000) { 0x11 }
+                    val out = ByteArray(16 + 32_000) { 0x11 }
+                    writeLeLong(out, 0, 1_500L)
+                    writeLeLong(out, 8, 2_500L)
+                    out
                 } else {
                     ByteArray(0)
                 }
@@ -121,7 +121,7 @@ class FfmpegAudioPcmStreamFactoryTest {
                 httpHeaders: String?,
             ): Long = 0L
 
-            override fun readStream(handle: Long, maxSamples: Int, outRangeMs: LongArray): ByteArray? = null
+            override fun readStream(handle: Long, maxSamples: Int): ByteArray? = null
             override fun seekStream(handle: Long, positionMs: Long): Boolean = false
             override fun cancelStream(handle: Long) = Unit
             override fun closeStream(handle: Long) = Unit
@@ -129,5 +129,11 @@ class FfmpegAudioPcmStreamFactoryTest {
 
         val factory = FfmpegAudioPcmStreamFactory(testContext, fakeBridge)
         assertNull(factory.openStream("file:///missing.mkv"))
+    }
+
+    private fun writeLeLong(buf: ByteArray, offset: Int, value: Long) {
+        for (i in 0 until 8) {
+            buf[offset + i] = ((value ushr (i * 8)) and 0xFFL).toByte()
+        }
     }
 }

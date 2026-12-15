@@ -131,8 +131,7 @@ internal object GyroNative {
 
     external fun readFfmpegAudioStream(
         handle: Long,
-        maxSamples: Int,
-        outRangeMs: LongArray
+        maxSamples: Int
     ): ByteArray?
 
     external fun seekFfmpegAudioStream(handle: Long, positionMs: Long): Boolean
