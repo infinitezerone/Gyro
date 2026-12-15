@@ -179,61 +179,73 @@ class OpenAiTranslationClient @Inject constructor(
         expectedCount: Int = Int.MAX_VALUE,
     ): Map<Int, String> {
         if (responseText.isBlank() || expectedCount <= 0) return emptyMap()
-        val root = json.parseToJsonElement(responseText).jsonObject
-        val choices = root["choices"] as? JsonArray ?: return emptyMap()
-        val firstChoice = choices.firstOrNull() as? JsonObject ?: return emptyMap()
-        val message = firstChoice["message"] as? JsonObject ?: return emptyMap()
-        val content = message["content"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (content.isEmpty()) return emptyMap()
-
+        val content = extractMessageContent(responseText) ?: return emptyMap()
         val cleaned = stripMarkdownCodeFence(content)
         val contentJson = runCatching { json.parseToJsonElement(cleaned).jsonObject }.getOrNull()
         if (contentJson != null) {
-            when (val translationsEl = contentJson["translations"]) {
-                is JsonObject -> {
-                    val mapped = linkedMapOf<Int, String>()
-                    for ((key, value) in translationsEl) {
-                        val id = key.trim().toIntOrNull() ?: continue
-                        if (id !in 1..expectedCount) continue
-                        val text = value.jsonPrimitive.contentOrNull?.trim().orEmpty()
-                        if (text.isNotEmpty()) {
-                            mapped[id] = text
-                        }
-                    }
-                    return mapped
-                }
-                is JsonArray -> {
-                    if (expectedCount != Int.MAX_VALUE && translationsEl.size != expectedCount) {
-                        runCatching {
-                            android.util.Log.w(
-                                "Gyro/AiSubtitle",
-                                "Translation array size mismatch: expected=$expectedCount actual=${translationsEl.size}, discarding to prevent misalignment",
-                            )
-                        }
-                        return emptyMap()
-                    }
-                    val mapped = linkedMapOf<Int, String>()
-                    translationsEl.forEachIndexed { index, element ->
-                        val text = element.jsonPrimitive.contentOrNull?.trim().orEmpty()
-                        if (text.isNotEmpty()) {
-                            mapped[index + 1] = text
-                        }
-                    }
-                    return mapped
-                }
-                else -> return emptyMap()
+            return when (val translationsEl = contentJson["translations"]) {
+                is JsonObject -> parseTranslationsObject(translationsEl, expectedCount)
+                is JsonArray -> parseTranslationsArray(translationsEl, expectedCount)
+                else -> emptyMap()
             }
         }
+        return parseNumberedLinesFallback(cleaned, expectedCount)
+    }
 
+    private fun extractMessageContent(responseText: String): String? {
+        val root = json.parseToJsonElement(responseText).jsonObject
+        val choices = root["choices"] as? JsonArray ?: return null
+        val firstChoice = choices.firstOrNull() as? JsonObject ?: return null
+        val message = firstChoice["message"] as? JsonObject ?: return null
+        return message["content"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun parseTranslationsObject(
+        obj: JsonObject,
+        expectedCount: Int,
+    ): Map<Int, String> {
+        val mapped = linkedMapOf<Int, String>()
+        for ((key, value) in obj) {
+            val id = key.trim().toIntOrNull() ?: continue
+            if (id !in 1..expectedCount) continue
+            val text = value.jsonPrimitive.contentOrNull?.trim().orEmpty()
+            if (text.isNotEmpty()) mapped[id] = text
+        }
+        return mapped
+    }
+
+    private fun parseTranslationsArray(
+        arr: JsonArray,
+        expectedCount: Int,
+    ): Map<Int, String> {
+        if (expectedCount != Int.MAX_VALUE && arr.size != expectedCount) {
+            runCatching {
+                android.util.Log.w(
+                    "Gyro/AiSubtitle",
+                    "Translation array size mismatch: expected=$expectedCount actual=${arr.size}, discarding to prevent misalignment",
+                )
+            }
+            return emptyMap()
+        }
+        val mapped = linkedMapOf<Int, String>()
+        arr.forEachIndexed { index, element ->
+            val text = element.jsonPrimitive.contentOrNull?.trim().orEmpty()
+            if (text.isNotEmpty()) mapped[index + 1] = text
+        }
+        return mapped
+    }
+
+    private fun parseNumberedLinesFallback(
+        cleaned: String,
+        expectedCount: Int,
+    ): Map<Int, String> {
         val fallback = linkedMapOf<Int, String>()
         for (line in cleaned.lineSequence()) {
             val match = NUMBERED_LINE_REGEX.matchEntire(line.trim()) ?: continue
             val id = match.groupValues[1].toIntOrNull() ?: continue
             if (id !in 1..expectedCount) continue
             val text = match.groupValues[2].trim()
-            if (text.isNotEmpty()) {
-                fallback[id] = text
-            }
+            if (text.isNotEmpty()) fallback[id] = text
         }
         return fallback
     }

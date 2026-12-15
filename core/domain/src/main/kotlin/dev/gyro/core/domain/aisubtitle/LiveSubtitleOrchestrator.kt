@@ -215,74 +215,34 @@ class LiveSubtitleOrchestrator(
         }
     }
 
+    private sealed interface GapReadOutcome {
+        data object IdleOrEof : GapReadOutcome
+        data object RetryLater : GapReadOutcome
+        data class Ready(val segment: AudioPcmSegment) : GapReadOutcome
+    }
+
     private suspend fun processNextGap(context: LookaheadContext): Boolean {
         val currentPlayhead = playheadMs
         val horizonMs = currentPlayhead + context.config.lookaheadWindowMs
         val gapStartMs = cache.nextUncoveredPositionMs(currentPlayhead, horizonMs) ?: return false
-
         val chunkLimit = context.config.chunkDurationMs.coerceAtLeast(1L)
-        onLog("extract start from=${gapStartMs}ms limit=${chunkLimit}ms track=${context.audioTrackIndex}")
-        val extractResult = audioFeeder.readSegmentResult(
-            mediaUri = context.mediaUri,
-            audioTrackIndex = context.audioTrackIndex,
-            fromMs = gapStartMs,
-            maxDurationMs = chunkLimit,
-        )
-        if (sessionEpoch.get() != context.epoch) return true
-        val rawSegment = when (extractResult) {
-            is AudioExtractResult.EndOfStream -> {
-                onLog("extract eof from=${gapStartMs}ms")
-                return false
-            }
-            is AudioExtractResult.Failure -> {
-                context.consecutiveFailures++
-                onLog("extract failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES) from=${gapStartMs}ms: ${extractResult.reason}")
-                if (context.consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
-                    throw IllegalStateException(extractResult.reason)
-                }
-                delay(EXTRACT_RETRY_BACKOFF_MS)
-                return true
-            }
-            is AudioExtractResult.Segment -> extractResult.segment
-        }
-        if (rawSegment.endMs <= rawSegment.startMs) {
-            onLog("extract empty/eof from=${gapStartMs}ms")
-            return false
-        }
 
+        val rawSegment = when (val outcome = readNextAudioSegment(gapStartMs, chunkLimit, context)) {
+            GapReadOutcome.IdleOrEof -> return false
+            GapReadOutcome.RetryLater -> return true
+            is GapReadOutcome.Ready -> outcome.segment
+        }
         val speechSpans = vad.detectSpeechSpans(rawSegment)
         if (sessionEpoch.get() != context.epoch) return true
-        if (speechSpans.isEmpty()) {
-            context.consecutiveFailures = 0
-        }
+        if (speechSpans.isEmpty()) context.consecutiveFailures = 0
         onLog("extract ok ${rawSegment.startMs}..${rawSegment.endMs}ms bytes=${rawSegment.pcm16.size} vadSpans=${speechSpans.size}")
 
-        val hitChunkLimit = (rawSegment.endMs - rawSegment.startMs) >= (chunkLimit - TAIL_CLIP_GUARD_MS)
-        val lastSpan = speechSpans.lastOrNull()
-        val deferTail = hitChunkLimit &&
-            lastSpan != null &&
-            (rawSegment.endMs - lastSpan.endMs) <= TAIL_CLIP_GUARD_MS &&
-            lastSpan.startMs > (rawSegment.startMs + MIN_DEFER_ADVANCE_MS)
-        val spansToProcess = if (deferTail) speechSpans.dropLast(1) else speechSpans
-        val coveredEndMs = lastSpan?.startMs?.takeIf { deferTail } ?: rawSegment.endMs
-
+        val (spansToProcess, coveredEndMs) = splitTailClippedSpans(rawSegment, speechSpans, chunkLimit)
         val (windowCues, chunkHadFailure) = transcribeWindowSpans(spansToProcess, context)
 
         if (windowCues.isNotEmpty() && sessionEpoch.get() == context.epoch) {
-            val paddedCues = applyReadingTimePadding(windowCues, hardLimitMs = coveredEndMs)
-            cache.upsertCues(paddedCues)
-            publishRunningState(context.transcriptionEngine)
-            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
-
-            val finalized = translateIfAvailable(paddedCues, paddedCues.first().startMs, context)
-            if (sessionEpoch.get() != context.epoch) return true
-            if (finalized.any { !it.translatedText.isNullOrBlank() }) {
-                cache.upsertCues(finalized)
-                publishRunningState(context.transcriptionEngine)
-                onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
-            }
+            publishWindowCues(windowCues, coveredEndMs, context)
         }
-
         if (sessionEpoch.get() == context.epoch && !chunkHadFailure) {
             cache.markCovered(rawSegment.startMs, coveredEndMs)
             publishRunningState(context.transcriptionEngine)
@@ -291,6 +251,77 @@ class LiveSubtitleOrchestrator(
             publishRunningState(context.transcriptionEngine)
         }
         return !chunkHadFailure
+    }
+
+    private suspend fun readNextAudioSegment(
+        gapStartMs: Long,
+        chunkLimit: Long,
+        context: LookaheadContext,
+    ): GapReadOutcome {
+        onLog("extract start from=${gapStartMs}ms limit=${chunkLimit}ms track=${context.audioTrackIndex}")
+        val extractResult = audioFeeder.readSegmentResult(
+            mediaUri = context.mediaUri,
+            audioTrackIndex = context.audioTrackIndex,
+            fromMs = gapStartMs,
+            maxDurationMs = chunkLimit,
+        )
+        if (sessionEpoch.get() != context.epoch) return GapReadOutcome.RetryLater
+        val rawSegment = when (extractResult) {
+            is AudioExtractResult.EndOfStream -> {
+                onLog("extract eof from=${gapStartMs}ms")
+                return GapReadOutcome.IdleOrEof
+            }
+            is AudioExtractResult.Failure -> {
+                context.consecutiveFailures++
+                onLog("extract failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES) from=${gapStartMs}ms: ${extractResult.reason}")
+                if (context.consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
+                    throw IllegalStateException(extractResult.reason)
+                }
+                delay(EXTRACT_RETRY_BACKOFF_MS)
+                return GapReadOutcome.RetryLater
+            }
+            is AudioExtractResult.Segment -> extractResult.segment
+        }
+        if (rawSegment.endMs <= rawSegment.startMs) {
+            onLog("extract empty/eof from=${gapStartMs}ms")
+            return GapReadOutcome.IdleOrEof
+        }
+        return GapReadOutcome.Ready(rawSegment)
+    }
+
+    private fun splitTailClippedSpans(
+        rawSegment: AudioPcmSegment,
+        speechSpans: List<AudioPcmSegment>,
+        chunkLimit: Long,
+    ): Pair<List<AudioPcmSegment>, Long> {
+        val hitChunkLimit = (rawSegment.endMs - rawSegment.startMs) >= (chunkLimit - TAIL_CLIP_GUARD_MS)
+        val lastSpan = speechSpans.lastOrNull()
+        val deferTail = hitChunkLimit &&
+            lastSpan != null &&
+            (rawSegment.endMs - lastSpan.endMs) <= TAIL_CLIP_GUARD_MS &&
+            lastSpan.startMs > (rawSegment.startMs + MIN_DEFER_ADVANCE_MS)
+        val spansToProcess = if (deferTail) speechSpans.dropLast(1) else speechSpans
+        val coveredEndMs = lastSpan?.startMs?.takeIf { deferTail } ?: rawSegment.endMs
+        return spansToProcess to coveredEndMs
+    }
+
+    private suspend fun publishWindowCues(
+        windowCues: List<LiveSubtitleCue>,
+        coveredEndMs: Long,
+        context: LookaheadContext,
+    ) {
+        val paddedCues = applyReadingTimePadding(windowCues, hardLimitMs = coveredEndMs)
+        cache.upsertCues(paddedCues)
+        publishRunningState(context.transcriptionEngine)
+        onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+
+        val finalized = translateIfAvailable(paddedCues, paddedCues.first().startMs, context)
+        if (sessionEpoch.get() != context.epoch) return
+        if (finalized.any { !it.translatedText.isNullOrBlank() }) {
+            cache.upsertCues(finalized)
+            publishRunningState(context.transcriptionEngine)
+            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+        }
     }
 
     private suspend fun transcribeWindowSpans(
