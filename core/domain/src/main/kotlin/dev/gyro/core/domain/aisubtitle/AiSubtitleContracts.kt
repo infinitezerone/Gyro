@@ -3,6 +3,7 @@ package dev.gyro.core.domain.aisubtitle
 import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
+import dev.gyro.engine.api.AudioExtractResult
 
 /**
  * Stage 1: 超前音频解码提供器（如轻量 `MediaExtractor` + `MediaCodec`）。
@@ -15,6 +16,16 @@ interface LookaheadAudioFeeder {
         fromMs: Long,
         maxDurationMs: Long,
     ): AudioPcmSegment?
+
+    suspend fun readSegmentResult(
+        mediaUri: String,
+        audioTrackIndex: Int?,
+        fromMs: Long,
+        maxDurationMs: Long,
+    ): AudioExtractResult =
+        readSegment(mediaUri, audioTrackIndex, fromMs, maxDurationMs)
+            ?.let { AudioExtractResult.Segment(it) }
+            ?: AudioExtractResult.EndOfStream
 }
 
 /**

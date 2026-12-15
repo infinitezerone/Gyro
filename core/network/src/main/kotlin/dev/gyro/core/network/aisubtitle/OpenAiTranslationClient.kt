@@ -63,13 +63,8 @@ class OpenAiTranslationClient @Inject constructor(
             cues = cues,
             contextHistory = contextHistory,
             targetLanguage = targetLanguage.trim(),
+            includeResponseFormat = true,
         )
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $trimmedKey")
-            .header("Accept", "application/json")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
 
         runCatching {
             android.util.Log.i(
@@ -77,7 +72,38 @@ class OpenAiTranslationClient @Inject constructor(
                 "Translation POST $url model=$trimmedModel lines=${cues.size} ctx=${contextHistory.size}",
             )
         }
-        val responseText = executeOpenAiWithRetry {
+        val responseText = try {
+            executeTranslationRequest(url, trimmedKey, payload)
+        } catch (httpError: OpenAiHttpException) {
+            if (httpError.statusCode == HTTP_BAD_REQUEST) {
+                val fallbackPayload = buildRequestPayload(
+                    model = trimmedModel,
+                    cues = cues,
+                    contextHistory = contextHistory,
+                    targetLanguage = targetLanguage.trim(),
+                    includeResponseFormat = false,
+                )
+                executeTranslationRequest(url, trimmedKey, fallbackPayload)
+            } else {
+                throw httpError
+            }
+        }
+
+        return mergeTranslations(cues, parseTranslationResponse(responseText, expectedCount = cues.size))
+    }
+
+    private suspend fun executeTranslationRequest(
+        url: okhttp3.HttpUrl,
+        apiKey: String,
+        payload: String,
+    ): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $apiKey")
+            .header("Accept", "application/json")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeOpenAiWithRetry {
             withContext(ioDispatcher) {
                 httpClient.newCall(request).execute().use { response ->
                     val rawBody = response.body?.string().orEmpty()
@@ -98,8 +124,6 @@ class OpenAiTranslationClient @Inject constructor(
                 }
             }
         }
-
-        return mergeTranslations(cues, parseTranslationResponse(responseText))
     }
 
     internal fun buildRequestPayload(
@@ -107,6 +131,7 @@ class OpenAiTranslationClient @Inject constructor(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
+        includeResponseFormat: Boolean = true,
     ): String {
         val userPayload = buildJsonObject {
             put("target_language", targetLanguage)
@@ -119,15 +144,22 @@ class OpenAiTranslationClient @Inject constructor(
                 }
             }
             putJsonArray("lines") {
-                cues.forEach { cue -> add(cue.originalText) }
+                cues.forEachIndexed { index, cue ->
+                    addJsonObject {
+                        put("id", index + 1)
+                        put("text", cue.originalText)
+                    }
+                }
             }
         }.toString()
 
         return buildJsonObject {
             put("model", model)
             put("temperature", TRANSLATION_TEMPERATURE)
-            putJsonObject("response_format") {
-                put("type", "json_object")
+            if (includeResponseFormat) {
+                putJsonObject("response_format") {
+                    put("type", "json_object")
+                }
             }
             putJsonArray("messages") {
                 addJsonObject {
@@ -142,29 +174,75 @@ class OpenAiTranslationClient @Inject constructor(
         }.toString()
     }
 
-    internal fun parseTranslationResponse(responseText: String): List<String> {
-        if (responseText.isBlank()) return emptyList()
+    internal fun parseTranslationResponse(
+        responseText: String,
+        expectedCount: Int = Int.MAX_VALUE,
+    ): Map<Int, String> {
+        if (responseText.isBlank() || expectedCount <= 0) return emptyMap()
         val root = json.parseToJsonElement(responseText).jsonObject
-        val choices = root["choices"] as? JsonArray ?: return emptyList()
-        val firstChoice = choices.firstOrNull() as? JsonObject ?: return emptyList()
-        val message = firstChoice["message"] as? JsonObject ?: return emptyList()
+        val choices = root["choices"] as? JsonArray ?: return emptyMap()
+        val firstChoice = choices.firstOrNull() as? JsonObject ?: return emptyMap()
+        val message = firstChoice["message"] as? JsonObject ?: return emptyMap()
         val content = message["content"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (content.isEmpty()) return emptyList()
+        if (content.isEmpty()) return emptyMap()
 
         val cleaned = stripMarkdownCodeFence(content)
         val contentJson = runCatching { json.parseToJsonElement(cleaned).jsonObject }.getOrNull()
-            ?: return emptyList()
-        val translations = contentJson["translations"] as? JsonArray ?: return emptyList()
-        return translations.map { element ->
-            element.jsonPrimitive.contentOrNull?.trim().orEmpty()
+        if (contentJson != null) {
+            when (val translationsEl = contentJson["translations"]) {
+                is JsonObject -> {
+                    val mapped = linkedMapOf<Int, String>()
+                    for ((key, value) in translationsEl) {
+                        val id = key.trim().toIntOrNull() ?: continue
+                        if (id !in 1..expectedCount) continue
+                        val text = value.jsonPrimitive.contentOrNull?.trim().orEmpty()
+                        if (text.isNotEmpty()) {
+                            mapped[id] = text
+                        }
+                    }
+                    return mapped
+                }
+                is JsonArray -> {
+                    if (expectedCount != Int.MAX_VALUE && translationsEl.size != expectedCount) {
+                        runCatching {
+                            android.util.Log.w(
+                                "Gyro/AiSubtitle",
+                                "Translation array size mismatch: expected=$expectedCount actual=${translationsEl.size}, discarding to prevent misalignment",
+                            )
+                        }
+                        return emptyMap()
+                    }
+                    val mapped = linkedMapOf<Int, String>()
+                    translationsEl.forEachIndexed { index, element ->
+                        val text = element.jsonPrimitive.contentOrNull?.trim().orEmpty()
+                        if (text.isNotEmpty()) {
+                            mapped[index + 1] = text
+                        }
+                    }
+                    return mapped
+                }
+                else -> return emptyMap()
+            }
         }
+
+        val fallback = linkedMapOf<Int, String>()
+        for (line in cleaned.lineSequence()) {
+            val match = NUMBERED_LINE_REGEX.matchEntire(line.trim()) ?: continue
+            val id = match.groupValues[1].toIntOrNull() ?: continue
+            if (id !in 1..expectedCount) continue
+            val text = match.groupValues[2].trim()
+            if (text.isNotEmpty()) {
+                fallback[id] = text
+            }
+        }
+        return fallback
     }
 
     private fun mergeTranslations(
         cues: List<LiveSubtitleCue>,
-        translations: List<String>,
+        translations: Map<Int, String>,
     ): List<LiveSubtitleCue> = cues.mapIndexed { index, cue ->
-        val translated = translations.getOrNull(index)?.takeIf { it.isNotBlank() }
+        val translated = translations[index + 1]?.takeIf { it.isNotBlank() }
         if (translated == null) cue else cue.copy(translatedText = translated)
     }
 
@@ -179,14 +257,16 @@ class OpenAiTranslationClient @Inject constructor(
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val NUMBERED_LINE_REGEX = Regex("""^\[?(\d+)\]?[.:)\s-]+(.+)$""")
+        const val HTTP_BAD_REQUEST = 400
         const val TRANSLATION_TEMPERATURE = 0.2
         const val ERROR_SNIPPET_LIMIT = 200
         const val SYSTEM_PROMPT =
-            "You are a professional film and anime subtitle translator. Translate each spoken line in " +
-                "`lines` into natural, concise, idiomatic `target_language` suitable for on-screen subtitles. " +
-                "Use `context` only to keep character pronouns, terminology, and tone consistent. " +
-                "Ignore or omit any stray sound-effect markers or music tags if present. " +
-                "Return strictly a JSON object {\"translations\": [\"...\"]} with the exact same " +
-                "number of items and order as `lines`."
+            "You are a professional film and anime subtitle translator. Translate each item in " +
+                "`lines` (each has `id` and `text`) into natural, concise, idiomatic `target_language` " +
+                "suitable for on-screen subtitles. Use `context` only to keep character pronouns, " +
+                "terminology, and tone consistent. Ignore or omit any stray sound-effect markers or " +
+                "music tags if present. Return strictly a JSON object " +
+                "{\"translations\": {\"1\": \"...\", \"2\": \"...\"}} keyed by each input `id` string."
     }
 }

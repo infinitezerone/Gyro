@@ -5,6 +5,7 @@ import dev.gyro.core.model.AiSubtitleConfig
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
+import dev.gyro.engine.api.AudioExtractResult
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -434,6 +435,88 @@ class LiveSubtitleOrchestratorTest {
         // Cue 2 (5000..5500) padded to min display 1200ms -> 6200
         assertEquals(6_200L, cues[2].endMs)
 
+        workerScope.cancel()
+    }
+
+    @Test
+    fun consecutiveExtractionFailuresSurfaceSessionError() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        var attempts = 0
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? = null
+
+            override suspend fun readSegmentResult(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioExtractResult {
+                attempts++
+                return AudioExtractResult.Failure("HTTP 401 unauthorized")
+            }
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "dummy"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) = emptyList<LiveSubtitleCue>()
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+        orchestrator.start("https://example.com/private.mkv", asr, initialPositionMs = 0L)
+        advanceUntilIdle()
+
+        assertEquals(3, attempts)
+        val state = orchestrator.state.value
+        assertTrue(state is AiSubtitleSessionState.Error)
+        assertTrue((state as AiSubtitleSessionState.Error).reason.contains("401"))
+        workerScope.cancel()
+    }
+
+    @Test
+    fun pauseWorkerPreservesCommittedCuesForExport() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? = if (fromMs == 0L) {
+                AudioPcmSegment(0L, 4_000L, pcm16 = byteArrayOf(1, 2))
+            } else {
+                null
+            }
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "dummy"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "Line at end"))
+        }
+
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+        )
+        orchestrator.start("file:///movie.mkv", asr, initialPositionMs = 0L)
+        advanceUntilIdle()
+
+        orchestrator.pauseWorker()
+        assertTrue(orchestrator.exportSrt(bilingual = false).contains("Line at end"))
         workerScope.cancel()
     }
 }

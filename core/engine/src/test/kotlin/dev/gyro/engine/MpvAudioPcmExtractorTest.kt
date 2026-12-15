@@ -2,6 +2,7 @@ package dev.gyro.engine
 
 import android.content.Context
 import android.content.ContextWrapper
+import dev.gyro.engine.api.AudioExtractResult
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -129,9 +130,11 @@ class MpvAudioPcmExtractorTest {
 
         val extractor = MpvAudioPcmExtractor(testContext, fakeBridge)
         assertNull(extractor.extractPcm("file:///test.mp4", null, 0L, 5_000L))
+        assertEquals(AudioExtractResult.EndOfStream, extractor.extractPcmResult("file:///test.mp4", null, 0L, 5_000L))
 
         fakeBridge.shouldSucceed = false
         assertNull(extractor.extractPcm("file:///test.mp4", 1, 0L, 5_000L))
+        assertTrue(extractor.extractPcmResult("file:///test.mp4", 1, 0L, 5_000L) is AudioExtractResult.Failure)
 
         extractor.cancelActiveExtraction()
         assertTrue(cancelCalled)

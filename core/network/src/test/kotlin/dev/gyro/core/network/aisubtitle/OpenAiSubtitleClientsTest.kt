@@ -180,6 +180,109 @@ class OpenAiSubtitleClientsTest {
     }
 
     @Test
+    fun translationClient_mapsIdKeyedObjectOutOfOrderAndDegradesMissingLine() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """
+                    {
+                      "choices": [
+                        {
+                          "message": {
+                            "content": "{\"translations\":{\"3\":\"第三句\",\"1\":\"第一句\"}}"
+                          }
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+            )
+            server.start()
+
+            val client = OpenAiTranslationClient(OkHttpClient(), Dispatchers.IO)
+            val cues = listOf(
+                LiveSubtitleCue(1_000L, 2_000L, "Line one"),
+                LiveSubtitleCue(2_000L, 3_000L, "Line two"),
+                LiveSubtitleCue(3_000L, 4_000L, "Line three"),
+            )
+
+            val translated = client.translate(
+                baseUrl = server.url("/v1").toString(),
+                apiKey = "sk-tr",
+                model = "gpt-4o-mini",
+                cues = cues,
+                contextHistory = emptyList(),
+                targetLanguage = "zh-CN",
+            )
+
+            val requestBody = server.takeRequest().body.readUtf8()
+            assertTrue(requestBody.contains("\\\"id\\\":1"))
+            assertTrue(requestBody.contains("\\\"id\\\":2"))
+            assertTrue(requestBody.contains("\\\"id\\\":3"))
+            assertEquals("第一句", translated[0].translatedText)
+            assertEquals(null, translated[1].translatedText)
+            assertEquals("第三句", translated[2].translatedText)
+        }
+    }
+
+    @Test
+    fun translationClient_discardsMismatchedLegacyArrayAndRetriesWithoutResponseFormatOn400() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """{"choices":[{"message":{"content":"{\"translations\":[\"Only one\"]}"}}]}""",
+                ),
+            )
+            server.start()
+
+            val client = OpenAiTranslationClient(OkHttpClient(), Dispatchers.IO)
+            val cues = listOf(
+                LiveSubtitleCue(1_000L, 2_000L, "First"),
+                LiveSubtitleCue(2_000L, 3_000L, "Second"),
+            )
+            val mismatched = client.translate(
+                baseUrl = server.url("/v1").toString(),
+                apiKey = "sk-tr",
+                model = "gpt-4o-mini",
+                cues = cues,
+                contextHistory = emptyList(),
+                targetLanguage = "zh-CN",
+            )
+            assertEquals(null, mismatched[0].translatedText)
+            assertEquals(null, mismatched[1].translatedText)
+        }
+
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(400).setBody("response_format json_object unsupported"))
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """{"choices":[{"message":{"content":"1. 你好\n2. 再见"}}]}""",
+                ),
+            )
+            server.start()
+
+            val client = OpenAiTranslationClient(OkHttpClient(), Dispatchers.IO)
+            val cues = listOf(
+                LiveSubtitleCue(1_000L, 2_000L, "Hello"),
+                LiveSubtitleCue(2_000L, 3_000L, "Bye"),
+            )
+            val translated = client.translate(
+                baseUrl = server.url("/v1").toString(),
+                apiKey = "sk-tr",
+                model = "local-llm",
+                cues = cues,
+                contextHistory = emptyList(),
+                targetLanguage = "zh-CN",
+            )
+            assertEquals(2, server.requestCount)
+            assertTrue(server.takeRequest().body.readUtf8().contains("response_format"))
+            assertFalse(server.takeRequest().body.readUtf8().contains("response_format"))
+            assertEquals("你好", translated[0].translatedText)
+            assertEquals("再见", translated[1].translatedText)
+        }
+    }
+
+    @Test
     fun transcriptionClient_testConnection_returnsModelCountOrFailure() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(

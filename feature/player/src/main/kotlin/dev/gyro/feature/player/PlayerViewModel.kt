@@ -228,10 +228,14 @@ class PlayerViewModel internal constructor(
                     )
                 }.collect { input ->
                     val currentUri = input.mediaUri
+                    if (input.playbackState == PlaybackState.ENDED) {
+                        readyUri = null
+                        aiSubtitleController.pause()
+                        return@collect
+                    }
                     if (currentUri.isNullOrBlank() ||
                         input.playbackState == PlaybackState.IDLE ||
-                        input.playbackState == PlaybackState.ERROR ||
-                        input.playbackState == PlaybackState.ENDED
+                        input.playbackState == PlaybackState.ERROR
                     ) {
                         readyUri = null
                     } else if (currentUri != readyUri) {
@@ -780,7 +784,10 @@ class PlayerViewModel internal constructor(
 
     fun pause() = session.pause()
 
-    fun seekTo(positionMs: Long) = session.seekTo(positionMs)
+    fun seekTo(positionMs: Long) {
+        session.seekTo(positionMs)
+        aiSubtitleController?.onSeek(positionMs)
+    }
 
     fun seekRelative(deltaMs: Long) = session.seekRelative(deltaMs)
 
@@ -971,6 +978,7 @@ class PlayerViewModel internal constructor(
         }
         lastIssuedSeek = activeUri.value to positionMs
         session.seekTo(positionMs)
+        aiSubtitleController?.onSeek(positionMs)
     }
 
     suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =

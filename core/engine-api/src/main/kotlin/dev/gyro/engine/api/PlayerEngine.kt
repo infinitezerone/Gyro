@@ -87,6 +87,8 @@ interface PlayerEngine {
         get() = null
     val onDeviceSpeechRuntime: OnDeviceSpeechRuntime?
         get() = null
+    val activeHttpHeaderFields: String?
+        get() = null
 
     fun play()
     fun pause()

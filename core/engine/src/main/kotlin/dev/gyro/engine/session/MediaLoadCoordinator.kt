@@ -171,6 +171,10 @@ class MediaLoadCoordinator(
     private var hasExternalHttpHeaders: Boolean = false
 
     @Volatile
+    var activeHttpHeaderFields: String? = null
+        private set
+
+    @Volatile
     private var nativeFileLoadedEpoch: Long = -1L
 
     /** Records that native `FILE_LOADED` arrived for [epoch] before queued event handlers run. */
@@ -344,6 +348,7 @@ class MediaLoadCoordinator(
             baseline["http-header-fields"].orEmpty()
         }
         bridge.setPropertyString("http-header-fields", headerFieldsValue)
+        activeHttpHeaderFields = headerFieldsValue.takeIf { it.isNotEmpty() }
         hasExternalHttpHeaders = true
     }
 
@@ -352,6 +357,7 @@ class MediaLoadCoordinator(
         bridge.setPropertyString(MpvOption.USER_AGENT.key, baseline[MpvOption.USER_AGENT.key].orEmpty())
         bridge.setPropertyString("referrer", baseline["referrer"].orEmpty())
         bridge.setPropertyString("http-header-fields", baseline["http-header-fields"].orEmpty())
+        activeHttpHeaderFields = null
         hasExternalHttpHeaders = false
     }
 
@@ -942,6 +948,7 @@ class MediaLoadCoordinator(
             }
             bridge.command(arrayOf("stop"))
         } else {
+            activeHttpHeaderFields = null
             hasExternalHttpHeaders = false
         }
     }
@@ -956,6 +963,7 @@ class MediaLoadCoordinator(
             isSurfaceAttached = false
             attachedSurfaceRef = null
             isBackgroundPlaybackAllowed = false
+            activeHttpHeaderFields = null
             hasExternalHttpHeaders = false
             requestedTitle = ""
             cancelRenderContextWait()

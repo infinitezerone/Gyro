@@ -130,6 +130,9 @@ class GyroPlayerEngine(
         context?.let { SherpaOnnxSpeechRuntime(ioDispatcher) }
     }
 
+    override val activeHttpHeaderFields: String?
+        get() = loadCoordinator.activeHttpHeaderFields
+
     private val _renderBackendState = MutableStateFlow(RenderBackendState())
     override val renderBackendState: StateFlow<RenderBackendState> = _renderBackendState.asStateFlow()
 

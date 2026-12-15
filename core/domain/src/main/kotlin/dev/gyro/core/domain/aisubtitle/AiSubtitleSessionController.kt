@@ -13,13 +13,17 @@ import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
 import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
+import dev.gyro.engine.api.OnDeviceSpeechRuntime
 import dev.gyro.engine.api.PlayerEngine
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
  * 应用级 AI 实时字幕会话控制器，连接 [LiveSubtitleOrchestrator]、底层音频抽取器、
@@ -32,10 +36,11 @@ class AiSubtitleSessionController internal constructor(
     private val cloudTranscriptionEngine: SpeechTranscriptionEngine,
     private val onDeviceTranscriptionEngine: SpeechTranscriptionEngine,
     private val translationEngine: SubtitleTranslationEngine?,
-    scope: CoroutineScope,
-    workerDispatcher: CoroutineDispatcher,
+    private val scope: CoroutineScope,
+    private val workerDispatcher: CoroutineDispatcher,
     private val transcriptionClient: OpenAiTranscriptionClient? = null,
     private val modelManager: AiSubtitleModelManager? = null,
+    private val onDeviceSpeechRuntime: OnDeviceSpeechRuntime? = null,
     private val onLog: (String) -> Unit = {},
 ) {
 
@@ -50,7 +55,9 @@ class AiSubtitleSessionController internal constructor(
         @Dispatcher(GyroDispatchers.IO) workerDispatcher: CoroutineDispatcher,
     ) : this(
         audioFeeder = playerEngine.audioPcmExtractor
-            ?.let { EngineLookaheadAudioFeeder(it) }
+            ?.let { extractor ->
+                EngineLookaheadAudioFeeder(extractor) { playerEngine.activeHttpHeaderFields }
+            }
             ?: NoOpLookaheadAudioFeeder,
         vad = SileroWithFallbackVad(
             runtime = playerEngine.onDeviceSpeechRuntime,
@@ -73,6 +80,7 @@ class AiSubtitleSessionController internal constructor(
         workerDispatcher = workerDispatcher,
         transcriptionClient = transcriptionClient,
         modelManager = modelManager,
+        onDeviceSpeechRuntime = playerEngine.onDeviceSpeechRuntime,
         onLog = { msg -> runCatching { android.util.Log.i("Gyro/AiSubtitle", msg) } },
     )
 
@@ -115,6 +123,9 @@ class AiSubtitleSessionController internal constructor(
 
     @Volatile
     private var activeKey: SessionKey? = null
+
+    @Volatile
+    private var seekDebounceJob: Job? = null
 
     private val emptyModelStates = MutableStateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>(emptyMap())
     private val emptySileroVadState = MutableStateFlow(false)
@@ -189,8 +200,13 @@ class AiSubtitleSessionController internal constructor(
     }
 
     fun onSeek(positionMs: Long) {
-        if (activeKey != null) {
-            orchestrator.onSeek(positionMs)
+        if (activeKey == null) return
+        seekDebounceJob?.cancel()
+        seekDebounceJob = scope.launch(workerDispatcher) {
+            delay(SEEK_DEBOUNCE_MS)
+            if (activeKey != null) {
+                orchestrator.onSeek(positionMs)
+            }
         }
     }
 
@@ -223,8 +239,26 @@ class AiSubtitleSessionController internal constructor(
     suspend fun deleteModel(id: OnDeviceAsrModelId): Long =
         modelManager?.deleteModel(id) ?: 0L
 
+    fun pause() {
+        seekDebounceJob?.cancel()
+        seekDebounceJob = null
+        activeKey = null
+        orchestrator.pauseWorker()
+    }
+
     fun stop() {
+        seekDebounceJob?.cancel()
+        seekDebounceJob = null
         activeKey = null
         orchestrator.stop()
+        if (onDeviceSpeechRuntime != null) {
+            scope.launch(workerDispatcher) {
+                runCatching { onDeviceSpeechRuntime.release() }
+            }
+        }
+    }
+
+    private companion object {
+        const val SEEK_DEBOUNCE_MS = 250L
     }
 }

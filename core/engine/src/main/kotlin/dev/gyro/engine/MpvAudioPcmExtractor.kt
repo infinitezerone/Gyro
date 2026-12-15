@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.engine.api.AudioExtractResult
 import dev.gyro.engine.api.AudioPcmExtractor
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -82,8 +83,23 @@ class MpvAudioPcmExtractor internal constructor(
         fromMs: Long,
         maxDurationMs: Long,
         httpHeadersRaw: String?,
-    ): AudioPcmSegment? {
-        if (mediaUri.isBlank() || maxDurationMs <= 0L) return null
+    ): AudioPcmSegment? =
+        (extractPcmResult(
+            mediaUri = mediaUri,
+            audioTrackIndex = audioTrackIndex,
+            fromMs = fromMs,
+            maxDurationMs = maxDurationMs,
+            httpHeadersRaw = httpHeadersRaw,
+        ) as? AudioExtractResult.Segment)?.segment
+
+    override suspend fun extractPcmResult(
+        mediaUri: String,
+        audioTrackIndex: Int?,
+        fromMs: Long,
+        maxDurationMs: Long,
+        httpHeadersRaw: String?,
+    ): AudioExtractResult {
+        if (mediaUri.isBlank() || maxDurationMs <= 0L) return AudioExtractResult.EndOfStream
         val normalizedFromMs = fromMs.coerceAtLeast(0L)
 
         return extractMutex.withLock {
@@ -109,7 +125,7 @@ class MpvAudioPcmExtractor internal constructor(
         fromMs: Long,
         maxDurationMs: Long,
         httpHeadersRaw: String?,
-    ): AudioPcmSegment? {
+    ): AudioExtractResult {
         val outputDir = File(appContext.cacheDir, EXTRACT_CACHE_DIR).apply { mkdirs() }
         val outputFile = File.createTempFile("chunk_", ".pcm", outputDir)
         var pfd: ParcelFileDescriptor? = null
@@ -122,7 +138,7 @@ class MpvAudioPcmExtractor internal constructor(
         return try {
             val resolvedUri = if (mediaUri.startsWith("content://", ignoreCase = true)) {
                 pfd = appContext.contentResolver.openFileDescriptor(Uri.parse(mediaUri), "r")
-                    ?: return null
+                    ?: return AudioExtractResult.Failure("Failed to open content URI for audio extraction")
                 "fd://${pfd.fd}"
             } else {
                 mediaUri
@@ -144,7 +160,7 @@ class MpvAudioPcmExtractor internal constructor(
                         "extractToFile returned false uri=$resolvedUri from=${fromMs}ms dur=${maxDurationMs}ms track=$audioTrackIndex",
                     )
                 }
-                return null
+                return AudioExtractResult.Failure("Audio extraction failed at ${fromMs}ms")
             }
 
             val pcmBytes = normalizePcmS16LeBytes(outputFile.readBytes())
@@ -155,23 +171,27 @@ class MpvAudioPcmExtractor internal constructor(
                         "extractToFile produced empty PCM from=${fromMs}ms dur=${maxDurationMs}ms",
                     )
                 }
-                return null
+                return AudioExtractResult.EndOfStream
             }
 
             val sampleCount = pcmBytes.size / BYTES_PER_SAMPLE
             val actualDurationMs = (sampleCount * 1000L) / TARGET_SAMPLE_RATE_HZ
-            if (actualDurationMs <= 0L) return null
+            if (actualDurationMs <= 0L) return AudioExtractResult.EndOfStream
 
-            AudioPcmSegment(
-                startMs = fromMs,
-                endMs = fromMs + actualDurationMs,
-                sampleRateHz = TARGET_SAMPLE_RATE_HZ,
-                channels = 1,
-                pcm16 = pcmBytes,
+            AudioExtractResult.Segment(
+                AudioPcmSegment(
+                    startMs = fromMs,
+                    endMs = fromMs + actualDurationMs,
+                    sampleRateHz = TARGET_SAMPLE_RATE_HZ,
+                    channels = 1,
+                    pcm16 = pcmBytes,
+                ),
             )
         } catch (ce: CancellationException) {
             nativeBridge.cancelExtraction()
             throw ce
+        } catch (t: Throwable) {
+            AudioExtractResult.Failure(t.message ?: t::class.simpleName ?: "Audio extraction error")
         } finally {
             cancelRegistration?.dispose()
             runCatching { pfd?.close() }

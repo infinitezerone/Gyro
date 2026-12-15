@@ -5,12 +5,14 @@ import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.SrtFormatter
+import dev.gyro.engine.api.AudioExtractResult
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +43,7 @@ class LiveSubtitleOrchestrator(
         const val CUE_TAIL_HOLD_MS = 400L
         const val MIN_CUE_DISPLAY_MS = 1_200L
         const val CUE_GAP_MS = 50L
+        const val EXTRACT_RETRY_BACKOFF_MS = 500L
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -138,6 +141,12 @@ class LiveSubtitleOrchestrator(
 
     fun snapshotCues(): List<LiveSubtitleCue> = cache.snapshotCommittedCues()
 
+    fun pauseWorker() {
+        sessionEpoch.incrementAndGet()
+        lookaheadJob?.cancel()
+        lookaheadJob = null
+    }
+
     fun stop() {
         sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
@@ -200,20 +209,39 @@ class LiveSubtitleOrchestrator(
 
         val chunkLimit = context.config.chunkDurationMs.coerceAtLeast(1L)
         onLog("extract start from=${gapStartMs}ms limit=${chunkLimit}ms track=${context.audioTrackIndex}")
-        val rawSegment = audioFeeder.readSegment(
+        val extractResult = audioFeeder.readSegmentResult(
             mediaUri = context.mediaUri,
             audioTrackIndex = context.audioTrackIndex,
             fromMs = gapStartMs,
             maxDurationMs = chunkLimit,
         )
         if (sessionEpoch.get() != context.epoch) return true
-        if (rawSegment == null || rawSegment.endMs <= rawSegment.startMs) {
+        val rawSegment = when (extractResult) {
+            is AudioExtractResult.EndOfStream -> {
+                onLog("extract eof from=${gapStartMs}ms")
+                return false
+            }
+            is AudioExtractResult.Failure -> {
+                context.consecutiveFailures++
+                onLog("extract failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES) from=${gapStartMs}ms: ${extractResult.reason}")
+                if (context.consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
+                    throw IllegalStateException(extractResult.reason)
+                }
+                delay(EXTRACT_RETRY_BACKOFF_MS)
+                return true
+            }
+            is AudioExtractResult.Segment -> extractResult.segment
+        }
+        if (rawSegment.endMs <= rawSegment.startMs) {
             onLog("extract empty/eof from=${gapStartMs}ms")
             return false
         }
 
         val speechSpans = vad.detectSpeechSpans(rawSegment)
         if (sessionEpoch.get() != context.epoch) return true
+        if (speechSpans.isEmpty()) {
+            context.consecutiveFailures = 0
+        }
         onLog("extract ok ${rawSegment.startMs}..${rawSegment.endMs}ms bytes=${rawSegment.pcm16.size} vadSpans=${speechSpans.size}")
 
         val hitChunkLimit = (rawSegment.endMs - rawSegment.startMs) >= (chunkLimit - TAIL_CLIP_GUARD_MS)
