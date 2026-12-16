@@ -5,6 +5,7 @@ import dev.gyro.core.model.RemoteOperationException
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -151,6 +152,63 @@ class WebDavClientTest {
             val entries = WebDavClient().list(OkHttpClient(), server.url("/dav/"))
             assertEquals(1, entries.size)
             assertEquals("video.mkv", entries[0].name)
+        }
+    }
+
+    @Test
+    fun `ensureDirectory creates missing nested collections and skips existing ones`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(207).setBody("<D:multistatus xmlns:D=\"DAV:\"/>"))
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setResponseCode(201))
+            server.start()
+
+            val davClient = WebDavClient()
+            val okHttp = OkHttpClient()
+            davClient.ensureDirectory(
+                client = okHttp,
+                host = server.hostName,
+                port = server.port,
+                useTls = false,
+                basePath = "/dav",
+                subPath = "GyroBackups/Sub",
+            )
+
+            val r1 = server.takeRequest()
+            val r2 = server.takeRequest()
+            val r3 = server.takeRequest()
+            assertEquals("PROPFIND", r1.method)
+            assertEquals("/dav/GyroBackups", r1.path)
+            assertEquals("PROPFIND", r2.method)
+            assertEquals("/dav/GyroBackups/Sub", r2.path)
+            assertEquals("MKCOL", r3.method)
+            assertEquals("/dav/GyroBackups/Sub", r3.path)
+        }
+    }
+
+    @Test
+    fun `put and get roundtrip binary backup payload and respect maxBytes`() {
+        MockWebServer().use { server ->
+            val payload = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3)
+            server.enqueue(MockResponse().setResponseCode(201))
+            server.enqueue(MockResponse().setResponseCode(200).setBody(okio.Buffer().write(payload)))
+            server.enqueue(MockResponse().setResponseCode(200).setBody(okio.Buffer().write(ByteArray(32))))
+            server.start()
+
+            val davClient = WebDavClient()
+            val okHttp = OkHttpClient()
+            val url = server.url("/dav/GyroBackups/backup.gyrobackup")
+
+            davClient.put(okHttp, url, payload)
+            val putReq = server.takeRequest()
+            assertEquals("PUT", putReq.method)
+            assertArrayEquals(payload, putReq.body.readByteArray())
+
+            val downloaded = davClient.get(okHttp, url)
+            assertArrayEquals(payload, downloaded)
+
+            val tooLarge = runCatching { davClient.get(okHttp, url, maxBytes = 8L) }.exceptionOrNull()
+            assertTrue(tooLarge is RemoteOperationException)
         }
     }
 }
