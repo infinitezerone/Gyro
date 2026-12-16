@@ -51,6 +51,7 @@ import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.SubtitleFontsScreen
 import dev.gyro.feature.settings.SubtitleSettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
+import dev.gyro.feature.settings.backup.BackupRestoreScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
@@ -456,6 +457,9 @@ fun GyroNavDisplay(
                     onNavigateToStorageManagement = {
                         appState.openSettingsDetail(Screen.StorageManagement, isTwoPane)
                     },
+                    onNavigateToBackupRestore = {
+                        appState.openSettingsDetail(Screen.BackupRestore, isTwoPane)
+                    },
                     onNavigateToGestures = {
                         appState.openSettingsDetail(Screen.GestureSettings, isTwoPane)
                     },
@@ -565,6 +569,20 @@ fun GyroNavDisplay(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.BackupRestore>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                BackupRestoreScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    onAddWebDavSource = {
+                        appState.backStack.add(Screen.RemoteSourceEditor(null))
                     },
                     modifier = Modifier.fillMaxSize()
                 )

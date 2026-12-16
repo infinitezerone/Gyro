@@ -965,5 +965,37 @@
     <string name="remote_filter_video_empty_title">No videos in this folder</string>
     <string name="remote_filter_video_empty_desc">Non-video files are hidden by filter</string>
     <string name="remote_filter_show_all">Show all files</string>
+    <string name="settings_backup_restore">Backup &amp; Restore</string>
+    <string name="backup_section_options">Backup Options</string>
+    <string name="backup_include_fonts_title">Include imported fonts</string>
+    <string name="backup_include_fonts_subtitle">Turn off to keep the archive compact while keeping settings, history, and shaders</string>
+    <string name="backup_passphrase_label">Backup passphrase (optional)</string>
+    <string name="backup_passphrase_placeholder">Leave blank to omit passwords &amp; API keys</string>
+    <string name="backup_passphrase_hint">Remote credentials are hardware-encrypted locally. Set a passphrase to carry passwords safely across devices, or leave blank to strip secrets.</string>
+    <string name="backup_section_local">Local File</string>
+    <string name="backup_export_file">Export backup file</string>
+    <string name="backup_restore_file">Restore from file</string>
+    <string name="backup_section_webdav">WebDAV Cloud Backup</string>
+    <string name="backup_webdav_no_source_title">No WebDAV sources configured</string>
+    <string name="backup_webdav_no_source_desc">Add a WebDAV server to upload and restore backups directly</string>
+    <string name="backup_webdav_add_source">Add WebDAV source</string>
+    <string name="backup_webdav_server_label">WebDAV server</string>
+    <string name="backup_webdav_dir_label">Remote directory</string>
+    <string name="backup_webdav_upload">Back up now</string>
+    <string name="backup_webdav_refresh">Refresh</string>
+    <string name="backup_webdav_empty">No backup files in remote folder</string>
+    <string name="backup_webdav_restore_action">Restore</string>
+    <string name="backup_restore_dialog_title">Restore this backup?</string>
+    <string name="backup_restore_summary_fmt">Created %1$s\nIncludes %2$d history, %3$d remote sources, %4$d favorites, %5$d skip rules, %6$d shaders, %7$d fonts.\n\nRestoring replaces current settings and database records.</string>
+    <string name="backup_restore_passphrase_label">Enter backup passphrase to unlock secrets</string>
+    <string name="backup_restore_confirm">Restore</string>
+    <string name="backup_restore_skip_secrets">Restore without secrets</string>
+    <string name="backup_error_passphrase_required">This backup contains encrypted secrets. Enter the passphrase or restore without secrets.</string>
+    <string name="backup_error_passphrase_wrong">Incorrect backup passphrase.</string>
+    <string name="backup_export_success_fmt">Backup exported (%1$d history, %2$d remote sources)</string>
+    <string name="backup_webdav_upload_success_fmt">Uploaded to WebDAV: %1$s</string>
+    <string name="backup_restore_success">Restore complete. Settings and data updated.</string>
+    <string name="backup_restore_success_no_secrets">Restore complete (encrypted credentials skipped; re-enter remote passwords).</string>
+    <string name="backup_operation_failed_fmt">Operation failed: %1$s</string>
 
 </resources>

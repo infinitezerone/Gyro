@@ -68,6 +68,9 @@ sealed interface Screen : NavKey {
     data object StorageManagement : Screen
 
     @Serializable
+    data object BackupRestore : Screen
+
+    @Serializable
     data object MpvConfigEditor : Screen
 
     @Serializable
