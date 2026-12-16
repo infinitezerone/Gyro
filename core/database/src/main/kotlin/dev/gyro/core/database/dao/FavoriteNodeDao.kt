@@ -31,6 +31,9 @@ interface FavoriteNodeDao {
     @Query("SELECT * FROM favorite_nodes")
     fun observeAll(): Flow<List<FavoriteNodeEntity>>
 
+    @Query("SELECT * FROM favorite_nodes ORDER BY isFolder DESC, createdAtEpochMs ASC")
+    suspend fun getAll(): List<FavoriteNodeEntity>
+
     /** 同一父目录下的同 URI 收藏去重用。 */
     @Query("SELECT * FROM favorite_nodes WHERE parentId IS :parentId AND targetUri = :targetUri LIMIT 1")
     suspend fun findByUri(parentId: String?, targetUri: String): FavoriteNodeEntity?

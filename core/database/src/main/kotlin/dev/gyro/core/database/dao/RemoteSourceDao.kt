@@ -12,6 +12,9 @@ interface RemoteSourceDao {
     @Query("SELECT * FROM remote_sources ORDER BY createdAtEpochMs ASC")
     fun observeAll(): Flow<List<RemoteSourceEntity>>
 
+    @Query("SELECT * FROM remote_sources ORDER BY createdAtEpochMs ASC")
+    suspend fun getAll(): List<RemoteSourceEntity>
+
     @Query("SELECT * FROM remote_sources WHERE id = :id")
     suspend fun getById(id: String): RemoteSourceEntity?
 

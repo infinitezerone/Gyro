@@ -15,6 +15,9 @@ interface SkipProfileDao {
     @Query("SELECT * FROM skip_profile WHERE scopeKey IN (:scopeKeys)")
     suspend fun getAll(scopeKeys: List<String>): List<SkipProfileEntity>
 
+    @Query("SELECT * FROM skip_profile")
+    suspend fun getAllProfiles(): List<SkipProfileEntity>
+
     @Upsert
     suspend fun upsert(profile: SkipProfileEntity)
 

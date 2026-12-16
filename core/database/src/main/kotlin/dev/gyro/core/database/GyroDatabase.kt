@@ -8,6 +8,7 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import dev.gyro.core.database.dao.BackupDao
 import dev.gyro.core.database.dao.FavoriteNodeDao
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
@@ -40,6 +41,7 @@ abstract class GyroDatabase : RoomDatabase() {
     abstract fun mediaItemDao(): MediaItemDao
     abstract fun mediaSyncStateDao(): MediaSyncStateDao
     abstract fun skipProfileDao(): SkipProfileDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         private const val DB_NAME = "gyro.db"
