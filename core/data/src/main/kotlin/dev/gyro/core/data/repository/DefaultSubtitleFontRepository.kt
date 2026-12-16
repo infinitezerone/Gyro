@@ -318,6 +318,11 @@ class DefaultSubtitleFontRepository private constructor(
         }
     }
 
+    override fun refresh() {
+        familyNameCache.clear()
+        fontsVersion.update { it + 1 }
+    }
+
     private fun listFonts(): List<SubtitleFont> {
         if (!fontsDir.isDirectory) return emptyList()
         return fontsDir.listFiles()

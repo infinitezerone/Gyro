@@ -14,4 +14,5 @@ interface SubtitleFontRepository {
     suspend fun importFontsFromFolder(treeUri: Uri): SubtitleFontImportResult
     suspend fun deleteFont(fileName: String): Boolean
     suspend fun clearAllFonts(): Int
+    fun refresh() {}
 }

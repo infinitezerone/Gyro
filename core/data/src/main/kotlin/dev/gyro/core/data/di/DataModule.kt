@@ -5,7 +5,9 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
+import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
@@ -66,6 +68,12 @@ interface DataModule {
     fun bindSettingsRepository(
         impl: DefaultSettingsRepository,
     ): SettingsRepository
+
+    @Binds
+    @Singleton
+    fun bindBackupRepository(
+        impl: DefaultBackupRepository,
+    ): BackupRepository
 
     @Binds
     @Singleton
