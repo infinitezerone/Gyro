@@ -176,7 +176,19 @@ open class RealMpvNativeBridge : MpvNativeBridge {
     }
 
     override fun getGpuRenderer(): String {
-        return GyroNative.getGpuRenderer()
+        return runCatching { GyroNative.getGpuRenderer() }.getOrDefault("unknown")
+    }
+
+    override fun getNativeLogs(): String {
+        return runCatching { GyroNative.getNativeLogs() }.getOrDefault("")
+    }
+
+    override fun clearNativeLogs() {
+        runCatching { GyroNative.clearNativeLogs() }
+    }
+
+    override fun setNativeLogLevel(level: String) {
+        runCatching { GyroNative.setNativeLogLevel(level) }
     }
 
     override fun setRenderBackend(backendCode: Int) {

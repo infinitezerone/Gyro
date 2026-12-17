@@ -20,7 +20,7 @@ use crate::mpv::{
     MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_FORMAT_STRING,
 };
 use crate::render::{G_RENDER_EPOCH, G_SESSION};
-use crate::{monotonic_ms, nlog};
+use crate::{monotonic_ms, nlog, nlog_prio};
 
 pub const GYRO_NATIVE_CLASS: &str = "dev/gyro/engine/GyroNative";
 static G_CLASS: OnceLock<GlobalRef> = OnceLock::new();
@@ -728,8 +728,19 @@ pub fn event_thread() {
                         } else {
                             CStr::from_ptr((*log).prefix).to_str().unwrap_or("")
                         };
+                        let level_str = if (*log).level.is_null() {
+                            ""
+                        } else {
+                            CStr::from_ptr((*log).level).to_str().unwrap_or("")
+                        };
+                        let prio = match level_str.trim() {
+                            "fatal" | "error" => 6,
+                            "warn" => 5,
+                            "info" => 4,
+                            _ => 3,
+                        };
                         let text = CStr::from_ptr((*log).text).to_string_lossy();
-                        nlog(&format!("[mpv/{prefix}] {}", text.trim_end()));
+                        nlog_prio(prio, &format!("[mpv/{prefix}] {}", text.trim_end()));
                     }
                 }
                 MPV_EVENT_SHUTDOWN => {

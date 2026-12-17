@@ -640,6 +640,38 @@ class GyroPlayerEngine(
         return w to h
     }
 
+    override fun getDiagnosticLogs(): String {
+        val kotlinLogs = dev.gyro.engine.trace.EngineLog.snapshot()
+        val nativeLogs = bridge.getNativeLogs()
+        return buildString {
+            if (kotlinLogs.isNotBlank()) {
+                appendLine("=== Engine (Kotlin) ===")
+                appendLine(kotlinLogs)
+            }
+            if (nativeLogs.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
+                appendLine("=== Native / mpv ===")
+                append(nativeLogs)
+            }
+        }.trimEnd()
+    }
+
+    override fun clearDiagnosticLogs() {
+        dev.gyro.engine.trace.EngineLog.clear()
+        bridge.clearNativeLogs()
+    }
+
+    override fun setVerboseLogging(enabled: Boolean) {
+        bridge.setNativeLogLevel(if (enabled) "v" else "info")
+    }
+
+    override fun getGpuRendererName(): String {
+        return runCatching { bridge.getGpuRenderer() }
+            .getOrDefault("")
+            .takeUnless { it.isBlank() || it == "unknown" }
+            .orEmpty()
+    }
+
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()

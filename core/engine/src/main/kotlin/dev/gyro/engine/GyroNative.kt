@@ -108,6 +108,11 @@ internal object GyroNative {
     external fun isZeroCopySafe(): Boolean
     external fun getGpuRenderer(): String
 
+    // ---------- Diagnostic Log Ring Buffer ----------
+    external fun getNativeLogs(): String
+    external fun clearNativeLogs()
+    external fun setNativeLogLevel(level: String)
+
     // ---------- Native Callback Dispatchers (Called from Rust) ----------
 
     @JvmStatic

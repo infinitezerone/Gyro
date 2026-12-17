@@ -189,6 +189,10 @@ interface MpvNativeBridge {
      */
     fun getGpuRenderer(): String
 
+    fun getNativeLogs(): String = ""
+    fun clearNativeLogs() {}
+    fun setNativeLogLevel(level: String) {}
+
     /**
      * Switches the requested libmpv vo_libmpv backend (`0 = gpu`, `1 = gpu-next`).
      */

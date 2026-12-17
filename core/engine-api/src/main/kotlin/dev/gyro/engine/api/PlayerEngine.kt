@@ -143,6 +143,11 @@ interface PlayerEngine {
     fun abandonAudioFocus()
     fun release()
 
+    fun getDiagnosticLogs(): String = ""
+    fun clearDiagnosticLogs() {}
+    fun setVerboseLogging(enabled: Boolean) {}
+    fun getGpuRendererName(): String = ""
+
     val engineCoreInfo: StateFlow<EngineCoreInfo>
         get() = DEFAULT_ENGINE_CORE_INFO
 
