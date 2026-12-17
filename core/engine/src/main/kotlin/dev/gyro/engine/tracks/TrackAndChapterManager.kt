@@ -28,6 +28,7 @@ class TrackAndChapterManager(
 
     companion object {
         private const val TAG = "TrackAndChapterManager"
+        private const val MAX_MISSING_FONTS = 10
     }
 
     private val _tracks = store.property({ it.tracks }) { s, v -> s.copy(tracks = v) }
@@ -44,6 +45,10 @@ class TrackAndChapterManager(
 
     private val _editions = store.property({ it.editions }) { s, v -> s.copy(editions = v) }
     override val editions: StateFlow<List<EditionInfo>> = _editions.asStateFlow()
+
+    private val _missingSubtitleFonts =
+        store.property({ it.missingSubtitleFonts }) { s, v -> s.copy(missingSubtitleFonts = v) }
+    override val missingSubtitleFonts: StateFlow<List<String>> = _missingSubtitleFonts.asStateFlow()
 
     override fun registerObservers() {
         bridge.observeProperty("track-list", MpvNativeBridge.Format.NONE)
@@ -66,6 +71,7 @@ class TrackAndChapterManager(
                 MpvNativeBridge.Event.END_FILE, MpvNativeBridge.Event.SHUTDOWN -> {
                     clearChapters()
                     clearEditions()
+                    clearMissingSubtitleFonts()
                 }
             }
             is MpvEvent.EndFile -> when (event.reason) {
@@ -74,8 +80,10 @@ class TrackAndChapterManager(
                 MpvNativeBridge.EndReason.ERROR -> {
                     clearChapters()
                     clearEditions()
+                    clearMissingSubtitleFonts()
                 }
             }
+            is MpvEvent.MissingSubtitleFont -> onMissingSubtitleFont(event.fontFamily)
             is MpvEvent.PropertyChanged -> when (event.name) {
                 "track-list" -> refreshTracks()
                 "chapter-list" -> refreshChapters()
@@ -186,6 +194,7 @@ class TrackAndChapterManager(
             TrackType.SUBTITLE -> {
                 val primaryOff = id <= 0
                 bridge.setPropertyString("sid", if (primaryOff) "no" else "$id")
+                clearMissingSubtitleFonts()
                 // 主字幕关闭，或主字幕切到当前次字幕轨时，清掉次字幕：
                 // 前者避免留下一个 UI 里已无法管理的次字幕，后者避免同一条字幕被渲染两次。
                 if (_secondarySubId.value > 0 && (primaryOff || id == _secondarySubId.value)) {
@@ -328,10 +337,26 @@ class TrackAndChapterManager(
         _tracks.value = emptyList()
     }
 
+    override fun clearMissingSubtitleFonts() {
+        _missingSubtitleFonts.value = emptyList()
+    }
+
+    private fun onMissingSubtitleFont(fontFamily: String) {
+        val trimmed = fontFamily.trim()
+        if (trimmed.isEmpty()) return
+        val current = _missingSubtitleFonts.value
+        if (current.size >= MAX_MISSING_FONTS || current.any { it.equals(trimmed, ignoreCase = true) }) {
+            return
+        }
+        _missingSubtitleFonts.value = current + trimmed
+        EngineLog.w(TAG, "libass missing subtitle font: $trimmed")
+    }
+
     fun clearTracksAndChapters() {
         clearChapters()
         clearTracks()
         clearEditions()
+        clearMissingSubtitleFonts()
         // 换片/销毁后旧的次字幕 id 不再有意义，避免把上一条视频的次字幕带到下一条的 UI 上。
         if (_secondarySubId.value > 0) {
             bridge.setPropertyString("secondary-sid", "no")

@@ -1074,5 +1074,9 @@
     <string name="audio_passthrough_active_device_fmt">已协商直通：%1$s（%2$s）</string>
     <string name="audio_passthrough_unsupported_pcm">当前输出设备不支持直通，已回退 PCM 解码</string>
     <string name="audio_passthrough_unsupported_device_pcm_fmt">当前设备（%1$s）不支持直通，已回退 PCM 解码</string>
+    <string name="sub_missing_fonts_snackbar_fmt">字幕缺少字体：%1$s</string>
+    <string name="sub_missing_fonts_more_fmt">%1$s 等 %2$d 种字体</string>
+    <string name="sub_missing_fonts_import_action">导入字体</string>
+    <string name="sub_missing_fonts_settings_hint_fmt">检测到当前字幕缺少字体：%1$s</string>
 
 </resources>

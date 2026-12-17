@@ -57,6 +57,7 @@ data class PlaybackSnapshot(
     val tracks: List<TrackInfo> = emptyList(),
     val chapters: List<ChapterInfo> = emptyList(),
     val editions: List<EditionInfo> = emptyList(),
+    val missingSubtitleFonts: List<String> = emptyList(),
     val currentChapter: Int = -1,
     val shaderState: GlslShaderState = GlslShaderState(),
     val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,

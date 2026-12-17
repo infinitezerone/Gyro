@@ -33,6 +33,7 @@ pub struct CachedCallbacks {
     pub on_property_long: JStaticMethodID,
     pub on_property_double: JStaticMethodID,
     pub on_property_string: JStaticMethodID,
+    pub on_missing_subtitle_font: JStaticMethodID,
 }
 
 static G_CALLBACKS: OnceLock<CachedCallbacks> = OnceLock::new();
@@ -66,6 +67,7 @@ pub struct EventPumpState {
     pub frame_health: Mutex<FrameHealthMonitor>,
     pub time_pos_throttle: Mutex<SampleThrottle>,
     pub cache_time_throttle: Mutex<SampleThrottle>,
+    pub missing_fonts: Mutex<Vec<String>>,
 }
 
 impl Default for EventPumpState {
@@ -80,6 +82,7 @@ impl EventPumpState {
             frame_health: Mutex::new(FrameHealthMonitor::with_defaults()),
             time_pos_throttle: Mutex::new(SampleThrottle::with_defaults()),
             cache_time_throttle: Mutex::new(SampleThrottle::with_defaults()),
+            missing_fonts: Mutex::new(Vec::new()),
         }
     }
 
@@ -92,6 +95,9 @@ impl EventPumpState {
         }
         if let Ok(mut ct) = self.cache_time_throttle.lock() {
             *ct = SampleThrottle::with_defaults();
+        }
+        if let Ok(mut fonts) = self.missing_fonts.lock() {
+            fonts.clear();
         }
     }
 }
@@ -112,6 +118,7 @@ pub fn cache_class(env: &mut JNIEnv) {
                 Ok(on_long),
                 Ok(on_double),
                 Ok(on_str),
+                Ok(on_missing_font),
             ) = (
                 env.get_static_method_id(&class, "onEvent", "(IJ)V"),
                 env.get_static_method_id(&class, "onEndFile", "(IIJ)V"),
@@ -124,6 +131,11 @@ pub fn cache_class(env: &mut JNIEnv) {
                     "onPropertyString",
                     "(Ljava/lang/String;Ljava/lang/String;J)V",
                 ),
+                env.get_static_method_id(
+                    &class,
+                    "onMissingSubtitleFont",
+                    "(Ljava/lang/String;J)V",
+                ),
             ) {
                 let _ = G_CALLBACKS.set(CachedCallbacks {
                     on_event,
@@ -133,8 +145,9 @@ pub fn cache_class(env: &mut JNIEnv) {
                     on_property_long: on_long,
                     on_property_double: on_double,
                     on_property_string: on_str,
+                    on_missing_subtitle_font: on_missing_font,
                 });
-                nlog("cache_class: 成功预缓存 7 个核心 JNI 静态回调方法 ID");
+                nlog("cache_class: 成功预缓存 8 个核心 JNI 静态回调方法 ID");
             }
         }
         if let Ok(global) = env.new_global_ref(class) {
@@ -740,7 +753,13 @@ pub fn event_thread() {
                             _ => 3,
                         };
                         let text = CStr::from_ptr((*log).text).to_string_lossy();
-                        nlog_prio(prio, &format!("[mpv/{prefix}] {}", text.trim_end()));
+                        let trimmed = text.trim_end();
+                        nlog_prio(prio, &format!("[mpv/{prefix}] {trimmed}"));
+                        if let Some(missing_font) = extract_libass_missing_font(prefix, trimmed) {
+                            if record_missing_font(&missing_font) {
+                                emit_missing_subtitle_font(env, &missing_font, current_epoch() as i64);
+                            }
+                        }
                     }
                 }
                 MPV_EVENT_SHUTDOWN => {
@@ -753,6 +772,9 @@ pub fn event_thread() {
                 MPV_EVENT_START_FILE => {
                     crate::tracelog("NATIVE_MPV_START_FILE", "");
                     reset_time_pos_throttle();
+                    if let Ok(mut fonts) = G_EVENT_PUMP.missing_fonts.lock() {
+                        fonts.clear();
+                    }
                     let epoch = current_epoch();
                     G_SESSION
                         .load_started_ms
@@ -807,6 +829,125 @@ pub fn event_thread() {
         }
     }
     nlog("event_thread: 已安全退出");
+}
+
+const MAX_MISSING_FONTS_PER_FILE: usize = 16;
+
+fn record_missing_font(font_family: &str) -> bool {
+    let Ok(mut fonts) = G_EVENT_PUMP.missing_fonts.lock() else {
+        return false;
+    };
+    if fonts.len() >= MAX_MISSING_FONTS_PER_FILE || fonts.iter().any(|f| f == font_family) {
+        return false;
+    }
+    fonts.push(font_family.to_string());
+    true
+}
+
+fn emit_missing_subtitle_font(env: &mut JNIEnv, font_family: &str, epoch: i64) {
+    let Ok(j_font) = env.new_string(font_family) else {
+        return;
+    };
+    let args = [
+        JValue::Object(j_font.as_ref()).as_jni(),
+        JValue::Long(epoch).as_jni(),
+    ];
+    if let Some(cb) = G_CALLBACKS.get() {
+        call_cached(env, cb.on_missing_subtitle_font, &args);
+    } else {
+        call_static(
+            env,
+            "onMissingSubtitleFont",
+            "(Ljava/lang/String;J)V",
+            &[JValue::Object(j_font.as_ref()), JValue::Long(epoch)],
+        );
+    }
+}
+
+/// Parses `libass` font-fallback warnings emitted through `MPV_EVENT_LOG_MESSAGE` and returns
+/// the requested font family name when `libass` had to fall back to a default font.
+pub(crate) fn extract_libass_missing_font(prefix: &str, text: &str) -> Option<String> {
+    if !prefix.contains("libass") {
+        return None;
+    }
+    let lowered = text.to_ascii_lowercase();
+    let is_missing_msg = lowered.contains("using default font family:")
+        || lowered.contains("using default font:")
+        || lowered.contains("cannot find font")
+        || lowered.contains("failed to find");
+    if !is_missing_msg {
+        return None;
+    }
+    if let Some(start) = text.find('(') {
+        let rest = &text[start + 1..];
+        if let Some(end) = rest.find(')') {
+            let inside = &rest[..end];
+            let family = inside.split(',').next().unwrap_or("").trim();
+            if is_reportable_font_family(family) {
+                return Some(family.to_string());
+            }
+        }
+    }
+    if let Some(start) = text.find('\'') {
+        let rest = &text[start + 1..];
+        if let Some(end) = rest.find('\'') {
+            let family = rest[..end].trim();
+            if is_reportable_font_family(family) {
+                return Some(family.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn is_reportable_font_family(family: &str) -> bool {
+    !family.is_empty()
+        && !matches!(
+            family.to_ascii_lowercase().as_str(),
+            "sans-serif" | "serif" | "monospace"
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_libass_missing_font;
+
+    #[test]
+    fn extracts_family_from_libass_default_fallback() {
+        let line = "fontselect: Using default font family: (Source Han Sans SC, 700, 0) -> /system/fonts/NotoSansCJK-Regular.ttc, 0, NotoSansCJK";
+        assert_eq!(
+            extract_libass_missing_font("osd/libass", line).as_deref(),
+            Some("Source Han Sans SC")
+        );
+    }
+
+    #[test]
+    fn extracts_cjk_family_and_ignores_non_libass_logs() {
+        let line = "fontselect: Using default font: (方正准圆_GBK, 400, 0) -> fallback";
+        assert_eq!(
+            extract_libass_missing_font("libass", line).as_deref(),
+            Some("方正准圆_GBK")
+        );
+        assert_eq!(extract_libass_missing_font("cplayer", line), None);
+    }
+
+    #[test]
+    fn ignores_generic_families_and_normal_font_selection() {
+        assert_eq!(
+            extract_libass_missing_font(
+                "osd/libass",
+                "fontselect: (Arial, 400, 0) -> /system/fonts/Roboto-Regular.ttf, 0, Roboto"
+            ),
+            None
+        );
+        assert_eq!(
+            extract_libass_missing_font(
+                "osd/libass",
+                "fontselect: Using default font family: (sans-serif, 400, 0) -> fallback"
+            ),
+            None
+        );
+    }
 }
 
 /// Signals the event loop thread to exit and joins it when it is not blocked in libmpv.

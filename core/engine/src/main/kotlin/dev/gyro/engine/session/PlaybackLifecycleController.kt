@@ -349,6 +349,7 @@ open class PlaybackLifecycleController(
                 }
             }
             is MpvEvent.PropertyChanged -> Unit
+            is MpvEvent.MissingSubtitleFont -> Unit
             is MpvEvent.Desync -> reconcileAfterEventGap(event.droppedEvents)
         }
     }

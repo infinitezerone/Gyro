@@ -332,12 +332,23 @@ private fun SubtitleFontsEncodingSection(
                 onClick = { showCodepageSheet = true },
             )
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            val missingFontsSummary = when (state.missingSubtitleFonts.size) {
+                0 -> null
+                1 -> state.missingSubtitleFonts.first()
+                else -> stringResource(
+                    R.string.sub_missing_fonts_more_fmt,
+                    state.missingSubtitleFonts.first(),
+                    state.missingSubtitleFonts.size,
+                )
+            }
             GyroActionRow(
                 title = stringResource(R.string.sub_fonts_import_action),
-                subtitle = if (fontCount > 0) {
-                    stringResource(R.string.sub_fonts_count_fmt, fontCount)
-                } else {
-                    null
+                subtitle = when {
+                    missingFontsSummary != null ->
+                        stringResource(R.string.sub_missing_fonts_settings_hint_fmt, missingFontsSummary)
+                    fontCount > 0 ->
+                        stringResource(R.string.sub_fonts_count_fmt, fontCount)
+                    else -> null
                 },
                 icon = GyroIcons.Folder,
                 onClick = callbacks.onImportSubtitleFonts,

@@ -33,7 +33,7 @@ flowchart LR
 ## Kotlin ↔ Rust JNI Contract
 
 <!-- GENERATED:JNI_CONTRACT:START -->
-> Verified 1:1 JNI parity: **33** downcalls (`GyroNative` -> `jni.rs`) and **7** upcalls (`events.rs` -> `GyroNative`).
+> Verified 1:1 JNI parity: **33** downcalls (`GyroNative` -> `jni.rs`) and **8** upcalls (`events.rs` -> `GyroNative`).
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ flowchart LR
   KT --> jni_g1 --> RS
   jni_g2["Render & Diagnostics (10)\nsetRenderBackend\ngetActiveRenderBackend\nisRenderContextReady\ngetRenderBackendFailure\ngetRenderBackendSnapshot\ncaptureFrameIntoBitmap\nsetContentTransform\nhdrColorSpaceSupport\nisZeroCopySafe\ngetGpuRenderer"]
   KT --> jni_g2 --> RS
-  cb_upcalls["MpvEventPipeline Upcalls (7)\nonEvent\nonEndFile\nonPropertyNone\nonPropertyFlag\nonPropertyLong\nonPropertyDouble\nonPropertyString"]
+  cb_upcalls["MpvEventPipeline Upcalls (8)\nonEvent\nonEndFile\nonPropertyNone\nonPropertyFlag\nonPropertyLong\nonPropertyDouble\nonPropertyString\nonMissingSubtitleFont"]
   RS --> cb_upcalls --> KT
 ```
 <!-- GENERATED:JNI_CONTRACT:END -->

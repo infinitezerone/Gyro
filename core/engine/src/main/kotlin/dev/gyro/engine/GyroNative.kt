@@ -156,6 +156,12 @@ internal object GyroNative {
     fun onPropertyString(name: String, value: String, epoch: Long = 0L) {
         eventPipeline.publish(MpvEvent.StringProperty(name, value, epoch))
     }
+
+    @JvmStatic
+    @JvmOverloads
+    fun onMissingSubtitleFont(fontFamily: String, epoch: Long = 0L) {
+        eventPipeline.publish(MpvEvent.MissingSubtitleFont(fontFamily, epoch))
+    }
 }
 
 /**

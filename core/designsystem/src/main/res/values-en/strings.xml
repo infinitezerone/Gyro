@@ -1063,7 +1063,11 @@
     <string name="player_error_open_diagnostics">Diagnostics &amp; report</string>
     <string name="audio_passthrough_active_fmt">Passthrough active: %1$s</string>
     <string name="audio_passthrough_active_device_fmt">Passthrough active: %1$s (%2$s)</string>
-    <string name="audio_passthrough_unsupported_pcm">Current output doesn&apos;t support passthrough; decoded to PCM</string>
-    <string name="audio_passthrough_unsupported_device_pcm_fmt">%1$s doesn&apos;t support passthrough; decoded to PCM</string>
+    <string name="audio_passthrough_unsupported_pcm">Current output does not support passthrough; decoded to PCM</string>
+    <string name="audio_passthrough_unsupported_device_pcm_fmt">%1$s does not support passthrough; decoded to PCM</string>
+    <string name="sub_missing_fonts_snackbar_fmt">Missing subtitle font: %1$s</string>
+    <string name="sub_missing_fonts_more_fmt">%1$s +%2$d more</string>
+    <string name="sub_missing_fonts_import_action">Import</string>
+    <string name="sub_missing_fonts_settings_hint_fmt">Missing font for current subtitle: %1$s</string>
 
 </resources>

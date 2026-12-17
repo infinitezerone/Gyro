@@ -11,6 +11,7 @@ sealed interface MpvEvent {
     data class DoubleProperty(val name: String, val value: Double, override val epoch: Long = 0L) : MpvEvent
     data class FlagProperty(val name: String, val value: Boolean, override val epoch: Long = 0L) : MpvEvent
     data class StringProperty(val name: String, val value: String, override val epoch: Long = 0L) : MpvEvent
+    data class MissingSubtitleFont(val fontFamily: String, override val epoch: Long = 0L) : MpvEvent
 
     /**
      * At least one lifecycle transition was dropped because the ingest channel was full.

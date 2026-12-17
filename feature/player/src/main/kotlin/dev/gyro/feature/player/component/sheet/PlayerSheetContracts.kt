@@ -119,6 +119,7 @@ data class PlayerSheetUiState(
     val mpvConfOverriddenKeys: Set<String> = emptySet(),
     val subtitleStylePresets: List<SubtitleStylePreset> = emptyList(),
     val subtitleFonts: List<dev.gyro.core.model.SubtitleFont> = emptyList(),
+    val missingSubtitleFonts: List<String> = emptyList(),
     val subtitleFontFamily: String = "",
     val videoHFlip: Boolean = false,
     val isSubtitleFolderCovered: Boolean = true,

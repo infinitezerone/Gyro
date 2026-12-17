@@ -70,6 +70,7 @@ import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
 import dev.gyro.feature.player.component.PlayerErrorOverlayHost
 import dev.gyro.feature.player.component.PlayerErrorUiState
+import dev.gyro.feature.player.component.PlayerMissingSubtitleFontSnackbar
 import dev.gyro.feature.player.component.PlayerNoticeStage
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSystemEffects
@@ -777,6 +778,14 @@ fun PlayerScreen(
         PlayerBackendFallbackSnackbar(
             fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
             isPipLayout = isPipLayout,
+        )
+
+        // 9b. libass 字幕缺字温和提示
+        PlayerMissingSubtitleFontSnackbar(
+            missingFonts = snapshot.missingSubtitleFonts,
+            isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            onImportFonts = filePickers.onImportSubtitleFonts,
         )
 
         // 10. DLNA 投屏设备选择抽屉

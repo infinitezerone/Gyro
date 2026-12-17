@@ -179,6 +179,7 @@ class MpvEventPipeline(
         is MpvEvent.DoubleProperty -> event.name
         is MpvEvent.FlagProperty -> event.name
         is MpvEvent.StringProperty -> event.name
+        is MpvEvent.MissingSubtitleFont -> "missing-font:${event.fontFamily}"
         else -> throw IllegalArgumentException("non-property event reached the merge path: $event")
     }
 

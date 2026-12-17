@@ -17,14 +17,18 @@ interface TrackController {
     val secondarySubId: StateFlow<Int>
     val editions: StateFlow<List<EditionInfo>>
         get() = EMPTY_EDITIONS
+    val missingSubtitleFonts: StateFlow<List<String>>
+        get() = EMPTY_MISSING_FONTS
 
     fun selectTrack(type: TrackType, id: Int)
     fun selectSecondarySubtitle(id: Int) = selectTrack(TrackType.SECONDARY_SUBTITLE, id)
     fun selectEdition(id: Int) {}
     fun addSubtitle(path: String, select: Boolean = true, title: String? = null)
     fun addAudioTrack(path: String)
+    fun clearMissingSubtitleFonts() {}
 
     private companion object {
         val EMPTY_EDITIONS = MutableStateFlow<List<EditionInfo>>(emptyList())
+        val EMPTY_MISSING_FONTS = MutableStateFlow<List<String>>(emptyList())
     }
 }

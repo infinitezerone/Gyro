@@ -243,6 +243,7 @@ internal fun PlayerSheetsHost(
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         subtitleStylePresets = liveSettings.subtitleStylePresets,
         subtitleFonts = subtitleFonts,
+        missingSubtitleFonts = snapshot.missingSubtitleFonts,
         subtitleFontFamily = liveSettings.subtitleFontFamily,
         videoHFlip = snapshot.videoHFlip,
         isSubtitleFolderCovered = subtitleFolderCoverage.isCovered,

@@ -22,7 +22,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -373,6 +375,52 @@ fun BoxScope.PlayerBackendFallbackSnackbar(
         hostState.showSnackbar(hint)
     }
     if (!isPipLayout) {
+        GyroSnackbarHost(
+            hostState = hostState,
+            modifier = modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 96.dp),
+        )
+    }
+}
+
+/** 字幕缺少字体时的温和提示：首次检测到缺字时提示，并提供一键导入入口。 */
+@Composable
+fun BoxScope.PlayerMissingSubtitleFontSnackbar(
+    missingFonts: List<String>,
+    isPipLayout: Boolean,
+    hideChrome: Boolean,
+    onImportFonts: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hostState = remember { SnackbarHostState() }
+    val primaryFont = missingFonts.firstOrNull().orEmpty()
+    val fontSummary = when {
+        missingFonts.isEmpty() -> ""
+        missingFonts.size == 1 -> primaryFont
+        else -> stringResource(R.string.sub_missing_fonts_more_fmt, primaryFont, missingFonts.size)
+    }
+    val message = if (fontSummary.isNotEmpty()) {
+        stringResource(R.string.sub_missing_fonts_snackbar_fmt, fontSummary)
+    } else {
+        ""
+    }
+    val actionLabel = stringResource(R.string.sub_missing_fonts_import_action)
+    val importFontsState = rememberUpdatedState(onImportFonts)
+
+    LaunchedEffect(missingFonts) {
+        if (missingFonts.isEmpty() || message.isEmpty()) return@LaunchedEffect
+        val result = hostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            importFontsState.value()
+        }
+    }
+
+    if (!isPipLayout && !hideChrome) {
         GyroSnackbarHost(
             hostState = hostState,
             modifier = modifier
