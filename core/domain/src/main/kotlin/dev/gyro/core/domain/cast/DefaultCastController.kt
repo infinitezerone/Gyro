@@ -1,0 +1,367 @@
+package dev.gyro.core.domain.cast
+
+import dev.gyro.core.common.dispatcher.ApplicationScope
+import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.model.CastDevice
+import dev.gyro.core.model.CastMediaResolver
+import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.network.cast.CastMediaServer
+import dev.gyro.core.network.cast.DlnaControlClient
+import dev.gyro.core.network.cast.DlnaDiscovery
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Coordinates DLNA discovery, LAN proxy lifecycle, remote AVTransport/RenderingControl commands,
+ * and local [PlaybackSession] handoff with monotonic generation gating across async boundaries.
+ */
+@Singleton
+class DefaultCastController @Inject constructor(
+    private val dlnaDiscovery: DlnaDiscovery,
+    private val dlnaControlClient: DlnaControlClient,
+    private val castMediaResolver: CastMediaResolver,
+    private val castMediaServer: CastMediaServer,
+    private val playbackSession: PlaybackSession,
+    @ApplicationScope private val scope: CoroutineScope,
+    private val clock: GyroClock = GyroClock.System,
+) : CastController {
+
+    private val _devices = MutableStateFlow<List<CastDevice>>(emptyList())
+    override val devices: StateFlow<List<CastDevice>> = _devices.asStateFlow()
+
+    private val _isScanning = MutableStateFlow(false)
+    override val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val _sessionState = MutableStateFlow<CastSessionState>(CastSessionState.Disconnected)
+    override val sessionState: StateFlow<CastSessionState> = _sessionState.asStateFlow()
+
+    private val sessionGeneration = AtomicLong(0L)
+    private var discoveryJob: Job? = null
+    private var sessionJob: Job? = null
+    private var pollJob: Job? = null
+
+    @Volatile
+    private var seekSuppressionUntilMs: Long = 0L
+
+    override fun startDiscovery() {
+        discoveryJob?.cancel()
+        _isScanning.value = true
+        discoveryJob = scope.launch {
+            try {
+                dlnaDiscovery.discoverDevices().collect { found ->
+                    val connectedDevice = (_sessionState.value as? CastSessionState.Connected)?.device
+                    _devices.value = if (connectedDevice != null && found.none { it.id == connectedDevice.id }) {
+                        (found + connectedDevice).sortedBy { it.name.lowercase() }
+                    } else {
+                        found
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Keep whatever devices were discovered prior to a transient network error.
+            } finally {
+                _isScanning.value = false
+            }
+        }
+    }
+
+    override fun stopDiscovery() {
+        discoveryJob?.cancel()
+        discoveryJob = null
+        _isScanning.value = false
+    }
+
+    override fun castCurrentMedia(device: CastDevice) {
+        val currentUri = playbackSession.currentUri.value ?: return
+        val snapshot = playbackSession.state.value
+        val activeConnected = _sessionState.value as? CastSessionState.Connected
+        val startPosMs = if (activeConnected != null && activeConnected.mediaUri == currentUri.toString()) {
+            activeConnected.positionMs
+        } else {
+            playbackSession.timePosMs.value.coerceAtLeast(0L)
+        }
+        val title = snapshot.mediaTitle.ifBlank {
+            currentUri.lastPathSegment ?: "Video"
+        }
+        castMedia(
+            device = device,
+            uri = currentUri.toString(),
+            title = title,
+            startPositionMs = startPosMs,
+            httpHeaders = playbackSession.sessionHeadersFor(currentUri),
+        )
+    }
+
+    override fun castMedia(
+        device: CastDevice,
+        uri: String,
+        title: String,
+        startPositionMs: Long,
+        httpHeaders: Map<String, String>,
+    ) {
+        val gen = sessionGeneration.incrementAndGet()
+        sessionJob?.cancel()
+        pollJob?.cancel()
+        pollJob = null
+        playbackSession.pause()
+        _sessionState.value = CastSessionState.Connecting(device = device, mediaTitle = title)
+
+        sessionJob = scope.launch {
+            try {
+                val target = castMediaResolver.resolveForCast(
+                    uri = uri,
+                    title = title,
+                    httpHeaders = httpHeaders,
+                )
+                if (sessionGeneration.get() != gen) {
+                    if (target.isProxied) castMediaServer.stop()
+                    return@launch
+                }
+
+                dlnaControlClient.setMediaAndPlay(device, target)
+                if (sessionGeneration.get() != gen) {
+                    if (target.isProxied) castMediaServer.stop()
+                    return@launch
+                }
+
+                val initialVolume = if (device.renderingControlUrl != null) {
+                    runCatching { dlnaControlClient.getVolume(device) }.getOrNull() ?: -1
+                } else {
+                    -1
+                }
+                val initialMute = if (device.renderingControlUrl != null) {
+                    runCatching { dlnaControlClient.getMute(device) }.getOrNull() ?: false
+                } else {
+                    false
+                }
+
+                val fallbackDurationMs = playbackSession.state.value.durationMs.coerceAtLeast(0L)
+                _sessionState.value = CastSessionState.Connected(
+                    device = device,
+                    mediaTitle = target.title,
+                    mediaUri = uri,
+                    transportState = CastTransportState.TRANSITIONING,
+                    positionMs = startPositionMs.coerceAtLeast(0L),
+                    durationMs = fallbackDurationMs,
+                    volume = initialVolume,
+                    isMuted = initialMute,
+                )
+
+                if (startPositionMs > INITIAL_SEEK_THRESHOLD_MS) {
+                    performInitialSeek(device, startPositionMs, gen)
+                }
+                if (sessionGeneration.get() == gen) {
+                    startPolling(device, gen)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Exception) {
+                if (sessionGeneration.get() == gen) {
+                    castMediaServer.stop()
+                    _sessionState.value = CastSessionState.Error(
+                        device = device,
+                        message = t.message.orEmpty().ifBlank { "Cast connection failed" },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun play() {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        val gen = sessionGeneration.get()
+        scope.launch {
+            runCatching { dlnaControlClient.play(connected.device) }.onSuccess {
+                updateConnectedState(gen) { it.copy(transportState = CastTransportState.PLAYING) }
+            }
+        }
+    }
+
+    override fun pause() {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        val gen = sessionGeneration.get()
+        scope.launch {
+            runCatching { dlnaControlClient.pause(connected.device) }.onSuccess {
+                updateConnectedState(gen) { it.copy(transportState = CastTransportState.PAUSED) }
+            }
+        }
+    }
+
+    override fun togglePlayPause() {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        when (connected.transportState) {
+            CastTransportState.PLAYING, CastTransportState.TRANSITIONING -> pause()
+            CastTransportState.PAUSED,
+            CastTransportState.STOPPED,
+            CastTransportState.IDLE,
+            CastTransportState.NO_MEDIA,
+            -> play()
+        }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        val gen = sessionGeneration.get()
+        val clamped = if (connected.durationMs > 0L) {
+            positionMs.coerceIn(0L, connected.durationMs)
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
+        seekSuppressionUntilMs = clock.nowEpochMs() + SEEK_SUPPRESSION_WINDOW_MS
+        updateConnectedState(gen) { it.copy(positionMs = clamped) }
+        scope.launch {
+            runCatching { dlnaControlClient.seek(connected.device, clamped) }
+        }
+    }
+
+    override fun seekRelative(offsetMs: Long) {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        seekTo(connected.positionMs + offsetMs)
+    }
+
+    override fun setVolume(volumePercent: Int) {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        if (connected.device.renderingControlUrl == null) return
+        val clamped = volumePercent.coerceIn(0, 100)
+        val gen = sessionGeneration.get()
+        updateConnectedState(gen) { it.copy(volume = clamped, isMuted = if (clamped > 0) false else it.isMuted) }
+        scope.launch {
+            runCatching { dlnaControlClient.setVolume(connected.device, clamped) }
+        }
+    }
+
+    override fun toggleMute() {
+        val connected = _sessionState.value as? CastSessionState.Connected ?: return
+        if (connected.device.renderingControlUrl == null) return
+        val nextMuted = !connected.isMuted
+        val gen = sessionGeneration.get()
+        updateConnectedState(gen) { it.copy(isMuted = nextMuted) }
+        scope.launch {
+            runCatching { dlnaControlClient.setMute(connected.device, nextMuted) }
+        }
+    }
+
+    override fun disconnect(resumeLocal: Boolean) {
+        val previous = _sessionState.value
+        sessionGeneration.incrementAndGet()
+        sessionJob?.cancel()
+        sessionJob = null
+        pollJob?.cancel()
+        pollJob = null
+        _sessionState.value = CastSessionState.Disconnected
+
+        val device = when (previous) {
+            is CastSessionState.Connected -> previous.device
+            is CastSessionState.Connecting -> previous.device
+            is CastSessionState.Error -> previous.device
+            CastSessionState.Disconnected -> null
+        }
+
+        scope.launch {
+            if (device != null) {
+                runCatching { dlnaControlClient.stop(device) }
+            }
+            castMediaServer.stop()
+        }
+
+        if (previous is CastSessionState.Connected &&
+            previous.positionMs > 0L &&
+            playbackSession.currentUri.value?.toString() == previous.mediaUri
+        ) {
+            playbackSession.seekTo(previous.positionMs)
+        }
+        if (resumeLocal) {
+            playbackSession.play()
+        }
+    }
+
+    private suspend fun performInitialSeek(device: CastDevice, targetMs: Long, gen: Long) {
+        repeat(INITIAL_SEEK_WAIT_ATTEMPTS) {
+            if (sessionGeneration.get() != gen) return
+            val state = runCatching { dlnaControlClient.getTransportInfo(device) }.getOrNull()
+            if (state == CastTransportState.PLAYING) {
+                seekSuppressionUntilMs = clock.nowEpochMs() + SEEK_SUPPRESSION_WINDOW_MS
+                runCatching { dlnaControlClient.seek(device, targetMs) }
+                return
+            }
+            delay(INITIAL_SEEK_POLL_MS)
+        }
+        if (sessionGeneration.get() == gen) {
+            seekSuppressionUntilMs = clock.nowEpochMs() + SEEK_SUPPRESSION_WINDOW_MS
+            runCatching { dlnaControlClient.seek(device, targetMs) }
+        }
+    }
+
+    private fun startPolling(device: CastDevice, gen: Long) {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            var tick = 0
+            while (isActive && sessionGeneration.get() == gen) {
+                delay(POLL_INTERVAL_MS)
+                if (sessionGeneration.get() != gen) break
+                val posInfo = runCatching { dlnaControlClient.getPositionInfo(device) }.getOrNull()
+                val transport = runCatching { dlnaControlClient.getTransportInfo(device) }.getOrNull()
+                val shouldPollAudio = device.renderingControlUrl != null && tick % AUDIO_POLL_STRIDE == 0
+                val volume = if (shouldPollAudio) runCatching { dlnaControlClient.getVolume(device) }.getOrNull() else null
+                val muted = if (shouldPollAudio) runCatching { dlnaControlClient.getMute(device) }.getOrNull() else null
+                tick++
+
+                val now = clock.nowEpochMs()
+                updateConnectedState(gen) { current ->
+                    val nextPosition = if (now < seekSuppressionUntilMs || posInfo == null) {
+                        current.positionMs
+                    } else if (posInfo.positionMs > 0L || transport == CastTransportState.STOPPED) {
+                        posInfo.positionMs
+                    } else {
+                        current.positionMs
+                    }
+                    val nextDuration = posInfo?.durationMs?.takeIf { it > 0L } ?: current.durationMs
+                    current.copy(
+                        transportState = transport ?: current.transportState,
+                        positionMs = nextPosition,
+                        durationMs = nextDuration,
+                        volume = volume ?: current.volume,
+                        isMuted = muted ?: current.isMuted,
+                    )
+                }
+            }
+        }
+    }
+
+    private inline fun updateConnectedState(
+        expectedGen: Long,
+        crossinline transform: (CastSessionState.Connected) -> CastSessionState.Connected,
+    ) {
+        if (sessionGeneration.get() != expectedGen) return
+        _sessionState.update { current ->
+            if (current is CastSessionState.Connected && sessionGeneration.get() == expectedGen) {
+                transform(current)
+            } else {
+                current
+            }
+        }
+    }
+
+    private companion object {
+        private const val POLL_INTERVAL_MS = 1_000L
+        private const val AUDIO_POLL_STRIDE = 3
+        private const val INITIAL_SEEK_THRESHOLD_MS = 2_000L
+        private const val INITIAL_SEEK_WAIT_ATTEMPTS = 6
+        private const val INITIAL_SEEK_POLL_MS = 400L
+        private const val SEEK_SUPPRESSION_WINDOW_MS = 2_500L
+    }
+}

@@ -541,6 +541,9 @@ class DefaultPlaybackSession internal constructor(
         scope.launch { engine.preloadLibraries() }
     }
 
+    override fun sessionHeadersFor(uri: Uri): Map<String, String> =
+        sessionStateHolder.getSessionHeaders(uri.toString())
+
     override fun clearAbLoop() = engine.clearAbLoop()
 
     override fun setHwdec(mode: HwdecMode) {

@@ -60,6 +60,7 @@ interface PlaybackSession {
 
     fun load(source: PlaybackSource): Job?
     fun warmUp() {}
+    fun sessionHeadersFor(uri: Uri): Map<String, String> = emptyMap()
     fun navigate(step: PlaylistStep, triggerSource: PlaybackTriggerSource? = null): Boolean
     fun handleAppBackground(isPip: Boolean): Job?
     fun handleAppForeground() {}
