@@ -7,7 +7,8 @@
 
 | 状态簇 | 属主 |
 |---|---|
-| 引擎快照 `PlaybackSnapshot` | `session.state`（`PlaybackSession` 只读投影，UI 不直接持 `PlayerEngine`） |
+| 引擎快照 `PlaybackSnapshot` | `session.state`（`PlaybackSession` 只读投影，UI 不直接持 `PlayerEngine`；投屏连接时由 `DefaultPlaybackSession` 统一投影远程播放态） |
+| 投屏会话与设备列表 | `session.cast`（`CastController` 收口在 `PlaybackSession` 内，由 `PlayerViewModel` 转发表单与控制动作，UI 不单独维护第二套播控分支） |
 | UI 交互状态 | `PlayerState`（showControls / isLocked / activeSheetTab / scrub / zoom / HUD…） |
 | 视口几何 | `PlayerViewportState`（containerSize / fullscreenContainerSize / videoContainerOrigin / videoContainerSize / appliedBufferSize，写点为命名事件） |
 | 截图 | `PlayerScreenshotController`（PlayerScreenshotHelper.kt） |

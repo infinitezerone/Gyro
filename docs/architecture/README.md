@@ -9,9 +9,9 @@
 | Document | Scope | Key Modules |
 |---|---|---|
 | [Playback Engine](playback-engine.md) | Kotlin ↔ Rust JNI, `libmpv` lifecycle, EGL/Vulkan backends, `MpvOption` | `:core:engine`, `:core:engine-api`, `crates/gyro-engine` |
-| [Playback Session](playback-session.md) | `SessionPhase`, load orchestration, recovery policy, playlist & skip | `:core:domain` |
-| [Data & Network](data-and-network.md) | Room v3 schema, MediaStore/SAF sync, SMB/WebDAV/OpenList relay & caching, `GyroClock` | `:core:data`, `:core:network`, `:core:database`, `:core:datastore` |
-| [Player UI](player-ui.md) | `PlayerWindowLayout`, `PlayerGestureNode`, `ControlsGestureGuard`, HUD & overlays | `:feature:player`, `:core:designsystem` |
+| [Playback Session](playback-session.md) | `SessionPhase`, load orchestration, recovery policy, playlist, skip & DLNA cast handover | `:core:domain` |
+| [Data & Network](data-and-network.md) | Room v5 schema, MediaStore/SAF sync, SMB/WebDAV/OpenList relay, DLNA discovery & proxy, `GyroClock` | `:core:data`, `:core:network`, `:core:database`, `:core:datastore` |
+| [Player UI](player-ui.md) | `PlayerWindowLayout`, `PlayerGestureNode`, `ControlsGestureGuard`, HUD, overlays & cast sheets | `:feature:player`, `:core:designsystem` |
 | [Home & Navigation](home-and-navigation.md) | Navigation 3 routes, per-tab ViewModels, `FolderId` boundary | `:app`, `:feature:home`, `:feature:library`, `:feature:remote`, `:feature:playlist`, `:feature:history`, `:feature:search`, `:core:navigation` |
 
 ## Global Module Topology & Enforced Boundaries

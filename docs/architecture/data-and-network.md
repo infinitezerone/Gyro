@@ -164,3 +164,27 @@ flowchart LR
     Relay -->|"http://127.0.0.1/<token>/<path>"| MPV["GyroPlayerEngine (mpv demuxer)"]
   end
 ```
+
+## DLNA Discovery, LAN Proxy & Subtitles
+
+Full-source DLNA/UPnP casting discovers LAN renderers without Google Play Services or Cling, resolves local or remote media plus companion/external subtitles into LAN-accessible URLs, and issues SOAP `AVTransport` / `RenderingControl` commands.
+
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/cast/DlnaDiscovery.kt::DlnaDiscovery,discoverDevices -->
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/cast/DlnaXmlParser.kt::DlnaXmlParser,parseDeviceDescription -->
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/cast/DlnaControlClient.kt::DlnaControlClient,setMediaAndPlay -->
+<!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/cast/CastMediaServer.kt::CastMediaServer,startServingSession -->
+<!-- SYMBOLS: core/data/src/main/kotlin/dev/gyro/core/data/remote/DefaultCastMediaResolver.kt::DefaultCastMediaResolver,resolveForCast -->
+```mermaid
+flowchart LR
+  Discovery["DlnaDiscovery (multi-interface SSDP M-SEARCH)"] --> Parser["DlnaXmlParser (UPnP device XML)"]
+  Parser --> Devices["CastDevice (AVTransport + RenderingControl URLs)"]
+
+  Media["Local content:// / file:// or Remote URI"] --> Resolver["DefaultCastMediaResolver"]
+  Subs["Companion & External Subtitles (.srt / .ass / .vtt)"] --> Resolver
+  Relay["RemoteRelayServer"] --> Resolver
+
+  Resolver -->|"Proxied stream + subtitle"| Server["CastMediaServer (0.0.0.0:<port> HTTP Range)"]
+  Resolver -->|"Direct LAN / public HTTP URL"| Soap["DlnaControlClient (SOAP XML)"]
+  Server -->|"LAN HTTP video & subtitle URLs"| Soap
+  Soap -->|"SetAVTransportURI (DIDL-Lite) / Play / Seek / Volume"| TV["DLNA MediaRenderer (TV)"]
+```
