@@ -98,10 +98,10 @@ body:
     id: evidence
     attributes:
       label: Screenshots / screen recording
-      description: Drag a screenshot or short recording here if you can. Gyro does not have in-app log export yet, so logs are optional — steps and a screenshot are enough.
+      description: Drag a screenshot or short recording here if you can.
   - type: textarea
     id: logs
     attributes:
-      label: Logs (optional, only if you know how)
-      description: If you can use adb logcat, paste the relevant lines here (remove personal paths / credentials). If not, leave this blank.
+      label: Logs (optional)
+      description: Export or copy redacted logs from Settings > About > Diagnostic logs & bug report (or attach the exported .txt file). If you prefer adb logcat, remove personal paths / credentials before pasting.
       render: shell
