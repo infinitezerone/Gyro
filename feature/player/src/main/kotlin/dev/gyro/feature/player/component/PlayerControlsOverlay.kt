@@ -117,6 +117,7 @@ fun BoxScope.PlayerControlsOverlay(
     skipCalibrationAvailable: Boolean = false,
     isScreenTransformed: Boolean = false,
     onResetScreenTransform: () -> Unit = {},
+    isCasting: Boolean = false,
     windowLayout: PlayerWindowLayout = rememberPlayerWindowLayout(),
 ) {
     // Local aliases keep the forwarding bodies below unchanged while the lambda dump moves
@@ -284,6 +285,7 @@ fun BoxScope.PlayerControlsOverlay(
                     showDecoderBadge = showDecoderBadge,
                     onSelectHwdec = actions.onSelectHwdec,
                     onCast = actions.onCast,
+                    isCasting = isCasting,
                 )
             }
         }

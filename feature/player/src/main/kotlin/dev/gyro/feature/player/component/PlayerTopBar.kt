@@ -93,6 +93,7 @@ fun PlayerTopBar(
     showDecoderBadge: Boolean = true,
     onSelectHwdec: (HwdecMode) -> Unit = {},
     onCast: () -> Unit = {},
+    isCasting: Boolean = false,
 ) {
     val rowHeight = if (isLandscape) 44.dp else 48.dp
     val buttonSize = if (isLandscape) LandscapeActionButtonSize else 44.dp
@@ -192,7 +193,7 @@ fun PlayerTopBar(
                     size = buttonSize,
                     iconSize = 23.dp,
                     containerColor = Color.Transparent,
-                    contentColor = Color.White,
+                    contentColor = if (isCasting) GyroColors.PrimaryLight else Color.White,
                     border = null,
                     hasDiffuseShadow = false
                 )

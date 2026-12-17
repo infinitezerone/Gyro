@@ -1,0 +1,174 @@
+package dev.gyro.feature.player
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.OnlineSubtitleRepository
+import dev.gyro.core.data.repository.ScreenshotRepository
+import dev.gyro.core.data.repository.SettingsRepository
+import dev.gyro.core.data.repository.SubtitleFontRepository
+import dev.gyro.core.data.repository.SubtitleRepository
+import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.core.domain.cast.CastController
+import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.model.CastDevice
+import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.UserSettings
+import dev.gyro.feature.player.component.CastControlOverlay
+import dev.gyro.feature.player.component.CastDevicePickerSheet
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class CastPlayerUiTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val tvDevice = CastDevice(
+        id = "uuid:tv-living",
+        name = "Living Room TV",
+        host = "192.168.1.50",
+        locationUrl = "http://192.168.1.50:49152/descr.xml",
+        avTransportControlUrl = "http://192.168.1.50:49152/av",
+        renderingControlUrl = "http://192.168.1.50:49152/rc",
+        modelName = "BRAVIA XR",
+    )
+
+    @Test
+    fun `PlayerViewModel routes playback actions to CastController while connected`() {
+        val session = mockk<PlaybackSession>(relaxed = true)
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        every { settingsRepo.settings } returns flowOf(UserSettings())
+        every { settingsRepo.currentSettings } returns UserSettings()
+
+        val castSessionFlow = MutableStateFlow<CastSessionState>(
+            CastSessionState.Connected(
+                device = tvDevice,
+                mediaTitle = "Episode 1",
+                mediaUri = "https://example.com/1.mp4",
+                transportState = CastTransportState.PLAYING,
+                positionMs = 15_000L,
+                durationMs = 600_000L,
+                volume = 30,
+            )
+        )
+        val castController = mockk<CastController>(relaxed = true)
+        every { castController.sessionState } returns castSessionFlow
+        every { castController.devices } returns MutableStateFlow(listOf(tvDevice))
+        every { castController.isScanning } returns MutableStateFlow(false)
+
+        val vm = PlayerViewModel(
+            session = session,
+            settingsRepository = settingsRepo,
+            thumbnailRepository = mockk(relaxed = true),
+            screenshotRepository = mockk(relaxed = true),
+            subtitleRepository = mockk(relaxed = true),
+            onlineSubtitleRepository = mockk(relaxed = true),
+            customFolderRepository = mockk(relaxed = true),
+            subtitleFontRepository = mockk<SubtitleFontRepository>(relaxed = true).also {
+                every { it.fonts } returns flowOf(emptyList())
+            },
+            favoritesRepository = mockk<FavoritesRepository>(relaxed = true).also {
+                every { it.observeAll() } returns flowOf(emptyList())
+            },
+            castController = castController,
+        )
+
+        vm.togglePlayPause()
+        vm.seekTo(45_000L)
+        vm.seekRelative(10_000L)
+        vm.setCastVolume(55)
+        vm.toggleCastMute()
+
+        verify(exactly = 1) { castController.togglePlayPause() }
+        verify(exactly = 1) { castController.seekTo(45_000L) }
+        verify(exactly = 1) { castController.seekRelative(10_000L) }
+        verify(exactly = 1) { castController.setVolume(55) }
+        verify(exactly = 1) { castController.toggleMute() }
+        verify(exactly = 0) { session.togglePlayPause() }
+        verify(exactly = 0) { session.seekTo(any()) }
+
+        vm.playNext()
+        verify(exactly = 1) { castController.disconnect(resumeLocal = false) }
+        verify(exactly = 1) { session.navigate(any(), any()) }
+    }
+
+    @Test
+    fun `CastDevicePickerSheet displays devices and triggers selection and fallback`() {
+        var selected: CastDevice? = null
+        var openedSystem = false
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                CastDevicePickerSheet(
+                    devices = listOf(tvDevice),
+                    isScanning = false,
+                    sessionState = CastSessionState.Disconnected,
+                    onSelectDevice = { selected = it },
+                    onRefresh = {},
+                    onDisconnect = {},
+                    onOpenSystemCastSettings = { openedSystem = true },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Living Room TV").assertIsDisplayed().performClick()
+        assertTrue(selected == tvDevice)
+
+        val mirrorTitle = composeRule.activity.getString(R.string.cast_system_mirror_title)
+        composeRule.onNodeWithText(mirrorTitle).assertIsDisplayed().performClick()
+        assertTrue(openedSystem)
+    }
+
+    @Test
+    fun `CastControlOverlay displays connected controls and invokes resume phone`() {
+        var resumedPhone = false
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                CastControlOverlay(
+                    sessionState = CastSessionState.Connected(
+                        device = tvDevice,
+                        mediaTitle = "Sample Movie",
+                        mediaUri = "file:///movie.mkv",
+                        transportState = CastTransportState.PLAYING,
+                        positionMs = 60_000L,
+                        durationMs = 300_000L,
+                        volume = 50,
+                    ),
+                    onTogglePlayPause = {},
+                    onSeekRelative = {},
+                    onSetVolume = {},
+                    onToggleMute = {},
+                    onSwitchDevice = {},
+                    onRetry = {},
+                    onDisconnectResumeLocal = { resumedPhone = true },
+                    onDisconnect = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Sample Movie").assertIsDisplayed()
+        composeRule.onNodeWithText("50%").assertIsDisplayed()
+        val resumeText = composeRule.activity.getString(R.string.cast_action_resume_phone)
+        composeRule.onNodeWithText(resumeText).assertIsDisplayed().performClick()
+        assertTrue(resumedPhone)
+    }
+}

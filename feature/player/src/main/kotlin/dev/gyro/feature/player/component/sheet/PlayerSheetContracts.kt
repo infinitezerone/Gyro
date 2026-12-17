@@ -128,6 +128,7 @@ data class PlayerSheetUiState(
     val skipProfile: SkipProfile? = null,
     /** 能否保存标定：识别不到所在文件夹时只能当场手动跳过，不能落库。 */
     val skipCalibrationAvailable: Boolean = true,
+    val isCasting: Boolean = false,
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }

@@ -17,6 +17,7 @@ import dev.gyro.core.data.repository.SubtitleFolderCoverage
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.domain.cast.CastController
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSource
@@ -28,6 +29,8 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.CastDevice
+import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
@@ -124,6 +127,7 @@ class PlayerViewModel internal constructor(
     private val favoritesRepository: FavoritesRepository,
     engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
     private val playbackHistoryRepository: PlaybackHistoryRepository? = null,
+    private val castController: CastController = NoOpCastController,
 ) : ViewModel() {
 
     @Inject
@@ -139,6 +143,7 @@ class PlayerViewModel internal constructor(
         favoritesRepository: FavoritesRepository,
         playbackHistoryRepository: PlaybackHistoryRepository,
         engineCoreInfoProvider: EngineCoreInfoProvider,
+        castController: CastController,
     ) : this(
         session,
         settingsRepository,
@@ -151,9 +156,21 @@ class PlayerViewModel internal constructor(
         favoritesRepository,
         engineCoreInfoProvider,
         playbackHistoryRepository,
+        castController,
     )
 
     val bundledMpvVersion: String = engineCoreInfoProvider.engineCoreInfo.value.mpvVersion
+
+    val castDevices: StateFlow<List<CastDevice>> get() = castController.devices
+    val isCastScanning: StateFlow<Boolean> get() = castController.isScanning
+    val castSessionState: StateFlow<CastSessionState> get() = castController.sessionState
+
+    fun startCastDiscovery() = castController.startDiscovery()
+    fun stopCastDiscovery() = castController.stopDiscovery()
+    fun castToDevice(device: CastDevice) = castController.castCurrentMedia(device)
+    fun setCastVolume(volume: Int) = castController.setVolume(volume)
+    fun toggleCastMute() = castController.toggleMute()
+    fun disconnectCast(resumeLocal: Boolean = false) = castController.disconnect(resumeLocal)
 
     val state: StateFlow<PlaybackSnapshot> get() = session.state
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
@@ -643,14 +660,17 @@ class PlayerViewModel internal constructor(
         displayTitle: String? = null,
         initialWidth: Int = 0,
         initialHeight: Int = 0,
-    ): Job? = session.load(
-        PlaybackSource.UriItem(
-            uri = uri,
-            displayTitle = displayTitle,
-            initialWidth = initialWidth,
-            initialHeight = initialHeight,
+    ): Job? {
+        disconnectCastIfUriChanged(uri)
+        return session.load(
+            PlaybackSource.UriItem(
+                uri = uri,
+                displayTitle = displayTitle,
+                initialWidth = initialWidth,
+                initialHeight = initialHeight,
+            )
         )
-    )
+    }
 
     fun playMediaItem(item: VideoMediaItem): Job? = openUri(
         uri = item.contentUri,
@@ -659,20 +679,39 @@ class PlayerViewModel internal constructor(
         initialHeight = item.height,
     )
 
-    fun setPlaylistAndPlay(items: List<VideoMediaItem>, item: VideoMediaItem): Job? =
-        session.load(PlaybackSource.FromPlaylist(playlist = items, targetItem = item))
+    fun setPlaylistAndPlay(items: List<VideoMediaItem>, item: VideoMediaItem): Job? {
+        disconnectCastIfUriChanged(item.contentUri)
+        return session.load(PlaybackSource.FromPlaylist(playlist = items, targetItem = item))
+    }
 
-    fun setSingleAndPlay(uri: Uri, displayName: String? = null): Job? =
-        session.load(PlaybackSource.Single(uri = uri, displayTitle = displayName))
+    fun setSingleAndPlay(uri: Uri, displayName: String? = null): Job? {
+        disconnectCastIfUriChanged(uri)
+        return session.load(PlaybackSource.Single(uri = uri, displayTitle = displayName))
+    }
 
-    fun playNext(): Boolean = session.navigate(PlaylistStep.Next)
+    fun playNext(): Boolean {
+        if (castController.sessionState.value !is CastSessionState.Disconnected) {
+            castController.disconnect(resumeLocal = false)
+        }
+        return session.navigate(PlaylistStep.Next)
+    }
 
-    fun playPrevious(): Boolean = session.navigate(PlaylistStep.Previous)
+    fun playPrevious(): Boolean {
+        if (castController.sessionState.value !is CastSessionState.Disconnected) {
+            castController.disconnect(resumeLocal = false)
+        }
+        return session.navigate(PlaylistStep.Previous)
+    }
 
     fun playAtIndex(
         index: Int,
         source: PlaybackTriggerSource = PlaybackTriggerSource.USER_PLAYLIST_CLICK,
-    ): Boolean = session.navigate(PlaylistStep.AtIndex(index), triggerSource = source)
+    ): Boolean {
+        if (castController.sessionState.value !is CastSessionState.Disconnected) {
+            castController.disconnect(resumeLocal = false)
+        }
+        return session.navigate(PlaylistStep.AtIndex(index), triggerSource = source)
+    }
 
     fun movePlaylistItem(fromIndex: Int, toIndex: Int): Boolean =
         session.queue.moveItem(fromIndex, toIndex)
@@ -680,15 +719,53 @@ class PlayerViewModel internal constructor(
     fun removePlaylistItem(index: Int): Boolean =
         session.queue.removeAt(index)
 
-    fun togglePlayPause() = session.togglePlayPause()
+    fun togglePlayPause() {
+        if (castController.sessionState.value is CastSessionState.Connected) {
+            castController.togglePlayPause()
+        } else {
+            session.togglePlayPause()
+        }
+    }
 
-    fun play() = session.play()
+    fun play() {
+        if (castController.sessionState.value is CastSessionState.Connected) {
+            castController.play()
+        } else {
+            session.play()
+        }
+    }
 
-    fun pause() = session.pause()
+    fun pause() {
+        if (castController.sessionState.value is CastSessionState.Connected) {
+            castController.pause()
+        } else {
+            session.pause()
+        }
+    }
 
-    fun seekTo(positionMs: Long) = session.seekTo(positionMs)
+    fun seekTo(positionMs: Long) {
+        if (castController.sessionState.value is CastSessionState.Connected) {
+            castController.seekTo(positionMs)
+        } else {
+            session.seekTo(positionMs)
+        }
+    }
 
-    fun seekRelative(deltaMs: Long) = session.seekRelative(deltaMs)
+    fun seekRelative(deltaMs: Long) {
+        if (castController.sessionState.value is CastSessionState.Connected) {
+            castController.seekRelative(deltaMs)
+        } else {
+            session.seekRelative(deltaMs)
+        }
+    }
+
+    private fun disconnectCastIfUriChanged(targetUri: Uri) {
+        val current = castController.sessionState.value
+        val activeCastUri = (current as? CastSessionState.Connected)?.mediaUri
+        if (current !is CastSessionState.Disconnected && activeCastUri != targetUri.toString()) {
+            castController.disconnect(resumeLocal = false)
+        }
+    }
 
     fun frameStep(forward: Boolean) = session.frameStep(forward)
 
@@ -876,7 +953,7 @@ class PlayerViewModel internal constructor(
             return
         }
         lastIssuedSeek = activeUri.value to positionMs
-        session.seekTo(positionMs)
+        seekTo(positionMs)
     }
 
     suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
@@ -891,6 +968,30 @@ class PlayerViewModel internal constructor(
 
     suspend fun saveScreenshot(bitmap: Bitmap, mediaTitle: String, positionMs: Long): Boolean =
         screenshotRepository.saveScreenshot(bitmap, mediaTitle, positionMs)
+
+    private object NoOpCastController : CastController {
+        override val devices: StateFlow<List<CastDevice>> = MutableStateFlow(emptyList())
+        override val isScanning: StateFlow<Boolean> = MutableStateFlow(false)
+        override val sessionState: StateFlow<CastSessionState> = MutableStateFlow(CastSessionState.Disconnected)
+        override fun startDiscovery() = Unit
+        override fun stopDiscovery() = Unit
+        override fun castCurrentMedia(device: CastDevice) = Unit
+        override fun castMedia(
+            device: CastDevice,
+            uri: String,
+            title: String,
+            startPositionMs: Long,
+            httpHeaders: Map<String, String>,
+        ) = Unit
+        override fun play() = Unit
+        override fun pause() = Unit
+        override fun togglePlayPause() = Unit
+        override fun seekTo(positionMs: Long) = Unit
+        override fun seekRelative(offsetMs: Long) = Unit
+        override fun setVolume(volumePercent: Int) = Unit
+        override fun toggleMute() = Unit
+        override fun disconnect(resumeLocal: Boolean) = Unit
+    }
 
     suspend fun captureNativeScreenshot(
         mediaTitle: String,

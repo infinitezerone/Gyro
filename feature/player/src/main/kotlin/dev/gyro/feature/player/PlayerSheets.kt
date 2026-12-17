@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.SkipScopeKeys
 import dev.gyro.core.model.SubtitleFont
@@ -138,6 +139,7 @@ internal fun PlayerSheetsHost(
     val skipCalibrationAvailable = remember(activeUri, playlist) {
         isSkipCalibrationAvailable(activeUri, playlist)
     }
+    val castSessionState by viewModel.castSessionState.collectAsStateWithLifecycle()
 
     LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {
         if (isMediaInfoRoute) {
@@ -249,6 +251,7 @@ internal fun PlayerSheetsHost(
         autoSkipIntroOutro = liveSettings.autoSkipIntroOutro,
         skipProfile = skipProfile,
         skipCalibrationAvailable = skipCalibrationAvailable,
+        isCasting = castSessionState !is CastSessionState.Disconnected,
     )
 
     val sheetCallbacks = remember(

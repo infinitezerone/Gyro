@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -53,6 +54,8 @@ import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
@@ -61,6 +64,8 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
+import dev.gyro.feature.player.component.CastControlOverlay
+import dev.gyro.feature.player.component.CastDevicePickerSheet
 import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
@@ -343,7 +348,32 @@ fun PlayerScreen(
     val windowLayout = rememberPlayerWindowLayout(configuration)
     val isLargeScreen = windowLayout.isLargeScreen
     val isLandscape = windowLayout.isLandscape
-    val handleCast: () -> Unit = {
+    val castSessionState by viewModel.castSessionState.collectAsStateWithLifecycle()
+    val castDevices by viewModel.castDevices.collectAsStateWithLifecycle()
+    val isCastScanning by viewModel.isCastScanning.collectAsStateWithLifecycle()
+    var showCastSheet by remember { mutableStateOf(false) }
+    val isCasting = castSessionState !is CastSessionState.Disconnected
+    val connectedCast = castSessionState as? CastSessionState.Connected
+    val effectiveIsPlaying = connectedCast?.let {
+        it.transportState == CastTransportState.PLAYING
+    } ?: isPlaying
+    val effectiveDurationMs = connectedCast?.durationMs?.takeIf { it > 0L } ?: durationMs
+
+    LaunchedEffect(isPipLayout) {
+        if (isPipLayout) {
+            showCastSheet = false
+        }
+    }
+    DisposableEffect(showCastSheet, isPipLayout, hideChrome) {
+        if (showCastSheet && !isPipLayout && !hideChrome) {
+            viewModel.startCastDiscovery()
+        }
+        onDispose {
+            viewModel.stopCastDiscovery()
+        }
+    }
+
+    val openSystemCastSettings: () -> Unit = {
         val started = runCatching {
             context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
         }.isSuccess
@@ -352,6 +382,9 @@ fun PlayerScreen(
                 resources.getString(dev.gyro.core.designsystem.R.string.cast_unavailable_notice),
             )
         }
+    }
+    val handleCast: () -> Unit = {
+        showCastSheet = true
     }
     val overlayActions = rememberPlayerScreenActions(
         viewModel = viewModel,
@@ -584,10 +617,26 @@ fun PlayerScreen(
             visible = !hasEverHadContent &&
                 playbackState == PlaybackState.IDLE &&
                 durationMs == 0L &&
-                !isPipLayout,
+                !isPipLayout &&
+                !isCasting,
             onOpenFile = filePickers.onOpenVideoFile,
             modifier = Modifier.padding(24.dp),
         )
+
+        // 1e. DLNA 投屏远程控制浮层
+        if (isCasting && !isPipLayout && !hideChrome) {
+            CastControlOverlay(
+                sessionState = castSessionState,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onSeekRelative = viewModel::seekRelative,
+                onSetVolume = viewModel::setCastVolume,
+                onToggleMute = viewModel::toggleCastMute,
+                onSwitchDevice = { showCastSheet = true },
+                onRetry = { device -> viewModel.castToDevice(device) },
+                onDisconnectResumeLocal = { viewModel.disconnectCast(resumeLocal = true) },
+                onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
+            )
+        }
 
         // 4. Touch HUD (Volume / Brightness / Scrub / Speed / Double-Tap)
         PlayerHudHost(
@@ -636,11 +685,11 @@ fun PlayerScreen(
                 viewport = viewport,
                 composeVideoBounds = composeVideoBounds,
                 mediaTitle = mediaTitle,
-                isPlaying = isPlaying,
-                isEnded = playbackState == PlaybackState.ENDED,
-                timePosMs = { timePosState.value },
-                durationMs = { durationMs },
-                bufferedPosMs = { bufferedPosState.value },
+                isPlaying = effectiveIsPlaying,
+                isEnded = if (isCasting) false else playbackState == PlaybackState.ENDED,
+                timePosMs = { connectedCast?.positionMs ?: timePosState.value },
+                durationMs = { effectiveDurationMs },
+                bufferedPosMs = { if (isCasting) 0L else bufferedPosState.value },
                 resizeMode = resizeMode,
                 speed = speed,
                 scrubState = scrubState,
@@ -663,6 +712,7 @@ fun PlayerScreen(
                 skipProfile = skipProfile,
                 skipCalibrationAvailable = skipCalibrationAvailable,
                 windowLayout = windowLayout,
+                isCasting = isCasting,
             )
         }
 
@@ -732,6 +782,28 @@ fun PlayerScreen(
             fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
             isPipLayout = isPipLayout,
         )
+
+        // 10. DLNA 投屏设备选择抽屉
+        if (showCastSheet && !isPipLayout && !hideChrome) {
+            CastDevicePickerSheet(
+                devices = castDevices,
+                isScanning = isCastScanning,
+                sessionState = castSessionState,
+                onSelectDevice = { device ->
+                    if (activeUri == null) {
+                        playerState.showNotice(
+                            resources.getString(dev.gyro.core.designsystem.R.string.cast_no_media_notice),
+                        )
+                    } else {
+                        viewModel.castToDevice(device)
+                    }
+                },
+                onRefresh = viewModel::startCastDiscovery,
+                onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
+                onOpenSystemCastSettings = openSystemCastSettings,
+                onDismiss = { showCastSheet = false },
+            )
+        }
     }
 }
 }

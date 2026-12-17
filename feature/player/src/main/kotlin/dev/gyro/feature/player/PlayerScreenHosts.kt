@@ -205,6 +205,7 @@ internal fun BoxScope.PlayerControlsHost(
     skipProfile: SkipProfile?,
     skipCalibrationAvailable: Boolean,
     windowLayout: PlayerWindowLayout,
+    isCasting: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -255,6 +256,7 @@ internal fun BoxScope.PlayerControlsHost(
         skipCalibrationAvailable = skipCalibrationAvailable,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
+        isCasting = isCasting,
         windowLayout = windowLayout,
     )
 }

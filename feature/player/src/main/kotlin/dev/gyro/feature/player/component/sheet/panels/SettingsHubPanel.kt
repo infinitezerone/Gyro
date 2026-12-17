@@ -76,7 +76,7 @@ internal fun SettingsHubPanelContent(
             .padding(top = 6.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        HubQuickActionRow(callbacks = callbacks)
+        HubQuickActionRow(isCasting = state.isCasting, callbacks = callbacks)
 
         CoreDomainsCard(
             state = state,
@@ -99,6 +99,7 @@ internal fun SettingsHubPanelContent(
 
 @Composable
 private fun HubQuickActionRow(
+    isCasting: Boolean,
     callbacks: PlayerSheetCallbacks,
 ) {
     Row(
@@ -124,7 +125,7 @@ private fun HubQuickActionRow(
         GyroQuickTile(
             label = stringResource(R.string.sheet_quick_cast),
             icon = GyroIcons.Cast,
-            selected = false,
+            selected = isCasting,
             onClick = callbacks.onCast,
             modifier = Modifier.weight(1f),
         )
