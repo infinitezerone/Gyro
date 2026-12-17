@@ -15,8 +15,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import dev.gyro.core.domain.cast.CastController
 import dev.gyro.core.domain.model.PlaylistStep
 import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackState as EnginePlaybackState
 import kotlinx.coroutines.CoroutineDispatcher
@@ -92,6 +95,7 @@ class SessionPlayerAdapter(
     looper: Looper = Looper.getMainLooper(),
     private val coroutineScope: CoroutineScope = CoroutineScope(mainDispatcher + SupervisorJob()),
     private val onInvalidateStateForTest: (() -> Unit)? = null,
+    private val castController: CastController? = null,
 ) : SimpleBasePlayer(looper) {
 
     companion object {
@@ -232,30 +236,102 @@ class SessionPlayerAdapter(
                         notifyStateInvalidated()
                     }
             }
+            castController?.let { controller ->
+                launch {
+                    var lastNonPositionKey: Any? = null
+                    controller.sessionState.collect { castState ->
+                        val nonPosKey = when (castState) {
+                            is CastSessionState.Connected -> listOf(
+                                castState.device.id,
+                                castState.mediaTitle,
+                                castState.transportState,
+                                castState.durationMs,
+                            )
+                            is CastSessionState.Connecting -> castState
+                            is CastSessionState.Error -> castState
+                            CastSessionState.Disconnected -> castState
+                        }
+                        val connected = castState as? CastSessionState.Connected
+                        val posJumped = connected != null &&
+                            abs(connected.positionMs - anchor.posMs) >= SEEK_DISCONTINUITY_THRESHOLD_MS
+                        if (nonPosKey != lastNonPositionKey || posJumped) {
+                            lastNonPositionKey = nonPosKey
+                            notifyStateInvalidated()
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    private data class EffectiveAdapterInputs(
+        val isPlaying: Boolean,
+        val playerState: Int,
+        val durationMs: Long,
+        val posMs: Long,
+        val speed: Float,
+        val mediaTitle: String,
+        val hasLocalError: Boolean,
+    )
+
+    private fun resolveEffectiveInputs(
+        snapshot: dev.gyro.engine.model.PlaybackSnapshot,
+        castState: CastSessionState?,
+    ): EffectiveAdapterInputs = when (castState) {
+        is CastSessionState.Connected -> EffectiveAdapterInputs(
+            isPlaying = castState.transportState == CastTransportState.PLAYING,
+            playerState = when (castState.transportState) {
+                CastTransportState.TRANSITIONING,
+                CastTransportState.IDLE,
+                -> Player.STATE_BUFFERING
+                CastTransportState.STOPPED,
+                CastTransportState.NO_MEDIA,
+                -> Player.STATE_ENDED
+                CastTransportState.PLAYING,
+                CastTransportState.PAUSED,
+                -> Player.STATE_READY
+            },
+            durationMs = castState.durationMs.takeIf { it > 0L } ?: snapshot.durationMs.coerceAtLeast(0L),
+            posMs = castState.positionMs.coerceAtLeast(0L),
+            speed = 1.0f,
+            mediaTitle = "${castState.mediaTitle} · ${castState.device.name}",
+            hasLocalError = false,
+        )
+        is CastSessionState.Connecting -> EffectiveAdapterInputs(
+            isPlaying = false,
+            playerState = Player.STATE_BUFFERING,
+            durationMs = snapshot.durationMs.coerceAtLeast(0L),
+            posMs = session.timePosMs.value.coerceAtLeast(0L),
+            speed = 1.0f,
+            mediaTitle = "${castState.mediaTitle} · ${castState.device.name}",
+            hasLocalError = false,
+        )
+        else -> EffectiveAdapterInputs(
+            isPlaying = snapshot.isPlaying,
+            playerState = when (snapshot.playbackState) {
+                EnginePlaybackState.IDLE,
+                EnginePlaybackState.ERROR -> Player.STATE_IDLE
+                EnginePlaybackState.BUFFERING -> Player.STATE_BUFFERING
+                EnginePlaybackState.READY -> Player.STATE_READY
+                EnginePlaybackState.ENDED -> Player.STATE_ENDED
+            },
+            durationMs = snapshot.durationMs.coerceAtLeast(0L),
+            posMs = session.timePosMs.value.coerceAtLeast(0L),
+            speed = snapshot.speed.coerceAtLeast(0.1f),
+            mediaTitle = snapshot.mediaTitle,
+            hasLocalError = snapshot.playbackState == EnginePlaybackState.ERROR,
+        )
     }
 
     override fun getState(): State {
         val snapshot = session.state.value
-        val isPlaying = snapshot.isPlaying
-        val engineState = snapshot.playbackState
-        val durationMs = snapshot.durationMs.coerceAtLeast(0L)
-        val posMs = session.timePosMs.value.coerceAtLeast(0L)
-        val speed = snapshot.speed.coerceAtLeast(0.1f)
+        val inputs = resolveEffectiveInputs(snapshot, castController?.sessionState?.value)
         anchor = PositionAnchor(
-            posMs = posMs,
+            posMs = inputs.posMs,
             realtimeMs = realtimeMsProvider(),
-            isPlaying = isPlaying,
-            speed = speed,
+            isPlaying = inputs.isPlaying,
+            speed = inputs.speed,
         )
-
-        val playerState = when (engineState) {
-            EnginePlaybackState.IDLE,
-            EnginePlaybackState.ERROR -> Player.STATE_IDLE
-            EnginePlaybackState.BUFFERING -> Player.STATE_BUFFERING
-            EnginePlaybackState.READY -> Player.STATE_READY
-            EnginePlaybackState.ENDED -> Player.STATE_ENDED
-        }
 
         val playlistItems = session.playlist.items.value
         val currentIndex = session.playlist.currentIndex.value
@@ -264,34 +340,30 @@ class SessionPlayerAdapter(
         } else {
             0
         }
-        val artworkBytes = currentArtworkBytes
-        val mediaTitle = snapshot.mediaTitle
-        val fallbackUri = session.currentUri.value?.toString()
-
         val mediaItemDataList = getOrBuildMediaItemDataList(
             playlistItems = playlistItems,
             safeCurrentIndex = safeCurrentIndex,
-            durationMs = durationMs,
-            artworkBytes = artworkBytes,
-            mediaTitle = mediaTitle,
-            fallbackUri = fallbackUri,
+            durationMs = inputs.durationMs,
+            artworkBytes = currentArtworkBytes,
+            mediaTitle = inputs.mediaTitle,
+            fallbackUri = session.currentUri.value?.toString(),
         )
 
-        val positionSupplier = if (isPlaying && playerState == Player.STATE_READY) {
-            PositionSupplier.getExtrapolating(posMs, speed)
+        val positionSupplier = if (inputs.isPlaying && inputs.playerState == Player.STATE_READY) {
+            PositionSupplier.getExtrapolating(inputs.posMs, inputs.speed)
         } else {
-            PositionSupplier.getConstant(posMs)
+            PositionSupplier.getConstant(inputs.posMs)
         }
 
         val stateBuilder = State.Builder()
             .setAvailableCommands(COMMANDS)
-            .setPlayWhenReady(isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaybackState(playerState)
-            .setPlaybackParameters(PlaybackParameters(speed))
+            .setPlayWhenReady(inputs.isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaybackState(inputs.playerState)
+            .setPlaybackParameters(PlaybackParameters(inputs.speed))
             .setPlaylist(mediaItemDataList)
             .setCurrentMediaItemIndex(safeCurrentIndex)
             .setContentPositionMs(positionSupplier)
-        if (engineState == EnginePlaybackState.ERROR) {
+        if (inputs.hasLocalError) {
             stateBuilder.setPlayerError(
                 Media3PlaybackException(
                     snapshot.error?.message ?: "Playback failed",
@@ -388,6 +460,11 @@ class SessionPlayerAdapter(
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        val controller = castController
+        if (controller != null && controller.sessionState.value is CastSessionState.Connected) {
+            if (playWhenReady) controller.play() else controller.pause()
+            return Futures.immediateVoidFuture()
+        }
         if (playWhenReady) {
             session.play()
         } else {
@@ -399,6 +476,11 @@ class SessionPlayerAdapter(
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleStop(): ListenableFuture<*> {
+        val controller = castController
+        if (controller != null && controller.sessionState.value !is CastSessionState.Disconnected) {
+            controller.disconnect(resumeLocal = false)
+            return Futures.immediateVoidFuture()
+        }
         session.pause()
         return Futures.immediateVoidFuture()
     }
@@ -408,6 +490,14 @@ class SessionPlayerAdapter(
         positionMs: Long,
         seekCommand: Int,
     ): ListenableFuture<*> {
+        val controller = castController
+        if (controller != null &&
+            controller.sessionState.value is CastSessionState.Connected &&
+            positionMs != C.TIME_UNSET
+        ) {
+            controller.seekTo(positionMs.coerceAtLeast(0L))
+            return Futures.immediateVoidFuture()
+        }
         val items = session.playlist.items.value
         val currentIndex = session.playlist.currentIndex.value
         when {

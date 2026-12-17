@@ -16,6 +16,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.domain.cast.CastController
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.player.MainActivity
@@ -36,6 +37,7 @@ import javax.inject.Inject
 class PlaybackService : MediaSessionService() {
 
     @Inject lateinit var session: PlaybackSession
+    @Inject lateinit var castController: CastController
     @Inject lateinit var thumbnailRepository: ThumbnailRepository
 
     @Inject
@@ -82,6 +84,7 @@ class PlaybackService : MediaSessionService() {
             session = session,
             mainDispatcher = mainDispatcher,
             compressionDispatcher = defaultDispatcher,
+            castController = castController,
         )
         playerAdapter = adapter
 
