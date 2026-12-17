@@ -92,76 +92,83 @@ class DefaultSubtitleRepository @Inject constructor(
             return@withContext remoteSubtitleFetcher.fetchCompanionSubtitles(videoUri, videoDisplayName)
         }
         val results = mutableListOf<Uri>()
-
         try {
-            // Case 1: File scheme or absolute file path
-            if (videoUri.scheme == ContentResolver.SCHEME_FILE ||
-                (videoUri.scheme == null && videoUri.path?.startsWith("/") == true)
-            ) {
-                val path = videoUri.path ?: return@withContext emptyList()
-                val videoFile = File(path)
-                val baseName = SubtitleFileTypes.videoBaseName(videoFile.name)
-                scanLocalDirectory(videoFile.parentFile, baseName, results)
-                return@withContext results.distinct()
-            }
-
-            // Case 2: SAF Tree Document URI (single-file OpenDocument URIs lack a tree and throw in getTreeDocumentId)
-            if (DocumentsContract.isTreeUri(videoUri) &&
-                (DocumentsContract.isDocumentUri(context, videoUri) ||
-                    videoUri.authority?.contains("com.android.externalstorage.documents") == true)
-            ) {
-                val docId = DocumentsContract.getDocumentId(videoUri)
-                val parentDocId = when {
-                    docId.contains('/') -> docId.substringBeforeLast('/')
-                    docId.contains(':') -> "${docId.substringBefore(':')}:"
-                    else -> ""
+            when {
+                isLocalFileUri(videoUri) -> {
+                    val path = videoUri.path ?: return@withContext emptyList()
+                    val videoFile = File(path)
+                    scanLocalDirectory(videoFile.parentFile, SubtitleFileTypes.videoBaseName(videoFile.name), results)
                 }
-                if (parentDocId.isNotBlank()) {
-                    val treeUri = DocumentsContract.buildChildDocumentsUriUsingTree(videoUri, parentDocId)
-                    val rawVideoName = videoDisplayName ?: docId.substringAfterLast('/').substringAfterLast(':')
-                    val videoBase = SubtitleFileTypes.videoBaseName(rawVideoName)
-                    if (videoBase.isNotEmpty()) {
-                        context.contentResolver.query(
-                            treeUri,
-                            arrayOf(
-                                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                            ),
-                            null,
-                            null,
-                            null,
-                        )?.use { cursor ->
-                            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                            while (cursor.moveToNext()) {
-                                currentCoroutineContext().ensureActive()
-                                val name = if (nameCol >= 0) cursor.getString(nameCol) else null
-                                val id = if (idCol >= 0) cursor.getString(idCol) else null
-                                if (name != null && id != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
-                                    val subDocUri = DocumentsContract.buildDocumentUriUsingTree(videoUri, id)
-                                    results.add(subDocUri)
-                                    Log.i(TAG, "Found SAF companion subtitle: $name -> $subDocUri")
-                                }
-                            }
-                        }
-                    }
-                }
-                return@withContext results.distinct()
-            }
-
-            // Case 3: MediaStore content://media/... URI
-            if (videoUri.scheme == ContentResolver.SCHEME_CONTENT &&
-                videoUri.authority == MediaStore.AUTHORITY
-            ) {
-                findMediaStoreCompanionSubtitles(videoUri, videoDisplayName, results)
+                isSafTreeUri(videoUri) -> findSafCompanionSubtitles(videoUri, videoDisplayName, results)
+                videoUri.scheme == ContentResolver.SCHEME_CONTENT && videoUri.authority == MediaStore.AUTHORITY ->
+                    findMediaStoreCompanionSubtitles(videoUri, videoDisplayName, results)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             Log.w(TAG, "Failed scanning companion subtitles for uri=$videoUri: ${t.message}")
         }
-
         results.distinct()
+    }
+
+    private fun isLocalFileUri(uri: Uri): Boolean =
+        uri.scheme == ContentResolver.SCHEME_FILE || (uri.scheme == null && uri.path?.startsWith("/") == true)
+
+    private fun isSafTreeUri(uri: Uri): Boolean =
+        DocumentsContract.isTreeUri(uri) &&
+            (DocumentsContract.isDocumentUri(context, uri) ||
+                uri.authority?.contains("com.android.externalstorage.documents") == true)
+
+    private suspend fun findSafCompanionSubtitles(
+        videoUri: Uri,
+        videoDisplayName: String?,
+        results: MutableList<Uri>,
+    ) {
+        val docId = DocumentsContract.getDocumentId(videoUri)
+        val parentDocId = when {
+            docId.contains('/') -> docId.substringBeforeLast('/')
+            docId.contains(':') -> "${docId.substringBefore(':')}:"
+            else -> ""
+        }
+        if (parentDocId.isBlank()) return
+        val rawVideoName = videoDisplayName ?: docId.substringAfterLast('/').substringAfterLast(':')
+        val videoBase = SubtitleFileTypes.videoBaseName(rawVideoName)
+        if (videoBase.isEmpty()) return
+
+        val treeUri = DocumentsContract.buildChildDocumentsUriUsingTree(videoUri, parentDocId)
+        queryDocumentTreeSubtitles(treeRootUri = videoUri, childrenUri = treeUri, videoBase = videoBase) { docUri, name ->
+            results.add(docUri)
+            Log.i(TAG, "Found SAF companion subtitle: $name -> $docUri")
+        }
+    }
+
+    private suspend fun queryDocumentTreeSubtitles(
+        treeRootUri: Uri,
+        childrenUri: Uri,
+        videoBase: String,
+        onMatch: (docUri: Uri, displayName: String) -> Unit,
+    ) {
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            while (cursor.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                val id = if (idCol >= 0) cursor.getString(idCol) else null
+                if (name != null && id != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
+                    onMatch(DocumentsContract.buildDocumentUriUsingTree(treeRootUri, id), name)
+                }
+            }
+        }
     }
 
     private suspend fun scanLocalDirectory(
@@ -220,80 +227,18 @@ class DefaultSubtitleRepository @Inject constructor(
         videoDisplayName: String?,
         results: MutableList<Uri>,
     ) {
-        @Suppress("DEPRECATION")
-        val dataColumn = MediaStore.MediaColumns.DATA
         val (relativePath, queriedName, dataPath) = queryMediaStoreLocation(videoUri)
-
         val effectiveName = videoDisplayName ?: queriedName ?: dataPath?.let { File(it).name } ?: return
         val videoBase = SubtitleFileTypes.videoBaseName(effectiveName)
         if (videoBase.isEmpty()) return
 
         val filesCollection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         if (!relativePath.isNullOrBlank()) {
-            context.contentResolver.query(
-                filesCollection,
-                arrayOf(
-                    MediaStore.Files.FileColumns._ID,
-                    MediaStore.Files.FileColumns.DISPLAY_NAME,
-                ),
-                "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-                arrayOf(relativePath),
-                null,
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
-                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    currentCoroutineContext().ensureActive()
-                    val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                    val name = if (nameCol >= 0) cursor.getString(nameCol) else null
-                    if (id >= 0L && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
-                        val subUri = ContentUris.withAppendedId(filesCollection, id)
-                        results.add(subUri)
-                        Log.i(TAG, "Found MediaStore companion subtitle: $name -> $subUri")
-                    }
-                }
-            }
+            queryMediaStoreByRelativePath(filesCollection, relativePath, videoBase, results)
         }
-
         if (results.isEmpty() && !dataPath.isNullOrBlank()) {
-            val parentPath = dataPath.substringBeforeLast('/', missingDelimiterValue = "").ifEmpty { File(dataPath).parent ?: "" }
-            if (parentPath.isNotBlank()) {
-                val normalizedParent = parentPath.trimEnd('/')
-                context.contentResolver.query(
-                    filesCollection,
-                    arrayOf(
-                        MediaStore.Files.FileColumns._ID,
-                        MediaStore.Files.FileColumns.DISPLAY_NAME,
-                        dataColumn,
-                    ),
-                    "$dataColumn LIKE ?",
-                    arrayOf("$normalizedParent/%"),
-                    null,
-                )?.use { cursor ->
-                    val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
-                    val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                    val candDataCol = cursor.getColumnIndex(dataColumn)
-                    while (cursor.moveToNext()) {
-                        currentCoroutineContext().ensureActive()
-                        val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
-                        val candData = if (candDataCol >= 0) cursor.getString(candDataCol) else null
-                        val candParent = candData?.substringBeforeLast('/', missingDelimiterValue = "")?.ifEmpty { File(candData).parent }
-                        if (candParent != null && candParent != parentPath) continue
-                        val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
-                            ?: candData?.let { File(it).name }
-                        if (id >= 0L && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
-                            val subUri = ContentUris.withAppendedId(filesCollection, id)
-                            results.add(subUri)
-                            Log.i(TAG, "Found MediaStore companion subtitle via DATA: $name -> $subUri")
-                        }
-                    }
-                }
-                if (results.isEmpty()) {
-                    scanLocalDirectory(File(parentPath), videoBase, results)
-                }
-            }
+            queryMediaStoreByDataPath(filesCollection, dataPath, videoBase, results)
         }
-
         if (results.isEmpty()) {
             findCompanionSubtitlesInSafTrees(
                 relativePath = relativePath,
@@ -301,6 +246,85 @@ class DefaultSubtitleRepository @Inject constructor(
                 videoBase = videoBase,
                 results = results,
             )
+        }
+    }
+
+    private suspend fun queryMediaStoreByRelativePath(
+        filesCollection: Uri,
+        relativePath: String,
+        videoBase: String,
+        results: MutableList<Uri>,
+    ) {
+        context.contentResolver.query(
+            filesCollection,
+            arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+            ),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf(relativePath),
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+            val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                if (id >= 0L && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
+                    val subUri = ContentUris.withAppendedId(filesCollection, id)
+                    results.add(subUri)
+                    Log.i(TAG, "Found MediaStore companion subtitle: $name -> $subUri")
+                }
+            }
+        }
+    }
+
+    private suspend fun queryMediaStoreByDataPath(
+        filesCollection: Uri,
+        dataPath: String,
+        videoBase: String,
+        results: MutableList<Uri>,
+    ) {
+        val parentPath = dataPath.substringBeforeLast('/', missingDelimiterValue = "")
+            .ifEmpty { File(dataPath).parent ?: "" }
+        if (parentPath.isBlank()) return
+
+        @Suppress("DEPRECATION")
+        val dataColumn = MediaStore.MediaColumns.DATA
+        val normalizedParent = parentPath.trimEnd('/')
+        context.contentResolver.query(
+            filesCollection,
+            arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                dataColumn,
+            ),
+            "$dataColumn LIKE ?",
+            arrayOf("$normalizedParent/%"),
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+            val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            val candDataCol = cursor.getColumnIndex(dataColumn)
+            while (cursor.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
+                val candData = if (candDataCol >= 0) cursor.getString(candDataCol) else null
+                val candParent = candData?.substringBeforeLast('/', missingDelimiterValue = "")
+                    ?.ifEmpty { File(candData).parent }
+                if (candParent != null && candParent != parentPath) continue
+                val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
+                    ?: candData?.let { File(it).name }
+                if (id >= 0L && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
+                    val subUri = ContentUris.withAppendedId(filesCollection, id)
+                    results.add(subUri)
+                    Log.i(TAG, "Found MediaStore companion subtitle via DATA: $name -> $subUri")
+                }
+            }
+        }
+        if (results.isEmpty()) {
+            scanLocalDirectory(File(parentPath), videoBase, results)
         }
     }
 
@@ -321,38 +345,28 @@ class DefaultSubtitleRepository @Inject constructor(
             val childrenUri = runCatching {
                 DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetDocId)
             }.getOrNull() ?: continue
+            querySafFallbackTree(treeUri, childrenUri, targetDocId, videoBase, results)
+        }
+    }
 
-            try {
-                context.contentResolver.query(
-                    childrenUri,
-                    arrayOf(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    ),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    while (cursor.moveToNext()) {
-                        currentCoroutineContext().ensureActive()
-                        val docId = if (idCol >= 0) cursor.getString(idCol) else null
-                        val name = if (nameCol >= 0) cursor.getString(nameCol) else null
-                        if (docId != null && name != null && SubtitleFileTypes.isMatchingSubtitle(name, videoBase)) {
-                            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                            if (docUri !in results) {
-                                results.add(docUri)
-                                Log.i(TAG, "Found MediaStore companion subtitle via SAF fallback: $name -> $docUri")
-                            }
-                        }
-                    }
+    private suspend fun querySafFallbackTree(
+        treeRootUri: Uri,
+        childrenUri: Uri,
+        targetDocId: String,
+        videoBase: String,
+        results: MutableList<Uri>,
+    ) {
+        try {
+            queryDocumentTreeSubtitles(treeRootUri, childrenUri, videoBase) { docUri, name ->
+                if (docUri !in results) {
+                    results.add(docUri)
+                    Log.i(TAG, "Found MediaStore companion subtitle via SAF fallback: $name -> $docUri")
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "SAF subtitle fallback query failed for $targetDocId", e)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "SAF subtitle fallback query failed for $targetDocId", e)
         }
     }
 

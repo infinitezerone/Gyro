@@ -196,93 +196,117 @@ class DefaultCustomFolderRepository @Inject constructor(
     ) {
         val queue = ArrayDeque<QueueNode>()
         val visitedDocIds = HashSet<String>()
-
         queue.add(QueueNode(rootDocId, rootFolderName, depth = 0))
         visitedDocIds.add(rootDocId)
 
-        val maxSafeDepth = 15
-
         while (queue.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            val (currentDocId, currentFolderName, currentDepth) = queue.removeFirst()
-
-            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
-            val projection = arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            val node = queue.removeFirst()
+            scanSingleSafDirectory(
+                treeUri = treeUri,
+                node = node,
+                queue = queue,
+                visitedDocIds = visitedDocIds,
+                outList = outList,
+                extractMetadata = extractMetadata,
             )
+        }
+    }
 
-            try {
-                context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                    val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    val sizeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
-                    val dateCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+    private suspend fun scanSingleSafDirectory(
+        treeUri: Uri,
+        node: QueueNode,
+        queue: ArrayDeque<QueueNode>,
+        visitedDocIds: HashSet<String>,
+        outList: MutableList<VideoMediaItem>,
+        extractMetadata: Boolean,
+    ) {
+        val maxSafeDepth = 15
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, node.docId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+        try {
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
+                val dateCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
 
-                    while (cursor.moveToNext()) {
-                        val childDocId = cursor.getString(idCol) ?: continue
-                        val displayName = cursor.getString(nameCol) ?: "Unknown"
-                        val mimeType = cursor.getString(mimeCol) ?: ""
-                        val sizeBytes = cursor.getLong(sizeCol)
-                        val lastModified = cursor.getLong(dateCol)
+                while (cursor.moveToNext()) {
+                    val childDocId = cursor.getString(idCol) ?: continue
+                    val displayName = cursor.getString(nameCol) ?: "Unknown"
+                    val mimeType = cursor.getString(mimeCol) ?: ""
+                    val sizeBytes = cursor.getLong(sizeCol)
+                    val lastModified = cursor.getLong(dateCol)
+                    val isDir = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
+                    if (isIgnoredSystemEntry(displayName, isDirectory = isDir)) continue
 
-                        if (isIgnoredSystemEntry(displayName, isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR)) {
-                            continue
+                    if (isDir) {
+                        if (node.depth < maxSafeDepth && visitedDocIds.add(childDocId)) {
+                            queue.add(QueueNode(childDocId, displayName, node.depth + 1))
                         }
-
-                        if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            if (currentDepth < maxSafeDepth && visitedDocIds.add(childDocId)) {
-                                queue.add(QueueNode(childDocId, displayName, currentDepth + 1))
-                            }
-                        } else if (mimeType.startsWith("video/") || isVideoFile(displayName)) {
-                            val fileDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId)
-                            val cached = metadataCache[childDocId]
-                            val (durationMs, width, height) = when {
-                                !extractMetadata -> Triple(0L, 0, 0)
-                                cached != null && cached.lastModified == lastModified && cached.sizeBytes == sizeBytes ->
-                                    Triple(cached.durationMs, cached.width, cached.height)
-                                else -> {
-                                    val extracted = extractMetadata(fileDocUri)
-                                    metadataCache[childDocId] = CachedMetadata(
-                                        lastModified = lastModified,
-                                        sizeBytes = sizeBytes,
-                                        durationMs = extracted.first,
-                                        width = extracted.second,
-                                        height = extracted.third,
-                                    )
-                                    extracted
-                                }
-                            }
-
-                            outList.add(
-                                VideoMediaItem(
-                                    id = childDocId.hashCode().toLong(),
-                                    uriString = fileDocUri.toString(),
-                                    displayName = displayName,
-                                    durationMs = durationMs,
-                                    sizeBytes = sizeBytes,
-                                    width = width,
-                                    height = height,
-                                    dateModified = lastModified / 1000L,
-                                    folderName = currentFolderName,
-                                    mimeType = mimeType,
-                                    // 直接取遍历时的父目录 document id：document id 是不透明标识，
-                                    // 官方口径是不解析它的内部结构，而这里本来就有确定的父节点。
-                                    folderKey = "saf:$currentDocId",
-                                )
+                    } else if (mimeType.startsWith("video/") || isVideoFile(displayName)) {
+                        val fileDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId)
+                        val (durationMs, width, height) = resolveSafMetadata(
+                            childDocId = childDocId,
+                            fileDocUri = fileDocUri,
+                            lastModified = lastModified,
+                            sizeBytes = sizeBytes,
+                            extractMetadata = extractMetadata,
+                        )
+                        outList.add(
+                            VideoMediaItem(
+                                id = childDocId.hashCode().toLong(),
+                                uriString = fileDocUri.toString(),
+                                displayName = displayName,
+                                durationMs = durationMs,
+                                sizeBytes = sizeBytes,
+                                width = width,
+                                height = height,
+                                dateModified = lastModified / 1000L,
+                                folderName = node.folderName,
+                                mimeType = mimeType,
+                                // 直接取遍历时的父目录 document id：document id 是不透明标识，
+                                // 官方口径是不解析它的内部结构，而这里本来就有确定的父节点。
+                                folderKey = "saf:${node.docId}",
                             )
-                        }
+                        )
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed querying children of $currentDocId", e)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed querying children of ${node.docId}", e)
+        }
+    }
+
+    private suspend fun resolveSafMetadata(
+        childDocId: String,
+        fileDocUri: Uri,
+        lastModified: Long,
+        sizeBytes: Long,
+        extractMetadata: Boolean,
+    ): Triple<Long, Int, Int> {
+        if (!extractMetadata) return Triple(0L, 0, 0)
+        val cached = metadataCache[childDocId]
+        if (cached != null && cached.lastModified == lastModified && cached.sizeBytes == sizeBytes) {
+            return Triple(cached.durationMs, cached.width, cached.height)
+        }
+        return extractMetadata(fileDocUri).also { extracted ->
+            metadataCache[childDocId] = CachedMetadata(
+                lastModified = lastModified,
+                sizeBytes = sizeBytes,
+                durationMs = extracted.first,
+                width = extracted.second,
+                height = extracted.third,
+            )
         }
     }
 

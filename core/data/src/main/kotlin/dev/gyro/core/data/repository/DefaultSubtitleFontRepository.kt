@@ -185,6 +185,8 @@ class DefaultSubtitleFontRepository private constructor(
         }
     }
 
+    private enum class ImportOutcome { IMPORTED, SKIPPED, FAILED }
+
     internal suspend fun importStreams(
         entries: List<Pair<String?, () -> InputStream?>>,
     ): SubtitleFontImportResult = withContext(ioDispatcher) {
@@ -201,73 +203,10 @@ class DefaultSubtitleFontRepository private constructor(
 
             for ((rawName, openStream) in entries) {
                 currentCoroutineContext().ensureActive()
-                val safeName = sanitizeSubtitleFontFileName(rawName)
-                if (safeName == null) {
-                    skipped++
-                    continue
-                }
-
-                val tempFile = File(fontsDir, ".importing_${System.nanoTime()}.tmp")
-                try {
-                    val stream = openStream()
-                    if (stream == null) {
-                        failed++
-                        continue
-                    }
-
-                    var headerOk = false
-                    var writtenBytes = 0L
-                    var sizeExceeded = false
-
-                    stream.use { input ->
-                        val header = ByteArray(4)
-                        val headerRead = readFully(input, header)
-                        headerOk = hasValidFontHeader(header, headerRead)
-                        if (!headerOk) return@use
-
-                        FileOutputStream(tempFile).use { output ->
-                            output.write(header, 0, headerRead)
-                            writtenBytes += headerRead
-
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                writtenBytes += read
-                                if (writtenBytes > MAX_FONT_SIZE_BYTES) {
-                                    sizeExceeded = true
-                                    break
-                                }
-                                output.write(buffer, 0, read)
-                            }
-                            if (!sizeExceeded) {
-                                output.flush()
-                            }
-                        }
-                    }
-
-                    if (!headerOk || sizeExceeded || writtenBytes <= 4L) {
-                        runCatching { tempFile.delete() }
-                        failed++
-                        continue
-                    }
-
-                    val targetFile = File(fontsDir, safeName)
-                    if (!isInsideFontsDir(targetFile)) {
-                        runCatching { tempFile.delete() }
-                        failed++
-                        continue
-                    }
-
-                    moveAtomically(tempFile, targetFile)
-                    imported++
-                } catch (e: CancellationException) {
-                    runCatching { tempFile.delete() }
-                    throw e
-                } catch (_: Throwable) {
-                    runCatching { tempFile.delete() }
-                    failed++
+                when (importSingleStream(rawName, openStream)) {
+                    ImportOutcome.IMPORTED -> imported++
+                    ImportOutcome.SKIPPED -> skipped++
+                    ImportOutcome.FAILED -> failed++
                 }
             }
 
@@ -280,6 +219,57 @@ class DefaultSubtitleFontRepository private constructor(
                 failedCount = failed,
             )
         }
+    }
+
+    private suspend fun importSingleStream(
+        rawName: String?,
+        openStream: () -> InputStream?,
+    ): ImportOutcome {
+        val safeName = sanitizeSubtitleFontFileName(rawName) ?: return ImportOutcome.SKIPPED
+        val targetFile = File(fontsDir, safeName)
+        if (!isInsideFontsDir(targetFile)) return ImportOutcome.FAILED
+
+        val tempFile = File(fontsDir, ".importing_${System.nanoTime()}.tmp")
+        return try {
+            val stream = openStream() ?: return ImportOutcome.FAILED
+            val copiedOk = stream.use { input -> copyValidatedFontStream(input, tempFile) }
+            if (!copiedOk) {
+                runCatching { tempFile.delete() }
+                return ImportOutcome.FAILED
+            }
+            moveAtomically(tempFile, targetFile)
+            ImportOutcome.IMPORTED
+        } catch (e: CancellationException) {
+            runCatching { tempFile.delete() }
+            throw e
+        } catch (_: Throwable) {
+            runCatching { tempFile.delete() }
+            ImportOutcome.FAILED
+        }
+    }
+
+    private suspend fun copyValidatedFontStream(input: InputStream, tempFile: File): Boolean {
+        val header = ByteArray(4)
+        val headerRead = readFully(input, header)
+        if (!hasValidFontHeader(header, headerRead)) return false
+
+        var writtenBytes = 0L
+        FileOutputStream(tempFile).use { output ->
+            output.write(header, 0, headerRead)
+            writtenBytes += headerRead
+
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read < 0) break
+                writtenBytes += read
+                if (writtenBytes > MAX_FONT_SIZE_BYTES) return false
+                output.write(buffer, 0, read)
+            }
+            output.flush()
+        }
+        return writtenBytes > 4L
     }
 
     override suspend fun deleteFont(fileName: String): Boolean = withContext(ioDispatcher) {

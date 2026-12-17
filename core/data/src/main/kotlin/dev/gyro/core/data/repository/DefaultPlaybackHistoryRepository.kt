@@ -136,57 +136,74 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         val uriStr = uri.toString()
         if (isTemporaryExternalContentUri(uriStr)) return
         val isNetwork = PlaybackProgress.isNetworkStreamUri(uriStr)
-
         if (!isNetwork && durationMs <= 0L) return
 
         val seq = writeSequence.incrementAndGet()
         val capturedClearEpoch = clearEpoch.get()
 
         if (!isNetwork && positionMs < MIN_RESUME_POSITION_MS) {
-            writeChannel.trySend {
-                if (clearEpoch.get() != capturedClearEpoch ||
-                    (uriDeleteSequence[uriStr] ?: 0L) > seq
-                ) {
-                    return@trySend
-                }
-                val existing = dao.getByUri(uriStr)
-                // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
-                // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
-                // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
-                if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
-                    dao.deleteByUri(uriStr)
-                    pruneUnreferencedExternalSubtitles()
-                }
-            }
+            enqueueDeleteIfUnstarted(uriStr, seq, capturedClearEpoch)
             return
         }
 
+        enqueueUpsertProgress(
+            uriStr = uriStr,
+            seq = seq,
+            capturedClearEpoch = capturedClearEpoch,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            title = title,
+            perFileState = perFileState,
+            videoWidth = videoWidth,
+            videoHeight = videoHeight,
+            isHdr = isHdr,
+            httpHeaders = httpHeaders,
+        )
+    }
+
+    private fun isWriteStale(uriStr: String, seq: Long, capturedClearEpoch: Long): Boolean =
+        clearEpoch.get() != capturedClearEpoch || (uriDeleteSequence[uriStr] ?: 0L) > seq
+
+    private fun enqueueDeleteIfUnstarted(uriStr: String, seq: Long, capturedClearEpoch: Long) {
         writeChannel.trySend {
-            if (clearEpoch.get() != capturedClearEpoch ||
-                (uriDeleteSequence[uriStr] ?: 0L) > seq
-            ) {
-                return@trySend
+            if (isWriteStale(uriStr, seq, capturedClearEpoch)) return@trySend
+            val existing = dao.getByUri(uriStr)
+            // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
+            // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
+            // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
+            if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
+                dao.deleteByUri(uriStr)
+                pruneUnreferencedExternalSubtitles()
             }
+        }
+    }
+
+    private fun enqueueUpsertProgress(
+        uriStr: String,
+        seq: Long,
+        capturedClearEpoch: Long,
+        positionMs: Long,
+        durationMs: Long,
+        title: String,
+        perFileState: PerFilePlaybackState?,
+        videoWidth: Int,
+        videoHeight: Int,
+        isHdr: Boolean,
+        httpHeaders: Map<String, String>?,
+    ) {
+        writeChannel.trySend {
+            if (isWriteStale(uriStr, seq, capturedClearEpoch)) return@trySend
             val existing = if (videoWidth <= 0 || videoHeight <= 0 || httpHeaders == null) {
                 dao.getByUri(uriStr)
             } else {
                 null
             }
             // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
-            val (effectiveWidth, effectiveHeight, effectiveIsHdr) = if (videoWidth > 0 && videoHeight > 0) {
-                Triple(videoWidth, videoHeight, isHdr)
-            } else {
-                Triple(
-                    existing?.videoWidth ?: 0,
-                    existing?.videoHeight ?: 0,
-                    existing?.isHdr ?: isHdr,
-                )
-            }
-            val effectiveHeadersRaw = if (httpHeaders != null) {
-                cipher.encryptPrefixed(CustomHttpHeaders.serialize(httpHeaders))
-            } else {
-                existing?.httpHeadersRaw.orEmpty()
-            }
+            val effectiveWidth = if (videoWidth > 0 && videoHeight > 0) videoWidth else (existing?.videoWidth ?: 0)
+            val effectiveHeight = if (videoWidth > 0 && videoHeight > 0) videoHeight else (existing?.videoHeight ?: 0)
+            val effectiveIsHdr = if (videoWidth > 0 && videoHeight > 0) isHdr else (existing?.isHdr ?: isHdr)
+            val effectiveHeadersRaw = httpHeaders?.let { cipher.encryptPrefixed(CustomHttpHeaders.serialize(it)) }
+                ?: existing?.httpHeadersRaw.orEmpty()
             dao.upsert(
                 PlaybackHistoryEntity(
                     uriString = uriStr,
