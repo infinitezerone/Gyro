@@ -50,16 +50,30 @@ object MediaUrlTitleExtractor {
     )
 
     fun extractFromUrl(url: String): String? {
+        val rawQuery = extractRawQuery(url)?.takeIf { it.isNotBlank() } ?: return null
+        val params = parseQueryParams(rawQuery)
+
+        DISPOSITION_PARAM_KEYS.firstNotNullOfOrNull { key ->
+            params[key]?.let(::extractFromContentDisposition)
+        }?.let { return it }
+
+        return FILENAME_PARAM_PRIORITY.firstNotNullOfOrNull { key ->
+            params[key]?.let(::sanitizeFilename)
+        }
+    }
+
+    private fun extractRawQuery(url: String): String? {
         val queryStart = url.indexOf('?')
         if (queryStart < 0 || queryStart == url.lastIndex) return null
         val fragmentStart = url.indexOf('#', startIndex = queryStart + 1)
-        val rawQuery = if (fragmentStart >= 0) {
+        return if (fragmentStart >= 0) {
             url.substring(queryStart + 1, fragmentStart)
         } else {
             url.substring(queryStart + 1)
         }
-        if (rawQuery.isBlank()) return null
+    }
 
+    private fun parseQueryParams(rawQuery: String): Map<String, String> {
         val params = LinkedHashMap<String, String>()
         for (pair in rawQuery.split('&')) {
             if (pair.isEmpty()) continue
@@ -68,21 +82,9 @@ object MediaUrlTitleExtractor {
             val rawValue = if (eq >= 0) pair.substring(eq + 1) else ""
             val key = decodeQueryComponent(rawKey).trim().lowercase()
             if (key.isEmpty() || rawValue.isEmpty()) continue
-            val decodedValue = decodeQueryComponent(rawValue)
-            params.putIfAbsent(key, decodedValue)
+            params.putIfAbsent(key, decodeQueryComponent(rawValue))
         }
-
-        for (dispKey in DISPOSITION_PARAM_KEYS) {
-            val disposition = params[dispKey] ?: continue
-            extractFromContentDisposition(disposition)?.let { return it }
-        }
-
-        for (paramKey in FILENAME_PARAM_PRIORITY) {
-            val value = params[paramKey] ?: continue
-            sanitizeFilename(value)?.let { return it }
-        }
-
-        return null
+        return params
     }
 
     fun isGenericOrOpaqueSegment(segment: String): Boolean {

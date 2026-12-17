@@ -110,130 +110,101 @@ class GyroIconsTest {
         }
     }
 
+    private data class PathBounds(
+        val minX: Float,
+        val minY: Float,
+        val maxX: Float,
+        val maxY: Float,
+    )
+
+    private class PathCursor(private val fileName: String) {
+        var cx = 0f
+        var cy = 0f
+        var sx = 0f
+        var sy = 0f
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+
+        fun step(node: PathNode) {
+            when (node) {
+                is PathNode.MoveTo -> moveTo(node.x, node.y)
+                is PathNode.RelativeMoveTo -> moveTo(cx + node.dx, cy + node.dy)
+                is PathNode.LineTo -> set(node.x, node.y)
+                is PathNode.RelativeLineTo -> set(cx + node.dx, cy + node.dy)
+                is PathNode.HorizontalTo -> set(node.x, cy)
+                is PathNode.RelativeHorizontalTo -> set(cx + node.dx, cy)
+                is PathNode.VerticalTo -> set(cx, node.y)
+                is PathNode.RelativeVerticalTo -> set(cx, cy + node.dy)
+                is PathNode.Close -> set(sx, sy)
+                else -> stepCurveOrArc(node)
+            }
+            assertTrue("$fileName 存在非有限坐标 ($cx, $cy)", cx.isFinite() && cy.isFinite())
+            minX = min(minX, cx)
+            minY = min(minY, cy)
+            maxX = max(maxX, cx)
+            maxY = max(maxY, cy)
+        }
+
+        private fun stepCurveOrArc(node: PathNode) {
+            when (node) {
+                is PathNode.QuadTo -> set(node.x2, node.y2)
+                is PathNode.RelativeQuadTo -> set(cx + node.dx2, cy + node.dy2)
+                is PathNode.ReflectiveQuadTo -> set(node.x, node.y)
+                is PathNode.RelativeReflectiveQuadTo -> set(cx + node.dx, cy + node.dy)
+                is PathNode.CurveTo -> set(node.x3, node.y3)
+                is PathNode.RelativeCurveTo -> set(cx + node.dx3, cy + node.dy3)
+                is PathNode.ReflectiveCurveTo -> set(node.x2, node.y2)
+                is PathNode.RelativeReflectiveCurveTo -> set(cx + node.dx2, cy + node.dy2)
+                is PathNode.ArcTo -> set(node.arcStartX, node.arcStartY)
+                is PathNode.RelativeArcTo -> set(cx + node.arcStartDx, cy + node.arcStartDy)
+                else -> Unit
+            }
+        }
+
+        fun toBounds(): PathBounds = PathBounds(minX, minY, maxX, maxY)
+
+        private fun moveTo(x: Float, y: Float) {
+            cx = x
+            cy = y
+            sx = x
+            sy = y
+        }
+
+        private fun set(x: Float, y: Float) {
+            cx = x
+            cy = y
+        }
+    }
+
+    private fun measureIconBounds(file: File, parser: PathParser): PathBounds {
+        val root = parseXml(file)
+        val pathNodesList = (0 until root.childNodes.length)
+            .map { root.childNodes.item(it) }
+            .filterIsInstance<Element>()
+            .filter { it.tagName == "path" }
+            .map { pathEl -> parser.pathStringToNodes(pathEl.getAttributeNS(ANDROID_NS, "pathData")) }
+
+        val cursor = PathCursor(file.name)
+        pathNodesList.forEach { nodes ->
+            assertTrue("${file.name} pathNodes 不能为空", nodes.isNotEmpty())
+            nodes.forEach(cursor::step)
+        }
+        return cursor.toBounds()
+    }
+
     @Test
     fun everyIconPathFitsInside960Viewport() {
         val parser = PathParser()
-
         listIconXmlFiles().forEach { file ->
-            val root = parseXml(file)
-            val pathNodesList = (0 until root.childNodes.length)
-                .map { root.childNodes.item(it) }
-                .filterIsInstance<Element>()
-                .filter { it.tagName == "path" }
-                .map { pathEl ->
-                    val pathData = pathEl.getAttributeNS(ANDROID_NS, "pathData")
-                    parser.pathStringToNodes(pathData)
-                }
+            val bounds = measureIconBounds(file, parser)
+            assertTrue("${file.name} minX=${bounds.minX} < 0", bounds.minX >= 0f)
+            assertTrue("${file.name} maxX=${bounds.maxX} > 960", bounds.maxX <= 960f)
+            assertTrue("${file.name} minY=${bounds.minY} < 0", bounds.minY >= 0f)
+            assertTrue("${file.name} maxY=${bounds.maxY} > 960", bounds.maxY <= 960f)
 
-            var minX = Float.POSITIVE_INFINITY
-            var minY = Float.POSITIVE_INFINITY
-            var maxX = Float.NEGATIVE_INFINITY
-            var maxY = Float.NEGATIVE_INFINITY
-
-            pathNodesList.forEach { nodes ->
-                assertTrue("${file.name} pathNodes 不能为空", nodes.isNotEmpty())
-                var cx = 0f
-                var cy = 0f
-                var sx = 0f
-                var sy = 0f
-
-                fun recordPoint(x: Float, y: Float) {
-                    assertTrue("${file.name} 存在非有限坐标 ($x, $y)", x.isFinite() && y.isFinite())
-                    minX = min(minX, x)
-                    minY = min(minY, y)
-                    maxX = max(maxX, x)
-                    maxY = max(maxY, y)
-                }
-
-                nodes.forEach { node ->
-                    when (node) {
-                        is PathNode.MoveTo -> {
-                            cx = node.x
-                            cy = node.y
-                            sx = cx
-                            sy = cy
-                        }
-                        is PathNode.RelativeMoveTo -> {
-                            cx += node.dx
-                            cy += node.dy
-                            sx = cx
-                            sy = cy
-                        }
-                        is PathNode.LineTo -> {
-                            cx = node.x
-                            cy = node.y
-                        }
-                        is PathNode.RelativeLineTo -> {
-                            cx += node.dx
-                            cy += node.dy
-                        }
-                        is PathNode.HorizontalTo -> {
-                            cx = node.x
-                        }
-                        is PathNode.RelativeHorizontalTo -> {
-                            cx += node.dx
-                        }
-                        is PathNode.VerticalTo -> {
-                            cy = node.y
-                        }
-                        is PathNode.RelativeVerticalTo -> {
-                            cy += node.dy
-                        }
-                        is PathNode.QuadTo -> {
-                            cx = node.x2
-                            cy = node.y2
-                        }
-                        is PathNode.RelativeQuadTo -> {
-                            cx += node.dx2
-                            cy += node.dy2
-                        }
-                        is PathNode.ReflectiveQuadTo -> {
-                            cx = node.x
-                            cy = node.y
-                        }
-                        is PathNode.RelativeReflectiveQuadTo -> {
-                            cx += node.dx
-                            cy += node.dy
-                        }
-                        is PathNode.CurveTo -> {
-                            cx = node.x3
-                            cy = node.y3
-                        }
-                        is PathNode.RelativeCurveTo -> {
-                            cx += node.dx3
-                            cy += node.dy3
-                        }
-                        is PathNode.ReflectiveCurveTo -> {
-                            cx = node.x2
-                            cy = node.y2
-                        }
-                        is PathNode.RelativeReflectiveCurveTo -> {
-                            cx += node.dx2
-                            cy += node.dy2
-                        }
-                        is PathNode.ArcTo -> {
-                            cx = node.arcStartX
-                            cy = node.arcStartY
-                        }
-                        is PathNode.RelativeArcTo -> {
-                            cx += node.arcStartDx
-                            cy += node.arcStartDy
-                        }
-                        is PathNode.Close -> {
-                            cx = sx
-                            cy = sy
-                        }
-                    }
-                    recordPoint(cx, cy)
-                }
-            }
-
-            assertTrue("${file.name} minX=$minX < 0", minX >= 0f)
-            assertTrue("${file.name} maxX=$maxX > 960", maxX <= 960f)
-            assertTrue("${file.name} minY=$minY < 0", minY >= 0f)
-            assertTrue("${file.name} maxY=$maxY > 960", maxY <= 960f)
-
-            val span = max(maxX - minX, maxY - minY)
+            val span = max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
             assertTrue("${file.name} 尺寸过小 span=$span，疑为非 960 坐标系", span >= 200f)
         }
     }
