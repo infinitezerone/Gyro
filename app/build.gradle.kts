@@ -154,11 +154,6 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
     }
 }
 
-baselineProfile {
-    automaticGenerationDuringBuild = false
-    dexLayoutOptimization = true
-}
-
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:database"))

@@ -9,8 +9,9 @@ import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.util.MainDispatcherRule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -34,7 +35,10 @@ class GestureSettingsViewModelTest {
 
     @After
     fun tearDown() {
-        scopes.forEach { it.cancel() }
+        runBlocking {
+            scopes.forEach { it.coroutineContext[Job]?.cancelAndJoin() }
+        }
+        scopes.clear()
     }
 
     private fun createViewModel(
