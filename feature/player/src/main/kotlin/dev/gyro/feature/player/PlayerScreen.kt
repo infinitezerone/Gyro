@@ -65,15 +65,14 @@ import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.CastControlOverlay
 import dev.gyro.feature.player.component.CastDevicePickerSheet
-import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
 import dev.gyro.feature.player.component.PlayerErrorOverlayHost
 import dev.gyro.feature.player.component.PlayerErrorUiState
-import dev.gyro.feature.player.component.PlayerMissingSubtitleFontSnackbar
 import dev.gyro.feature.player.component.PlayerNoticeStage
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSystemEffects
+import dev.gyro.feature.player.component.PlayerTransientSnackbarHost
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
 import dev.gyro.feature.player.gesture.PlayerZoomState
 
@@ -774,14 +773,9 @@ fun PlayerScreen(
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
 
-        // 9. 自动档回退提示
-        PlayerBackendFallbackSnackbar(
+        // 9. 渲染后端回退与字幕缺字等瞬态提示（共用队列避免重叠）
+        PlayerTransientSnackbarHost(
             fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
-            isPipLayout = isPipLayout,
-        )
-
-        // 9b. libass 字幕缺字温和提示
-        PlayerMissingSubtitleFontSnackbar(
             missingFonts = snapshot.missingSubtitleFonts,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,

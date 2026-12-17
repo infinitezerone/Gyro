@@ -360,33 +360,13 @@ fun BoxScope.PlayerNoticeStage(
     )
 }
 
-/** 自动档回退提示：本次确实回退到 gpu 时提示一次。 */
+/**
+ * 播放器底部瞬态提示统一宿主：
+ * 共享同一个 [SnackbarHostState]，确保渲染后端自动回退提示与字幕缺字提示按队列依次展示而不重叠。
+ */
 @Composable
-fun BoxScope.PlayerBackendFallbackSnackbar(
+fun BoxScope.PlayerTransientSnackbarHost(
     fellBackToGpu: Boolean,
-    isPipLayout: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val hostState = remember { SnackbarHostState() }
-    val hint = stringResource(R.string.player_render_backend_auto_fallback)
-    // 只以"是否回退"为 key：进出小窗不该让同一次回退重复弹一次。
-    LaunchedEffect(fellBackToGpu) {
-        if (!fellBackToGpu) return@LaunchedEffect
-        hostState.showSnackbar(hint)
-    }
-    if (!isPipLayout) {
-        GyroSnackbarHost(
-            hostState = hostState,
-            modifier = modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 96.dp),
-        )
-    }
-}
-
-/** 字幕缺少字体时的温和提示：首次检测到缺字时提示，并提供一键导入入口。 */
-@Composable
-fun BoxScope.PlayerMissingSubtitleFontSnackbar(
     missingFonts: List<String>,
     isPipLayout: Boolean,
     hideChrome: Boolean,
@@ -394,25 +374,34 @@ fun BoxScope.PlayerMissingSubtitleFontSnackbar(
     modifier: Modifier = Modifier,
 ) {
     val hostState = remember { SnackbarHostState() }
+    val backendFallbackHint = stringResource(R.string.player_render_backend_auto_fallback)
     val primaryFont = missingFonts.firstOrNull().orEmpty()
     val fontSummary = when {
         missingFonts.isEmpty() -> ""
         missingFonts.size == 1 -> primaryFont
         else -> stringResource(R.string.sub_missing_fonts_more_fmt, primaryFont, missingFonts.size)
     }
-    val message = if (fontSummary.isNotEmpty()) {
+    val missingFontMessage = if (fontSummary.isNotEmpty()) {
         stringResource(R.string.sub_missing_fonts_snackbar_fmt, fontSummary)
     } else {
         ""
     }
-    val actionLabel = stringResource(R.string.sub_missing_fonts_import_action)
+    val importActionLabel = stringResource(R.string.sub_missing_fonts_import_action)
     val importFontsState = rememberUpdatedState(onImportFonts)
 
-    LaunchedEffect(missingFonts) {
-        if (missingFonts.isEmpty() || message.isEmpty()) return@LaunchedEffect
+    // 只以"是否回退"为 key：进出小窗不该让同一次回退重复弹一次。
+    LaunchedEffect(fellBackToGpu) {
+        if (!fellBackToGpu || isPipLayout) return@LaunchedEffect
+        hostState.showSnackbar(backendFallbackHint)
+    }
+
+    LaunchedEffect(missingFonts, hideChrome) {
+        if (missingFonts.isEmpty() || missingFontMessage.isEmpty() || isPipLayout || hideChrome) {
+            return@LaunchedEffect
+        }
         val result = hostState.showSnackbar(
-            message = message,
-            actionLabel = actionLabel,
+            message = missingFontMessage,
+            actionLabel = importActionLabel,
             duration = SnackbarDuration.Long,
         )
         if (result == SnackbarResult.ActionPerformed) {
@@ -420,7 +409,7 @@ fun BoxScope.PlayerMissingSubtitleFontSnackbar(
         }
     }
 
-    if (!isPipLayout && !hideChrome) {
+    if (!isPipLayout) {
         GyroSnackbarHost(
             hostState = hostState,
             modifier = modifier

@@ -5,18 +5,15 @@ import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.model.DiagnosticEnvironment
 import dev.gyro.core.model.DiagnosticReport
 import dev.gyro.core.model.IssueSourceCategory
-import kotlinx.coroutines.Dispatchers
+import dev.gyro.core.testing.util.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
@@ -25,15 +22,8 @@ class DiagnosticsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(testDispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
     @Test
     fun loadsReportFiltersLogsAndBuildsIssueUrl() = runTest(testDispatcher) {
