@@ -10,10 +10,13 @@ import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
+import dev.gyro.core.data.repository.EngineLogProvider
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.api.PlayerEngine
+import dev.gyro.engine.model.PlaybackSnapshot
+import dev.gyro.engine.model.TrackType
 import dev.gyro.core.model.RemoteMediaResolver
 import dev.gyro.player.BuildConfig
 import dev.gyro.player.service.PlaybackServiceLauncherImpl
@@ -21,8 +24,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Singleton
 
 @Module
@@ -72,5 +78,51 @@ object PlayerModule {
             override val engineCoreInfo: StateFlow<EngineCoreInfo> = infoFlow
             override val appVersionName: String = BuildConfig.VERSION_NAME
         }
+    }
+
+    @Provides
+    @Singleton
+    fun provideEngineLogProvider(
+        engine: PlayerEngine,
+        @ApplicationScope appScope: CoroutineScope,
+    ): EngineLogProvider {
+        val lastSummary = AtomicReference("")
+        engine.state
+            .onEach { snapshot ->
+                formatMediaSummary(snapshot).takeIf { it.isNotEmpty() }?.let { summary ->
+                    lastSummary.set(summary)
+                }
+            }
+            .launchIn(appScope)
+        return object : EngineLogProvider {
+            override fun getDiagnosticLogs(): String = engine.getDiagnosticLogs()
+            override fun clearDiagnosticLogs() = engine.clearDiagnosticLogs()
+            override fun setVerboseLogging(enabled: Boolean) = engine.setVerboseLogging(enabled)
+            override fun getGpuRendererName(): String = engine.getGpuRendererName()
+            override fun getLastMediaSummary(): String =
+                formatMediaSummary(engine.state.value).ifEmpty { lastSummary.get() }
+        }
+    }
+
+    private fun formatMediaSummary(snapshot: PlaybackSnapshot): String {
+        val parts = buildList {
+            val videoTrack = snapshot.tracks.firstOrNull { it.type == TrackType.VIDEO && it.isSelected }
+                ?: snapshot.tracks.firstOrNull { it.type == TrackType.VIDEO }
+            val audioTrack = snapshot.tracks.firstOrNull { it.type == TrackType.AUDIO && it.isSelected }
+            val subTrack = snapshot.tracks.firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
+
+            val videoDesc = listOfNotNull(
+                videoTrack?.codec?.takeIf { it.isNotBlank() }?.uppercase(),
+                snapshot.videoDimensions.takeIf { it.width > 0 && it.height > 0 }?.let { "${it.width}x${it.height}" },
+                snapshot.hdrFormat.takeIf { snapshot.isHdr && it.isNotBlank() }
+                    ?: if (snapshot.isHdr) "HDR" else null,
+            ).joinToString(" ")
+            if (videoDesc.isNotBlank()) add(videoDesc)
+
+            audioTrack?.codec?.takeIf { it.isNotBlank() }?.uppercase()?.let { add("Audio: $it") }
+            subTrack?.codec?.takeIf { it.isNotBlank() }?.uppercase()?.let { add("Sub: $it") }
+            snapshot.hwdecCurrent.takeIf { it.isNotBlank() }?.let { add("hwdec=$it") }
+        }
+        return parts.joinToString(", ")
     }
 }

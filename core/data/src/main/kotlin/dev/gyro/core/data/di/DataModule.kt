@@ -9,8 +9,10 @@ import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
+import dev.gyro.core.data.repository.DefaultDiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
 import dev.gyro.core.data.repository.DefaultM3uImportRepository
@@ -159,6 +161,12 @@ interface DataModule {
     fun bindAppCacheRepository(
         impl: DefaultAppCacheRepository,
     ): AppCacheRepository
+
+    @Binds
+    @Singleton
+    fun bindDiagnosticLogRepository(
+        impl: DefaultDiagnosticLogRepository,
+    ): DiagnosticLogRepository
 
     @Binds
     @Singleton
