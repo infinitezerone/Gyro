@@ -14,6 +14,7 @@ import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
 import dev.gyro.core.data.repository.DefaultM3uImportRepository
+import dev.gyro.core.data.remote.DefaultCastMediaResolver
 import dev.gyro.core.data.remote.DefaultRemoteMediaResolver
 import dev.gyro.core.data.repository.DefaultMediaRepository
 import dev.gyro.core.data.repository.DefaultMpvConfigRepository
@@ -140,6 +141,12 @@ interface DataModule {
     fun bindRemoteMediaResolver(
         impl: DefaultRemoteMediaResolver,
     ): dev.gyro.core.model.RemoteMediaResolver
+
+    @Binds
+    @Singleton
+    fun bindCastMediaResolver(
+        impl: DefaultCastMediaResolver,
+    ): dev.gyro.core.model.CastMediaResolver
 
     @Binds
     @Singleton
