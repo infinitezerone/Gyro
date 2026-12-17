@@ -131,11 +131,7 @@ pub fn cache_class(env: &mut JNIEnv) {
                     "onPropertyString",
                     "(Ljava/lang/String;Ljava/lang/String;J)V",
                 ),
-                env.get_static_method_id(
-                    &class,
-                    "onMissingSubtitleFont",
-                    "(Ljava/lang/String;J)V",
-                ),
+                env.get_static_method_id(&class, "onMissingSubtitleFont", "(Ljava/lang/String;J)V"),
             ) {
                 let _ = G_CALLBACKS.set(CachedCallbacks {
                     on_event,
@@ -757,7 +753,11 @@ pub fn event_thread() {
                         nlog_prio(prio, &format!("[mpv/{prefix}] {trimmed}"));
                         if let Some(missing_font) = extract_libass_missing_font(prefix, trimmed) {
                             if record_missing_font(&missing_font) {
-                                emit_missing_subtitle_font(env, &missing_font, current_epoch() as i64);
+                                emit_missing_subtitle_font(
+                                    env,
+                                    &missing_font,
+                                    current_epoch() as i64,
+                                );
                             }
                         }
                     }
@@ -908,6 +908,29 @@ fn is_reportable_font_family(family: &str) -> bool {
         )
 }
 
+/// Signals the event loop thread to exit and joins it when it is not blocked in libmpv.
+///
+/// # Safety
+/// `handle` must be either null or a valid, live `mpv_handle` pointer matching `api`.
+pub unsafe fn stop_event_thread(api: &MpvApi, handle: *mut c_void) {
+    G_EVENT_THREAD_EXIT.store(true, Ordering::Release);
+    unsafe { (api.mpv_wakeup)(handle) };
+
+    if let Ok(mut lock) = EVENT_THREAD.lock() {
+        if let Some(jh) = lock.take() {
+            // The pump only blocks in `mpv_wait_event` (bounded by its timeout) and in JNI pushes,
+            // so it normally finishes. A pump still stuck on a wedged core is detached instead of
+            // joined: waiting would hang teardown.
+            if jh.is_finished() {
+                let _ = jh.join();
+                nlog("stop_event_thread: gyro-event 线程已安全 join 退出");
+            } else {
+                nlog("stop_event_thread: gyro-event 线程仍卡在 mpv 内，放弃 join（泄漏该线程）");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::extract_libass_missing_font;
@@ -947,28 +970,5 @@ mod tests {
             ),
             None
         );
-    }
-}
-
-/// Signals the event loop thread to exit and joins it when it is not blocked in libmpv.
-///
-/// # Safety
-/// `handle` must be either null or a valid, live `mpv_handle` pointer matching `api`.
-pub unsafe fn stop_event_thread(api: &MpvApi, handle: *mut c_void) {
-    G_EVENT_THREAD_EXIT.store(true, Ordering::Release);
-    unsafe { (api.mpv_wakeup)(handle) };
-
-    if let Ok(mut lock) = EVENT_THREAD.lock() {
-        if let Some(jh) = lock.take() {
-            // The pump only blocks in `mpv_wait_event` (bounded by its timeout) and in JNI pushes,
-            // so it normally finishes. A pump still stuck on a wedged core is detached instead of
-            // joined: waiting would hang teardown.
-            if jh.is_finished() {
-                let _ = jh.join();
-                nlog("stop_event_thread: gyro-event 线程已安全 join 退出");
-            } else {
-                nlog("stop_event_thread: gyro-event 线程仍卡在 mpv 内，放弃 join（泄漏该线程）");
-            }
-        }
     }
 }
