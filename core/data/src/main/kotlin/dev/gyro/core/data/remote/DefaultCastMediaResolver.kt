@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
  * - Plain `http(s)://` without custom headers is sent directly to the TV;
  * - Header-protected `http(s)://`, `content://`, `file://`, `gyrosmb://`, `gyrodav://`, and
  *   restricted `gyroopenlist://` streams are served via [CastMediaServer].
+ * - Optional local companion [subtitlePath] files are served alongside on [CastMediaServer].
  */
 @Singleton
 class DefaultCastMediaResolver internal constructor(
@@ -73,18 +74,20 @@ class DefaultCastMediaResolver internal constructor(
         uri: String,
         title: String?,
         httpHeaders: Map<String, String>,
+        subtitlePath: String?,
     ): CastMediaTarget = withContext(ioDispatcher) {
         when {
-            RemoteUri.isRemoteUri(uri) -> resolveRemote(uri, title)
-            uri.startsWith("content://", ignoreCase = true) -> resolveContent(uri, title)
-            uri.startsWith("file://", ignoreCase = true) || uri.startsWith("/") -> resolveLocalFile(uri, title)
+            RemoteUri.isRemoteUri(uri) -> resolveRemote(uri, title, subtitlePath)
+            uri.startsWith("content://", ignoreCase = true) -> resolveContent(uri, title, subtitlePath)
+            uri.startsWith("file://", ignoreCase = true) || uri.startsWith("/") ->
+                resolveLocalFile(uri, title, subtitlePath)
             uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true) ->
-                resolveHttp(uri, title, httpHeaders)
+                resolveHttp(uri, title, httpHeaders, subtitlePath)
             else -> throw IllegalArgumentException("Unsupported cast media URI: $uri")
         }
     }
 
-    private suspend fun resolveRemote(uri: String, title: String?): CastMediaTarget {
+    private suspend fun resolveRemote(uri: String, title: String?, subtitlePath: String?): CastMediaTarget {
         val sourceId = RemoteUri.sourceId(uri)
             ?: throw IllegalArgumentException("Invalid remote URI: $uri")
         val source = sourceRepository.getSource(sourceId)
@@ -93,9 +96,9 @@ class DefaultCastMediaResolver internal constructor(
         val fileName = path.substringAfterLast('/').ifBlank { title?.takeIf { it.isNotBlank() } ?: "video.mp4" }
         val effectiveTitle = title?.takeIf { it.isNotBlank() } ?: fileName
         return when (RemoteUri.type(uri)) {
-            RemoteSourceType.SMB -> serveRemote(source, smbBrowser, path, fileName, effectiveTitle)
-            RemoteSourceType.WEBDAV -> serveRemote(source, webDavRangeReader, path, fileName, effectiveTitle)
-            RemoteSourceType.OPENLIST -> resolveOpenList(source, path, fileName, effectiveTitle)
+            RemoteSourceType.SMB -> serveRemote(source, smbBrowser, path, fileName, effectiveTitle, subtitlePath)
+            RemoteSourceType.WEBDAV -> serveRemote(source, webDavRangeReader, path, fileName, effectiveTitle, subtitlePath)
+            RemoteSourceType.OPENLIST -> resolveOpenList(source, path, fileName, effectiveTitle, subtitlePath)
             null -> throw IllegalArgumentException("Unknown remote scheme: $uri")
         }
     }
@@ -105,18 +108,19 @@ class DefaultCastMediaResolver internal constructor(
         path: String,
         fileName: String,
         title: String,
+        subtitlePath: String?,
     ): CastMediaTarget {
         val info = openListClient.getFile(source, path)
         val requiresProxy = info.headers.isNotEmpty() || (source.useTls && source.allowSelfSignedTls)
         if (!requiresProxy) {
-            return CastMediaTarget(
-                url = info.url,
+            return directTargetWithOptionalSubtitle(
+                directUrl = info.url,
                 mimeType = mimeTypeFromName(fileName),
                 title = title,
-                isProxied = false,
+                subtitlePath = subtitlePath,
             )
         }
-        return serveRemote(source, openListRangeReader, path, fileName, title)
+        return serveRemote(source, openListRangeReader, path, fileName, title, subtitlePath)
     }
 
     private fun serveRemote(
@@ -125,24 +129,20 @@ class DefaultCastMediaResolver internal constructor(
         relPath: String,
         fileName: String,
         title: String,
-    ): CastMediaTarget {
-        val url = castMediaServer.startServing(
-            CastStreamSource.Remote(
-                source = source,
-                reader = reader,
-                relPath = relPath,
-                fileName = fileName,
-            )
-        )
-        return CastMediaTarget(
-            url = url,
-            mimeType = mimeTypeFromName(fileName),
-            title = title,
-            isProxied = true,
-        )
-    }
+        subtitlePath: String?,
+    ): CastMediaTarget = serveViaProxy(
+        streamSource = CastStreamSource.Remote(
+            source = source,
+            reader = reader,
+            relPath = relPath,
+            fileName = fileName,
+        ),
+        mimeType = mimeTypeFromName(fileName),
+        title = title,
+        subtitlePath = subtitlePath,
+    )
 
-    private fun resolveContent(uriString: String, title: String?): CastMediaTarget {
+    private fun resolveContent(uriString: String, title: String?, subtitlePath: String?): CastMediaTarget {
         val resolver = context?.contentResolver
         val parsed = Uri.parse(uriString)
         val displayName = resolver?.let { cr ->
@@ -159,22 +159,19 @@ class DefaultCastMediaResolver internal constructor(
             ?: title?.takeIf { it.isNotBlank() }
             ?: "video"
         val fileName = if (baseName.contains('.')) baseName else "$baseName.${extensionForMime(mimeType)}"
-        val url = castMediaServer.startServing(
-            CastStreamSource.LocalContent(
+        return serveViaProxy(
+            streamSource = CastStreamSource.LocalContent(
                 uriString = uriString,
                 fileName = fileName,
                 mimeType = mimeType,
-            )
-        )
-        return CastMediaTarget(
-            url = url,
+            ),
             mimeType = mimeType ?: mimeTypeFromName(fileName),
             title = title?.takeIf { it.isNotBlank() } ?: baseName,
-            isProxied = true,
+            subtitlePath = subtitlePath,
         )
     }
 
-    private fun resolveLocalFile(uriString: String, title: String?): CastMediaTarget {
+    private fun resolveLocalFile(uriString: String, title: String?, subtitlePath: String?): CastMediaTarget {
         val filePath = if (uriString.startsWith("file://", ignoreCase = true)) {
             runCatching { File(URI(uriString)).absolutePath }
                 .getOrElse { URLDecoder.decode(uriString.removePrefix("file://"), "UTF-8") }
@@ -182,17 +179,14 @@ class DefaultCastMediaResolver internal constructor(
             uriString
         }
         val fileName = File(filePath).name.ifBlank { "video.mp4" }
-        val url = castMediaServer.startServing(
-            CastStreamSource.LocalFile(
+        return serveViaProxy(
+            streamSource = CastStreamSource.LocalFile(
                 filePath = filePath,
                 fileName = fileName,
-            )
-        )
-        return CastMediaTarget(
-            url = url,
+            ),
             mimeType = mimeTypeFromName(fileName),
             title = title?.takeIf { it.isNotBlank() } ?: fileName,
-            isProxied = true,
+            subtitlePath = subtitlePath,
         )
     }
 
@@ -200,30 +194,77 @@ class DefaultCastMediaResolver internal constructor(
         uriString: String,
         title: String?,
         httpHeaders: Map<String, String>,
+        subtitlePath: String?,
     ): CastMediaTarget {
         val urlPath = runCatching { URI(uriString).path.orEmpty() }.getOrDefault("")
         val fileName = urlPath.substringAfterLast('/').ifBlank { "stream.mp4" }
         val effectiveTitle = title?.takeIf { it.isNotBlank() } ?: fileName
         if (httpHeaders.isEmpty()) {
-            return CastMediaTarget(
-                url = uriString,
+            return directTargetWithOptionalSubtitle(
+                directUrl = uriString,
                 mimeType = mimeTypeFromName(fileName),
                 title = effectiveTitle,
-                isProxied = false,
+                subtitlePath = subtitlePath,
             )
         }
-        val proxiedUrl = castMediaServer.startServing(
-            CastStreamSource.ProxiedHttp(
+        return serveViaProxy(
+            streamSource = CastStreamSource.ProxiedHttp(
                 url = uriString,
                 headers = httpHeaders,
                 fileName = fileName,
-            )
-        )
-        return CastMediaTarget(
-            url = proxiedUrl,
+            ),
             mimeType = mimeTypeFromName(fileName),
             title = effectiveTitle,
+            subtitlePath = subtitlePath,
+        )
+    }
+
+    private fun serveViaProxy(
+        streamSource: CastStreamSource,
+        mimeType: String,
+        title: String,
+        subtitlePath: String?,
+    ): CastMediaTarget {
+        val urls = castMediaServer.startServingSession(
+            streamSource = streamSource,
+            subtitleFilePath = subtitlePath,
+        )
+        return CastMediaTarget(
+            url = urls.mediaUrl ?: error("Cast media URL missing"),
+            mimeType = mimeType,
+            title = title,
             isProxied = true,
+            subtitleUrl = urls.subtitleUrl,
+            subtitleMimeType = urls.subtitleMimeType,
+        )
+    }
+
+    private fun directTargetWithOptionalSubtitle(
+        directUrl: String,
+        mimeType: String,
+        title: String,
+        subtitlePath: String?,
+    ): CastMediaTarget {
+        val hasSubtitleFile = !subtitlePath.isNullOrBlank() && File(subtitlePath).isFile
+        if (!hasSubtitleFile) {
+            return CastMediaTarget(
+                url = directUrl,
+                mimeType = mimeType,
+                title = title,
+                isProxied = false,
+            )
+        }
+        val urls = castMediaServer.startServingSession(
+            streamSource = null,
+            subtitleFilePath = subtitlePath,
+        )
+        return CastMediaTarget(
+            url = directUrl,
+            mimeType = mimeType,
+            title = title,
+            isProxied = urls.subtitleUrl != null,
+            subtitleUrl = urls.subtitleUrl,
+            subtitleMimeType = urls.subtitleMimeType,
         )
     }
 

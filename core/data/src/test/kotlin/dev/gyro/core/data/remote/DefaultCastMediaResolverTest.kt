@@ -5,6 +5,7 @@ import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.model.RemoteSourceParams
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.network.cast.CastMediaServer
+import dev.gyro.core.network.cast.CastServeUrls
 import dev.gyro.core.network.cast.CastStreamSource
 import dev.gyro.core.network.openlist.OpenListClient
 import dev.gyro.core.network.openlist.OpenListRangeReader
@@ -19,9 +20,14 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class DefaultCastMediaResolverTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private val sourceRepository = mockk<RemoteSourceRepository>()
     private val castMediaServer = mockk<CastMediaServer>()
@@ -54,7 +60,9 @@ class DefaultCastMediaResolverTest {
         assertEquals("video/x-matroska", direct.mimeType)
         assertEquals("Episode 1", direct.title)
 
-        every { castMediaServer.startServing(any<CastStreamSource.ProxiedHttp>()) } returns "http://192.168.1.5:8000/tok/ep01.mp4"
+        every {
+            castMediaServer.startServingSession(match { it is CastStreamSource.ProxiedHttp }, null)
+        } returns CastServeUrls(mediaUrl = "http://192.168.1.5:8000/tok/ep01.mp4")
         val proxied = resolver.resolveForCast(
             uri = "https://cdn.example.com/ep01.mp4",
             title = null,
@@ -62,7 +70,9 @@ class DefaultCastMediaResolverTest {
         )
         assertTrue(proxied.isProxied)
         assertEquals("http://192.168.1.5:8000/tok/ep01.mp4", proxied.url)
-        verify(exactly = 1) { castMediaServer.startServing(match { it is CastStreamSource.ProxiedHttp }) }
+        verify(exactly = 1) {
+            castMediaServer.startServingSession(match { it is CastStreamSource.ProxiedHttp }, null)
+        }
     }
 
     @Test
@@ -101,7 +111,9 @@ class DefaultCastMediaResolverTest {
             url = "https://oss.example.com/authed.mkv",
             headers = mapOf("User-Agent" to "PanClient"),
         )
-        every { castMediaServer.startServing(any()) } returns "http://192.168.1.5:9001/tok/media"
+        every { castMediaServer.startServingSession(any(), any()) } returns CastServeUrls(
+            mediaUrl = "http://192.168.1.5:9001/tok/media",
+        )
 
         val smbTarget = resolver.resolveForCast("gyrosmb://s1/anime/ep01.mkv", null, emptyMap())
         assertTrue(smbTarget.isProxied)
@@ -121,10 +133,33 @@ class DefaultCastMediaResolverTest {
 
     @Test
     fun `local file path resolves via CastMediaServer LocalFile`() = runBlocking {
-        every { castMediaServer.startServing(any<CastStreamSource.LocalFile>()) } returns "http://192.168.1.5:9002/tok/demo.mp4"
+        every {
+            castMediaServer.startServingSession(match { it is CastStreamSource.LocalFile }, null)
+        } returns CastServeUrls(mediaUrl = "http://192.168.1.5:9002/tok/demo.mp4")
         val target = resolver.resolveForCast("file:///storage/emulated/0/Movies/demo.mp4", null, emptyMap())
         assertTrue(target.isProxied)
         assertEquals("video/mp4", target.mimeType)
         assertEquals("demo.mp4", target.title)
+    }
+
+    @Test
+    fun `direct http stream serves local companion subtitle when subtitlePath exists`() = runBlocking {
+        val sub = tempFolder.newFile("demo.srt").apply { writeText("1\n00:00:01,000 --> 00:00:02,000\nHi\n") }
+        every { castMediaServer.startServingSession(null, sub.absolutePath) } returns CastServeUrls(
+            mediaUrl = null,
+            subtitleUrl = "http://192.168.1.5:9003/tok/sub/demo.srt",
+            subtitleMimeType = "application/x-subrip",
+        )
+
+        val target = resolver.resolveForCast(
+            uri = "https://cdn.example.com/demo.mp4",
+            title = "Demo",
+            httpHeaders = emptyMap(),
+            subtitlePath = sub.absolutePath,
+        )
+        assertTrue(target.isProxied)
+        assertEquals("https://cdn.example.com/demo.mp4", target.url)
+        assertEquals("http://192.168.1.5:9003/tok/sub/demo.srt", target.subtitleUrl)
+        assertEquals("application/x-subrip", target.subtitleMimeType)
     }
 }
