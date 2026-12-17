@@ -60,6 +60,7 @@ fun SettingsScreen(
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
@@ -87,6 +88,7 @@ fun SettingsScreen(
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
+        onNavigateToDiagnostics = onNavigateToDiagnostics,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
@@ -117,6 +119,7 @@ fun SettingsContent(
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
@@ -376,6 +379,12 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_engine_core),
                             value = engineCoreSummary,
                             icon = GyroIcons.Movie,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_diagnostics),
+                            icon = GyroIcons.Help,
+                            onClick = onNavigateToDiagnostics,
                         )
                     }
                 }

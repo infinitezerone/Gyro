@@ -52,6 +52,7 @@ import dev.gyro.feature.settings.SubtitleFontsScreen
 import dev.gyro.feature.settings.SubtitleSettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
 import dev.gyro.feature.settings.backup.BackupRestoreScreen
+import dev.gyro.feature.settings.diagnostics.DiagnosticsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
@@ -475,6 +476,9 @@ fun GyroNavDisplay(
                     onNavigateToMpvConfig = {
                         appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
                     },
+                    onNavigateToDiagnostics = {
+                        appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -583,6 +587,17 @@ fun GyroNavDisplay(
                     },
                     onAddWebDavSource = {
                         appState.backStack.add(Screen.RemoteSourceEditor(null))
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.Diagnostics>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                DiagnosticsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
                     },
                     modifier = Modifier.fillMaxSize()
                 )

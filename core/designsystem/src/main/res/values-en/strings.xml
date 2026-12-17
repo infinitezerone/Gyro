@@ -1017,4 +1017,48 @@
     <string name="backup_restore_success_no_secrets">Restore complete (encrypted credentials skipped; re-enter remote passwords).</string>
     <string name="backup_operation_failed_fmt">Operation failed: %1$s</string>
 
+    <!-- Diagnostic logs & one-click GitHub issue -->
+    <string name="settings_diagnostics">Diagnostic logs &amp; bug report</string>
+    <string name="diagnostics_title">Diagnostics &amp; Feedback</string>
+    <string name="diagnostics_section_capture">Log Capture</string>
+    <string name="diagnostics_verbose_title">Verbose mpv logging</string>
+    <string name="diagnostics_verbose_subtitle">Capture detailed libplacebo, render, and decoder logs for this session</string>
+    <string name="diagnostics_include_logcat_title">Include app process logcat</string>
+    <string name="diagnostics_refresh">Refresh logs</string>
+    <string name="diagnostics_clear">Clear logs</string>
+    <string name="diagnostics_section_export">Export &amp; Share</string>
+    <string name="diagnostics_export_file">Export log file (.txt)</string>
+    <string name="diagnostics_share_file">Share log file</string>
+    <string name="diagnostics_copy_report">Copy full diagnostic report</string>
+    <string name="diagnostics_redact_note">Credentials, tokens, cookies, and LAN IPs are automatically redacted.</string>
+    <string name="diagnostics_section_issue">One-Click GitHub Issue</string>
+    <string name="diagnostics_issue_source_label">Playback source</string>
+    <string name="diagnostics_issue_title_label">Issue summary</string>
+    <string name="diagnostics_issue_title_placeholder">Brief summary, e.g. Black screen after seeking</string>
+    <string name="diagnostics_issue_steps_label">Steps to reproduce (optional)</string>
+    <string name="diagnostics_issue_steps_placeholder">1. Open file…\n2. Action…</string>
+    <string name="diagnostics_issue_expected_label">Expected vs actual (optional)</string>
+    <string name="diagnostics_issue_expected_placeholder">Expected: …\nActual: …</string>
+    <string name="diagnostics_issue_include_logs">Attach redacted logs in issue URL</string>
+    <string name="diagnostics_submit_issue">Submit issue on GitHub</string>
+    <string name="diagnostics_submit_issue_hint">Pre-fills version, device, render backend, decoder, and redacted logs, and copies the full report to clipboard.</string>
+    <string name="diagnostics_section_preview">Log Preview</string>
+    <string name="diagnostics_filter_all">All</string>
+    <string name="diagnostics_filter_warn_err">Warn &amp; Error</string>
+    <string name="diagnostics_filter_mpv">mpv</string>
+    <string name="diagnostics_empty">No diagnostic logs captured in this session</string>
+    <string name="diagnostics_line_count_fmt">%1$d lines</string>
+    <string name="diagnostics_copied_toast">Full diagnostic report copied</string>
+    <string name="diagnostics_export_success_fmt">Log file exported (%1$s)</string>
+    <string name="diagnostics_cleared_toast">Session logs cleared</string>
+    <string name="diagnostics_operation_failed_fmt">Operation failed: %1$s</string>
+    <string name="diagnostics_no_browser_toast">No browser or share app available</string>
+    <string name="diagnostics_source_local">Local file</string>
+    <string name="diagnostics_source_smb">SMB</string>
+    <string name="diagnostics_source_webdav">WebDAV</string>
+    <string name="diagnostics_source_openlist">OpenList / Alist</string>
+    <string name="diagnostics_source_direct_url">Direct URL</string>
+    <string name="diagnostics_source_m3u">Playlist (M3U)</string>
+    <string name="diagnostics_source_non_playback">Not playback-related</string>
+
 </resources>
