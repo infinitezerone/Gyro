@@ -24,8 +24,6 @@ import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
-import dev.gyro.core.model.CastSessionState
-import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.MIN_AB_LOOP_DURATION_SECONDS
@@ -41,28 +39,16 @@ import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
-
-private const val AUTO_ADVANCE_DELAY_MS = 500L
-private const val CHECKPOINT_INTERVAL_MS = 10_000L
-private const val CHECKPOINT_MIN_DELTA_MS = 5_000L
 
 /**
  * Singleton aggregate root for the active playback session, owning [PlayerEngine] coordination,
@@ -151,11 +137,7 @@ class DefaultPlaybackSession internal constructor(
         scope = scope,
     )
 
-    private val backgroundJob = AtomicReference<Job?>(null)
-    private val oneShotBackgroundRequested = AtomicBoolean(false)
     private val trackPreferenceHolder = SessionTrackPreferenceHolder()
-    @Volatile
-    private var localRepeatModeOverridden = false
 
     private val loadOrchestrator = MediaLoadOrchestrator(
         engine = engine,
@@ -187,6 +169,25 @@ class DefaultPlaybackSession internal constructor(
         },
     )
 
+    private val castBridge = SessionCastBridge(
+        castController = castController,
+        engine = engine,
+        sessionStateHolder = sessionStateHolder,
+        scope = scope,
+    )
+
+    private val lifecycleCoordinator = SessionLifecycleCoordinator(
+        engine = engine,
+        settingsRepository = settingsRepository,
+        mpvConfigRepository = mpvConfigRepository,
+        serviceLauncher = serviceLauncher,
+        saveProgressUseCase = saveProgressUseCase,
+        sessionStateHolder = sessionStateHolder,
+        playlistStateHolder = playlistStateHolder,
+        loadOrchestrator = loadOrchestrator,
+        scope = scope,
+    )
+
     override val sessionInfo: StateFlow<PlaybackSessionInfo> = combine(
         sessionStateHolder.sessionActive,
         engine.currentUri,
@@ -202,238 +203,22 @@ class DefaultPlaybackSession internal constructor(
     )
 
     init {
-        castController?.attachLocalHost(
-            object : DefaultCastController.LocalPlaybackHost {
-                override fun snapshot(): DefaultCastController.LocalMediaSnapshot {
-                    val uri = engine.currentUri.value
-                    val snap = engine.state.value
-                    return DefaultCastController.LocalMediaSnapshot(
-                        currentUri = uri,
-                        mediaTitle = snap.mediaTitle,
-                        timePosMs = engine.timePosMs.value,
-                        durationMs = snap.durationMs,
-                        tracks = snap.tracks,
-                        httpHeaders = uri?.let { sessionStateHolder.getSessionHeaders(it.toString()) }.orEmpty(),
-                    )
-                }
-
-                override fun pauseLocal() = engine.pause()
-
-                override fun onCastDisconnected(mediaUri: String?, positionMs: Long, resumeLocal: Boolean) {
-                    if (mediaUri != null && positionMs > 0L && engine.currentUri.value?.toString() == mediaUri) {
-                        engine.seekTo(positionMs)
-                    }
-                    if (resumeLocal) {
-                        engine.play()
-                    }
-                }
-            }
-        )
-
-        scope.launch {
-            var previousDefaultHwdec: String? = null
-            var previousRepeatMode: String? = null
-            combine(
-                settingsRepository.settings,
-                mpvConfigRepository.parsedOptions,
-            ) { settings, options ->
-                settings to options
-            }.collect { (settings, options) ->
-                if (settings.playlistRepeatMode.isNotBlank() &&
-                    ((previousRepeatMode == null && !localRepeatModeOverridden) ||
-                        (previousRepeatMode != null && previousRepeatMode != settings.playlistRepeatMode))
-                ) {
-                    PlaylistRepeatMode.entries
-                        .firstOrNull { it.name == settings.playlistRepeatMode }
-                        ?.let(playlistStateHolder::setRepeatMode)
-                }
-                previousRepeatMode = settings.playlistRepeatMode
-
-                val defaultHwdecChanged =
-                    previousDefaultHwdec != null && previousDefaultHwdec != settings.defaultHwdec
-                previousDefaultHwdec = settings.defaultHwdec
-                val effectiveSettings = if (defaultHwdecChanged) {
-                    sessionStateHolder.onDefaultHwdecChanged(settings.defaultHwdecMode)
-                    settings
-                } else {
-                    sessionStateHolder.updateDefaultHwdecMode(settings.defaultHwdecMode)
-                    val effectiveHwdec = sessionStateHolder.resolveEffectiveHwdecKey(settings.defaultHwdec)
-                    if (effectiveHwdec == settings.defaultHwdec) {
-                        settings
-                    } else {
-                        settings.copy(defaultHwdec = effectiveHwdec)
-                    }
-                }
-                engine.configure(userOptions = options, settings = effectiveSettings)
-            }
-        }
-
-        // Eagerly observe engine facts synchronously before any load() can emit.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            engine.facts.collect { fact ->
-                sessionStateHolder.onEngineFact(
-                    fact = fact,
-                    snapshot = engine.state.value,
-                    currentTimePosMs = engine.timePosMs.value,
-                    reloadUri = loadOrchestrator::reloadUriForRecovery,
-                    reloadRawTarget = loadOrchestrator::reloadRawTargetForRecovery,
-                    scope = scope,
-                )
-            }
-        }
-
-        scope.launch {
-            engine.state.collect { snapshot ->
-                sessionStateHolder.onEngineSnapshot(snapshot)
-            }
-        }
-
-        // Auto-advance when video ends, or clear sleep timer when queue finishes.
-        scope.launch {
-            var advanceJob: Job? = null
-            engine.playbackState.collect { state ->
-                if (!sessionStateHolder.sessionActive.value) return@collect
-                if (state == PlaybackState.ENDED) {
-                    saveProgressUseCase()
-                    if (sessionStateHolder.consumeEndOfEpisodeSleepTimer()) {
-                        advanceJob?.cancel()
-                        return@collect
-                    }
-                    if (playlistStateHolder.hasAutoAdvanceTarget) {
-                        val endedIndex = playlistStateHolder.currentIndex.value
-                        advanceJob?.cancel()
-                        advanceJob = launch {
-                            delay(AUTO_ADVANCE_DELAY_MS)
-                            if (!sessionStateHolder.sessionActive.value ||
-                                engine.isPlaying.value ||
-                                playlistStateHolder.currentIndex.value != endedIndex ||
-                                !playlistStateHolder.hasAutoAdvanceTarget
-                            ) {
-                                return@launch
-                            }
-                            val next = playlistStateHolder.autoAdvance() ?: return@launch
-                            val isRepeatingSameItem =
-                                playlistStateHolder.repeatMode.value == PlaylistRepeatMode.LOOP_ONE ||
-                                    next.contentUri == engine.currentUri.value
-                            load(
-                                PlaybackSource.UriItem(
-                                    uri = next.contentUri,
-                                    displayTitle = next.displayName,
-                                    initialWidth = next.width,
-                                    initialHeight = next.height,
-                                    startPositionOverrideMs = if (isRepeatingSameItem) 0L else null,
-                                )
-                            )
-                        }
-                    } else {
-                        // 播放列表全部结束且无后续自动连播目标时，主动清空未耗尽的定时器，避免后台空转残留
-                        sessionStateHolder.cancelSleepTimer()
-                    }
-                }
-            }
-        }
-
-        // Persist progress on playing -> paused, and re-ensure service on paused -> playing.
-        scope.launch {
-            var wasPlaying = engine.isPlaying.value
-            engine.isPlaying.collect { playing ->
-                if (!sessionStateHolder.sessionActive.value) {
-                    wasPlaying = playing
-                    return@collect
-                }
-                if (wasPlaying && !playing) {
-                    saveProgressUseCase()
-                } else if (!wasPlaying && playing) {
-                    serviceLauncher.start()
-                }
-                wasPlaying = playing
-            }
-        }
-
-        // Periodic 10s checkpoint while playing.
-        scope.launch {
-            engine.isPlaying.collectLatest { playing ->
-                if (!playing) return@collectLatest
-                var lastCheckpointUri: Uri? = null
-                var lastCheckpointPosMs = 0L
-                while (isActive) {
-                    delay(CHECKPOINT_INTERVAL_MS)
-                    if (!sessionStateHolder.sessionActive.value) return@collectLatest
-                    val snapshot = engine.state.value
-                    val uri = snapshot.currentUri ?: continue
-                    val dur = snapshot.durationMs
-                    val pos = engine.timePosMs.value
-                    if (dur > 0L && (uri != lastCheckpointUri || abs(pos - lastCheckpointPosMs) >= CHECKPOINT_MIN_DELTA_MS)) {
-                        saveProgressUseCase()
-                        lastCheckpointUri = uri
-                        lastCheckpointPosMs = pos
-                    }
-                }
-            }
-        }
+        castBridge.attachLocalHost()
+        lifecycleCoordinator.start(::load)
     }
 
-    override val state: StateFlow<PlaybackSnapshot> = if (castController == null) {
-        engine.state
-    } else {
-        combine(engine.state, castController.sessionState) { snapshot, castState ->
-            projectCastSnapshot(snapshot, castState)
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = projectCastSnapshot(engine.state.value, castController.sessionState.value),
-        )
-    }
+    override val state: StateFlow<PlaybackSnapshot> get() = castBridge.state
     override val diagnostics: StateFlow<PlaybackDiagnostics> get() = engine.diagnostics
     override val renderBackendState: StateFlow<RenderBackendState> get() = engine.renderBackendState
-
-    override val isPlaying: StateFlow<Boolean> = if (castController == null) {
-        engine.isPlaying
-    } else {
-        combine(engine.isPlaying, castController.sessionState) { localPlaying, castState ->
-            when (castState) {
-                is CastSessionState.Connected -> castState.transportState == CastTransportState.PLAYING
-                is CastSessionState.Connecting -> false
-                else -> localPlaying
-            }
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = engine.isPlaying.value,
-        )
-    }
-    override val playbackState: StateFlow<PlaybackState> = if (castController == null) {
-        engine.playbackState
-    } else {
-        combine(engine.playbackState, castController.sessionState) { localState, castState ->
-            when (castState) {
-                is CastSessionState.Connected -> mapCastTransportToPlaybackState(castState.transportState)
-                is CastSessionState.Connecting -> PlaybackState.BUFFERING
-                else -> localState
-            }
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = engine.playbackState.value,
-        )
-    }
+    override val isPlaying: StateFlow<Boolean> get() = castBridge.isPlaying
+    override val playbackState: StateFlow<PlaybackState> get() = castBridge.playbackState
     override val currentUri: StateFlow<Uri?> get() = engine.currentUri
-    override val timePosMs: StateFlow<Long> = if (castController == null) {
-        engine.timePosMs
-    } else {
-        combine(engine.timePosMs, castController.sessionState) { localPos, castState ->
-            (castState as? CastSessionState.Connected)?.positionMs ?: localPos
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = engine.timePosMs.value,
-        )
-    }
+    override val timePosMs: StateFlow<Long> get() = castBridge.timePosMs
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
     override val playlist: Playlist get() = playlistStateHolder
     override val queue: QueueController get() = playlistStateHolder
     override val skip: SessionSkipController get() = skipCoordinator
-    override val cast: CastController get() = castController ?: CastController.NoOp
+    override val cast: CastController get() = castBridge.controller
     override val render: RenderController get() = engine.render
     override val video: VideoController get() = engine.video
     override val audio: AudioController get() = engine.audio
@@ -449,13 +234,7 @@ class DefaultPlaybackSession internal constructor(
             is PlaybackSource.Single -> source.uri
             is PlaybackSource.UriItem -> source.uri
         }
-        castController?.let { controller ->
-            val currentCast = controller.sessionState.value
-            val activeCastUri = (currentCast as? CastSessionState.Connected)?.mediaUri
-            if (currentCast !is CastSessionState.Disconnected && activeCastUri != targetUri.toString()) {
-                controller.disconnect(resumeLocal = false)
-            }
-        }
+        castBridge.disconnectIfUriChanged(targetUri)
         return loadOrchestrator.load(source)
     }
 
@@ -497,63 +276,24 @@ class DefaultPlaybackSession internal constructor(
         return true
     }
 
-    override fun requestOneShotBackgroundPlayback() {
-        oneShotBackgroundRequested.set(true)
-    }
+    override fun requestOneShotBackgroundPlayback() =
+        lifecycleCoordinator.requestOneShotBackgroundPlayback()
 
-    override fun handleAppBackground(isPip: Boolean): Job? {
-        if (isPip || !sessionStateHolder.sessionActive.value) {
-            return null
-        }
-        val oneShot = oneShotBackgroundRequested.getAndSet(false)
-        saveProgressUseCase()
-        engine.render.detachSurface()
-        backgroundJob.getAndSet(null)?.cancel()
-        val capturedGen = sessionStateHolder.currentLoadGeneration()
-        val job = scope.launch {
-            val backgroundAudioEnabled = oneShot || settingsRepository.settings.first().backgroundAudio
-            if (!sessionStateHolder.sessionActive.value ||
-                sessionStateHolder.currentLoadGeneration() != capturedGen
-            ) {
-                return@launch
-            }
-            if (backgroundAudioEnabled) {
-                engine.setBackgroundPlaybackAllowed(true)
-            } else {
-                engine.setBackgroundPlaybackAllowed(false)
-                engine.pause()
-            }
-        }
-        backgroundJob.getAndSet(job)?.cancel()
-        return job
-    }
+    override fun handleAppBackground(isPip: Boolean): Job? =
+        lifecycleCoordinator.handleAppBackground(isPip)
 
-    override fun handleAppForeground() {
-        oneShotBackgroundRequested.set(false)
-        backgroundJob.getAndSet(null)?.cancel()
-    }
+    override fun handleAppForeground() =
+        lifecycleCoordinator.handleAppForeground()
 
     override fun handlePipDismissed() {
-        if (!sessionStateHolder.sessionActive.value) {
-            return
+        lifecycleCoordinator.handlePipDismissed {
+            trackPreferenceHolder.clear()
+            skipCoordinator.reset()
         }
-        backgroundJob.getAndSet(null)?.cancel()
-        trackPreferenceHolder.clear()
-        skipCoordinator.reset()
-        saveProgressUseCase()
-        engine.render.detachSurface()
-        engine.setBackgroundPlaybackAllowed(false)
-        engine.pause()
     }
 
     override fun endSession(reason: SessionEndReason) {
-        val cast = castController
-        val wasCasting = if (cast != null && cast.sessionState.value !is CastSessionState.Disconnected) {
-            cast.disconnect(resumeLocal = false)
-            true
-        } else {
-            false
-        }
+        val wasCasting = castBridge.disconnectOnSessionEnd()
         val result = sessionStateHolder.endSession()
         if (!result.ended) {
             if (wasCasting && reason.shouldStopService) {
@@ -561,7 +301,7 @@ class DefaultPlaybackSession internal constructor(
             }
             return
         }
-        backgroundJob.getAndSet(null)?.cancel()
+        lifecycleCoordinator.cancelBackgroundTransition()
         trackPreferenceHolder.clear()
         skipCoordinator.reset()
         saveProgressUseCase()
@@ -588,7 +328,7 @@ class DefaultPlaybackSession internal constructor(
     }
 
     override fun setPlaylistRepeatMode(mode: PlaylistRepeatMode) {
-        localRepeatModeOverridden = true
+        lifecycleCoordinator.markRepeatModeOverridden()
         playlistStateHolder.setRepeatMode(mode)
         scope.launch {
             settingsRepository.setPlaylistRepeatMode(mode.name)
@@ -596,103 +336,61 @@ class DefaultPlaybackSession internal constructor(
     }
 
     override fun play() {
-        if (castController?.isConnected == true) castController.play() else engine.play()
+        if (castBridge.isConnected) castBridge.controller.play() else engine.play()
     }
 
     override fun pause() {
-        if (castController?.isConnected == true) castController.pause() else engine.pause()
+        if (castBridge.isConnected) castBridge.controller.pause() else engine.pause()
     }
 
     override fun togglePlayPause() {
-        if (castController?.isConnected == true) castController.togglePlayPause() else engine.togglePlayPause()
+        if (castBridge.isConnected) castBridge.controller.togglePlayPause() else engine.togglePlayPause()
     }
 
     override fun seekTo(positionMs: Long) {
-        if (castController?.isConnected == true) castController.seekTo(positionMs) else engine.seekTo(positionMs)
+        if (castBridge.isConnected) castBridge.controller.seekTo(positionMs) else engine.seekTo(positionMs)
     }
 
     override fun seekRelative(offsetMs: Long) {
-        if (castController?.isConnected == true) castController.seekRelative(offsetMs) else engine.seekRelative(offsetMs)
+        if (castBridge.isConnected) castBridge.controller.seekRelative(offsetMs) else engine.seekRelative(offsetMs)
     }
     override fun frameStep(forward: Boolean) = engine.frameStep(forward)
     override fun seekToChapter(index: Int) = engine.seekToChapter(index)
     override fun setSpeed(speed: Float) = engine.setSpeed(speed)
 
-    override fun setAbLoopA(seconds: Double): Boolean {
-        // mpv 只在 A < B 时才会循环。把 A 放到已有 B 之后时交换两点，而不是留下无效区间。
-        // 同时强制保障 A 和 B 之间拥有最小区间（>= MIN_AB_LOOP_DURATION_SECONDS），防止微小/零区间导致解码器死循环。
-        val bSeconds = engine.state.value.abLoopBSeconds
-        if (bSeconds >= 0.0) {
-            val (a, b) = if (seconds > bSeconds) bSeconds to seconds else seconds to bSeconds
-            if (b - a < MIN_AB_LOOP_DURATION_SECONDS) {
-                sessionStateHolder.emitEvent(PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS))
-                return false
-            }
-            engine.setAbLoopA(a)
-            engine.setAbLoopB(b)
-            if (engine.timePosMs.value >= (b * 1000.0).toLong() - 200L) {
-                engine.seekTo((a * 1000.0).toLong())
-            }
-        } else {
-            engine.setAbLoopA(seconds)
-        }
-        return true
-    }
+    override fun setAbLoopA(seconds: Double): Boolean =
+        applyAbLoopBound(seconds = seconds, isSettingA = true)
 
-    override fun setAbLoopB(seconds: Double): Boolean {
-        // B 落在 A 之前时同样交换，保证区间始终有效，且两点间隔不低于最小限度。
-        val aSeconds = engine.state.value.abLoopASeconds
-        if (aSeconds >= 0.0) {
-            val (a, b) = if (seconds < aSeconds) seconds to aSeconds else aSeconds to seconds
-            if (b - a < MIN_AB_LOOP_DURATION_SECONDS) {
-                sessionStateHolder.emitEvent(PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS))
-                return false
-            }
-            engine.setAbLoopA(a)
-            engine.setAbLoopB(b)
-            if (engine.timePosMs.value >= (b * 1000.0).toLong() - 200L) {
-                engine.seekTo((a * 1000.0).toLong())
-            }
-        } else {
-            engine.setAbLoopB(seconds)
-        }
-        return true
-    }
+    override fun setAbLoopB(seconds: Double): Boolean =
+        applyAbLoopBound(seconds = seconds, isSettingA = false)
 
     override fun warmUp() {
         scope.launch { engine.preloadLibraries() }
     }
 
-    private fun projectCastSnapshot(
-        snapshot: PlaybackSnapshot,
-        castState: CastSessionState,
-    ): PlaybackSnapshot = when (castState) {
-        is CastSessionState.Connected -> snapshot.copy(
-            isPlaying = castState.transportState == CastTransportState.PLAYING,
-            playbackState = mapCastTransportToPlaybackState(castState.transportState),
-            durationMs = castState.durationMs.takeIf { it > 0L } ?: snapshot.durationMs,
-            mediaTitle = castState.mediaTitle.ifBlank { snapshot.mediaTitle },
-        )
-        is CastSessionState.Connecting -> snapshot.copy(
-            isPlaying = false,
-            playbackState = PlaybackState.BUFFERING,
-            mediaTitle = castState.mediaTitle.ifBlank { snapshot.mediaTitle },
-        )
-        else -> snapshot
-    }
-
-    private fun mapCastTransportToPlaybackState(transportState: CastTransportState): PlaybackState =
-        when (transportState) {
-            CastTransportState.TRANSITIONING,
-            CastTransportState.IDLE,
-            -> PlaybackState.BUFFERING
-            CastTransportState.STOPPED,
-            CastTransportState.NO_MEDIA,
-            -> PlaybackState.ENDED
-            CastTransportState.PLAYING,
-            CastTransportState.PAUSED,
-            -> PlaybackState.READY
+    private fun applyAbLoopBound(seconds: Double, isSettingA: Boolean): Boolean {
+        val snapshot = engine.state.value
+        val otherSeconds = if (isSettingA) snapshot.abLoopBSeconds else snapshot.abLoopASeconds
+        if (otherSeconds < 0.0) {
+            if (isSettingA) engine.setAbLoopA(seconds) else engine.setAbLoopB(seconds)
+            return true
         }
+        // mpv 只在 A < B 时才会循环，落在另一端外侧时交换并强制保持最小有效区间。
+        val a = minOf(seconds, otherSeconds)
+        val b = maxOf(seconds, otherSeconds)
+        if (b - a < MIN_AB_LOOP_DURATION_SECONDS) {
+            sessionStateHolder.emitEvent(
+                PlaybackSessionEvent.AbLoopIntervalTooShort(MIN_AB_LOOP_DURATION_SECONDS)
+            )
+            return false
+        }
+        engine.setAbLoopA(a)
+        engine.setAbLoopB(b)
+        if (engine.timePosMs.value >= (b * 1000.0).toLong() - 200L) {
+            engine.seekTo((a * 1000.0).toLong())
+        }
+        return true
+    }
 
     override fun clearAbLoop() = engine.clearAbLoop()
 
