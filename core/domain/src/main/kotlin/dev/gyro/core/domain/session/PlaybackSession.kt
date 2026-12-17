@@ -90,6 +90,7 @@ interface PlaybackSession {
     fun selectSecondarySubtitle(id: Int)
     fun selectEdition(id: Int) {}
     fun clearMissingSubtitleFonts() {}
+    fun refreshSubtitleFonts() {}
     suspend fun addExternalSubtitle(uri: Uri): Boolean
     suspend fun addExternalAudioTrack(uri: Uri): Boolean
 

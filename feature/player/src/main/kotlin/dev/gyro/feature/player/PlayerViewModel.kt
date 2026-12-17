@@ -263,7 +263,7 @@ class PlayerViewModel @Inject constructor(
     suspend fun importSubtitleFonts(uris: List<Uri>): SubtitleFontImportResult =
         libraryDelegate.importSubtitleFonts(uris).also { result ->
             if (result.importedCount > 0) {
-                session.clearMissingSubtitleFonts()
+                session.refreshSubtitleFonts()
             }
         }
 

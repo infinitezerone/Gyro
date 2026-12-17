@@ -411,6 +411,7 @@ class DefaultPlaybackSession internal constructor(
     override fun selectSecondarySubtitle(id: Int) = engine.trackManager.selectSecondarySubtitle(id)
     override fun selectEdition(id: Int) = engine.trackManager.selectEdition(id)
     override fun clearMissingSubtitleFonts() = engine.trackManager.clearMissingSubtitleFonts()
+    override fun refreshSubtitleFonts() = engine.refreshSubtitleFonts()
 
     override suspend fun addExternalSubtitle(uri: Uri): Boolean {
         val expectedMedia = currentUri.value

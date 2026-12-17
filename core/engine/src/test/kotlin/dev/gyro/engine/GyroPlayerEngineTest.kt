@@ -860,4 +860,22 @@ class GyroPlayerEngineTest {
             freshEngine.release()
         }
     }
+
+    @Test
+    fun refreshSubtitleFonts_clearsMissingListAndReloadsActiveSubtitle() {
+        engine.warmUp()
+        fakeBridge.properties["track-list/count"] = 1L
+        fakeBridge.properties["track-list/0/id"] = 3L
+        fakeBridge.properties["track-list/0/type"] = "sub"
+        fakeBridge.properties["track-list/0/selected"] = true
+        fakeBridge.emitFileLoaded()
+        engine.trackManager.onEvent(MpvEvent.MissingSubtitleFont("FZLanTingHeiS-R-GB"))
+        assertEquals(listOf("FZLanTingHeiS-R-GB"), engine.state.value.missingSubtitleFonts)
+
+        engine.refreshSubtitleFonts()
+
+        assertEquals(emptyList<String>(), engine.state.value.missingSubtitleFonts)
+        assertEquals("3", fakeBridge.properties["sid"])
+        assertTrue(fakeBridge.commands.any { it == listOf("sub-reload") })
+    }
 }

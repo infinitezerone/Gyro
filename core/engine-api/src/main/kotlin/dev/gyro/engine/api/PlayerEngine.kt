@@ -147,6 +147,7 @@ interface PlayerEngine {
     fun clearDiagnosticLogs() {}
     fun setVerboseLogging(enabled: Boolean) {}
     fun getGpuRendererName(): String = ""
+    fun refreshSubtitleFonts() {}
 
     val engineCoreInfo: StateFlow<EngineCoreInfo>
         get() = DEFAULT_ENGINE_CORE_INFO

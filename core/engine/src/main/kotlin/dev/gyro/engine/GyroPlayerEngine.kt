@@ -678,6 +678,25 @@ class GyroPlayerEngine(
             .orEmpty()
     }
 
+    override fun refreshSubtitleFonts() {
+        trackManager.clearMissingSubtitleFonts()
+        if (!isInitialized.get()) return
+        val fontsDir = context?.let {
+            runCatching { File(it.filesDir, SUBTITLE_FONTS_DIR_NAME).apply { mkdirs() }.absolutePath }
+                .getOrNull()
+        }
+        if (!fontsDir.isNullOrBlank()) {
+            bridge.setPropertyString(MpvOption.SUB_FONTS_DIR.key, fontsDir)
+        }
+        val activeSid = store.current.tracks
+            .firstOrNull { it.type == dev.gyro.engine.model.TrackType.SUBTITLE && it.isSelected }
+            ?.id
+        if (activeSid != null && activeSid > 0) {
+            bridge.setPropertyString("sid", activeSid.toString())
+            bridge.command(arrayOf("sub-reload"))
+        }
+    }
+
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()
