@@ -31,6 +31,7 @@ class DefaultDiagnosticLogRepository internal constructor(
     private val mpvConfigRepository: MpvConfigRepository,
     private val engineCoreInfoProvider: EngineCoreInfoProvider,
     private val engineLogProvider: EngineLogProvider,
+    private val crashLogStore: CrashLogStore,
     private val clock: GyroClock,
     private val diagnosticsCacheDirProvider: () -> File,
     private val openExportStream: (Uri) -> OutputStream?,
@@ -44,6 +45,7 @@ class DefaultDiagnosticLogRepository internal constructor(
         mpvConfigRepository: MpvConfigRepository,
         engineCoreInfoProvider: EngineCoreInfoProvider,
         engineLogProvider: EngineLogProvider,
+        crashLogStore: CrashLogStore,
         clock: GyroClock,
     ) : this(
         ioDispatcher = ioDispatcher,
@@ -51,6 +53,7 @@ class DefaultDiagnosticLogRepository internal constructor(
         mpvConfigRepository = mpvConfigRepository,
         engineCoreInfoProvider = engineCoreInfoProvider,
         engineLogProvider = engineLogProvider,
+        crashLogStore = crashLogStore,
         clock = clock,
         diagnosticsCacheDirProvider = { File(context.cacheDir, DIAGNOSTICS_CACHE_DIR) },
         openExportStream = { uri -> context.contentResolver.openOutputStream(uri, "wt") },
@@ -90,10 +93,12 @@ class DefaultDiagnosticLogRepository internal constructor(
 
             val rawEngineLogs = engineLogProvider.getDiagnosticLogs()
             val rawSystemLogs = if (includeSystemLogcat) readCurrentProcessLogcat() else ""
+            val lastCrashLog = crashLogStore.readLastCrash()
 
             DiagnosticReport(
                 generatedAtIso = formatIsoUtc(nowMs),
                 environment = env,
+                lastCrashLog = lastCrashLog,
                 engineLogs = LogRedactor.redact(rawEngineLogs),
                 systemLogs = LogRedactor.redact(rawSystemLogs),
             )
@@ -129,6 +134,7 @@ class DefaultDiagnosticLogRepository internal constructor(
 
     override fun clearLogs() {
         engineLogProvider.clearDiagnosticLogs()
+        crashLogStore.clear()
     }
 
     private fun sanitizeMpvConfig(rawText: String): String {

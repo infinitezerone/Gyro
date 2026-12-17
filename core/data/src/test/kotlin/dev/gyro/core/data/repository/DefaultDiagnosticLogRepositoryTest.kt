@@ -65,12 +65,20 @@ class DefaultDiagnosticLogRepositoryTest {
             override fun getGpuRendererName(): String = "Adreno 840"
             override fun getLastMediaSummary(): String = "HEVC 3840x2160 HDR10"
         }
+        val crashDir = tempFolder.newFolder("crash_diagnostics")
+        val crashStore = CrashLogStore { File(crashDir, "last_crash.txt") }
+        crashStore.recordCrash(
+            threadName = "main",
+            throwable = IllegalStateException("Crash on https://user:pw@192.168.1.9/demo.mkv"),
+            timestampMs = 1_700_000_000_000L,
+        )
         val repo = DefaultDiagnosticLogRepository(
             ioDispatcher = testDispatcher,
             settingsRepository = settingsRepo,
             mpvConfigRepository = mpvConfigRepo,
             engineCoreInfoProvider = coreInfoProvider,
             engineLogProvider = logProvider,
+            crashLogStore = crashStore,
             clock = object : GyroClock {
                 override fun nowEpochMs(): Long = 1_700_000_000_000L
                 override fun uptimeMs(): Long = 10_000L
@@ -80,6 +88,9 @@ class DefaultDiagnosticLogRepositoryTest {
         )
 
         val report = repo.collectReport(includeSystemLogcat = false)
+        assertTrue(report.lastCrashLog.contains("IllegalStateException"))
+        assertFalse(report.lastCrashLog.contains("pw"))
+        assertTrue(report.combinedLogs.contains("=== Previous Crash ==="))
         assertEquals("1.0.5", report.environment.appVersionName)
         assertEquals("0.42.0", report.environment.mpvVersion)
         assertEquals(RenderBackendMode.GPU_NEXT, report.environment.activeBackend)
@@ -102,5 +113,6 @@ class DefaultDiagnosticLogRepositoryTest {
         assertTrue(verboseFlag)
         repo.clearLogs()
         assertTrue(cleared)
+        assertEquals("", crashStore.readLastCrash())
     }
 }

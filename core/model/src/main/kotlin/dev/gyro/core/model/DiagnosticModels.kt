@@ -47,12 +47,18 @@ data class DiagnosticEnvironment(
 data class DiagnosticReport(
     val generatedAtIso: String = "",
     val environment: DiagnosticEnvironment = DiagnosticEnvironment(),
+    val lastCrashLog: String = "",
     val engineLogs: String = "",
     val systemLogs: String = "",
 ) {
     val combinedLogs: String
         get() = buildString {
+            if (lastCrashLog.isNotBlank()) {
+                appendLine("=== Previous Crash ===")
+                appendLine(lastCrashLog.trimEnd())
+            }
             if (engineLogs.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
                 appendLine(engineLogs.trimEnd())
             }
             if (systemLogs.isNotBlank()) {
