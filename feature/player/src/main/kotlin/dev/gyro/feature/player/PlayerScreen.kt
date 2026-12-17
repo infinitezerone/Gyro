@@ -55,7 +55,6 @@ import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.CastSessionState
-import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
@@ -353,11 +352,6 @@ fun PlayerScreen(
     val isCastScanning by viewModel.isCastScanning.collectAsStateWithLifecycle()
     var showCastSheet by remember { mutableStateOf(false) }
     val isCasting = castSessionState !is CastSessionState.Disconnected
-    val connectedCast = castSessionState as? CastSessionState.Connected
-    val effectiveIsPlaying = connectedCast?.let {
-        it.transportState == CastTransportState.PLAYING
-    } ?: isPlaying
-    val effectiveDurationMs = connectedCast?.durationMs?.takeIf { it > 0L } ?: durationMs
 
     LaunchedEffect(isPipLayout) {
         if (isPipLayout) {
@@ -602,7 +596,7 @@ fun PlayerScreen(
         )
 
         // 1c. 缓冲圈
-        if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
+        if (playbackState == PlaybackState.BUFFERING && !isPipLayout && !isCasting) {
             val scheme = activeUri?.scheme?.lowercase()
             val isNetwork = scheme != null && scheme != "content" && scheme != "file"
             PlayerBufferingSpinner(
@@ -685,10 +679,10 @@ fun PlayerScreen(
                 viewport = viewport,
                 composeVideoBounds = composeVideoBounds,
                 mediaTitle = mediaTitle,
-                isPlaying = effectiveIsPlaying,
-                isEnded = if (isCasting) false else playbackState == PlaybackState.ENDED,
-                timePosMs = { connectedCast?.positionMs ?: timePosState.value },
-                durationMs = { effectiveDurationMs },
+                isPlaying = isPlaying,
+                isEnded = playbackState == PlaybackState.ENDED,
+                timePosMs = { timePosState.value },
+                durationMs = { durationMs },
                 bufferedPosMs = { if (isCasting) 0L else bufferedPosState.value },
                 resizeMode = resizeMode,
                 speed = speed,

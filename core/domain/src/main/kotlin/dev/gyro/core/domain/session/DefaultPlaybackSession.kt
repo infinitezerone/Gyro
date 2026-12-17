@@ -11,6 +11,8 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SkipProfileRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.domain.cast.CastController
+import dev.gyro.core.domain.cast.DefaultCastController
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSessionInfo
@@ -22,6 +24,8 @@ import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
+import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.MIN_AB_LOOP_DURATION_SECONDS
@@ -82,6 +86,7 @@ class DefaultPlaybackSession internal constructor(
     private val browseRemoteDirectory: BrowseRemoteDirectoryUseCase? = null,
     private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
     private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
+    private val castController: DefaultCastController? = null,
 ) : PlaybackSession {
 
     @Inject
@@ -99,6 +104,7 @@ class DefaultPlaybackSession internal constructor(
         browseRemoteDirectory: BrowseRemoteDirectoryUseCase,
         externalSubtitleStore: ExternalSubtitleStore,
         externalSubtitleHolder: SessionExternalSubtitleHolder,
+        castController: DefaultCastController,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         engine = engine,
@@ -117,6 +123,7 @@ class DefaultPlaybackSession internal constructor(
         browseRemoteDirectory = browseRemoteDirectory,
         externalSubtitleStore = externalSubtitleStore,
         externalSubtitleHolder = externalSubtitleHolder,
+        castController = castController,
     )
 
     constructor(
@@ -195,6 +202,34 @@ class DefaultPlaybackSession internal constructor(
     )
 
     init {
+        castController?.attachLocalHost(
+            object : DefaultCastController.LocalPlaybackHost {
+                override fun snapshot(): DefaultCastController.LocalMediaSnapshot {
+                    val uri = engine.currentUri.value
+                    val snap = engine.state.value
+                    return DefaultCastController.LocalMediaSnapshot(
+                        currentUri = uri,
+                        mediaTitle = snap.mediaTitle,
+                        timePosMs = engine.timePosMs.value,
+                        durationMs = snap.durationMs,
+                        tracks = snap.tracks,
+                        httpHeaders = uri?.let { sessionStateHolder.getSessionHeaders(it.toString()) }.orEmpty(),
+                    )
+                }
+
+                override fun pauseLocal() = engine.pause()
+
+                override fun onCastDisconnected(mediaUri: String?, positionMs: Long, resumeLocal: Boolean) {
+                    if (mediaUri != null && positionMs > 0L && engine.currentUri.value?.toString() == mediaUri) {
+                        engine.seekTo(positionMs)
+                    }
+                    if (resumeLocal) {
+                        engine.play()
+                    }
+                }
+            }
+        )
+
         scope.launch {
             var previousDefaultHwdec: String? = null
             var previousRepeatMode: String? = null
@@ -338,18 +373,67 @@ class DefaultPlaybackSession internal constructor(
         }
     }
 
-    override val state: StateFlow<PlaybackSnapshot> get() = engine.state
+    override val state: StateFlow<PlaybackSnapshot> = if (castController == null) {
+        engine.state
+    } else {
+        combine(engine.state, castController.sessionState) { snapshot, castState ->
+            projectCastSnapshot(snapshot, castState)
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = projectCastSnapshot(engine.state.value, castController.sessionState.value),
+        )
+    }
     override val diagnostics: StateFlow<PlaybackDiagnostics> get() = engine.diagnostics
     override val renderBackendState: StateFlow<RenderBackendState> get() = engine.renderBackendState
 
-    override val isPlaying: StateFlow<Boolean> get() = engine.isPlaying
-    override val playbackState: StateFlow<PlaybackState> get() = engine.playbackState
+    override val isPlaying: StateFlow<Boolean> = if (castController == null) {
+        engine.isPlaying
+    } else {
+        combine(engine.isPlaying, castController.sessionState) { localPlaying, castState ->
+            when (castState) {
+                is CastSessionState.Connected -> castState.transportState == CastTransportState.PLAYING
+                is CastSessionState.Connecting -> false
+                else -> localPlaying
+            }
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = engine.isPlaying.value,
+        )
+    }
+    override val playbackState: StateFlow<PlaybackState> = if (castController == null) {
+        engine.playbackState
+    } else {
+        combine(engine.playbackState, castController.sessionState) { localState, castState ->
+            when (castState) {
+                is CastSessionState.Connected -> mapCastTransportToPlaybackState(castState.transportState)
+                is CastSessionState.Connecting -> PlaybackState.BUFFERING
+                else -> localState
+            }
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = engine.playbackState.value,
+        )
+    }
     override val currentUri: StateFlow<Uri?> get() = engine.currentUri
-    override val timePosMs: StateFlow<Long> get() = engine.timePosMs
+    override val timePosMs: StateFlow<Long> = if (castController == null) {
+        engine.timePosMs
+    } else {
+        combine(engine.timePosMs, castController.sessionState) { localPos, castState ->
+            (castState as? CastSessionState.Connected)?.positionMs ?: localPos
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = engine.timePosMs.value,
+        )
+    }
     override val bufferedPosMs: StateFlow<Long> get() = engine.bufferedPosMs
     override val playlist: Playlist get() = playlistStateHolder
     override val queue: QueueController get() = playlistStateHolder
     override val skip: SessionSkipController get() = skipCoordinator
+    override val cast: CastController get() = castController ?: CastController.NoOp
     override val render: RenderController get() = engine.render
     override val video: VideoController get() = engine.video
     override val audio: AudioController get() = engine.audio
@@ -359,7 +443,21 @@ class DefaultPlaybackSession internal constructor(
     override val sleepTimerSecondsRemaining: StateFlow<Long> get() = sessionStateHolder.sleepTimerSecondsRemaining
     override val sleepTimerMode: StateFlow<SleepTimerMode> get() = sessionStateHolder.sleepTimerMode
 
-    override fun load(source: PlaybackSource): Job? = loadOrchestrator.load(source)
+    override fun load(source: PlaybackSource): Job? {
+        val targetUri = when (source) {
+            is PlaybackSource.FromPlaylist -> source.targetItem.contentUri
+            is PlaybackSource.Single -> source.uri
+            is PlaybackSource.UriItem -> source.uri
+        }
+        castController?.let { controller ->
+            val currentCast = controller.sessionState.value
+            val activeCastUri = (currentCast as? CastSessionState.Connected)?.mediaUri
+            if (currentCast !is CastSessionState.Disconnected && activeCastUri != targetUri.toString()) {
+                controller.disconnect(resumeLocal = false)
+            }
+        }
+        return loadOrchestrator.load(source)
+    }
 
     override fun navigate(step: PlaylistStep, triggerSource: PlaybackTriggerSource?): Boolean {
         val fromIndex = playlistStateHolder.currentIndex.value
@@ -449,8 +547,18 @@ class DefaultPlaybackSession internal constructor(
     }
 
     override fun endSession(reason: SessionEndReason) {
+        val cast = castController
+        val wasCasting = if (cast != null && cast.sessionState.value !is CastSessionState.Disconnected) {
+            cast.disconnect(resumeLocal = false)
+            true
+        } else {
+            false
+        }
         val result = sessionStateHolder.endSession()
         if (!result.ended) {
+            if (wasCasting && reason.shouldStopService) {
+                serviceLauncher.stop()
+            }
             return
         }
         backgroundJob.getAndSet(null)?.cancel()
@@ -487,11 +595,25 @@ class DefaultPlaybackSession internal constructor(
         }
     }
 
-    override fun play() = engine.play()
-    override fun pause() = engine.pause()
-    override fun togglePlayPause() = engine.togglePlayPause()
-    override fun seekTo(positionMs: Long) = engine.seekTo(positionMs)
-    override fun seekRelative(offsetMs: Long) = engine.seekRelative(offsetMs)
+    override fun play() {
+        if (castController?.isConnected == true) castController.play() else engine.play()
+    }
+
+    override fun pause() {
+        if (castController?.isConnected == true) castController.pause() else engine.pause()
+    }
+
+    override fun togglePlayPause() {
+        if (castController?.isConnected == true) castController.togglePlayPause() else engine.togglePlayPause()
+    }
+
+    override fun seekTo(positionMs: Long) {
+        if (castController?.isConnected == true) castController.seekTo(positionMs) else engine.seekTo(positionMs)
+    }
+
+    override fun seekRelative(offsetMs: Long) {
+        if (castController?.isConnected == true) castController.seekRelative(offsetMs) else engine.seekRelative(offsetMs)
+    }
     override fun frameStep(forward: Boolean) = engine.frameStep(forward)
     override fun seekToChapter(index: Int) = engine.seekToChapter(index)
     override fun setSpeed(speed: Float) = engine.setSpeed(speed)
@@ -541,8 +663,36 @@ class DefaultPlaybackSession internal constructor(
         scope.launch { engine.preloadLibraries() }
     }
 
-    override fun sessionHeadersFor(uri: Uri): Map<String, String> =
-        sessionStateHolder.getSessionHeaders(uri.toString())
+    private fun projectCastSnapshot(
+        snapshot: PlaybackSnapshot,
+        castState: CastSessionState,
+    ): PlaybackSnapshot = when (castState) {
+        is CastSessionState.Connected -> snapshot.copy(
+            isPlaying = castState.transportState == CastTransportState.PLAYING,
+            playbackState = mapCastTransportToPlaybackState(castState.transportState),
+            durationMs = castState.durationMs.takeIf { it > 0L } ?: snapshot.durationMs,
+            mediaTitle = castState.mediaTitle.ifBlank { snapshot.mediaTitle },
+        )
+        is CastSessionState.Connecting -> snapshot.copy(
+            isPlaying = false,
+            playbackState = PlaybackState.BUFFERING,
+            mediaTitle = castState.mediaTitle.ifBlank { snapshot.mediaTitle },
+        )
+        else -> snapshot
+    }
+
+    private fun mapCastTransportToPlaybackState(transportState: CastTransportState): PlaybackState =
+        when (transportState) {
+            CastTransportState.TRANSITIONING,
+            CastTransportState.IDLE,
+            -> PlaybackState.BUFFERING
+            CastTransportState.STOPPED,
+            CastTransportState.NO_MEDIA,
+            -> PlaybackState.ENDED
+            CastTransportState.PLAYING,
+            CastTransportState.PAUSED,
+            -> PlaybackState.READY
+        }
 
     override fun clearAbLoop() = engine.clearAbLoop()
 

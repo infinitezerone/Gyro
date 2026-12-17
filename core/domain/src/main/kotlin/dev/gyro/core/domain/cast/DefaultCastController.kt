@@ -6,7 +6,6 @@ import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
-import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastMediaResolver
@@ -15,6 +14,7 @@ import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.network.cast.CastMediaServer
 import dev.gyro.core.network.cast.DlnaControlClient
 import dev.gyro.core.network.cast.DlnaDiscovery
+import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates DLNA discovery, LAN proxy lifecycle, remote AVTransport/RenderingControl commands,
- * background service keep-alive, and local [PlaybackSession] handoff with monotonic generation gating.
+ * and background service keep-alive under [dev.gyro.core.domain.session.DefaultPlaybackSession].
  */
 @Singleton
 class DefaultCastController internal constructor(
@@ -40,7 +40,6 @@ class DefaultCastController internal constructor(
     private val dlnaControlClient: DlnaControlClient,
     private val castMediaResolver: CastMediaResolver,
     private val castMediaServer: CastMediaServer,
-    private val playbackSession: PlaybackSession,
     private val scope: CoroutineScope,
     private val serviceLauncher: PlaybackServiceLauncher = PlaybackServiceLauncher.NoOp,
     private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
@@ -48,13 +47,27 @@ class DefaultCastController internal constructor(
     private val clock: GyroClock = GyroClock.System,
 ) : CastController {
 
+    internal data class LocalMediaSnapshot(
+        val currentUri: Uri?,
+        val mediaTitle: String,
+        val timePosMs: Long,
+        val durationMs: Long,
+        val tracks: List<TrackInfo>,
+        val httpHeaders: Map<String, String>,
+    )
+
+    internal interface LocalPlaybackHost {
+        fun snapshot(): LocalMediaSnapshot
+        fun pauseLocal()
+        fun onCastDisconnected(mediaUri: String?, positionMs: Long, resumeLocal: Boolean)
+    }
+
     @Inject
     constructor(
         dlnaDiscovery: DlnaDiscovery,
         dlnaControlClient: DlnaControlClient,
         castMediaResolver: CastMediaResolver,
         castMediaServer: CastMediaServer,
-        playbackSession: PlaybackSession,
         serviceLauncher: PlaybackServiceLauncher,
         externalSubtitleHolder: SessionExternalSubtitleHolder,
         externalSubtitleStore: ExternalSubtitleStore,
@@ -64,7 +77,6 @@ class DefaultCastController internal constructor(
         dlnaControlClient = dlnaControlClient,
         castMediaResolver = castMediaResolver,
         castMediaServer = castMediaServer,
-        playbackSession = playbackSession,
         scope = scope,
         serviceLauncher = serviceLauncher,
         externalSubtitleHolder = externalSubtitleHolder,
@@ -88,7 +100,17 @@ class DefaultCastController internal constructor(
     private var volumeJob: Job? = null
 
     @Volatile
+    private var localHost: LocalPlaybackHost? = null
+
+    @Volatile
     private var seekSuppressionUntilMs: Long = 0L
+
+    internal fun attachLocalHost(host: LocalPlaybackHost) {
+        localHost = host
+    }
+
+    internal val isConnected: Boolean
+        get() = _sessionState.value is CastSessionState.Connected
 
     override fun startDiscovery() {
         discoveryJob?.cancel()
@@ -120,24 +142,24 @@ class DefaultCastController internal constructor(
     }
 
     override fun castCurrentMedia(device: CastDevice) {
-        val currentUri = playbackSession.currentUri.value ?: return
-        val snapshot = playbackSession.state.value
+        val local = localHost?.snapshot() ?: return
+        val currentUri = local.currentUri ?: return
         val activeConnected = _sessionState.value as? CastSessionState.Connected
         val startPosMs = if (activeConnected != null && activeConnected.mediaUri == currentUri.toString()) {
             activeConnected.positionMs
         } else {
-            playbackSession.timePosMs.value.coerceAtLeast(0L)
+            local.timePosMs.coerceAtLeast(0L)
         }
-        val title = snapshot.mediaTitle.ifBlank {
+        val title = local.mediaTitle.ifBlank {
             currentUri.lastPathSegment ?: "Video"
         }
-        val subtitlePath = resolveCompanionSubtitlePath(currentUri)
+        val subtitlePath = resolveCompanionSubtitlePath(currentUri, local.tracks)
         castMedia(
             device = device,
             uri = currentUri.toString(),
             title = title,
             startPositionMs = startPosMs,
-            httpHeaders = playbackSession.sessionHeadersFor(currentUri),
+            httpHeaders = local.httpHeaders,
             subtitlePath = subtitlePath,
         )
     }
@@ -156,7 +178,7 @@ class DefaultCastController internal constructor(
         pollJob = null
         volumeJob?.cancel()
         volumeJob = null
-        playbackSession.pause()
+        localHost?.pauseLocal()
         _sessionState.value = CastSessionState.Connecting(device = device, mediaTitle = title)
 
         sessionJob = scope.launch {
@@ -189,7 +211,7 @@ class DefaultCastController internal constructor(
                     false
                 }
 
-                val fallbackDurationMs = playbackSession.state.value.durationMs.coerceAtLeast(0L)
+                val fallbackDurationMs = localHost?.snapshot()?.durationMs?.coerceAtLeast(0L) ?: 0L
                 _sessionState.value = CastSessionState.Connected(
                     device = device,
                     mediaTitle = target.title,
@@ -325,21 +347,15 @@ class DefaultCastController internal constructor(
             castMediaServer.stop()
         }
 
-        if (previous is CastSessionState.Connected &&
-            previous.positionMs > 0L &&
-            playbackSession.currentUri.value?.toString() == previous.mediaUri
-        ) {
-            playbackSession.seekTo(previous.positionMs)
-        }
-        if (resumeLocal) {
-            playbackSession.play()
-        }
+        val lastMediaUri = (previous as? CastSessionState.Connected)?.mediaUri
+        val lastPosMs = (previous as? CastSessionState.Connected)?.positionMs ?: 0L
+        localHost?.onCastDisconnected(lastMediaUri, lastPosMs, resumeLocal)
     }
 
-    private fun resolveCompanionSubtitlePath(uri: Uri): String? {
+    private fun resolveCompanionSubtitlePath(uri: Uri, tracks: List<TrackInfo>): String? {
         val persisted = externalSubtitleHolder.getForUri(uri)
         if (persisted.isEmpty()) return null
-        val selectedSubTitle = playbackSession.state.value.tracks
+        val selectedSubTitle = tracks
             .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
             ?.title
         val candidate = if (!selectedSubTitle.isNullOrBlank()) {

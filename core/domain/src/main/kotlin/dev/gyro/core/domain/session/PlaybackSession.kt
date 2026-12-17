@@ -1,6 +1,7 @@
 package dev.gyro.core.domain.session
 
 import android.net.Uri
+import dev.gyro.core.domain.cast.CastController
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSessionInfo
@@ -48,6 +49,7 @@ interface PlaybackSession {
     val playlist: Playlist
     val queue: QueueController
     val skip: SessionSkipController
+    val cast: CastController get() = CastController.NoOp
     val render: RenderController
     val video: VideoController
     val audio: AudioController
@@ -60,7 +62,6 @@ interface PlaybackSession {
 
     fun load(source: PlaybackSource): Job?
     fun warmUp() {}
-    fun sessionHeadersFor(uri: Uri): Map<String, String> = emptyMap()
     fun navigate(step: PlaylistStep, triggerSource: PlaybackTriggerSource? = null): Boolean
     fun handleAppBackground(isPip: Boolean): Job?
     fun handleAppForeground() {}

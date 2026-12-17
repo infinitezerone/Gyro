@@ -15,15 +15,12 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SubtitleRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
-import dev.gyro.core.domain.cast.CastController
 import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
-import dev.gyro.core.model.CastDevice
-import dev.gyro.core.model.CastSessionState
-import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.testing.fakes.FakeMediaResourceResolver
@@ -32,6 +29,8 @@ import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.model.PlaybackSnapshot
+import dev.gyro.engine.model.PlaybackState as EnginePlaybackState
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -323,34 +322,29 @@ class PlaybackServiceTest {
     }
 
     @Test
-    fun adapterSurfacesCastPlaybackStateAndRoutesTransportControls() = runServiceTest {
-        val tv = CastDevice(
-            id = "uuid:tv",
-            name = "Living Room TV",
-            host = "192.168.1.50",
-            locationUrl = "http://192.168.1.50:49152/descr.xml",
-            avTransportControlUrl = "http://192.168.1.50:49152/av",
-        )
-        val castFlow = MutableStateFlow<CastSessionState>(
-            CastSessionState.Connected(
-                device = tv,
-                mediaTitle = "Movie",
-                mediaUri = "https://example.com/movie.mp4",
-                transportState = CastTransportState.PLAYING,
-                positionMs = 45_000L,
+    fun adapterSurfacesProjectedSessionPlaybackStateAndRoutesTransportControls() = runServiceTest {
+        val stateFlow = MutableStateFlow(
+            PlaybackSnapshot(
+                mediaTitle = "Movie · Living Room TV",
+                isPlaying = true,
+                playbackState = EnginePlaybackState.READY,
                 durationMs = 600_000L,
             )
         )
-        val castController = mockk<CastController>(relaxed = true) {
-            every { sessionState } returns castFlow
+        val timePosFlow = MutableStateFlow(45_000L)
+        val mockedSession = mockk<PlaybackSession>(relaxed = true) {
+            every { state } returns stateFlow
+            every { timePosMs } returns timePosFlow
+            every { currentUri } returns MutableStateFlow(Uri.parse("https://example.com/movie.mp4"))
+            every { playlist.items } returns MutableStateFlow(emptyList())
+            every { playlist.currentIndex } returns MutableStateFlow(0)
         }
         val adapter = SessionPlayerAdapter(
-            session = session,
+            session = mockedSession,
             mainDispatcher = testDispatcher,
             compressionDispatcher = testDispatcher,
             looper = testLooper,
-            coroutineScope = testScope,
-            castController = castController,
+            coroutineScope = CoroutineScope(SupervisorJob() + testDispatcher),
         )
         try {
             val state = adapter.buildStateForTest()
@@ -360,8 +354,8 @@ class PlaybackServiceTest {
 
             adapter.setPlayWhenReadyForTest(false)
             adapter.seekForTest(0, 90_000L, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-            verify(exactly = 1) { castController.pause() }
-            verify(exactly = 1) { castController.seekTo(90_000L) }
+            verify(exactly = 1) { mockedSession.pause() }
+            verify(exactly = 1) { mockedSession.seekTo(90_000L) }
         } finally {
             adapter.releaseForTest()
         }

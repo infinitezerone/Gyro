@@ -53,12 +53,7 @@ class CastPlayerUiTest {
     )
 
     @Test
-    fun `PlayerViewModel routes playback actions to CastController while connected`() {
-        val session = mockk<PlaybackSession>(relaxed = true)
-        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
-        every { settingsRepo.settings } returns flowOf(UserSettings())
-        every { settingsRepo.currentSettings } returns UserSettings()
-
+    fun `PlayerViewModel delegates cast controls to session cast and playback actions to session`() {
         val castSessionFlow = MutableStateFlow<CastSessionState>(
             CastSessionState.Connected(
                 device = tvDevice,
@@ -75,6 +70,12 @@ class CastPlayerUiTest {
         every { castController.devices } returns MutableStateFlow(listOf(tvDevice))
         every { castController.isScanning } returns MutableStateFlow(false)
 
+        val session = mockk<PlaybackSession>(relaxed = true)
+        every { session.cast } returns castController
+        val settingsRepo = mockk<SettingsRepository>(relaxed = true)
+        every { settingsRepo.settings } returns flowOf(UserSettings())
+        every { settingsRepo.currentSettings } returns UserSettings()
+
         val vm = PlayerViewModel(
             session = session,
             settingsRepository = settingsRepo,
@@ -89,7 +90,6 @@ class CastPlayerUiTest {
             favoritesRepository = mockk<FavoritesRepository>(relaxed = true).also {
                 every { it.observeAll() } returns flowOf(emptyList())
             },
-            castController = castController,
         )
 
         vm.togglePlayPause()
@@ -97,17 +97,20 @@ class CastPlayerUiTest {
         vm.seekRelative(10_000L)
         vm.setCastVolume(55)
         vm.toggleCastMute()
+        vm.startCastDiscovery()
+        vm.castToDevice(tvDevice)
+        vm.disconnectCast(resumeLocal = true)
 
-        verify(exactly = 1) { castController.togglePlayPause() }
-        verify(exactly = 1) { castController.seekTo(45_000L) }
-        verify(exactly = 1) { castController.seekRelative(10_000L) }
+        verify(exactly = 1) { session.togglePlayPause() }
+        verify(exactly = 1) { session.seekTo(45_000L) }
+        verify(exactly = 1) { session.seekRelative(10_000L) }
         verify(exactly = 1) { castController.setVolume(55) }
         verify(exactly = 1) { castController.toggleMute() }
-        verify(exactly = 0) { session.togglePlayPause() }
-        verify(exactly = 0) { session.seekTo(any()) }
+        verify(exactly = 1) { castController.startDiscovery() }
+        verify(exactly = 1) { castController.castCurrentMedia(tvDevice) }
+        verify(exactly = 1) { castController.disconnect(resumeLocal = true) }
 
         vm.playNext()
-        verify(exactly = 1) { castController.disconnect(resumeLocal = false) }
         verify(exactly = 1) { session.navigate(any(), any()) }
     }
 

@@ -4,7 +4,6 @@ import android.net.Uri
 import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
-import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastMediaResolver
@@ -16,7 +15,6 @@ import dev.gyro.core.model.PersistedExternalSubtitle
 import dev.gyro.core.network.cast.CastMediaServer
 import dev.gyro.core.network.cast.DlnaControlClient
 import dev.gyro.core.network.cast.DlnaDiscovery
-import dev.gyro.engine.model.PlaybackSnapshot
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -25,7 +23,6 @@ import io.mockk.verify
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -72,15 +69,17 @@ class DefaultCastControllerTest {
         val controlClient = mockk<DlnaControlClient>(relaxed = true)
         val resolver = mockk<CastMediaResolver>()
         val mediaServer = mockk<CastMediaServer>(relaxed = true)
-        val session = mockk<PlaybackSession>(relaxed = true)
         val serviceLauncher = mockk<PlaybackServiceLauncher>(relaxed = true)
-
-        every { session.currentUri } returns MutableStateFlow(currentUri)
-        every { session.timePosMs } returns MutableStateFlow(timePosMs)
-        every { session.state } returns MutableStateFlow(
-            PlaybackSnapshot(mediaTitle = "Episode 01", durationMs = durationMs)
-        )
-        every { session.sessionHeadersFor(any()) } returns mapOf("Authorization" to "Basic abc")
+        val localHost = mockk<DefaultCastController.LocalPlaybackHost>(relaxed = true) {
+            every { snapshot() } returns DefaultCastController.LocalMediaSnapshot(
+                currentUri = currentUri,
+                mediaTitle = "Episode 01",
+                timePosMs = timePosMs,
+                durationMs = durationMs,
+                tracks = emptyList(),
+                httpHeaders = mapOf("Authorization" to "Basic abc"),
+            )
+        }
 
         val fakeNow = longArrayOf(10_000L)
         val clock = object : GyroClock {
@@ -92,14 +91,14 @@ class DefaultCastControllerTest {
             dlnaControlClient = controlClient,
             castMediaResolver = resolver,
             castMediaServer = mediaServer,
-            playbackSession = session,
             scope = scope.backgroundScope,
             serviceLauncher = serviceLauncher,
             externalSubtitleHolder = subtitleHolder,
             externalSubtitleStore = subtitleStore,
             clock = clock,
         )
-        return Sut(controller, discovery, controlClient, resolver, mediaServer, session, serviceLauncher, fakeNow)
+        controller.attachLocalHost(localHost)
+        return Sut(controller, discovery, controlClient, resolver, mediaServer, localHost, serviceLauncher, fakeNow)
     }
 
     private data class Sut(
@@ -108,7 +107,7 @@ class DefaultCastControllerTest {
         val controlClient: DlnaControlClient,
         val resolver: CastMediaResolver,
         val mediaServer: CastMediaServer,
-        val session: PlaybackSession,
+        val localHost: DefaultCastController.LocalPlaybackHost,
         val serviceLauncher: PlaybackServiceLauncher,
         val nowMs: LongArray,
     )
@@ -144,7 +143,7 @@ class DefaultCastControllerTest {
             sut.controller.castCurrentMedia(tv1)
             runCurrent()
 
-            verify(exactly = 1) { sut.session.pause() }
+            verify(exactly = 1) { sut.localHost.pauseLocal() }
             verify(exactly = 1) { sut.serviceLauncher.start() }
             coVerify(exactly = 1) { sut.controlClient.setMediaAndPlay(tv1, any()) }
             coVerify(exactly = 1) { sut.controlClient.seek(tv1, 95_000L) }
@@ -154,7 +153,6 @@ class DefaultCastControllerTest {
             assertEquals(40, connected.volume)
             assertFalse(connected.isMuted)
 
-            // Advance beyond seek suppression window so polling updates positionMs
             sut.nowMs[0] += 5_000L
             advanceTimeBy(1_100L)
             runCurrent()
@@ -162,7 +160,6 @@ class DefaultCastControllerTest {
             assertEquals(100_000L, polled.positionMs)
             assertEquals(CastTransportState.PLAYING, polled.transportState)
 
-            // Transport & coalesced volume actions
             sut.controller.togglePlayPause()
             runCurrent()
             coVerify(exactly = 1) { sut.controlClient.pause(tv1) }
@@ -192,8 +189,7 @@ class DefaultCastControllerTest {
             assertEquals(CastSessionState.Disconnected, sut.controller.sessionState.value)
             coVerify(exactly = 1) { sut.controlClient.stop(tv1) }
             verify(exactly = 1) { sut.mediaServer.stop() }
-            verify(exactly = 1) { sut.session.seekTo(115_000L) }
-            verify(exactly = 1) { sut.session.play() }
+            verify(exactly = 1) { sut.localHost.onCastDisconnected("gyrosmb://nas/movies/ep01.mkv", 115_000L, true) }
         }
 
     @Test
