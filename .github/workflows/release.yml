@@ -100,8 +100,19 @@ jobs:
             fi
           fi
 
+          MAPPING_SRC="app/build/outputs/mapping/release/mapping.txt"
+          if [ ! -f "$MAPPING_SRC" ]; then
+            echo "Missing R8 mapping file: $MAPPING_SRC" >&2
+            exit 1
+          fi
+          MAPPING_ARCHIVE="$RUNNER_TEMP/mapping-${TAG}.zip"
+          python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    zf.write(sys.argv[2], arcname="mapping.txt")' "$MAPPING_ARCHIVE" "$MAPPING_SRC"
+
           assets=(
             "app/build/outputs/apk/release/app-arm64-v8a-release.apk"
+            "$MAPPING_ARCHIVE"
           )
 
           VERSION_CODE=$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)
