@@ -1061,5 +1061,9 @@
     <string name="diagnostics_source_m3u">Playlist (M3U)</string>
     <string name="diagnostics_source_non_playback">Not playback-related</string>
     <string name="player_error_open_diagnostics">Diagnostics &amp; report</string>
+    <string name="audio_passthrough_active_fmt">Passthrough active: %1$s</string>
+    <string name="audio_passthrough_active_device_fmt">Passthrough active: %1$s (%2$s)</string>
+    <string name="audio_passthrough_unsupported_pcm">Current output doesn&apos;t support passthrough; decoded to PCM</string>
+    <string name="audio_passthrough_unsupported_device_pcm_fmt">%1$s doesn&apos;t support passthrough; decoded to PCM</string>
 
 </resources>

@@ -5,6 +5,7 @@ import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.state.PlaybackStore
+import dev.gyro.engine.trace.EngineLog
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -20,7 +21,8 @@ import kotlinx.coroutines.launch
  */
 class AudioEffectsController(
     private val bridge: MpvNativeBridge,
-    private val store: PlaybackStore = PlaybackStore()
+    private val store: PlaybackStore = PlaybackStore(),
+    private val outputProbe: AudioOutputProbe = AudioOutputProbe.None,
 ) : EngineSubsystem, dev.gyro.engine.api.controller.AudioController {
 
     companion object {
@@ -51,15 +53,40 @@ class AudioEffectsController(
     @Volatile
     var userBaseAf: String = ""
 
+    private var unregisterDeviceListener: (() -> Unit)? = null
+    private var passthroughControlledByUserConf: Boolean = false
+
     override fun registerObservers() {}
 
     override fun onEngineInitialized(settings: UserSettings, userOptions: Map<String, String>) {
+        ensureDeviceListenerRegistered()
         userBaseAf = userOptions.normalizedLookup("af") ?: ""
         val confSpdif = userOptions.normalizedLookup("audio-spdif")
         if (confSpdif != null) {
-            store.update { it.copy(audioPassthrough = confSpdif.isAudioPassthroughActive()) }
-        } else if (settings.audioPassthrough) {
-            setAudioPassthrough(true)
+            passthroughControlledByUserConf = true
+            val active = confSpdif.isAudioPassthroughActive()
+            val codecs = if (active) {
+                confSpdif.split(',').map(String::trim).filter(String::isNotEmpty)
+            } else {
+                emptyList()
+            }
+            store.update {
+                it.copy(
+                    audioPassthrough = active,
+                    passthroughStatus = dev.gyro.engine.model.AudioPassthroughStatus(
+                        enabled = active,
+                        isSupported = true,
+                        negotiatedCodecs = codecs,
+                    ),
+                )
+            }
+        } else {
+            passthroughControlledByUserConf = false
+            if (settings.audioPassthrough) {
+                setAudioPassthrough(true)
+            } else {
+                refreshPassthroughProbeDisabled()
+            }
         }
         val confNormalizeDownmix = userOptions.normalizedLookup("audio-normalize-downmix")
         if (confNormalizeDownmix != null) {
@@ -89,11 +116,30 @@ class AudioEffectsController(
         val prevSpdif = previousUserOptions.normalizedLookup("audio-spdif")
         val newSpdif = newUserOptions.normalizedLookup("audio-spdif")
         if (newSpdif != null) {
+            passthroughControlledByUserConf = true
             if (prevSpdif != newSpdif) {
-                store.update { it.copy(audioPassthrough = newSpdif.isAudioPassthroughActive()) }
+                val active = newSpdif.isAudioPassthroughActive()
+                val codecs = if (active) {
+                    newSpdif.split(',').map(String::trim).filter(String::isNotEmpty)
+                } else {
+                    emptyList()
+                }
+                store.update {
+                    it.copy(
+                        audioPassthrough = active,
+                        passthroughStatus = dev.gyro.engine.model.AudioPassthroughStatus(
+                            enabled = active,
+                            isSupported = true,
+                            negotiatedCodecs = codecs,
+                        ),
+                    )
+                }
             }
         } else if (prevSpdif != null || previousSettings.audioPassthrough != newSettings.audioPassthrough) {
+            passthroughControlledByUserConf = false
             setAudioPassthrough(newSettings.audioPassthrough)
+        } else {
+            passthroughControlledByUserConf = false
         }
         val prevNormalizeDownmix = previousUserOptions.normalizedLookup("audio-normalize-downmix")
         val newNormalizeDownmix = newUserOptions.normalizedLookup("audio-normalize-downmix")
@@ -173,9 +219,52 @@ class AudioEffectsController(
 
     @Synchronized
     override fun setAudioPassthrough(enabled: Boolean) {
-        store.update { it.copy(audioPassthrough = enabled) }
-        val target = if (enabled) "ac3,eac3,dts-hd,truehd,dtse" else ""
+        val status = AudioPassthroughNegotiator.negotiate(enabled, outputProbe.probeActiveOutput())
+        store.update {
+            it.copy(
+                audioPassthrough = enabled,
+                passthroughStatus = status,
+            )
+        }
+        val target = status.spdifOptionValue
         bridge.setPropertyString("audio-spdif", target)
+        if (enabled) {
+            val deviceLabel = status.outputDeviceName.ifBlank { "default" }
+            if (status.isSupported) {
+                EngineLog.i("AudioEffects", "Passthrough negotiated ($deviceLabel): $target")
+            } else {
+                EngineLog.w("AudioEffects", "Passthrough unsupported on '$deviceLabel'; falling back to PCM")
+            }
+        }
+    }
+
+    @Synchronized
+    fun release() {
+        unregisterDeviceListener?.invoke()
+        unregisterDeviceListener = null
+    }
+
+    @Synchronized
+    private fun ensureDeviceListenerRegistered() {
+        if (unregisterDeviceListener != null) return
+        unregisterDeviceListener = outputProbe.registerDeviceChangeListener {
+            onAudioOutputDevicesChanged()
+        }
+    }
+
+    @Synchronized
+    private fun onAudioOutputDevicesChanged() {
+        if (passthroughControlledByUserConf) return
+        if (store.current.audioPassthrough) {
+            setAudioPassthrough(true)
+        } else {
+            refreshPassthroughProbeDisabled()
+        }
+    }
+
+    private fun refreshPassthroughProbeDisabled() {
+        val status = AudioPassthroughNegotiator.negotiate(false, outputProbe.probeActiveOutput())
+        store.update { it.copy(passthroughStatus = status) }
     }
 
     @Synchronized

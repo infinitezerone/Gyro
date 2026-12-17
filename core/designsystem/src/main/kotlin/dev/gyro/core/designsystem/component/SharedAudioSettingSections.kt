@@ -205,9 +205,11 @@ fun AudioPassthroughSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.hub_audio_passthrough),
+        subtitle = subtitle,
         icon = GyroIcons.Headphones,
         checked = checked,
         onCheckedChange = onCheckedChange,

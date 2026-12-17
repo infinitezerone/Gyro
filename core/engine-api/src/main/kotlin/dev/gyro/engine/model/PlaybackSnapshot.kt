@@ -38,6 +38,7 @@ data class PlaybackSnapshot(
     val highQualityRendering: Boolean = false,
     val interpolation: Boolean = false,
     val audioPassthrough: Boolean = false,
+    val passthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(),
     val speed: Float = 1.0f,
 
     // Video geometry

@@ -232,6 +232,7 @@ internal fun PlayerSheetsHost(
         isHdr = snapshot.isHdr,
         hdrFormat = snapshot.hdrFormat,
         audioPassthrough = snapshot.audioPassthrough,
+        passthroughStatus = snapshot.passthroughStatus,
         sleepTimerSecondsRemaining = sleepTimerSec,
         sleepTimerMode = sleepTimerMode,
         subAssOverrideMode = snapshot.subAssOverrideMode,

@@ -1070,5 +1070,9 @@
     <string name="diagnostics_source_m3u">播单 (M3U)</string>
     <string name="diagnostics_source_non_playback">非播放相关</string>
     <string name="player_error_open_diagnostics">诊断与反馈</string>
+    <string name="audio_passthrough_active_fmt">已协商直通：%1$s</string>
+    <string name="audio_passthrough_active_device_fmt">已协商直通：%1$s（%2$s）</string>
+    <string name="audio_passthrough_unsupported_pcm">当前输出设备不支持直通，已回退 PCM 解码</string>
+    <string name="audio_passthrough_unsupported_device_pcm_fmt">当前设备（%1$s）不支持直通，已回退 PCM 解码</string>
 
 </resources>

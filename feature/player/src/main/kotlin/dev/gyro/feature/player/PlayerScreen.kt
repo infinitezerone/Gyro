@@ -665,7 +665,7 @@ fun PlayerScreen(
             speed = speed,
             deband = snapshot.deband,
             shaderLabel = shaderLabel,
-            audioPassthrough = snapshot.audioPassthrough,
+            audioPassthrough = snapshot.passthroughStatus.spdifOptionValue.isNotEmpty(),
             tracks = tracks,
             secondarySubId = snapshot.secondarySubId,
             timePosMs = { timePosState.value },

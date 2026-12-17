@@ -16,8 +16,10 @@ import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.api.controller.RenderController
+import dev.gyro.engine.audio.AndroidAudioOutputProbe
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
+import dev.gyro.engine.audio.AudioOutputProbe
 import dev.gyro.engine.audio.GyroAudioFocusManager
 import dev.gyro.engine.config.HwdecValues
 import dev.gyro.engine.config.DecoderResolver
@@ -97,7 +99,11 @@ class GyroPlayerEngine(
     private val eventWorkQueue: SerialTaskQueue = SerialTaskQueue("MpvEvents"),
     override val shaders: ShaderController = ShaderController(bridge, ShaderManager(context), store, ioDispatcher),
     override val geometry: VideoGeometryCoordinator = VideoGeometryCoordinator(bridge, store, eventWorkQueue),
-    override val audio: AudioEffectsController = AudioEffectsController(bridge, store),
+    override val audio: AudioEffectsController = AudioEffectsController(
+        bridge = bridge,
+        store = store,
+        outputProbe = context?.let(::AndroidAudioOutputProbe) ?: AudioOutputProbe.None,
+    ),
     override val video: VideoEffectsController = VideoEffectsController(bridge, store),
     override val trackManager: TrackAndChapterManager = TrackAndChapterManager(bridge, store),
     override val tuning: SyncTuningController = SyncTuningController(bridge, store),
@@ -675,6 +681,7 @@ class GyroPlayerEngine(
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()
+        audio.release()
         loadCoordinator.release()
         store.batch {
             store.update {

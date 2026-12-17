@@ -21,6 +21,7 @@ import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.engine.model.AudioPassthroughStatus
 import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.SubtitleTrackKind
@@ -107,6 +108,7 @@ data class PlayerSheetUiState(
     val isHdr: Boolean = false,
     val hdrFormat: String = "",
     val audioPassthrough: Boolean = false,
+    val passthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(),
     val sleepTimerSecondsRemaining: Long = 0L,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
     val subAssOverrideMode: SubAssOverrideMode = SubAssOverrideMode.RESPECT,
