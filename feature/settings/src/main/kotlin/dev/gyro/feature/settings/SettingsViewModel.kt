@@ -12,6 +12,7 @@ import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
+import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
@@ -60,6 +61,14 @@ class SettingsViewModel @Inject constructor(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             repository.currentSettings ?: UserSettings(),
+        )
+
+    val audioPassthroughStatus: StateFlow<AudioPassthroughStatus> = engineCoreInfoProvider
+        .observeAudioPassthroughStatus(settings.map { it.audioPassthrough }.distinctUntilChanged())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            AudioPassthroughStatus(enabled = (repository.currentSettings ?: UserSettings()).audioPassthrough),
         )
 
     val customFolderCount: StateFlow<Int?> = customFolderRepository.savedFolderUris

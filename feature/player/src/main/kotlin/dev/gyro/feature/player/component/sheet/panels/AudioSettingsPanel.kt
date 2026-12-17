@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
+import dev.gyro.core.designsystem.component.rememberAudioPassthroughSubtitle
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
@@ -117,28 +118,10 @@ internal fun AudioSettingsPanelContent(
                     onCheckedChange = callbacks.onSetAudioNormalizeDownmix,
                 )
                 GyroGroupDivider()
-                val passthroughSubtitle = when {
-                    !state.audioPassthrough -> null
-                    !state.passthroughStatus.isSupported -> {
-                        val deviceName = state.passthroughStatus.outputDeviceName
-                        if (deviceName.isNotBlank()) {
-                            stringResource(R.string.audio_passthrough_unsupported_device_pcm_fmt, deviceName)
-                        } else {
-                            stringResource(R.string.audio_passthrough_unsupported_pcm)
-                        }
-                    }
-                    state.passthroughStatus.negotiatedCodecs.isNotEmpty() -> {
-                        val codecsLabel = state.passthroughStatus.negotiatedCodecs
-                            .joinToString(", ") { it.uppercase() }
-                        val deviceName = state.passthroughStatus.outputDeviceName
-                        if (deviceName.isNotBlank()) {
-                            stringResource(R.string.audio_passthrough_active_device_fmt, codecsLabel, deviceName)
-                        } else {
-                            stringResource(R.string.audio_passthrough_active_fmt, codecsLabel)
-                        }
-                    }
-                    else -> null
-                }
+                val passthroughSubtitle = rememberAudioPassthroughSubtitle(
+                    enabled = state.audioPassthrough,
+                    status = state.passthroughStatus,
+                )
                 AudioPassthroughSwitchRow(
                     checked = state.audioPassthrough,
                     subtitle = passthroughSubtitle,

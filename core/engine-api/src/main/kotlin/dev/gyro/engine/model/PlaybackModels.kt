@@ -97,12 +97,4 @@ enum class ResizeMode {
 /**
  * Live audio passthrough negotiation state derived from active `AudioDeviceInfo` capabilities.
  */
-data class AudioPassthroughStatus(
-    val enabled: Boolean = false,
-    val isSupported: Boolean = true,
-    val negotiatedCodecs: List<String> = emptyList(),
-    val outputDeviceName: String = "",
-) {
-    val spdifOptionValue: String
-        get() = if (enabled && isSupported) negotiatedCodecs.joinToString(",") else ""
-}
+typealias AudioPassthroughStatus = dev.gyro.core.model.AudioPassthroughStatus

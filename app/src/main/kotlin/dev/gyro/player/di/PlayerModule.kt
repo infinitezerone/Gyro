@@ -12,6 +12,7 @@ import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineLogProvider
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.api.PlayerEngine
@@ -22,6 +23,7 @@ import dev.gyro.player.BuildConfig
 import dev.gyro.player.service.PlaybackServiceLauncherImpl
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
@@ -77,6 +79,9 @@ object PlayerModule {
         return object : EngineCoreInfoProvider {
             override val engineCoreInfo: StateFlow<EngineCoreInfo> = infoFlow
             override val appVersionName: String = BuildConfig.VERSION_NAME
+
+            override fun observeAudioPassthroughStatus(enabled: Flow<Boolean>): Flow<AudioPassthroughStatus> =
+                engine.observeAudioPassthroughStatus(enabled)
         }
     }
 

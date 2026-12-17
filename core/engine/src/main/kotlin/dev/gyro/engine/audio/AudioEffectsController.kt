@@ -1,5 +1,6 @@
 package dev.gyro.engine.audio
 
+import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.EngineSubsystem
 import dev.gyro.engine.MpvEvent
@@ -11,8 +12,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -265,6 +271,19 @@ class AudioEffectsController(
     private fun refreshPassthroughProbeDisabled() {
         val status = AudioPassthroughNegotiator.negotiate(false, outputProbe.probeActiveOutput())
         store.update { it.copy(passthroughStatus = status) }
+    }
+
+    fun observeAudioPassthroughStatus(enabled: Flow<Boolean>): Flow<AudioPassthroughStatus> {
+        val deviceUpdates = callbackFlow {
+            trySend(Unit)
+            val unregister = outputProbe.registerDeviceChangeListener {
+                trySend(Unit)
+            }
+            awaitClose { unregister() }
+        }
+        return combine(enabled.distinctUntilChanged(), deviceUpdates) { isEnabled, _ ->
+            AudioPassthroughNegotiator.negotiate(isEnabled, outputProbe.probeActiveOutput())
+        }.distinctUntilChanged()
     }
 
     @Synchronized

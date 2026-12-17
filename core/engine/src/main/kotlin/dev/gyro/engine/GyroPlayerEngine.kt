@@ -697,6 +697,11 @@ class GyroPlayerEngine(
         }
     }
 
+    override fun observeAudioPassthroughStatus(
+        enabled: kotlinx.coroutines.flow.Flow<Boolean>,
+    ): kotlinx.coroutines.flow.Flow<dev.gyro.core.model.AudioPassthroughStatus> =
+        audio.observeAudioPassthroughStatus(enabled)
+
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()
