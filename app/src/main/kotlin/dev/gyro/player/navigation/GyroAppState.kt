@@ -151,6 +151,16 @@ class GyroAppState(
     }
 
     /**
+     * Player → Diagnostics & bug report. Keeps [Screen.Settings] underneath in two-pane mode.
+     */
+    fun openDiagnosticsFromPlayer(isTwoPane: Boolean) {
+        if (isTwoPane && Screen.Settings !in backStack) {
+            backStack.add(Screen.Settings)
+        }
+        backStack.add(Screen.Diagnostics)
+    }
+
+    /**
      * Opens a Home detail destination ([Screen.FolderDetail], [Screen.RemoteBrowser],
      * [Screen.RemoteSourceEditor], [Screen.History], [Screen.FolderManagement]).
      * In single-pane mode, guards against duplicate pushes when not on [Screen.Home].

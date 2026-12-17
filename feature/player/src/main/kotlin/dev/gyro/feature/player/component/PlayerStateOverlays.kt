@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ fun PlayerPlaybackErrorCard(
     failureReason: PlaybackFailureReason? = null,
     onRetryWithSoftware: (() -> Unit)? = null,
     onSkipNext: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     // The cause is not rendered directly; keeping it as a parameter makes the failure identity
     // part of the composable's inputs, so switching to a different error does not reuse stale content.
@@ -157,6 +159,16 @@ fun PlayerPlaybackErrorCard(
                     }
                 }
             }
+            if (onOpenDiagnostics != null) {
+                TextButton(
+                    onClick = onOpenDiagnostics,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
+                ) {
+                    Icon(GyroIcons.Help, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.player_error_open_diagnostics))
+                }
+            }
         }
     }
 }
@@ -176,6 +188,7 @@ fun PlayerRenderBackendFailureCard(
     canSwitchToGpu: Boolean,
     onSwitchToGpu: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -220,6 +233,16 @@ fun PlayerRenderBackendFailureCard(
                     color = Color.White.copy(alpha = 0.5f)
                 )
             }
+            if (onOpenDiagnostics != null) {
+                TextButton(
+                    onClick = onOpenDiagnostics,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
+                ) {
+                    Icon(GyroIcons.Help, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.player_error_open_diagnostics))
+                }
+            }
         }
     }
 }
@@ -252,6 +275,7 @@ fun BoxScope.PlayerErrorOverlayHost(
     onSkipNext: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onRetryWithSoftware: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     if (state.isPipLayout) return
     val playbackError = state.playbackError
@@ -261,6 +285,7 @@ fun BoxScope.PlayerErrorOverlayHost(
             errorCode = backendFailure.errorCode,
             canSwitchToGpu = backendFailure.canSwitchToGpu,
             onSwitchToGpu = onSwitchToGpu,
+            onOpenDiagnostics = onOpenDiagnostics,
             modifier = modifier.align(Alignment.Center),
         )
         playbackError != null -> PlayerPlaybackErrorCard(
@@ -269,6 +294,7 @@ fun BoxScope.PlayerErrorOverlayHost(
             failureReason = state.failureReason,
             onRetryWithSoftware = onRetryWithSoftware,
             onSkipNext = onSkipNext,
+            onOpenDiagnostics = onOpenDiagnostics,
             modifier = modifier.align(Alignment.Center),
         )
     }

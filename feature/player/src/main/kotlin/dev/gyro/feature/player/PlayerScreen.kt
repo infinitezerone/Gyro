@@ -94,6 +94,7 @@ fun PlayerScreen(
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = onOpenSettings,
+    onOpenDiagnostics: () -> Unit = onOpenSettings,
 ) {
     val context = LocalContext.current
     val componentActivity = remember(context) { context.findComponentActivity() }
@@ -592,6 +593,7 @@ fun PlayerScreen(
                 null
             },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+            onOpenDiagnostics = onOpenDiagnostics,
             modifier = Modifier.padding(24.dp),
         )
 

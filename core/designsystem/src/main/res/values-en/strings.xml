@@ -1060,5 +1060,6 @@
     <string name="diagnostics_source_direct_url">Direct URL</string>
     <string name="diagnostics_source_m3u">Playlist (M3U)</string>
     <string name="diagnostics_source_non_playback">Not playback-related</string>
+    <string name="player_error_open_diagnostics">Diagnostics &amp; report</string>
 
 </resources>
