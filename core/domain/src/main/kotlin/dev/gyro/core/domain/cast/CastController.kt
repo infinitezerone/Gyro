@@ -23,6 +23,7 @@ interface CastController {
         title: String,
         startPositionMs: Long = 0L,
         httpHeaders: Map<String, String> = emptyMap(),
+        subtitlePath: String? = null,
     )
 
     fun play()

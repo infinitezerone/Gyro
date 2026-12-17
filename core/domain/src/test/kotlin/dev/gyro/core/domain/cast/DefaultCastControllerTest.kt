@@ -2,13 +2,17 @@ package dev.gyro.core.domain.cast
 
 import android.net.Uri
 import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.data.repository.ExternalSubtitleStore
+import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastMediaResolver
 import dev.gyro.core.model.CastMediaTarget
 import dev.gyro.core.model.CastPositionInfo
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.PersistedExternalSubtitle
 import dev.gyro.core.network.cast.CastMediaServer
 import dev.gyro.core.network.cast.DlnaControlClient
 import dev.gyro.core.network.cast.DlnaDiscovery
@@ -18,6 +22,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,12 +65,15 @@ class DefaultCastControllerTest {
         currentUri: Uri? = mockUri("gyrosmb://nas/movies/ep01.mkv"),
         timePosMs: Long = 120_000L,
         durationMs: Long = 1_500_000L,
+        subtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
+        subtitleStore: ExternalSubtitleStore = mockk(relaxed = true),
     ): Sut {
         val discovery = mockk<DlnaDiscovery>()
         val controlClient = mockk<DlnaControlClient>(relaxed = true)
         val resolver = mockk<CastMediaResolver>()
         val mediaServer = mockk<CastMediaServer>(relaxed = true)
         val session = mockk<PlaybackSession>(relaxed = true)
+        val serviceLauncher = mockk<PlaybackServiceLauncher>(relaxed = true)
 
         every { session.currentUri } returns MutableStateFlow(currentUri)
         every { session.timePosMs } returns MutableStateFlow(timePosMs)
@@ -86,9 +94,12 @@ class DefaultCastControllerTest {
             castMediaServer = mediaServer,
             playbackSession = session,
             scope = scope.backgroundScope,
+            serviceLauncher = serviceLauncher,
+            externalSubtitleHolder = subtitleHolder,
+            externalSubtitleStore = subtitleStore,
             clock = clock,
         )
-        return Sut(controller, discovery, controlClient, resolver, mediaServer, session, fakeNow)
+        return Sut(controller, discovery, controlClient, resolver, mediaServer, session, serviceLauncher, fakeNow)
     }
 
     private data class Sut(
@@ -98,6 +109,7 @@ class DefaultCastControllerTest {
         val resolver: CastMediaResolver,
         val mediaServer: CastMediaServer,
         val session: PlaybackSession,
+        val serviceLauncher: PlaybackServiceLauncher,
         val nowMs: LongArray,
     )
 
@@ -118,7 +130,7 @@ class DefaultCastControllerTest {
     fun `castCurrentMedia pauses local playback, seeks to initial position, and polls remote state`() =
         runTest(StandardTestDispatcher()) {
             val sut = createSut(this, timePosMs = 95_000L, durationMs = 1_000_000L)
-            coEvery { sut.resolver.resolveForCast(any(), any(), any()) } returns CastMediaTarget(
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), any()) } returns CastMediaTarget(
                 url = "http://192.168.1.5:8080/tok/ep01.mkv",
                 mimeType = "video/x-matroska",
                 title = "Episode 01",
@@ -133,6 +145,7 @@ class DefaultCastControllerTest {
             runCurrent()
 
             verify(exactly = 1) { sut.session.pause() }
+            verify(exactly = 1) { sut.serviceLauncher.start() }
             coVerify(exactly = 1) { sut.controlClient.setMediaAndPlay(tv1, any()) }
             coVerify(exactly = 1) { sut.controlClient.seek(tv1, 95_000L) }
 
@@ -149,7 +162,7 @@ class DefaultCastControllerTest {
             assertEquals(100_000L, polled.positionMs)
             assertEquals(CastTransportState.PLAYING, polled.transportState)
 
-            // Transport & volume actions
+            // Transport & coalesced volume actions
             sut.controller.togglePlayPause()
             runCurrent()
             coVerify(exactly = 1) { sut.controlClient.pause(tv1) }
@@ -163,9 +176,14 @@ class DefaultCastControllerTest {
             runCurrent()
             coVerify(exactly = 1) { sut.controlClient.seek(tv1, 115_000L) }
 
+            sut.controller.setVolume(30)
+            sut.controller.setVolume(45)
             sut.controller.setVolume(65)
+            advanceTimeBy(150L)
             sut.controller.toggleMute()
             runCurrent()
+            coVerify(exactly = 0) { sut.controlClient.setVolume(tv1, 30) }
+            coVerify(exactly = 0) { sut.controlClient.setVolume(tv1, 45) }
             coVerify(exactly = 1) { sut.controlClient.setVolume(tv1, 65) }
             coVerify(exactly = 1) { sut.controlClient.setMute(tv1, true) }
 
@@ -183,7 +201,7 @@ class DefaultCastControllerTest {
         runTest(StandardTestDispatcher()) {
             val sut = createSut(this)
             val gate = CompletableDeferred<CastMediaTarget>()
-            coEvery { sut.resolver.resolveForCast(any(), any(), any()) } coAnswers { gate.await() }
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), any()) } coAnswers { gate.await() }
 
             sut.controller.castMedia(tvNoRc, "https://example.com/v.mp4", "V")
             runCurrent()
@@ -202,7 +220,7 @@ class DefaultCastControllerTest {
     fun `resolution or DLNA failure surfaces Error state and stops proxy server`() =
         runTest(StandardTestDispatcher()) {
             val sut = createSut(this)
-            coEvery { sut.resolver.resolveForCast(any(), any(), any()) } throws IllegalStateException("LAN offline")
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), any()) } throws IllegalStateException("LAN offline")
 
             sut.controller.castMedia(tv1, "gyrosmb://nas/a.mkv", "Movie")
             runCurrent()
@@ -211,5 +229,44 @@ class DefaultCastControllerTest {
             assertEquals("LAN offline", err.message)
             assertEquals(tv1, err.device)
             verify(exactly = 1) { sut.mediaServer.stop() }
+        }
+
+    @Test
+    fun `castCurrentMedia forwards persisted external subtitle path to resolver`() =
+        runTest(StandardTestDispatcher()) {
+            val uri = mockUri("gyrosmb://nas/movies/ep01.mkv")
+            val subHolder = SessionExternalSubtitleHolder()
+            val subItem = PersistedExternalSubtitle("ep01.srt", "ep01.srt")
+            subHolder.setForUri(uri, listOf(subItem))
+            val tempSub = File.createTempFile("cast_sub_", ".srt").apply {
+                writeText("1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+                deleteOnExit()
+            }
+            val subStore = mockk<ExternalSubtitleStore> {
+                every { resolveFile(subItem) } returns tempSub
+            }
+            val sut = createSut(
+                this,
+                currentUri = uri,
+                timePosMs = 0L,
+                subtitleHolder = subHolder,
+                subtitleStore = subStore,
+            )
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), tempSub.absolutePath) } returns CastMediaTarget(
+                url = "http://192.168.1.5:8080/tok/ep01.mkv",
+                mimeType = "video/x-matroska",
+                title = "Episode 01",
+                isProxied = true,
+                subtitleUrl = "http://192.168.1.5:8080/tok/sub/ep01.srt",
+                subtitleMimeType = "application/x-subrip",
+            )
+
+            val uriString = uri.toString()
+            sut.controller.castCurrentMedia(tv1)
+            runCurrent()
+
+            coVerify(exactly = 1) {
+                sut.resolver.resolveForCast(uriString, "Episode 01", any(), tempSub.absolutePath)
+            }
         }
 }

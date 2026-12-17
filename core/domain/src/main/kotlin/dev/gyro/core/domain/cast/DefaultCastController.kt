@@ -1,8 +1,13 @@
 package dev.gyro.core.domain.cast
 
+import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.data.repository.ExternalSubtitleStore
+import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
+import dev.gyro.core.domain.service.PlaybackServiceLauncher
 import dev.gyro.core.domain.session.PlaybackSession
+import dev.gyro.core.domain.session.SessionExternalSubtitleHolder
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastMediaResolver
 import dev.gyro.core.model.CastSessionState
@@ -10,6 +15,7 @@ import dev.gyro.core.model.CastTransportState
 import dev.gyro.core.network.cast.CastMediaServer
 import dev.gyro.core.network.cast.DlnaControlClient
 import dev.gyro.core.network.cast.DlnaDiscovery
+import dev.gyro.engine.model.TrackType
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,18 +32,45 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates DLNA discovery, LAN proxy lifecycle, remote AVTransport/RenderingControl commands,
- * and local [PlaybackSession] handoff with monotonic generation gating across async boundaries.
+ * background service keep-alive, and local [PlaybackSession] handoff with monotonic generation gating.
  */
 @Singleton
-class DefaultCastController @Inject constructor(
+class DefaultCastController internal constructor(
     private val dlnaDiscovery: DlnaDiscovery,
     private val dlnaControlClient: DlnaControlClient,
     private val castMediaResolver: CastMediaResolver,
     private val castMediaServer: CastMediaServer,
     private val playbackSession: PlaybackSession,
-    @ApplicationScope private val scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    private val serviceLauncher: PlaybackServiceLauncher = PlaybackServiceLauncher.NoOp,
+    private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
+    private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
     private val clock: GyroClock = GyroClock.System,
 ) : CastController {
+
+    @Inject
+    constructor(
+        dlnaDiscovery: DlnaDiscovery,
+        dlnaControlClient: DlnaControlClient,
+        castMediaResolver: CastMediaResolver,
+        castMediaServer: CastMediaServer,
+        playbackSession: PlaybackSession,
+        serviceLauncher: PlaybackServiceLauncher,
+        externalSubtitleHolder: SessionExternalSubtitleHolder,
+        externalSubtitleStore: ExternalSubtitleStore,
+        @ApplicationScope scope: CoroutineScope,
+    ) : this(
+        dlnaDiscovery = dlnaDiscovery,
+        dlnaControlClient = dlnaControlClient,
+        castMediaResolver = castMediaResolver,
+        castMediaServer = castMediaServer,
+        playbackSession = playbackSession,
+        scope = scope,
+        serviceLauncher = serviceLauncher,
+        externalSubtitleHolder = externalSubtitleHolder,
+        externalSubtitleStore = externalSubtitleStore,
+        clock = GyroClock.System,
+    )
 
     private val _devices = MutableStateFlow<List<CastDevice>>(emptyList())
     override val devices: StateFlow<List<CastDevice>> = _devices.asStateFlow()
@@ -52,6 +85,7 @@ class DefaultCastController @Inject constructor(
     private var discoveryJob: Job? = null
     private var sessionJob: Job? = null
     private var pollJob: Job? = null
+    private var volumeJob: Job? = null
 
     @Volatile
     private var seekSuppressionUntilMs: Long = 0L
@@ -97,12 +131,14 @@ class DefaultCastController @Inject constructor(
         val title = snapshot.mediaTitle.ifBlank {
             currentUri.lastPathSegment ?: "Video"
         }
+        val subtitlePath = resolveCompanionSubtitlePath(currentUri)
         castMedia(
             device = device,
             uri = currentUri.toString(),
             title = title,
             startPositionMs = startPosMs,
             httpHeaders = playbackSession.sessionHeadersFor(currentUri),
+            subtitlePath = subtitlePath,
         )
     }
 
@@ -112,11 +148,14 @@ class DefaultCastController @Inject constructor(
         title: String,
         startPositionMs: Long,
         httpHeaders: Map<String, String>,
+        subtitlePath: String?,
     ) {
         val gen = sessionGeneration.incrementAndGet()
         sessionJob?.cancel()
         pollJob?.cancel()
         pollJob = null
+        volumeJob?.cancel()
+        volumeJob = null
         playbackSession.pause()
         _sessionState.value = CastSessionState.Connecting(device = device, mediaTitle = title)
 
@@ -126,6 +165,7 @@ class DefaultCastController @Inject constructor(
                     uri = uri,
                     title = title,
                     httpHeaders = httpHeaders,
+                    subtitlePath = subtitlePath,
                 )
                 if (sessionGeneration.get() != gen) {
                     if (target.isProxied) castMediaServer.stop()
@@ -160,6 +200,7 @@ class DefaultCastController @Inject constructor(
                     volume = initialVolume,
                     isMuted = initialMute,
                 )
+                serviceLauncher.start()
 
                 if (startPositionMs > INITIAL_SEEK_THRESHOLD_MS) {
                     performInitialSeek(device, startPositionMs, gen)
@@ -239,8 +280,12 @@ class DefaultCastController @Inject constructor(
         val clamped = volumePercent.coerceIn(0, 100)
         val gen = sessionGeneration.get()
         updateConnectedState(gen) { it.copy(volume = clamped, isMuted = if (clamped > 0) false else it.isMuted) }
-        scope.launch {
-            runCatching { dlnaControlClient.setVolume(connected.device, clamped) }
+        volumeJob?.cancel()
+        volumeJob = scope.launch {
+            delay(VOLUME_COALESCE_MS)
+            if (sessionGeneration.get() == gen) {
+                runCatching { dlnaControlClient.setVolume(connected.device, clamped) }
+            }
         }
     }
 
@@ -262,6 +307,8 @@ class DefaultCastController @Inject constructor(
         sessionJob = null
         pollJob?.cancel()
         pollJob = null
+        volumeJob?.cancel()
+        volumeJob = null
         _sessionState.value = CastSessionState.Disconnected
 
         val device = when (previous) {
@@ -287,6 +334,22 @@ class DefaultCastController @Inject constructor(
         if (resumeLocal) {
             playbackSession.play()
         }
+    }
+
+    private fun resolveCompanionSubtitlePath(uri: Uri): String? {
+        val persisted = externalSubtitleHolder.getForUri(uri)
+        if (persisted.isEmpty()) return null
+        val selectedSubTitle = playbackSession.state.value.tracks
+            .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
+            ?.title
+        val candidate = if (!selectedSubTitle.isNullOrBlank()) {
+            persisted.firstOrNull {
+                it.title == selectedSubTitle || it.fileName == selectedSubTitle
+            } ?: persisted.last()
+        } else {
+            persisted.last()
+        }
+        return externalSubtitleStore.resolveFile(candidate)?.takeIf { it.isFile }?.absolutePath
     }
 
     private suspend fun performInitialSeek(device: CastDevice, targetMs: Long, gen: Long) {
@@ -363,5 +426,6 @@ class DefaultCastController @Inject constructor(
         private const val INITIAL_SEEK_WAIT_ATTEMPTS = 6
         private const val INITIAL_SEEK_POLL_MS = 400L
         private const val SEEK_SUPPRESSION_WINDOW_MS = 2_500L
+        private const val VOLUME_COALESCE_MS = 120L
     }
 }
