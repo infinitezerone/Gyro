@@ -7,6 +7,7 @@ import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleRepository
+import dev.gyro.core.domain.model.ExternalSubtitle
 import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
@@ -48,39 +49,26 @@ internal class MediaLoadOrchestrator(
     private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
 ) {
 
+    private data class LoadSourceMetadata(
+        val knownTitle: String?,
+        val width: Int,
+        val height: Int,
+        val startPosOverrideMs: Long?,
+        val httpHeaders: Map<String, String>,
+        val externalSubtitles: List<ExternalSubtitle>,
+        val preserveHwdecOverride: Boolean,
+    )
+
     fun load(source: PlaybackSource): Job? {
-        val targetUri = when (source) {
-            is PlaybackSource.FromPlaylist -> source.targetItem.contentUri
-            is PlaybackSource.Single -> source.uri
-            is PlaybackSource.UriItem -> source.uri
-        }
-
-        val skipIfAlreadyActive = when (source) {
-            is PlaybackSource.FromPlaylist -> false
-            is PlaybackSource.Single -> source.skipIfAlreadyActive
-            is PlaybackSource.UriItem -> source.skipIfAlreadyActive
-        }
-
+        val targetUri = source.uri()
         val currentEngineUri = engine.currentUri.value
-        val state = engine.playbackState.value
         val alreadyActive = sessionStateHolder.isSessionHandlingUri(
             uri = targetUri,
             currentEngineUri = currentEngineUri,
-            playbackState = state,
+            playbackState = engine.playbackState.value,
         )
-
-        if (skipIfAlreadyActive && alreadyActive) {
-            if (source is PlaybackSource.Single) {
-                val existingItems = playlistStateHolder.items.value
-                val inPlaylist = existingItems.any { it.uriString == targetUri.toString() }
-                if (!inPlaylist) {
-                    val title = source.displayTitle?.takeIf { it.isNotBlank() }
-                        ?: engine.state.value.mediaTitle.ifBlank { targetUri.lastPathSegment ?: "Video" }
-                    playlistStateHolder.setSingle(targetUri, title)
-                }
-            }
-            sessionStateHolder.setSessionActive(true)
-            serviceLauncher.start()
+        if (source.skipIfAlreadyActive() && alreadyActive) {
+            activateAlreadyLoadedSource(source, targetUri)
             return null
         }
 
@@ -88,6 +76,40 @@ internal class MediaLoadOrchestrator(
             saveProgressUseCase()
         }
 
+        val metadata = preparePlaylistAndMetadata(source, targetUri)
+        val job = sessionStateHolder.launchLoad(uri = targetUri, scope = scope) { isCurrentLoad ->
+            executeLoadSequence(source, targetUri, metadata, isCurrentLoad)
+        }
+        serviceLauncher.start()
+        return job
+    }
+
+    private fun PlaybackSource.uri(): Uri = when (this) {
+        is PlaybackSource.FromPlaylist -> targetItem.contentUri
+        is PlaybackSource.Single -> uri
+        is PlaybackSource.UriItem -> uri
+    }
+
+    private fun PlaybackSource.skipIfAlreadyActive(): Boolean = when (this) {
+        is PlaybackSource.FromPlaylist -> false
+        is PlaybackSource.Single -> skipIfAlreadyActive
+        is PlaybackSource.UriItem -> skipIfAlreadyActive
+    }
+
+    private fun activateAlreadyLoadedSource(source: PlaybackSource, targetUri: Uri) {
+        if (source is PlaybackSource.Single) {
+            val inPlaylist = playlistStateHolder.items.value.any { it.uriString == targetUri.toString() }
+            if (!inPlaylist) {
+                val title = source.displayTitle?.takeIf { it.isNotBlank() }
+                    ?: engine.state.value.mediaTitle.ifBlank { targetUri.lastPathSegment ?: "Video" }
+                playlistStateHolder.setSingle(targetUri, title)
+            }
+        }
+        sessionStateHolder.setSessionActive(true)
+        serviceLauncher.start()
+    }
+
+    private fun preparePlaylistAndMetadata(source: PlaybackSource, targetUri: Uri): LoadSourceMetadata {
         val preserveHwdecOverride = (source as? PlaybackSource.UriItem)?.preserveHwdecOverride == true
         val startPosOverrideMs = when (source) {
             is PlaybackSource.FromPlaylist -> source.startPositionOverrideMs
@@ -112,190 +134,249 @@ internal class MediaLoadOrchestrator(
             engine.clearAbLoop()
         }
 
-        val knownTitle: String?
-        val resolvedWidth: Int
-        val resolvedHeight: Int
+        val (knownTitle, resolvedWidth, resolvedHeight) = applyPlaylistSelection(source, targetUri)
+        return LoadSourceMetadata(
+            knownTitle = knownTitle,
+            width = resolvedWidth,
+            height = resolvedHeight,
+            startPosOverrideMs = startPosOverrideMs,
+            httpHeaders = httpHeaders,
+            externalSubtitles = externalSubtitles,
+            preserveHwdecOverride = preserveHwdecOverride,
+        )
+    }
+
+    private fun applyPlaylistSelection(source: PlaybackSource, targetUri: Uri): Triple<String?, Int, Int> =
         when (source) {
             is PlaybackSource.FromPlaylist -> {
                 val startIdx = source.playlist
                     .indexOfFirst { it.id == source.targetItem.id || it.uriString == source.targetItem.uriString }
                     .coerceAtLeast(0)
                 playlistStateHolder.setPlaylist(source.playlist, startIdx)
-                knownTitle = source.targetItem.displayName.takeIf { it.isNotBlank() }
-                resolvedWidth = source.targetItem.width
-                resolvedHeight = source.targetItem.height
+                Triple(
+                    source.targetItem.displayName.takeIf { it.isNotBlank() },
+                    source.targetItem.width,
+                    source.targetItem.height,
+                )
             }
             is PlaybackSource.Single -> {
-                knownTitle = source.displayTitle?.takeIf { it.isNotBlank() }
-                playlistStateHolder.setSingle(targetUri, knownTitle ?: "")
-                resolvedWidth = 0
-                resolvedHeight = 0
+                val title = source.displayTitle?.takeIf { it.isNotBlank() }
+                playlistStateHolder.setSingle(targetUri, title ?: "")
+                Triple(title, 0, 0)
             }
             is PlaybackSource.UriItem -> {
                 val matched = playlistStateHolder.items.value.firstOrNull { it.uriString == targetUri.toString() }
-                knownTitle = source.displayTitle?.takeIf { it.isNotBlank() }
+                val title = source.displayTitle?.takeIf { it.isNotBlank() }
                     ?: matched?.displayName?.takeIf { it.isNotBlank() }
-                resolvedWidth = if (source.initialWidth > 0) source.initialWidth else (matched?.width ?: 0)
-                resolvedHeight = if (source.initialHeight > 0) source.initialHeight else (matched?.height ?: 0)
+                val width = if (source.initialWidth > 0) source.initialWidth else (matched?.width ?: 0)
+                val height = if (source.initialHeight > 0) source.initialHeight else (matched?.height ?: 0)
+                Triple(title, width, height)
             }
         }
 
-        val job = sessionStateHolder.launchLoad(
+    private suspend fun executeLoadSequence(
+        source: PlaybackSource,
+        targetUri: Uri,
+        metadata: LoadSourceMetadata,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        val settings = settingsRepository.settings.first()
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentLoad()) return
+
+        sessionStateHolder.prepareNewLoad(
+            preserveHwdecOverride = metadata.preserveHwdecOverride,
+            defaultHwdecMode = settings.defaultHwdecMode,
+        )
+
+        val resolvedTitle = metadata.knownTitle ?: mediaRepository.getDisplayName(targetUri)
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentLoad()) return
+
+        val progress = historyRepository.getProgress(targetUri)
+        val savedExternalSubs = progress?.perFileState?.externalSubtitles.orEmpty()
+        externalSubtitleHolder.setForUri(targetUri, savedExternalSubs)
+
+        val effectiveHeaders = resolveEffectiveHeaders(source, targetUri, metadata.httpHeaders, progress?.httpHeaders)
+        if (effectiveHeaders.isNotEmpty()) {
+            sessionStateHolder.rememberSessionHeaders(targetUri.toString(), effectiveHeaders)
+        }
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentLoad()) return
+
+        if (source is PlaybackSource.Single && metadata.knownTitle == null) {
+            playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
+        }
+        engine.load(
             uri = targetUri,
-            scope = scope,
-        ) { isCurrentLoad ->
-            val settings = settingsRepository.settings.first()
-            currentCoroutineContext().ensureActive()
-            if (!isCurrentLoad()) return@launchLoad
+            startPositionMs = resolveStartPosition(metadata.startPosOverrideMs, settings.autoResume, progress),
+            displayTitle = resolvedTitle,
+            initialDurationMs = progress?.durationMs?.takeIf { it > 0L }
+                ?: if (metadata.startPosOverrideMs != null) engine.state.value.durationMs else 0L,
+            initialWidth = if (metadata.width > 0) metadata.width else (progress?.videoWidth ?: 0),
+            initialHeight = if (metadata.height > 0) metadata.height else (progress?.videoHeight ?: 0),
+            httpHeaders = effectiveHeaders,
+        )
+        if (source is PlaybackSource.Single) {
+            scope.launch { hydrateSiblingPlaylist(targetUri, isCurrentLoad) }
+        }
 
-            sessionStateHolder.prepareNewLoad(
-                preserveHwdecOverride = preserveHwdecOverride,
-                defaultHwdecMode = settings.defaultHwdecMode,
-            )
+        applySavedDelays(targetUri, progress?.perFileState, isCurrentLoad)
+        val savedSubTrackId = progress?.perFileState?.subtitleTrackId
+        loadSubtitlesForSession(
+            targetUri = targetUri,
+            resolvedTitle = resolvedTitle,
+            subAutoLoad = settings.subAutoLoad,
+            savedExternalSubs = savedExternalSubs,
+            externalSubtitles = metadata.externalSubtitles,
+            savedSubTrackId = savedSubTrackId,
+            isCurrentLoad = isCurrentLoad,
+        )
+        applySavedTrackPreferences(
+            targetUri = targetUri,
+            savedState = progress?.perFileState,
+            externalSubtitles = metadata.externalSubtitles,
+            isCurrentLoad = isCurrentLoad,
+        )
+    }
 
-            val resolvedTitle = knownTitle ?: mediaRepository.getDisplayName(targetUri)
-            currentCoroutineContext().ensureActive()
-            if (!isCurrentLoad()) return@launchLoad
+    private fun resolveStartPosition(
+        startPosOverrideMs: Long?,
+        autoResume: Boolean,
+        progress: dev.gyro.core.model.PlaybackProgress?,
+    ): Long {
+        if (startPosOverrideMs != null) return startPosOverrideMs.coerceAtLeast(0L)
+        return if (autoResume && progress != null && !progress.isCompleted && progress.positionMs >= 2000L) {
+            progress.positionMs
+        } else {
+            0L
+        }
+    }
 
-            val progress = historyRepository.getProgress(targetUri)
-            val savedExternalSubs = progress?.perFileState?.externalSubtitles.orEmpty()
-            externalSubtitleHolder.setForUri(targetUri, savedExternalSubs)
-            val startPos = startPosOverrideMs?.coerceAtLeast(0L)
-                ?: if (settings.autoResume && progress != null && !progress.isCompleted && progress.positionMs >= 2000L) {
-                    progress.positionMs
-                } else {
-                    0L
-                }
-            val initialDuration = progress?.durationMs?.takeIf { it > 0L }
-                ?: if (startPosOverrideMs != null) engine.state.value.durationMs else 0L
-            val effectiveWidth = if (resolvedWidth > 0) resolvedWidth else (progress?.videoWidth ?: 0)
-            val effectiveHeight = if (resolvedHeight > 0) resolvedHeight else (progress?.videoHeight ?: 0)
-            val effectiveHeaders = when {
-                httpHeaders.isNotEmpty() -> httpHeaders
-                (source as? PlaybackSource.Single)?.httpHeadersExplicit == true -> emptyMap()
-                else -> progress?.httpHeaders.orEmpty()
-                    .ifEmpty { sessionStateHolder.getSessionHeaders(targetUri.toString()) }
-            }
-            if (effectiveHeaders.isNotEmpty()) {
-                sessionStateHolder.rememberSessionHeaders(targetUri.toString(), effectiveHeaders)
-            }
-            currentCoroutineContext().ensureActive()
-            if (!isCurrentLoad()) return@launchLoad
+    private fun resolveEffectiveHeaders(
+        source: PlaybackSource,
+        targetUri: Uri,
+        explicitHeaders: Map<String, String>,
+        persistedHeaders: Map<String, String>?,
+    ): Map<String, String> = when {
+        explicitHeaders.isNotEmpty() -> explicitHeaders
+        (source as? PlaybackSource.Single)?.httpHeadersExplicit == true -> emptyMap()
+        else -> persistedHeaders.orEmpty().ifEmpty { sessionStateHolder.getSessionHeaders(targetUri.toString()) }
+    }
 
-            if (source is PlaybackSource.Single && knownTitle == null) {
-                playlistStateHolder.setSingle(targetUri, resolvedTitle ?: targetUri.lastPathSegment ?: "Video")
-            }
-            engine.load(
-                uri = targetUri,
-                startPositionMs = startPos,
-                displayTitle = resolvedTitle,
-                initialDurationMs = initialDuration,
-                initialWidth = effectiveWidth,
-                initialHeight = effectiveHeight,
-                httpHeaders = effectiveHeaders,
-            )
+    private suspend fun applySavedDelays(
+        targetUri: Uri,
+        savedState: dev.gyro.core.model.PerFilePlaybackState?,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        val state = savedState?.takeIf { !it.isDefault } ?: return
+        if (isCurrentLoad() && awaitLoadSettled(targetUri, isCurrentLoad)) {
+            engine.tuning.setSubtitleDelay(state.subtitleDelaySec)
+            engine.tuning.setAudioDelay(state.audioDelaySec)
+        }
+    }
 
-            if (source is PlaybackSource.Single) {
-                scope.launch {
-                    hydrateSiblingPlaylist(targetUri, isCurrentLoad)
-                }
-            }
+    private suspend fun loadSubtitlesForSession(
+        targetUri: Uri,
+        resolvedTitle: String?,
+        subAutoLoad: Boolean,
+        savedExternalSubs: List<dev.gyro.core.model.PersistedExternalSubtitle>,
+        externalSubtitles: List<ExternalSubtitle>,
+        savedSubTrackId: Int?,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        val needsSubtitles = subAutoLoad || externalSubtitles.isNotEmpty() || savedExternalSubs.isNotEmpty()
+        if (!needsSubtitles || !isCurrentLoad() || !awaitLoadSettled(targetUri, isCurrentLoad)) return
 
-            progress?.perFileState?.takeIf { !it.isDefault }?.let { savedState ->
-                if (isCurrentLoad() && awaitLoadSettled(targetUri, isCurrentLoad)) {
-                    engine.tuning.setSubtitleDelay(savedState.subtitleDelaySec)
-                    engine.tuning.setAudioDelay(savedState.audioDelaySec)
-                }
-            }
-
-            val savedSubTrackId = progress?.perFileState?.subtitleTrackId
-            if ((settings.subAutoLoad || externalSubtitles.isNotEmpty() || savedExternalSubs.isNotEmpty()) && isCurrentLoad()) {
-                if (awaitLoadSettled(targetUri, isCurrentLoad)) {
-                    suspend fun mountSubtitle(subUri: Uri, select: Boolean, title: String?) {
-                        currentCoroutineContext().ensureActive()
-                        if (!isCurrentLoad()) return
-                        subtitleRepository.openSubtitle(subUri) { subTarget ->
-                            if (!isCurrentLoad() || engine.currentUri.value != targetUri) {
-                                false
-                            } else {
-                                engine.trackManager.addSubtitle(
-                                    path = subTarget,
-                                    select = select,
-                                    title = title,
-                                )
-                                true
-                            }
-                        }
-                    }
-
-                    if (settings.subAutoLoad) {
-                        val subUris = subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)
-                        for (subUri in subUris) {
-                            if (!isCurrentLoad()) break
-                            mountSubtitle(subUri, select = true, title = null)
-                        }
-                    }
-                    for (sub in savedExternalSubs) {
-                        if (!isCurrentLoad()) break
-                        val file = externalSubtitleStore.resolveFile(sub) ?: continue
-                        engine.trackManager.addSubtitle(
-                            path = file.absolutePath,
-                            select = (savedSubTrackId != 0),
-                            title = sub.title,
-                        )
-                    }
-                    val orderedSubs = externalSubtitles.filter { !it.select } + externalSubtitles.filter { it.select }
-                    for (sub in orderedSubs) {
-                        if (!isCurrentLoad()) break
-                        mountSubtitle(sub.uri, select = sub.select, title = sub.title)
-                    }
-                }
-            }
-
-            val savedAudioTrackId = progress?.perFileState?.audioTrackId
-            val savedSecondarySubTrackId = progress?.perFileState?.secondarySubtitleTrackId?.takeIf { it > 0 }
-            val hasTrackPreferences = trackPreferenceHolder.hasPreferences() ||
-                listOf(savedAudioTrackId, savedSubTrackId, savedSecondarySubTrackId).any { it != null }
-            if (hasTrackPreferences && isCurrentLoad()) {
-                if (awaitLoadSettled(targetUri, isCurrentLoad)) {
-                    val tracks = engine.state.value.tracks
-                    val uriKey = targetUri.toString()
-                    val targetAudio = trackPreferenceHolder.resolveTrackId(TrackType.AUDIO, tracks, uriKey)
-                        ?: savedAudioTrackId
-                    if (targetAudio != null &&
-                        targetAudio > 0 &&
-                        tracks.any { it.type == TrackType.AUDIO && it.id == targetAudio && !it.isSelected }
-                    ) {
-                        engine.trackManager.selectTrack(TrackType.AUDIO, targetAudio)
-                    }
-                    if (externalSubtitles.none { it.select }) {
-                        val targetSub = trackPreferenceHolder.resolveTrackId(TrackType.SUBTITLE, tracks, uriKey)
-                            ?: savedSubTrackId
-                        if (targetSub != null) {
-                            if (targetSub <= 0) {
-                                if (tracks.any { it.type == TrackType.SUBTITLE && it.isSelected }) {
-                                    engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
-                                }
-                            } else if (tracks.any { it.type == TrackType.SUBTITLE && it.id == targetSub && !it.isSelected }) {
-                                engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
-                            }
-                        }
-                    }
-                    if (savedSecondarySubTrackId != null) {
-                        val currentTracks = engine.state.value.tracks
-                        val activePrimarySubId = currentTracks
-                            .firstOrNull { it.type == TrackType.SUBTITLE && it.isSelected }
-                            ?.id
-                            ?: 0
-                        if (isEligibleSecondarySubtitle(currentTracks, activePrimarySubId, savedSecondarySubTrackId)) {
-                            engine.trackManager.selectSecondarySubtitle(savedSecondarySubTrackId)
-                        }
-                    }
-                }
+        if (subAutoLoad) {
+            for (subUri in subtitleRepository.findCompanionSubtitles(targetUri, resolvedTitle)) {
+                if (!isCurrentLoad()) break
+                mountSubtitle(targetUri, subUri, select = true, title = null, isCurrentLoad = isCurrentLoad)
             }
         }
-        serviceLauncher.start()
-        return job
+        for (sub in savedExternalSubs) {
+            if (!isCurrentLoad()) break
+            val file = externalSubtitleStore.resolveFile(sub) ?: continue
+            engine.trackManager.addSubtitle(
+                path = file.absolutePath,
+                select = savedSubTrackId != 0,
+                title = sub.title,
+            )
+        }
+        val orderedSubs = externalSubtitles.filter { !it.select } + externalSubtitles.filter { it.select }
+        for (sub in orderedSubs) {
+            if (!isCurrentLoad()) break
+            mountSubtitle(targetUri, sub.uri, select = sub.select, title = sub.title, isCurrentLoad = isCurrentLoad)
+        }
+    }
+
+    private suspend fun mountSubtitle(
+        targetUri: Uri,
+        subUri: Uri,
+        select: Boolean,
+        title: String?,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentLoad()) return
+        subtitleRepository.openSubtitle(subUri) { subTarget ->
+            if (!isCurrentLoad() || engine.currentUri.value != targetUri) {
+                false
+            } else {
+                engine.trackManager.addSubtitle(path = subTarget, select = select, title = title)
+                true
+            }
+        }
+    }
+
+    private suspend fun applySavedTrackPreferences(
+        targetUri: Uri,
+        savedState: dev.gyro.core.model.PerFilePlaybackState?,
+        externalSubtitles: List<ExternalSubtitle>,
+        isCurrentLoad: () -> Boolean,
+    ) {
+        val savedAudioTrackId = savedState?.audioTrackId
+        val savedSubTrackId = savedState?.subtitleTrackId
+        val savedSecondarySubTrackId = savedState?.secondarySubtitleTrackId?.takeIf { it > 0 }
+        val hasTrackPreferences = trackPreferenceHolder.hasPreferences() ||
+            listOf(savedAudioTrackId, savedSubTrackId, savedSecondarySubTrackId).any { it != null }
+        if (!hasTrackPreferences || !isCurrentLoad() || !awaitLoadSettled(targetUri, isCurrentLoad)) return
+
+        val tracks = engine.state.value.tracks
+        val uriKey = targetUri.toString()
+        val targetAudio = trackPreferenceHolder.resolveTrackId(TrackType.AUDIO, tracks, uriKey) ?: savedAudioTrackId
+        if (shouldSelectPositiveTrack(tracks, TrackType.AUDIO, targetAudio)) {
+            engine.trackManager.selectTrack(TrackType.AUDIO, targetAudio!!)
+        }
+        if (externalSubtitles.none { it.select }) {
+            val targetSub = trackPreferenceHolder.resolveTrackId(TrackType.SUBTITLE, tracks, uriKey) ?: savedSubTrackId
+            applyPrimarySubtitleSelection(tracks, targetSub)
+        }
+        if (savedSecondarySubTrackId != null) {
+            val currentTracks = engine.state.value.tracks
+            val activePrimarySubId = currentTracks.firstOrNull {
+                it.type == TrackType.SUBTITLE && it.isSelected
+            }?.id ?: 0
+            if (isEligibleSecondarySubtitle(currentTracks, activePrimarySubId, savedSecondarySubTrackId)) {
+                engine.trackManager.selectSecondarySubtitle(savedSecondarySubTrackId)
+            }
+        }
+    }
+
+    private fun shouldSelectPositiveTrack(tracks: List<TrackInfo>, type: TrackType, trackId: Int?): Boolean {
+        if (trackId == null || trackId <= 0) return false
+        return tracks.any { it.type == type && it.id == trackId && !it.isSelected }
+    }
+
+    private fun applyPrimarySubtitleSelection(tracks: List<TrackInfo>, targetSub: Int?) {
+        if (targetSub == null) return
+        if (targetSub <= 0) {
+            if (tracks.any { it.type == TrackType.SUBTITLE && it.isSelected }) {
+                engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
+            }
+        } else if (shouldSelectPositiveTrack(tracks, TrackType.SUBTITLE, targetSub)) {
+            engine.trackManager.selectTrack(TrackType.SUBTITLE, targetSub)
+        }
     }
 
     private fun isEligibleSecondarySubtitle(
