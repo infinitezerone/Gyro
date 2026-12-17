@@ -155,24 +155,43 @@ internal fun isInControlsBrightnessVolumeGuardZone(
     val w = containerSize.width.toFloat()
     val h = containerSize.height.toFloat()
     val isPortrait = !(metrics.isLandscapeLayout ?: (containerSize.width >= containerSize.height))
-
     return if (isPortrait) {
-        val inTopGuard = metrics.portraitTopGuardPx > 0f && downPosition.y < metrics.portraitTopGuardPx
-        val inBottomGuard = metrics.portraitBottomGuardPx > 0f && downPosition.y > h - metrics.portraitBottomGuardPx
-        val inSideButtonGuard =
-            metrics.portraitSideGuardWidthPx > 0f &&
-                metrics.portraitSideGuardTopFromBottomPx > metrics.portraitSideGuardBottomFromBottomPx &&
-                (downPosition.x < metrics.portraitSideGuardWidthPx || downPosition.x > w - metrics.portraitSideGuardWidthPx) &&
-                downPosition.y in (h - metrics.portraitSideGuardTopFromBottomPx)..(h - metrics.portraitSideGuardBottomFromBottomPx)
-        inTopGuard || inBottomGuard || inSideButtonGuard
+        isInPortraitGuardZone(downPosition, w, h, metrics)
     } else {
-        val inTopGuard = metrics.landscapeTopGuardPx > 0f && downPosition.y < metrics.landscapeTopGuardPx
-        val inBottomGuard = metrics.landscapeBottomGuardPx > 0f && downPosition.y > h - metrics.landscapeBottomGuardPx
-        val inSideButtonGuard =
-            metrics.landscapeSideGuardWidthPx > 0f &&
-                metrics.landscapeSideGuardHalfHeightPx > 0f &&
-                (downPosition.x < metrics.landscapeSideGuardWidthPx || downPosition.x > w - metrics.landscapeSideGuardWidthPx) &&
-                abs(downPosition.y - h / 2f) <= metrics.landscapeSideGuardHalfHeightPx
-        inTopGuard || inBottomGuard || inSideButtonGuard
+        isInLandscapeGuardZone(downPosition, w, h, metrics)
     }
+}
+
+private fun isInPortraitGuardZone(
+    downPosition: Offset,
+    widthPx: Float,
+    heightPx: Float,
+    metrics: ControlsGestureGuardMetrics,
+): Boolean {
+    val inTopGuard = metrics.portraitTopGuardPx > 0f && downPosition.y < metrics.portraitTopGuardPx
+    val inBottomGuard = metrics.portraitBottomGuardPx > 0f && downPosition.y > heightPx - metrics.portraitBottomGuardPx
+    if (inTopGuard || inBottomGuard) return true
+    if (metrics.portraitSideGuardWidthPx <= 0f) return false
+    if (metrics.portraitSideGuardTopFromBottomPx <= metrics.portraitSideGuardBottomFromBottomPx) return false
+    val inHorizontalBand =
+        downPosition.x < metrics.portraitSideGuardWidthPx || downPosition.x > widthPx - metrics.portraitSideGuardWidthPx
+    val inVerticalBand =
+        downPosition.y in (heightPx - metrics.portraitSideGuardTopFromBottomPx)..(heightPx - metrics.portraitSideGuardBottomFromBottomPx)
+    return inHorizontalBand && inVerticalBand
+}
+
+private fun isInLandscapeGuardZone(
+    downPosition: Offset,
+    widthPx: Float,
+    heightPx: Float,
+    metrics: ControlsGestureGuardMetrics,
+): Boolean {
+    val inTopGuard = metrics.landscapeTopGuardPx > 0f && downPosition.y < metrics.landscapeTopGuardPx
+    val inBottomGuard = metrics.landscapeBottomGuardPx > 0f && downPosition.y > heightPx - metrics.landscapeBottomGuardPx
+    if (inTopGuard || inBottomGuard) return true
+    if (metrics.landscapeSideGuardWidthPx <= 0f || metrics.landscapeSideGuardHalfHeightPx <= 0f) return false
+    val inHorizontalBand =
+        downPosition.x < metrics.landscapeSideGuardWidthPx || downPosition.x > widthPx - metrics.landscapeSideGuardWidthPx
+    val inVerticalBand = abs(downPosition.y - heightPx / 2f) <= metrics.landscapeSideGuardHalfHeightPx
+    return inHorizontalBand && inVerticalBand
 }

@@ -10,9 +10,11 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.positionChange
@@ -135,36 +137,38 @@ class PlayerGestureNode(
         doubleTapJob = null
     }
 
+    private inner class GestureSequenceState(
+        val downPosition: Offset,
+        val containerSize: IntSize,
+        val touchSlop: Float,
+        val isEdgeExclusion: Boolean,
+        val isOutsidePortraitActiveZone: Boolean,
+        val isInGuardZone: Boolean,
+        initialDragStartPosMs: Long,
+    ) {
+        var phase: Phase = Phase.Pending
+        var rotationUnlocked = false
+        var accumulatedRotation = 0f
+        var dragStartPosMs = initialDragStartPosMs
+        var lastSeekTargetMs = initialDragStartPosMs
+        var seekAnchorX = 0f
+        var longPressJob: Job? = null
+        var completedNormally = false
+
+        fun cancelLongPress() {
+            longPressJob?.cancel()
+            longPressJob = null
+        }
+    }
+
     private suspend fun PointerInputScope.detectGestures() {
         awaitEachGesture {
             if (config.isLocked) {
-                // In locked mode, only single tap to toggle controls / unlock button
-                awaitFirstDown(requireUnconsumed = true)
-                val up = waitForUpOrCancellation()
-                if (up != null) {
-                    callbacks.onSingleTap()
-                }
+                awaitLockedModeTap()
                 return@awaitEachGesture
             }
-
             if (!config.isPlaybackReadyForGestures) {
-                // Error / first-frame init: never enter double-tap / seek / brightness / volume /
-                // zoom. This branch only watches for a clean tap to show controls and consumes
-                // nothing, so a configured SWITCH_VIDEO pager can still own vertical drags; if the
-                // user configured BRIGHTNESS_AND_VOLUME, no handler claims the drag and nothing
-                // happens - do not silently turn it into a feed swipe.
-                val down = awaitFirstDown(requireUnconsumed = true)
-                var drift = 0f
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!pointer.pressed) break
-                    val delta = pointer.position - down.position
-                    drift = maxOf(drift, hypot(delta.x, delta.y))
-                }
-                if (drift <= viewConfiguration.touchSlop) {
-                    callbacks.onSingleTap()
-                }
+                awaitNotReadyTap()
                 return@awaitEachGesture
             }
 
@@ -173,473 +177,447 @@ class PlayerGestureNode(
             val downTimestamp = SystemClock.uptimeMillis()
             val downPosition = down.position
             val touchSlop = viewConfiguration.touchSlop
-            val isEdgeExclusion = downPosition.x < config.edgeExclusionPx ||
-                    downPosition.x > size.width - config.edgeExclusionPx
-
-            val isPortrait = size.width < size.height
-
-            // 竖屏手势安全区约束（防系统边缘误触）：
-            // 仅排除顶部状态栏/下拉通知栏区域 (48dp) 与底部全面屏手势横条区域 (56dp)，
-            // 画面主体及上下黑边区域（即用户单手握持时大拇指自然落点的舒适区）均全面开放手势支持。
-            val isOutsidePortraitActiveZone = if (isPortrait) {
-                val topExclusion = with(this) { 48.dp.toPx() }
-                val bottomExclusion = with(this) { 56.dp.toPx() }
-                downPosition.y < topExclusion || downPosition.y > size.height - bottomExclusion
-            } else {
-                false
-            }
-            val isInControlsBrightnessVolumeGuardZone = isInControlsBrightnessVolumeGuardZone(
+            val isOutsidePortraitActiveZone = isOutsidePortraitZone(downPosition, size.height)
+            val state = GestureSequenceState(
                 downPosition = downPosition,
                 containerSize = size,
-                controlsVisible = callbacks.areControlsVisible(),
-                metrics = callbacks.getControlsGestureGuardMetrics()
+                touchSlop = touchSlop,
+                isEdgeExclusion = downPosition.x < config.edgeExclusionPx ||
+                    downPosition.x > size.width - config.edgeExclusionPx,
+                isOutsidePortraitActiveZone = isOutsidePortraitActiveZone,
+                isInGuardZone = isInControlsBrightnessVolumeGuardZone(
+                    downPosition = downPosition,
+                    containerSize = size,
+                    controlsVisible = callbacks.areControlsVisible(),
+                    metrics = callbacks.getControlsGestureGuardMetrics(),
+                ),
+                initialDragStartPosMs = callbacks.getCurrentPositionMs(),
             )
+            state.longPressJob = launchLongPressIfEligible(state)
 
-            var phase: Phase = Phase.Pending
-            var rotationUnlocked = false
-            var accumulatedRotation = 0f
-            var dragStartPosMs = callbacks.getCurrentPositionMs()
-            var lastSeekTargetMs = dragStartPosMs
-            // Pointer x where the seek was committed; the seek delta is measured from here so the
-            // preview opens exactly on the current playhead instead of one touch-slop further along.
-            var seekAnchorX = 0f
-
-            // Start long press detection
-            var longPressJob: Job? = if (
-                config.isLongPressSpeedEnabled &&
-                !isOutsidePortraitActiveZone &&
-                callbacks.isPlaying()
-            ) {
-                coroutineScope.launch {
-                    delay(config.longPressTimeoutMs)
-                    if (
-                        phase == Phase.Pending &&
-                        callbacks.isPlaying() &&
-                        !callbacks.isPanningEnabled()
-                    ) {
-                        phase = Phase.SpeedBoost
-                        callbacks.onFastForwardStart(config.longPressSpeed)
-                        callbacks.hud?.begin(GestureHudState.Speed(config.longPressSpeed))
-                    }
-                }
-            } else null
-
-            var completedNormally = false
+            var shouldEvaluateTap = false
             try {
-                while (true) {
-                val event = awaitPointerEvent()
-                val pressedPointers = event.changes.filter { it.pressed && !it.isConsumed }
-
-                if (pressedPointers.isEmpty()) {
-                    // All fingers lifted or consumed by overlay
-                    break
-                }
-
-                // 1. Pinch-to-zoom may only claim the sequence while no drag mode is committed.
-                // A committed single-finger drag (seek / brightness / volume) owns the whole sequence:
-                // extra touches anywhere on the screen must not interrupt it. PAN_ZOOM is the one
-                // exception, because adding a finger to an already-zoomed picture is a pinch.
-                val currentDrag = phase as? Phase.Dragging
-                val canClaimPinch = currentDrag == null || currentDrag.mode == DragMode.PAN_ZOOM
-                if (phase != Phase.Zooming && pressedPointers.size >= 2 && canClaimPinch) {
-                    val wasBoosting = phase == Phase.SpeedBoost
-                    // A committed pan hands the sequence over to the pinch.
-                    phase = Phase.Zooming
-                    cancelTapTimers()
-                    longPressJob?.cancel()
-                    longPressJob = null
-                    if (wasBoosting) {
-                        callbacks.onFastForwardEnd()
-                        callbacks.hud?.end()
-                    }
-                }
-
-                // 2. Pinch/pan owns the sequence until every finger is released.
-                if (phase == Phase.Zooming) {
-                    if (config.isZoomEnabled) {
-                        val zoomChange = event.calculateZoom()
-                        val panChange = event.calculatePan()
-                        val rawRotationChange = event.calculateRotation()
-                        val rotationChange = if (rotationUnlocked) {
-                            rawRotationChange
-                        } else {
-                            accumulatedRotation += rawRotationChange
-                            if (kotlin.math.abs(accumulatedRotation) >= ROTATION_SLOP_DEGREES) {
-                                rotationUnlocked = true
-                                accumulatedRotation - kotlin.math.sign(accumulatedRotation) * ROTATION_SLOP_DEGREES
-                            } else {
-                                0f
-                            }
-                        }
-                        val centroid = event.calculateCentroid(useCurrent = false)
-
-                        if (zoomChange != 1f || panChange != Offset.Zero || rotationChange != 0f) {
-                            val effectiveCentroid = if (centroid != Offset.Unspecified) {
-                                centroid
-                            } else {
-                                Offset(size.width / 2f, size.height / 2f)
-                            }
-                            callbacks.onZoomPan(zoomChange, panChange, effectiveCentroid, true, rotationChange)
-                        }
-                    }
-
-                    event.changes.forEach {
-                        if (it.positionChanged()) {
-                            it.consume()
-                        }
-                    }
-                    continue
-                }
-
-                // 3. A committed drag swallows every other pointer, including fingers that just went
-                // down: they must neither zoom the picture nor scroll the parent pager.
-                val dragging = phase as? Phase.Dragging
-                if (dragging != null) {
-                    event.changes.forEach { change ->
-                        if (change.id != dragging.owner) change.consume()
-                    }
-                }
-
-                // 4. Single Pointer Handling — only the owner may drive the drag.
-                val pointer = if (dragging != null) {
-                    pressedPointers.firstOrNull { it.id == dragging.owner }
-                } else {
-                    pressedPointers.firstOrNull()
-                }
-                if (pointer == null) {
-                    // The owner lifted while another finger is still down. End the drag here instead of
-                    // letting the remaining pointer inherit it, otherwise the playhead would jump to
-                    // wherever that finger happens to be.
-                    event.changes.forEach { it.consume() }
-                    break
-                }
-                if (phase == Phase.SpeedBoost) {
-                    pointer.consume()
-                    continue
-                }
-
-                val dragDelta = pointer.position - downPosition
-                val dist = hypot(dragDelta.x, dragDelta.y)
-
-                // Touch slop is the last moment a tap can still become a drag. Crossing it commits the
-                // sequence to Arbitrating (or straight to a pan while zoomed), which is what makes the
-                // tap handling below unreachable.
-                if (phase == Phase.Pending && dist > touchSlop) {
-                    cancelTapTimers()
-                    longPressJob?.cancel()
-                    longPressJob = null
-                    phase = if (config.isZoomEnabled && callbacks.isPanningEnabled() && !isOutsidePortraitActiveZone) {
-                        // Zoomed in: single finger drag smoothly pans the zoomed video content
-                        callbacks.onZoomPan(1.0f, dragDelta, pointer.position, false)
-                        Phase.Dragging(pointer.id, DragMode.PAN_ZOOM)
-                    } else {
-                        Phase.Arbitrating
-                    }
-                }
-
-                // Direction is re-decided on every event until one axis wins instead of being
-                // locked once at the touch-slop crossing. A thumb arc starts diagonally: dx 6 / dy 5
-                // fails a 1.5x dominance test, and taking that single answer as final discarded the
-                // whole swipe with no way to recover, which read as "the screen needs a long, straight
-                // drag before it reacts". Ambiguity now just postpones the decision.
-                //
-                // While the filmstrip is open the panel owns the timeline: it has its own origin and
-                // its own mapping, and a screen swipe would overwrite the target it is showing from a
-                // second, unrelated scale. One gate for both axes keeps the mode honest.
-                if (phase == Phase.Arbitrating &&
-                    !isEdgeExclusion &&
-                    !isOutsidePortraitActiveZone &&
-                    !callbacks.isPreciseSeeking()
-                ) {
-                    when (resolveDragAxis(dragDelta.x, dragDelta.y, touchSlop, config.isSeekEnabled)) {
-                        DragAxis.HORIZONTAL -> {
-                            dragStartPosMs = callbacks.getCurrentPositionMs()
-                            lastSeekTargetMs = dragStartPosMs
-                            // Anchor the mapping on the finger position that committed the seek, not on
-                            // the down point. Measuring from the down point made the first preview frame
-                            // carry the whole touch-slop travel as a seek delta, so a 2h film opened the
-                            // HUD ~65s ahead of the playhead instead of at the current position.
-                            seekAnchorX = pointer.position.x
-                            phase = Phase.Dragging(pointer.id, DragMode.HORIZONTAL_SEEK)
-                            callbacks.onSeekStart(dragStartPosMs)
-                        }
-                        DragAxis.VERTICAL -> {
-                            if (config.verticalSwipeMode == dev.gyro.core.model.VerticalSwipeMode.SWITCH_VIDEO) {
-                                // Yield vertical drag to parent VerticalPager for native TikTok feed scrolling
-                                cancelTapTimers()
-                                longPressJob?.cancel()
-                                longPressJob = null
-                                return@awaitEachGesture
-                            }
-                            if (!isInControlsBrightnessVolumeGuardZone) {
-                                val mode = resolveVerticalDragMode(
-                                    isLeftSide = downPosition.x < size.width / 2f,
-                                    swapVolumeAndBrightness = config.swapVolumeAndBrightness,
-                                    brightnessEnabled = config.isBrightnessEnabled,
-                                    volumeEnabled = config.isVolumeEnabled,
-                                )
-                                phase = when (mode) {
-                                    DragMode.VERTICAL_BRIGHTNESS -> {
-                                        callbacks.onBrightnessStart()
-                                        Phase.Dragging(pointer.id, mode)
-                                    }
-                                    DragMode.VERTICAL_VOLUME -> {
-                                        callbacks.onVolumeStart()
-                                        Phase.Dragging(pointer.id, mode)
-                                    }
-                                    else -> Phase.Arbitrating
-                                }
-                            }
-                        }
-                        null -> Unit
-                    }
-                }
-
-                val mode = (phase as? Phase.Dragging)?.mode
-                if (mode != null) {
-                    val posChange = pointer.positionChange()
-                    when (mode) {
-                        DragMode.PAN_ZOOM -> {
-                            pointer.consume()
-                            if (posChange != Offset.Zero) {
-                                callbacks.onZoomPan(1.0f, posChange, pointer.position, false)
-                            }
-                        }
-                        DragMode.HORIZONTAL_SEEK -> {
-                            pointer.consume()
-                            val totalDur = callbacks.getDurationMs()
-                            if (totalDur > 0L) {
-                                val deltaX = pointer.position.x - seekAnchorX
-                                val deltaRatio = (deltaX / size.width).coerceIn(-1f, 1f)
-                                // How much of the timeline one full screen width of travel covers.
-                                // The old table scaled 0.35-1.0 of the duration per screen, which on a
-                                // 45 minute episode worked out to ~2.5 minutes per centimetre and ~5
-                                // minutes on a feature: every small correction overshot, and the HUD
-                                // ran through targets faster than the eye could follow. A weak
-                                // proportional span keeps long films traversable without making the
-                                // short ones twitchy.
-                                val seekSpan = seekSpanMs(totalDur)
-                                val deltaMs = (deltaRatio * seekSpan * config.seekSensitivity).toLong()
-                                val targetMs = (dragStartPosMs + deltaMs).coerceIn(0L, totalDur)
-                                lastSeekTargetMs = targetMs
-                                callbacks.onSeekUpdate(targetMs, totalDur)
-                            }
-                        }
-                        DragMode.VERTICAL_BRIGHTNESS -> {
-                            pointer.consume()
-                            val dragSpan = verticalGestureSpanPx(size.width.toFloat(), size.height.toFloat())
-                            val deltaY = downPosition.y - pointer.position.y
-                            val deltaRatio = (deltaY / dragSpan) * config.brightnessSensitivity
-                            callbacks.onBrightnessUpdate(deltaRatio)
-                        }
-                        DragMode.VERTICAL_VOLUME -> {
-                            pointer.consume()
-                            val dragSpan = verticalGestureSpanPx(size.width.toFloat(), size.height.toFloat())
-                            val deltaY = downPosition.y - pointer.position.y
-                            val deltaRatio = (deltaY / dragSpan) * config.volumeSensitivity
-                            callbacks.onVolumeUpdate(deltaRatio)
-                        }
-                        else -> {
-                            // Ignored edge drag
-                        }
-                    }
-                }
-            }
-
-            // Gesture Ended (All pointers up)
-            longPressJob?.cancel()
-            longPressJob = null
-
-            // Gesture Ended (All pointers up): one branch per phase, so end handling and the state
-            // that produced it cannot drift apart.
-            when (val ended = phase) {
-                Phase.SpeedBoost -> {
-                    callbacks.onFastForwardEnd()
-                    callbacks.hud?.end()
-                    completedNormally = true
+                val yieldedToPager = trackActiveGestureLoop(state)
+                if (yieldedToPager) {
+                    state.completedNormally = true
                     return@awaitEachGesture
                 }
-
-                Phase.Zooming -> {
-                    // Pinch-to-zoom ended cleanly. Reset tap state so it never false-triggers double tap.
-                    cancelTapTimers()
-                    if (config.isZoomEnabled) {
-                        callbacks.onSettleZoom()
-                    }
-                    completedNormally = true
-                    return@awaitEachGesture
-                }
-
-                Phase.Arbitrating -> {
-                    // Slop was crossed but no handler claimed the drag (edge zone, disabled feature, or
-                    // a diagonal that never resolved). The tap is already gone; there is nothing to commit.
-                    cancelTapTimers()
-                    completedNormally = true
-                    return@awaitEachGesture
-                }
-
-                is Phase.Dragging -> {
-                    cancelTapTimers()
-                    if (ended.mode == DragMode.HORIZONTAL_SEEK) {
-                        callbacks.onSeekEnd(lastSeekTargetMs)
-                    }
-                    // 亮度 / 音量 / 倍速的 HUD 由 begin 常驻，必须在这里成对收尾；
-                    // 拖动进度的顶部时间已由 scrubState 驱动，这里不会重复。
-                    callbacks.hud?.end()
-                    completedNormally = true
-                    return@awaitEachGesture
-                }
-
-                // A clean tap: fall through to tap & double-tap processing.
-                Phase.Pending -> Unit
-            }
-            completedNormally = true
+                shouldEvaluateTap = finishEndedPhase(state)
+                state.completedNormally = true
             } finally {
-                if (!completedNormally) {
-                    longPressJob?.cancel()
-                    longPressJob = null
-                    when (val interrupted = phase) {
-                        Phase.SpeedBoost -> {
-                            callbacks.onFastForwardEnd()
-                            callbacks.hud?.end()
-                        }
-                        Phase.Zooming -> {
-                            if (config.isZoomEnabled) {
-                                callbacks.onSettleZoom()
-                            }
-                        }
-                        is Phase.Dragging -> {
-                            if (interrupted.mode == DragMode.HORIZONTAL_SEEK) {
-                                callbacks.onSeekEnd(lastSeekTargetMs)
-                            }
-                            callbacks.hud?.end()
-                        }
-                        Phase.Pending, Phase.Arbitrating -> Unit
-                    }
+                if (!state.completedNormally) {
+                    cleanupInterruptedGesture(state)
                 }
             }
 
-            // Tap & Double-Tap Processing (Only for clean single-finger taps without movement)
-            val now = SystemClock.uptimeMillis()
-            if (now - downTimestamp >= config.longPressTimeoutMs) {
-                return@awaitEachGesture
-            }
-            val timeDelta = now - lastTapTimestamp
-            val tapDist = hypot(downPosition.x - lastTapPosition.x, downPosition.y - lastTapPosition.y)
-            val isDoubleTapAccumulating = doubleTapJob?.isActive == true && doubleTapSide != null
-            val thirdW = size.width / 3f
-            val isLeftSide = downPosition.x < thirdW
-            val isRightSide = downPosition.x > size.width - thirdW
-            val isSameAccumulatingSide = (isLeftSide && doubleTapSide == DoubleTapSide.LEFT) ||
-                (isRightSide && doubleTapSide == DoubleTapSide.RIGHT)
-
-            if (callbacks.isPreciseSeeking()) {
-                // When filmstrip precise seeking is open, tapping blank area immediately dismisses it without double-tap delay!
-                singleTapJob?.cancel()
-                singleTapJob = null
-                lastTapTimestamp = 0L
-                callbacks.onSingleTap()
-                return@awaitEachGesture
-            }
-
-            if (isDoubleTapAccumulating && isSameAccumulatingSide && !isOutsidePortraitActiveZone && config.isDoubleTapSeekEnabled) {
-                // Subsequent single taps within active accumulation window: increment/decrement directly!
-                singleTapJob?.cancel()
-                singleTapJob = null
-                lastTapTimestamp = 0L
-
-                accumulatedSeconds += config.doubleTapSeekSeconds
-                val currentSide = doubleTapSide ?: (if (isLeftSide) DoubleTapSide.LEFT else DoubleTapSide.RIGHT)
-                callbacks.hud?.flash(GestureHudState.DoubleTap(currentSide, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
-
-                doubleTapJob?.cancel()
-                doubleTapJob = coroutineScope.launch {
-                    delay(DOUBLE_TAP_COMMIT_DELAY_MS)
-                    val seekDelta = if (currentSide == DoubleTapSide.LEFT) {
-                        -accumulatedSeconds * 1000L
-                    } else {
-                        accumulatedSeconds * 1000L
-                    }
-                    callbacks.onDoubleTapSeek(seekDelta)
-                    accumulatedSeconds = 0
-                    doubleTapSide = null
-                }
-                return@awaitEachGesture
-            }
-
-            if (timeDelta in 40L..config.doubleTapTimeoutMs && tapDist < touchSlop * 3.5f) {
-                // Detected Double-Tap!
-                singleTapJob?.cancel()
-                singleTapJob = null
-                lastTapTimestamp = 0L
-
-                if (isOutsidePortraitActiveZone) {
-                    // 竖屏黑边区域双击不触发快进快退，保持画面静止
-                    return@awaitEachGesture
-                }
-
-                if (isLeftSide && config.isDoubleTapSeekEnabled) {
-                    // Left double-tap (Seek Backward)
-                    val stepSeconds = config.doubleTapSeekSeconds
-                    accumulatedSeconds = stepSeconds
-                    doubleTapSide = DoubleTapSide.LEFT
-                    callbacks.hud?.flash(GestureHudState.DoubleTap(DoubleTapSide.LEFT, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
-
-                    doubleTapJob?.cancel()
-                    doubleTapJob = coroutineScope.launch {
-                        delay(DOUBLE_TAP_COMMIT_DELAY_MS)
-                        callbacks.onDoubleTapSeek(-accumulatedSeconds * 1000L)
-                        accumulatedSeconds = 0
-                        doubleTapSide = null
-                    }
-                } else if (isRightSide && config.isDoubleTapSeekEnabled) {
-                    // Right double-tap (Seek Forward)
-                    val stepSeconds = config.doubleTapSeekSeconds
-                    accumulatedSeconds = stepSeconds
-                    doubleTapSide = DoubleTapSide.RIGHT
-                    callbacks.hud?.flash(GestureHudState.DoubleTap(DoubleTapSide.RIGHT, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
-
-                    doubleTapJob?.cancel()
-                    doubleTapJob = coroutineScope.launch {
-                        delay(DOUBLE_TAP_COMMIT_DELAY_MS)
-                        callbacks.onDoubleTapSeek(accumulatedSeconds * 1000L)
-                        accumulatedSeconds = 0
-                        doubleTapSide = null
-                    }
-                } else if (config.isDoubleTapPlayPauseEnabled) {
-                    // Center double-tap (Play/Pause)
-                    callbacks.onDoubleTapPlayPause()
-                }
-            } else {
-                // First tap
-                if (isDoubleTapAccumulating) {
-                    // Tap occurred outside current accumulation side; commit pending seek immediately
-                    doubleTapJob?.cancel()
-                    doubleTapJob = null
-                    val currentSide = doubleTapSide
-                    if (currentSide != null && accumulatedSeconds > 0) {
-                        val seekDelta = if (currentSide == DoubleTapSide.LEFT) {
-                            -accumulatedSeconds * 1000L
-                        } else {
-                            accumulatedSeconds * 1000L
-                        }
-                        callbacks.onDoubleTapSeek(seekDelta)
-                    }
-                    accumulatedSeconds = 0
-                    doubleTapSide = null
-                    // 双击窗口已关闭且 seek 已提交：提示立即收起，与改造前一致。
-                    callbacks.hud?.hide()
-                }
-
-                lastTapTimestamp = now
-                lastTapPosition = downPosition
-                singleTapJob?.cancel()
-                singleTapJob = coroutineScope.launch {
-                    delay(config.singleTapDelayMs)
-                    callbacks.onSingleTap()
-                }
+            if (shouldEvaluateTap) {
+                processCleanTap(
+                    downTimestamp = downTimestamp,
+                    downPosition = downPosition,
+                    touchSlop = touchSlop,
+                    containerSize = size,
+                    isOutsidePortraitActiveZone = isOutsidePortraitActiveZone,
+                )
             }
         }
+    }
+
+    private suspend fun AwaitPointerEventScope.awaitLockedModeTap() {
+        awaitFirstDown(requireUnconsumed = true)
+        if (waitForUpOrCancellation() != null) {
+            callbacks.onSingleTap()
+        }
+    }
+
+    private suspend fun AwaitPointerEventScope.awaitNotReadyTap() {
+        // Error / first-frame init: never enter double-tap / seek / brightness / volume / zoom.
+        val down = awaitFirstDown(requireUnconsumed = true)
+        var drift = 0f
+        while (true) {
+            val event = awaitPointerEvent()
+            val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!pointer.pressed) break
+            val delta = pointer.position - down.position
+            drift = maxOf(drift, hypot(delta.x, delta.y))
+        }
+        if (drift <= viewConfiguration.touchSlop) {
+            callbacks.onSingleTap()
+        }
+    }
+
+    private fun PointerInputScope.isOutsidePortraitZone(downPosition: Offset, height: Int): Boolean {
+        if (size.width >= height) return false
+        val topExclusion = with(this) { 48.dp.toPx() }
+        val bottomExclusion = with(this) { 56.dp.toPx() }
+        return downPosition.y < topExclusion || downPosition.y > height - bottomExclusion
+    }
+
+    private fun launchLongPressIfEligible(state: GestureSequenceState): Job? {
+        if (!config.isLongPressSpeedEnabled || state.isOutsidePortraitActiveZone || !callbacks.isPlaying()) {
+            return null
+        }
+        return coroutineScope.launch {
+            delay(config.longPressTimeoutMs)
+            if (state.phase == Phase.Pending && callbacks.isPlaying() && !callbacks.isPanningEnabled()) {
+                state.phase = Phase.SpeedBoost
+                callbacks.onFastForwardStart(config.longPressSpeed)
+                callbacks.hud?.begin(GestureHudState.Speed(config.longPressSpeed))
+            }
+        }
+    }
+
+    private suspend fun AwaitPointerEventScope.trackActiveGestureLoop(state: GestureSequenceState): Boolean {
+        while (true) {
+            val event = awaitPointerEvent()
+            val pressedPointers = event.changes.filter { it.pressed && !it.isConsumed }
+            if (pressedPointers.isEmpty()) return false
+
+            maybeEnterPinchZoom(state, pressedPointers.size)
+            if (state.phase == Phase.Zooming) {
+                dispatchPinchZoom(event, state)
+                continue
+            }
+
+            val dragging = state.phase as? Phase.Dragging
+            if (dragging != null) {
+                event.changes.forEach { change ->
+                    if (change.id != dragging.owner) change.consume()
+                }
+            }
+
+            val pointer = if (dragging != null) {
+                pressedPointers.firstOrNull { it.id == dragging.owner }
+            } else {
+                pressedPointers.firstOrNull()
+            }
+            if (pointer == null) {
+                event.changes.forEach { it.consume() }
+                return false
+            }
+            if (state.phase == Phase.SpeedBoost) {
+                pointer.consume()
+                continue
+            }
+
+            val dragDelta = pointer.position - state.downPosition
+            maybeCommitSlopPhase(state, pointer, dragDelta)
+            if (maybeClaimDragAxis(state, pointer, dragDelta)) {
+                return true
+            }
+            (state.phase as? Phase.Dragging)?.mode?.let { mode ->
+                dispatchDraggingMove(state, pointer, mode)
+            }
+        }
+    }
+
+    private fun maybeEnterPinchZoom(state: GestureSequenceState, pressedCount: Int) {
+        val currentDrag = state.phase as? Phase.Dragging
+        val canClaimPinch = currentDrag == null || currentDrag.mode == DragMode.PAN_ZOOM
+        if (state.phase != Phase.Zooming && pressedCount >= 2 && canClaimPinch) {
+            val wasBoosting = state.phase == Phase.SpeedBoost
+            state.phase = Phase.Zooming
+            cancelTapTimers()
+            state.cancelLongPress()
+            if (wasBoosting) {
+                callbacks.onFastForwardEnd()
+                callbacks.hud?.end()
+            }
+        }
+    }
+
+    private fun dispatchPinchZoom(event: PointerEvent, state: GestureSequenceState) {
+        if (config.isZoomEnabled) {
+            val zoomChange = event.calculateZoom()
+            val panChange = event.calculatePan()
+            val rawRotationChange = event.calculateRotation()
+            val rotationChange = if (state.rotationUnlocked) {
+                rawRotationChange
+            } else {
+                state.accumulatedRotation += rawRotationChange
+                if (kotlin.math.abs(state.accumulatedRotation) >= ROTATION_SLOP_DEGREES) {
+                    state.rotationUnlocked = true
+                    state.accumulatedRotation - kotlin.math.sign(state.accumulatedRotation) * ROTATION_SLOP_DEGREES
+                } else {
+                    0f
+                }
+            }
+            val centroid = event.calculateCentroid(useCurrent = false)
+            if (zoomChange != 1f || panChange != Offset.Zero || rotationChange != 0f) {
+                val effectiveCentroid = if (centroid != Offset.Unspecified) {
+                    centroid
+                } else {
+                    Offset(state.containerSize.width / 2f, state.containerSize.height / 2f)
+                }
+                callbacks.onZoomPan(zoomChange, panChange, effectiveCentroid, true, rotationChange)
+            }
+        }
+        event.changes.forEach { if (it.positionChanged()) it.consume() }
+    }
+
+    private fun maybeCommitSlopPhase(
+        state: GestureSequenceState,
+        pointer: PointerInputChange,
+        dragDelta: Offset,
+    ) {
+        if (state.phase != Phase.Pending || hypot(dragDelta.x, dragDelta.y) <= state.touchSlop) return
+        cancelTapTimers()
+        state.cancelLongPress()
+        state.phase = if (config.isZoomEnabled && callbacks.isPanningEnabled() && !state.isOutsidePortraitActiveZone) {
+            callbacks.onZoomPan(1.0f, dragDelta, pointer.position, false)
+            Phase.Dragging(pointer.id, DragMode.PAN_ZOOM)
+        } else {
+            Phase.Arbitrating
+        }
+    }
+
+    /** Returns `true` when vertical drag yields control back to a parent video pager. */
+    private fun maybeClaimDragAxis(
+        state: GestureSequenceState,
+        pointer: PointerInputChange,
+        dragDelta: Offset,
+    ): Boolean {
+        if (state.phase != Phase.Arbitrating ||
+            state.isEdgeExclusion ||
+            state.isOutsidePortraitActiveZone ||
+            callbacks.isPreciseSeeking()
+        ) {
+            return false
+        }
+        when (resolveDragAxis(dragDelta.x, dragDelta.y, state.touchSlop, config.isSeekEnabled)) {
+            DragAxis.HORIZONTAL -> {
+                state.dragStartPosMs = callbacks.getCurrentPositionMs()
+                state.lastSeekTargetMs = state.dragStartPosMs
+                state.seekAnchorX = pointer.position.x
+                state.phase = Phase.Dragging(pointer.id, DragMode.HORIZONTAL_SEEK)
+                callbacks.onSeekStart(state.dragStartPosMs)
+            }
+            DragAxis.VERTICAL -> {
+                if (config.verticalSwipeMode == dev.gyro.core.model.VerticalSwipeMode.SWITCH_VIDEO) {
+                    cancelTapTimers()
+                    state.cancelLongPress()
+                    return true
+                }
+                if (!state.isInGuardZone) {
+                    val mode = resolveVerticalDragMode(
+                        isLeftSide = state.downPosition.x < state.containerSize.width / 2f,
+                        swapVolumeAndBrightness = config.swapVolumeAndBrightness,
+                        brightnessEnabled = config.isBrightnessEnabled,
+                        volumeEnabled = config.isVolumeEnabled,
+                    )
+                    state.phase = when (mode) {
+                        DragMode.VERTICAL_BRIGHTNESS -> {
+                            callbacks.onBrightnessStart()
+                            Phase.Dragging(pointer.id, mode)
+                        }
+                        DragMode.VERTICAL_VOLUME -> {
+                            callbacks.onVolumeStart()
+                            Phase.Dragging(pointer.id, mode)
+                        }
+                        else -> Phase.Arbitrating
+                    }
+                }
+            }
+            null -> Unit
+        }
+        return false
+    }
+
+    private fun dispatchDraggingMove(
+        state: GestureSequenceState,
+        pointer: PointerInputChange,
+        mode: DragMode,
+    ) {
+        val posChange = pointer.positionChange()
+        when (mode) {
+            DragMode.PAN_ZOOM -> {
+                pointer.consume()
+                if (posChange != Offset.Zero) {
+                    callbacks.onZoomPan(1.0f, posChange, pointer.position, false)
+                }
+            }
+            DragMode.HORIZONTAL_SEEK -> {
+                pointer.consume()
+                val totalDur = callbacks.getDurationMs()
+                if (totalDur > 0L) {
+                    val deltaRatio = ((pointer.position.x - state.seekAnchorX) / state.containerSize.width)
+                        .coerceIn(-1f, 1f)
+                    val deltaMs = (deltaRatio * seekSpanMs(totalDur) * config.seekSensitivity).toLong()
+                    val targetMs = (state.dragStartPosMs + deltaMs).coerceIn(0L, totalDur)
+                    state.lastSeekTargetMs = targetMs
+                    callbacks.onSeekUpdate(targetMs, totalDur)
+                }
+            }
+            DragMode.VERTICAL_BRIGHTNESS -> {
+                pointer.consume()
+                val dragSpan = verticalGestureSpanPx(
+                    state.containerSize.width.toFloat(),
+                    state.containerSize.height.toFloat(),
+                )
+                val deltaRatio = ((state.downPosition.y - pointer.position.y) / dragSpan) * config.brightnessSensitivity
+                callbacks.onBrightnessUpdate(deltaRatio)
+            }
+            DragMode.VERTICAL_VOLUME -> {
+                pointer.consume()
+                val dragSpan = verticalGestureSpanPx(
+                    state.containerSize.width.toFloat(),
+                    state.containerSize.height.toFloat(),
+                )
+                val deltaRatio = ((state.downPosition.y - pointer.position.y) / dragSpan) * config.volumeSensitivity
+                callbacks.onVolumeUpdate(deltaRatio)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun finishEndedPhase(state: GestureSequenceState): Boolean {
+        state.cancelLongPress()
+        return when (val ended = state.phase) {
+            Phase.SpeedBoost -> {
+                callbacks.onFastForwardEnd()
+                callbacks.hud?.end()
+                false
+            }
+            Phase.Zooming -> {
+                cancelTapTimers()
+                if (config.isZoomEnabled) callbacks.onSettleZoom()
+                false
+            }
+            Phase.Arbitrating -> {
+                cancelTapTimers()
+                false
+            }
+            is Phase.Dragging -> {
+                cancelTapTimers()
+                if (ended.mode == DragMode.HORIZONTAL_SEEK) callbacks.onSeekEnd(state.lastSeekTargetMs)
+                callbacks.hud?.end()
+                false
+            }
+            Phase.Pending -> true
+        }
+    }
+
+    private fun cleanupInterruptedGesture(state: GestureSequenceState) {
+        state.cancelLongPress()
+        when (val interrupted = state.phase) {
+            Phase.SpeedBoost -> {
+                callbacks.onFastForwardEnd()
+                callbacks.hud?.end()
+            }
+            Phase.Zooming -> if (config.isZoomEnabled) callbacks.onSettleZoom()
+            is Phase.Dragging -> {
+                if (interrupted.mode == DragMode.HORIZONTAL_SEEK) callbacks.onSeekEnd(state.lastSeekTargetMs)
+                callbacks.hud?.end()
+            }
+            Phase.Pending, Phase.Arbitrating -> Unit
+        }
+    }
+
+    private fun processCleanTap(
+        downTimestamp: Long,
+        downPosition: Offset,
+        touchSlop: Float,
+        containerSize: IntSize,
+        isOutsidePortraitActiveZone: Boolean,
+    ) {
+        val now = SystemClock.uptimeMillis()
+        if (now - downTimestamp >= config.longPressTimeoutMs) return
+
+        if (callbacks.isPreciseSeeking()) {
+            singleTapJob?.cancel()
+            singleTapJob = null
+            lastTapTimestamp = 0L
+            callbacks.onSingleTap()
+            return
+        }
+
+        val timeDelta = now - lastTapTimestamp
+        val tapDist = hypot(downPosition.x - lastTapPosition.x, downPosition.y - lastTapPosition.y)
+        val isDoubleTapAccumulating = doubleTapJob?.isActive == true && doubleTapSide != null
+        val thirdW = containerSize.width / 3f
+        val isLeftSide = downPosition.x < thirdW
+        val isRightSide = downPosition.x > containerSize.width - thirdW
+        val isSameAccumulatingSide = (isLeftSide && doubleTapSide == DoubleTapSide.LEFT) ||
+            (isRightSide && doubleTapSide == DoubleTapSide.RIGHT)
+
+        if (isDoubleTapAccumulating && isSameAccumulatingSide &&
+            !isOutsidePortraitActiveZone && config.isDoubleTapSeekEnabled
+        ) {
+            singleTapJob?.cancel()
+            singleTapJob = null
+            lastTapTimestamp = 0L
+            accumulatedSeconds += config.doubleTapSeekSeconds
+            val currentSide = doubleTapSide ?: (if (isLeftSide) DoubleTapSide.LEFT else DoubleTapSide.RIGHT)
+            scheduleDoubleTapSeek(currentSide)
+            return
+        }
+
+        if (timeDelta in 40L..config.doubleTapTimeoutMs && tapDist < touchSlop * 3.5f) {
+            handleInitialDoubleTap(isLeftSide, isRightSide, isOutsidePortraitActiveZone)
+            return
+        }
+
+        flushPendingAccumulatedSeekIfNeeded(isDoubleTapAccumulating)
+        lastTapTimestamp = now
+        lastTapPosition = downPosition
+        singleTapJob?.cancel()
+        singleTapJob = coroutineScope.launch {
+            delay(config.singleTapDelayMs)
+            callbacks.onSingleTap()
+        }
+    }
+
+    private fun handleInitialDoubleTap(
+        isLeftSide: Boolean,
+        isRightSide: Boolean,
+        isOutsidePortraitActiveZone: Boolean,
+    ) {
+        singleTapJob?.cancel()
+        singleTapJob = null
+        lastTapTimestamp = 0L
+        if (isOutsidePortraitActiveZone) return
+        when {
+            isLeftSide && config.isDoubleTapSeekEnabled -> {
+                accumulatedSeconds = config.doubleTapSeekSeconds
+                doubleTapSide = DoubleTapSide.LEFT
+                scheduleDoubleTapSeek(DoubleTapSide.LEFT)
+            }
+            isRightSide && config.isDoubleTapSeekEnabled -> {
+                accumulatedSeconds = config.doubleTapSeekSeconds
+                doubleTapSide = DoubleTapSide.RIGHT
+                scheduleDoubleTapSeek(DoubleTapSide.RIGHT)
+            }
+            config.isDoubleTapPlayPauseEnabled -> callbacks.onDoubleTapPlayPause()
+        }
+    }
+
+    private fun scheduleDoubleTapSeek(side: DoubleTapSide) {
+        callbacks.hud?.flash(GestureHudState.DoubleTap(side, accumulatedSeconds), DOUBLE_TAP_HUD_MS)
+        doubleTapJob?.cancel()
+        doubleTapJob = coroutineScope.launch {
+            delay(DOUBLE_TAP_COMMIT_DELAY_MS)
+            val seekDelta = if (side == DoubleTapSide.LEFT) -accumulatedSeconds * 1000L else accumulatedSeconds * 1000L
+            callbacks.onDoubleTapSeek(seekDelta)
+            accumulatedSeconds = 0
+            doubleTapSide = null
+        }
+    }
+
+    private fun flushPendingAccumulatedSeekIfNeeded(isDoubleTapAccumulating: Boolean) {
+        if (!isDoubleTapAccumulating) return
+        doubleTapJob?.cancel()
+        doubleTapJob = null
+        val currentSide = doubleTapSide
+        if (currentSide != null && accumulatedSeconds > 0) {
+            val seekDelta = if (currentSide == DoubleTapSide.LEFT) {
+                -accumulatedSeconds * 1000L
+            } else {
+                accumulatedSeconds * 1000L
+            }
+            callbacks.onDoubleTapSeek(seekDelta)
+        }
+        accumulatedSeconds = 0
+        doubleTapSide = null
+        callbacks.hud?.hide()
     }
 }
 

@@ -299,7 +299,7 @@ internal class AnchoredSheetState(
             hasOpened = true
             try {
                 animateToAnchor(SheetAnchor.Open, GyroMotion.sheetEnterSpring)
-            } catch (e: CancellationException) {
+            } catch (_: CancellationException) {
                 currentCoroutineContext().ensureActive()
             }
         } finally {

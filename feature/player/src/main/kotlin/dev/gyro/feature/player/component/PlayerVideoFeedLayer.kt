@@ -189,15 +189,8 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     val b = pipFullscreenFitBounds
                     val pipW = if (size.width > 0f) size.width else screenW
                     val pipH = if (size.height > 0f) size.height else screenH
-                    val pipScale = if (b != null && b.width > 0f && b.height > 0f && pipW > 0f && pipH > 0f) {
-                        val scaleW = pipW / b.width
-                        val scaleH = pipH / b.height
-                        val maxScale = maxOf(scaleW, scaleH)
-                        if (kotlin.math.abs(scaleW - scaleH) / maxScale <= 0.02f) {
-                            maxScale
-                        } else {
-                            minOf(scaleW, scaleH)
-                        }
+                    val pipScale = if (b != null) {
+                        computePipFitScale(b.width, b.height, pipW, pipH)
                     } else {
                         1f
                     }
@@ -468,3 +461,20 @@ internal fun shouldUseContentTransformPath(
         resizeMode != ResizeMode.FIT ||
         hFlip
     )
+
+private fun computePipFitScale(
+    boundsWidth: Float,
+    boundsHeight: Float,
+    pipWidth: Float,
+    pipHeight: Float,
+): Float {
+    if (boundsWidth <= 0f || boundsHeight <= 0f || pipWidth <= 0f || pipHeight <= 0f) return 1f
+    val scaleW = pipWidth / boundsWidth
+    val scaleH = pipHeight / boundsHeight
+    val maxScale = maxOf(scaleW, scaleH)
+    return if (kotlin.math.abs(scaleW - scaleH) / maxScale <= 0.02f) {
+        maxScale
+    } else {
+        minOf(scaleW, scaleH)
+    }
+}
