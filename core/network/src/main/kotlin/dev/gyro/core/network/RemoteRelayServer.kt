@@ -11,8 +11,6 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URLDecoder
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -189,11 +187,11 @@ class RemoteRelayServer @Inject constructor(
             socket.use { sock ->
                 sock.soTimeout = REQUEST_TIMEOUT_MS
                 val reader = BufferedInputStream(sock.getInputStream(), 8 * 1024)
-                val requestLine = readBoundedLine(reader) ?: return
+                val requestLine = HttpRangeSupport.readBoundedLine(reader) ?: return
                 var rangeHeader: String? = null
                 var lineCount = 0
                 while (lineCount < MAX_HEADER_LINES) {
-                    val line = readBoundedLine(reader) ?: break
+                    val line = HttpRangeSupport.readBoundedLine(reader) ?: break
                     if (line.isEmpty()) break
                     lineCount++
                     if (line.startsWith("Range:", ignoreCase = true)) {
@@ -202,24 +200,24 @@ class RemoteRelayServer @Inject constructor(
                 }
                 val parts = requestLine.trim().split(WHITESPACE_REGEX)
                 if (parts.size < 2) return
-                val method = parts[0].uppercase(Locale.US)
+                val method = parts[0].uppercase(java.util.Locale.US)
                 if (method != "GET" && method != "HEAD") {
-                    writeResponse(sock, 405, "Method Not Allowed", 0, null)
+                    HttpRangeSupport.writeResponse(sock, 405, "Method Not Allowed", 0, null)
                     return
                 }
                 val rawPath = parts[1].substringBefore('?')
                 if (!rawPath.startsWith("/${session.token}/")) {
-                    writeResponse(sock, 403, "Forbidden", 0, null)
+                    HttpRangeSupport.writeResponse(sock, 403, "Forbidden", 0, null)
                     return
                 }
                 val relPath = decodeUrlPath(rawPath.removePrefix("/${session.token}/").trim('/'))
                 if (relPath.isEmpty()) {
-                    writeResponse(sock, 404, "Not Found", 0, null)
+                    HttpRangeSupport.writeResponse(sock, 404, "Not Found", 0, null)
                     return
                 }
                 val segments = relPath.split('/', '\\')
                 if (segments.any { it == ".." || it == "." }) {
-                    writeResponse(sock, 400, "Bad Request", 0, null)
+                    HttpRangeSupport.writeResponse(sock, 400, "Bad Request", 0, null)
                     return
                 }
                 Log.i(TAG, "serve: method=$method, path=$relPath, range=$rangeHeader")
@@ -253,19 +251,19 @@ class RemoteRelayServer @Inject constructor(
                 410 -> 410 to "Gone"
                 else -> 502 to "Bad Gateway"
             }
-            writeResponse(socket, code, reason, 0, null)
+            HttpRangeSupport.writeResponse(socket, code, reason, 0, null)
             return
         } catch (_: Exception) {
-            writeResponse(socket, 502, "Bad Gateway", 0, null)
+            HttpRangeSupport.writeResponse(socket, 502, "Bad Gateway", 0, null)
             return
         }
         if (totalSize <= 0L) {
-            writeResponse(socket, 404, "Not Found", 0, null)
+            HttpRangeSupport.writeResponse(socket, 404, "Not Found", 0, null)
             return
         }
         val range = parseRange(rangeHeader, totalSize)
         if (range == null) {
-            writeResponse(
+            HttpRangeSupport.writeResponse(
                 socket = socket,
                 code = 416,
                 reason = "Range Not Satisfiable",
@@ -308,43 +306,10 @@ class RemoteRelayServer @Inject constructor(
         }
     }
 
-    private fun writeResponse(
-        socket: Socket,
-        code: Int,
-        reason: String,
-        length: Int,
-        body: ByteArray?,
-        extraHeaders: Map<String, String> = emptyMap(),
-    ) {
-        val headers = buildString {
-            append("HTTP/1.1 ").append(code).append(' ').append(reason)
-            for ((k, v) in extraHeaders) {
-                append("\r\n").append(k).append(": ").append(v)
-            }
-            append("\r\nContent-Length: ").append(length)
-            append("\r\nConnection: close\r\n\r\n")
-        }
-        socket.getOutputStream().write(headers.toByteArray(Charsets.ISO_8859_1))
-        body?.let { socket.getOutputStream().write(it) }
-        socket.getOutputStream().flush()
-    }
-
-    private fun readBoundedLine(stream: BufferedInputStream): String? {
-        val sb = StringBuilder()
-        while (sb.length < MAX_HEADER_LINE_BYTES) {
-            val byte = stream.read()
-            if (byte == -1) return if (sb.isEmpty()) null else sb.toString()
-            if (byte == '\n'.code) return sb.toString().trimEnd('\r')
-            sb.append(byte.toChar())
-        }
-        return sb.toString().trimEnd('\r')
-    }
-
     internal companion object {
         private const val TAG = "Gyro/RemoteRelay"
         private val WHITESPACE_REGEX = Regex("\\s+")
         private const val MAX_CONCURRENT_CONNECTIONS = 16
-        private const val MAX_HEADER_LINE_BYTES = 8 * 1024
         private const val MAX_HEADER_LINES = 64
         const val REQUEST_TIMEOUT_MS = 15_000
 
@@ -355,44 +320,12 @@ class RemoteRelayServer @Inject constructor(
         const val IDLE_TIMEOUT_MS = 30 * 60_000L
 
         internal fun decodeUrlPath(encoded: String): String =
-            URLDecoder.decode(encoded.replace("+", "%2B"), "UTF-8")
+            HttpRangeSupport.decodeUrlPath(encoded)
 
-        internal fun parseRange(header: String?, totalSize: Long): Pair<Long, Long>? {
-            if (totalSize <= 0L) return null
-            if (header == null) return 0L to (totalSize - 1)
-            if (!header.startsWith("bytes=", ignoreCase = true)) return null
-            val spec = header.substring(6).trim()
-            if (spec.contains(',') || !spec.contains('-')) return null
-            val startPart = spec.substringBefore('-').trim()
-            val endPart = spec.substringAfter('-').trim()
-            if (startPart.isEmpty()) {
-                val suffixLength = endPart.toLongOrNull() ?: return null
-                if (suffixLength <= 0L) return null
-                val start = (totalSize - suffixLength).coerceAtLeast(0L)
-                return start to (totalSize - 1)
-            }
-            val start = startPart.toLongOrNull() ?: return null
-            if (start < 0L || start >= totalSize) return null
-            val end = if (endPart.isEmpty()) {
-                totalSize - 1
-            } else {
-                (endPart.toLongOrNull() ?: return null).coerceAtMost(totalSize - 1)
-            }
-            if (end < start) return null
-            return start to end
-        }
+        internal fun parseRange(header: String?, totalSize: Long): Pair<Long, Long>? =
+            HttpRangeSupport.parseRange(header, totalSize)
 
-        internal fun mimeTypeForPath(relPath: String): String {
-            val ext = relPath.substringAfterLast('.', "").lowercase(Locale.US)
-            return when (ext) {
-                "mkv" -> "video/x-matroska"
-                "mp4", "m4v" -> "video/mp4"
-                "webm" -> "video/webm"
-                "ts", "m2ts" -> "video/mp2t"
-                "avi" -> "video/x-msvideo"
-                "mov" -> "video/quicktime"
-                else -> "application/octet-stream"
-            }
-        }
+        internal fun mimeTypeForPath(relPath: String): String =
+            HttpRangeSupport.mimeTypeForPath(relPath)
     }
 }
