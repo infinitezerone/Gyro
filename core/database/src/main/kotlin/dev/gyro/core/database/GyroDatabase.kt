@@ -6,6 +6,7 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import dev.gyro.core.database.dao.BackupDao
@@ -62,18 +63,25 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal fun applyMigrationPolicy(
+            builder: Builder<GyroDatabase>,
+            migrations: List<Migration> = listOf(MIGRATION_3_4, MIGRATION_4_5),
+            driver: SQLiteDriver = BundledSQLiteDriver(),
+        ): Builder<GyroDatabase> = builder
+            .setDriver(driver)
+            .addMigrations(*migrations.toTypedArray())
+            // Shipped builds (v1.0.0+) start at schema v3 and must migrate without dropping user tables.
+            // Only pre-release schemas (v1..v2) and explicit downgrades may recreate destructively.
+            .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+
         fun create(context: Context): GyroDatabase =
-            Room.databaseBuilder(
-                context.applicationContext,
-                GyroDatabase::class.java,
-                DB_NAME
-            )
-                .setDriver(BundledSQLiteDriver())
-                .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
-                // Do NOT chain fallbackToDestructiveMigrationOnDowngrade(): in room3 it overwrites
-                // requireMigration=true and breaks upgrade fallback; fallbackToDestructiveMigration
-                // already enables destructive downgrade fallback.
-                .fallbackToDestructiveMigration(dropAllTables = true)
-                .build()
+            applyMigrationPolicy(
+                Room.databaseBuilder(
+                    context.applicationContext,
+                    GyroDatabase::class.java,
+                    DB_NAME
+                )
+            ).build()
     }
 }

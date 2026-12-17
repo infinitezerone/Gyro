@@ -75,11 +75,11 @@ It is wired into the root `check` task and `:app:preBuild`, so it runs on `assem
 
 ## Release Gates
 
-Pre-release decisions that must be revisited before the first public release. This section records the decision, not a migration plan.
+Production invariants and schema rules enforced on public builds (`v1.0.0+`).
 
-| Gate | Current decision | Re-evaluate before |
+| Gate | Current invariant | Verified by |
 |---|---|---|
-| Room schema versioning | Pre-release builds keep `fallbackToDestructiveMigration`: no migrations are written, and any schema change may drop local playback history, progress, favorites and remote sources. | The first public release: enable `exportSchema`, add `v1 -> v2` migration coverage, or explicitly record that wiping data on the first public version is acceptable. |
+| Room schema migrations | Shipped builds start at schema `v3` (`exportSchema = true`). Destructive fallback applies only to pre-release `v1`/`v2` schemas and explicit downgrades; every `v3+` upgrade requires an explicit `Migration` and matching exported JSON under `core/database/schemas/`. | `GyroDatabaseMigrationTest` |
 
 ## Resolved Failures & Their Diagnostics
 
