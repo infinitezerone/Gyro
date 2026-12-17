@@ -70,16 +70,25 @@ data class CastMediaTarget(
     val mimeType: String,
     val title: String,
     val isProxied: Boolean,
+    val subtitleUrl: String? = null,
+    val subtitleMimeType: String? = null,
 )
 
 /**
  * Resolves any app media URI (`content://`, `file://`, `gyrosmb://`, `gyrodav://`,
  * `gyroopenlist://`, or `http(s)://`) into a LAN-reachable [CastMediaTarget] for a TV renderer.
  */
-fun interface CastMediaResolver {
+interface CastMediaResolver {
     suspend fun resolveForCast(
         uri: String,
         title: String?,
         httpHeaders: Map<String, String>,
+    ): CastMediaTarget = resolveForCast(uri, title, httpHeaders, null)
+
+    suspend fun resolveForCast(
+        uri: String,
+        title: String?,
+        httpHeaders: Map<String, String>,
+        subtitlePath: String?,
     ): CastMediaTarget
 }
