@@ -49,6 +49,8 @@ class DlnaControlClient @Inject constructor(
                     title = target.title,
                     mimeType = target.mimeType,
                     includeMetadata = true,
+                    subtitleUrl = target.subtitleUrl,
+                    subtitleMimeType = target.subtitleMimeType,
                 ),
             )
         } catch (expected: DlnaSoapException) {

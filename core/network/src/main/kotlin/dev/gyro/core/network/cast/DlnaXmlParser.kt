@@ -93,11 +93,22 @@ internal object DlnaXmlParser {
         title: String,
         mimeType: String,
         includeMetadata: Boolean = true,
+        subtitleUrl: String? = null,
+        subtitleMimeType: String? = null,
     ): String {
         val metadata = if (includeMetadata) {
             val escapedTitle = escapeXml(title)
             val escapedUrl = escapeXml(mediaUrl)
             val escapedMime = escapeXml(mimeType.ifBlank { "video/mp4" })
+            val subtitleSnippet = if (!subtitleUrl.isNullOrBlank()) {
+                val escapedSubUrl = escapeXml(subtitleUrl)
+                val subMime = escapeXml(subtitleMimeType?.takeIf { it.isNotBlank() } ?: "application/x-subrip")
+                val subType = subtitleTypeFor(subtitleUrl, subtitleMimeType)
+                """<res protocolInfo="http-get:*:$subMime:*">$escapedSubUrl</res>""" +
+                    """<sec:CaptionInfoEx xmlns:sec="http://www.sec.co.kr/" sec:type="$subType">$escapedSubUrl</sec:CaptionInfoEx>"""
+            } else {
+                ""
+            }
             val didl = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" """ +
                 """xmlns:dc="http://purl.org/dc/elements/1.1/" """ +
                 """xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">""" +
@@ -105,6 +116,7 @@ internal object DlnaXmlParser {
                 """<dc:title>$escapedTitle</dc:title>""" +
                 """<upnp:class>object.item.videoItem</upnp:class>""" +
                 """<res protocolInfo="http-get:*:$escapedMime:$DLNA_PROTOCOL_FLAGS">$escapedUrl</res>""" +
+                subtitleSnippet +
                 """</item></DIDL-Lite>"""
             escapeXml(didl)
         } else {
@@ -117,6 +129,16 @@ internal object DlnaXmlParser {
                 """<CurrentURIMetaData>$metadata</CurrentURIMetaData>""" +
                 """</u:SetAVTransportURI>"""
         )
+    }
+
+    private fun subtitleTypeFor(subtitleUrl: String, mimeType: String?): String {
+        val ext = subtitleUrl.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.US)
+        return when {
+            ext == "vtt" || mimeType?.contains("vtt", ignoreCase = true) == true -> "vtt"
+            ext == "ass" || ext == "ssa" -> "ass"
+            ext == "smi" -> "smi"
+            else -> "srt"
+        }
     }
 
     fun buildPlaySoap(): String = wrapSoapEnvelope(

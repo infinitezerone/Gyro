@@ -15,6 +15,8 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.util.Locale
@@ -23,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -37,8 +40,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Discovers DLNA/UPnP MediaRenderer devices on the local network via SSDP M-SEARCH
- * and resolves their UPnP device description XMLs incrementally as a reactive [Flow].
+ * Discovers DLNA/UPnP MediaRenderer devices on the local network via multi-interface SSDP
+ * M-SEARCH (explicitly bound to active Wi-Fi/Ethernet interfaces to bypass VPN TUN routes)
+ * plus passive SSDP NOTIFY listening, resolving device XMLs incrementally as a reactive [Flow].
  */
 @Singleton
 class DlnaDiscovery @Inject constructor(
@@ -69,9 +73,9 @@ class DlnaDiscovery @Inject constructor(
             val devices = linkedMapOf<String, CastDevice>()
             val seenLocations = ConcurrentHashMap.newKeySet<String>()
             val fetchJobs = ConcurrentHashMap.newKeySet<Job>()
-            val socket = runCatching { DatagramSocket().apply { soTimeout = SOCKET_POLL_TIMEOUT_MS } }.getOrNull()
+            val sockets = openSearchSockets()
 
-            if (socket == null) {
+            if (sockets.isEmpty()) {
                 runCatching { if (multicastLock?.isHeld == true) multicastLock.release() }
                 close()
                 return@callbackFlow
@@ -79,23 +83,28 @@ class DlnaDiscovery @Inject constructor(
 
             val searchJob = launch(ioDispatcher) {
                 try {
-                    sendSearchBursts(socket)
-                    receiveResponses(socket, timeoutMs) { location ->
-                        if (!seenLocations.add(location)) return@receiveResponses
-                        val job = launch(ioDispatcher) {
-                            val device = fetchDeviceDescription(location) ?: return@launch
+                    val onLocation: (String) -> Unit = { location ->
+                        handleDiscoveredLocation(
+                            location = location,
+                            seenLocations = seenLocations,
+                            fetchJobs = fetchJobs,
+                            scope = this,
+                        ) { device ->
                             val snapshot = stateMutex.withLock {
                                 devices[device.id] = device
                                 devices.values.sortedBy { it.name.lowercase(Locale.US) }
                             }
                             trySend(snapshot)
                         }
-                        fetchJobs += job
-                        job.invokeOnCompletion { fetchJobs -= job }
                     }
+                    val listeners = sockets.map { socket ->
+                        launch(ioDispatcher) { receiveResponses(socket, timeoutMs, onLocation) }
+                    }
+                    sendSearchBursts(sockets)
+                    listeners.joinAll()
                     fetchJobs.toList().joinAll()
                 } finally {
-                    runCatching { socket.close() }
+                    sockets.forEach { sock -> runCatching { sock.close() } }
                     runCatching { if (multicastLock?.isHeld == true) multicastLock.release() }
                     close()
                 }
@@ -103,12 +112,91 @@ class DlnaDiscovery @Inject constructor(
 
             awaitClose {
                 searchJob.cancel()
-                runCatching { socket.close() }
+                sockets.forEach { sock -> runCatching { sock.close() } }
                 runCatching { if (multicastLock?.isHeld == true) multicastLock.release() }
             }
         }.flowOn(ioDispatcher)
 
-    private suspend fun sendSearchBursts(socket: DatagramSocket) {
+    private fun handleDiscoveredLocation(
+        location: String,
+        seenLocations: MutableSet<String>,
+        fetchJobs: MutableSet<Job>,
+        scope: CoroutineScope,
+        onDeviceResolved: suspend (CastDevice) -> Unit,
+    ) {
+        if (!seenLocations.add(location)) return
+        val job = scope.launch(ioDispatcher) {
+            val device = fetchDeviceDescription(location) ?: return@launch
+            onDeviceResolved(device)
+        }
+        fetchJobs += job
+        job.invokeOnCompletion { fetchJobs -= job }
+    }
+
+    private fun openSearchSockets(): List<DatagramSocket> {
+        val sockets = mutableListOf<DatagramSocket>()
+        val lanInterfaces = resolveLanInterfaces()
+        for (ni in lanInterfaces) {
+            runCatching {
+                MulticastSocket().apply {
+                    soTimeout = SOCKET_POLL_TIMEOUT_MS
+                    timeToLive = SSDP_TTL
+                    networkInterface = ni
+                }
+            }.getOrNull()?.let { sockets += it }
+        }
+        if (sockets.isEmpty()) {
+            runCatching { DatagramSocket().apply { soTimeout = SOCKET_POLL_TIMEOUT_MS } }
+                .getOrNull()?.let { sockets += it }
+        }
+        // Best-effort passive NOTIFY listener on port 1900 for devices that broadcast advertisements.
+        val primaryNi = lanInterfaces.firstOrNull()
+        val multicastGroup = runCatching { InetAddress.getByName(SSDP_MULTICAST_ADDR) }.getOrNull()
+        if (multicastGroup != null) {
+            runCatching {
+                MulticastSocket(null).apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(SSDP_PORT))
+                    soTimeout = SOCKET_POLL_TIMEOUT_MS
+                    if (primaryNi != null) {
+                        joinGroup(InetSocketAddress(multicastGroup, SSDP_PORT), primaryNi)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        joinGroup(multicastGroup)
+                    }
+                }
+            }.getOrNull()?.let { sockets += it }
+        }
+        return sockets
+    }
+
+    private fun resolveLanInterfaces(): List<NetworkInterface> {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeLanIps = cm?.activeNetwork?.let { network ->
+            val caps = cm.getNetworkCapabilities(network)
+            val isLan = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+            if (isLan) cm.getLinkProperties(network)?.linkAddresses else null
+        }.orEmpty()
+            .mapNotNull { it.address as? Inet4Address }
+            .mapNotNull { it.hostAddress }
+            .toSet()
+
+        val all = runCatching { NetworkInterface.getNetworkInterfaces()?.toList().orEmpty() }.getOrDefault(emptyList())
+        val candidates = all.filter { ni ->
+            val name = ni.name.lowercase(Locale.US)
+            val isVirtualTunnel = name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("tap")
+            ni.isUp && !ni.isLoopback && ni.supportsMulticast() && !isVirtualTunnel &&
+                ni.inetAddresses.asSequence().any { it is Inet4Address && !it.isLoopbackAddress }
+        }
+        if (activeLanIps.isEmpty()) return candidates
+        val preferred = candidates.filter { ni ->
+            ni.inetAddresses.asSequence().any { (it as? Inet4Address)?.hostAddress in activeLanIps }
+        }
+        return preferred.ifEmpty { candidates }
+    }
+
+    private suspend fun sendSearchBursts(sockets: List<DatagramSocket>) {
         val group = runCatching { InetAddress.getByName(SSDP_MULTICAST_ADDR) }.getOrNull() ?: return
         val targets = listOf(
             "urn:schemas-upnp-org:device:MediaRenderer:1",
@@ -117,10 +205,12 @@ class DlnaDiscovery @Inject constructor(
         )
         repeat(2) { burst ->
             if (burst > 0) delay(SECOND_BURST_DELAY_MS)
-            for (st in targets) {
-                val payload = buildMSearchPacket(st)
-                runCatching {
-                    socket.send(DatagramPacket(payload, payload.size, group, SSDP_PORT))
+            for (sock in sockets) {
+                for (st in targets) {
+                    val payload = buildMSearchPacket(st)
+                    runCatching {
+                        sock.send(DatagramPacket(payload, payload.size, group, SSDP_PORT))
+                    }
                 }
             }
         }
@@ -191,6 +281,7 @@ class DlnaDiscovery @Inject constructor(
         private const val TAG = "Gyro/DlnaDiscovery"
         private const val SSDP_MULTICAST_ADDR = "239.255.255.250"
         private const val SSDP_PORT = 1900
+        private const val SSDP_TTL = 4
         private const val SOCKET_POLL_TIMEOUT_MS = 600
         private const val SECOND_BURST_DELAY_MS = 450L
         const val DEFAULT_DISCOVER_TIMEOUT_MS = 5_000L

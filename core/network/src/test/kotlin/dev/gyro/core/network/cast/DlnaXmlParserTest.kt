@@ -104,9 +104,13 @@ class DlnaXmlParserTest {
             mediaUrl = "http://192.168.1.10:8080/tok/A & B <1>.mkv",
             title = "Episode \"01\" & <Test>",
             mimeType = "video/x-matroska",
+            subtitleUrl = "http://192.168.1.10:8080/tok/sub/ep01.srt",
+            subtitleMimeType = "application/x-subrip",
         )
         assertTrue(soap.contains("A &amp; B &lt;1&gt;.mkv"))
         assertTrue(soap.contains("&amp;quot;01&amp;quot;"))
+        assertTrue(soap.contains("CaptionInfoEx"))
+        assertTrue(soap.contains("ep01.srt"))
         assertFalse(soap.contains("Episode \"01\""))
 
         assertEquals("01:05:09", DlnaXmlParser.formatDlnaTime(3_909_400L))

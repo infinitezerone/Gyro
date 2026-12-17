@@ -82,6 +82,15 @@ sealed interface CastStreamSource {
 }
 
 /**
+ * LAN URLs produced by [CastMediaServer] for a cast session.
+ */
+data class CastServeUrls(
+    val mediaUrl: String?,
+    val subtitleUrl: String? = null,
+    val subtitleMimeType: String? = null,
+)
+
+/**
  * LAN-facing HTTP Range media server dedicated to active DLNA cast sessions.
  *
  * Security & lifecycle boundaries:
@@ -117,10 +126,12 @@ class CastMediaServer internal constructor(
 
     private data class CastServeSession(
         val token: String,
-        val streamSource: CastStreamSource,
+        val streamSource: CastStreamSource?,
+        val subtitleSource: CastStreamSource.LocalFile?,
         val sessionJob: Job,
         val activeSockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet(),
         @Volatile var cachedSize: Long = -1L,
+        @Volatile var cachedSubtitleSize: Long = -1L,
     )
 
     private val lock = Any()
@@ -139,33 +150,68 @@ class CastMediaServer internal constructor(
      * Starts (or reuses) the LAN HTTP Range server for [streamSource] and returns the
      * full LAN URL `http://<lan-ip>:<port>/<token>/<encodedFileName>`.
      */
-    fun startServing(streamSource: CastStreamSource): String {
+    fun startServing(streamSource: CastStreamSource): String =
+        startServingSession(streamSource = streamSource, subtitleFilePath = null).mediaUrl
+            ?: error("Media URL missing for primary cast stream")
+
+    /**
+     * Starts (or reuses) the LAN HTTP Range server for [streamSource] and/or a local companion
+     * [subtitleFilePath] (`.srt`, `.vtt`, `.ass`), returning their LAN URLs under the session token.
+     */
+    fun startServingSession(
+        streamSource: CastStreamSource?,
+        subtitleFilePath: String?,
+    ): CastServeUrls {
+        val subtitleSource = subtitleFilePath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path -> File(path).takeIf { it.isFile } }
+            ?.let { file -> CastStreamSource.LocalFile(filePath = file.absolutePath, fileName = file.name) }
         val lanIp = resolveLanIpv4()
             ?: throw IllegalStateException("No active LAN IPv4 address available for casting")
         return synchronized(lock) {
             lastUsedMs.set(clock.nowEpochMs())
             val current = activeSession
-            if (serverSocket?.isClosed == false && current != null && current.streamSource == streamSource) {
+            if (serverSocket?.isClosed == false &&
+                current != null &&
+                current.streamSource == streamSource &&
+                current.subtitleSource == subtitleSource
+            ) {
                 rearmIdleTimerLocked()
-                return@synchronized buildMediaUrl(lanIp, serverSocket?.localPort ?: 0, current.token, streamSource.fileName)
+                return@synchronized buildServeUrls(lanIp, serverSocket?.localPort ?: 0, current)
             }
             stopLocked()
             val newSession = CastServeSession(
                 token = UUID.randomUUID().toString().replace("-", ""),
                 streamSource = streamSource,
+                subtitleSource = subtitleSource,
                 sessionJob = SupervisorJob(appScope.coroutineContext[Job]),
             )
             val socket = ServerSocket(0, 64, InetAddress.getByName("0.0.0.0"))
             serverSocket = socket
             activeSession = newSession
             sessionGeneration++
-            Log.i(TAG, "cast media server started: host=$lanIp, port=${socket.localPort}, file=${streamSource.fileName}")
+            Log.i(
+                TAG,
+                "cast media server started: host=$lanIp, port=${socket.localPort}, " +
+                    "file=${streamSource?.fileName ?: "subtitle-only"}",
+            )
             acceptJob = appScope.launch(ioDispatcher) {
                 acceptLoop(socket, newSession)
             }
             rearmIdleTimerLocked()
-            buildMediaUrl(lanIp, socket.localPort, newSession.token, streamSource.fileName)
+            buildServeUrls(lanIp, socket.localPort, newSession)
         }
+    }
+
+    private fun buildServeUrls(lanIp: String, port: Int, session: CastServeSession): CastServeUrls {
+        val mediaUrl = session.streamSource?.let { src ->
+            buildMediaUrl(lanIp, port, session.token, src.fileName, subPrefix = false)
+        }
+        val subUrl = session.subtitleSource?.let { sub ->
+            buildMediaUrl(lanIp, port, session.token, sub.fileName, subPrefix = true)
+        }
+        val subMime = session.subtitleSource?.let { HttpRangeSupport.mimeTypeForPath(it.fileName) }
+        return CastServeUrls(mediaUrl = mediaUrl, subtitleUrl = subUrl, subtitleMimeType = subMime)
     }
 
     fun stop() = synchronized(lock) {
@@ -255,7 +301,8 @@ class CastMediaServer internal constructor(
                     HttpRangeSupport.writeResponse(sock, 403, "Forbidden", 0, null)
                     return
                 }
-                serve(sock, session, method, rangeHeader)
+                val isSubtitleRequest = rawPath.startsWith("/${session.token}/sub/")
+                serve(sock, session, method, rangeHeader, isSubtitleRequest)
             }
         } catch (t: Exception) {
             Log.w(TAG, "cast media request ended: ${t.javaClass.simpleName}: ${t.message}")
@@ -269,8 +316,14 @@ class CastMediaServer internal constructor(
         session: CastServeSession,
         method: String,
         rangeHeader: String?,
+        isSubtitleRequest: Boolean,
     ) {
-        val totalSize = resolveSize(session, socket) ?: return
+        val targetSource = if (isSubtitleRequest) session.subtitleSource else session.streamSource
+        if (targetSource == null) {
+            HttpRangeSupport.writeResponse(socket, 404, "Not Found", 0, null)
+            return
+        }
+        val totalSize = resolveSize(session, targetSource, isSubtitleRequest, socket) ?: return
         val range = HttpRangeSupport.parseRange(rangeHeader, totalSize)
         if (range == null) {
             HttpRangeSupport.writeResponse(
@@ -285,7 +338,7 @@ class CastMediaServer internal constructor(
         }
         val (start, endInclusive) = range
         val contentLength = endInclusive - start + 1
-        val mimeType = mimeTypeForSource(session.streamSource)
+        val mimeType = mimeTypeForSource(targetSource)
         val headers = buildString {
             append(if (rangeHeader != null) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK")
             append("\r\nContent-Type: ").append(mimeType)
@@ -306,21 +359,30 @@ class CastMediaServer internal constructor(
         lastUsedMs.set(clock.nowEpochMs())
         activeStreams.incrementAndGet()
         try {
-            streamSourceRange(session.streamSource, start, contentLength, socket.getOutputStream())
+            streamSourceRange(targetSource, start, contentLength, socket.getOutputStream())
             socket.getOutputStream().flush()
         } catch (_: Exception) {
-            session.cachedSize = -1L
+            if (isSubtitleRequest) {
+                session.cachedSubtitleSize = -1L
+            } else {
+                session.cachedSize = -1L
+            }
         } finally {
             lastUsedMs.set(clock.nowEpochMs())
             activeStreams.decrementAndGet()
         }
     }
 
-    private fun resolveSize(session: CastServeSession, socket: Socket): Long? {
-        val cached = session.cachedSize
+    private fun resolveSize(
+        session: CastServeSession,
+        targetSource: CastStreamSource,
+        isSubtitleRequest: Boolean,
+        socket: Socket,
+    ): Long? {
+        val cached = if (isSubtitleRequest) session.cachedSubtitleSize else session.cachedSize
         if (cached > 0L) return cached
         val size = try {
-            querySize(session.streamSource)
+            querySize(targetSource)
         } catch (e: UpstreamHttpException) {
             HttpRangeSupport.writeResponse(socket, e.statusCode, "Upstream Error", 0, null)
             return null
@@ -332,7 +394,11 @@ class CastMediaServer internal constructor(
             HttpRangeSupport.writeResponse(socket, 404, "Not Found", 0, null)
             return null
         }
-        session.cachedSize = size
+        if (isSubtitleRequest) {
+            session.cachedSubtitleSize = size
+        } else {
+            session.cachedSize = size
+        }
         return size
     }
 
@@ -520,13 +586,20 @@ class CastMediaServer internal constructor(
         }.getOrNull()
     }
 
-    private fun buildMediaUrl(host: String, port: Int, token: String, fileName: String): String {
+    private fun buildMediaUrl(
+        host: String,
+        port: Int,
+        token: String,
+        fileName: String,
+        subPrefix: Boolean = false,
+    ): String {
         val safeName = fileName.ifBlank { "media.mp4" }
             .substringAfterLast('/')
             .substringAfterLast('\\')
             .ifBlank { "media.mp4" }
         val encoded = URLEncoder.encode(safeName, "UTF-8").replace("+", "%20")
-        return "http://$host:$port/$token/$encoded"
+        val prefix = if (subPrefix) "/sub" else ""
+        return "http://$host:$port/$token$prefix/$encoded"
     }
 
     private companion object {

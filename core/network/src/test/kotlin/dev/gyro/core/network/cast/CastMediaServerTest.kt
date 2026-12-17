@@ -38,13 +38,27 @@ class CastMediaServerTest {
         val file = tempFolder.newFile("Episode 01.mkv").apply {
             writeBytes("ABCDEFGHIJKLMNOP".toByteArray(Charsets.US_ASCII))
         }
+        val subFile = tempFolder.newFile("Episode 01.srt").apply {
+            writeText("1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+        }
         val client = OkHttpClient()
 
         try {
-            val url = server.startServing(
-                CastStreamSource.LocalFile(filePath = file.absolutePath, fileName = file.name),
+            val urls = server.startServingSession(
+                streamSource = CastStreamSource.LocalFile(filePath = file.absolutePath, fileName = file.name),
+                subtitleFilePath = subFile.absolutePath,
             )
+            val url = urls.mediaUrl!!
+            val subUrl = urls.subtitleUrl!!
             assertTrue(url.startsWith("http://127.0.0.1:"))
+            assertTrue(subUrl.contains("/sub/"))
+            assertEquals("application/x-subrip", urls.subtitleMimeType)
+
+            client.newCall(Request.Builder().url(subUrl).build()).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertEquals("application/x-subrip", resp.header("Content-Type"))
+                assertTrue(resp.body!!.string().contains("Hello"))
+            }
 
             client.newCall(Request.Builder().url(url).head().build()).execute().use { resp ->
                 assertEquals(200, resp.code)
