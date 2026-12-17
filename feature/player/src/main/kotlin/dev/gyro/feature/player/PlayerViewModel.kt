@@ -982,6 +982,7 @@ class PlayerViewModel internal constructor(
             title: String,
             startPositionMs: Long,
             httpHeaders: Map<String, String>,
+            subtitlePath: String?,
         ) = Unit
         override fun play() = Unit
         override fun pause() = Unit

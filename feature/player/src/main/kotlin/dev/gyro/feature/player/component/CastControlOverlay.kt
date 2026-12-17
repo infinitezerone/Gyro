@@ -21,6 +21,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -255,6 +259,9 @@ private fun ConnectedCastBody(
     }
 
     if (state.device.renderingControlUrl != null && state.volume >= 0) {
+        var draggingVolume by remember(state.device.id) { mutableStateOf<Float?>(null) }
+        val displayVolume = (draggingVolume ?: state.volume.toFloat()).coerceIn(0f, 100f)
+        val displayVolumeInt = displayVolume.toInt()
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -265,19 +272,28 @@ private fun ConnectedCastBody(
                 modifier = Modifier.size(34.dp),
             ) {
                 Icon(
-                    imageVector = if (state.isMuted || state.volume == 0) {
+                    imageVector = if (state.isMuted || displayVolumeInt == 0) {
                         GyroIcons.VolumeMute
                     } else {
                         GyroIcons.VolumeHigh
                     },
-                    contentDescription = stringResource(R.string.cast_volume_label, state.volume),
+                    contentDescription = stringResource(R.string.cast_volume_label, displayVolumeInt),
                     tint = GyroPlayer.Tokens.inkSecondary,
                     modifier = Modifier.size(18.dp),
                 )
             }
             Slider(
-                value = state.volume.toFloat(),
-                onValueChange = { onSetVolume(it.toInt()) },
+                value = displayVolume,
+                onValueChange = { next ->
+                    draggingVolume = next
+                    onSetVolume(next.toInt())
+                },
+                onValueChangeFinished = {
+                    draggingVolume?.let { finalValue ->
+                        onSetVolume(finalValue.toInt())
+                    }
+                    draggingVolume = null
+                },
                 valueRange = 0f..100f,
                 modifier = Modifier.weight(1f),
                 colors = SliderDefaults.colors(
@@ -287,7 +303,7 @@ private fun ConnectedCastBody(
                 ),
             )
             Text(
-                text = "${state.volume}%",
+                text = "$displayVolumeInt%",
                 fontSize = 11.sp,
                 color = GyroPlayer.Tokens.inkSecondary,
             )
