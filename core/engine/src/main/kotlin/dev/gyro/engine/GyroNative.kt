@@ -50,6 +50,7 @@ internal object GyroNative {
         val next = try {
             nativeNextEpoch()
         } catch (e: UnsatisfiedLinkError) {
+            EngineLog.d(TAG, "Native nextEpoch unavailable (${e.message}), using Kotlin counter")
             eventPipeline.nextEpoch()
         }
         eventPipeline.updateEpoch(next)

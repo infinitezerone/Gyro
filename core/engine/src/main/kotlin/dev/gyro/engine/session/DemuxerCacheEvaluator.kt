@@ -102,37 +102,34 @@ object DemuxerCacheEvaluator {
         return host.trim().lowercase(Locale.ROOT).ifEmpty { null }
     }
 
+    private val PRIVATE_IPV6_PREFIXES = listOf("fc", "fd", "fe8", "fe9", "fea", "feb")
+
     internal fun isPrivateLanHost(host: String): Boolean {
-        if (host == "localhost" || host.endsWith(".local")) return true
-        if (host == "127.0.0.1" || host == "::1") return true
-        // IPv6 ULA (fc00::/7) and link-local (fe80::/10)
-        if (host.contains(':') && (
-                host.startsWith("fc") || host.startsWith("fd") ||
-                    host.startsWith("fe8") || host.startsWith("fe9") ||
-                    host.startsWith("fea") || host.startsWith("feb")
-                )
-        ) {
+        if (host == "localhost" || host.endsWith(".local") || host == "127.0.0.1" || host == "::1") {
             return true
         }
+        if (isPrivateIpv6(host)) return true
+        return isPrivateIpv4(host)
+    }
 
-        // Check IPv4 private subnets (10/8, 100.64/10 CGNAT/Tailscale, 172.16/12, 192.168/16, 169.254/16)
+    private fun isPrivateIpv6(host: String): Boolean =
+        host.contains(':') && PRIVATE_IPV6_PREFIXES.any { host.startsWith(it) }
+
+    private fun isPrivateIpv4(host: String): Boolean {
         val parts = host.split(".")
-        if (parts.size == 4) {
-            val octets = parts.mapNotNull { it.toIntOrNull() }
-            if (octets.size == 4 && octets.all { it in 0..255 }) {
-                val o1 = octets[0]
-                val o2 = octets[1]
-                return when {
-                    o1 == 10 -> true
-                    o1 == 100 && o2 in 64..127 -> true
-                    o1 == 192 && o2 == 168 -> true
-                    o1 == 172 && o2 in 16..31 -> true
-                    o1 == 169 && o2 == 254 -> true
-                    else -> false
-                }
-            }
+        if (parts.size != 4) return false
+        val octets = parts.mapNotNull { it.toIntOrNull() }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        val o1 = octets[0]
+        val o2 = octets[1]
+        return when {
+            o1 == 10 -> true
+            o1 == 100 && o2 in 64..127 -> true
+            o1 == 192 && o2 == 168 -> true
+            o1 == 172 && o2 in 16..31 -> true
+            o1 == 169 && o2 == 254 -> true
+            else -> false
         }
-        return false
     }
 
     fun resolveRamTier(context: Context?): DeviceRamTier {

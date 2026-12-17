@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -86,7 +87,7 @@ class GyroPlayerEngineM2StressTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         for (t in 0 until threadCount) {
             val threadId = t
@@ -97,7 +98,7 @@ class GyroPlayerEngineM2StressTest {
                         fakeBridge.command(arrayOf("seek", "$i", "relative", "t=$threadId"))
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -108,7 +109,7 @@ class GyroPlayerEngineM2StressTest {
         assertTrue("Timeout awaiting command threads", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions occurred during concurrent commands", 0, errors.get())
+        assertNull("Exceptions occurred during concurrent commands: ${firstError.get()}", firstError.get())
         val recordedCount = fakeBridge.commands.size
         assertEquals(
             "FakeMpvNativeBridge MUST be thread-safe as claimed in KDoc, but lost ${totalExpected - recordedCount} commands",
@@ -173,7 +174,7 @@ class GyroPlayerEngineM2StressTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         for (t in 0 until threadCount) {
             val threadId = t
@@ -193,7 +194,7 @@ class GyroPlayerEngineM2StressTest {
                         fakeBridge.getPropertyBoolean("flag_$threadId")
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -204,7 +205,7 @@ class GyroPlayerEngineM2StressTest {
         assertTrue("Timeout awaiting property threads", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions occurred during concurrent property access", 0, errors.get())
+        assertNull("Exceptions occurred during concurrent property access: ${firstError.get()}", firstError.get())
     }
 
     @Test
@@ -213,7 +214,7 @@ class GyroPlayerEngineM2StressTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         val engine = GyroPlayerEngine(context = testContext, bridge = fakeBridge)
 
@@ -223,7 +224,7 @@ class GyroPlayerEngineM2StressTest {
                     startGate.await(5, TimeUnit.SECONDS)
                     engine.warmUp()
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -234,7 +235,7 @@ class GyroPlayerEngineM2StressTest {
         assertTrue("Timeout awaiting warmUp", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions during concurrent warmUp", 0, errors.get())
+        assertNull("Exceptions during concurrent warmUp: ${firstError.get()}", firstError.get())
         // create and init must be executed exactly once despite 16 concurrent callers
         assertEquals("Bridge create must be called exactly once", 1, fakeBridge.createCount)
         assertEquals("Bridge init must be called exactly once", 1, fakeBridge.initCount)
@@ -250,7 +251,7 @@ class GyroPlayerEngineM2StressTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         for (t in 0 until threadCount) {
             val threadId = t
@@ -266,7 +267,7 @@ class GyroPlayerEngineM2StressTest {
                         }
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -277,7 +278,7 @@ class GyroPlayerEngineM2StressTest {
         assertTrue("Timeout awaiting filter threads", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions during concurrent audio filter updates", 0, errors.get())
+        assertNull("Exceptions during concurrent audio filter updates: ${firstError.get()}", firstError.get())
     }
 
     // =========================================================================

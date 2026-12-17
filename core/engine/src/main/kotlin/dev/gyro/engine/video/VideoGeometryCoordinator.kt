@@ -409,18 +409,20 @@ class VideoGeometryCoordinator(
     private fun queryIsDoviTrack(): Boolean {
         val count = bridge.getLong("track-list/count") ?: 0L
         for (i in 0 until count) {
-            if (bridge.getPropertyString("track-list/$i/type") == "video") {
-                val codec = bridge.getPropertyString("track-list/$i/codec")?.lowercase() ?: ""
-                val fName = bridge.getPropertyString("track-list/$i/format-name")?.lowercase() ?: ""
-                if (codec.contains("dovi") || codec.contains("dvhe") || codec.contains("dvh1") ||
-                    fName.contains("dovi") || fName.contains("dolby")
-                ) {
-                    return true
-                }
-            }
+            if (bridge.getPropertyString("track-list/$i/type") != "video") continue
+            val codec = bridge.getPropertyString("track-list/$i/codec")?.lowercase() ?: ""
+            val fName = bridge.getPropertyString("track-list/$i/format-name")?.lowercase() ?: ""
+            if (isDolbyVisionDescriptor(codec, fName)) return true
         }
         return false
     }
+
+    private fun isDolbyVisionDescriptor(codec: String, formatName: String): Boolean =
+        codec.contains("dovi") ||
+            codec.contains("dvhe") ||
+            codec.contains("dvh1") ||
+            formatName.contains("dovi") ||
+            formatName.contains("dolby")
 
     /**
      * Resolves and applies the HDR target for the current source.
