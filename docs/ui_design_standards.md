@@ -56,4 +56,18 @@
 
 - **精简无废话**：标题已自明含义的开关/入口省略重复 `subtitle`；仅在补充技术边界、格式/协议支持、前置条件或动态摘要时保留副标题。
 - **弹窗正文克制**：确认弹窗直接说明影响范围（是否影响源文件、会删除哪些数据），不重复标题里的「确定要……吗？」。
-- **双语同步与零孤立资源**：`core/designsystem/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 保持语义、占位符一致；删除入口或文案时同步清理不再使用的 `<string>`，保证 `:app:lintDebug` 无 `UnusedResources`。
+- **双语同步与零孤立资源**：`core/designsystem/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 保持语义、占位符一致；删除入口或文案时同步清理不再使用的 `<string>`，`:app:lintDebug` 已将 `UnusedResources` 设为编译阻断级 `error`。
+
+---
+
+## 6. Compose 实现规范与自动化门禁
+
+- **状态稳定性与重组优化**：
+  - 优先采用单向数据流与状态提升；高频刷新 UI（如进度条、逐帧时间码、`GyroSegmentedControl` 滑动指示器）必须通过 lambda 参数（`() -> Long`、`Modifier.offset { ... }`、`graphicsLayer { ... }`）延迟读取状态到布局/绘制阶段，避免组合阶段高频重组。
+  - 纯数据模块（`:core:model`、`:core:engine-api`）及 `android.net.Uri` 统一在 [compose_compiler_config.conf](../../config/compose/compose_compiler_config.conf) 中声明为稳定类型，禁止在其中引入可变属性（`var` / `Mutable*`）；必要时可针对单模块执行 `./gradlew :feature:player:compileDebugKotlin -Pgyro.compose.metrics=true` 生成重组/稳定性报告。
+- **Android Lint 阻断级 Compose 门禁（`Lint.kt`）**：
+  - 已接入 `compose-lint-checks`，并将官方规则（`ModifierParameter`、`LocalContextResourcesRead`、`UseOfNonLambdaOffsetOverload`）及高信号 Compose 规则（`ComposeRememberMissing`、`ComposeRememberContentMissing`、`ComposeModifierReused`、`ComposeModifierNotUsedAtRoot`、`ComposeModifierMissing`、`ComposeModifierWithoutDefault`、`ComposeMultipleContentEmitters`、`ComposeMutableParameters`、`ComposeSlotReused`、`ComposeContentSlotReused`、`ComposeLambdaParameterInEffect`、`ComposeNaming`、`ComposeM2Api`）全部设为 `error`；特殊如 `PlayerVideoFeedLayer` 因透传手势链需显式注释说明并以 `@SuppressLint` 局部豁免。
+  - 为兼顾现有页面、多参数回调与 `@Preview` 复用习惯，保留禁用 `ComposePreviewPublic`、`ComposeParameterOrder`、`ComposeReadOnlyComposable`、`ComposeViewModelForwarding`、`ComposeViewModelInjection`、`ComposeCompositionLocalUsage`、`ComposeNonRestartableComposable`（`ViewModel` 状态容器规范由架构评审把关）。
+- **Kotlin 与 Token 门禁**：
+  - [detekt.yml](../../config/detekt/detekt.yml) 开启 `warningsAsErrors: true`，统一拦截协程反模式、空实现与可疑空断言等风险；
+  - `verifyUiTokens` 阻止 `:feature:*` 模块自建非 Token 颜色常量。
