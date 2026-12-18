@@ -38,8 +38,8 @@ import dev.gyro.core.model.UserSettings
 fun AudioSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val audioPassthroughStatus by viewModel.audioPassthroughStatus.collectAsStateWithLifecycle()

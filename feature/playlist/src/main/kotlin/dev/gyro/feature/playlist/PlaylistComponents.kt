@@ -204,11 +204,11 @@ internal fun PlaylistSortToolbar(
     itemCount: Int,
     sortOrder: PlaylistSortOrder,
     onSelectSortOrder: (PlaylistSortOrder) -> Unit,
+    modifier: Modifier = Modifier,
     viewMode: PlaylistViewMode = PlaylistViewMode.LIST,
     onSelectViewMode: ((PlaylistViewMode) -> Unit)? = null,
     showItemCountOption: Boolean = true,
     horizontalPadding: Dp = 16.dp,
-    modifier: Modifier = Modifier,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     val viewOptions = listOf(

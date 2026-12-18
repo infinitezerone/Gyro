@@ -53,8 +53,8 @@ import dev.gyro.core.model.VideoScale
 fun VideoRenderingSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
@@ -91,9 +91,10 @@ fun VideoRenderingSettingsContent(
     onUpdateHighQuality: (Boolean) -> Unit,
     onUpdateVideoScale: (VideoScale) -> Unit,
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
+    onUpdateInterpolation: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
     onUpdateGamutMapping: (GamutMappingMode) -> Unit = {},
     onUpdateInverseToneMapping: (Boolean) -> Unit = {},
-    onUpdateInterpolation: (Boolean) -> Unit,
     onUpdateDeband: (DebandStrength) -> Unit = {},
     onUpdateDeinterlace: (Boolean) -> Unit = {},
     onUpdateRenderBackend: (RenderBackendMode) -> Unit = {},
@@ -101,7 +102,6 @@ fun VideoRenderingSettingsContent(
     onClearHardwareDecodeWedged: () -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val activeVideoMpvKeys = remember(mpvConfOverriddenKeys) {
         mpvConfOverriddenKeys.filter { it in MpvConfig.VIDEO_UI_KEYS }.sorted()

@@ -53,10 +53,10 @@ import dev.gyro.core.model.UserSettings
 fun SubtitleSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateToOnlineSubtitleSources: () -> Unit = {},
     onNavigateToSubtitleFonts: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subtitleFonts by viewModel.subtitleFonts.collectAsStateWithLifecycle()
@@ -100,6 +100,7 @@ fun SubtitleSettingsContent(
     onUpdateSubtitleScale: (Double) -> Unit,
     onUpdateSubtitlePositionPercent: (Long) -> Unit,
     onUpdateSubAssOverride: (SubAssOverrideMode) -> Unit,
+    modifier: Modifier = Modifier,
     onUpdateSubtitleCodepage: (String) -> Unit = {},
     onUpdateSubtitleColor: (String) -> Unit = {},
     onUpdateSubtitleBorderSize: (Double) -> Unit = {},
@@ -116,7 +117,6 @@ fun SubtitleSettingsContent(
     onUpdateDanmakuEnabled: (Boolean) -> Unit = {},
     onUpdateDanmakuConfig: (DanmakuConfig) -> Unit = {},
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
-    modifier: Modifier = Modifier,
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
     var showFontPicker by remember { mutableStateOf(false) }

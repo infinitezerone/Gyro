@@ -60,8 +60,8 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 internal fun PlaylistPanelContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
+    modifier: Modifier = Modifier,
     isEditing: Boolean = false,
-    modifier: Modifier = Modifier
 ) {
     if (state.playlist.isEmpty()) {
         Box(

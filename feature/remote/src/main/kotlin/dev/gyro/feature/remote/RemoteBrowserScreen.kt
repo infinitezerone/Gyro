@@ -796,9 +796,9 @@ private fun RemoteFileEntry.entryKind(): RemoteEntryKind = when {
 private fun RemoteGridCard(
     entry: RemoteFileEntry,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     imageLoader: ImageLoader? = null,
-    modifier: Modifier = Modifier,
 ) {
     val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
     if (kind == RemoteEntryKind.DIRECTORY) {
