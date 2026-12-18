@@ -44,9 +44,9 @@ import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.controller.RenderController
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.trace.SwitchTrace
+import dev.gyro.feature.player.PlayerPlaybackUiState
 import dev.gyro.feature.player.PlayerState
 import dev.gyro.feature.player.PlayerViewportState
 import dev.gyro.feature.player.computeRestingVideoBounds
@@ -73,7 +73,7 @@ import android.annotation.SuppressLint
 @Composable
 internal fun BoxScope.PlayerVideoFeedLayer(
     renderController: RenderController,
-    snapshot: PlaybackSnapshot,
+    snapshot: PlayerPlaybackUiState,
     playlist: List<VideoMediaItem>,
     currentPlaylistIndex: Int,
     activeUri: Uri?,

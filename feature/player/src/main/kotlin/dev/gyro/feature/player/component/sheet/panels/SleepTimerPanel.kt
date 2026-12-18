@@ -44,7 +44,7 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerSleepTimerUiState
 import java.util.Locale
 
 private const val MAX_WHEEL_HOURS = 12
@@ -60,20 +60,20 @@ private val PRESET_MINUTES = listOf(15, 30, 60)
  */
 @Composable
 internal fun SleepTimerPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerSleepTimerUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
-    val afterDuration = state.sleepTimerMode as? SleepTimerMode.AfterDuration
+    val afterDuration = state.mode as? SleepTimerMode.AfterDuration
     val matchesPreset = afterDuration != null && PRESET_MINUTES.any { minutes ->
         if (afterDuration.initialMinutes > 0) {
             afterDuration.initialMinutes == minutes
         } else {
-            state.sleepTimerSecondsRemaining in (minutes * 60 - 5L)..(minutes * 60L)
+            state.secondsRemaining in (minutes * 60 - 5L)..(minutes * 60L)
         }
     }
     val isCustomTimer = afterDuration != null &&
-        state.sleepTimerSecondsRemaining > 0L && !matchesPreset
-    val timerStatusText = formatSleepTimerBadge(state)
+        state.secondsRemaining > 0L && !matchesPreset
+    val timerStatusText = formatSleepTimerBadge(state.mode, state.secondsRemaining)
 
     Column(
         modifier = Modifier
@@ -85,7 +85,7 @@ internal fun SleepTimerPanelContent(
         GyroSettingsGroup {
             GyroRadioRow(
                 title = stringResource(R.string.sleep_timer_off),
-                selected = state.sleepTimerMode is SleepTimerMode.Off,
+                selected = state.mode is SleepTimerMode.Off,
                 onClick = { callbacks.onSetSleepTimer(0) },
             )
 
@@ -98,7 +98,7 @@ internal fun SleepTimerPanelContent(
                 val isSelected = afterDuration != null && if (afterDuration.initialMinutes > 0) {
                     afterDuration.initialMinutes == minutes
                 } else {
-                    state.sleepTimerSecondsRemaining in (minutes * 60 - 5L)..(minutes * 60L)
+                    state.secondsRemaining in (minutes * 60 - 5L)..(minutes * 60L)
                 }
                 GyroRadioRow(
                     title = label,
@@ -110,7 +110,7 @@ internal fun SleepTimerPanelContent(
             GyroGroupDivider(insetStart = GyroDimens.ContentInset)
             GyroRadioRow(
                 title = stringResource(R.string.sleep_timer_end_of_episode),
-                selected = state.sleepTimerMode is SleepTimerMode.EndOfCurrentEpisode,
+                selected = state.mode is SleepTimerMode.EndOfCurrentEpisode,
                 onClick = callbacks.onSetSleepTimerEndOfEpisode,
             )
 
@@ -306,10 +306,13 @@ private fun WheelUnitColumn(
 }
 
 @Composable
-internal fun formatSleepTimerBadge(state: PlayerSheetUiState): String = when (state.sleepTimerMode) {
+internal fun formatSleepTimerBadge(
+    mode: SleepTimerMode,
+    remainingSeconds: Long,
+): String = when (mode) {
     is SleepTimerMode.EndOfCurrentEpisode -> stringResource(R.string.sleep_timer_end_of_episode_badge)
     is SleepTimerMode.AfterDuration -> {
-        val rem = state.sleepTimerSecondsRemaining
+        val rem = remainingSeconds
         val hours = rem / 3600L
         val minutes = (rem % 3600L) / 60L
         val seconds = rem % 60L

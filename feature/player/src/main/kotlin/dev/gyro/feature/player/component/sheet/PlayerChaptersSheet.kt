@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.feature.player.PortraitSheetMetrics
+import dev.gyro.feature.player.PlayerChaptersPanelUiState
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
 
@@ -20,7 +21,7 @@ import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
  */
 @Composable
 fun PlayerChaptersSheet(
-    state: PlayerSheetUiState,
+    state: PlayerChaptersPanelUiState,
     callbacks: PlayerSheetCallbacks,
     isLandscape: Boolean,
     onDismiss: () -> Unit,

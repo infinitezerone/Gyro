@@ -38,7 +38,7 @@ import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
@@ -51,7 +51,7 @@ import kotlin.math.roundToLong
  */
 @Composable
 internal fun SubtitleSettingsPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val primaryTrack = state.subtitleTracks.firstOrNull { it.isSelected }
@@ -111,7 +111,7 @@ internal fun SubtitleSettingsPanelContent(
 
 @Composable
 private fun SecondarySubtitleSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     candidates: List<TrackInfo>,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -173,7 +173,7 @@ private fun SecondarySubtitleSection(
 
 @Composable
 private fun PrimarySubtitlesSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -204,7 +204,7 @@ private fun PrimarySubtitlesSection(
 
 @Composable
 private fun SubtitleAcquireSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -237,7 +237,7 @@ private fun SubtitleAcquireSection(
 
 @Composable
 private fun SubtitleStyleSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     // 样式可用性由「选中轨类型 × 覆盖模式」决定：位图轨永远不可调；
@@ -294,7 +294,7 @@ private fun SubtitleStyleSection(
 
 @Composable
 private fun SubtitleFontsEncodingSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     var showFontPicker by remember { mutableStateOf(false) }

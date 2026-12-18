@@ -48,7 +48,7 @@ import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
 import dev.gyro.feature.player.component.sheet.common.displayLabel
@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun VideoSettingsPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerVideoSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val activeVideoMpvKeys = remember(state.mpvConfOverriddenKeys) {
@@ -190,7 +190,7 @@ private fun VideoGeometryCard(
 
 @Composable
 private fun VideoEnhanceSection(
-    state: PlayerSheetUiState,
+    state: PlayerVideoSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(
@@ -258,7 +258,7 @@ private fun VideoEnhanceSection(
 
 @Composable
 private fun VideoColorCard(
-    state: PlayerSheetUiState,
+    state: PlayerVideoSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     GyroSettingsGroup {
@@ -306,7 +306,7 @@ private fun VideoColorCard(
 
 @Composable
 private fun EditionSelectorCard(
-    state: PlayerSheetUiState,
+    state: PlayerVideoSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {

@@ -2,6 +2,7 @@ package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Composable
 import dev.gyro.feature.player.PortraitSheetMetrics
+import dev.gyro.feature.player.PlayerSheetPanelStates
 
 private const val PORTRAIT_SHEET_HEIGHT_FRACTION = 0.62f
 private const val ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION = 0.78f
@@ -13,8 +14,9 @@ private const val ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION = 0.78f
  */
 @Composable
 fun PlayerSettingsSheet(
-    state: PlayerSheetUiState,
+    panelStates: PlayerSheetPanelStates,
     callbacks: PlayerSheetCallbacks,
+    statsOverlayEnabled: Boolean,
     nav: SheetNavState,
     visible: Boolean = true,
     isLandscape: Boolean = false,
@@ -43,8 +45,9 @@ fun PlayerSettingsSheet(
         onHidden = onHidden,
     ) {
         PlayerSettingsSheetContent(
-            state = state,
+            panelStates = panelStates,
             callbacks = callbacks,
+            statsOverlayEnabled = statsOverlayEnabled,
             selectedTab = nav.current,
             backStackDepth = nav.depth,
             canNavigateBack = nav.canGoBack,

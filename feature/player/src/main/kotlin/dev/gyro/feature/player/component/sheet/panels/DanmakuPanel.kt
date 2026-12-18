@@ -58,7 +58,7 @@ import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.DanmakuMatchState
 import dev.gyro.core.model.DanmakuSourceType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerDanmakuPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
@@ -74,13 +74,13 @@ private val AreaOptions = listOf(0.25f, 0.50f, 0.75f, 1.0f)
  */
 @Composable
 internal fun DanmakuPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerDanmakuPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val danmaku = state.danmakuState
     val display = state.danmakuDisplay
-    val defaultQuery = rememberSaveable(state.mediaInfo?.title) {
-        SubtitleQueryParser.parse(state.mediaInfo?.title.orEmpty()).title
+    val defaultQuery = rememberSaveable(state.mediaTitle) {
+        SubtitleQueryParser.parse(state.mediaTitle).title
     }
     var queryText by rememberSaveable(danmaku.lastQuery) {
         mutableStateOf(danmaku.lastQuery.ifBlank { defaultQuery })
@@ -367,7 +367,7 @@ internal fun DanmakuPanelContent(
 }
 
 @Composable
-private fun DanmakuStatusRow(state: PlayerSheetUiState) {
+private fun DanmakuStatusRow(state: PlayerDanmakuPanelUiState) {
     val danmaku = state.danmakuState
     Row(
         modifier = Modifier

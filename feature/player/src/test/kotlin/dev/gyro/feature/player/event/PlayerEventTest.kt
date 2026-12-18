@@ -77,6 +77,7 @@ class PlayerEventTest {
     private lateinit var historyRepo: PlaybackHistoryRepository
     private lateinit var mediaRepo: FakeMediaRepository
     private lateinit var viewModel: PlayerViewModel
+    private lateinit var session: DefaultPlaybackSession
     private lateinit var testScope: CoroutineScope
 
     @Before
@@ -120,7 +121,7 @@ class PlayerEventTest {
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
-        val session = DefaultPlaybackSession(
+        session = DefaultPlaybackSession(
             engine = engine,
             mediaRepository = mediaRepo,
             historyRepository = historyRepo,
@@ -305,7 +306,7 @@ class PlayerEventTest {
         assertEquals(1, emittedEvents.size)
         val errorEvent = emittedEvents.single() as PlaybackSessionEvent.ErrorOccurred
         assertTrue(errorEvent.reason is PlaybackFailureReason.DemuxError)
-        assertTrue(viewModel.failureReason.value is PlaybackFailureReason.DemuxError)
+        assertTrue(session.failureReason.value is PlaybackFailureReason.DemuxError)
         assertEquals(initialHwdec, fakeBridge.properties["hwdec"])
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
@@ -327,7 +328,7 @@ class PlayerEventTest {
         testScheduler.runCurrent()
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
-        viewModel.session.setHwdec(HwdecMode.SOFTWARE)
+        viewModel.setHwdec(HwdecMode.SOFTWARE)
         viewModel.openUri(uri, displayTitle = "Manual SW")
         testScheduler.runCurrent()
 
@@ -345,7 +346,7 @@ class PlayerEventTest {
         }
         testScheduler.runCurrent()
 
-        viewModel.session.setHwdec(HwdecMode.SOFTWARE)
+        viewModel.setHwdec(HwdecMode.SOFTWARE)
         viewModel.openUri(TestUri("file:///sw_fail.mp4"), displayTitle = "SW Fail")
         testScheduler.runCurrent()
 
@@ -355,7 +356,7 @@ class PlayerEventTest {
         assertEquals(1, emittedEvents.size)
         val errorEvent = emittedEvents.single() as PlaybackSessionEvent.ErrorOccurred
         assertTrue(errorEvent.reason is PlaybackFailureReason.DemuxError)
-        assertTrue(viewModel.failureReason.value is PlaybackFailureReason.DemuxError)
+        assertTrue(session.failureReason.value is PlaybackFailureReason.DemuxError)
         assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
         collectorJob.cancel()
@@ -451,7 +452,7 @@ class PlayerEventTest {
                 assertEquals(1, events.size)
                 val errorEvent = events.single() as PlaybackSessionEvent.ErrorOccurred
                 assertReason(errorEvent.reason)
-                assertEquals(errorEvent.reason, localVm.failureReason.value)
+                assertEquals(errorEvent.reason, localSession.failureReason.value)
                 assertFalse(localBridge.properties["hwdec"] == "no")
             } finally {
                 collector.cancel()
@@ -486,7 +487,7 @@ class PlayerEventTest {
         val item0 = VideoMediaItem(1L, "file:///ep0.mp4", "Ep 0", 1000L, 100L, 0, 0, 0L, "F")
         val item1 = VideoMediaItem(2L, "file:///ep1.mp4", "Ep 1", 2000L, 200L, 0, 0, 0L, "F")
 
-        viewModel.session.setHwdec(HwdecMode.HARDWARE_DIRECT)
+        viewModel.setHwdec(HwdecMode.HARDWARE_DIRECT)
         viewModel.setPlaylistAndPlay(listOf(item0, item1), item0)
         testScheduler.runCurrent()
         val initialHwdec = fakeBridge.properties["hwdec"]

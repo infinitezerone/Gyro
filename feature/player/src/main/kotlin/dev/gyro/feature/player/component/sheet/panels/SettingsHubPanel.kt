@@ -48,7 +48,7 @@ import dev.gyro.feature.player.GalleryRangeMode
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerSettingsHubUiState
 import dev.gyro.feature.player.component.sheet.common.SheetInlineSelectRow
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
@@ -65,9 +65,10 @@ import kotlin.math.round
  */
 @Composable
 internal fun SettingsHubPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
+    statsOverlayEnabled: Boolean,
 ) {
     Column(
         modifier = Modifier
@@ -93,6 +94,7 @@ internal fun SettingsHubPanelContent(
             state = state,
             callbacks = callbacks,
             onNavigate = onNavigate,
+            statsOverlayEnabled = statsOverlayEnabled,
         )
     }
 }
@@ -141,11 +143,11 @@ private fun HubQuickActionRow(
 
 @Composable
 private fun PlaybackModesGroup(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
-    val timerBadge = formatSleepTimerBadge(state)
+    val timerBadge = formatSleepTimerBadge(state.sleepTimerMode, state.sleepTimerSecondsRemaining)
     val timerActive = state.sleepTimerMode !is SleepTimerMode.Off
     val speedModified = abs(state.currentSpeed - 1.0f) >= 0.01f
     val repeatModes = listOf(
@@ -278,7 +280,7 @@ private fun PlaybackModesGroup(
 
 @Composable
 private fun CoreDomainsCard(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
     val aspectLabel = state.currentResizeMode.displayLabel()
@@ -379,9 +381,10 @@ private fun CoreDomainsCard(
 
 @Composable
 private fun FooterActionsCard(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
+    statsOverlayEnabled: Boolean,
 ) {
     val codecText = state.mediaInfo?.videoCodec?.let { shortCodecName(it) }?.ifBlank { null }
     val resolutionText = if (state.videoWidth > 0) "${state.videoHeight}P" else null
@@ -401,7 +404,7 @@ private fun FooterActionsCard(
         GyroSwitchRow(
             title = stringResource(R.string.stats_overlay_screen_title),
             icon = GyroIcons.Monitoring,
-            checked = state.statsOverlayEnabled,
+            checked = statsOverlayEnabled,
             onCheckedChange = callbacks.onToggleStatsOverlay,
         )
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

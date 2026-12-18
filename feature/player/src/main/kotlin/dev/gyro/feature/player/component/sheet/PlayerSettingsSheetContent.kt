@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.feature.player.PlayerSheetPanelStates
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
@@ -43,16 +46,18 @@ private data class SheetNavFrame(
  */
 @Composable
 fun PlayerSettingsSheetContent(
-    state: PlayerSheetUiState,
+    panelStates: PlayerSheetPanelStates,
     callbacks: PlayerSheetCallbacks,
+    statsOverlayEnabled: Boolean,
     modifier: Modifier = Modifier,
     initialTab: PlayerSheetRoute = PlayerSheetRoute.SETTINGS_HUB,
     onDismiss: () -> Unit = {},
 ) {
     val nav = rememberSheetNavState(initialTab)
     PlayerSettingsSheetContent(
-        state = state,
+        panelStates = panelStates,
         callbacks = callbacks,
+        statsOverlayEnabled = statsOverlayEnabled,
         selectedTab = nav.current,
         backStackDepth = nav.depth,
         canNavigateBack = nav.canGoBack,
@@ -65,8 +70,9 @@ fun PlayerSettingsSheetContent(
 
 @Composable
 fun PlayerSettingsSheetContent(
-    state: PlayerSheetUiState,
+    panelStates: PlayerSheetPanelStates,
     callbacks: PlayerSheetCallbacks,
+    statsOverlayEnabled: Boolean,
     selectedTab: PlayerSheetRoute,
     onSelectTab: (PlayerSheetRoute) -> Unit,
     onNavigateBack: () -> Unit,
@@ -89,7 +95,7 @@ fun PlayerSettingsSheetContent(
         if (!usesBiliZeroHeader) {
             SheetRouteToolHeader(
                 route = selectedTab,
-                state = state,
+                panelStates = panelStates,
                 callbacks = callbacks,
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -109,21 +115,57 @@ fun PlayerSettingsSheetContent(
             label = "SheetPanelTransition",
         ) { frame ->
             when (frame.route) {
-                PlayerSheetRoute.SETTINGS_HUB -> SettingsHubPanelContent(
-                    state = state,
-                    callbacks = callbacks,
-                    onNavigate = onSelectTab,
-                )
-                PlayerSheetRoute.VIDEO -> VideoSettingsPanelContent(state, callbacks)
-                PlayerSheetRoute.AUDIO -> AudioSettingsPanelContent(state, callbacks)
-                PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks)
-                PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
-                PlayerSheetRoute.DANMAKU -> DanmakuPanelContent(state, callbacks)
-                PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
-                PlayerSheetRoute.SLEEP_TIMER -> SleepTimerPanelContent(state, callbacks)
-                PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)
-                PlayerSheetRoute.PLAYLIST -> PlaylistPanelContent(state, callbacks)
-                PlayerSheetRoute.CHAPTERS -> ChaptersPanelContent(state, callbacks)
+                PlayerSheetRoute.SETTINGS_HUB -> {
+                    val state by panelStates.settingsHub.collectAsStateWithLifecycle()
+                    state?.let {
+                        SettingsHubPanelContent(
+                            state = it,
+                            callbacks = callbacks,
+                            onNavigate = onSelectTab,
+                            statsOverlayEnabled = statsOverlayEnabled,
+                        )
+                    }
+                }
+                PlayerSheetRoute.VIDEO -> {
+                    val state by panelStates.videoSettings.collectAsStateWithLifecycle()
+                    state?.let { VideoSettingsPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.AUDIO -> {
+                    val state by panelStates.audioSettings.collectAsStateWithLifecycle()
+                    state?.let { AudioSettingsPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.SUBTITLES -> {
+                    val state by panelStates.subtitleSettings.collectAsStateWithLifecycle()
+                    state?.let { SubtitleSettingsPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.ONLINE_SUBTITLES -> {
+                    val state by panelStates.onlineSubtitles.collectAsStateWithLifecycle()
+                    state?.let { OnlineSubtitleSearchPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.DANMAKU -> {
+                    val state by panelStates.danmaku.collectAsStateWithLifecycle()
+                    state?.let { DanmakuPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.SPEED -> {
+                    val state by panelStates.speed.collectAsStateWithLifecycle()
+                    state?.let { SpeedSettingsPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.SLEEP_TIMER -> {
+                    val state by panelStates.sleepTimer.collectAsStateWithLifecycle()
+                    state?.let { SleepTimerPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.STATS_INFO -> {
+                    val state by panelStates.statsInfo.collectAsStateWithLifecycle()
+                    state?.let { MediaInfoStatsPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.PLAYLIST -> {
+                    val state by panelStates.playlist.collectAsStateWithLifecycle()
+                    state?.let { PlaylistPanelContent(it, callbacks) }
+                }
+                PlayerSheetRoute.CHAPTERS -> {
+                    val state by panelStates.chapters.collectAsStateWithLifecycle()
+                    state?.let { ChaptersPanelContent(it, callbacks) }
+                }
             }
         }
     }
@@ -135,34 +177,27 @@ fun PlayerSettingsSheetContent(
 @Composable
 private fun SheetRouteToolHeader(
     route: PlayerSheetRoute,
-    state: PlayerSheetUiState,
+    panelStates: PlayerSheetPanelStates,
     callbacks: PlayerSheetCallbacks,
 ) {
-    val actionLabel: String?
-    val onActionClick: (() -> Unit)?
-    val statusText: String?
+    var actionLabel: String? = null
+    var onActionClick: (() -> Unit)? = null
+    var statusText: String? = null
 
     when (route) {
         PlayerSheetRoute.SPEED -> {
-            val modified = abs(state.currentSpeed - 1.0f) >= 0.01f
+            val state by panelStates.speed.collectAsStateWithLifecycle()
+            val modified = abs((state?.currentSpeed ?: 1.0f) - 1.0f) >= 0.01f
             actionLabel = if (modified) stringResource(R.string.speed_reset) else null
             onActionClick = if (modified) { { callbacks.onSelectSpeed(1.0f) } } else null
-            statusText = null
         }
         PlayerSheetRoute.SLEEP_TIMER -> {
-            actionLabel = null
-            onActionClick = null
-            statusText = if (state.sleepTimerMode !is SleepTimerMode.Off) {
-                formatSleepTimerBadge(state)
-            } else {
-                null
+            val state by panelStates.sleepTimer.collectAsStateWithLifecycle()
+            statusText = state?.takeIf { it.mode !is SleepTimerMode.Off }?.let {
+                formatSleepTimerBadge(it.mode, it.secondsRemaining)
             }
         }
-        else -> {
-            actionLabel = null
-            onActionClick = null
-            statusText = null
-        }
+        else -> Unit
     }
 
     SheetToolHeader(

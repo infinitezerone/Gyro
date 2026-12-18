@@ -49,7 +49,8 @@ import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerChaptersPanelUiState
+import dev.gyro.feature.player.PlayerPlaylistPanelUiState
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -58,7 +59,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
  */
 @Composable
 internal fun PlaylistPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerPlaylistPanelUiState,
     callbacks: PlayerSheetCallbacks,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
@@ -335,7 +336,7 @@ internal fun PlaylistPanelContent(
  */
 @Composable
 internal fun ChaptersPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerChaptersPanelUiState,
     callbacks: PlayerSheetCallbacks,
     modifier: Modifier = Modifier
 ) {

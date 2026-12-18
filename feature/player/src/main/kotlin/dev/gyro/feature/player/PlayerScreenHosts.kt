@@ -47,7 +47,6 @@ import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
@@ -89,11 +88,11 @@ internal fun PlayerDanmakuHost(
     if (!danmakuEnabled || isPipLayout || isCasting) return
     val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
     if (danmakuState.items.isEmpty()) return
-    val timePosMs by viewModel.timePosMs.collectAsStateWithLifecycle()
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
 
     DanmakuOverlay(
         danmakus = danmakuState.items,
-        currentPositionMs = timePosMs,
+        currentPositionMs = timeline.timePosMs,
         isEnabled = true,
         isPlaying = isPlaying,
         playbackSpeed = playbackSpeed,
@@ -309,12 +308,9 @@ internal fun PlayerSheetMountHost(
     hideChrome: Boolean,
     isLandscape: Boolean,
     viewModel: PlayerViewModel,
-    snapshot: PlaybackSnapshot,
-    playlist: List<VideoMediaItem>,
-    currentPlaylistIndex: Int,
+    snapshot: PlayerPlaybackUiState,
     mediaTitle: String,
     activeUri: Uri?,
-    telemetryState: PlayerTelemetryState,
     filePickers: PlayerFilePickers,
     onOpenSettings: () -> Unit,
     onOpenOnlineSubtitleSources: () -> Unit,
@@ -376,7 +372,7 @@ internal fun PlayerSheetMountHost(
     }
     val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
         { mode: GalleryRangeMode ->
-            val currentMs = viewModel.timePosMs.value.coerceAtLeast(0L)
+            val currentMs = viewModel.currentTimePosMs().coerceAtLeast(0L)
             val duration = snapshot.durationMs
             if (duration > 0L) {
                 scrubState.update((currentMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
@@ -403,12 +399,9 @@ internal fun PlayerSheetMountHost(
             isLandscape = isLandscape,
             viewModel = viewModel,
             playerState = playerState,
-            snapshot = snapshot,
-            playlist = playlist,
-            currentPlaylistIndex = currentPlaylistIndex,
             mediaTitle = mediaTitle,
             activeUri = activeUri,
-            telemetryState = telemetryState,
+            shaderState = snapshot.shaderState,
             onImportCustomShader = filePickers.onImportCustomShader,
             onAddExternalSubtitle = filePickers.onAddExternalSubtitle,
             onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
@@ -460,14 +453,16 @@ internal fun PlayerSheetMountHost(
     }
 
     if (showCustomSleepTimerSheet) {
-        val sleepTimerMode by viewModel.sleepTimerMode.collectAsStateWithLifecycle()
-        val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
+        val sleepTimer = viewModel.currentSleepTimerState()
         SleepTimerCustomWheelSheet(
-            initialMinutes = resolveCustomSleepTimerInitialMinutes(sleepTimerMode, sleepTimerSec),
+            initialMinutes = resolveCustomSleepTimerInitialMinutes(
+                sleepTimer.mode,
+                sleepTimer.secondsRemaining,
+            ),
             onDismiss = { showCustomSleepTimerSheet = false },
             onConfirm = { minutes ->
                 showCustomSleepTimerSheet = false
-                viewModel.session.setSleepTimer(minutes)
+                viewModel.setSleepTimer(minutes)
             },
         )
     }
@@ -491,12 +486,12 @@ internal fun BoxScope.PlayerSkipSegmentHost(
     activeUri: Uri?,
     playlist: List<VideoMediaItem>,
     currentPlaylistIndex: Int,
+    suppressedAutoSkipKinds: Set<SkipSegmentKind>,
     timePosMsProvider: () -> Long,
 ) {
     val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
     val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
     var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
-    val suppressedAutoSkipKinds by viewModel.suppressedAutoSkipKinds.collectAsStateWithLifecycle()
     val isOverlayBlocked = isPipLayout || hideChrome || isScrubbingOrSeeking || isAbLoopActive
     val canEvaluateSkip = !isOverlayBlocked && durationMs > 0L
     val activeSkip by remember(canEvaluateSkip, skipPlan) {
@@ -534,9 +529,9 @@ internal fun BoxScope.PlayerSkipSegmentHost(
     // 画廊标定期间挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
     val isSkipCalibrationOpen = scrubState.isPreciseSeeking && !isPipLayout && !hideChrome
     DisposableEffect(viewModel, isSkipCalibrationOpen) {
-        viewModel.session.skip.setCalibrationOpen(isSkipCalibrationOpen)
+        viewModel.setSkipCalibrationOpen(isSkipCalibrationOpen)
         onDispose {
-            viewModel.session.skip.setCalibrationOpen(false)
+            viewModel.setSkipCalibrationOpen(false)
         }
     }
     val showSkipPill = activeSkipSegment != null &&
@@ -565,7 +560,7 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         segment = activeSkipSegment,
         hasNextEpisode = hasNextEpisode,
         durationMs = durationMs,
-        onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
+        onSkip = { segment -> viewModel.performSkip(segment.kind, segment.endMs) },
         onDismiss = { kind -> dismissedSkipKinds = dismissedSkipKinds + kind },
         modifier = Modifier
             .align(Alignment.BottomStart)
@@ -578,9 +573,9 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         upcoming = upcomingSkip,
         hasNextEpisode = hasNextEpisode,
         durationMs = durationMs,
-        onSkipNow = { target -> viewModel.session.skip.performSkip(target.kind, target.range.endMs) },
+        onSkipNow = { target -> viewModel.performSkip(target.kind, target.range.endMs) },
         onCancel = { kind ->
-            viewModel.session.skip.suppressAutoSkipForCurrentItem(kind)
+            viewModel.suppressAutoSkipForCurrentItem(kind)
             dismissedSkipKinds = dismissedSkipKinds + kind
         },
         modifier = Modifier
@@ -594,7 +589,7 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         kind = pendingAutoSkipUndo?.kind,
         onUndo = {
             pendingAutoSkipUndo?.let { undo ->
-                viewModel.session.skip.undoAutoSkip(undo.kind, undo.fromPositionMs)
+                viewModel.undoAutoSkip(undo.kind, undo.fromPositionMs)
             }
             onClearAutoSkipUndo()
         },
