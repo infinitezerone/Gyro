@@ -79,9 +79,9 @@ sequenceDiagram
   Session->>Queue: resolve active playlist & item
   Session->>Load: load(PlaybackSource)
   Load->>Engine: prepare / load(MediaItem, startPositionMs)
-  Engine-->>Session: PlaybackFact (NoProgress / EndFileError)
-  Session->>Recovery: decide(fact, budget, configuredHwdec)
-  alt RetryAfterDelay (network transient or cheaper HwdecMode)
+  Engine-->>Session: PlaybackFact (EndFileError / SourceUnavailable)
+  Session->>Recovery: decide(fact, budget, isNetworkSource)
+  alt RetryAfterDelay (transient mid-stream network error)
     Recovery-->>Session: RetryAfterDelay(delayMs)
     Session->>Load: reload at last known position
   else Playback active

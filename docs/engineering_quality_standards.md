@@ -41,11 +41,11 @@
 ### 4. 失败路径是否诚实且可归因（出事时能不能 10 分钟定位根因？）
 
 - **标准**：
-  - 不静默吞错、不提供必然无效的操作（如原生核心已焊死仍显示 Retry 按钮）、不把网络慢误判成硬件故障；
+  - 不静默吞错、不把网络慢误判成解码或核心故障、不在后台猜测性自杀重启；
   - 关键决策点保留低噪音的结构化证据，排障靠证据而不是靠猜。
 - **验证方式**：假设用户只反馈「点开黑屏」或「卡死了」，检查仅凭日志与堆栈能否唯一还原当时命中的分支。
 - **Gyro 实践示例**：
-  - `watchLoadProgress` 超时后先执行 2s 核心活性探针，区分 `NO_DATA`（源超时，中止加载不杀进程）与 `CORE_UNRESPONSIVE`（核心焊死）；
+  - 由 `VideoDecodeCapability`（预加载查表）与 mpv 内建 `hwdec-software-fallback` / `network-timeout` 处理硬件能力缺失与网络超时，避免 Kotlin 定时器轮询误杀慢速流；
   - 每次加载输出 `decoder: value=… reason=…`，CI 同步发布未 strip 原生符号包用于 `llvm-addr2line` 归因。
 
 ### 5. 演进信心与自动化门禁（重构核心后敢不敢发版？）
@@ -62,14 +62,14 @@
 1. **流与订阅生命周期对齐**
    - 是否存在 `MutableSharedFlow(replay = 0)` 在订阅前发射（冷启动/init 竞态）？
    - `Channel` / 后台循环的消费者是否有 `try/catch`（非取消异常），避免一次失败导致永久无人消费？
-   - 长生命周期守护（如 `WedgedCoreGuard`）是否挂在了可被系统回收的短生命周期宿主（如 `Service`）上？
+   - 长生命周期收集器（如 `DefaultPlaybackSession` 对 `engine.facts` 与睡眠定时器的订阅）是否挂在了可被系统回收的短生命周期宿主（如 `Service`）上？
 2. **代数类型穷尽性**
    - 对 `sealed` / `enum` 是否用了 `!= null`、`!= STATE`、`is SubType` 或 `else` 绕过了编译器穷尽检查？
 3. **跨异步边界的代际门控**
    - 跨线程、`SerialTaskQueue`、`suspend` IO、Activity 重建回来后，修改状态前是否校验了 `epoch` / `generation` / 当前 URI / 表单签名？
    - `release()` / `stop()` / `onDestroy()` 是否与异步线程的清理顺序存在竞争？
 4. **单向棘轮与死路状态**
-   - 新增的标志位、持久化故障记忆（如 `hardwareDecodeWedgedOn`）、UI 锁（如 `isExiting`、`leaving`）是否有明确的复位路径和用户可见出口？
+   - 新增的标志位、持久化开关/配置回退、UI 锁（如 `isExiting`、`leaving`）是否有明确的复位路径和用户可见出口？
    - 失败卡片、空状态、返回键在边界栈（如外部 Intent 单页栈 `[Player]`）下是否会卡死无响应？
 
 ---
@@ -81,7 +81,7 @@
 1. **Domain 层（UseCase）是可选层，不做无意义透传**
    - **保留 UseCase 的三种正当理由**：
      1. **跨多 Repository / 跨组件协同**：例如 `DeleteRemoteSourceUseCase` 同步清理配置、连接池、活跃中继、连接状态与离线字幕缓存；`ObserveMediaFeedUseCase` 聚合本地扫描、历史进度、自定义目录与设置。
-     2. **多方复用且含业务不变量**：例如 `SavePlaybackProgressUseCase` 同时服务 `DefaultPlaybackSession` 与 `WedgedCoreGuard`，并封装 EOF 进度落盘保护规则。
+     2. **多方复用且含业务不变量**：例如 `SavePlaybackProgressUseCase` 同时服务 `PlaybackViewModel` 与 `DefaultPlaybackSession`，并封装 EOF 进度落盘保护规则。
      3. **模块边界隔离**：例如 `DiscoverSmbHostsUseCase` 隔离 `:feature:remote` 与 `:core:network` 的 `SmbDiscovery`，避免 UI 模块直接依赖网络实现细节。
    - **直接注入 Repository**：单表 CRUD、1 行透传读写（如收藏夹增删改查、远程来源列表与单条查询）直接由 ViewModel 注入 `FavoritesRepository` / `RemoteSourceRepository`，避免构造函数膨胀与样板代码。
 
