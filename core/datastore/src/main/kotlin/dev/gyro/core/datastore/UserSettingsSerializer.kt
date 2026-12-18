@@ -1,13 +1,13 @@
 package dev.gyro.core.datastore
 
 import androidx.datastore.core.CorruptionException
-import androidx.datastore.core.Serializer
+import androidx.datastore.core.okio.OkioSerializer
 import dev.gyro.core.model.UserSettings
 import kotlinx.serialization.json.Json
-import java.io.InputStream
-import java.io.OutputStream
+import okio.BufferedSink
+import okio.BufferedSource
 
-object UserSettingsSerializer : Serializer<UserSettings> {
+object UserSettingsSerializer : OkioSerializer<UserSettings> {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -17,8 +17,8 @@ object UserSettingsSerializer : Serializer<UserSettings> {
 
     override val defaultValue: UserSettings = UserSettings()
 
-    override suspend fun readFrom(input: InputStream): UserSettings {
-        val text = input.readBytes().decodeToString()
+    override suspend fun readFrom(source: BufferedSource): UserSettings {
+        val text = source.readUtf8()
         if (text.isBlank()) return defaultValue
         return try {
             json.decodeFromString(UserSettings.serializer(), text)
@@ -27,7 +27,7 @@ object UserSettingsSerializer : Serializer<UserSettings> {
         }
     }
 
-    override suspend fun writeTo(t: UserSettings, output: OutputStream) {
-        output.write(json.encodeToString(UserSettings.serializer(), t).encodeToByteArray())
+    override suspend fun writeTo(t: UserSettings, sink: BufferedSink) {
+        sink.writeUtf8(json.encodeToString(UserSettings.serializer(), t))
     }
 }
