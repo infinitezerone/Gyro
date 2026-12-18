@@ -3,6 +3,7 @@ package dev.gyro.core.data.remote
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -144,7 +145,7 @@ class DefaultCastMediaResolver internal constructor(
 
     private fun resolveContent(uriString: String, title: String?, subtitlePath: String?): CastMediaTarget {
         val resolver = context?.contentResolver
-        val parsed = Uri.parse(uriString)
+        val parsed = uriString.toUri()
         val displayName = resolver?.let { cr ->
             runCatching {
                 cr.query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->

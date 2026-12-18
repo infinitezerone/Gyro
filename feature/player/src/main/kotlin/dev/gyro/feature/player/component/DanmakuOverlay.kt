@@ -95,8 +95,8 @@ internal fun computeDanmakuLayout(
 
     val lastScrollItems = arrayOfNulls<DanmakuItem>(maxScrollTracks)
     val lastScrollWidths = FloatArray(maxScrollTracks)
-    val topTracksFreeUntil = LongArray(maxTopTracks) { 0L }
-    val bottomTracksFreeUntil = LongArray(maxBottomTracks) { 0L }
+    val topTracksFreeUntil = LongArray(maxTopTracks)
+    val bottomTracksFreeUntil = LongArray(maxBottomTracks)
 
     val result = ArrayList<PositionedDanmaku>(danmakus.size)
     for (item in danmakus) {

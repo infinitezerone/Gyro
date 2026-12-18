@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -152,7 +153,7 @@ class DefaultDanmakuRepository @Inject constructor(
         xmlUri: String,
         mediaUri: String?,
     ): DanmakuResult = withContext(ioDispatcher) {
-        val uri = runCatching { Uri.parse(xmlUri) }.getOrNull()
+        val uri = runCatching { xmlUri.toUri() }.getOrNull()
             ?: return@withContext DanmakuResult(
                 items = emptyList(),
                 sourceType = DanmakuSourceType.LOCAL_XML,
@@ -304,7 +305,7 @@ class DefaultDanmakuRepository @Inject constructor(
     }
 
     private fun findCompanionXmlUri(mediaUri: String): String? {
-        val uri = runCatching { Uri.parse(mediaUri) }.getOrNull() ?: return null
+        val uri = runCatching { mediaUri.toUri() }.getOrNull() ?: return null
         val isLocalFile = uri.scheme == ContentResolver.SCHEME_FILE ||
             (uri.scheme == null && uri.path?.startsWith("/") == true)
         if (!isLocalFile) return null
@@ -371,7 +372,7 @@ class DefaultDanmakuRepository @Inject constructor(
     }
 
     private fun extractFallbackName(mediaUri: String): String? =
-        runCatching { Uri.parse(mediaUri).lastPathSegment?.substringAfterLast('/') }
+        runCatching { mediaUri.toUri().lastPathSegment?.substringAfterLast('/') }
             .getOrNull()
             ?.takeIf { it.isNotBlank() }
 

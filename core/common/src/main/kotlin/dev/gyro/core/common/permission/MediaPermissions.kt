@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.edit
 
 /** 本地媒体库权限快照；granted 含部分授权，isPartial 标记 Android 14+ 的「部分照片和视频」。 */
 data class MediaPermissionSnapshot(
@@ -29,13 +30,13 @@ class SharedPrefsMediaPermissionStorage(
     override var hasRequested: Boolean
         get() = prefs?.getBoolean(KEY_HAS_REQUESTED, false) ?: false
         set(value) {
-            prefs?.edit()?.putBoolean(KEY_HAS_REQUESTED, value)?.apply()
+            prefs?.edit { putBoolean(KEY_HAS_REQUESTED, value) }
         }
 
     override var isPermanentlyDenied: Boolean
         get() = prefs?.getBoolean(KEY_PERMANENTLY_DENIED, false) ?: false
         set(value) {
-            prefs?.edit()?.putBoolean(KEY_PERMANENTLY_DENIED, value)?.apply()
+            prefs?.edit { putBoolean(KEY_PERMANENTLY_DENIED, value) }
         }
 
     companion object {

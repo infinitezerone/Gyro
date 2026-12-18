@@ -6,6 +6,7 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.view.Display
 import android.view.Surface
+import androidx.core.graphics.createBitmap
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -624,7 +625,7 @@ class GyroPlayerEngine(
             ?: geometry.videoDimensions.value.height.toLong()).toInt()
         val (targetWidth, targetHeight) = clampScreenshotDimensions(rawWidth, rawHeight)
             ?: return@withContext null
-        val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(targetWidth, targetHeight)
         if (!bridge.captureFrameIntoBitmap(bitmap, includeSubtitles)) {
             bitmap.recycle()
             return@withContext null

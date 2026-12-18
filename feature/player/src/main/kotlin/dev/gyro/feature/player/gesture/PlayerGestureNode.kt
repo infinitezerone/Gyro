@@ -125,7 +125,6 @@ class PlayerGestureNode(
 
     override fun onDetach() {
         cancelTapTimers()
-        super.onDetach()
     }
 
     private fun cancelTapTimers() {

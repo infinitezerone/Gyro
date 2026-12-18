@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.common.dispatcher.Dispatcher
@@ -411,7 +412,7 @@ class CastMediaServer internal constructor(
 
     private fun queryContentSize(uriString: String): Long {
         val resolver = context?.contentResolver ?: return -1L
-        val uri = Uri.parse(uriString)
+        val uri = uriString.toUri()
         val afdSize = runCatching {
             resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
         }.getOrNull() ?: -1L
@@ -467,7 +468,7 @@ class CastMediaServer internal constructor(
 
     private fun streamLocalContent(uriString: String, start: Long, length: Long, output: OutputStream) {
         val resolver = context?.contentResolver ?: throw IOException("ContentResolver unavailable")
-        val uri = Uri.parse(uriString)
+        val uri = uriString.toUri()
         val afd = resolver.openAssetFileDescriptor(uri, "r") ?: throw IOException("Cannot open $uriString")
         afd.use { descriptor ->
             FileInputStream(descriptor.fileDescriptor).use { input ->

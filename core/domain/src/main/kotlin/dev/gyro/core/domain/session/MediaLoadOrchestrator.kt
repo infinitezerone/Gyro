@@ -1,6 +1,7 @@
 package dev.gyro.core.domain.session
 
 import android.net.Uri
+import androidx.core.net.toUri
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.NoOpExternalSubtitleStore
@@ -423,7 +424,7 @@ internal class MediaLoadOrchestrator(
     }
 
     fun reloadRawTargetForRecovery(rawItem: MediaItem) {
-        val reloadTarget = rawItem.uri ?: Uri.parse(rawItem.target)
+        val reloadTarget = rawItem.uri ?: rawItem.target.toUri()
         sessionStateHolder.launchLoad(uri = reloadTarget, scope = scope) { isCurrent ->
             if (!isCurrent()) return@launchLoad
             engine.load(rawItem)
