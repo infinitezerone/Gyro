@@ -24,7 +24,10 @@ fun PlayerSettingsSheet(
     onDismiss: () -> Unit,
     onHidden: () -> Unit = {},
 ) {
-    val sheetHeightFraction = if (nav.current == PlayerSheetRoute.ONLINE_SUBTITLES) {
+    val sheetHeightFraction = if (
+        nav.current == PlayerSheetRoute.ONLINE_SUBTITLES ||
+        nav.current == PlayerSheetRoute.DANMAKU
+    ) {
         ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION
     } else {
         PORTRAIT_SHEET_HEIGHT_FRACTION

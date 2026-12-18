@@ -2,6 +2,7 @@ package dev.gyro.feature.player
 
 import android.net.Uri
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DanmakuRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.OnlineSubtitleRepository
 import dev.gyro.core.data.repository.SubtitleFolderCoverage
@@ -28,7 +29,22 @@ class PlayerLibraryDelegate @Inject constructor(
     private val customFolderRepository: CustomFolderRepository,
     private val subtitleRepository: SubtitleRepository,
     val onlineSubtitleRepository: OnlineSubtitleRepository,
+    val danmakuRepository: DanmakuRepository?,
 ) {
+    internal constructor(
+        subtitleFontRepository: SubtitleFontRepository,
+        favoritesRepository: FavoritesRepository,
+        customFolderRepository: CustomFolderRepository,
+        subtitleRepository: SubtitleRepository,
+        onlineSubtitleRepository: OnlineSubtitleRepository,
+    ) : this(
+        subtitleFontRepository = subtitleFontRepository,
+        favoritesRepository = favoritesRepository,
+        customFolderRepository = customFolderRepository,
+        subtitleRepository = subtitleRepository,
+        onlineSubtitleRepository = onlineSubtitleRepository,
+        danmakuRepository = null,
+    )
     fun subtitleFontsFlow(scope: CoroutineScope): StateFlow<List<SubtitleFont>> =
         subtitleFontRepository.fonts.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

@@ -360,6 +360,20 @@ private fun CoreDomainsCard(
             valueHighlighted = subModified,
             onClick = { onNavigate(PlayerSheetRoute.SUBTITLES) },
         )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        val danmakuSummary = when {
+            !state.danmakuEnabled -> stringResource(R.string.common_off)
+            state.danmakuState.items.isNotEmpty() ->
+                stringResource(R.string.danmaku_summary_count_fmt, state.danmakuState.items.size)
+            else -> stringResource(R.string.common_on)
+        }
+        GyroNavigationRow(
+            title = stringResource(R.string.hub_group_danmaku),
+            icon = GyroIcons.Danmaku,
+            value = danmakuSummary,
+            valueHighlighted = state.danmakuEnabled,
+            onClick = { onNavigate(PlayerSheetRoute.DANMAKU) },
+        )
     }
 }
 

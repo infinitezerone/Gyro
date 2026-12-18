@@ -2,6 +2,9 @@ package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Stable
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
+import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.GlslShaderState
@@ -27,6 +30,7 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
+import dev.gyro.feature.player.DanmakuUiState
 import dev.gyro.feature.player.GalleryRangeMode
 import java.io.File
 
@@ -132,6 +136,10 @@ data class PlayerSheetUiState(
     /** 能否保存标定：识别不到所在文件夹时只能当场手动跳过，不能落库。 */
     val skipCalibrationAvailable: Boolean = true,
     val isCasting: Boolean = false,
+    val danmakuEnabled: Boolean = false,
+    val danmakuConfig: DanmakuConfig = DanmakuConfig(),
+    val danmakuDisplay: DanmakuDisplaySettings = DanmakuDisplaySettings(),
+    val danmakuState: DanmakuUiState = DanmakuUiState(),
 ) {
     val audioTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.AUDIO } }
     val subtitleTracks: List<TrackInfo> by lazy { tracks.filter { it.type == TrackType.SUBTITLE } }
@@ -232,4 +240,14 @@ class PlayerSheetCallbacks(
     val onSetSkipIntroSeconds: (Int) -> Unit = {},
     val onSetSkipOutroSeconds: (Int) -> Unit = {},
     val onSetAutoSkipIntroOutro: (Boolean) -> Unit = {},
+    val onSetDanmakuEnabled: (Boolean) -> Unit = {},
+    val onSetDanmakuConfig: (DanmakuConfig) -> Unit = {},
+    val onUpdateDanmakuDisplay: ((DanmakuDisplaySettings) -> DanmakuDisplaySettings) -> Unit = {},
+    val onSearchDanmaku: (String) -> Unit = {},
+    val onSelectDanmakuCandidate: (DanmakuEpisodeCandidate) -> Unit = {},
+    val onPickDanmakuXml: () -> Unit = {},
+    val onSetDanmakuTimeOffset: (Long) -> Unit = {},
+    val onAdjustDanmakuTimeOffset: (Long) -> Unit = {},
+    val onResetDanmakuTimeOffset: () -> Unit = {},
+    val onClearDanmakuBinding: () -> Unit = {},
 )

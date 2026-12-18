@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
@@ -50,10 +51,10 @@ class SleepTimerPanelTest {
         }
 
         val timerTitle = composeRule.activity.getString(R.string.sleep_timer_title)
-        composeRule.onNodeWithText(timerTitle).performClick()
+        composeRule.onNodeWithText(timerTitle).performScrollTo().performClick()
 
         val customRow = composeRule.activity.getString(R.string.sleep_timer_custom)
-        composeRule.onNodeWithText(customRow).assertExists().performClick()
+        composeRule.onNodeWithText(customRow).assertExists().performScrollTo().performClick()
         assertEquals(1, openCustomCount)
     }
 

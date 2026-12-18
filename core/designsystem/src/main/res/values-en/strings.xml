@@ -267,6 +267,7 @@
     <!-- Common Elements & Action Additions (R6) -->
     <string name="common_unknown">Unknown</string>
     <string name="common_off">Off</string>
+    <string name="common_on">On</string>
     <string name="cd_brightness">Brightness</string>
     <string name="cd_volume">Volume</string>
     <string name="hud_speed_indicator">%1$sx</string>
@@ -1069,5 +1070,46 @@
     <string name="sub_missing_fonts_more_fmt">%1$s +%2$d more</string>
     <string name="sub_missing_fonts_import_action">Import</string>
     <string name="sub_missing_fonts_settings_hint_fmt">Missing font for current subtitle: %1$s</string>
+
+    <!-- Danmaku -->
+    <string name="hub_group_danmaku">Danmaku</string>
+    <string name="danmaku_enable">Enable danmaku</string>
+    <string name="danmaku_section_source">Source &amp; Matching</string>
+    <string name="danmaku_section_sync">Sync Offset</string>
+    <string name="danmaku_section_display">Display &amp; Filters</string>
+    <string name="danmaku_section_service">Service Config</string>
+    <string name="danmaku_status_loading">Matching and loading danmaku…</string>
+    <string name="danmaku_status_empty">No danmaku loaded (search or import local XML)</string>
+    <string name="danmaku_status_count_fmt">%1$s · %2$d items</string>
+    <string name="danmaku_status_xml_label">Local XML</string>
+    <string name="danmaku_match_auto">Auto</string>
+    <string name="danmaku_match_override">Pinned</string>
+    <string name="danmaku_match_fallback">Unverified</string>
+    <string name="danmaku_search_hint">Search anime title or keywords</string>
+    <string name="danmaku_search_action">Search</string>
+    <string name="danmaku_pick_episode_fmt">Switch matched episode (%1$d)</string>
+    <string name="danmaku_pick_episode_title">Select Danmaku Episode</string>
+    <string name="danmaku_pick_episode_subtitle">Selection is saved for this video</string>
+    <string name="danmaku_import_xml">Load local XML danmaku</string>
+    <string name="danmaku_clear_binding">Reset to auto-match</string>
+    <string name="danmaku_area_label">Display area</string>
+    <string name="danmaku_area_quarter">1/4</string>
+    <string name="danmaku_area_half">1/2</string>
+    <string name="danmaku_area_three_quarter">3/4</string>
+    <string name="danmaku_area_full">Full</string>
+    <string name="danmaku_alpha_label">Opacity</string>
+    <string name="danmaku_font_size_label">Font size</string>
+    <string name="danmaku_speed_label">Scroll speed</string>
+    <string name="danmaku_filter_scroll">Scrolling</string>
+    <string name="danmaku_filter_top">Top fixed</string>
+    <string name="danmaku_filter_bottom">Bottom fixed</string>
+    <string name="danmaku_service_title">Dandanplay Service</string>
+    <string name="danmaku_service_subtitle">Custom endpoint or Open Platform keys</string>
+    <string name="danmaku_service_hint">Defaults to https://api.dandanplay.net when blank</string>
+    <string name="danmaku_endpoint_label">API endpoint</string>
+    <string name="danmaku_appid_label">AppId (optional)</string>
+    <string name="danmaku_appsecret_label">AppSecret (optional)</string>
+    <string name="danmaku_reset_endpoint">Reset to default</string>
+    <string name="danmaku_summary_count_fmt">%1$d items</string>
 
 </resources>

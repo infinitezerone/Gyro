@@ -70,6 +70,7 @@ internal fun PlayerSheetsHost(
     onImportSubtitleFonts: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
+    onPickDanmakuXml: () -> Unit = {},
     onOpenFullSettings: () -> Unit,
     onOpenOnlineSubtitleSources: () -> Unit = onOpenFullSettings,
     onEnterPip: () -> Unit,
@@ -88,6 +89,7 @@ internal fun PlayerSheetsHost(
     val isMediaInfoRoute = sheetNav.current == PlayerSheetRoute.STATS_INFO
     val isOnlineSubtitlesRoute = sheetNav.current == PlayerSheetRoute.ONLINE_SUBTITLES
     val isSubtitlesRoute = sheetNav.current == PlayerSheetRoute.SUBTITLES
+    val isDanmakuRoute = sheetNav.current == PlayerSheetRoute.DANMAKU
     val isSettingsHubRoute = sheetNav.current == PlayerSheetRoute.SETTINGS_HUB
     val isSleepTimerRoute = sheetNav.current == PlayerSheetRoute.SLEEP_TIMER
     val isSubtitlesFontsRoute = isSubtitlesRoute
@@ -140,6 +142,11 @@ internal fun PlayerSheetsHost(
         isSkipCalibrationAvailable(activeUri, playlist)
     }
     val castSessionState by viewModel.castSessionState.collectAsStateWithLifecycle()
+    val danmakuState by if (isDanmakuRoute || isSettingsHubRoute) {
+        viewModel.danmakuState.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(DanmakuUiState()) }
+    }
 
     LaunchedEffect(isMediaInfoRoute, activeUri, mediaTitle) {
         if (isMediaInfoRoute) {
@@ -254,6 +261,10 @@ internal fun PlayerSheetsHost(
         skipProfile = skipProfile,
         skipCalibrationAvailable = skipCalibrationAvailable,
         isCasting = castSessionState !is CastSessionState.Disconnected,
+        danmakuEnabled = liveSettings.danmakuEnabled,
+        danmakuConfig = liveSettings.danmakuConfig,
+        danmakuDisplay = liveSettings.danmakuDisplay,
+        danmakuState = danmakuState,
     )
 
     val sheetCallbacks = remember(
@@ -266,6 +277,7 @@ internal fun PlayerSheetsHost(
         onImportSubtitleFonts,
         onGrantSubtitleFolder,
         onAddExternalAudio,
+        onPickDanmakuXml,
         onOpenFullSettings,
         onOpenOnlineSubtitleSources,
         onEnterPip,
@@ -292,6 +304,7 @@ internal fun PlayerSheetsHost(
             onImportSubtitleFonts = onImportSubtitleFonts,
             onGrantSubtitleFolder = onGrantSubtitleFolder,
             onAddExternalAudio = onAddExternalAudio,
+            onPickDanmakuXml = onPickDanmakuXml,
             onOpenFullSettings = onOpenFullSettings,
             onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
             onEnterPip = onEnterPip,
@@ -367,6 +380,7 @@ internal fun createPlayerSheetCallbacks(
     onImportSubtitleFonts: () -> Unit = {},
     onGrantSubtitleFolder: () -> Unit = {},
     onAddExternalAudio: () -> Unit = {},
+    onPickDanmakuXml: () -> Unit = {},
     onOpenFullSettings: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = onOpenFullSettings,
     onEnterPip: () -> Unit = {},
@@ -461,5 +475,15 @@ internal fun createPlayerSheetCallbacks(
         onSetSkipIntroSeconds = viewModel::setSkipIntroSeconds,
         onSetSkipOutroSeconds = viewModel::setSkipOutroSeconds,
         onSetAutoSkipIntroOutro = viewModel::setAutoSkipIntroOutro,
+        onSetDanmakuEnabled = viewModel::setDanmakuEnabled,
+        onSetDanmakuConfig = viewModel::setDanmakuConfig,
+        onUpdateDanmakuDisplay = viewModel::updateDanmakuDisplay,
+        onSearchDanmaku = viewModel::searchDanmaku,
+        onSelectDanmakuCandidate = viewModel::selectDanmakuCandidate,
+        onPickDanmakuXml = onPickDanmakuXml,
+        onSetDanmakuTimeOffset = viewModel::setDanmakuTimeOffset,
+        onAdjustDanmakuTimeOffset = viewModel::adjustDanmakuTimeOffset,
+        onResetDanmakuTimeOffset = viewModel::resetDanmakuTimeOffset,
+        onClearDanmakuBinding = viewModel::clearDanmakuBinding,
     )
 }

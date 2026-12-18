@@ -21,6 +21,7 @@ import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.AudioSettingsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.ChaptersPanelContent
+import dev.gyro.feature.player.component.sheet.panels.DanmakuPanelContent
 import dev.gyro.feature.player.component.sheet.panels.MediaInfoStatsPanelContent
 import dev.gyro.feature.player.component.sheet.panels.OnlineSubtitleSearchPanelContent
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
@@ -74,7 +75,8 @@ fun PlayerSettingsSheetContent(
     val usesBiliZeroHeader = selectedTab == PlayerSheetRoute.SETTINGS_HUB ||
         selectedTab == PlayerSheetRoute.VIDEO ||
         selectedTab == PlayerSheetRoute.AUDIO ||
-        selectedTab == PlayerSheetRoute.SUBTITLES
+        selectedTab == PlayerSheetRoute.SUBTITLES ||
+        selectedTab == PlayerSheetRoute.DANMAKU
 
     Column(
         modifier = Modifier
@@ -113,6 +115,7 @@ fun PlayerSettingsSheetContent(
                 PlayerSheetRoute.AUDIO -> AudioSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.SUBTITLES -> SubtitleSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.ONLINE_SUBTITLES -> OnlineSubtitleSearchPanelContent(state, callbacks)
+                PlayerSheetRoute.DANMAKU -> DanmakuPanelContent(state, callbacks)
                 PlayerSheetRoute.SPEED -> SpeedSettingsPanelContent(state, callbacks)
                 PlayerSheetRoute.SLEEP_TIMER -> SleepTimerPanelContent(state, callbacks)
                 PlayerSheetRoute.STATS_INFO -> MediaInfoStatsPanelContent(state, callbacks)

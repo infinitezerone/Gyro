@@ -223,6 +223,9 @@ object GyroIcons {
         /** Material Symbols `closed_caption` · fill=0 · wght=500（开关关闭态） */
         @DrawableRes val SubtitlesOutline: Int = R.drawable.ic_subtitles_outline
 
+        /** Material Symbols `comment` · fill=1 · wght=500 */
+        @DrawableRes val Danmaku: Int = R.drawable.ic_danmaku
+
         /** Material Symbols `playlist_play` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val PlaylistPlay: Int = R.drawable.ic_playlist_play
 
@@ -481,6 +484,9 @@ object GyroIcons {
     val SubtitlesOutline: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.SubtitlesOutline)
 
+    val Danmaku: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Danmaku)
+
     val PlaylistPlay: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.PlaylistPlay)
 
@@ -594,6 +600,7 @@ object GyroIcons {
         "ic_edit",
         "ic_subtitles",
         "ic_subtitles_outline",
+        "ic_danmaku",
         "ic_playlist_play",
         "ic_headphones",
         "ic_audio_track",
@@ -677,6 +684,7 @@ object GyroIcons {
         Res.Edit,
         Res.Subtitles,
         Res.SubtitlesOutline,
+        Res.Danmaku,
         Res.PlaylistPlay,
         Res.Headphones,
         Res.AudioTrack,

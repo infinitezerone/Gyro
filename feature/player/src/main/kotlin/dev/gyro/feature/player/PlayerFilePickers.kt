@@ -22,6 +22,7 @@ internal class PlayerFilePickers(
     val onGrantSubtitleFolder: () -> Unit,
     val onAddExternalAudio: () -> Unit,
     val onOpenVideoFile: () -> Unit,
+    val onPickDanmakuXml: () -> Unit = {},
 )
 
 @Composable
@@ -94,6 +95,12 @@ internal fun rememberPlayerFilePickers(
         uri?.let(viewModel::addExternalAudioTrack)
     }
 
+    val danmakuXmlPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let(viewModel::loadDanmakuXml)
+    }
+
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -119,6 +126,7 @@ internal fun rememberPlayerFilePickers(
         subtitleFontPicker,
         subtitleFolderGrantLauncher,
         audioPicker,
+        danmakuXmlPicker,
         videoPicker,
     ) {
         PlayerFilePickers(
@@ -136,6 +144,9 @@ internal fun rememberPlayerFilePickers(
                 audioPicker.launch(arrayOf("audio/*", "video/*", "application/*"))
             },
             onOpenVideoFile = { videoPicker.launch(arrayOf("video/*", "audio/*", "*/*")) },
+            onPickDanmakuXml = {
+                danmakuXmlPicker.launch(arrayOf("text/xml", "application/xml", "*/*"))
+            },
         )
     }
 }

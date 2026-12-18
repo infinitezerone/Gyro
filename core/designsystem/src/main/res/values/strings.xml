@@ -277,6 +277,7 @@
     <!-- Common Elements & Action Additions (R6) -->
     <string name="common_unknown">未知</string>
     <string name="common_off">关闭</string>
+    <string name="common_on">开启</string>
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
     <string name="hud_speed_indicator">%1$sx</string>
@@ -1078,5 +1079,46 @@
     <string name="sub_missing_fonts_more_fmt">%1$s 等 %2$d 种字体</string>
     <string name="sub_missing_fonts_import_action">导入字体</string>
     <string name="sub_missing_fonts_settings_hint_fmt">检测到当前字幕缺少字体：%1$s</string>
+
+    <!-- 弹幕 -->
+    <string name="hub_group_danmaku">弹幕</string>
+    <string name="danmaku_enable">启用弹幕</string>
+    <string name="danmaku_section_source">弹幕来源与匹配</string>
+    <string name="danmaku_section_sync">时间轴校准</string>
+    <string name="danmaku_section_display">显示与过滤</string>
+    <string name="danmaku_section_service">服务配置</string>
+    <string name="danmaku_status_loading">正在匹配并加载弹幕…</string>
+    <string name="danmaku_status_empty">暂无弹幕（可搜关键字或导入本地 XML）</string>
+    <string name="danmaku_status_count_fmt">%1$s · %2$d 条</string>
+    <string name="danmaku_status_xml_label">本地 XML</string>
+    <string name="danmaku_match_auto">自动匹配</string>
+    <string name="danmaku_match_override">已指定</string>
+    <string name="danmaku_match_fallback">待确认</string>
+    <string name="danmaku_search_hint">输入番剧名或关键词搜索弹幕</string>
+    <string name="danmaku_search_action">搜索</string>
+    <string name="danmaku_pick_episode_fmt">切换匹配剧集（%1$d 个候选）</string>
+    <string name="danmaku_pick_episode_title">选择弹幕匹配剧集</string>
+    <string name="danmaku_pick_episode_subtitle">选择后将为当前视频记住</string>
+    <string name="danmaku_import_xml">加载本地 XML 弹幕</string>
+    <string name="danmaku_clear_binding">重置为自动匹配</string>
+    <string name="danmaku_area_label">显示区域</string>
+    <string name="danmaku_area_quarter">1/4 屏</string>
+    <string name="danmaku_area_half">半屏</string>
+    <string name="danmaku_area_three_quarter">3/4 屏</string>
+    <string name="danmaku_area_full">全屏</string>
+    <string name="danmaku_alpha_label">不透明度</string>
+    <string name="danmaku_font_size_label">字体大小</string>
+    <string name="danmaku_speed_label">滚动速度</string>
+    <string name="danmaku_filter_scroll">滚动弹幕</string>
+    <string name="danmaku_filter_top">顶部弹幕</string>
+    <string name="danmaku_filter_bottom">底部弹幕</string>
+    <string name="danmaku_service_title">弹弹play 服务配置</string>
+    <string name="danmaku_service_subtitle">自定义端点或开放平台凭据</string>
+    <string name="danmaku_service_hint">留空使用默认端点 https://api.dandanplay.net</string>
+    <string name="danmaku_endpoint_label">API 服务端点</string>
+    <string name="danmaku_appid_label">AppId（可选）</string>
+    <string name="danmaku_appsecret_label">AppSecret（可选）</string>
+    <string name="danmaku_reset_endpoint">恢复默认端点</string>
+    <string name="danmaku_summary_count_fmt">%1$d 条</string>
 
 </resources>

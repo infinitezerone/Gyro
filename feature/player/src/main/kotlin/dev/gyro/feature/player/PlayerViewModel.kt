@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DanmakuRepository
 import dev.gyro.core.data.repository.DefaultEngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.FavoritesRepository
@@ -30,6 +31,9 @@ import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
+import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
@@ -128,6 +132,7 @@ class PlayerViewModel @Inject constructor(
         favoritesRepository: FavoritesRepository,
         engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
         playbackHistoryRepository: PlaybackHistoryRepository? = null,
+        danmakuRepository: DanmakuRepository? = null,
     ) : this(
         session = session,
         settingsDelegate = PlayerSettingsDelegate(settingsRepository, engineCoreInfoProvider),
@@ -137,6 +142,7 @@ class PlayerViewModel @Inject constructor(
             customFolderRepository = customFolderRepository,
             subtitleRepository = subtitleRepository,
             onlineSubtitleRepository = onlineSubtitleRepository,
+            danmakuRepository = danmakuRepository,
         ),
         captureDelegate = PlayerCaptureDelegate(thumbnailRepository, screenshotRepository),
         playbackHistoryRepository = playbackHistoryRepository,
@@ -217,6 +223,18 @@ class PlayerViewModel @Inject constructor(
         applySubtitle = session::addExternalSubtitle,
     )
     val onlineSubtitleState: StateFlow<OnlineSubtitleUiState> get() = onlineSubtitleCoordinator.state
+
+    private val danmakuCoordinator = DanmakuCoordinator(
+        repository = libraryDelegate.danmakuRepository,
+        scope = viewModelScope,
+        activeUriProvider = { activeUri.value },
+        effectiveTitleProvider = {
+            _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+                ?: state.value.mediaTitle.takeIf { it.isNotBlank() }
+                ?: activeUri.value?.lastPathSegment
+        },
+    )
+    val danmakuState: StateFlow<DanmakuUiState> get() = danmakuCoordinator.state
 
     private val scrubSeekCoordinator = ScrubSeekCoordinator(
         scope = viewModelScope,
@@ -430,6 +448,60 @@ class PlayerViewModel @Inject constructor(
     fun addExternalAudioTrack(uri: Uri) {
         viewModelScope.launch { session.addExternalAudioTrack(uri) }
     }
+
+    fun syncDanmakuForMedia(uri: Uri?, enabled: Boolean, config: DanmakuConfig) =
+        danmakuCoordinator.syncForMedia(uri, enabled, config)
+
+    fun setDanmakuEnabled(enabled: Boolean) {
+        persistSetting { setDanmakuEnabled(enabled) }
+        if (enabled) {
+            danmakuCoordinator.syncForMedia(
+                uri = activeUri.value,
+                enabled = true,
+                config = settings.value.danmakuConfig,
+            )
+        }
+    }
+
+    fun setDanmakuConfig(config: DanmakuConfig) {
+        persistSetting { setDanmakuConfig(config) }
+        if (settings.value.danmakuEnabled) {
+            val query = danmakuState.value.lastQuery
+            if (query.isNotBlank()) {
+                danmakuCoordinator.search(query, config)
+            } else {
+                danmakuCoordinator.syncForMedia(activeUri.value, enabled = true, config = config)
+            }
+        }
+    }
+
+    fun updateDanmakuDisplay(transform: (DanmakuDisplaySettings) -> DanmakuDisplaySettings) =
+        persistSetting { updateDanmakuDisplay(transform) }
+
+    fun searchDanmaku(query: String) =
+        danmakuCoordinator.search(query, settings.value.danmakuConfig)
+
+    fun selectDanmakuCandidate(candidate: DanmakuEpisodeCandidate) =
+        danmakuCoordinator.selectCandidate(candidate, settings.value.danmakuConfig)
+
+    fun loadDanmakuXml(uri: Uri) {
+        if (!settings.value.danmakuEnabled) {
+            persistSetting { setDanmakuEnabled(true) }
+        }
+        danmakuCoordinator.loadXmlUri(uri)
+    }
+
+    fun setDanmakuTimeOffset(offsetMs: Long) =
+        danmakuCoordinator.setTimeOffset(offsetMs)
+
+    fun adjustDanmakuTimeOffset(deltaMs: Long) =
+        danmakuCoordinator.adjustTimeOffset(deltaMs)
+
+    fun resetDanmakuTimeOffset() =
+        danmakuCoordinator.resetTimeOffset()
+
+    fun clearDanmakuBinding() =
+        danmakuCoordinator.clearBindingAndReload(settings.value.danmakuConfig)
 
     fun setVideoRotation(degrees: Int) = session.setVideoRotation(degrees)
     fun setVideoHFlip(enabled: Boolean) = session.setVideoHFlip(enabled)

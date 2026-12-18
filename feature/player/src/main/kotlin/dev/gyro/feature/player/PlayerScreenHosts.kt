@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,8 @@ import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteUri
@@ -49,6 +52,7 @@ import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
+import dev.gyro.feature.player.component.DanmakuOverlay
 import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
@@ -62,6 +66,42 @@ import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerIni
 import dev.gyro.feature.player.gesture.PlayerZoomState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
+@Composable
+internal fun PlayerDanmakuHost(
+    viewModel: PlayerViewModel,
+    activeUri: Uri?,
+    danmakuEnabled: Boolean,
+    danmakuConfig: DanmakuConfig,
+    danmakuDisplay: DanmakuDisplaySettings,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    isPipLayout: Boolean,
+    isCasting: Boolean,
+) {
+    LaunchedEffect(viewModel, activeUri, danmakuEnabled, danmakuConfig) {
+        viewModel.syncDanmakuForMedia(
+            uri = activeUri,
+            enabled = danmakuEnabled,
+            config = danmakuConfig,
+        )
+    }
+    if (!danmakuEnabled || isPipLayout || isCasting) return
+    val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
+    if (danmakuState.items.isEmpty()) return
+    val timePosMs by viewModel.timePosMs.collectAsStateWithLifecycle()
+
+    DanmakuOverlay(
+        danmakus = danmakuState.items,
+        currentPositionMs = timePosMs,
+        isEnabled = true,
+        isPlaying = isPlaying,
+        playbackSpeed = playbackSpeed,
+        timeOffsetMs = danmakuState.timeOffsetMs,
+        displaySettings = danmakuDisplay,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
 
 @Composable
 internal fun BoxScope.PlayerHudHost(
@@ -374,6 +414,7 @@ internal fun PlayerSheetMountHost(
             onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
             onGrantSubtitleFolder = filePickers.onGrantSubtitleFolder,
             onAddExternalAudio = filePickers.onAddExternalAudio,
+            onPickDanmakuXml = filePickers.onPickDanmakuXml,
             onOpenFullSettings = onOpenSettings,
             onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
             onEnterPip = handleEnterPip,

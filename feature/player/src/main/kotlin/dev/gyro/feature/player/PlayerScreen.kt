@@ -573,6 +573,19 @@ fun PlayerScreen(
             onSurfaceViewAvailable = { surfaceViewRef = it },
         )
 
+        // 1a. 弹幕渲染层（视频画布之上、控制层与错误浮层之下）
+        PlayerDanmakuHost(
+            viewModel = viewModel,
+            activeUri = activeUri,
+            danmakuEnabled = liveSettings.danmakuEnabled,
+            danmakuConfig = liveSettings.danmakuConfig,
+            danmakuDisplay = liveSettings.danmakuDisplay,
+            isPlaying = isPlaying,
+            playbackSpeed = speed,
+            isPipLayout = isPipLayout,
+            isCasting = isCasting,
+        )
+
         // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡
         PlayerErrorOverlayHost(
             state = PlayerErrorUiState(
