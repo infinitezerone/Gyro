@@ -61,10 +61,20 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v5** (`6` tables).
+> Extracted from `GyroDatabase` **v6** (`7` tables).
 
 ```mermaid
 erDiagram
+  danmaku_binding {
+    String mediaUri PK
+    Long dandanAnimeId
+    String dandanAnimeTitle
+    Long dandanEpisodeId
+    String dandanEpisodeTitle
+    String localXmlUri
+    Long timeOffsetMs
+    Long updatedAt
+  }
   favorite_nodes {
     String id PK
     String parentId
