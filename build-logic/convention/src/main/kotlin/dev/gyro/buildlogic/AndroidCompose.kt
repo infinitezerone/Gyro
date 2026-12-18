@@ -28,12 +28,14 @@ private fun Project.configureCommonCompose(extension: CommonExtension) {
         }
     }
 
-    // Opt-in only: Compose compiler metrics/reports slow down compilation and are
-    // a diagnostics artifact, never a build input. Enable for one targeted module:
+    // Opt-in diagnostics:
     //   ./gradlew :feature:player:compileDebugKotlin -Pgyro.compose.metrics=true
     // Output: <module>/build/compose-metrics and <module>/build/compose-reports.
-    if (providers.gradleProperty("gyro.compose.metrics").orNull == "true") {
-        extensions.configure<ComposeCompilerGradlePluginExtension> {
+    extensions.configure<ComposeCompilerGradlePluginExtension> {
+        stabilityConfigurationFiles.add(
+            rootProject.layout.projectDirectory.file("config/compose/compose_compiler_config.conf"),
+        )
+        if (providers.gradleProperty("gyro.compose.metrics").orNull == "true") {
             metricsDestination.set(project.layout.buildDirectory.dir("compose-metrics"))
             reportsDestination.set(project.layout.buildDirectory.dir("compose-reports"))
         }
