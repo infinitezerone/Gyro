@@ -2,10 +2,6 @@
     <!-- App & Common -->
     <string name="app_name">Gyro</string>
     <string name="action_open_file">Open File</string>
-    <string name="action_add_folder">Add Folder</string>
-    <string name="action_add_folder_desc">Mount device or SD card directory</string>
-    <string name="action_remote_source_desc">Connect SMB or WebDAV NAS</string>
-    <string name="action_open_stream_desc">Play live streams or online URLs</string>
     <string name="action_grant_permission">Allow Access</string>
     <string name="action_open_app_settings">Open Settings</string>
     <string name="action_reset">Reset</string>
@@ -18,23 +14,11 @@
     <string name="action_confirm">Confirm</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_play">Play</string>
-    <string name="action_paste">Paste</string>
     <string name="action_open_network_stream">Direct Network Link</string>
-    <string name="network_stream_dialog_title">Direct Network Link</string>
-    <string name="network_stream_url_label">Direct link or M3U list</string>
-    <string name="network_stream_hint">Stream URL, M3U8, or paste cURL</string>
-    <string name="network_stream_clipboard_detected">Clipboard stream link detected</string>
-    <string name="network_stream_clipboard_curl_fmt">cURL command detected (%1$d headers)</string>
-    <string name="network_stream_action_fill">Fill</string>
     <string name="network_stream_action_paste">Paste</string>
-    <string name="network_stream_action_paste_play">Play</string>
     <string name="network_stream_curl_parsed_fmt">Extracted URL and %1$d header(s)</string>
     <string name="network_stream_scheme_inferred_fmt">Will auto-complete as %1$s</string>
-    <string name="network_stream_edit_and_play">Edit &amp; Play</string>
-    <string name="network_stream_headers_count_fmt">%1$d header(s)</string>
     <string name="network_stream_invalid_url">Enter a valid http, https, or rtsp URL</string>
-    <string name="network_stream_recent_title">Recent Network Streams</string>
-    <string name="network_stream_recent_empty">No recent network streams</string>
     <string name="network_stream_live_badge">LIVE</string>
     <string name="action_play_from_start">Play from start</string>
     <string name="action_copy_link">Copy link</string>
@@ -44,16 +28,13 @@
     <string name="cd_more_options">More options</string>
     <string name="video_details_title">Video details</string>
     <string name="video_details_filename">File name</string>
-    <string name="video_details_folder">Folder</string>
     <string name="video_details_resolution">Resolution</string>
     <string name="video_details_duration">Duration</string>
     <string name="video_details_size">Size</string>
     <string name="video_details_format">Format</string>
     <!-- Home Screen -->
-    <string name="home_title">Media Library</string>
     <string name="home_continue_watching">Continue Watching</string>
     <string name="home_all_videos">All Videos</string>
-    <string name="home_folders">Folders</string>
     <string name="home_folder_unknown">Other</string>
     <string name="home_delete_video_confirm">Permanently deletes this video. This cannot be undone.</string>
     <string name="sort_date_desc">Date (Newest)</string>
@@ -68,26 +49,13 @@
     <string name="sort_short_name_desc">Z–A</string>
     <string name="sort_short_size_desc">Size</string>
     <string name="sort_short_duration_desc">Duration</string>
-    <string name="folder_sort_name_asc">Name (A–Z)</string>
-    <string name="folder_sort_name_desc">Name (Z–A)</string>
-    <string name="folder_sort_latest_desc">Recently Updated</string>
-    <string name="folder_sort_count_desc">Video Count (Most)</string>
-    <string name="folder_sort_size_desc">Size (Largest)</string>
-    <string name="folder_sort_short_name_asc">A–Z</string>
-    <string name="folder_sort_short_name_desc">Z–A</string>
-    <string name="folder_sort_short_latest_desc">Recent</string>
-    <string name="folder_sort_short_count_desc">Count</string>
-    <string name="folder_sort_short_size_desc">Size</string>
     <string name="sort_field_name">Name</string>
     <string name="sort_field_modified">Date modified</string>
     <string name="sort_field_size">Size</string>
     <string name="sort_field_duration">Duration</string>
     <string name="sort_field_count">Video count</string>
-    <string name="sort_field_short_modified">Date</string>
-    <string name="sort_field_short_count">Count</string>
     <string name="sort_field_created">Date created</string>
     <string name="sort_field_items_count">Item count</string>
-    <string name="playlist_search_hint">Search collections or items</string>
     <string name="cd_sort_ascending">Ascending</string>
     <string name="cd_sort_descending">Descending</string>
     <string name="view_mode_grid">Grid view</string>
@@ -97,29 +65,16 @@
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
     </plurals>
-    <string name="home_storage_unconnected">Storage Unconnected</string>
-    <string name="home_folder_all_count">All (%1$d)</string>
-    <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">Local Video Access</string>
     <string name="home_permission_desc">Allow access to browse device videos</string>
     <string name="home_permission_denied_note">Enable media access in system settings</string>
-    <string name="home_partial_permission_title">Limited video access granted</string>
     <string name="home_partial_permission_desc">Only selected videos will appear</string>
-    <string name="home_partial_permission_action">Manage</string>
-    <string name="home_partial_banner_text">Showing selected videos only</string>
     <string name="home_partial_empty_title">No Videos Selected</string>
     <string name="home_partial_empty_desc">Limited access: pick videos or allow all in Settings</string>
     <string name="home_partial_select_action">Select Videos</string>
     <string name="permission_partial_manage_title">Manage Media Access</string>
     <string name="permission_partial_select_more">Select or Change Videos</string>
     <string name="permission_partial_open_settings">Change Permission in Settings</string>
-    <string name="settings_permission_media">Media Access Permission</string>
-    <string name="settings_permission_full">All allowed</string>
-    <string name="settings_permission_partial">Limited</string>
-    <string name="settings_permission_none">Denied</string>
-    <string name="settings_permission_partial_desc">Only selected videos can be accessed. Tap to manage</string>
-    <string name="settings_permission_full_desc">Full access to all device videos granted</string>
-    <string name="settings_permission_none_desc">Storage permission required. Tap to grant</string>
     <string name="home_empty_videos_title">No Videos Found</string>
     <string name="home_empty_videos_desc">No video files found on device</string>
     <string name="home_empty_search_title">No Matching Videos</string>
@@ -135,7 +90,6 @@
     <string name="player_error_file_not_found">Video file not found; it may have been moved or deleted</string>
     <string name="player_error_permission_denied">Permission denied to access this file; please re-authorize</string>
     <string name="player_error_codec_crash">Decoder stopped unexpectedly; please retry or skip</string>
-    <string name="player_hwdec_fallback_toast">Hardware decoding failed, switched to software decoding</string>
     <!-- Sheet Tabs -->
     <string name="sheet_tab_playlist">Playlist</string>
     <string name="sheet_tab_subtitles">Subtitles</string>
@@ -151,30 +105,19 @@
     <string name="track_none_audio">No Additional Audio Tracks</string>
     <string name="track_add_external_sub">Add local subtitle</string>
     <string name="track_add_external_audio">Add Audio Track</string>
-    <string name="track_external_audio_added">Audio track added</string>
-    <string name="track_external_audio_failed">Failed to add audio track</string>
-    <string name="video_transform_title">Orientation</string>
     <string name="video_mirror_flip">Mirror Flip</string>
-    <string name="video_mirror_flip_desc">Flip horizontally (dance &amp; fitness)</string>
     <string name="sub_pos_title">Position</string>
-    <string name="sub_pos_bottom">Bottom</string>
-    <string name="sub_pos_raised">Raised</string>
-    <string name="sub_pos_middle">Middle</string>
     <string name="sync_audio_delay">Audio Delay</string>
     <string name="sync_sub_delay">Subtitle Delay</string>
-    <string name="speed_title">Playback Speed</string>
     <string name="aspect_title">Aspect Ratio</string>
-    <string name="stats_decoder">Decoder Mode</string>
     <!-- Media Info Tab -->
     <string name="info_file_size">File Size</string>
     <string name="info_video_codec">Video Codec</string>
     <!-- Content Descriptions for Accessibility -->
     <string name="cd_play">Play</string>
     <string name="cd_pause">Pause</string>
-    <string name="cd_prev_video">Previous Video</string>
     <string name="cd_rewind_10s">Rewind 10 seconds</string>
     <string name="cd_forward_10s">Forward 10 seconds</string>
-    <string name="cd_next_video">Next Video</string>
     <string name="cd_playlist">Playlist</string>
     <string name="cd_exit_fullscreen">Exit Fullscreen</string>
     <string name="cd_lock">Lock Screen</string>
@@ -185,14 +128,10 @@
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
     <string name="settings_auto_resume">Resume Playback</string>
-    <string name="settings_auto_resume_desc">Automatically resume from last playback position</string>
     <string name="settings_auto_pip">Auto Picture-in-Picture</string>
-    <string name="settings_auto_pip_desc">Automatically play in a floating window when leaving app</string>
     <string name="settings_bg_audio">Background Playback</string>
-    <string name="settings_bg_audio_desc">Continue playing audio when leaving app or screen is off</string>
     <string name="settings_screenshot_include_subtitles">Include subtitles in screenshots</string>
     <!-- Settings: Decoder & Video -->
-    <string name="settings_group_decoder">Video</string>
     <string name="stats_tone_mapping">Tone Mapping</string>
     <string name="settings_default_hwdec">Decoding</string>
     <string name="settings_hwdec_mediacodec">Hardware</string>
@@ -201,34 +140,18 @@
     <string name="settings_hwdec_copy_desc">Works with picture enhancement</string>
     <string name="settings_hwdec_sw">Software</string>
     <string name="settings_hwdec_sw_desc">Most compatible, higher battery use</string>
-    <string name="settings_hwdec_active_mediacodec">Hardware</string>
-    <string name="settings_hwdec_active_copy">Hardware (compatible)</string>
-    <string name="settings_hwdec_active_sw">Software</string>
     <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
     <string name="settings_hwdec_wedged_desc">Hardware decoding stalled on this build and fell back safely.</string>
     <string name="settings_hwdec_wedged_reset">Re-enable hardware decoding</string>
     <string name="settings_hdr_output">HDR Output</string>
     <string name="settings_hdr_output_auto">Auto HDR</string>
-    <string name="settings_hdr_output_auto_desc">Enable HDR when supported</string>
     <string name="settings_hdr_output_sdr">SDR Only</string>
-    <string name="settings_hdr_output_sdr_desc">Map to standard SDR</string>
-    <string name="settings_hdr_active_auto">Auto HDR</string>
-    <string name="settings_hdr_active_sdr">SDR Only</string>
-    <string name="settings_high_quality_rendering">High Quality Rendering</string>
-    <string name="settings_high_quality_rendering_desc">Enables Spline36 chroma, Sigmoid upscaling, linear downscaling, and dithering. Off uses balanced standard bilinear.</string>
-    <string name="settings_advanced_rendering">Advanced Rendering</string>
-    <string name="settings_video_scale_bilinear_item">Bilinear</string>
-    <string name="settings_video_scale_lanczos_item">Lanczos</string>
-    <string name="settings_video_scale_spline36_item">Spline36</string>
     <string name="settings_interpolation">Motion Interpolation</string>
     <string name="settings_interpolation_desc">Smoother motion on high refresh rate displays</string>
     <!-- Settings: Audio & Subtitles -->
     <string name="settings_sub_autoload">Auto-load Subtitles</string>
-    <string name="settings_sub_autoload_desc">Automatically load matching subtitles from same folder</string>
     <!-- Settings: Gestures -->
-    <string name="settings_group_gestures">Gesture Controls</string>
     <string name="settings_gestures_enabled">Touch Gestures</string>
-    <string name="settings_gestures_enabled_desc">Left brightness, right volume, double tap to seek</string>
     <!-- Settings: About -->
     <string name="settings_group_about">About</string>
     <string name="settings_app_version">Version</string>
@@ -250,12 +173,8 @@
     <string name="player_render_backend_auto_fallback">gpu-next unavailable; using gpu</string>
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">Local Sources</string>
-    <string name="settings_folders_manage_desc">Manage system media library access and custom scan folders</string>
     <!-- Folders Management Screen -->
     <string name="folders_title">Local Sources</string>
-    <string name="folders_scope_hint">Scan .nomedia folders or load companion subtitles</string>
-    <string name="folders_empty_title">No Folders Added</string>
-    <string name="folders_empty_desc">Authorize hidden / .nomedia folders, or unlock local companion subtitles</string>
     <plurals name="folders_item_videos">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
@@ -275,11 +194,9 @@
     <string name="hud_forward_seconds">+%1$ds</string>
 
     <!-- R1: GLSL Shaders Management -->
-    <string name="shader_custom">Custom Shader</string>
 
     <!-- R2: Custom mpv.conf Configuration -->
     <string name="settings_mpv_conf">mpv.conf</string>
-    <string name="settings_mpv_conf_desc">Custom mpv native configuration and parameter injection</string>
     <string name="mpv_config_title">mpv.conf Editor</string>
     <string name="mpv_config_save">Save &amp; apply</string>
     <string name="mpv_config_reset_default">Reset to default</string>
@@ -297,28 +214,19 @@
 
     <!-- R7: MX Player Style Custom Gestures -->
     <string name="settings_group_gestures_detail">Gestures &amp; Controls</string>
-    <string name="settings_group_gestures_detail_desc">Swipe, double-tap, long-press speed</string>
     <string name="app_settings">App settings</string>
     <string name="gesture_settings_title">Gesture settings</string>
     <string name="settings_gesture_vertical_mode">Vertical swipe action</string>
     <string name="settings_gesture_vertical_mode_vol_bright">Volume &amp; brightness</string>
     <string name="settings_gesture_vertical_mode_switch_video">Switch video</string>
     <string name="settings_gesture_volume">Vertical swipe volume</string>
-    <string name="settings_gesture_volume_desc">Swipe vertically on right side to adjust system volume</string>
     <string name="settings_gesture_brightness">Vertical swipe brightness</string>
-    <string name="settings_gesture_brightness_desc">Swipe vertically on left side to adjust screen brightness</string>
     <string name="settings_gesture_seek">Horizontal swipe seek</string>
-    <string name="settings_gesture_seek_desc">Swipe horizontally across the screen to seek backward or forward</string>
     <string name="settings_gesture_double_tap_seek">Double-tap to seek</string>
-    <string name="settings_gesture_double_tap_seek_desc">Double tap left edge to rewind, right edge to fast-forward</string>
     <string name="settings_gesture_double_tap_play">Double-tap center to play/pause</string>
-    <string name="settings_gesture_double_tap_play_desc">Double tap center area to toggle play/pause</string>
     <string name="settings_gesture_long_press_speed">Long-press speed</string>
-    <string name="settings_gesture_long_press_speed_desc">Press and hold screen to play at high speed, release to restore</string>
     <string name="settings_gesture_zoom">Pinch to zoom &amp; pan</string>
-    <string name="settings_gesture_zoom_desc">Pinch to zoom video frame and pan freely when zoomed</string>
     <string name="settings_gesture_swap_sides">Swap volume &amp; brightness sides</string>
-    <string name="settings_gesture_swap_sides_desc">Swap left/right controls</string>
     <string name="settings_gesture_volume_sensitivity">Volume swipe sensitivity</string>
     <string name="settings_gesture_brightness_sensitivity">Brightness swipe sensitivity</string>
     <string name="settings_gesture_seek_sensitivity">Seek swipe sensitivity</string>
@@ -340,7 +248,6 @@
     <string name="mpv_config_unsaved">Unsaved</string>
     <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
     <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d lines · %2$d chars</string>
-    <string name="settings_mpv_conf_default">Default</string>
     <string name="settings_mpv_conf_active_fmt" tools:ignore="PluralsCandidate">Active · %1$d options</string>
     <string name="mpv_config_banner_title">mpv.conf active: %1$s</string>
     <string name="mpv_config_banner_settings_hint">Uses mpv.conf</string>
@@ -363,7 +270,6 @@
 
     <!-- Player settings hub -->
     <string name="audio_loudness_leveling">Loudness leveling</string>
-    <string name="audio_loudness_leveling_desc">Evens out volume</string>
     <string name="audio_equalizer">Equalizer</string>
     <string name="audio_equalizer_flat">Flat</string>
     <string name="eq_preset_vocal">Vocal</string>
@@ -378,17 +284,10 @@
     <string name="hwdec_badge_hw_plus">HW+</string>
     <string name="hwdec_badge_sw">SW</string>
     <string name="cd_decoder_mode">Switch decoder mode</string>
-    <string name="hwdec_copy">Hardware (Copy)</string>
-    <string name="hwdec_copy_recommended">Hardware (Copy)</string>
-    <string name="hwdec_copy_desc">Supports all custom shaders, slightly higher power</string>
-    <string name="hwdec_direct">Hardware</string>
-    <string name="hwdec_direct_desc">Lowest power, supports standard shaders</string>
     <string name="hwdec_sw">Software</string>
-    <string name="hwdec_sw_desc">Most compatible, higher CPU use</string>
 
     <!-- Shaders and upscaling -->
     <string name="shader_none">None</string>
-    <string name="shader_none_desc">Disable all shaders</string>
     <string name="shader_empty_hint">Import .glsl shaders; chains in order</string>
     <string name="shader_active_count_fmt">%1$d shaders active</string>
     <string name="shader_auto_switched_hw_plus">Shader requires compatible decoding; switched to HW+</string>
@@ -408,17 +307,11 @@
     <string name="color_label_saturation">Saturation</string>
     <string name="settings_video_color_calibration">Color calibration</string>
     <string name="color_state_tuned">Tuned</string>
-    <string name="color_state_standard">Standard</string>
 
     <!-- Deband and motion interpolation -->
     <string name="settings_deband">Banding Reduction</string>
-    <string name="video_deband_desc">Reduce color banding</string>
 
     <!-- Video scaling -->
-    <string name="settings_video_scale">Scaling algorithm</string>
-    <string name="video_scale_spline36_desc">Sharp</string>
-    <string name="video_scale_bilinear_desc">Soft</string>
-    <string name="video_scale_lanczos_desc">Detailed, for high bitrate</string>
 
     <!-- HDR and tone mapping -->
     <string name="tone_map_auto">Auto</string>
@@ -433,11 +326,6 @@
     <string name="deband_level_high">Strong</string>
     <string name="tone_map_spline">Spline</string>
     <string name="tone_map_spline_desc">Smooth roll-off, natural highlights</string>
-    <string name="settings_gamut_mapping">Gamut Mapping</string>
-    <string name="gamut_map_auto">Auto</string>
-    <string name="gamut_map_perceptual">Perceptual</string>
-    <string name="gamut_map_relative">Relative</string>
-    <string name="gamut_map_clip">Clip</string>
     <string name="settings_inverse_tone_mapping">Inverse Tone Mapping</string>
     <string name="settings_inverse_tone_mapping_desc">Expand SDR dynamic range under gpu-next</string>
 
@@ -445,47 +333,27 @@
     <string name="settings_audio_track">Audio track</string>
     <string name="settings_audio_boost">Volume boost</string>
     <string name="audio_boost_levels">Boost amount</string>
-    <string name="delay_synced_label">Synced</string>
     <string name="hub_stereo_downmix">Stereo downmix</string>
     <string name="audio_normalize_downmix">Normalize downmix</string>
     <string name="audio_normalize_downmix_desc">Keep loudness balanced when downmixing</string>
     <string name="hub_audio_passthrough">Audio passthrough</string>
-    <string name="downmix_desc">Downmix to stereo</string>
 
     <!-- Subtitles -->
     <string name="settings_subtitle_track">Subtitle track</string>
     <string name="sub_scale_section">Text size</string>
-    <string name="sub_scale_compact">0.8x</string>
-    <string name="sub_scale_standard">1.0x</string>
-    <string name="sub_scale_large">1.2x</string>
-    <string name="sub_scale_xlarge">1.5x</string>
 
     <!-- Playback speed -->
     <string name="settings_playback_speed">Playback speed</string>
     <string name="speed_reset">Reset to 1.0x</string>
-    <string name="speed_presets">Presets</string>
 
     <!-- Stats and diagnostics -->
     <string name="action_view_details">View details</string>
-    <string name="stats_realtime_section">Realtime rendering and sync</string>
-    <string name="stats_fps_placeholder">Live FPS</string>
-    <string name="stats_fps_label">Output frame rate</string>
-    <string name="stats_dropped_total">Dropped frames</string>
-    <string name="stats_av_sync_label">A-V sync desync</string>
-    <string name="stats_display_fps_label">Display refresh rate</string>
-    <string name="stats_decode_pipeline">Decode pipeline</string>
     <string name="stats_audio_output">Audio output driver</string>
     <string name="stats_pixel_format">Pixel format / Color</string>
     <string name="stats_render_backend">Render backend</string>
     <string name="stats_engine_version">Engine version</string>
     <string name="stats_libplacebo_version">libplacebo version</string>
-    <string name="stats_live_bitrate_fmt">Live bitrate: %1$s</string>
-    <string name="stats_sampling_bitrate">Sampling bitrate waveform…</string>
     <string name="stats_overlay_screen_title">On-screen stats overlay</string>
-    <string name="stats_overlay_screen_desc">Stats in top-left corner</string>
-    <string name="stats_action_collapse">Collapse stats overlay</string>
-    <string name="stats_action_expand">Expand stats overlay</string>
-    <string name="stats_action_switch_corner">Switch corner</string>
 
     <!-- Media info -->
     <string name="info_source_section">Source specs</string>
@@ -526,19 +394,14 @@
     <string name="sleep_timer_end_of_episode">End of ep.</string>
     <string name="sleep_timer_end_of_episode_badge">End of ep.</string>
     <string name="sleep_timer_custom">Custom</string>
-    <string name="sleep_timer_custom_title">Custom duration</string>
     <string name="sleep_timer_minutes_format">%1$d min</string>
     <string name="sleep_timer_custom_dialog_title">Custom sleep timer</string>
     <string name="sleep_timer_custom_approx_hours_mins">Approx %1$d hr %2$d min</string>
     <string name="sleep_timer_custom_approx_mins">Approx %1$d min</string>
-    <string name="sleep_timer_custom_add_10m">+10m</string>
-    <string name="sleep_timer_custom_add_30m">+30m</string>
-    <string name="sleep_timer_custom_add_60m">+1h</string>
     <string name="sleep_timer_custom_unit">min</string>
     <string name="action_start_timer">Start timer</string>
 
     <!-- Quick Action Matrix & Loop -->
-    <string name="playback_mode_title">Playback modes</string>
     <string name="loop_mode_title">Loop mode</string>
     <string name="loop_mode_stop">Play single</string>
     <string name="loop_mode_none">Sequential</string>
@@ -556,7 +419,6 @@
     <string name="color_channel_alpha">Opacity</string>
     <string name="sub_style_disabled_bitmap_hint">Bitmap subtitles cannot be restyled</string>
     <string name="sub_style_ass_respect_hint">Subtitle uses its own style; changes won\'t apply</string>
-    <string name="sub_style_scope_hint">Styles apply to text subtitles only</string>
     <string name="sub_secondary_bitmap_hint">Bitmap subtitles cannot be secondary</string>
     <string name="sub_ass_override_mode_title">Embedded styling</string>
     <string name="sub_ass_mode_respect">Keep</string>
@@ -575,10 +437,6 @@
     <string name="sub_color_cyan">Cyan</string>
     <string name="sub_color_green">Green</string>
     <string name="sub_border_title">Outline</string>
-    <string name="sub_border_none">None</string>
-    <string name="sub_border_thin">Thin</string>
-    <string name="sub_border_medium">Medium</string>
-    <string name="sub_border_thick">Thick</string>
     <string name="sub_back_color_title">Background</string>
     <string name="sub_back_transparent">None</string>
     <string name="sub_back_semi">Semi</string>
@@ -599,13 +457,9 @@
     <string name="sub_online_filter_source_fmt">%1$s (%2$d)</string>
     <string name="sub_online_partial_error_fmt">Some sources failed: %1$s</string>
     <string name="sub_online_sources_title">Online subtitle sources</string>
-    <string name="sub_online_sources_desc">Manage subtitle providers and API keys</string>
-    <string name="sub_online_source_enabled">Enabled</string>
     <string name="sub_online_source_not_configured">Key required</string>
     <string name="sub_online_source_thunder_desc">No key · File fingerprint match</string>
     <string name="sub_online_exact_match">Exact match</string>
-    <string name="sub_online_source_opensubtitles_desc">Official REST API; requires an API Key from opensubtitles.com</string>
-    <string name="sub_online_source_assrt_desc">Official ASSRT API; requires a Token from assrt.net</string>
     <string name="sub_online_custom_add">Add source</string>
     <string name="sub_online_custom_edit">Edit source</string>
     <string name="sub_online_custom_name_label">Source name</string>
@@ -639,19 +493,12 @@
     <string name="sub_style_preset_manage_hint">Long-press to delete</string>
     <string name="sheet_section_sub_acquire">Get subtitles</string>
     <string name="sheet_section_sub_fonts_encoding">Fonts &amp; encoding</string>
-    <string name="skip_intro_outro_title">Skip intro &amp; outro</string>
     <string name="skip_intro_outro_off">Off</string>
-    <string name="skip_intro_outro_auto_only">On</string>
     <string name="skip_intro_title">Skip intro</string>
     <string name="skip_outro_title">Skip outro</string>
-    <string name="skip_auto_title">Auto-skip</string>
     <string name="skip_intro_action">Skip intro</string>
     <string name="skip_outro_action">Skip outro</string>
     <string name="skip_outro_next_action">Next episode</string>
-    <string name="skip_seconds_fmt">%1$ds</string>
-    <string name="skip_unsaved">Unsaved changes</string>
-    <string name="skip_confirm_discard_title">Discard these changes?</string>
-    <string name="skip_confirm_discard_desc">Discards current edits without affecting saved settings.</string>
     <string name="skip_auto_skipped_intro">Skipped intro</string>
     <string name="skip_auto_skipped_outro">Skipped outro</string>
     <string name="skip_upcoming_intro_fmt">Skipping intro in %1$ds</string>
@@ -660,7 +507,6 @@
     <string name="action_undo">Undo</string>
     <string name="cd_dismiss_skip">Dismiss skip prompt</string>
     <string name="action_save">Save</string>
-    <string name="action_discard">Discard</string>
     <string name="track_secondary_subtitle">Secondary subtitle</string>
     <string name="track_secondary_none">None</string>
     <string name="sub_secondary_pos_label">Secondary subtitle position</string>
@@ -672,8 +518,6 @@
     <string name="custom_speed_slider">Continuous speed</string>
 
     <!-- Player Sheet Progressive Disclosure -->
-    <string name="sheet_quick_timer">Timer</string>
-    <string name="sheet_quick_bg_audio">Listen in Background</string>
     <string name="sheet_quick_cast">Cast</string>
     <string name="cd_cast">Cast</string>
     <string name="cast_unavailable_notice">System cast settings are unavailable on this device</string>
@@ -701,10 +545,6 @@
     <string name="sheet_section_audio_effects">Effects &amp; EQ</string>
     <string name="sheet_section_audio_sync_output">Sync &amp; output</string>
     <string name="sheet_section_sub_style">Style &amp; position</string>
-    <string name="sheet_section_eq_custom">Custom EQ</string>
-    <string name="sheet_decoder_hint">Troubleshoot</string>
-    <string name="sheet_status_default">Default</string>
-    <string name="sheet_status_custom">Custom</string>
 
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback">Playback</string>
@@ -713,48 +553,25 @@
     <string name="settings_language_system">System default</string>
     <string name="settings_language_zh">简体中文</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_group_general">General</string>
     <string name="settings_audio_title">Audio</string>
     <string name="settings_subtitle_title">Subtitles</string>
-    <string name="settings_group_playback_library">Playback &amp; library</string>
-    <string name="settings_group_appearance">Appearance &amp; Theme</string>
-    <string name="settings_theme_mode">Theme Mode</string>
     <string name="settings_theme_system">Follow System</string>
-    <string name="settings_theme_light">Light Mode</string>
     <string name="settings_theme_dark">Dark Mode</string>
     <string name="settings_dynamic_color">Dynamic Color</string>
-    <string name="settings_seek_step">Seek Step</string>
-    <string name="settings_auto_skip_intro_outro">Auto-Skip Intro/Outro</string>
-    <string name="settings_group_expert">Expert</string>
-    <string name="settings_gesture_summary_fmt">Double-tap %1$ds · Hold %2$.1fx</string>
     <string name="settings_rendering_entry_title">Video</string>
-    <string name="settings_rendering_entry_desc">Decoder, HDR, and rendering</string>
-    <string name="settings_group_audio_subtitle">Audio &amp; Subtitles</string>
-    <string name="settings_audio_subtitle_entry_title">Audio &amp; Subtitles</string>
-    <string name="settings_audio_subtitle_entry_desc">Preferred languages, audio passthrough, and subtitle style</string>
-    <string name="settings_audio_subtitle_summary_default">Default</string>
-    <string name="settings_group_audio_prefs">Audio Preferences</string>
     <string name="settings_group_subtitle_source">Subtitle source</string>
     <string name="settings_group_subtitle_fonts">Fonts</string>
     <string name="settings_sub_default_style">Default Subtitle Style</string>
-    <string name="settings_audio_passthrough_desc">Pass AC3 / E-AC3 / DTS-HD / TrueHD bitstreams directly to receiver</string>
     <string name="settings_preferred_audio_lang">Preferred Audio Language</string>
     <string name="settings_preferred_sub_lang">Preferred Subtitle Language</string>
-    <string name="settings_lang_auto">Auto (video default)</string>
     <string name="settings_lang_auto_short">Auto</string>
-    <string name="settings_lang_zh">Chinese</string>
-    <string name="settings_lang_en">English</string>
-    <string name="settings_lang_ja">Japanese</string>
-    <string name="settings_lang_custom">Custom language codes</string>
     <string name="settings_lang_custom_hint">Comma-separated ISO 639 codes, e.g. zh,chi,en,eng</string>
 
     <!-- Remote sources (SMB / WebDAV) -->
     <string name="remote_sources_title">Servers</string>
     <string name="remote_add_source">Add Server</string>
-    <string name="remote_sources_empty_hint">Add an SMB or WebDAV server to browse videos on your LAN or cloud drive</string>
     <string name="remote_type_smb">SMB</string>
     <string name="remote_type_webdav">WebDAV</string>
-    <string name="remote_server_type_label">Server Type</string>
     <string name="remote_browser_title">Remote Browser</string>
     <string name="remote_editor_new_title">Add Server</string>
     <string name="remote_name_label">Name</string>
@@ -800,7 +617,6 @@
     <string name="remote_error_unknown">Connection failed — please try again</string>
     <string name="remote_root_breadcrumb">Root</string>
     <string name="remote_input_required">Required fields are missing</string>
-    <string name="remote_count_badge_fmt">%1$d videos</string>
     <string name="remote_local_network_permission_required">Local network permission required to access LAN devices</string>
     <string name="remote_share_optional_placeholder">Optional</string>
     <string name="remote_scan_smb_hosts">Scan LAN</string>
@@ -818,7 +634,6 @@
     <string name="remote_file_type_audio">Audio</string>
     <string name="remote_save_and_browse">Save &amp; Open</string>
     <string name="remote_status_lan_required">LAN only</string>
-    <string name="remote_status_failed">Connection failed</string>
     <string name="remote_section_connection">Connection</string>
     <string name="remote_section_auth">Authentication</string>
     <string name="remote_advanced_options">Advanced Options (Optional)</string>
@@ -828,13 +643,11 @@
     <string name="remote_delete_confirm_message">Deletes "%1$s" connection only; server files stay intact.</string>
     <string name="remote_host_placeholder">192.168.1.10 / nas.example.com</string>
     <string name="remote_host_parse_hint">Paste URL or enter IP:port/path</string>
-    <string name="remote_base_path_placeholder">/dav</string>
     <string name="remote_headers_placeholder">X-Custom-Auth: token123</string>
     <string name="cd_show_password">Show password</string>
     <string name="cd_hide_password">Hide password</string>
 
     <!-- Collections (virtual folder) -->
-    <string name="favorite_title">Collections</string>
     <string name="favorite_new_folder">New Collection</string>
     <string name="favorite_rename">Rename</string>
     <string name="favorite_move_to">Move to…</string>
@@ -861,8 +674,6 @@
     <string name="collection_add_link_hint">https://example.com/video.mp4</string>
     <string name="collection_import_result_fmt">Added %1$d items</string>
     <string name="collection_import_none">Nothing added, it may already be in this collection</string>
-    <string name="playlist_import_success_fmt">Added "%1$s" (%2$d items)</string>
-    <string name="network_stream_headers_toggle">Custom HTTP headers (optional)</string>
     <string name="network_stream_headers_hint">One "Name: value" per line, e.g.\nReferer: https://example.com</string>
     <string name="network_stream_headers_error">Invalid header format: each line must be "Name: value"</string>
     <string name="playlist_empty_title">No Collections</string>
@@ -871,8 +682,6 @@
     <string name="playlist_folder_empty_desc">Tap "+" at the bottom right to add files or a link</string>
     <string name="playlist_item_count_fmt">%1$d items</string>
     <string name="playlist_new_hint">Collection name</string>
-    <string name="home_tab_files">Files</string>
-    <string name="home_tab_recent">Recent</string>
     <string name="home_history_title">History</string>
     <string name="history_clear_all">Clear history</string>
     <string name="history_clear_confirm_title">Clear all playback history?</string>
@@ -883,14 +692,10 @@
     <string name="home_recent_filter_local">Local</string>
     <string name="home_recent_filter_remote">Remote · Streams</string>
     <string name="home_recent_empty">No playback history yet</string>
-    <string name="action_switch_to_grid">Grid view</string>
-    <string name="action_switch_to_list">List view</string>
     <string name="home_folder_count_fmt">%1$d Folders</string>
     <string name="cd_manage_authorized_folders">Manage Folders</string>
     <string name="folder_action_hide">Hide</string>
     <string name="folder_hidden_toast_fmt">Hidden "%1$s". Restore it in Manage Folders.</string>
-    <string name="folders_hidden_section_title">Hidden Folders</string>
-    <string name="folders_hidden_empty_hint">Long-press any folder on Home to hide it</string>
     <string name="folders_action_unhide">Restore</string>
     <string name="folders_action_restore_all">Restore all</string>
     <string name="search_recent_title">Recent Searches</string>
@@ -904,38 +709,20 @@
     <string name="search_section_playlist_fmt">Favorites &amp; playlists · %1$d</string>
     <string name="search_prompt_playlist_title">Search favorites &amp; playlists</string>
     <string name="search_prompt_playlist_desc">Enter a keyword to find folders and items in your favorites</string>
-    <string name="cd_local_library_actions">Local Library Actions</string>
-    <string name="home_local_actions_title">Local Library</string>
-    <string name="home_local_actions_subtitle">Manage scanned folders and media access</string>
-    <string name="home_local_add_saf_folder">Add Folder</string>
     <string name="home_local_rescan">Rescan</string>
-    <string name="home_local_grant_media_access">Grant Full Media Access</string>
-    <string name="home_local_saf_added_scanning">Folder added, scanning…</string>
     <string name="home_local_rescanning">Scanning…</string>
-    <string name="settings_sources_mediastore_only">Media Library</string>
-    <string name="settings_sources_mediastore_and_saf_fmt">Media Library · %1$d folders</string>
     <string name="settings_sources_partial_only">Partial Access</string>
-    <string name="settings_sources_partial_and_saf_fmt">Partial · %1$d folders</string>
-    <string name="settings_sources_saf_only_fmt">%1$d folders only</string>
     <string name="settings_sources_none">Off</string>
-    <string name="home_local_sources_title">Choose Local Video Sources</string>
-    <string name="home_local_sources_desc">Auto-scan the system media library, or pick specific folders — use either or both</string>
     <string name="local_source_mediastore_title">System Media Library</string>
     <string name="local_source_mediastore_desc">Auto-scan public video folders on device</string>
-    <string name="local_source_saf_title">Added Folders</string>
-    <string name="local_source_saf_desc">No global permission needed; pick hidden or external folders</string>
     <string name="local_source_status_enabled">Enabled</string>
     <string name="local_source_status_partial">Partial</string>
     <string name="local_source_status_disabled">Off</string>
     <string name="local_source_mediastore_partial_desc">Only selected videos; tap to adjust access</string>
     <string name="local_source_mediastore_disabled_desc">Grant access to auto-scan device videos</string>
     <string name="local_source_mediastore_denied_desc">Permission denied; tap to open Settings</string>
-    <string name="local_source_saf_section_title">Added Folders</string>
     <string name="local_source_saf_empty_title">No Folders Added</string>
-    <string name="local_source_saf_empty_desc">Tap to add hidden or external folders</string>
     <string name="subtitle_auto_match_grant_title">Enable Folder Subtitle Auto-Match</string>
-    <string name="subtitle_auto_match_grant_desc">Authorize this folder to auto-load companion .ass / .srt subtitles</string>
-    <string name="subtitle_auto_match_grant_action">Authorize</string>
     <string name="subtitle_auto_match_granted_empty">Folder subtitle auto-match enabled</string>
     <string name="subtitle_auto_match_granted_loaded_fmt">Authorized folder and loaded %1$d companion subtitle(s)</string>
     <string name="action_restore_screen">Reset screen</string>
@@ -970,14 +757,8 @@
     <string name="sub_fonts_delete_cd">Delete font</string>
     <string name="settings_two_pane_placeholder_title">Select a setting</string>
     <string name="settings_two_pane_placeholder_desc">Select an item on the left to adjust</string>
-    <string name="network_recent_streams_section">Recent Streams</string>
-    <string name="network_streams_expand_all_fmt">All (%1$d)</string>
-    <string name="network_streams_collapse">Collapse</string>
     <string name="network_empty_all_title">No network content</string>
     <string name="network_empty_all_desc">Add an SMB / WebDAV server or open a URL</string>
-    <string name="network_search_hint">Search servers or streams</string>
-    <string name="network_server_count_fmt">%1$d servers</string>
-    <string name="network_refresh_status">Refresh connection status</string>
     <string name="sort_field_protocol">Protocol</string>
     <string name="sort_field_host">Host</string>
     <string name="sort_field_status">Status</string>
