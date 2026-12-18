@@ -31,13 +31,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ import dev.gyro.core.designsystem.component.GyroBottomSheet
 import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.expressivePress
+import dev.gyro.core.designsystem.component.readPlainText
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.CustomHttpHeaders
@@ -94,12 +97,13 @@ fun OpenNetworkStreamDialog(
     val invalidUrlMessage = stringResource(R.string.network_stream_invalid_url)
     val invalidHeadersMessage = stringResource(R.string.network_stream_headers_error)
 
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     var clipboardParsed by remember { mutableStateOf<ParsedStreamInput?>(null) }
 
     LaunchedEffect(Unit) {
-        val clip = clipboardManager.getText()?.text
+        val clip = clipboard.readPlainText()
         if (!clip.isNullOrBlank()) {
             clipboardParsed = StreamUrlParser.parseSmartInput(clip)
         }
@@ -217,13 +221,15 @@ fun OpenNetworkStreamDialog(
                 trailingContent = {
                     IconButton(
                         onClick = {
-                            val clip = clipboardManager.getText()?.text.orEmpty()
-                            val parsed = StreamUrlParser.parseSmartInput(clip)
-                            if (parsed != null) {
-                                applyParsedInput(parsed)
-                            } else if (clip.isNotBlank()) {
-                                inputUrl = clip.trim().replace("\r", "").replace("\n", "")
-                                errorMessage = null
+                            coroutineScope.launch {
+                                val clip = clipboard.readPlainText().orEmpty()
+                                val parsed = StreamUrlParser.parseSmartInput(clip)
+                                if (parsed != null) {
+                                    applyParsedInput(parsed)
+                                } else if (clip.isNotBlank()) {
+                                    inputUrl = clip.trim().replace("\r", "").replace("\n", "")
+                                    errorMessage = null
+                                }
                             }
                         },
                         modifier = Modifier.size(24.dp),

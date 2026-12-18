@@ -31,12 +31,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import dev.gyro.core.designsystem.component.setPlainText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,7 +80,7 @@ fun DiagnosticsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -152,8 +152,8 @@ fun DiagnosticsScreen(
             }
         },
         onCopyReport = {
-            clipboardManager.setText(AnnotatedString(uiState.report.toExportText()))
             coroutineScope.launch {
+                clipboard.setPlainText(uiState.report.toExportText(), label = "Gyro Diagnostic Report")
                 snackbarHostState.showTransient(
                     resources.getString(R.string.diagnostics_copied_toast),
                     SnackbarKind.CONFIRM,
@@ -166,7 +166,9 @@ fun DiagnosticsScreen(
         onExpectedChanged = viewModel::updateExpectedVsActual,
         onIncludeLogsInIssueChanged = viewModel::setIncludeLogsInIssue,
         onSubmitIssue = {
-            clipboardManager.setText(AnnotatedString(uiState.report.toExportText()))
+            coroutineScope.launch {
+                clipboard.setPlainText(uiState.report.toExportText(), label = "Gyro Diagnostic Report")
+            }
             val url = viewModel.buildGitHubIssueUrl()
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {

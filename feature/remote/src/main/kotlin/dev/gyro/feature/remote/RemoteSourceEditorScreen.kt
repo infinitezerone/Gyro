@@ -33,8 +33,9 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
+import dev.gyro.core.designsystem.component.readPlainText
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -84,7 +85,7 @@ fun RemoteSourceEditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
 
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
@@ -112,7 +113,7 @@ fun RemoteSourceEditorScreen(
         if (state.isNew) {
             // 仅做剪贴板嗅探；局域网扫描不自动发起，由「扫描局域网」按钮手动触发
             clipboardServerUrl = RemoteSourceEditorViewModel.extractClipboardServerUrl(
-                clipboardManager.getText()?.text,
+                clipboard.readPlainText(),
             )
         }
     }
