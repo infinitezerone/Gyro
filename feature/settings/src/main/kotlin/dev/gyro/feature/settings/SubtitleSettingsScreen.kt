@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.DanmakuServiceConfigDialog
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -39,6 +40,7 @@ import dev.gyro.core.designsystem.component.SubtitleStyleForm
 import dev.gyro.core.designsystem.component.gyroSubtitleCodepageLabel
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.OnlineSubtitleSourceId
 import dev.gyro.core.model.SUBTITLE_CODEPAGE_AUTO
@@ -82,6 +84,8 @@ fun SubtitleSettingsScreen(
         onDeleteStylePreset = viewModel::deleteSubtitleStylePreset,
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
+        onUpdateDanmakuEnabled = viewModel::setDanmakuEnabled,
+        onUpdateDanmakuConfig = viewModel::setDanmakuConfig,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
     )
@@ -109,12 +113,15 @@ fun SubtitleSettingsContent(
     onDeleteStylePreset: (String) -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
+    onUpdateDanmakuEnabled: (Boolean) -> Unit = {},
+    onUpdateDanmakuConfig: (DanmakuConfig) -> Unit = {},
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
     modifier: Modifier = Modifier,
 ) {
     var showCustomDialog by remember { mutableStateOf(false) }
     var showFontPicker by remember { mutableStateOf(false) }
     var showCodepageSheet by remember { mutableStateOf(false) }
+    var showDanmakuServiceDialog by remember { mutableStateOf(false) }
     val activeSubtitleMpvKeys = remember(mpvConfOverriddenKeys) {
         mpvConfOverriddenKeys.filter { it in MpvConfig.SUBTITLE_UI_KEYS }.sorted()
     }
@@ -285,6 +292,33 @@ fun SubtitleSettingsContent(
                     }
                 }
             }
+
+            // 4. 弹幕：默认开关与弹弹play 服务配置
+            item {
+                Column {
+                    GyroSectionHeader(title = stringResource(R.string.hub_group_danmaku))
+                    GyroSettingsGroup {
+                        GyroSwitchRow(
+                            title = stringResource(R.string.danmaku_enable),
+                            icon = GyroIcons.Danmaku,
+                            checked = settings.danmakuEnabled,
+                            onCheckedChange = onUpdateDanmakuEnabled,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.danmaku_service_title),
+                            subtitle = stringResource(R.string.danmaku_service_subtitle),
+                            icon = GyroIcons.Cloud,
+                            value = settings.danmakuConfig.effectiveEndpoint
+                                .removePrefix("https://")
+                                .removePrefix("http://"),
+                            valueHighlighted = settings.danmakuConfig.endpoint.isNotBlank() ||
+                                settings.danmakuConfig.hasCredentials,
+                            onClick = { showDanmakuServiceDialog = true },
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -328,6 +362,14 @@ fun SubtitleSettingsContent(
                 showCustomDialog = false
             },
             onDismiss = { showCustomDialog = false },
+        )
+    }
+
+    if (showDanmakuServiceDialog) {
+        DanmakuServiceConfigDialog(
+            currentConfig = settings.danmakuConfig,
+            onSave = onUpdateDanmakuConfig,
+            onDismiss = { showDanmakuServiceDialog = false },
         )
     }
 

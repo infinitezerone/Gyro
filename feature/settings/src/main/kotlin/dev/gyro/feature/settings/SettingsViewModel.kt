@@ -13,6 +13,7 @@ import dev.gyro.core.data.repository.MpvConfigRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.model.AudioPassthroughStatus
+import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
@@ -135,6 +136,18 @@ class SettingsViewModel @Inject constructor(
     fun setAutoPip(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoPip(enabled)
+        }
+    }
+
+    fun setDanmakuEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDanmakuEnabled(enabled)
+        }
+    }
+
+    fun setDanmakuConfig(config: DanmakuConfig) {
+        viewModelScope.launch {
+            repository.setDanmakuConfig(config)
         }
     }
 
