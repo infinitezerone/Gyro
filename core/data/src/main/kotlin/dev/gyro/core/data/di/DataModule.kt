@@ -9,9 +9,11 @@ import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DanmakuRepository
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
+import dev.gyro.core.data.repository.DefaultDanmakuRepository
 import dev.gyro.core.data.repository.DefaultDiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
@@ -101,6 +103,12 @@ interface DataModule {
     fun bindSubtitleRepository(
         impl: DefaultSubtitleRepository,
     ): SubtitleRepository
+
+    @Binds
+    @Singleton
+    fun bindDanmakuRepository(
+        impl: DefaultDanmakuRepository,
+    ): DanmakuRepository
 
     @Binds
     @Singleton
