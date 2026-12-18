@@ -40,6 +40,7 @@ open class PlaybackLifecycleController(
     private val onFact: (PlaybackFact) -> Unit = {},
     private val scopeProvider: () -> CoroutineScope? = { null },
     private val seekBufferingDelayMs: Long = DEFAULT_SEEK_BUFFERING_DELAY_MS,
+    private val cacheSpeedStaleTimeoutMs: Long = DEFAULT_CACHE_SPEED_STALE_TIMEOUT_MS,
     private val elapsedRealtimeMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : EngineSubsystem {
 
@@ -69,10 +70,14 @@ open class PlaybackLifecycleController(
     private var seekBufferingActive: Boolean = false
     private var seekBufferingJob: Job? = null
     private var seekGeneration: Long = 0L
+    private var cacheSpeedDecayJob: Job? = null
+    private var cacheSpeedGeneration: Long = 0L
 
     companion object {
         private const val TAG = "PlaybackLifecycle"
         const val DEFAULT_SEEK_BUFFERING_DELAY_MS = 500L
+        const val DEFAULT_CACHE_SPEED_STALE_TIMEOUT_MS = 2_500L
+        private const val CACHE_GROWTH_EPSILON_SEC = 1e-3
         private const val FRAME_STEP_SUPPRESS_WINDOW_MS = 500L
         private val NoOpReplay: () -> Unit = {}
 
@@ -253,9 +258,26 @@ open class PlaybackLifecycleController(
             }
             "mistimed-frame-count" -> store.updateDiagnostics { it.copy(mistimedFrames = event.value) }
             "vo-delayed-frame-count" -> store.updateDiagnostics { it.copy(voDelayedFrames = event.value) }
-            "cache-speed" -> store.updateDiagnostics { it.copy(cacheSpeedBytesPerSec = event.value) }
-            "cache-buffering-state" -> store.updateDiagnostics {
-                it.copy(cacheBufferingPercent = event.value.toInt().coerceIn(0, 100))
+            "cache-speed" -> {
+                val bytesPerSec = event.value.coerceAtLeast(0L)
+                store.updateDiagnostics { it.copy(cacheSpeedBytesPerSec = bytesPerSec) }
+                if (bytesPerSec > 0L) {
+                    armCacheSpeedDecay()
+                } else {
+                    cancelCacheSpeedDecay()
+                }
+            }
+            "cache-buffering-state" -> {
+                val percent = event.value.toInt().coerceIn(0, 100)
+                var grewWithActiveSpeed = false
+                store.updateDiagnostics { current ->
+                    grewWithActiveSpeed =
+                        percent > current.cacheBufferingPercent && current.cacheSpeedBytesPerSec > 0L
+                    current.copy(cacheBufferingPercent = percent)
+                }
+                if (grewWithActiveSpeed) {
+                    armCacheSpeedDecay()
+                }
             }
             "video-bitrate" -> store.updateDiagnostics { it.copy(videoBitrate = event.value) }
             "packet-video-bitrate" -> store.updateDiagnostics {
@@ -291,12 +313,19 @@ open class PlaybackLifecycleController(
         }
         val fwBytes = cacheStateJson?.let { extractJsonLong(it, "fw-bytes") }
         val totalBytes = cacheStateJson?.let { extractJsonLong(it, "total-bytes") }
-        store.updateDiagnostics {
-            it.copy(
+        var grewWithActiveSpeed = false
+        store.updateDiagnostics { current ->
+            val bufferGrew = cacheDurationSec > current.cacheDurationSec + CACHE_GROWTH_EPSILON_SEC ||
+                (fwBytes != null && fwBytes > current.cacheForwardBytes)
+            grewWithActiveSpeed = bufferGrew && current.cacheSpeedBytesPerSec > 0L
+            current.copy(
                 cacheDurationSec = cacheDurationSec,
-                cacheForwardBytes = fwBytes ?: it.cacheForwardBytes,
-                cacheTotalBytes = totalBytes ?: it.cacheTotalBytes,
+                cacheForwardBytes = fwBytes ?: current.cacheForwardBytes,
+                cacheTotalBytes = totalBytes ?: current.cacheTotalBytes,
             )
+        }
+        if (grewWithActiveSpeed) {
+            armCacheSpeedDecay()
         }
     }
 
@@ -428,6 +457,51 @@ open class PlaybackLifecycleController(
         }
     }
 
+    private fun armCacheSpeedDecay() {
+        val scope = scopeProvider() ?: return
+        if (cacheSpeedStaleTimeoutMs <= 0L) return
+        val generation = synchronized(bufferingLock) {
+            cacheSpeedDecayJob?.cancel()
+            cacheSpeedDecayJob = null
+            ++cacheSpeedGeneration
+        }
+        val job = scope.launch {
+            delay(cacheSpeedStaleTimeoutMs)
+            val shouldClear = synchronized(bufferingLock) {
+                if (cacheSpeedGeneration == generation) {
+                    cacheSpeedDecayJob = null
+                    true
+                } else {
+                    false
+                }
+            }
+            if (shouldClear) {
+                store.updateDiagnostics {
+                    if (it.cacheSpeedBytesPerSec > 0L) it.copy(cacheSpeedBytesPerSec = 0L) else it
+                }
+            }
+        }
+        synchronized(bufferingLock) {
+            if (cacheSpeedGeneration == generation) {
+                cacheSpeedDecayJob = job
+            } else {
+                job.cancel()
+            }
+        }
+    }
+
+    private fun cancelCacheSpeedDecay() {
+        synchronized(bufferingLock) {
+            cacheSpeedGeneration++
+            cacheSpeedDecayJob?.cancel()
+            cacheSpeedDecayJob = null
+        }
+    }
+
+    internal fun onLoadStarted() {
+        clearBufferingFlags()
+    }
+
     private fun clearBufferingFlags() {
         synchronized(bufferingLock) {
             isPausedForCache = false
@@ -436,6 +510,9 @@ open class PlaybackLifecycleController(
             seekGeneration++
             seekBufferingJob?.cancel()
             seekBufferingJob = null
+            cacheSpeedGeneration++
+            cacheSpeedDecayJob?.cancel()
+            cacheSpeedDecayJob = null
         }
         store.updateDiagnostics {
             it.copy(
@@ -593,6 +670,8 @@ open class PlaybackLifecycleController(
     }
 
     fun release() {
+        cancelSeekBuffering()
+        cancelCacheSpeedDecay()
         audioFocusManager.release()
     }
 
