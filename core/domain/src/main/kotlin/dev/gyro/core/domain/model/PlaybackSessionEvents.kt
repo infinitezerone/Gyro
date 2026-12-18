@@ -15,7 +15,6 @@ enum class PlaybackTriggerSource {
 /** Classified reason for a terminal playback failure surfaced by the session layer. */
 sealed interface PlaybackFailureReason {
     data class DemuxError(val message: String) : PlaybackFailureReason
-    data class CodecCrash(val codecName: String) : PlaybackFailureReason
     data class FileNotFound(val uri: Uri) : PlaybackFailureReason
     data class PermissionDenied(val uri: Uri) : PlaybackFailureReason
     data object Unknown : PlaybackFailureReason

@@ -86,7 +86,6 @@ fun PlayerPlaybackErrorCard(
     val descriptionRes = when (failureReason) {
         is PlaybackFailureReason.FileNotFound -> R.string.player_error_file_not_found
         is PlaybackFailureReason.PermissionDenied -> R.string.player_error_permission_denied
-        is PlaybackFailureReason.CodecCrash -> R.string.player_error_codec_crash
         is PlaybackFailureReason.DemuxError,
         PlaybackFailureReason.Unknown,
         null -> R.string.player_error_desc
@@ -264,6 +263,26 @@ data class PlayerErrorUiState(
  * 同一时刻只允许存在一张卡片：后端创建失败解释了"为什么完全没有画面"，因此优先于
  * 通用播放错误卡片。两个卡片各自独立聚合状态，但展示在这里互斥收敛。
  */
+internal fun shouldOfferSoftwareRetry(
+    hasActiveUri: Boolean,
+    failureReason: PlaybackFailureReason?,
+    hwdecCurrent: String,
+    hwdecRequested: String,
+    defaultHwdecMode: HwdecMode,
+): Boolean {
+    if (!hasActiveUri) return false
+    if (failureReason is PlaybackFailureReason.FileNotFound ||
+        failureReason is PlaybackFailureReason.PermissionDenied
+    ) {
+        return false
+    }
+    val current = hwdecCurrent.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }
+    val activeMode = current?.let(HwdecMode::fromRuntimeValue)
+        ?: HwdecMode.fromRuntimeValue(hwdecRequested)
+        ?: defaultHwdecMode
+    return activeMode.isHardware
+}
+
 @Composable
 fun BoxScope.PlayerErrorOverlayHost(
     state: PlayerErrorUiState,

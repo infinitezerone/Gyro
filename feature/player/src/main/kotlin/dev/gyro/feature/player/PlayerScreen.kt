@@ -49,7 +49,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
-import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
@@ -74,6 +73,7 @@ import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSystemEffects
 import dev.gyro.feature.player.component.PlayerTransientSnackbarHost
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
+import dev.gyro.feature.player.component.shouldOfferSoftwareRetry
 import dev.gyro.feature.player.gesture.PlayerZoomState
 
 /**
@@ -597,7 +597,15 @@ fun PlayerScreen(
             ),
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
             onRetry = { activeUri?.let { openUri(it) } },
-            onRetryWithSoftware = if (failureReason is PlaybackFailureReason.CodecCrash && activeUri != null) {
+            onRetryWithSoftware = if (
+                shouldOfferSoftwareRetry(
+                    hasActiveUri = activeUri != null,
+                    failureReason = failureReason,
+                    hwdecCurrent = snapshot.hwdecCurrent,
+                    hwdecRequested = snapshot.hwdecRequested,
+                    defaultHwdecMode = liveSettings.defaultHwdecMode,
+                ) && activeUri != null
+            ) {
                 {
                     viewModel.session.setHwdec(HwdecMode.SOFTWARE)
                     openUri(activeUri)
