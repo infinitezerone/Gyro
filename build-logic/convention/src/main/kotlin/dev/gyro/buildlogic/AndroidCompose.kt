@@ -49,5 +49,6 @@ private fun Project.configureCommonCompose(extension: CommonExtension) {
         add("testImplementation", libs.findLibrary("androidx-test-ext-junit").get())
         add("testImplementation", libs.findLibrary("robolectric").get())
         add("debugImplementation", libs.findLibrary("androidx-compose-ui-test-manifest").get())
+        add("lintChecks", libs.findLibrary("compose-lint-checks").get())
     }
 }

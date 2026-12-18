@@ -53,4 +53,20 @@ private fun configureCommonLint(lint: Lint) {
     // resolve; x86_64 is in that list, so the ChromeOS check only ever reports the gap it
     // cannot see.
     lint.disable += "ChromeOsAbiSupport"
+
+    // Curated Slack compose-lint-checks policy (high-signal bug rules stay enabled:
+    // ComposeRememberMissing, ComposeRememberContentMissing, ComposeModifierReused,
+    // ComposeModifierNotUsedAtRoot, ComposeMutableParameters, ComposeSlotReused,
+    // ComposeLambdaParameterInEffect, ComposeNaming, ComposeM2Api).
+    // Disable pure style/ergonomic checks that clash with Gyro's screen/preview conventions:
+    lint.disable += "ComposePreviewPublic"
+    lint.disable += "ComposeParameterOrder"
+    lint.disable += "ComposeReadOnlyComposable"
+    lint.disable += "ComposeViewModelForwarding"
+    lint.disable += "ComposeViewModelInjection"
+    lint.disable += "ComposeCompositionLocalUsage"
+    lint.disable += "ComposeModifierMissing"
+    lint.disable += "ComposeModifierWithoutDefault"
+    lint.disable += "ComposeMultipleContentEmitters"
+    lint.disable += "ComposeNonRestartableComposable"
 }
