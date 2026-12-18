@@ -17,8 +17,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Merges mpv options across 3 clear priority layers:
  * 1. Engine baseline defaults + App UI settings
  * 2. User explicit `mpv.conf` (overrides Layer 1 directly; drops protected keys)
- * 3. Engine lifecycle & safety invariants (cannot be overridden by `mpv.conf`, including wedged
- *    hardware decoding recovery)
+ * 3. Engine lifecycle & safety invariants (cannot be overridden by `mpv.conf`)
  */
 class MpvOptionConfigurator(
     private val tlsCaFile: String? = null,
@@ -141,9 +140,6 @@ class MpvOptionConfigurator(
         put(MpvOption.HWDEC_SOFTWARE_FALLBACK, "5")
         put(MpvOption.FRAMEDROP, "vo")
         tlsCaFile?.let { put(MpvOption.TLS_CA_FILE, it) }
-        if (hwdecDecision.reason == HwdecReason.DEVICE_WEDGED) {
-            put(MpvOption.HWDEC, hwdecDecision.value)
-        }
     }
 
     fun applyInitial(

@@ -109,13 +109,6 @@ interface MpvNativeBridge {
     fun captureFrameIntoBitmap(bitmap: android.graphics.Bitmap, includeSubtitles: Boolean): Boolean = false
 
     /**
-     * Executes [cmd] only if the native epoch still matches [expectedEpoch] when dispatched.
-     */
-    fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {
-        if (currentEpoch() == expectedEpoch) command(cmd)
-    }
-
-    /**
      * Sets an mpv configuration option string prior to [init].
      * @return 0 on success, negative error code on failure.
      */
@@ -223,12 +216,6 @@ interface MpvNativeBridge {
      * side now publishes them under one lock, so a single call is enough.
      */
     fun getRenderBackendFacts(): RenderBackendFacts = RenderBackendFacts()
-
-    /**
-     * Checks whether the native mpv core can still answer a lightweight property read within
-     * [timeoutMs]. Returns false when mpv's dispatch lock is wedged (e.g. a stuck MediaCodec).
-     */
-    fun probeCoreResponsive(timeoutMs: Long): Boolean = true
 
     // ---------- Format & Event Constants ----------
 

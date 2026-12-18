@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onEach
 import java.io.IOException
-import android.os.Build
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -81,12 +80,6 @@ class DefaultSettingsRepository @Inject constructor(
 
     override suspend fun setDefaultHwdec(hwdec: String) =
         updateSettings { it.copy(defaultHwdec = hwdec) }
-
-    override suspend fun markHardwareDecodeWedged() =
-        updateSettings { it.copy(hardwareDecodeWedgedOn = Build.FINGERPRINT.orEmpty()) }
-
-    override suspend fun clearHardwareDecodeWedged() =
-        updateSettings { it.copy(hardwareDecodeWedgedOn = "") }
 
     override suspend fun setHdrOutputMode(mode: String) =
         updateSettings { it.copy(hdrOutputMode = mode) }

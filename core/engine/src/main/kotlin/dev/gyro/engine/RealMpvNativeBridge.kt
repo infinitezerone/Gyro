@@ -118,14 +118,6 @@ open class RealMpvNativeBridge : MpvNativeBridge {
         return runCatching { done.await(5_000L, TimeUnit.MILLISECONDS) }.getOrDefault(false)
     }
 
-    override fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {
-        deferWrite {
-            if (currentEpoch() == expectedEpoch) {
-                MpvCallTrace.command(cmd) { GyroNative.command(cmd) }
-            }
-        }
-    }
-
     override fun setOptionString(name: String, value: String): Int {
         if (!mpvInitialized) {
             return MpvCallTrace.write("setOption", name, value) { GyroNative.setOptionString(name, value) }
@@ -219,18 +211,5 @@ open class RealMpvNativeBridge : MpvNativeBridge {
             fellBack = ((packed ushr 24) and 1L) == 1L,
             contextReady = ((packed ushr 25) and 1L) == 1L,
         )
-    }
-
-    override fun probeCoreResponsive(timeoutMs: Long): Boolean {
-        if (!mpvInitialized) return true
-        val answered = CountDownLatch(1)
-        Thread(
-            {
-                runCatching { getPropertyBoolean("idle-active") }
-                answered.countDown()
-            },
-            "mpv-liveness-probe",
-        ).apply { isDaemon = true }.start()
-        return runCatching { answered.await(timeoutMs, TimeUnit.MILLISECONDS) }.getOrDefault(false)
     }
 }

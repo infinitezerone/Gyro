@@ -1,8 +1,6 @@
 package dev.gyro.core.domain.session
 
 import dev.gyro.core.domain.model.PlaybackFailureReason
-import dev.gyro.core.model.HwdecMode
-import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackFact
 
 /**
@@ -12,9 +10,6 @@ import dev.gyro.engine.model.PlaybackFact
  * across attempts — the budget — has its own object with its own lifetime ([RecoveryBudget]). Facts
  * arrive from exactly one channel ([PlaybackFact]), so a decision here can never depend on which of
  * several callbacks happened to fire first.
- *
- * The ladder itself lives in [HwdecMode.nextCheaper], so adding a rung never means editing this
- * class.
  */
 class PlaybackRecoveryPolicy {
 
@@ -33,24 +28,12 @@ class PlaybackRecoveryPolicy {
     /**
      * @param fact what the engine observed, with the decoder it observed it under
      * @param budget attempts this source still has
-     * @param configuredHwdec decoder the engine is configured to use, when no decoder reported
      */
     fun decide(
         fact: PlaybackFact,
         budget: RecoveryBudget,
-        configuredHwdec: String,
-        failedSourceLabel: String,
         isNetworkSource: Boolean = false,
     ): Action = when (fact) {
-        is PlaybackFact.NoProgress -> decideNoProgress(
-            cause = fact.cause,
-            decoderInUse = fact.decoderInUse,
-            budget = budget,
-            configuredHwdec = configuredHwdec,
-            failedSourceLabel = failedSourceLabel,
-            isNetworkSource = isNetworkSource,
-        )
-
         is PlaybackFact.EndFileError -> decideEndFileError(
             detail = fact.detail,
             afterFileLoaded = fact.afterFileLoaded,
@@ -64,38 +47,6 @@ class PlaybackRecoveryPolicy {
         is PlaybackFact.SourceUnavailable -> Action.Ignore
 
         PlaybackFact.Unattributed -> Action.Fail(PlaybackFailureReason.Unknown)
-    }
-
-    private fun decideNoProgress(
-        cause: NoProgressCause,
-        decoderInUse: String,
-        budget: RecoveryBudget,
-        configuredHwdec: String,
-        failedSourceLabel: String,
-        isNetworkSource: Boolean,
-    ): Action {
-        // Native core failed the liveness probe: every later load would queue behind the same
-        // wedged call, so there is nothing to try — only something to report.
-        if (cause == NoProgressCause.CORE_UNRESPONSIVE) {
-            return Action.Fail(PlaybackFailureReason.PlayerUnresponsive)
-        }
-        // Source delivered no data while the core is still responsive (e.g. hung network/provider).
-        if (cause == NoProgressCause.NO_DATA) {
-            if (isNetworkSource && budget.trySpendNetworkRetry()) {
-                return Action.RetryAfterDelay(NETWORK_RETRY_DELAY_MS)
-            }
-            return Action.Fail(PlaybackFailureReason.DemuxError(REASON_NO_DATA))
-        }
-
-        val running = decoderInUse.toHwdecMode(configuredHwdec)
-        // Never auto-downgrade hwdec: frame-level decode errors are handled inside mpv by
-        // `hwdec-software-fallback`, while a blind hardware pipeline surfaces CodecCrash so the
-        // user can explicitly choose software decoding on the error card.
-        return if (running.isHardware) {
-            Action.Fail(PlaybackFailureReason.CodecCrash(failedSourceLabel.ifBlank { running.persistedKey }))
-        } else {
-            Action.Fail(PlaybackFailureReason.DemuxError(REASON_EXHAUSTED))
-        }
     }
 
     /**
@@ -127,18 +78,11 @@ class PlaybackRecoveryPolicy {
         )
     }
 
-    private fun String.toHwdecMode(configuredHwdec: String): HwdecMode =
-        HwdecMode.fromRuntimeValue(this)
-            ?: HwdecMode.fromRuntimeValue(configuredHwdec)
-            ?: HwdecMode.HARDWARE_DIRECT
-
     private companion object {
         const val NETWORK_RETRY_DELAY_MS = 1_500L
         const val MPV_ERROR_UNKNOWN_FORMAT = -12
         const val MPV_ERROR_UNSUPPORTED = -17
         val UNRETRYABLE_MPV_ERRORS = setOf(MPV_ERROR_UNKNOWN_FORMAT, MPV_ERROR_UNSUPPORTED)
-        const val REASON_EXHAUSTED = "This source could not be decoded with any available decoder"
         const val REASON_PLAYBACK_FAILED = "mpv failed to load or play the media"
-        const val REASON_NO_DATA = "No data arrived before the load timed out"
     }
 }

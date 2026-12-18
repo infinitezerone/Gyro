@@ -1,10 +1,8 @@
 package dev.gyro.feature.settings
 
-import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
@@ -21,8 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.DebandSelectorControl
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -58,8 +54,6 @@ fun VideoRenderingSettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
-    val isHardwareDecodeWedged = settings.hardwareDecodeWedgedOn.isNotBlank() &&
-        settings.hardwareDecodeWedgedOn == Build.FINGERPRINT
     VideoRenderingSettingsContent(
         settings = settings,
         onBack = onBack,
@@ -74,8 +68,6 @@ fun VideoRenderingSettingsScreen(
         onUpdateDeband = { viewModel.setDebandStrength(it) },
         onUpdateDeinterlace = { viewModel.setDeinterlace(it) },
         onUpdateRenderBackend = { viewModel.setRenderBackend(it) },
-        isHardwareDecodeWedged = isHardwareDecodeWedged,
-        onClearHardwareDecodeWedged = { viewModel.clearHardwareDecodeWedged() },
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
@@ -98,8 +90,6 @@ fun VideoRenderingSettingsContent(
     onUpdateDeband: (DebandStrength) -> Unit = {},
     onUpdateDeinterlace: (Boolean) -> Unit = {},
     onUpdateRenderBackend: (RenderBackendMode) -> Unit = {},
-    isHardwareDecodeWedged: Boolean = false,
-    onClearHardwareDecodeWedged: () -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
 ) {
@@ -153,31 +143,6 @@ fun VideoRenderingSettingsContent(
                                 vertical = 12.dp,
                             ),
                         )
-                        if (isHardwareDecodeWedged) {
-                            GyroGroupDivider()
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_hwdec_wedged_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = GyroColors.Error,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_hwdec_wedged_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = GyroColors.TextSecondary,
-                                )
-                                GyroButton(
-                                    text = stringResource(R.string.settings_hwdec_wedged_reset),
-                                    onClick = onClearHardwareDecodeWedged,
-                                    style = GyroButtonStyle.Outlined,
-                                )
-                            }
-                        }
                     }
                 }
             }

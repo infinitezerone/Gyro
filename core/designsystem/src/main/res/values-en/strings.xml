@@ -84,7 +84,6 @@
     <string name="player_empty_desc">Select a video from the library to play</string>
     <string name="player_error_title">Cannot Play This Video</string>
     <string name="player_error_desc">File may be corrupted or unsupported</string>
-    <string name="player_error_stalled">Player stopped responding. Reopen to use software decoding.</string>
     <string name="action_retry">Retry</string>
     <string name="action_skip_next">Skip</string>
     <string name="player_error_file_not_found">Video file not found; it may have been moved or deleted</string>
@@ -140,9 +139,6 @@
     <string name="settings_hwdec_copy_desc">Works with picture enhancement</string>
     <string name="settings_hwdec_sw">Software</string>
     <string name="settings_hwdec_sw_desc">Most compatible, higher battery use</string>
-    <string name="settings_hwdec_wedged_title">Temporarily using software decoding</string>
-    <string name="settings_hwdec_wedged_desc">Hardware decoding stalled on this build and fell back safely.</string>
-    <string name="settings_hwdec_wedged_reset">Re-enable hardware decoding</string>
     <string name="settings_hdr_output">HDR Output</string>
     <string name="settings_hdr_output_auto">Auto HDR</string>
     <string name="settings_hdr_output_sdr">SDR Only</string>

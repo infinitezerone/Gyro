@@ -269,8 +269,6 @@ internal class PlaybackSessionStateHolder {
                 recoveryPolicy.decide(
                     fact = fact,
                     budget = recoveryBudget,
-                    configuredHwdec = latestDefaultHwdecMode.persistedKey,
-                    failedSourceLabel = fact.decoderInUse.ifBlank { snapshot.hwdecRequested },
                     isNetworkSource = isNetworkSource,
                 )
             }
@@ -278,7 +276,6 @@ internal class PlaybackSessionStateHolder {
 
         applyRecovery(
             action = action,
-            fact = fact,
             snapshot = snapshot,
             currentTimePosMs = currentTimePosMs,
             failedTarget = failedTarget,
@@ -296,7 +293,6 @@ internal class PlaybackSessionStateHolder {
      */
     private fun applyRecovery(
         action: PlaybackRecoveryPolicy.Action,
-        fact: PlaybackFact,
         snapshot: PlaybackSnapshot,
         currentTimePosMs: Long,
         failedTarget: String?,
@@ -308,17 +304,6 @@ internal class PlaybackSessionStateHolder {
             is PlaybackRecoveryPolicy.Action.Fail -> {
                 synchronized(lock) { _failureReason.value = action.reason }
                 _events.tryEmit(PlaybackSessionEvent.ErrorOccurred(action.reason))
-                // No data at all means the native core itself stopped answering: every later load
-                // in this process would queue behind the same blocked call. Tell the app layer so it
-                // can end the process instead of leaving a shell that cannot play anything.
-                if (action.reason == PlaybackFailureReason.PlayerUnresponsive) {
-                    val markHardwareWedged = (fact as? PlaybackFact.NoProgress)?.wedgedUnderHardware == true
-                    _events.tryEmit(
-                        PlaybackSessionEvent.EngineUnrecoverable(
-                            markHardwareWedged = markHardwareWedged,
-                        )
-                    )
-                }
             }
 
             is PlaybackRecoveryPolicy.Action.RetryAfterDelay -> {

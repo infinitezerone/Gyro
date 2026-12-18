@@ -52,12 +52,6 @@ interface SettingsRepository {
         updateSettings { it.copy(screenshotIncludeSubtitles = enabled) }
     suspend fun setSeekStepSeconds(seconds: Int): UserSettings
     suspend fun setDefaultHwdec(hwdec: String): UserSettings
-
-    /** Remembers that hardware decoding wedged the core on the current build of this device. */
-    suspend fun markHardwareDecodeWedged(): UserSettings
-
-    /** Clears the above, so the next launch tries hardware decoding again. */
-    suspend fun clearHardwareDecodeWedged(): UserSettings
     suspend fun setDefaultHwdec(mode: HwdecMode): UserSettings = setDefaultHwdec(mode.persistedKey)
     suspend fun setHdrOutputMode(mode: String): UserSettings
     suspend fun setHdrOutputMode(mode: HdrOutputMode): UserSettings = setHdrOutputMode(mode.persistedKey)

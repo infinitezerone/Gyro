@@ -39,47 +39,9 @@ sealed class PlaybackError(
         val mpvErrorCode: Int = 0,
     ) : PlaybackError(message, cause)
 
-    /**
-     * A submitted load stopped making observable progress, and why.
-     *
-     * This is a *fact*, not a verdict about what to do with it. The engine states what it saw and
-     * what configuration it saw it under; whether that is worth another attempt — and with which
-     * decoder — is a product decision that belongs to the session layer, not here.
-     *
-     * @param trigger what was missing, see [NoProgressCause]
-     * @param waitedMs how long the engine waited before reporting
-     * @param hwdecInUse decoder that was active when progress stopped, if it had reported one
-     */
-    class NoProgress(
-        val trigger: NoProgressCause,
-        val waitedMs: Long,
-        val hwdecInUse: String = "",
-        val wedgedUnderHardware: Boolean = false,
-    ) : PlaybackError(
-        when (trigger) {
-            NoProgressCause.NO_DATA -> "Playback made no progress for ${waitedMs / 1000}s"
-            NoProgressCause.CORE_UNRESPONSIVE ->
-                "Playback engine stopped responding after ${waitedMs / 1000}s"
-            NoProgressCause.NO_PICTURE ->
-                "No picture ${waitedMs / 1000}s after the file was loaded"
-        }
-    )
-
     /** The engine could not attribute the failure to a source or a playback stage. */
     class Unknown(
         message: String?,
         cause: Throwable? = null,
     ) : PlaybackError(message, cause)
-}
-
-/** What a [PlaybackError.NoProgress] was missing, in the engine's own terms. */
-enum class NoProgressCause {
-    /** Nothing arrived within the timeout while the native core is still responsive. */
-    NO_DATA,
-
-    /** Nothing arrived and the native mpv core failed to answer a liveness probe. */
-    CORE_UNRESPONSIVE,
-
-    /** The file opened and the event pump works, but not a single frame was presented. */
-    NO_PICTURE,
 }

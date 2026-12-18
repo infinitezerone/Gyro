@@ -184,7 +184,6 @@ class BackupRepositoryTest {
 
         val restoredSettings = target.settingsRepo.settings.first()
         assertEquals(ThemeMode.DARK, restoredSettings.themeMode)
-        assertEquals("", restoredSettings.hardwareDecodeWedgedOn)
         assertEquals("os-secret-key", restoredSettings.onlineSubtitleSources[OnlineSubtitleSourceId.OPENSUBTITLES.key]?.apiKey)
         assertEquals("custom-secret-key", restoredSettings.customOnlineSubtitleSources.first().apiKey)
         assertEquals("profile=gpu-hq\n", target.mpvRepo.loadConfig())
@@ -205,7 +204,6 @@ class BackupRepositoryTest {
         source.settingsRepo.updateSettings {
             UserSettings(
                 themeMode = ThemeMode.DARK,
-                hardwareDecodeWedgedOn = "vendor/device/fingerprint",
                 onlineSubtitleSources = mapOf(
                     OnlineSubtitleSourceId.OPENSUBTITLES.key to OnlineSubtitleSourceConfig(
                         enabled = true,

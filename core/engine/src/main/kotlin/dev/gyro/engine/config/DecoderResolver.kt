@@ -1,6 +1,5 @@
 package dev.gyro.engine.config
 
-import android.os.Build
 import dev.gyro.core.model.HWDEC_SOFTWARE
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.media.VideoDecodeCapability
@@ -13,9 +12,6 @@ import dev.gyro.engine.media.VideoDecodeCapability
  * the recovery policy, and to whoever reads the log.
  */
 enum class HwdecReason {
-    /** Hardware decoding already wedged the core on this build of this device. */
-    DEVICE_WEDGED,
-
     /** No hardware decoder in the platform table claims this container's codecs at this size. */
     NO_HARDWARE_CLAIM,
 
@@ -44,20 +40,13 @@ data class HwdecDecision(
  * the engine grows a second copy of the codec-table query.
  */
 interface DeviceDecoderFacts {
-
-    /** Build fingerprint, used to scope a remembered wedge to one build. */
-    val fingerprint: String?
-
     fun capability(mime: String?, width: Int, height: Int): VideoDecodeCapability.Verdict
 }
 
 /** Facts of the device the process is actually running on. */
 class PlatformDeviceDecoderFacts(
     private val capability: VideoDecodeCapability = VideoDecodeCapability(),
-    private val fingerprintProvider: () -> String? = { Build.FINGERPRINT },
 ) : DeviceDecoderFacts {
-
-    override val fingerprint: String? get() = fingerprintProvider()
 
     override fun capability(mime: String?, width: Int, height: Int): VideoDecodeCapability.Verdict =
         // The table query is a binder round trip that vendor codecs are known to fail; a probe
@@ -69,31 +58,20 @@ class PlatformDeviceDecoderFacts(
 /**
  * The single place that answers "which decoder does this run ask for".
  *
- * Device capability, the remembered wedge and the user's configured default all meet here, so
- * neither the option configurator nor the load coordinator has to piece them together. The engine
- * owns this resolution; what to do *after* a decoder fails is the session layer's call.
+ * Device capability and the user's configured default meet here, so neither the option
+ * configurator nor the load coordinator has to piece them together. The engine owns this
+ * resolution; what to do *after* a failure is the session layer's call.
  */
 class DecoderResolver(
     private val facts: DeviceDecoderFacts = PlatformDeviceDecoderFacts(),
 ) {
 
-    /**
-     * The decoder the engine-wide `hwdec` option should carry.
-     *
-     * A wedge recorded for this exact build wins over the configured value: there is no in-process
-     * recovery from it (see docs/playback_wedge_recovery.md), so the restarted process must not
-     * walk into the same decoder again.
-     */
-    fun forConfiguration(settings: UserSettings, zeroCopySafe: Boolean): HwdecDecision {
-        val wedgedHere = settings.hardwareDecodeWedgedOn.isNotBlank() &&
-            settings.hardwareDecodeWedgedOn == facts.fingerprint
-        if (wedgedHere) return HwdecDecision(HWDEC_SOFTWARE, HwdecReason.DEVICE_WEDGED)
-
-        return HwdecDecision(
+    /** The decoder the engine-wide `hwdec` option should carry. */
+    fun forConfiguration(settings: UserSettings, zeroCopySafe: Boolean): HwdecDecision =
+        HwdecDecision(
             value = HwdecValues.forPersisted(settings.defaultHwdec, zeroCopySafe),
             reason = HwdecReason.CONFIGURED,
         )
-    }
 
     /**
      * Narrows [configured] down to what this particular source can actually run on.

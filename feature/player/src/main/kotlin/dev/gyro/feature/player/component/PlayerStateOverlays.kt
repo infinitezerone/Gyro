@@ -87,9 +87,6 @@ fun PlayerPlaybackErrorCard(
         is PlaybackFailureReason.FileNotFound -> R.string.player_error_file_not_found
         is PlaybackFailureReason.PermissionDenied -> R.string.player_error_permission_denied
         is PlaybackFailureReason.CodecCrash -> R.string.player_error_codec_crash
-        // Not a broken file: the player stopped answering, so saying "corrupted or unsupported"
-        // sends the user to fix the wrong thing.
-        is PlaybackFailureReason.PlayerUnresponsive -> R.string.player_error_stalled
         is PlaybackFailureReason.DemuxError,
         PlaybackFailureReason.Unknown,
         null -> R.string.player_error_desc
@@ -123,41 +120,39 @@ fun PlayerPlaybackErrorCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
-            if (failureReason !is PlaybackFailureReason.PlayerUnresponsive) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GyroColors.Primary,
+                        contentColor = GyroColors.OnPrimary,
+                    )
                 ) {
-                    Button(
-                        onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = GyroColors.Primary,
-                            contentColor = GyroColors.OnPrimary,
-                        )
+                    Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_retry))
+                }
+                if (onRetryWithSoftware != null) {
+                    OutlinedButton(
+                        onClick = onRetryWithSoftware,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     ) {
-                        Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.hwdec_sw))
+                    }
+                }
+                if (onSkipNext != null) {
+                    OutlinedButton(
+                        onClick = onSkipNext,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    ) {
+                        Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_retry))
-                    }
-                    if (onRetryWithSoftware != null) {
-                        OutlinedButton(
-                            onClick = onRetryWithSoftware,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        ) {
-                            Text(stringResource(R.string.hwdec_sw))
-                        }
-                    }
-                    if (onSkipNext != null) {
-                        OutlinedButton(
-                            onClick = onSkipNext,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        ) {
-                            Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.action_skip_next))
-                        }
+                        Text(stringResource(R.string.action_skip_next))
                     }
                 }
             }

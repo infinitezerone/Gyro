@@ -370,7 +370,6 @@ class DefaultBackupRepository private constructor(
             custom.copy(apiKey = "")
         }
         val cleanSettings = settings.copy(
-            hardwareDecodeWedgedOn = "",
             onlineSubtitleSources = cleanOnline,
             customOnlineSubtitleSources = cleanCustom,
         )
@@ -390,7 +389,6 @@ class DefaultBackupRepository private constructor(
             custom.copy(apiKey = keyVal)
         }
         return settings.copy(
-            hardwareDecodeWedgedOn = "",
             onlineSubtitleSources = restoredOnline,
             customOnlineSubtitleSources = restoredCustom,
         )
