@@ -54,9 +54,10 @@ private fun configureCommonLint(lint: Lint) {
     // cannot see.
     lint.disable += "ChromeOsAbiSupport"
 
-    // Curated Slack compose-lint-checks policy (high-signal bug rules stay enabled:
-    // ComposeRememberMissing, ComposeRememberContentMissing, ComposeModifierReused,
-    // ComposeModifierNotUsedAtRoot, ComposeMutableParameters, ComposeSlotReused,
+    // Curated Slack compose-lint-checks policy (high-signal correctness & layout rules stay
+    // enabled: ComposeRememberMissing, ComposeRememberContentMissing, ComposeModifierReused,
+    // ComposeModifierNotUsedAtRoot, ComposeModifierMissing, ComposeModifierWithoutDefault,
+    // ComposeMultipleContentEmitters, ComposeMutableParameters, ComposeSlotReused,
     // ComposeLambdaParameterInEffect, ComposeNaming, ComposeM2Api).
     // Disable pure style/ergonomic checks that clash with Gyro's screen/preview conventions:
     lint.disable += "ComposePreviewPublic"
@@ -65,8 +66,5 @@ private fun configureCommonLint(lint: Lint) {
     lint.disable += "ComposeViewModelForwarding"
     lint.disable += "ComposeViewModelInjection"
     lint.disable += "ComposeCompositionLocalUsage"
-    lint.disable += "ComposeModifierMissing"
-    lint.disable += "ComposeModifierWithoutDefault"
-    lint.disable += "ComposeMultipleContentEmitters"
     lint.disable += "ComposeNonRestartableComposable"
 }

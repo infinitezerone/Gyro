@@ -75,10 +75,7 @@ internal fun CastControlOverlay(
             color = GyroPlayer.Tokens.sheetBackgroundTranslucent,
             border = BorderStroke(0.8.dp, GyroColors.OverlayStroke),
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            Box(modifier = Modifier.padding(18.dp)) {
                 when (sessionState) {
                     is CastSessionState.Connecting -> ConnectingCastBody(
                         state = sessionState,
@@ -112,44 +109,46 @@ private fun ConnectingCastBody(
     state: CastSessionState.Connecting,
     onCancel: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(22.dp),
-            strokeWidth = 2.2.dp,
-            color = GyroColors.PrimaryLight,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.cast_status_connecting, state.device.name),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = GyroPlayer.Tokens.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.2.dp,
+                color = GyroColors.PrimaryLight,
             )
-            if (state.mediaTitle.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = state.mediaTitle,
-                    fontSize = 12.sp,
-                    color = GyroPlayer.Tokens.inkSecondary,
+                    text = stringResource(R.string.cast_status_connecting, state.device.name),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroPlayer.Tokens.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (state.mediaTitle.isNotBlank()) {
+                    Text(
+                        text = state.mediaTitle,
+                        fontSize = 12.sp,
+                        color = GyroPlayer.Tokens.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-    ) {
-        CastTextPillButton(
-            label = stringResource(R.string.cast_action_disconnect),
-            isPrimary = false,
-            onClick = onCancel,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            CastTextPillButton(
+                label = stringResource(R.string.cast_action_disconnect),
+                isPrimary = false,
+                onClick = onCancel,
+            )
+        }
     }
 }
 
@@ -176,159 +175,161 @@ private fun ConnectedCastBody(
     }
     val isRemotePlaying = state.transportState == CastTransportState.PLAYING
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            imageVector = GyroIcons.Cast,
-            contentDescription = null,
-            tint = GyroColors.PrimaryLight,
-            modifier = Modifier.size(22.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = statusText,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = GyroPlayer.Tokens.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Cast,
+                contentDescription = null,
+                tint = GyroColors.PrimaryLight,
+                modifier = Modifier.size(22.dp),
             )
-            if (state.mediaTitle.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = state.mediaTitle,
-                    fontSize = 12.sp,
-                    color = GyroPlayer.Tokens.inkSecondary,
+                    text = statusText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GyroPlayer.Tokens.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (state.mediaTitle.isNotBlank()) {
+                    Text(
+                        text = state.mediaTitle,
+                        fontSize = 12.sp,
+                        color = GyroPlayer.Tokens.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (state.durationMs > 0L) {
-            Text(
-                text = "${formatDuration(state.positionMs)} / ${formatDuration(state.durationMs)}",
-                fontSize = 12.sp,
-                color = GyroPlayer.Tokens.inkSecondary,
-            )
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GyroCircleActionButton(
-            onClick = { onSeekRelative(-15_000L) },
-            icon = GyroIcons.FastRewind,
-            contentDescription = "-15s",
-            size = 42.dp,
-            iconSize = 22.dp,
-            containerColor = GyroColors.PanelCard,
-            contentColor = GyroPlayer.Tokens.ink,
-            border = null,
-            hasDiffuseShadow = false,
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        GyroCircleActionButton(
-            onClick = onTogglePlayPause,
-            icon = if (isRemotePlaying) GyroIcons.Pause else GyroIcons.Play,
-            contentDescription = stringResource(
-                if (isRemotePlaying) R.string.cd_pause else R.string.cd_play,
-            ),
-            size = 50.dp,
-            iconSize = 26.dp,
-            containerColor = GyroColors.Primary,
-            contentColor = GyroColors.OnPrimary,
-            border = null,
-            hasDiffuseShadow = false,
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        GyroCircleActionButton(
-            onClick = { onSeekRelative(15_000L) },
-            icon = GyroIcons.FastForward,
-            contentDescription = "+15s",
-            size = 42.dp,
-            iconSize = 22.dp,
-            containerColor = GyroColors.PanelCard,
-            contentColor = GyroPlayer.Tokens.ink,
-            border = null,
-            hasDiffuseShadow = false,
-        )
-    }
-
-    if (state.device.renderingControlUrl != null && state.volume >= 0) {
-        var draggingVolume by remember(state.device.id) { mutableStateOf<Float?>(null) }
-        val displayVolume = (draggingVolume ?: state.volume.toFloat()).coerceIn(0f, 100f)
-        val displayVolumeInt = displayVolume.toInt()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            IconButton(
-                onClick = onToggleMute,
-                modifier = Modifier.size(34.dp),
-            ) {
-                Icon(
-                    imageVector = if (state.isMuted || displayVolumeInt == 0) {
-                        GyroIcons.VolumeMute
-                    } else {
-                        GyroIcons.VolumeHigh
-                    },
-                    contentDescription = stringResource(R.string.cast_volume_label, displayVolumeInt),
-                    tint = GyroPlayer.Tokens.inkSecondary,
-                    modifier = Modifier.size(18.dp),
+            if (state.durationMs > 0L) {
+                Text(
+                    text = "${formatDuration(state.positionMs)} / ${formatDuration(state.durationMs)}",
+                    fontSize = 12.sp,
+                    color = GyroPlayer.Tokens.inkSecondary,
                 )
             }
-            Slider(
-                value = displayVolume,
-                onValueChange = { next ->
-                    draggingVolume = next
-                    onSetVolume(next.toInt())
-                },
-                onValueChangeFinished = {
-                    draggingVolume?.let { finalValue ->
-                        onSetVolume(finalValue.toInt())
-                    }
-                    draggingVolume = null
-                },
-                valueRange = 0f..100f,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = GyroColors.PrimaryLight,
-                    activeTrackColor = GyroColors.PrimaryLight,
-                    inactiveTrackColor = GyroColors.PanelTrack,
-                ),
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GyroCircleActionButton(
+                onClick = { onSeekRelative(-15_000L) },
+                icon = GyroIcons.FastRewind,
+                contentDescription = "-15s",
+                size = 42.dp,
+                iconSize = 22.dp,
+                containerColor = GyroColors.PanelCard,
+                contentColor = GyroPlayer.Tokens.ink,
+                border = null,
+                hasDiffuseShadow = false,
             )
-            Text(
-                text = "$displayVolumeInt%",
-                fontSize = 11.sp,
-                color = GyroPlayer.Tokens.inkSecondary,
+            Spacer(modifier = Modifier.width(16.dp))
+            GyroCircleActionButton(
+                onClick = onTogglePlayPause,
+                icon = if (isRemotePlaying) GyroIcons.Pause else GyroIcons.Play,
+                contentDescription = stringResource(
+                    if (isRemotePlaying) R.string.cd_pause else R.string.cd_play,
+                ),
+                size = 50.dp,
+                iconSize = 26.dp,
+                containerColor = GyroColors.Primary,
+                contentColor = GyroColors.OnPrimary,
+                border = null,
+                hasDiffuseShadow = false,
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            GyroCircleActionButton(
+                onClick = { onSeekRelative(15_000L) },
+                icon = GyroIcons.FastForward,
+                contentDescription = "+15s",
+                size = 42.dp,
+                iconSize = 22.dp,
+                containerColor = GyroColors.PanelCard,
+                contentColor = GyroPlayer.Tokens.ink,
+                border = null,
+                hasDiffuseShadow = false,
             )
         }
-    }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-    ) {
-        CastTextPillButton(
-            label = stringResource(R.string.cast_action_switch_device),
-            isPrimary = false,
-            onClick = onSwitchDevice,
-        )
-        CastTextPillButton(
-            label = stringResource(R.string.cast_action_disconnect),
-            isPrimary = false,
-            onClick = onDisconnect,
-        )
-        CastTextPillButton(
-            label = stringResource(R.string.cast_action_resume_phone),
-            isPrimary = true,
-            onClick = onDisconnectResumeLocal,
-        )
+        if (state.device.renderingControlUrl != null && state.volume >= 0) {
+            var draggingVolume by remember(state.device.id) { mutableStateOf<Float?>(null) }
+            val displayVolume = (draggingVolume ?: state.volume.toFloat()).coerceIn(0f, 100f)
+            val displayVolumeInt = displayVolume.toInt()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                IconButton(
+                    onClick = onToggleMute,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = if (state.isMuted || displayVolumeInt == 0) {
+                            GyroIcons.VolumeMute
+                        } else {
+                            GyroIcons.VolumeHigh
+                        },
+                        contentDescription = stringResource(R.string.cast_volume_label, displayVolumeInt),
+                        tint = GyroPlayer.Tokens.inkSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Slider(
+                    value = displayVolume,
+                    onValueChange = { next ->
+                        draggingVolume = next
+                        onSetVolume(next.toInt())
+                    },
+                    onValueChangeFinished = {
+                        draggingVolume?.let { finalValue ->
+                            onSetVolume(finalValue.toInt())
+                        }
+                        draggingVolume = null
+                    },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = GyroColors.PrimaryLight,
+                        activeTrackColor = GyroColors.PrimaryLight,
+                        inactiveTrackColor = GyroColors.PanelTrack,
+                    ),
+                )
+                Text(
+                    text = "$displayVolumeInt%",
+                    fontSize = 11.sp,
+                    color = GyroPlayer.Tokens.inkSecondary,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            CastTextPillButton(
+                label = stringResource(R.string.cast_action_switch_device),
+                isPrimary = false,
+                onClick = onSwitchDevice,
+            )
+            CastTextPillButton(
+                label = stringResource(R.string.cast_action_disconnect),
+                isPrimary = false,
+                onClick = onDisconnect,
+            )
+            CastTextPillButton(
+                label = stringResource(R.string.cast_action_resume_phone),
+                isPrimary = true,
+                onClick = onDisconnectResumeLocal,
+            )
+        }
     }
 }
 
@@ -339,45 +340,47 @@ private fun ErrorCastBody(
     onRetry: (CastDevice) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            imageVector = GyroIcons.Cast,
-            contentDescription = null,
-            tint = GyroColors.Error,
-            modifier = Modifier.size(22.dp),
-        )
-        Text(
-            text = stringResource(R.string.cast_status_error, state.message),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = GyroColors.Error,
-            modifier = Modifier.weight(1f),
-        )
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-    ) {
-        CastTextPillButton(
-            label = stringResource(R.string.cast_action_switch_device),
-            isPrimary = false,
-            onClick = onSwitchDevice,
-        )
-        state.device?.let { device ->
-            CastTextPillButton(
-                label = stringResource(R.string.cast_action_retry),
-                isPrimary = true,
-                onClick = { onRetry(device) },
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = GyroIcons.Cast,
+                contentDescription = null,
+                tint = GyroColors.Error,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = stringResource(R.string.cast_status_error, state.message),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = GyroColors.Error,
+                modifier = Modifier.weight(1f),
             )
         }
-        CastTextPillButton(
-            label = stringResource(R.string.cast_action_disconnect),
-            isPrimary = false,
-            onClick = onDismiss,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            CastTextPillButton(
+                label = stringResource(R.string.cast_action_switch_device),
+                isPrimary = false,
+                onClick = onSwitchDevice,
+            )
+            state.device?.let { device ->
+                CastTextPillButton(
+                    label = stringResource(R.string.cast_action_retry),
+                    isPrimary = true,
+                    onClick = { onRetry(device) },
+                )
+            }
+            CastTextPillButton(
+                label = stringResource(R.string.cast_action_disconnect),
+                isPrimary = false,
+                onClick = onDismiss,
+            )
+        }
     }
 }
 

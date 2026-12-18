@@ -45,6 +45,7 @@ private data class SheetNavFrame(
 fun PlayerSettingsSheetContent(
     state: PlayerSheetUiState,
     callbacks: PlayerSheetCallbacks,
+    modifier: Modifier = Modifier,
     initialTab: PlayerSheetRoute = PlayerSheetRoute.SETTINGS_HUB,
     onDismiss: () -> Unit = {},
 ) {
@@ -57,6 +58,7 @@ fun PlayerSettingsSheetContent(
         canNavigateBack = nav.canGoBack,
         onSelectTab = nav::push,
         onNavigateBack = { if (!nav.goBack()) onDismiss() },
+        modifier = modifier,
         onDismiss = onDismiss,
     )
 }
@@ -68,6 +70,7 @@ fun PlayerSettingsSheetContent(
     selectedTab: PlayerSheetRoute,
     onSelectTab: (PlayerSheetRoute) -> Unit,
     onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
     backStackDepth: Int = 1,
     canNavigateBack: Boolean = backStackDepth > 1,
     onDismiss: () -> Unit = {},
@@ -79,7 +82,7 @@ fun PlayerSettingsSheetContent(
         selectedTab == PlayerSheetRoute.DANMAKU
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp),
     ) {

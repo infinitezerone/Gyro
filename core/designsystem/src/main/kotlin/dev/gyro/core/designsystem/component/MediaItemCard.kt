@@ -251,11 +251,13 @@ fun MediaActionBottomSheet(
     subtitle: String?,
     actions: List<MediaActionItem>,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     GyroBottomSheet(
         title = title,
         subtitle = subtitle,
         onDismissRequest = onDismiss,
+        modifier = modifier,
     ) {
         GyroSettingsGroup {
             actions.forEachIndexed { index, action ->

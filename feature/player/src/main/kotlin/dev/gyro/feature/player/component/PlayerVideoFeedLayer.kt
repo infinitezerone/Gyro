@@ -69,7 +69,7 @@ import android.annotation.SuppressLint
  */
 // gestureModifier is spliced into the page chain rather than applied to this composable's root,
 // so it keeps a name that says which chain it belongs to instead of being called modifier.
-@SuppressLint("ModifierParameter")
+@SuppressLint("ModifierParameter", "ComposeModifierWithoutDefault")
 @Composable
 internal fun BoxScope.PlayerVideoFeedLayer(
     renderController: RenderController,

@@ -96,6 +96,7 @@ fun BoxScope.PlayerControlsOverlay(
     speed: Float,
     scrubState: PlayerScrubState,
     actions: PlayerOverlayActions,
+    modifier: Modifier = Modifier,
     isEnded: Boolean = false,
     subtitleEnabled: Boolean = true,
     abLoopASeconds: Double = -1.0,
@@ -145,7 +146,7 @@ fun BoxScope.PlayerControlsOverlay(
     val showOtherControls = isVisible && !isScrubbing && !isPreciseSeeking
     val showBottomBar = isVisible || isScrubbing
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
         // 1. 顶部与底部沉浸式非线性暗角渐变（零动画，随控制层瞬时显隐）
         if (!isLocked) {
             val topScrimHeight = if (isLandscape) 108.dp else 104.dp

@@ -36,12 +36,12 @@ import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 
 @Composable
-fun DefaultMediaFolderIcon() {
+fun DefaultMediaFolderIcon(modifier: Modifier = Modifier) {
     Icon(
         imageVector = GyroIcons.Folder,
         contentDescription = null,
         tint = GyroColors.Primary,
-        modifier = Modifier.size(32.dp),
+        modifier = modifier.size(32.dp),
     )
 }
 

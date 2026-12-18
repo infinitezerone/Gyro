@@ -65,9 +65,10 @@ fun FavoriteItemRow(
 fun FavoriteThumbnailBox(
     node: FavoriteNode,
     iconSize: Dp,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(GyroColors.Primary.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center,

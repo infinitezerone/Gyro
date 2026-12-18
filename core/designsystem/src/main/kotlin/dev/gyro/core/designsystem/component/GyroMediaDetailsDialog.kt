@@ -62,6 +62,7 @@ fun GyroMediaDetailsDialog(
     title: String,
     rows: List<MediaDetailRow>,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val clipboardManager = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
@@ -76,6 +77,7 @@ fun GyroMediaDetailsDialog(
 
     GyroAlertDialog(
         onDismissRequest = onDismiss,
+        modifier = modifier,
         title = {
             Text(
                 text = title,
