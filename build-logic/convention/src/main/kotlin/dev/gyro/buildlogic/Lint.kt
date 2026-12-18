@@ -24,6 +24,7 @@ internal fun Project.configureAndroidLint(extension: ApplicationExtension) {
         lint {
             checkDependencies = true
             enable += "UnusedResources"
+            error += "UnusedResources"
             configureCommonLint(this)
         }
     }
@@ -55,10 +56,26 @@ private fun configureCommonLint(lint: Lint) {
     lint.disable += "ChromeOsAbiSupport"
 
     // Curated Slack compose-lint-checks policy (high-signal correctness & layout rules stay
-    // enabled: ComposeRememberMissing, ComposeRememberContentMissing, ComposeModifierReused,
-    // ComposeModifierNotUsedAtRoot, ComposeModifierMissing, ComposeModifierWithoutDefault,
-    // ComposeMultipleContentEmitters, ComposeMutableParameters, ComposeSlotReused,
-    // ComposeLambdaParameterInEffect, ComposeNaming, ComposeM2Api).
+    // enforced as errors so regressions fail CI immediately):
+    val enforcedComposeRules = listOf(
+        "ModifierParameter",
+        "LocalContextResourcesRead",
+        "UseOfNonLambdaOffsetOverload",
+        "ComposeRememberMissing",
+        "ComposeRememberContentMissing",
+        "ComposeModifierReused",
+        "ComposeModifierNotUsedAtRoot",
+        "ComposeModifierMissing",
+        "ComposeModifierWithoutDefault",
+        "ComposeMultipleContentEmitters",
+        "ComposeMutableParameters",
+        "ComposeSlotReused",
+        "ComposeContentSlotReused",
+        "ComposeLambdaParameterInEffect",
+        "ComposeNaming",
+        "ComposeM2Api",
+    )
+    lint.error += enforcedComposeRules
     // Disable pure style/ergonomic checks that clash with Gyro's screen/preview conventions:
     lint.disable += "ComposePreviewPublic"
     lint.disable += "ComposeParameterOrder"
