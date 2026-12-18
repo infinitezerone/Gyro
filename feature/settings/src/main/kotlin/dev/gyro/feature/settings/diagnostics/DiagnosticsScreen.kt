@@ -25,10 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
@@ -36,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import dev.gyro.core.designsystem.component.setPlainText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,30 +42,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroGroupDivider
-import dev.gyro.core.designsystem.component.GyroNavigationRow
-import dev.gyro.core.designsystem.component.GyroOptionBottomSheet
-import dev.gyro.core.designsystem.component.GyroOptionItem
+import dev.gyro.core.designsystem.component.GyroInfoRow
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroSegmentedControl
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroSwitchRow
-import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroTopBarMode
 import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.SnackbarKind
-import dev.gyro.core.designsystem.component.clearFocusOnTap
+import dev.gyro.core.designsystem.component.setPlainText
 import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
-import dev.gyro.core.model.IssueSourceCategory
+import dev.gyro.core.model.DiagnosticEnvironment
+import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.RenderBackendMode
 import kotlinx.coroutines.launch
 
 @Composable
@@ -125,6 +118,15 @@ fun DiagnosticsScreen(
         onVerboseChanged = viewModel::setVerboseLogging,
         onIncludeLogcatChanged = viewModel::setIncludeSystemLogcat,
         onFilterSelected = viewModel::setFilter,
+        onCopyCrashTrace = { crashLog ->
+            coroutineScope.launch {
+                clipboard.setPlainText(crashLog, label = "Gyro Crash Trace")
+                snackbarHostState.showTransient(
+                    resources.getString(R.string.diagnostics_crash_copied_toast),
+                    SnackbarKind.CONFIRM,
+                )
+            }
+        },
         onExportFile = { exportLauncher.launch("gyro-diagnostics.txt") },
         onShareFile = {
             viewModel.prepareShareFile { file, _ ->
@@ -140,7 +142,12 @@ fun DiagnosticsScreen(
                         putExtra(Intent.EXTRA_SUBJECT, "Gyro Diagnostic Report")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(sendIntent, resources.getString(R.string.diagnostics_share_file)))
+                    context.startActivity(
+                        Intent.createChooser(
+                            sendIntent,
+                            resources.getString(R.string.diagnostics_share_file),
+                        ),
+                    )
                 }.onFailure {
                     coroutineScope.launch {
                         snackbarHostState.showTransient(
@@ -160,15 +167,7 @@ fun DiagnosticsScreen(
                 )
             }
         },
-        onIssueTitleChanged = viewModel::updateIssueTitle,
-        onIssueSourceSelected = viewModel::updateIssueSource,
-        onStepsChanged = viewModel::updateSteps,
-        onExpectedChanged = viewModel::updateExpectedVsActual,
-        onIncludeLogsInIssueChanged = viewModel::setIncludeLogsInIssue,
         onSubmitIssue = {
-            coroutineScope.launch {
-                clipboard.setPlainText(uiState.report.toExportText(), label = "Gyro Diagnostic Report")
-            }
             val url = viewModel.buildGitHubIssueUrl()
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
@@ -197,23 +196,15 @@ internal fun DiagnosticsContent(
     onVerboseChanged: (Boolean) -> Unit,
     onIncludeLogcatChanged: (Boolean) -> Unit,
     onFilterSelected: (DiagnosticLogFilter) -> Unit,
+    onCopyCrashTrace: (String) -> Unit,
     onExportFile: () -> Unit,
     onShareFile: () -> Unit,
     onCopyReport: () -> Unit,
-    onIssueTitleChanged: (String) -> Unit,
-    onIssueSourceSelected: (IssueSourceCategory) -> Unit,
-    onStepsChanged: (String) -> Unit,
-    onExpectedChanged: (String) -> Unit,
-    onIncludeLogsInIssueChanged: (Boolean) -> Unit,
     onSubmitIssue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showSourceSheet by remember { mutableStateOf(false) }
-
     GyroFloatingPageScaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .clearFocusOnTap(),
+        modifier = modifier.fillMaxSize(),
         topBarMode = GyroTopBarMode.Immersive,
         contentMaxWidth = GyroAdaptiveWidthDefaults.SettingsFormMaxWidth,
         topBar = {
@@ -245,24 +236,27 @@ internal fun DiagnosticsContent(
                 }
             }
 
-            item {
-                IssueComposerSection(
-                    uiState = uiState,
-                    onOpenSourcePicker = { showSourceSheet = true },
-                    onIssueTitleChanged = onIssueTitleChanged,
-                    onStepsChanged = onStepsChanged,
-                    onExpectedChanged = onExpectedChanged,
-                    onIncludeLogsInIssueChanged = onIncludeLogsInIssueChanged,
-                    onSubmitIssue = onSubmitIssue,
-                )
+            if (uiState.report.lastCrashLog.isNotBlank()) {
+                item {
+                    PreviousCrashSection(
+                        crashLog = uiState.report.lastCrashLog,
+                        onCopyCrashTrace = { onCopyCrashTrace(uiState.report.lastCrashLog) },
+                    )
+                }
             }
 
             item {
-                ExportAndShareSection(
+                EnvironmentSection(environment = uiState.report.environment)
+            }
+
+            item {
+                ExportAndFeedbackSection(
                     isBusy = uiState.isBusy,
-                    onExportFile = onExportFile,
+                    isLoading = uiState.isLoading,
                     onShareFile = onShareFile,
+                    onExportFile = onExportFile,
                     onCopyReport = onCopyReport,
+                    onSubmitIssue = onSubmitIssue,
                 )
             }
 
@@ -283,105 +277,113 @@ internal fun DiagnosticsContent(
             }
         }
     }
+}
 
-    if (showSourceSheet) {
-        GyroOptionBottomSheet(
-            title = stringResource(R.string.diagnostics_issue_source_label),
-            options = IssueSourceCategory.entries.map { category ->
-                GyroOptionItem(
-                    title = issueSourceLabel(category),
-                    selected = category == uiState.draft.sourceCategory,
-                )
-            },
-            onSelect = { index ->
-                IssueSourceCategory.entries.getOrNull(index)?.let(onIssueSourceSelected)
-                showSourceSheet = false
-            },
-            onDismiss = { showSourceSheet = false },
-        )
+@Composable
+private fun PreviousCrashSection(
+    crashLog: String,
+    onCopyCrashTrace: () -> Unit,
+) {
+    val crashShape = RoundedCornerShape(12.dp)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        GyroSectionHeader(title = stringResource(R.string.diagnostics_section_crash))
+        GyroSettingsGroup {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .heightIn(min = 64.dp, max = 180.dp)
+                    .clip(crashShape)
+                    .background(GyroColors.Error.copy(alpha = 0.08f))
+                    .border(1.dp, GyroColors.Error.copy(alpha = 0.35f), crashShape)
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = crashLog,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = GyroColors.TextPrimary,
+                        ),
+                    )
+                }
+            }
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
+                title = stringResource(R.string.diagnostics_crash_copy),
+                icon = GyroIcons.ContentCopy,
+                onClick = onCopyCrashTrace,
+            )
+        }
     }
 }
 
 @Composable
-private fun IssueComposerSection(
-    uiState: DiagnosticsUiState,
-    onOpenSourcePicker: () -> Unit,
-    onIssueTitleChanged: (String) -> Unit,
-    onStepsChanged: (String) -> Unit,
-    onExpectedChanged: (String) -> Unit,
-    onIncludeLogsInIssueChanged: (Boolean) -> Unit,
-    onSubmitIssue: () -> Unit,
+private fun EnvironmentSection(
+    environment: DiagnosticEnvironment,
 ) {
+    val unknown = stringResource(R.string.common_unknown)
+    val versionSummary = buildString {
+        append(environment.appVersionName.ifBlank { unknown })
+        if (environment.abi.isNotBlank()) {
+            append(" (${environment.abi})")
+        }
+    }
+    val configuredBackend = renderBackendLabel(environment.configuredBackend)
+    val activeBackend = renderBackendLabel(environment.activeBackend)
+    val backendSummary = if (environment.configuredBackend == environment.activeBackend) {
+        configuredBackend
+    } else {
+        stringResource(
+            R.string.diagnostics_env_backend_fallback_fmt,
+            configuredBackend,
+            activeBackend,
+        )
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.diagnostics_section_issue))
+        GyroSectionHeader(title = stringResource(R.string.diagnostics_section_env))
         GyroSettingsGroup {
-            GyroNavigationRow(
-                title = stringResource(R.string.diagnostics_issue_source_label),
-                value = issueSourceLabel(uiState.draft.sourceCategory),
-                icon = GyroIcons.Movie,
-                onClick = onOpenSourcePicker,
+            GyroInfoRow(
+                title = stringResource(R.string.settings_app_version),
+                value = versionSummary,
             )
             GyroGroupDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                GyroTextField(
-                    value = uiState.draft.title,
-                    onValueChange = onIssueTitleChanged,
-                    label = stringResource(R.string.diagnostics_issue_title_label),
-                    placeholder = stringResource(R.string.diagnostics_issue_title_placeholder),
-                    showClearButton = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                GyroTextField(
-                    value = uiState.draft.stepsToReproduce,
-                    onValueChange = onStepsChanged,
-                    label = stringResource(R.string.diagnostics_issue_steps_label),
-                    placeholder = stringResource(R.string.diagnostics_issue_steps_placeholder),
-                    singleLine = false,
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                GyroTextField(
-                    value = uiState.draft.expectedVsActual,
-                    onValueChange = onExpectedChanged,
-                    label = stringResource(R.string.diagnostics_issue_expected_label),
-                    placeholder = stringResource(R.string.diagnostics_issue_expected_placeholder),
-                    singleLine = false,
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
+            GyroInfoRow(
+                title = stringResource(R.string.diagnostics_env_device),
+                value = environment.deviceAndOsLabel.ifBlank { unknown },
+            )
+            GyroGroupDivider()
+            GyroInfoRow(
+                title = stringResource(R.string.settings_engine_core),
+                value = environment.mpvVersion.ifBlank { unknown },
+            )
+            GyroGroupDivider()
+            GyroInfoRow(
+                title = stringResource(R.string.diagnostics_env_backend),
+                value = backendSummary,
+            )
+            GyroGroupDivider()
+            GyroInfoRow(
+                title = stringResource(R.string.diagnostics_env_decoder),
+                value = hwdecLabel(environment.hwdecMode),
+            )
+            if (environment.gpuRenderer.isNotBlank()) {
+                GyroGroupDivider()
+                GyroInfoRow(
+                    title = stringResource(R.string.diagnostics_env_gpu),
+                    value = environment.gpuRenderer,
                 )
             }
-            GyroGroupDivider()
-            GyroSwitchRow(
-                title = stringResource(R.string.diagnostics_issue_include_logs),
-                icon = GyroIcons.Info,
-                checked = uiState.draft.includeLogs,
-                onCheckedChange = onIncludeLogsInIssueChanged,
-            )
-            GyroGroupDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                GyroButton(
-                    text = stringResource(R.string.diagnostics_submit_issue),
-                    icon = GyroIcons.Globe,
-                    enabled = !uiState.isLoading,
-                    onClick = onSubmitIssue,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = stringResource(R.string.diagnostics_submit_issue_hint),
-                    style = GyroTypography.Caption,
-                    color = GyroColors.TextSecondary,
+            if (environment.lastMediaSummary.isNotBlank()) {
+                GyroGroupDivider()
+                GyroInfoRow(
+                    title = stringResource(R.string.diagnostics_env_last_media),
+                    value = environment.lastMediaSummary,
                 )
             }
         }
@@ -389,22 +391,17 @@ private fun IssueComposerSection(
 }
 
 @Composable
-private fun ExportAndShareSection(
+private fun ExportAndFeedbackSection(
     isBusy: Boolean,
-    onExportFile: () -> Unit,
+    isLoading: Boolean,
     onShareFile: () -> Unit,
+    onExportFile: () -> Unit,
     onCopyReport: () -> Unit,
+    onSubmitIssue: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.diagnostics_section_export))
+        GyroSectionHeader(title = stringResource(R.string.diagnostics_section_actions))
         GyroSettingsGroup {
-            GyroActionRow(
-                title = stringResource(R.string.diagnostics_export_file),
-                icon = GyroIcons.Save,
-                enabled = !isBusy,
-                onClick = onExportFile,
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroActionRow(
                 title = stringResource(R.string.diagnostics_share_file),
                 icon = GyroIcons.Link,
@@ -413,10 +410,24 @@ private fun ExportAndShareSection(
             )
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroActionRow(
+                title = stringResource(R.string.diagnostics_export_file),
+                icon = GyroIcons.Save,
+                enabled = !isBusy,
+                onClick = onExportFile,
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
                 title = stringResource(R.string.diagnostics_copy_report),
                 icon = GyroIcons.ContentCopy,
                 enabled = !isBusy,
                 onClick = onCopyReport,
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            GyroActionRow(
+                title = stringResource(R.string.diagnostics_submit_issue),
+                icon = GyroIcons.Globe,
+                enabled = !isBusy && !isLoading,
+                onClick = onSubmitIssue,
             )
             GyroGroupDivider()
             Text(
@@ -545,12 +556,15 @@ private fun LogPreviewSection(
 }
 
 @Composable
-private fun issueSourceLabel(category: IssueSourceCategory): String = when (category) {
-    IssueSourceCategory.LOCAL_FILE -> stringResource(R.string.diagnostics_source_local)
-    IssueSourceCategory.SMB -> stringResource(R.string.diagnostics_source_smb)
-    IssueSourceCategory.WEBDAV -> stringResource(R.string.diagnostics_source_webdav)
-    IssueSourceCategory.OPENLIST -> stringResource(R.string.diagnostics_source_openlist)
-    IssueSourceCategory.DIRECT_URL -> stringResource(R.string.diagnostics_source_direct_url)
-    IssueSourceCategory.PLAYLIST_M3U -> stringResource(R.string.diagnostics_source_m3u)
-    IssueSourceCategory.NOT_PLAYBACK -> stringResource(R.string.diagnostics_source_non_playback)
+private fun renderBackendLabel(mode: RenderBackendMode): String = when (mode) {
+    RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
+    RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
+    RenderBackendMode.AUTO -> stringResource(R.string.settings_engine_render_backend_auto)
+}
+
+@Composable
+private fun hwdecLabel(mode: HwdecMode): String = when (mode) {
+    HwdecMode.HARDWARE_DIRECT -> stringResource(R.string.settings_hwdec_mediacodec)
+    HwdecMode.HARDWARE_COPY -> stringResource(R.string.settings_hwdec_copy)
+    HwdecMode.SOFTWARE -> stringResource(R.string.settings_hwdec_sw)
 }

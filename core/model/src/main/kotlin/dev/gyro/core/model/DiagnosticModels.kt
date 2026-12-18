@@ -3,19 +3,6 @@ package dev.gyro.core.model
 import java.net.URLEncoder
 
 /**
- * Matches the `Playback source` dropdown values in `.github/ISSUE_TEMPLATE/bug_report.yml`.
- */
-enum class IssueSourceCategory(val templateOption: String) {
-    LOCAL_FILE("Local file"),
-    SMB("SMB"),
-    WEBDAV("WebDAV"),
-    OPENLIST("OpenList / Alist"),
-    DIRECT_URL("Direct URL"),
-    PLAYLIST_M3U("Playlist (M3U)"),
-    NOT_PLAYBACK("Not playback-related"),
-}
-
-/**
  * Device, build, and playback engine metadata included in diagnostic exports and bug reports.
  */
 data class DiagnosticEnvironment(
@@ -51,6 +38,19 @@ data class DiagnosticReport(
     val engineLogs: String = "",
     val systemLogs: String = "",
 ) {
+    /** Concise engine logs (plus any previous crash header) shown in the on-device preview. */
+    val previewLogs: String
+        get() = buildString {
+            if (lastCrashLog.isNotBlank()) {
+                appendLine("=== Previous Crash ===")
+                appendLine(lastCrashLog.trimEnd())
+            }
+            if (engineLogs.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
+                append(engineLogs.trimEnd())
+            }
+        }.trimEnd()
+
     val combinedLogs: String
         get() = buildString {
             if (lastCrashLog.isNotBlank()) {
@@ -109,17 +109,6 @@ data class DiagnosticReport(
 }
 
 /**
- * User-editable fields for pre-filling the GitHub Bug Report template.
- */
-data class IssueReportDraft(
-    val title: String = "",
-    val sourceCategory: IssueSourceCategory = IssueSourceCategory.LOCAL_FILE,
-    val stepsToReproduce: String = "",
-    val expectedVsActual: String = "",
-    val includeLogs: Boolean = true,
-)
-
-/**
  * Redacts credentials, tokens, authorization headers, and private LAN IPs from diagnostic text.
  */
 object LogRedactor {
@@ -157,101 +146,41 @@ object LogRedactor {
 }
 
 /**
- * Builds pre-filled GitHub `bug_report.yml` URLs while keeping total URL length safe for
- * Android `ACTION_VIEW` intents and mobile browsers.
+ * Builds pre-filled GitHub `bug_report.yml` URLs carrying redacted environment metadata.
+ * Log files are exported or shared separately rather than stuffed into query parameters.
  */
 object GitHubIssueUrlBuilder {
     const val NEW_ISSUE_BASE_URL = "https://github.com/infinitezerone/Gyro/issues/new"
     private const val TEMPLATE_NAME = "bug_report.yml"
-    private const val MAX_TOTAL_URL_LENGTH = 5600
-    private const val TRUNCATION_NOTE = "# ... (earlier lines truncated to fit URL; full report copied/exported)\n"
 
-    fun buildBugReportUrl(
-        draft: IssueReportDraft,
-        report: DiagnosticReport,
-    ): String {
+    fun buildBugReportUrl(report: DiagnosticReport): String {
         val env = report.environment
-        val isPlayback = draft.sourceCategory != IssueSourceCategory.NOT_PLAYBACK
-        val baseParams = linkedMapOf(
+        val params = linkedMapOf(
             "template" to TEMPLATE_NAME,
-            "title" to buildIssueTitle(draft.title),
             "version" to env.appVersionName.ifBlank { "unknown" },
             "device" to env.deviceAndOsLabel.ifBlank { "unknown" },
-            "source" to draft.sourceCategory.templateOption,
-            "backend" to mapBackendOption(env, isPlayback),
-            "decode" to mapDecodeOption(env.hwdecMode, isPlayback),
+            "backend" to mapBackendOption(env),
+            "decode" to mapDecodeOption(env.hwdecMode),
         )
-        env.lastMediaSummary.takeIf { isPlayback && it.isNotBlank() }?.let {
-            baseParams["media-info"] = it
+        env.lastMediaSummary.takeIf { it.isNotBlank() }?.let {
+            params["media-info"] = it
         }
-        draft.stepsToReproduce.trim().takeIf { it.isNotEmpty() }?.let {
-            baseParams["reproduce"] = it
-        }
-        draft.expectedVsActual.trim().takeIf { it.isNotEmpty() }?.let {
-            baseParams["expected"] = it
-        }
-
-        val prefixUrl = "$NEW_ISSUE_BASE_URL?${encodeQuery(baseParams)}"
-        if (!draft.includeLogs) return prefixUrl
-
-        val rawLogs = report.combinedLogs
-        if (rawLogs.isBlank()) return prefixUrl
-
-        val remainingBudget = (MAX_TOTAL_URL_LENGTH - prefixUrl.length - "&logs=".length).coerceAtLeast(0)
-        if (remainingBudget < 120) return prefixUrl
-
-        val boundedLogs = fitTailWithinEncodedBudget(rawLogs, remainingBudget)
-        if (boundedLogs.isBlank()) return prefixUrl
-        return "$prefixUrl&logs=${encodeValue(boundedLogs)}"
+        return "$NEW_ISSUE_BASE_URL?${encodeQuery(params)}"
     }
 
-    private fun buildIssueTitle(rawTitle: String): String {
-        val trimmed = rawTitle.trim()
-        return when {
-            trimmed.isEmpty() -> "[Bug] "
-            trimmed.startsWith("[Bug]", ignoreCase = true) -> trimmed
-            else -> "[Bug] $trimmed"
-        }
-    }
-
-    private fun mapBackendOption(env: DiagnosticEnvironment, isPlayback: Boolean): String {
-        if (!isPlayback) return "Not playback-related"
-        return when (env.configuredBackend) {
+    private fun mapBackendOption(env: DiagnosticEnvironment): String =
+        when (env.configuredBackend) {
             RenderBackendMode.AUTO -> "Auto"
             RenderBackendMode.GPU_NEXT -> "gpu-next (libplacebo)"
             RenderBackendMode.GPU -> "gpu"
         }
-    }
 
-    private fun mapDecodeOption(mode: HwdecMode, isPlayback: Boolean): String {
-        if (!isPlayback) return "Not playback-related"
-        return when (mode) {
+    private fun mapDecodeOption(mode: HwdecMode): String =
+        when (mode) {
             HwdecMode.HARDWARE_DIRECT -> "Hardware (zero-copy)"
             HwdecMode.HARDWARE_COPY -> "Hardware (copy-back)"
             HwdecMode.SOFTWARE -> "Software"
         }
-    }
-
-    private fun fitTailWithinEncodedBudget(rawLogs: String, maxEncodedChars: Int): String {
-        if (encodeValue(rawLogs).length <= maxEncodedChars) return rawLogs
-        val lines = rawLogs.lines()
-        val selected = ArrayDeque<String>()
-        val headerEncodedLen = encodeValue(TRUNCATION_NOTE).length
-        var used = headerEncodedLen
-        for (i in lines.indices.reversed()) {
-            val line = lines[i]
-            val lineEncodedLen = encodeValue(if (selected.isEmpty()) line else "$line\n").length
-            if (used + lineEncodedLen > maxEncodedChars) break
-            selected.addFirst(line)
-            used += lineEncodedLen
-        }
-        if (selected.isEmpty()) {
-            // Single ultra-long line fallback
-            val snippet = rawLogs.takeLast((maxEncodedChars / 3).coerceAtLeast(40))
-            return "$TRUNCATION_NOTE$snippet"
-        }
-        return TRUNCATION_NOTE + selected.joinToString("\n")
-    }
 
     private fun encodeQuery(params: Map<String, String>): String =
         params.entries.joinToString("&") { (k, v) ->

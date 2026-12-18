@@ -4,13 +4,15 @@ import android.net.Uri
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.model.DiagnosticEnvironment
 import dev.gyro.core.model.DiagnosticReport
-import dev.gyro.core.model.IssueSourceCategory
+import dev.gyro.core.model.HwdecMode
+import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.testing.util.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,15 +28,18 @@ class DiagnosticsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule(testDispatcher)
 
     @Test
-    fun loadsReportFiltersLogsAndBuildsIssueUrl() = runTest(testDispatcher) {
+    fun loadsReportFiltersCoreLogsPersistsVerboseAndBuildsIssueUrl() = runTest(testDispatcher) {
         val sampleLogs = """
             +   1.000s I [mpv/cplayer] Playing demo.mkv
             +   1.500s W [mpv/ffmpeg] Slow reconnect
             12:00:00.000 E/Playback: Codec error
         """.trimIndent()
-        var verboseState = false
+        val systemLogcat = "04-20 12:00:00.000 I/Choreographer: Skipped 30 frames"
+        val verboseFlow = MutableStateFlow(false)
         var cleared = false
         val fakeRepo = object : DiagnosticLogRepository {
+            override val verboseLogging: Flow<Boolean> = verboseFlow
+
             override suspend fun collectReport(includeSystemLogcat: Boolean): DiagnosticReport =
                 DiagnosticReport(
                     generatedAtIso = "2026-12-17T21:40:00Z",
@@ -43,13 +48,17 @@ class DiagnosticsViewModelTest {
                         deviceLabel = "Pixel 9",
                         androidRelease = "15",
                         mpvVersion = "0.42.0",
+                        configuredBackend = RenderBackendMode.GPU_NEXT,
+                        activeBackend = RenderBackendMode.GPU,
+                        hwdecMode = HwdecMode.HARDWARE_DIRECT,
                     ),
                     engineLogs = if (cleared) "" else sampleLogs,
+                    systemLogs = if (includeSystemLogcat) systemLogcat else "",
                 )
 
             override suspend fun exportReportToUri(uri: Uri, report: DiagnosticReport): Long = 42L
             override suspend fun prepareShareableLogFile(report: DiagnosticReport): File = File("dummy.txt")
-            override fun setVerboseLogging(enabled: Boolean) { verboseState = enabled }
+            override suspend fun setVerboseLogging(enabled: Boolean) { verboseFlow.value = enabled }
             override fun clearLogs() { cleared = true }
         }
 
@@ -58,6 +67,7 @@ class DiagnosticsViewModelTest {
 
         assertFalse(vm.uiState.value.isLoading)
         assertTrue(vm.uiState.value.filteredLogs.contains("Playing demo.mkv"))
+        assertFalse(vm.uiState.value.filteredLogs.contains("Choreographer"))
 
         vm.setFilter(DiagnosticLogFilter.WARN_ERROR)
         assertFalse(vm.uiState.value.filteredLogs.contains("Playing demo.mkv"))
@@ -70,14 +80,15 @@ class DiagnosticsViewModelTest {
 
         vm.setVerboseLogging(true)
         advanceUntilIdle()
-        assertTrue(verboseState)
+        assertTrue(verboseFlow.value)
         assertTrue(vm.uiState.value.verboseLogging)
 
-        vm.updateIssueTitle("Seek freeze")
-        vm.updateIssueSource(IssueSourceCategory.SMB)
         val url = vm.buildGitHubIssueUrl()
-        assertTrue(url.contains("source=SMB"))
-        assertTrue(url.contains("Seek%20freeze"))
+        assertTrue(url.contains("template=bug_report.yml"))
+        assertTrue(url.contains("version=1.0.5"))
+        assertTrue(url.contains("device="))
+        assertTrue(url.contains("backend=gpu-next"))
+        assertTrue(url.contains("decode=Hardware"))
 
         vm.clearLogs()
         advanceUntilIdle()

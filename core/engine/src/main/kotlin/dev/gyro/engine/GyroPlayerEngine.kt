@@ -270,6 +270,9 @@ class GyroPlayerEngine(
         val toneMapping = settings.toneMapping
         val videoScale = settings.videoScalePreset
         val highQuality = settings.highQualityRendering
+        if (previousState.isDefaultsOnly || previousState.settings.verboseLogging != settings.verboseLogging) {
+            setVerboseLogging(settings.verboseLogging)
+        }
         // 下发期望后端；实际生效值等 render thread 建好 context 后由 RENDER_BACKEND 事件回传，
         // 这里不做乐观写入，否则回退时 UI 会先显示成"已切换"。
         bridge.setRenderBackend(settings.renderBackendMode.nativeCode)

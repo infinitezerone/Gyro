@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -35,10 +36,16 @@ class DefaultDiagnosticLogRepositoryTest {
         val settingsRepo = java.lang.reflect.Proxy.newProxyInstance(
             SettingsRepository::class.java.classLoader,
             arrayOf(SettingsRepository::class.java),
-        ) { _, method, _ ->
+        ) { _, method, args ->
             when (method.name) {
                 "getSettings" -> settingsFlow
                 "getCurrentSettings" -> settingsFlow.value
+                "setVerboseLogging" -> {
+                    val enabled = args?.firstOrNull() as Boolean
+                    val updated = settingsFlow.value.copy(verboseLogging = enabled)
+                    settingsFlow.value = updated
+                    updated
+                }
                 else -> error("Unexpected call: ${method.name}")
             }
         } as SettingsRepository
@@ -111,6 +118,7 @@ class DefaultDiagnosticLogRepositoryTest {
 
         repo.setVerboseLogging(true)
         assertTrue(verboseFlag)
+        assertTrue(repo.verboseLogging.first())
         repo.clearLogs()
         assertTrue(cleared)
         assertEquals("", crashStore.readLastCrash())

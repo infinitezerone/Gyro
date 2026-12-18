@@ -1,7 +1,6 @@
 package dev.gyro.feature.settings.diagnostics
 
 import dev.gyro.core.model.DiagnosticReport
-import dev.gyro.core.model.IssueReportDraft
 
 enum class DiagnosticLogFilter {
     ALL,
@@ -17,7 +16,6 @@ data class DiagnosticsUiState(
     val filter: DiagnosticLogFilter = DiagnosticLogFilter.ALL,
     val report: DiagnosticReport = DiagnosticReport(),
     val filteredLogs: String = "",
-    val draft: IssueReportDraft = IssueReportDraft(),
 )
 
 sealed interface DiagnosticsNotice {

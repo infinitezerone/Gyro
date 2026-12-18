@@ -65,6 +65,8 @@ interface SettingsRepository {
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setRenderBackend(mode: RenderBackendMode): UserSettings
+    suspend fun setVerboseLogging(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(verboseLogging = enabled) }
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setStereoDownmix(enabled: Boolean): UserSettings
     suspend fun setAudioNormalizeDownmix(enabled: Boolean): UserSettings

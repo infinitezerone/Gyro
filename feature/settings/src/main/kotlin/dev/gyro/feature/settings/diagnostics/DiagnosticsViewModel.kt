@@ -7,7 +7,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.model.DiagnosticReport
 import dev.gyro.core.model.GitHubIssueUrlBuilder
-import dev.gyro.core.model.IssueSourceCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +31,11 @@ class DiagnosticsViewModel @Inject constructor(
     val notices: SharedFlow<DiagnosticsNotice> = _notices.asSharedFlow()
 
     init {
+        viewModelScope.launch {
+            repository.verboseLogging.collect { enabled ->
+                _uiState.update { it.copy(verboseLogging = enabled) }
+            }
+        }
         refreshReport()
     }
 
@@ -44,7 +48,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isLoading = false,
                         report = report,
-                        filteredLogs = filterLogs(report.combinedLogs, state.filter),
+                        filteredLogs = filterLogs(report.previewLogs, state.filter),
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -58,8 +62,16 @@ class DiagnosticsViewModel @Inject constructor(
 
     fun setVerboseLogging(enabled: Boolean) {
         _uiState.update { it.copy(verboseLogging = enabled) }
-        repository.setVerboseLogging(enabled)
-        refreshReport()
+        viewModelScope.launch {
+            try {
+                repository.setVerboseLogging(enabled)
+                refreshReport()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                _notices.tryEmit(DiagnosticsNotice.OperationFailed(t.message.orEmpty()))
+            }
+        }
     }
 
     fun setIncludeSystemLogcat(enabled: Boolean) {
@@ -71,29 +83,9 @@ class DiagnosticsViewModel @Inject constructor(
         _uiState.update { state ->
             state.copy(
                 filter = filter,
-                filteredLogs = filterLogs(state.report.combinedLogs, filter),
+                filteredLogs = filterLogs(state.report.previewLogs, filter),
             )
         }
-    }
-
-    fun updateIssueTitle(title: String) {
-        _uiState.update { it.copy(draft = it.draft.copy(title = title)) }
-    }
-
-    fun updateIssueSource(source: IssueSourceCategory) {
-        _uiState.update { it.copy(draft = it.draft.copy(sourceCategory = source)) }
-    }
-
-    fun updateSteps(steps: String) {
-        _uiState.update { it.copy(draft = it.draft.copy(stepsToReproduce = steps)) }
-    }
-
-    fun updateExpectedVsActual(text: String) {
-        _uiState.update { it.copy(draft = it.draft.copy(expectedVsActual = text)) }
-    }
-
-    fun setIncludeLogsInIssue(include: Boolean) {
-        _uiState.update { it.copy(draft = it.draft.copy(includeLogs = include)) }
     }
 
     fun clearLogs() {
@@ -112,7 +104,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isBusy = false,
                         report = fresh,
-                        filteredLogs = filterLogs(fresh.combinedLogs, state.filter),
+                        filteredLogs = filterLogs(fresh.previewLogs, state.filter),
                     )
                 }
                 _notices.tryEmit(DiagnosticsNotice.ExportSuccess(bytes))
@@ -135,7 +127,7 @@ class DiagnosticsViewModel @Inject constructor(
                     state.copy(
                         isBusy = false,
                         report = fresh,
-                        filteredLogs = filterLogs(fresh.combinedLogs, state.filter),
+                        filteredLogs = filterLogs(fresh.previewLogs, state.filter),
                     )
                 }
                 onReady(file, fresh)
@@ -148,13 +140,13 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }
 
-    fun buildGitHubIssueUrl(): String {
-        val state = _uiState.value
-        return GitHubIssueUrlBuilder.buildBugReportUrl(state.draft, state.report)
-    }
+    fun buildGitHubIssueUrl(): String =
+        GitHubIssueUrlBuilder.buildBugReportUrl(_uiState.value.report)
 
     companion object {
-        private val warnOrErrorRegex = Regex("""(?i)\b(?:E|W)/|^\+\s*\d+\.\d+s\s+[EW]\s|\b(?:error|warn|panic|fatal|failed|exception)\b""")
+        private val warnOrErrorRegex = Regex(
+            """(?i)\b(?:E|W)/|^\+\s*\d+\.\d+s\s+[EW]\s|\b(?:error|warn|panic|fatal|failed|exception)\b""",
+        )
 
         internal fun filterLogs(raw: String, filter: DiagnosticLogFilter): String {
             if (raw.isBlank() || filter == DiagnosticLogFilter.ALL) return raw

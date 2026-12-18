@@ -33,8 +33,7 @@ class DiagnosticModelsTest {
     }
 
     @Test
-    fun gitHubIssueUrlBuilder_prefillsTemplateFieldsAndBoundsLogs() {
-        val longLogs = (1..400).joinToString("\n") { "line-$it sample diagnostic payload message" }
+    fun gitHubIssueUrlBuilder_prefillsEnvironmentFieldsCleanly() {
         val report = DiagnosticReport(
             generatedAtIso = "2026-12-17T21:40:00Z",
             environment = DiagnosticEnvironment(
@@ -47,31 +46,26 @@ class DiagnosticModelsTest {
                 hwdecMode = HwdecMode.HARDWARE_COPY,
                 lastMediaSummary = "HEVC 2160p HDR10",
             ),
-            engineLogs = longLogs,
-        )
-        val draft = IssueReportDraft(
-            title = "Black screen on seek",
-            sourceCategory = IssueSourceCategory.WEBDAV,
-            stepsToReproduce = "1. Open file\n2. Seek",
-            expectedVsActual = "Expected video, got black frame",
-            includeLogs = true,
+            lastCrashLog = "IllegalStateException: boom",
+            engineLogs = "+ 1.000s I/Engine: ready",
+            systemLogs = "12:00:00.000 I/ActivityTaskManager: noisy line",
         )
 
-        val url = GitHubIssueUrlBuilder.buildBugReportUrl(draft, report)
+        val url = GitHubIssueUrlBuilder.buildBugReportUrl(report)
         assertTrue(url.startsWith("${GitHubIssueUrlBuilder.NEW_ISSUE_BASE_URL}?"))
-        assertTrue("URL should stay safely bounded, got ${url.length}", url.length <= 5700)
 
         val decoded = URLDecoder.decode(url, "UTF-8")
         assertTrue(decoded.contains("template=bug_report.yml"))
-        assertTrue(decoded.contains("title=[Bug] Black screen on seek"))
         assertTrue(decoded.contains("version=1.0.5"))
         assertTrue(decoded.contains("device=Pixel 9, Android 15 (API 35)"))
-        assertTrue(decoded.contains("source=WebDAV"))
         assertTrue(decoded.contains("backend=gpu-next (libplacebo)"))
         assertTrue(decoded.contains("decode=Hardware (copy-back)"))
         assertTrue(decoded.contains("media-info=HEVC 2160p HDR10"))
-        assertTrue(decoded.contains("line-400"))
-        assertFalse(decoded.contains("line-1 sample"))
+        assertFalse(decoded.contains("noisy line"))
+        assertTrue(report.previewLogs.contains("IllegalStateException: boom"))
+        assertTrue(report.previewLogs.contains("+ 1.000s I/Engine: ready"))
+        assertFalse(report.previewLogs.contains("noisy line"))
+        assertTrue(report.combinedLogs.contains("noisy line"))
     }
 
     @Test

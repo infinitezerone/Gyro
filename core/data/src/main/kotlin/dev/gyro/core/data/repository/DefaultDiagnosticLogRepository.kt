@@ -12,7 +12,10 @@ import dev.gyro.core.model.DiagnosticEnvironment
 import dev.gyro.core.model.DiagnosticReport
 import dev.gyro.core.model.LogRedactor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -64,6 +67,9 @@ class DefaultDiagnosticLogRepository internal constructor(
         private const val MAX_CACHED_SHARE_FILES = 5
         private const val LOGCAT_TAIL_LINES = 300
     }
+
+    override val verboseLogging: Flow<Boolean> =
+        settingsRepository.settings.map { it.verboseLogging }.distinctUntilChanged()
 
     override suspend fun collectReport(includeSystemLogcat: Boolean): DiagnosticReport =
         withContext(ioDispatcher) {
@@ -128,7 +134,8 @@ class DefaultDiagnosticLogRepository internal constructor(
             file
         }
 
-    override fun setVerboseLogging(enabled: Boolean) {
+    override suspend fun setVerboseLogging(enabled: Boolean) {
+        settingsRepository.setVerboseLogging(enabled)
         engineLogProvider.setVerboseLogging(enabled)
     }
 
