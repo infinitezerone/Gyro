@@ -260,17 +260,23 @@ class MediaLoadCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
-            if (jobEpoch == bridge.currentEpoch()) {
-                EngineLog.e(TAG, "load: cannot resolve $target", t)
-                val error = PlaybackErrorClassifier.fromSourceOpenFailure(t)
-                store.update {
-                    it.copy(
-                        session = SessionPhase.Failed(target, error),
-                        error = error,
-                        playbackState = PlaybackState.ERROR
-                    )
+            synchronized(surfaceLock) {
+                if (jobEpoch == bridge.currentEpoch()) {
+                    EngineLog.e(TAG, "load: cannot resolve $target", t)
+                    val error = PlaybackErrorClassifier.fromSourceOpenFailure(t)
+                    store.update {
+                        if (jobEpoch != bridge.currentEpoch()) {
+                            it
+                        } else {
+                            it.copy(
+                                session = SessionPhase.Failed(target, error),
+                                error = error,
+                                playbackState = PlaybackState.ERROR,
+                            )
+                        }
+                    }
+                    emitFact(error.toFact(""))
                 }
-                emitFact(error.toFact(""))
             }
         } finally {
             owned?.close()
