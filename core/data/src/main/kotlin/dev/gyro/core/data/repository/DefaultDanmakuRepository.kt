@@ -8,6 +8,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.common.subtitle.SubtitleQueryParser
+import dev.gyro.core.database.dao.DanmakuBindingDao
+import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.DanmakuMatch
@@ -31,6 +33,7 @@ import kotlin.math.abs
 class DefaultDanmakuRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dandanplayClient: DandanplayClient,
+    private val bindingDao: DanmakuBindingDao? = null,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     @Dispatcher(GyroDispatchers.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : DanmakuRepository {
@@ -40,26 +43,52 @@ class DefaultDanmakuRepository @Inject constructor(
         mediaTitle: String?,
         config: DanmakuConfig,
     ): DanmakuResult {
+        val existing = runCatching { withContext(ioDispatcher) { bindingDao?.get(mediaUri) } }.getOrNull()
+        val offsetMs = existing?.timeOffsetMs ?: 0L
+
+        existing?.localXmlUri?.takeIf { it.isNotBlank() }?.let { boundXml ->
+            val xmlResult = loadFromXmlUri(boundXml, mediaUri = null)
+            if (xmlResult.errorMessage == null) {
+                return xmlResult.copy(timeOffsetMs = offsetMs)
+            }
+        }
+
+        if (existing != null && existing.dandanEpisodeId != null && existing.dandanEpisodeId!! > 0L) {
+            val boundCandidate = DanmakuEpisodeCandidate(
+                animeId = existing.dandanAnimeId ?: 0L,
+                animeTitle = existing.dandanAnimeTitle.orEmpty(),
+                episodeId = existing.dandanEpisodeId!!,
+                episodeTitle = existing.dandanEpisodeTitle.orEmpty(),
+            )
+            val match = DanmakuMatch(
+                chosen = boundCandidate,
+                candidates = listOf(boundCandidate),
+                state = DanmakuMatchState.USER_OVERRIDE,
+            )
+            return fetchCommentsForMatch(match, config, offsetMs)
+        }
+
         findCompanionXmlUri(mediaUri)?.let { companionXml ->
-            val xmlResult = loadFromXmlUri(companionXml)
+            val xmlResult = loadFromXmlUri(companionXml, mediaUri = null)
             if (xmlResult.items.isNotEmpty() || xmlResult.errorMessage == null) {
-                return xmlResult
+                return xmlResult.copy(timeOffsetMs = offsetMs)
             }
         }
 
         val rawTitle = mediaTitle?.takeIf { it.isNotBlank() }
             ?: extractFallbackName(mediaUri)
-            ?: return DanmakuResult(items = emptyList())
+            ?: return DanmakuResult(items = emptyList(), timeOffsetMs = offsetMs)
 
         val parsed = SubtitleQueryParser.parse(rawTitle)
         val searchTitle = parsed.title.ifBlank { SubtitleQueryParser.stripVideoExtension(rawTitle) }.trim()
         if (searchTitle.isEmpty()) {
-            return DanmakuResult(items = emptyList())
+            return DanmakuResult(items = emptyList(), timeOffsetMs = offsetMs)
         }
         return searchAndLoadInternal(
             query = searchTitle,
             episode = parsed.episode,
             config = config,
+            offsetMs = offsetMs,
         )
     }
 
@@ -73,6 +102,8 @@ class DefaultDanmakuRepository @Inject constructor(
         if (clean.isEmpty()) {
             return DanmakuResult(items = emptyList())
         }
+        val offsetMs = runCatching { withContext(ioDispatcher) { bindingDao?.get(mediaUri)?.timeOffsetMs } }
+            .getOrNull() ?: 0L
         val parsed = if (episode == null) SubtitleQueryParser.parse(clean) else null
         val effectiveQuery = parsed?.title?.takeIf { it.isNotBlank() } ?: clean
         val effectiveEpisode = episode ?: parsed?.episode
@@ -80,6 +111,7 @@ class DefaultDanmakuRepository @Inject constructor(
             query = effectiveQuery,
             episode = effectiveEpisode,
             config = config,
+            offsetMs = offsetMs,
         )
     }
 
@@ -89,15 +121,37 @@ class DefaultDanmakuRepository @Inject constructor(
         allCandidates: List<DanmakuEpisodeCandidate>,
         config: DanmakuConfig,
     ): DanmakuResult {
+        val existingOffset = withContext(ioDispatcher) {
+            val prev = runCatching { bindingDao?.get(mediaUri) }.getOrNull()
+            val offset = prev?.timeOffsetMs ?: 0L
+            runCatching {
+                bindingDao?.upsert(
+                    DanmakuBindingEntity(
+                        mediaUri = mediaUri,
+                        dandanAnimeId = candidate.animeId,
+                        dandanAnimeTitle = candidate.animeTitle,
+                        dandanEpisodeId = candidate.episodeId,
+                        dandanEpisodeTitle = candidate.episodeTitle,
+                        localXmlUri = null,
+                        timeOffsetMs = offset,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+            offset
+        }
         val match = DanmakuMatch(
             chosen = allCandidates.firstOrNull { it.episodeId == candidate.episodeId } ?: candidate,
             candidates = allCandidates,
             state = DanmakuMatchState.USER_OVERRIDE,
         )
-        return fetchCommentsForMatch(match, config)
+        return fetchCommentsForMatch(match, config, existingOffset)
     }
 
-    override suspend fun loadFromXmlUri(xmlUri: String): DanmakuResult = withContext(ioDispatcher) {
+    override suspend fun loadFromXmlUri(
+        xmlUri: String,
+        mediaUri: String?,
+    ): DanmakuResult = withContext(ioDispatcher) {
         val uri = runCatching { Uri.parse(xmlUri) }.getOrNull()
             ?: return@withContext DanmakuResult(
                 items = emptyList(),
@@ -125,23 +179,73 @@ class DefaultDanmakuRepository @Inject constructor(
 
         val items = withContext(defaultDispatcher) { DanmakuParser.parseXml(xmlText) }
         val label = resolveDisplayName(uri) ?: "XML"
+        var offsetMs = 0L
+        if (!mediaUri.isNullOrBlank()) {
+            val prev = runCatching { bindingDao?.get(mediaUri) }.getOrNull()
+            offsetMs = prev?.timeOffsetMs ?: 0L
+            runCatching {
+                bindingDao?.upsert(
+                    DanmakuBindingEntity(
+                        mediaUri = mediaUri,
+                        dandanAnimeId = null,
+                        dandanAnimeTitle = null,
+                        dandanEpisodeId = null,
+                        dandanEpisodeTitle = null,
+                        localXmlUri = xmlUri,
+                        timeOffsetMs = offsetMs,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
         DanmakuResult(
             items = items,
             sourceType = DanmakuSourceType.LOCAL_XML,
             sourceLabel = label,
             localXmlUri = xmlUri,
+            timeOffsetMs = offsetMs,
         )
+    }
+
+    override suspend fun saveTimeOffset(mediaUri: String, offsetMs: Long) {
+        if (mediaUri.isBlank()) return
+        withContext(ioDispatcher) {
+            runCatching {
+                val prev = bindingDao?.get(mediaUri)
+                bindingDao?.upsert(
+                    DanmakuBindingEntity(
+                        mediaUri = mediaUri,
+                        dandanAnimeId = prev?.dandanAnimeId,
+                        dandanAnimeTitle = prev?.dandanAnimeTitle,
+                        dandanEpisodeId = prev?.dandanEpisodeId,
+                        dandanEpisodeTitle = prev?.dandanEpisodeTitle,
+                        localXmlUri = prev?.localXmlUri,
+                        timeOffsetMs = offsetMs,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+    }
+
+    override suspend fun clearBinding(mediaUri: String) {
+        if (mediaUri.isBlank()) return
+        withContext(ioDispatcher) {
+            runCatching { bindingDao?.delete(mediaUri) }
+        }
     }
 
     private suspend fun searchAndLoadInternal(
         query: String,
         episode: Int?,
         config: DanmakuConfig,
+        offsetMs: Long,
     ): DanmakuResult {
         return when (val outcome = dandanplayClient.searchEpisodes(config, query, episode)) {
             is DandanSearchOutcome.Error -> DanmakuResult(
                 items = emptyList(),
                 sourceType = DanmakuSourceType.DANDANPLAY,
+                timeOffsetMs = offsetMs,
                 errorMessage = outcome.message,
             )
             is DandanSearchOutcome.Success -> {
@@ -152,8 +256,9 @@ class DefaultDanmakuRepository @Inject constructor(
                 ) ?: return DanmakuResult(
                     items = emptyList(),
                     sourceType = DanmakuSourceType.DANDANPLAY,
+                    timeOffsetMs = offsetMs,
                 )
-                fetchCommentsForMatch(match, config)
+                fetchCommentsForMatch(match, config, offsetMs)
             }
         }
     }
@@ -161,11 +266,13 @@ class DefaultDanmakuRepository @Inject constructor(
     private suspend fun fetchCommentsForMatch(
         match: DanmakuMatch,
         config: DanmakuConfig,
+        offsetMs: Long,
     ): DanmakuResult {
         val chosen = match.chosen ?: return DanmakuResult(
             items = emptyList(),
             match = match,
             sourceType = DanmakuSourceType.DANDANPLAY,
+            timeOffsetMs = offsetMs,
         )
         return when (val outcome = dandanplayClient.fetchComments(config, chosen.episodeId)) {
             is DandanCommentsOutcome.Error -> DanmakuResult(
@@ -173,6 +280,7 @@ class DefaultDanmakuRepository @Inject constructor(
                 match = match,
                 sourceType = DanmakuSourceType.DANDANPLAY,
                 sourceLabel = "${chosen.animeTitle} · ${chosen.episodeTitle}",
+                timeOffsetMs = offsetMs,
                 errorMessage = outcome.message,
             )
             is DandanCommentsOutcome.Success -> when (val parsed = outcome.result) {
@@ -181,6 +289,7 @@ class DefaultDanmakuRepository @Inject constructor(
                     match = match,
                     sourceType = DanmakuSourceType.DANDANPLAY,
                     sourceLabel = "${chosen.animeTitle} · ${chosen.episodeTitle}",
+                    timeOffsetMs = offsetMs,
                     errorMessage = parsed.reason,
                 )
                 is DanmakuParseResult.Success -> DanmakuResult(
@@ -188,6 +297,7 @@ class DefaultDanmakuRepository @Inject constructor(
                     match = match,
                     sourceType = DanmakuSourceType.DANDANPLAY,
                     sourceLabel = "${chosen.animeTitle} · ${chosen.episodeTitle}",
+                    timeOffsetMs = offsetMs,
                 )
             }
         }

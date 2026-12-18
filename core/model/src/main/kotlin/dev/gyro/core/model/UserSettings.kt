@@ -136,6 +136,9 @@ data class UserSettings(
     val collectionDetailViewMode: String = VIEW_MODE_LIST,
     val collectionDetailSortOrder: String = "CREATED_AT_DESC",
     val subtitleFontsSortOrder: String = "NAME_ASC",
+    val danmakuEnabled: Boolean = false,
+    val danmakuConfig: DanmakuConfig = DanmakuConfig(),
+    val danmakuDisplay: DanmakuDisplaySettings = DanmakuDisplaySettings(),
 ) {
     val defaultHwdecMode: HwdecMode
         get() = HwdecMode.fromPreference(defaultHwdec)

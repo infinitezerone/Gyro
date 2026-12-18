@@ -3,6 +3,8 @@ package dev.gyro.core.data.repository
 import android.content.Context
 import android.net.TestUri
 import android.net.Uri
+import dev.gyro.core.database.dao.DanmakuBindingDao
+import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.DanmakuMatchState
@@ -153,5 +155,48 @@ class DefaultDanmakuRepositoryTest {
         assertEquals(DanmakuMatchState.USER_OVERRIDE, result.match?.state)
         assertEquals(22L, result.match?.chosen?.episodeId)
         assertTrue(result.items.isNotEmpty())
+    }
+
+    @Test
+    fun loadForMedia_usesPersistedCandidateAndOffsetFromDao() = runBlocking {
+        val store = LinkedHashMap<String, DanmakuBindingEntity>()
+        val fakeDao = object : DanmakuBindingDao {
+            override suspend fun get(mediaUri: String): DanmakuBindingEntity? = store[mediaUri]
+            override suspend fun upsert(binding: DanmakuBindingEntity) {
+                store[binding.mediaUri] = binding
+            }
+            override suspend fun delete(mediaUri: String) {
+                store.remove(mediaUri)
+            }
+        }
+        val daoRepo = DefaultDanmakuRepository(
+            context = context,
+            dandanplayClient = DandanplayClient(OkHttpClient(), Dispatchers.IO),
+            bindingDao = fakeDao,
+            ioDispatcher = Dispatchers.IO,
+            defaultDispatcher = Dispatchers.Default,
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"count":1,"comments":[{"cid":1,"p":"3.0,1,16777215","m":"Bound"}]}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"count":1,"comments":[{"cid":1,"p":"3.0,1,16777215","m":"Reloaded"}]}""")
+        )
+        val config = DanmakuConfig(endpoint = server.url("/").toString().removeSuffix("/"))
+        val mediaUri = "content://video/bound"
+        val candidate = DanmakuEpisodeCandidate(7, "Bound Anime", 701, "EP01")
+
+        daoRepo.loadFromCandidate(mediaUri, candidate, listOf(candidate), config)
+        daoRepo.saveTimeOffset(mediaUri, -1500L)
+
+        val reloaded = daoRepo.loadForMedia(mediaUri, "Ignored Filename", config)
+        assertEquals(DanmakuMatchState.USER_OVERRIDE, reloaded.match?.state)
+        assertEquals(701L, reloaded.match?.chosen?.episodeId)
+        assertEquals(-1500L, reloaded.timeOffsetMs)
+        assertEquals("Reloaded", reloaded.items.single().text)
     }
 }

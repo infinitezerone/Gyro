@@ -6,6 +6,7 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.gyro.core.database.entity.DanmakuBindingEntity
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -115,8 +116,8 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate3To5_preservesHistoryRemoteSourcesAndFavorites() = runTest {
-        val dbFile = File(tempFolder.root, "gyro_v3_to_v5.db")
+    fun migrate3To6_preservesHistoryRemoteSourcesAndFavorites() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v3_to_v6.db")
         seedSchemaFromJson(dbFile, version = 3)
         seedV3SampleRows(dbFile)
 
@@ -150,11 +151,28 @@ class GyroDatabaseMigrationTest {
             val updated = db.playbackHistoryDao().getByUri("content://media/external/video/42")
             assertEquals(7, updated?.secondarySubtitleTrackId)
             assertEquals("""[{"uri":"file:///sub.ass"}]""", updated?.externalSubtitlesRaw)
+
+            // Verify v6 danmaku_binding table is created and writable.
+            db.danmakuBindingDao().upsert(
+                DanmakuBindingEntity(
+                    mediaUri = "content://media/external/video/42",
+                    dandanAnimeId = 101L,
+                    dandanAnimeTitle = "Frieren",
+                    dandanEpisodeId = 10104L,
+                    dandanEpisodeTitle = "EP04",
+                    localXmlUri = null,
+                    timeOffsetMs = -500L,
+                    updatedAt = 1700000000000L,
+                )
+            )
+            val binding = db.danmakuBindingDao().get("content://media/external/video/42")
+            assertEquals(10104L, binding?.dandanEpisodeId)
+            assertEquals(-500L, binding?.timeOffsetMs)
         } finally {
             db.close()
         }
 
-        assertEquals(5, readUserVersion(dbFile))
+        assertEquals(6, readUserVersion(dbFile))
     }
 
     @Test
@@ -171,7 +189,7 @@ class GyroDatabaseMigrationTest {
 
         try {
             dbWithoutMigrations.playbackHistoryDao().getAllHistory()
-            fail("Expected Room to fail fast when a v3 -> v5 migration is missing")
+            fail("Expected Room to fail fast when a v3 -> v6 migration is missing")
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))
         } finally {
@@ -191,7 +209,7 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV5() = runTest {
+    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV6() = runTest {
         val dbFile = File(tempFolder.root, "prerelease_v1.db")
         val conn = driver.open(dbFile.absolutePath)
         try {
@@ -211,16 +229,16 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(5, readUserVersion(dbFile))
+        assertEquals(6, readUserVersion(dbFile))
     }
 
     @Test
-    fun downgradeFromFutureV6_recreatesDestructivelyToV5() = runTest {
-        val dbFile = File(tempFolder.root, "downgrade_v6.db")
+    fun downgradeFromFutureV7_recreatesDestructivelyToV6() = runTest {
+        val dbFile = File(tempFolder.root, "downgrade_v7.db")
         seedSchemaFromJson(dbFile, version = 5)
         val conn = driver.open(dbFile.absolutePath)
         try {
-            conn.execSQL("PRAGMA user_version = 6")
+            conn.execSQL("PRAGMA user_version = 7")
         } finally {
             conn.close()
         }
@@ -235,6 +253,6 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(5, readUserVersion(dbFile))
+        assertEquals(6, readUserVersion(dbFile))
     }
 }

@@ -10,12 +10,14 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import dev.gyro.core.database.dao.BackupDao
+import dev.gyro.core.database.dao.DanmakuBindingDao
 import dev.gyro.core.database.dao.FavoriteNodeDao
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.dao.RemoteSourceDao
 import dev.gyro.core.database.dao.SkipProfileDao
+import dev.gyro.core.database.entity.DanmakuBindingEntity
 import dev.gyro.core.database.entity.FavoriteNodeEntity
 import dev.gyro.core.database.entity.MediaItemEntity
 import dev.gyro.core.database.entity.MediaSyncStateEntity
@@ -31,8 +33,9 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         MediaItemEntity::class,
         MediaSyncStateEntity::class,
         SkipProfileEntity::class,
+        DanmakuBindingEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -42,6 +45,7 @@ abstract class GyroDatabase : RoomDatabase() {
     abstract fun mediaItemDao(): MediaItemDao
     abstract fun mediaSyncStateDao(): MediaSyncStateDao
     abstract fun skipProfileDao(): SkipProfileDao
+    abstract fun danmakuBindingDao(): DanmakuBindingDao
     abstract fun backupDao(): BackupDao
 
     companion object {
@@ -63,9 +67,29 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `danmaku_binding` (
+                        `mediaUri` TEXT NOT NULL,
+                        `dandanAnimeId` INTEGER,
+                        `dandanAnimeTitle` TEXT,
+                        `dandanEpisodeId` INTEGER,
+                        `dandanEpisodeTitle` TEXT,
+                        `localXmlUri` TEXT,
+                        `timeOffsetMs` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`mediaUri`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         internal fun applyMigrationPolicy(
             builder: Builder<GyroDatabase>,
-            migrations: List<Migration> = listOf(MIGRATION_3_4, MIGRATION_4_5),
+            migrations: List<Migration> = listOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6),
             driver: SQLiteDriver = BundledSQLiteDriver(),
         ): Builder<GyroDatabase> = builder
             .setDriver(driver)

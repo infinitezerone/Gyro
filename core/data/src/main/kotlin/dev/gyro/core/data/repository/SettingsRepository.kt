@@ -1,6 +1,8 @@
 package dev.gyro.core.data.repository
 
 import dev.gyro.core.model.CustomOnlineSubtitleSource
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
@@ -223,4 +225,32 @@ interface SettingsRepository {
                 subtitleBackColor = preset.backColorHex.trim().ifBlank { current.subtitleBackColor },
             )
         }
+
+    suspend fun setDanmakuEnabled(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(danmakuEnabled = enabled) }
+
+    suspend fun setDanmakuConfig(config: DanmakuConfig): UserSettings =
+        updateSettings {
+            it.copy(
+                danmakuConfig = DanmakuConfig(
+                    endpoint = config.endpoint.trim(),
+                    appId = config.appId.trim(),
+                    appSecret = config.appSecret.trim(),
+                ),
+            )
+        }
+
+    suspend fun updateDanmakuDisplay(
+        transform: (DanmakuDisplaySettings) -> DanmakuDisplaySettings,
+    ): UserSettings = updateSettings { current ->
+        val next = transform(current.danmakuDisplay)
+        current.copy(
+            danmakuDisplay = next.copy(
+                alpha = next.alpha.coerceIn(0.15f, 1.0f),
+                fontSizeSp = next.fontSizeSp.coerceIn(12f, 28f),
+                speedMultiplier = next.speedMultiplier.coerceIn(0.5f, 2.0f),
+                displayAreaRatio = next.displayAreaRatio.coerceIn(0.25f, 1.0f),
+            ),
+        )
+    }
 }
