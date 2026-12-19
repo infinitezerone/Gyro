@@ -98,6 +98,7 @@ class DefaultCastController internal constructor(
     private var sessionJob: Job? = null
     private var pollJob: Job? = null
     private var volumeJob: Job? = null
+    private var protocolInfoJob: Job? = null
 
     @Volatile
     private var localHost: LocalPlaybackHost? = null
@@ -178,6 +179,8 @@ class DefaultCastController internal constructor(
         pollJob = null
         volumeJob?.cancel()
         volumeJob = null
+        protocolInfoJob?.cancel()
+        protocolInfoJob = null
         localHost?.pauseLocal()
         _sessionState.value = CastSessionState.Connecting(device = device, mediaTitle = title)
 
@@ -223,6 +226,7 @@ class DefaultCastController internal constructor(
                     isMuted = initialMute,
                 )
                 serviceLauncher.start()
+                startProtocolInfoQuery(device, gen)
 
                 if (startPositionMs > INITIAL_SEEK_THRESHOLD_MS) {
                     performInitialSeek(device, startPositionMs, gen)
@@ -331,6 +335,8 @@ class DefaultCastController internal constructor(
         pollJob = null
         volumeJob?.cancel()
         volumeJob = null
+        protocolInfoJob?.cancel()
+        protocolInfoJob = null
         _sessionState.value = CastSessionState.Disconnected
 
         val device = when (previous) {
@@ -418,6 +424,25 @@ class DefaultCastController internal constructor(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Best-effort capability lookup: keeps the cast usable when ConnectionManager is missing,
+     * times out, or returns malformed protocolInfo data.
+     */
+    private fun startProtocolInfoQuery(device: CastDevice, gen: Long) {
+        if (device.connectionManagerControlUrl == null) return
+        protocolInfoJob?.cancel()
+        protocolInfoJob = scope.launch {
+            val protocols = try {
+                dlnaControlClient.getSinkProtocolInfo(device)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                emptyList()
+            }
+            updateConnectedState(gen) { it.copy(sinkProtocolInfo = protocols) }
         }
     }
 

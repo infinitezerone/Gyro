@@ -32,6 +32,7 @@ class DlnaControlClientTest {
             locationUrl = server.url("/descr.xml").toString(),
             avTransportControlUrl = server.url("/upnp/av").toString(),
             renderingControlUrl = server.url("/upnp/rc").toString(),
+            connectionManagerControlUrl = server.url("/upnp/cm").toString(),
         )
     }
 
@@ -106,5 +107,44 @@ class DlnaControlClientTest {
         val volReq = server.takeRequest()
         assertEquals("\"urn:schemas-upnp-org:service:RenderingControl:1#SetVolume\"", volReq.getHeader("SOAPACTION"))
         assertTrue(volReq.body.readUtf8().contains("<DesiredVolume>42</DesiredVolume>"))
+    }
+
+    @Test
+    fun `getSinkProtocolInfo posts ConnectionManager GetProtocolInfo and parses formats`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                    <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+                      <s:Body>
+                        <u:GetProtocolInfoResponse xmlns:u="urn:schemas-upnp-org:service:ConnectionManager:1">
+                          <Source>http-get:*:video/mp4:*</Source>
+                          <Sink>http-get:*:video/mp4:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3</Sink>
+                        </u:GetProtocolInfoResponse>
+                      </s:Body>
+                    </s:Envelope>
+                """.trimIndent(),
+            ),
+        )
+
+        val formats = client.getSinkProtocolInfo(device)
+
+        assertEquals(listOf("video/mp4", "audio/mpeg"), formats.map { it.mimeType })
+        assertEquals("DLNA.ORG_PN=MP3", formats[1].additionalInfo)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/upnp/cm", request.path)
+        assertEquals(
+            "\"urn:schemas-upnp-org:service:ConnectionManager:1#GetProtocolInfo\"",
+            request.getHeader("SOAPACTION"),
+        )
+        assertTrue(request.body.readUtf8().contains("<u:GetProtocolInfo"))
+    }
+
+    @Test
+    fun `getSinkProtocolInfo does not send a request when ConnectionManager is absent`() = runBlocking {
+        val result = client.getSinkProtocolInfo(device.copy(connectionManagerControlUrl = null))
+
+        assertTrue(result.isEmpty())
+        assertEquals(0, server.requestCount)
     }
 }

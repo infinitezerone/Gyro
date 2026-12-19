@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroAlertDialog
+import dev.gyro.core.designsystem.component.GyroButton
 import dev.gyro.core.designsystem.component.GyroCircleActionButton
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
@@ -40,6 +45,7 @@ import dev.gyro.core.designsystem.theme.GyroPlayer
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.DlnaProtocolInfo
 import dev.gyro.core.model.time.formatDuration
 
 /**
@@ -153,6 +159,98 @@ private fun ConnectingCastBody(
 }
 
 @Composable
+private fun CastSupportedFormatsText(protocols: List<DlnaProtocolInfo>) {
+    var showDetails by remember(protocols) { mutableStateOf(false) }
+    val formats = remember(protocols) {
+        prioritizeCastFormats(
+            protocols.map { it.mimeType }.filter { it.isNotBlank() }.distinct(),
+        )
+    }
+    if (formats.isEmpty()) return
+    val shown = formats.take(4)
+    val joined = shown.joinToString(" / ")
+    val summary = if (formats.size > shown.size) {
+        stringResource(R.string.cast_supported_formats_more, joined, formats.size)
+    } else {
+        joined
+    }
+    Surface(
+        onClick = { showDetails = true },
+        color = GyroPlayer.Tokens.sheetBackgroundTranslucent,
+        shape = RoundedCornerShape(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.cast_supported_formats, summary),
+            fontSize = 11.sp,
+            color = GyroPlayer.Tokens.inkSecondary,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+    }
+    if (showDetails) {
+        GyroAlertDialog(
+            onDismissRequest = { showDetails = false },
+            title = { Text(text = stringResource(R.string.cast_supported_formats_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(text = stringResource(R.string.cast_supported_formats_hint))
+                    formats.forEach { format ->
+                        Text(text = format, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                GyroButton(
+                    text = stringResource(R.string.action_close),
+                    onClick = { showDetails = false },
+                    height = 38.dp,
+                )
+            },
+        )
+    }
+}
+
+private val COMMON_CAST_FORMATS = listOf(
+    "video/mp4",
+    "video/x-matroska",
+    "video/webm",
+    "video/x-msvideo",
+    "video/avi",
+    "video/mpeg",
+    "video/mp2t",
+    "video/x-ms-wmv",
+    "video/quicktime",
+    "audio/mpeg",
+    "audio/flac",
+    "audio/x-flac",
+    "audio/mp4",
+    "audio/aac",
+    "audio/ogg",
+    "audio/wav",
+    "audio/x-wav",
+)
+
+/** Keeps common video/audio MIME types ahead of the renderer's long image/profile list. */
+internal fun prioritizeCastFormats(formats: List<String>): List<String> =
+    formats.sortedWith(
+        compareBy<String> { format ->
+            val normalized = format.lowercase()
+            when {
+                normalized in COMMON_CAST_FORMATS -> COMMON_CAST_FORMATS.indexOf(normalized)
+                normalized.startsWith("video/") -> 100
+                normalized.startsWith("audio/") -> 200
+                else -> 300
+            }
+        }.thenBy { it.lowercase() },
+    )
+
+@Composable
 private fun ConnectedCastBody(
     state: CastSessionState.Connected,
     onTogglePlayPause: () -> Unit,
@@ -203,6 +301,9 @@ private fun ConnectedCastBody(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (state.sinkProtocolInfo.isNotEmpty()) {
+                    CastSupportedFormatsText(state.sinkProtocolInfo)
                 }
             }
             if (state.durationMs > 0L) {

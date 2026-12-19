@@ -21,6 +21,7 @@ import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.DlnaProtocolInfo
 import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.player.component.CastControlOverlay
 import dev.gyro.feature.player.component.CastDevicePickerSheet
@@ -155,6 +156,15 @@ class CastPlayerUiTest {
                         positionMs = 60_000L,
                         durationMs = 300_000L,
                         volume = 50,
+                        sinkProtocolInfo = listOf(
+                            DlnaProtocolInfo("http-get", "*", "image/jpeg", "*"),
+                            DlnaProtocolInfo("http-get", "*", "video/mp4", "*"),
+                            DlnaProtocolInfo("http-get", "*", "video/x-matroska", "DLNA.ORG_PN=MATROSKA"),
+                            DlnaProtocolInfo("http-get", "*", "video/webm", "*"),
+                            DlnaProtocolInfo("http-get", "*", "audio/mpeg", "*"),
+                            DlnaProtocolInfo("http-get", "*", "audio/flac", "*"),
+                            DlnaProtocolInfo("http-get", "*", "video/mp4", "DLNA.ORG_PN=AVC_MP4"),
+                        ),
                     ),
                     onTogglePlayPause = {},
                     onSeekRelative = {},
@@ -170,8 +180,46 @@ class CastPlayerUiTest {
 
         composeRule.onNodeWithText("Sample Movie").assertIsDisplayed()
         composeRule.onNodeWithText("50%").assertIsDisplayed()
+        val preview = "video/mp4 / video/x-matroska / video/webm / audio/mpeg"
+        val formatsSummary = composeRule.activity.getString(R.string.cast_supported_formats_more, preview, 6)
+        val expectedFormats = composeRule.activity.getString(R.string.cast_supported_formats, formatsSummary)
+        val detailsTitle = composeRule.activity.getString(R.string.cast_supported_formats_title)
+        composeRule.onNodeWithText(expectedFormats).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(detailsTitle).assertIsDisplayed()
+        composeRule.onNodeWithText("audio/flac").assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.action_close)).performClick()
+        composeRule.onNodeWithText(detailsTitle).assertDoesNotExist()
         val resumeText = composeRule.activity.getString(R.string.cast_action_resume_phone)
-        composeRule.onNodeWithText(resumeText).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(resumeText, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(resumeText, useUnmergedTree = true).performClick()
         assertTrue(resumedPhone)
+    }
+
+    @Test
+    fun `CastControlOverlay hides the format control when no sink formats are reported`() {
+        composeRule.setContent {
+            GyroTheme(darkTheme = true, monochrome = true) {
+                CastControlOverlay(
+                    sessionState = CastSessionState.Connected(
+                        device = tvDevice,
+                        mediaTitle = "Sample Movie",
+                        mediaUri = "file:///movie.mkv",
+                    ),
+                    onTogglePlayPause = {},
+                    onSeekRelative = {},
+                    onSetVolume = {},
+                    onToggleMute = {},
+                    onSwitchDevice = {},
+                    onRetry = {},
+                    onDisconnectResumeLocal = {},
+                    onDisconnect = {},
+                )
+            }
+        }
+
+        val title = composeRule.activity.getString(R.string.cast_supported_formats_title)
+        val emptySummary = composeRule.activity.getString(R.string.cast_supported_formats, "")
+        composeRule.onNodeWithText(emptySummary).assertDoesNotExist()
+        composeRule.onNodeWithText(title).assertDoesNotExist()
     }
 }

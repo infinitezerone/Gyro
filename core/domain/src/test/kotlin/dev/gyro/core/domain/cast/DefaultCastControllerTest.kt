@@ -11,6 +11,7 @@ import dev.gyro.core.model.CastMediaTarget
 import dev.gyro.core.model.CastPositionInfo
 import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.DlnaProtocolInfo
 import dev.gyro.core.model.PersistedExternalSubtitle
 import dev.gyro.core.network.cast.CastMediaServer
 import dev.gyro.core.network.cast.DlnaControlClient
@@ -44,6 +45,7 @@ class DefaultCastControllerTest {
         locationUrl = "http://192.168.1.50:49152/descr.xml",
         avTransportControlUrl = "http://192.168.1.50:49152/av",
         renderingControlUrl = "http://192.168.1.50:49152/rc",
+        connectionManagerControlUrl = "http://192.168.1.50:49152/cm",
     )
 
     private val tvNoRc = tv1.copy(
@@ -67,6 +69,7 @@ class DefaultCastControllerTest {
     ): Sut {
         val discovery = mockk<DlnaDiscovery>()
         val controlClient = mockk<DlnaControlClient>(relaxed = true)
+        coEvery { controlClient.getSinkProtocolInfo(any()) } returns emptyList()
         val resolver = mockk<CastMediaResolver>()
         val mediaServer = mockk<CastMediaServer>(relaxed = true)
         val serviceLauncher = mockk<PlaybackServiceLauncher>(relaxed = true)
@@ -190,6 +193,95 @@ class DefaultCastControllerTest {
             coVerify(exactly = 1) { sut.controlClient.stop(tv1) }
             verify(exactly = 1) { sut.mediaServer.stop() }
             verify(exactly = 1) { sut.localHost.onCastDisconnected("gyrosmb://nas/movies/ep01.mkv", 115_000L, true) }
+        }
+
+    @Test
+    fun `cast publishes renderer protocol info asynchronously after reaching Connected`() =
+        runTest(StandardTestDispatcher()) {
+            val sut = createSut(this)
+            val reported = listOf(
+                DlnaProtocolInfo("http-get", "*", "video/mp4", "*"),
+                DlnaProtocolInfo("http-get", "*", "video/x-matroska", "DLNA.ORG_PN=MATROSKA"),
+                DlnaProtocolInfo("http-get", "*", "audio/mpeg", "*"),
+            )
+            val gate = CompletableDeferred<List<DlnaProtocolInfo>>()
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), any()) } returns CastMediaTarget(
+                url = "http://192.168.1.5:8080/tok/ep01.mkv",
+                mimeType = "video/x-matroska",
+                title = "Episode 01",
+                isProxied = true,
+            )
+            coEvery { sut.controlClient.getVolume(tv1) } returns 35
+            coEvery { sut.controlClient.getMute(tv1) } returns false
+            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.controlClient.getSinkProtocolInfo(tv1) } coAnswers { gate.await() }
+
+            sut.controller.castCurrentMedia(tv1)
+            runCurrent()
+
+            val connected = sut.controller.sessionState.value as CastSessionState.Connected
+            assertTrue(connected.sinkProtocolInfo.isEmpty())
+            coVerify(exactly = 1) { sut.controlClient.setMediaAndPlay(tv1, any()) }
+            coVerify(exactly = 1) { sut.controlClient.getSinkProtocolInfo(tv1) }
+
+            gate.complete(reported)
+            runCurrent()
+
+            val withFormats = sut.controller.sessionState.value as CastSessionState.Connected
+            assertEquals(reported, withFormats.sinkProtocolInfo)
+            assertEquals("Episode 01", withFormats.mediaTitle)
+            assertEquals(35, withFormats.volume)
+        }
+
+    @Test
+    fun `protocol info lookup failure leaves the cast connected without invented formats`() =
+        runTest(StandardTestDispatcher()) {
+            val sut = createSut(this)
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), any()) } returns CastMediaTarget(
+                url = "http://192.168.1.5:8080/tok/ep01.mp4",
+                mimeType = "video/mp4",
+                title = "Episode 01",
+                isProxied = true,
+            )
+            coEvery { sut.controlClient.getVolume(tv1) } returns 25
+            coEvery { sut.controlClient.getMute(tv1) } returns false
+            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.controlClient.getSinkProtocolInfo(tv1) } throws IllegalStateException("CM unsupported")
+
+            sut.controller.castCurrentMedia(tv1)
+            runCurrent()
+
+            val connected = sut.controller.sessionState.value as CastSessionState.Connected
+            assertTrue(connected.sinkProtocolInfo.isEmpty())
+            coVerify(exactly = 1) { sut.controlClient.getSinkProtocolInfo(tv1) }
+        }
+
+    @Test
+    fun `pending protocol info lookup does not repopulate a disconnected cast`() =
+        runTest(StandardTestDispatcher()) {
+            val sut = createSut(this)
+            val gate = CompletableDeferred<List<DlnaProtocolInfo>>()
+            coEvery { sut.resolver.resolveForCast(any(), any(), any(), any()) } returns CastMediaTarget(
+                url = "http://192.168.1.5:8080/tok/ep01.mp4",
+                mimeType = "video/mp4",
+                title = "Episode 01",
+                isProxied = true,
+            )
+            coEvery { sut.controlClient.getVolume(tv1) } returns 35
+            coEvery { sut.controlClient.getMute(tv1) } returns false
+            coEvery { sut.controlClient.getTransportInfo(tv1) } returns CastTransportState.PLAYING
+            coEvery { sut.controlClient.getSinkProtocolInfo(tv1) } coAnswers { gate.await() }
+
+            sut.controller.castCurrentMedia(tv1)
+            runCurrent()
+            assertTrue(sut.controller.sessionState.value is CastSessionState.Connected)
+
+            sut.controller.disconnect(resumeLocal = false)
+            runCurrent()
+            gate.complete(listOf(DlnaProtocolInfo("http-get", "*", "video/mp4", "*")))
+            runCurrent()
+
+            assertEquals(CastSessionState.Disconnected, sut.controller.sessionState.value)
         }
 
     @Test

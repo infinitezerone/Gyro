@@ -10,9 +10,27 @@ data class CastDevice(
     val locationUrl: String,
     val avTransportControlUrl: String,
     val renderingControlUrl: String? = null,
+    val connectionManagerControlUrl: String? = null,
     val modelName: String = "",
     val manufacturer: String = "",
 )
+
+/**
+ * One `protocolInfo` entry reported by a receiver's `ConnectionManager:GetProtocolInfo` response.
+ *
+ * For example, `http-get:*:video/mp4:*` yields protocol `http-get`, network `*`, and
+ * contentFormat `video/mp4`.
+ */
+data class DlnaProtocolInfo(
+    val protocol: String,
+    val network: String,
+    val contentFormat: String,
+    val additionalInfo: String = "",
+) {
+    /** MIME type without optional parameters, e.g. `video/mp4`. */
+    val mimeType: String
+        get() = contentFormat.substringBefore(';').trim()
+}
 
 /**
  * Transport playback state reported by a remote DLNA AVTransport renderer.
@@ -46,6 +64,8 @@ sealed interface CastSessionState {
         val durationMs: Long = 0L,
         val volume: Int = -1,
         val isMuted: Boolean = false,
+        /** Formats advertised by the renderer; populated asynchronously after connecting. */
+        val sinkProtocolInfo: List<DlnaProtocolInfo> = emptyList(),
     ) : CastSessionState
 
     data class Error(

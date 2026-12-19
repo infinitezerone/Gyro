@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.model.PlaybackSessionEvent
@@ -334,6 +335,19 @@ fun PlayerScreen(
     val windowLayout = rememberPlayerWindowLayout(configuration)
     val isLargeScreen = windowLayout.isLargeScreen
     val isLandscape = windowLayout.isLandscape
+    val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
+    val localNetworkPermissionMessage = resources.getString(
+        dev.gyro.core.designsystem.R.string.remote_local_network_permission_required,
+    )
+    val withCastLocalNetworkPermission = remember(
+        withLocalNetworkPermission,
+        localNetworkPermissionMessage,
+        playerState,
+    ) {
+        localNetworkPermissionGate(withLocalNetworkPermission) {
+            playerState.showNotice(localNetworkPermissionMessage)
+        }
+    }
     val castSessionState = uiState.castSessionState
     val castDevices = uiState.castDevices
     val isCastScanning = uiState.isCastScanning
@@ -365,7 +379,10 @@ fun PlayerScreen(
         }
     }
     val handleCast: () -> Unit = {
-        showCastSheet = true
+        withCastLocalNetworkPermission { showCastSheet = true }
+    }
+    val refreshCastDiscovery: () -> Unit = {
+        withCastLocalNetworkPermission(viewModel::startCastDiscovery)
     }
     val overlayActions = rememberPlayerScreenActions(
         viewModel = viewModel,
@@ -635,7 +652,7 @@ fun PlayerScreen(
                 onSeekRelative = viewModel::seekRelative,
                 onSetVolume = viewModel::setCastVolume,
                 onToggleMute = viewModel::toggleCastMute,
-                onSwitchDevice = { showCastSheet = true },
+                onSwitchDevice = handleCast,
                 onRetry = { device -> viewModel.castToDevice(device) },
                 onDisconnectResumeLocal = { viewModel.disconnectCast(resumeLocal = true) },
                 onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
@@ -803,7 +820,7 @@ fun PlayerScreen(
                         viewModel.castToDevice(device)
                     }
                 },
-                onRefresh = viewModel::startCastDiscovery,
+                onRefresh = refreshCastDiscovery,
                 onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
                 onOpenSystemCastSettings = openSystemCastSettings,
                 onDismiss = { showCastSheet = false },

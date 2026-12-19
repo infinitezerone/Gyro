@@ -1,6 +1,7 @@
 package dev.gyro.core.network.cast
 
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.DlnaProtocolInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -56,6 +57,11 @@ class DlnaXmlParserTest {
                     <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>
                     <controlURL>control/RenderingControl1</controlURL>
                   </service>
+                  <service>
+                    <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+                    <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>
+                    <controlURL>/upnp/control/ConnectionManager1</controlURL>
+                  </service>
                 </serviceList>
               </device>
             </root>
@@ -73,6 +79,7 @@ class DlnaXmlParserTest {
         assertEquals("BRAVIA XR", device?.modelName)
         assertEquals("http://192.168.1.88:52235/upnp/control/AVTransport1", device?.avTransportControlUrl)
         assertEquals("http://192.168.1.88:52235/dmr/control/RenderingControl1", device?.renderingControlUrl)
+        assertEquals("http://192.168.1.88:52235/upnp/control/ConnectionManager1", device?.connectionManagerControlUrl)
     }
 
     @Test
@@ -166,5 +173,80 @@ class DlnaXmlParserTest {
             </s:Envelope>
         """.trimIndent()
         assertEquals(true, DlnaXmlParser.parseMute(muteXml))
+    }
+
+    @Test
+    fun `parseSinkProtocolInfo reads sink formats and ignores malformed or duplicate entries`() {
+        val xml = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body>
+                <u:GetProtocolInfoResponse xmlns:u="urn:schemas-upnp-org:service:ConnectionManager:1">
+                  <SourceProtocolInfo>http-get:*:text/plain:*</SourceProtocolInfo>
+                  <SinkProtocolInfo>
+                    http-get:*:video/mp4:*,
+                    "http-get:*:video/x-matroska:DLNA.ORG_PN=MATROSKA;DLNA.ORG_OP=01",
+                    http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,
+                    http-get:*:video/mp4:*,
+                    malformed,
+                    ,
+                    http-get:*:video/webm
+                  </SinkProtocolInfo>
+                </u:GetProtocolInfoResponse>
+              </s:Body>
+            </s:Envelope>
+        """.trimIndent()
+
+        val info = DlnaXmlParser.parseSinkProtocolInfo(xml)
+
+        assertEquals(
+            listOf("video/mp4", "video/x-matroska", "audio/mpeg", "video/webm"),
+            info.map { it.mimeType },
+        )
+        assertEquals(
+            DlnaProtocolInfo(
+                protocol = "http-get",
+                network = "*",
+                contentFormat = "video/x-matroska",
+                additionalInfo = "DLNA.ORG_PN=MATROSKA;DLNA.ORG_OP=01",
+            ),
+            info[1],
+        )
+    }
+
+    @Test
+    fun `parseSinkProtocolInfo reads the standard ConnectionManager Sink output argument`() {
+        val xml = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+              <s:Body>
+                <u:GetProtocolInfoResponse xmlns:u="urn:schemas-upnp-org:service:ConnectionManager:1">
+                  <Source>http-get:*:video/mp4:*</Source>
+                  <Sink>http-get:*:video/mp4:*,http-get:*:audio/mpeg:DLNA.ORG_PN=MP3</Sink>
+                </u:GetProtocolInfoResponse>
+              </s:Body>
+            </s:Envelope>
+        """.trimIndent()
+
+        val info = DlnaXmlParser.parseSinkProtocolInfo(xml)
+
+        assertEquals(listOf("video/mp4", "audio/mpeg"), info.map { it.mimeType })
+        assertEquals("DLNA.ORG_PN=MP3", info[1].additionalInfo)
+    }
+
+    @Test
+    fun `parseSinkProtocolInfo tolerates absent or broken XML without inventing capabilities`() {
+        assertTrue(DlnaXmlParser.parseSinkProtocolInfo("<broken").isEmpty())
+        assertTrue(
+            DlnaXmlParser.parseSinkProtocolInfo(
+                "<GetProtocolInfoResponse><SinkProtocolInfo></SinkProtocolInfo></GetProtocolInfoResponse>",
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `GetProtocolInfo SOAP uses ConnectionManager service action and no arguments`() {
+        val soap = DlnaXmlParser.buildGetProtocolInfoSoap()
+
+        assertTrue(soap.contains("<u:GetProtocolInfo"))
+        assertTrue(soap.contains(DlnaXmlParser.CONNECTION_MANAGER_SERVICE))
     }
 }

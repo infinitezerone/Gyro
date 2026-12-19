@@ -6,6 +6,7 @@ import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastMediaTarget
 import dev.gyro.core.model.CastPositionInfo
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.DlnaProtocolInfo
 import dev.gyro.core.network.di.BaseHttpClient
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -19,7 +20,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Executes UPnP AVTransport & RenderingControl SOAP requests against a [CastDevice].
+ * Executes UPnP AVTransport, RenderingControl & ConnectionManager SOAP requests against a [CastDevice].
  */
 @Singleton
 class DlnaControlClient @Inject constructor(
@@ -128,6 +129,18 @@ class DlnaControlClient @Inject constructor(
             body = DlnaXmlParser.buildSimpleAvTransportSoap("GetTransportInfo"),
         )
         return DlnaXmlParser.parseTransportState(xml)
+    }
+
+    /** Queries the renderer's advertised sink formats without intercepting or delaying casting. */
+    suspend fun getSinkProtocolInfo(device: CastDevice): List<DlnaProtocolInfo> {
+        val url = device.connectionManagerControlUrl ?: return emptyList()
+        val xml = sendSoap(
+            controlUrl = url,
+            serviceType = DlnaXmlParser.CONNECTION_MANAGER_SERVICE,
+            action = "GetProtocolInfo",
+            body = DlnaXmlParser.buildGetProtocolInfoSoap(),
+        )
+        return DlnaXmlParser.parseSinkProtocolInfo(xml)
     }
 
     suspend fun getVolume(device: CastDevice): Int? {

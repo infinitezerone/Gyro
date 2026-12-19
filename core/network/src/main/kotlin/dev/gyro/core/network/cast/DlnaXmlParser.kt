@@ -3,6 +3,7 @@ package dev.gyro.core.network.cast
 import dev.gyro.core.model.CastDevice
 import dev.gyro.core.model.CastPositionInfo
 import dev.gyro.core.model.CastTransportState
+import dev.gyro.core.model.DlnaProtocolInfo
 import java.io.StringReader
 import java.net.URI
 import java.util.Locale
@@ -20,6 +21,7 @@ internal object DlnaXmlParser {
 
     const val AV_TRANSPORT_SERVICE = "urn:schemas-upnp-org:service:AVTransport:1"
     const val RENDERING_CONTROL_SERVICE = "urn:schemas-upnp-org:service:RenderingControl:1"
+    const val CONNECTION_MANAGER_SERVICE = "urn:schemas-upnp-org:service:ConnectionManager:1"
 
     private const val DLNA_PROTOCOL_FLAGS = "DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
@@ -69,9 +71,13 @@ internal object DlnaXmlParser {
         val renderingControl = services.firstOrNull {
             it.serviceType.contains("RenderingControl", ignoreCase = true) && it.controlUrl.isNotBlank()
         }
+        val connectionManager = services.firstOrNull {
+            it.serviceType.contains("ConnectionManager", ignoreCase = true) && it.controlUrl.isNotBlank()
+        }
 
         val resolvedAvUrl = resolveUrl(urlBase, avTransport.controlUrl) ?: return null
         val resolvedRcUrl = renderingControl?.let { resolveUrl(urlBase, it.controlUrl) }
+        val resolvedCmUrl = connectionManager?.let { resolveUrl(urlBase, it.controlUrl) }
         val host = runCatching { URI(locationUrl).host.orEmpty() }.getOrDefault("")
         val friendlyName = firstDirectText(deviceEl, "friendlyName").orEmpty().ifBlank { host.ifBlank { "DLNA TV" } }
         val udn = firstDirectText(deviceEl, "UDN").orEmpty().ifBlank { locationUrl }
@@ -83,6 +89,7 @@ internal object DlnaXmlParser {
             locationUrl = locationUrl,
             avTransportControlUrl = resolvedAvUrl,
             renderingControlUrl = resolvedRcUrl,
+            connectionManagerControlUrl = resolvedCmUrl,
             modelName = firstDirectText(deviceEl, "modelName").orEmpty(),
             manufacturer = firstDirectText(deviceEl, "manufacturer").orEmpty(),
         )
@@ -148,6 +155,42 @@ internal object DlnaXmlParser {
     fun buildSimpleAvTransportSoap(action: String): String = wrapSoapEnvelope(
         """<u:$action xmlns:u="$AV_TRANSPORT_SERVICE"><InstanceID>0</InstanceID></u:$action>"""
     )
+
+    fun buildGetProtocolInfoSoap(): String = wrapSoapEnvelope(
+        """<u:GetProtocolInfo xmlns:u="$CONNECTION_MANAGER_SERVICE"></u:GetProtocolInfo>"""
+    )
+
+    /**
+     * Parses the comma-separated `SinkProtocolInfo` returned by `ConnectionManager:GetProtocolInfo`.
+     * Blank, malformed, and duplicate entries are ignored; devices with missing or partial optional
+     * fields are kept as long as protocol, network, and content format are present.
+     */
+    fun parseSinkProtocolInfo(xml: String): List<DlnaProtocolInfo> {
+        val doc = parseXmlDocument(xml) ?: return emptyList()
+        val root = doc.documentElement ?: return emptyList()
+        // ConnectionManager:1 GetProtocolInfo names its out arguments `Source` and `Sink`.
+        // Some older renderers use the related state-variable names instead, so accept both.
+        val sinkProtocolInfo = sequenceOf("Sink", "SinkProtocolInfo")
+            .mapNotNull { firstDirectOrDescendantText(root, it) }
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+        return sinkProtocolInfo.split(',').mapNotNull { rawEntry ->
+            val entry = rawEntry.trim().removeSurrounding("\"").trim()
+            if (entry.isEmpty()) return@mapNotNull null
+            val parts = entry.split(':', limit = 4)
+            if (parts.size < 3) return@mapNotNull null
+            val protocol = parts[0].trim()
+            val network = parts[1].trim()
+            val contentFormat = parts[2].trim()
+            if (protocol.isEmpty() || network.isEmpty() || contentFormat.isEmpty()) return@mapNotNull null
+            DlnaProtocolInfo(
+                protocol = protocol,
+                network = network,
+                contentFormat = contentFormat,
+                additionalInfo = parts.getOrElse(3) { "" }.trim(),
+            )
+        }.distinct()
+    }
 
     fun buildSeekSoap(positionMs: Long): String = wrapSoapEnvelope(
         """<u:Seek xmlns:u="$AV_TRANSPORT_SERVICE">""" +

@@ -535,6 +535,10 @@
     <string name="cast_volume_label">TV volume %1$d%%</string>
     <string name="cast_device_connected_badge">Connected</string>
     <string name="cast_no_media_notice">No active video to cast</string>
+    <string name="cast_supported_formats">Formats: %1$s</string>
+    <string name="cast_supported_formats_more">%1$s (%2$d total)</string>
+    <string name="cast_supported_formats_title">Formats reported by device</string>
+    <string name="cast_supported_formats_hint">These are the types the server reports. Actual playback still depends on the device\'s file, container, and audio track support. Raw types are listed here; not every parameter is verified.</string>
     <string name="sheet_quick_pip">PiP</string>
     <string name="sheet_section_picture_enhance">Picture enhance</string>
     <string name="sheet_section_audio_effects">Effects &amp; EQ</string>

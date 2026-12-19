@@ -57,7 +57,8 @@ flowchart TB
 <!-- SYMBOLS: feature/player/src/main/kotlin/dev/gyro/feature/player/component/CastControlOverlay.kt::CastControlOverlay -->
 <!-- SYMBOLS: feature/player/src/main/kotlin/dev/gyro/feature/player/PlayerViewModel.kt::PlayerViewModel,castSessionState,castToDevice -->
 - **`CastDevicePickerSheet`**: Bottom sheet triggered from `PlayerTopBar` / Settings hub; drives `startCastDiscovery()` / `stopCastDiscovery()`, selects a `CastDevice`, disconnects active cast, or opens Android system wireless display settings as fallback.
-- **`CastControlOverlay`**: Shown when `castSessionState` is not `Disconnected` (outside PiP/hidden chrome), replacing the local buffering spinner with connecting/connected/error feedback, TV volume slider & mute toggle, quick seek, retry, "Resume on phone", and stop-cast actions.
+- Opening the cast picker, switching devices, and rescanning pass through the runtime `ACCESS_LOCAL_NETWORK` permission gate on Android 17. A denial shows the shared local-network permission notice instead of silently presenting an empty device list.
+- **`CastControlOverlay`**: Shown when `castSessionState` is not `Disconnected` (outside PiP/hidden chrome), replacing the local buffering spinner with connecting/connected/error feedback, TV volume slider & mute toggle, quick seek, retry, "Resume on phone", and stop-cast actions. While connected it also previews up to four distinct sink MIME types reported through `ConnectionManager:GetProtocolInfo`, with common video/audio formats first and the total reported distinct count; the details dialog still lists all reported types. Missing or failed capability queries simply show no format summary.
 
 ## Multi-Form-Factor Layout Verification
 

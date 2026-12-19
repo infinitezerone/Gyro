@@ -544,6 +544,10 @@
     <string name="cast_volume_label">电视音量 %1$d%%</string>
     <string name="cast_device_connected_badge">已连接</string>
     <string name="cast_no_media_notice">当前没有可投屏的视频</string>
+    <string name="cast_supported_formats">支持格式：%1$s</string>
+    <string name="cast_supported_formats_more">%1$s（共 %2$d 种）</string>
+    <string name="cast_supported_formats_title">设备报告的格式</string>
+    <string name="cast_supported_formats_hint">保留服务器报告的支持类型；实际播放仍取决于该设备的文件解码、容器和音轨支持。这里只列原始类型，不代表所有参数都已验证。</string>
     <string name="sheet_quick_pip">画中画</string>
     <string name="sheet_section_picture_enhance">画质增强</string>
     <string name="sheet_section_audio_effects">音效与均衡器</string>

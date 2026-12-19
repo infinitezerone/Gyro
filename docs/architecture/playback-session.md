@@ -112,6 +112,8 @@ sequenceDiagram
   Cast->>Network: resolveForCast() & startServingSession()
   Cast->>Network: setMediaAndPlay(device, serveUrl, subtitleUrl)
   Cast->>Service: start() (keep LAN proxy alive in background)
+  Cast->>Network: getSinkProtocolInfo(device) (best effort, non-blocking)
+  Network-->>Cast: SinkProtocolInfo formats -> Connected.sinkProtocolInfo
 
   loop While casting active
     Network-->>Cast: poll transport state, position, volume

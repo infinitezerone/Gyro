@@ -177,7 +177,9 @@ flowchart LR
 
 ## DLNA Discovery, LAN Proxy & Subtitles
 
-Full-source DLNA/UPnP casting discovers LAN renderers without Google Play Services or Cling, resolves local or remote media plus companion/external subtitles into LAN-accessible URLs, and issues SOAP `AVTransport` / `RenderingControl` commands.
+Full-source DLNA/UPnP casting discovers LAN renderers without Google Play Services or Cling, resolves local or remote media plus companion/external subtitles into LAN-accessible URLs, and issues SOAP `AVTransport` / `RenderingControl` commands. After connecting, it also runs a best-effort `ConnectionManager:GetProtocolInfo` request and exposes the renderer's reported sink formats without blocking playback or rejecting casts.
+
+On Android 17, SSDP discovery and DLNA control require the runtime `ACCESS_LOCAL_NETWORK` permission. The player requests it before opening or rescanning the cast picker; without it the OS blocks LAN traffic and discovery appears to return no devices.
 
 <!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/cast/DlnaDiscovery.kt::DlnaDiscovery,discoverDevices -->
 <!-- SYMBOLS: core/network/src/main/kotlin/dev/gyro/core/network/cast/DlnaXmlParser.kt::DlnaXmlParser,parseDeviceDescription -->
@@ -187,7 +189,7 @@ Full-source DLNA/UPnP casting discovers LAN renderers without Google Play Servic
 ```mermaid
 flowchart LR
   Discovery["DlnaDiscovery (multi-interface SSDP M-SEARCH)"] --> Parser["DlnaXmlParser (UPnP device XML)"]
-  Parser --> Devices["CastDevice (AVTransport + RenderingControl URLs)"]
+  Parser --> Devices["CastDevice (AVTransport, RenderingControl &amp; ConnectionManager URLs)"]
 
   Media["Local content:// / file:// or Remote URI"] --> Resolver["DefaultCastMediaResolver"]
   Subs["Companion & External Subtitles (.srt / .ass / .vtt)"] --> Resolver
@@ -196,5 +198,5 @@ flowchart LR
   Resolver -->|"Proxied stream + subtitle"| Server["CastMediaServer (0.0.0.0:<port> HTTP Range)"]
   Resolver -->|"Direct LAN / public HTTP URL"| Soap["DlnaControlClient (SOAP XML)"]
   Server -->|"LAN HTTP video & subtitle URLs"| Soap
-  Soap -->|"SetAVTransportURI (DIDL-Lite) / Play / Seek / Volume"| TV["DLNA MediaRenderer (TV)"]
+  Soap -->|"SetAVTransportURI (DIDL-Lite) / Play / Seek / Volume / GetProtocolInfo"| TV["DLNA MediaRenderer (TV)"]
 ```
