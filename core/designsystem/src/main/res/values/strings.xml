@@ -577,6 +577,10 @@
     <string name="remote_add_source">添加服务器</string>
     <string name="remote_type_smb">SMB</string>
     <string name="remote_type_webdav">WebDAV</string>
+    <string name="remote_type_selector_label">网络源类型</string>
+    <string name="remote_type_smb_desc">局域网共享文件夹，支持 SMB2/3</string>
+    <string name="remote_type_webdav_desc">NAS 或网盘上的 WebDAV 服务</string>
+    <string name="remote_type_openlist_desc">OpenList / Alist v3 服务</string>
     <string name="remote_browser_title">远程浏览</string>
     <string name="remote_editor_new_title">添加服务器</string>
     <string name="remote_name_label">名称</string>

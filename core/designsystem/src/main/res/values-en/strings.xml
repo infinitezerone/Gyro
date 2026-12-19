@@ -568,6 +568,10 @@
     <string name="remote_add_source">Add Server</string>
     <string name="remote_type_smb">SMB</string>
     <string name="remote_type_webdav">WebDAV</string>
+    <string name="remote_type_selector_label">Network source type</string>
+    <string name="remote_type_smb_desc">Shared folders on your local network (SMB2/3)</string>
+    <string name="remote_type_webdav_desc">WebDAV service on a NAS or cloud drive</string>
+    <string name="remote_type_openlist_desc">OpenList / Alist v3 server</string>
     <string name="remote_browser_title">Remote Browser</string>
     <string name="remote_editor_new_title">Add Server</string>
     <string name="remote_name_label">Name</string>
