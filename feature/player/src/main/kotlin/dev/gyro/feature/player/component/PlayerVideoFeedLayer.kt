@@ -73,7 +73,7 @@ import android.annotation.SuppressLint
 @Composable
 internal fun BoxScope.PlayerVideoFeedLayer(
     renderController: RenderController,
-    snapshot: PlayerPlaybackUiState,
+    playbackUiState: PlayerPlaybackUiState,
     playlist: List<VideoMediaItem>,
     currentPlaylistIndex: Int,
     activeUri: Uri?,
@@ -88,10 +88,10 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     freezeViewportFullscreen: Boolean = false,
     onSurfaceViewAvailable: (GyroSurfaceView?) -> Unit,
 ) {
-    val videoAspect = snapshot.videoAspect
+    val videoAspect = playbackUiState.snapshot.videoAspect
 
     // In PiP mode, always fit to the native video aspect ratio to perfectly fill the PiP floating window
-    val effectiveResizeMode = if (isPipLayout) ResizeMode.FIT else snapshot.resizeMode
+    val effectiveResizeMode = if (isPipLayout) ResizeMode.FIT else playbackUiState.snapshot.resizeMode
 
     // Portrait bottom sheet: the picture is fitted into the space the sheet leaves instead of
     // being nudged by a fixed offset. Reading sheetState.visibleHeightPx inside graphicsLayer
@@ -213,7 +213,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             // Inner graphicsLayer: zero-copy FBO 0 at resting 0°, or unified full-screen GLES
             // viewport projection whenever transformed or fitted above the portrait sheet.
             .graphicsLayer {
-                val curHFlip = snapshot.videoHFlip
+                val curHFlip = playbackUiState.snapshot.videoHFlip
                 val sheetMetrics = if (!isLandscape && !isPipLayout) {
                     playerState.currentPortraitSheetMetrics()
                 } else {
@@ -299,10 +299,10 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             }
             .then(surfaceLayoutModifier),
         renderController = renderController,
-        isHdr = snapshot.isHdr,
-        videoDimensions = snapshot.videoDimensions,
-        videoFrameRate = snapshot.videoFrameRate,
-        firstFrameRendered = snapshot.firstFrameRendered,
+        isHdr = playbackUiState.snapshot.isHdr,
+        videoDimensions = playbackUiState.snapshot.videoDimensions,
+        videoFrameRate = playbackUiState.snapshot.videoFrameRate,
+        firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
         yieldFrameRateToUi = playerState.isSheetMotionActive,
         onSurfaceViewAvailable = onSurfaceViewAvailable,
         onAppliedBufferSizeChanged = { viewport.onAppliedBufferSizeChanged(it) }
@@ -313,22 +313,22 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     val activeIsInPlaylist = activeUriString != null && playlist.any { it.uriString == activeUriString }
     val shutterState = rememberPlayerShutterState(
         activeUri = activeUri,
-        isSwitching = snapshot.session.isSwitching,
-        firstFrameRendered = snapshot.firstFrameRendered,
-        geometryReady = snapshot.geometryReady,
+        isSwitching = playbackUiState.snapshot.session.isSwitching,
+        firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
+        geometryReady = playbackUiState.snapshot.geometryReady,
         videoAspect = videoAspect,
-        videoWidth = snapshot.videoDimensions.width,
-        videoHeight = snapshot.videoDimensions.height,
+        videoWidth = playbackUiState.snapshot.videoDimensions.width,
+        videoHeight = playbackUiState.snapshot.videoDimensions.height,
         resizeMode = effectiveResizeMode,
         containerSize = viewport.videoContainerSize,
         bufferSize = viewport.appliedBufferSize,
     )
     val shutterCovers = shutterState.covers(
         activeUri = activeUri,
-        playbackState = snapshot.playbackState,
+        playbackState = playbackUiState.snapshot.playbackState,
         isPipLayout = isPipLayout,
-        firstFrameRendered = snapshot.firstFrameRendered,
-        isSwitching = snapshot.session.isSwitching,
+        firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
+        isSwitching = playbackUiState.snapshot.session.isSwitching,
     )
     val isCurrentVideoReady = !shutterCovers &&
         (!activeIsInPlaylist || activePlaylistItem?.uriString == activeUriString)

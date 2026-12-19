@@ -128,10 +128,10 @@ fun PlayerScreen(
     }
 
     // 1. Session & Playback States
-    val snapshot by viewModel.playbackUiState.collectAsStateWithLifecycle()
-    val playbackState = snapshot.playbackState
-    val isPlaying = snapshot.isPlaying
-    val durationMs = snapshot.durationMs
+    val uiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
+    val playbackState = uiState.snapshot.playbackState
+    val isPlaying = uiState.snapshot.isPlaying
+    val durationMs = uiState.snapshot.durationMs
 
     // Sticky for the lifetime of this screen instance: a session teardown must never be able to
     // make an already-playing screen look like it was opened empty.
@@ -142,19 +142,19 @@ fun PlayerScreen(
         }
     }
     val timelineState = viewModel.timeline.collectAsStateWithLifecycle()
-    val hwdecMode = snapshot.hwdecMode
-    val speed = snapshot.speed
-    val tracks = snapshot.tracks
-    val resizeMode = snapshot.resizeMode
-    val videoDimensions = snapshot.videoDimensions
-    val videoAspect = snapshot.videoAspect
-    val mediaTitle = snapshot.mediaTitle
-    val chapters = snapshot.chapters
-    val hdrFormat = snapshot.hdrFormat
+    val hwdecMode = uiState.snapshot.hwdecMode
+    val speed = uiState.snapshot.speed
+    val tracks = uiState.snapshot.tracks
+    val resizeMode = uiState.snapshot.resizeMode
+    val videoDimensions = uiState.snapshot.videoDimensions
+    val videoAspect = uiState.snapshot.videoAspect
+    val mediaTitle = uiState.snapshot.mediaTitle
+    val chapters = uiState.snapshot.chapters
+    val hdrFormat = uiState.snapshot.hdrFormat
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
-    val failureReason = snapshot.failureReason
-    val renderBackendNotice = snapshot.renderBackendNotice
+    val failureReason = uiState.failureReason
+    val renderBackendNotice = uiState.renderBackendNotice
 
     val resources = LocalResources.current
     var pendingAutoSkipUndo by remember { mutableStateOf<PlaybackSessionEvent.AutoSkipped?>(null) }
@@ -207,21 +207,21 @@ fun PlayerScreen(
         onShowNotice = playerState::showNotice,
     )
 
-    val activeUri = snapshot.currentUri ?: currentUri
+    val activeUri = uiState.snapshot.currentUri ?: currentUri
 
     // Network sources cannot produce filmstrip frames (the retriever needs a local file), so the
     // precise seeking panel degrades to a time ruler for them.
     val framePreviewAvailable = remember(viewModel, activeUri) { viewModel.canPreviewFrames(activeUri) }
 
-    val playlist = snapshot.playlist.items
-    val currentPlaylistIndex = snapshot.playlist.currentIndex
+    val playlist = uiState.playlist.items
+    val currentPlaylistIndex = uiState.playlist.currentIndex
     LaunchedEffect(activeUri) {
         pendingAutoSkipUndo = null
         if (liveSettings.playbackOrientationMode == dev.gyro.core.model.PlaybackOrientation.BY_VIDEO) {
             playerState.hasManualOrientationOverride = false
         }
     }
-    val skipProfile = snapshot.skipProfile
+    val skipProfile = uiState.skipProfile
     // 片头/片尾设定按剧集保存；识别不到所在文件夹时画廊里不提供这两组工具。
     val skipCalibrationAvailable = remember(activeUri, playlist) {
         isSkipCalibrationAvailable(activeUri, playlist)
@@ -239,9 +239,9 @@ fun PlayerScreen(
             globalOutroSeconds = liveSettings.skipOutroSeconds,
         )
     }
-    val playlistRepeatMode = snapshot.playlist.repeatMode
+    val playlistRepeatMode = uiState.playlist.repeatMode
     // 列表循环时最后一集也有“下一个”（回到第一集），否则按钮会在循环开启后莫名消失。
-    val hasNext = snapshot.playlist.hasNext ||
+    val hasNext = uiState.playlist.hasNext ||
         (playlistRepeatMode == PlaylistRepeatMode.LOOP_ALL && playlist.size > 1)
 
     val currentPosterBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, activeUri) {
@@ -334,9 +334,9 @@ fun PlayerScreen(
     val windowLayout = rememberPlayerWindowLayout(configuration)
     val isLargeScreen = windowLayout.isLargeScreen
     val isLandscape = windowLayout.isLandscape
-    val castSessionState = snapshot.castSessionState
-    val castDevices = snapshot.castDevices
-    val isCastScanning = snapshot.isCastScanning
+    val castSessionState = uiState.castSessionState
+    val castDevices = uiState.castDevices
+    val isCastScanning = uiState.isCastScanning
     var showCastSheet by remember { mutableStateOf(false) }
     val isCasting = castSessionState !is CastSessionState.Disconnected
 
@@ -377,7 +377,7 @@ fun PlayerScreen(
         durationMsProvider = { durationMs },
         timePosMsProvider = { timelineState.value.timePosMs },
         surfaceViewProvider = { surfaceViewRef },
-        mediaTitleProvider = { snapshot.mediaTitle },
+        mediaTitleProvider = { uiState.snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
         lastSubTrackId = lastSubTrackId,
         hasSubtitleTracks = hasSubtitleTracks,
@@ -407,9 +407,9 @@ fun PlayerScreen(
     // tap-to-reveal-controls is left here. The configured vertical mode still applies - SWITCH_VIDEO
     // is owned by the pager, BRIGHTNESS_AND_VOLUME is simply inert. Mid-play rebuffering counts as
     // ready because a decoded frame is on screen.
-    val playbackReadyForGestures = snapshot.playbackState != PlaybackState.ERROR &&
-        !snapshot.session.isSwitching &&
-        snapshot.firstFrameRendered
+    val playbackReadyForGestures = uiState.snapshot.playbackState != PlaybackState.ERROR &&
+        !uiState.snapshot.session.isSwitching &&
+        uiState.snapshot.firstFrameRendered
     val gestureConfig = remember(
         dynamicConfig,
         liveSettings.gesturesEnabled,
@@ -480,11 +480,11 @@ fun PlayerScreen(
         isPipLayout = isPipLayout,
         isLandscape = isLandscape,
         isLargeScreen = isLargeScreen,
-        isHdr = snapshot.isHdr,
+        isHdr = uiState.snapshot.isHdr,
         orientationPolicy = liveSettings.playbackOrientationMode,
         videoWidth = videoDimensions.width,
         videoHeight = videoDimensions.height,
-        geometryReady = snapshot.geometryReady,
+        geometryReady = uiState.snapshot.geometryReady,
         scrubState = scrubState,
         onResetAudioGain = { viewModel.resetSoftwareGain() },
         onHdrHeadroomChanged = { surfaceViewRef?.applyHdrHeadroom(it) },
@@ -543,7 +543,7 @@ fun PlayerScreen(
         // 1. Video Canvas & Vertical Pager Feed
         PlayerVideoFeedLayer(
             renderController = viewModel.renderController,
-            snapshot = snapshot,
+            playbackUiState = uiState,
             playlist = playlist,
             currentPlaylistIndex = currentPlaylistIndex,
             activeUri = activeUri,
@@ -577,7 +577,7 @@ fun PlayerScreen(
             state = PlayerErrorUiState(
                 backendNotice = renderBackendNotice,
                 playbackError =
-                    if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
+                    if (uiState.snapshot.playbackState == PlaybackState.ERROR) uiState.snapshot.error else null,
                 failureReason = failureReason,
                 isPipLayout = isPipLayout,
             ),
@@ -587,8 +587,8 @@ fun PlayerScreen(
                 shouldOfferSoftwareRetry(
                     hasActiveUri = activeUri != null,
                     failureReason = failureReason,
-                    hwdecCurrent = snapshot.hwdecCurrent,
-                    hwdecRequested = snapshot.hwdecRequested,
+                    hwdecCurrent = uiState.snapshot.hwdecCurrent,
+                    hwdecRequested = uiState.snapshot.hwdecRequested,
                     defaultHwdecMode = liveSettings.defaultHwdecMode,
                 ) && activeUri != null
             ) {
@@ -617,7 +617,7 @@ fun PlayerScreen(
 
         // 1d. 空态浮层
         PlayerEmptyStateOverlay(
-            visible = snapshot.isHydrated &&
+            visible = uiState.isHydrated &&
                 !hasEverHadContent &&
                 playbackState == PlaybackState.IDLE &&
                 durationMs == 0L &&
@@ -653,7 +653,7 @@ fun PlayerScreen(
         )
 
         // 5. Real-time Diagnostics HUD (behind controls so TopBar remains clear, zero jump on toggle)
-        val shaderLabel = snapshot.shaderState.summaryLabel.orEmpty()
+        val shaderLabel = uiState.snapshot.shaderState.summaryLabel.orEmpty()
         PlayerStatsHost(
             playerState = playerState,
             viewModel = viewModel,
@@ -664,18 +664,18 @@ fun PlayerScreen(
             windowLayout = windowLayout,
             diagnosticsFlow = viewModel.diagnostics,
             videoDimensions = videoDimensions,
-            videoFrameRate = snapshot.videoFrameRate,
+            videoFrameRate = uiState.snapshot.videoFrameRate,
             hwdecMode = hwdecMode,
-            hwdecCurrent = snapshot.hwdecCurrent,
+            hwdecCurrent = uiState.snapshot.hwdecCurrent,
             telemetryState = telemetryState,
-            hdrLabel = if (snapshot.isHdr) hdrFormat else null,
+            hdrLabel = if (uiState.snapshot.isHdr) hdrFormat else null,
             mediaTitle = mediaTitle,
             speed = speed,
-            deband = snapshot.deband,
+            deband = uiState.snapshot.deband,
             shaderLabel = shaderLabel,
-            audioPassthrough = snapshot.passthroughStatus.spdifOptionValue.isNotEmpty(),
+            audioPassthrough = uiState.snapshot.passthroughStatus.spdifOptionValue.isNotEmpty(),
             tracks = tracks,
-            secondarySubId = snapshot.secondarySubId,
+            secondarySubId = uiState.snapshot.secondarySubId,
             timePosMs = { timelineState.value.timePosMs },
             bufferedPosMs = { timelineState.value.bufferedPosMs },
         )
@@ -699,8 +699,8 @@ fun PlayerScreen(
                 scrubState = scrubState,
                 overlayActions = overlayActions,
                 subtitleEnabled = subtitleEnabled,
-                abLoopASeconds = snapshot.abLoopASeconds,
-                abLoopBSeconds = snapshot.abLoopBSeconds,
+                abLoopASeconds = uiState.snapshot.abLoopASeconds,
+                abLoopBSeconds = uiState.snapshot.abLoopBSeconds,
                 chapters = chapters,
                 videoBottomDp = videoBottomDp,
                 hdrFormat = hdrFormat,
@@ -709,8 +709,8 @@ fun PlayerScreen(
                 framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
                 hwdecMode = hwdecMode,
-                showDecoderBadge = snapshot.session is dev.gyro.engine.model.SessionPhase.Loaded &&
-                    snapshot.hwdecCurrent.isNotBlank(),
+                showDecoderBadge = uiState.snapshot.session is dev.gyro.engine.model.SessionPhase.Loaded &&
+                    uiState.snapshot.hwdecCurrent.isNotBlank(),
                 skipIntroRange = skipPlan.intro?.range,
                 skipOutroRange = skipPlan.outro?.range,
                 skipProfile = skipProfile,
@@ -728,7 +728,7 @@ fun PlayerScreen(
             hideChrome = hideChrome,
             isLandscape = isLandscape,
             viewModel = viewModel,
-            snapshot = snapshot,
+            playbackUiState = uiState,
             mediaTitle = mediaTitle,
             activeUri = activeUri,
             filePickers = filePickers,
@@ -750,7 +750,7 @@ fun PlayerScreen(
             viewModel = viewModel,
             skipPlan = skipPlan,
             autoSkipEnabled = true,
-            isAbLoopActive = snapshot.abLoopASeconds >= 0.0 && snapshot.abLoopBSeconds > snapshot.abLoopASeconds,
+            isAbLoopActive = uiState.snapshot.abLoopASeconds >= 0.0 && uiState.snapshot.abLoopBSeconds > uiState.snapshot.abLoopASeconds,
             pendingAutoSkipUndo = pendingAutoSkipUndo,
             onClearAutoSkipUndo = { pendingAutoSkipUndo = null },
             isPipLayout = isPipLayout,
@@ -761,7 +761,7 @@ fun PlayerScreen(
             activeUri = activeUri,
             playlist = playlist,
             currentPlaylistIndex = currentPlaylistIndex,
-            suppressedAutoSkipKinds = snapshot.suppressedAutoSkipKinds,
+            suppressedAutoSkipKinds = uiState.suppressedAutoSkipKinds,
             timePosMsProvider = { timelineState.value.timePosMs },
         )
 
@@ -782,7 +782,7 @@ fun PlayerScreen(
         // 9. 渲染后端回退与字幕缺字等瞬态提示（共用队列避免重叠）
         PlayerTransientSnackbarHost(
             fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
-            missingFonts = snapshot.missingSubtitleFonts,
+            missingFonts = uiState.snapshot.missingSubtitleFonts,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,
             onImportFonts = filePickers.onImportSubtitleFonts,

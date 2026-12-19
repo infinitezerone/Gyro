@@ -308,7 +308,7 @@ internal fun PlayerSheetMountHost(
     hideChrome: Boolean,
     isLandscape: Boolean,
     viewModel: PlayerViewModel,
-    snapshot: PlayerPlaybackUiState,
+    playbackUiState: PlayerPlaybackUiState,
     mediaTitle: String,
     activeUri: Uri?,
     filePickers: PlayerFilePickers,
@@ -370,14 +370,14 @@ internal fun PlayerSheetMountHost(
             showCustomSleepTimerSheet = true
         }
     }
-    val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
+    val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, playbackUiState.snapshot.durationMs, playbackUiState.snapshot.isPlaying) {
         { mode: GalleryRangeMode ->
             val currentMs = viewModel.currentTimePosMs().coerceAtLeast(0L)
-            val duration = snapshot.durationMs
+            val duration = playbackUiState.snapshot.durationMs
             if (duration > 0L) {
                 scrubState.update((currentMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
             }
-            scrubState.enterPreciseSeeking(currentMs, snapshot.isPlaying, mode)
+            scrubState.enterPreciseSeeking(currentMs, playbackUiState.snapshot.isPlaying, mode)
             viewModel.pause()
             playerState.showControls = true
             playerState.activeSheetTab = null
@@ -401,7 +401,7 @@ internal fun PlayerSheetMountHost(
             playerState = playerState,
             mediaTitle = mediaTitle,
             activeUri = activeUri,
-            shaderState = snapshot.shaderState,
+            shaderState = playbackUiState.snapshot.shaderState,
             onImportCustomShader = filePickers.onImportCustomShader,
             onAddExternalSubtitle = filePickers.onAddExternalSubtitle,
             onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
