@@ -170,7 +170,6 @@ object GitHubIssueUrlBuilder {
 
     private fun mapBackendOption(env: DiagnosticEnvironment): String =
         when (env.configuredBackend) {
-            RenderBackendMode.AUTO -> "Auto"
             RenderBackendMode.GPU_NEXT -> "gpu-next (libplacebo)"
             RenderBackendMode.GPU -> "gpu"
         }

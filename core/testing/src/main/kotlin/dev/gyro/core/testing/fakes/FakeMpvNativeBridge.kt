@@ -207,8 +207,6 @@ class FakeMpvNativeBridge(
     /** 与 [renderBackendFailureResult] 配对：失败时实际尝试的档位（2 = 从未尝试）。 */
     @Volatile
     var attemptedRenderBackendResult: Int = 2
-    @Volatile
-    var renderBackendFallbackResult: Boolean = false
 
     override fun getRenderBackendFailure(): Int = renderBackendFailureResult
 
@@ -217,7 +215,6 @@ class FakeMpvNativeBridge(
         active = renderBackendResult,
         attempted = attemptedRenderBackendResult,
         errorCode = renderBackendFailureResult,
-        fellBack = renderBackendFallbackResult,
         contextReady = renderContextReady,
     )
 

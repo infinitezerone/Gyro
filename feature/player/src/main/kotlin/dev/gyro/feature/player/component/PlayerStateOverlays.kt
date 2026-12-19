@@ -175,8 +175,8 @@ fun PlayerPlaybackErrorCard(
  * 与 [PlayerPlaybackErrorCard] 独立：mpv 不会因为 render context 创建失败进入 ERROR，
  * 所以后端的失败必须有自己的展示通道，而不是借用播放错误状态。
  *
- * 只有显式 gpu-next 失败时才提供"切换到 gpu"：自动档已经试过 gpu，gpu 档自身失败更是无从
- * 切换，给出按钮只会是无效操作，因此那种情况改为展示恢复提示。
+ * 只有显式 gpu-next 失败时才提供"切换到 gpu"：gpu 档自身失败无从切换，
+ * 给出按钮只会是无效操作，因此那种情况改为展示恢复提示。
  */
 @Composable
 fun PlayerRenderBackendFailureCard(
@@ -375,12 +375,10 @@ fun BoxScope.PlayerNoticeStage(
 }
 
 /**
- * 播放器底部瞬态提示统一宿主：
- * 共享同一个 [SnackbarHostState]，确保渲染后端自动回退提示与字幕缺字提示按队列依次展示而不重叠。
+ * 播放器底部字幕缺字提示的统一宿主。
  */
 @Composable
 fun BoxScope.PlayerTransientSnackbarHost(
-    fellBackToGpu: Boolean,
     missingFonts: List<String>,
     isPipLayout: Boolean,
     hideChrome: Boolean,
@@ -388,7 +386,6 @@ fun BoxScope.PlayerTransientSnackbarHost(
     modifier: Modifier = Modifier,
 ) {
     val hostState = remember { SnackbarHostState() }
-    val backendFallbackHint = stringResource(R.string.player_render_backend_auto_fallback)
     val primaryFont = missingFonts.firstOrNull().orEmpty()
     val fontSummary = when {
         missingFonts.isEmpty() -> ""
@@ -402,12 +399,6 @@ fun BoxScope.PlayerTransientSnackbarHost(
     }
     val importActionLabel = stringResource(R.string.sub_missing_fonts_import_action)
     val importFontsState = rememberUpdatedState(onImportFonts)
-
-    // 只以"是否回退"为 key：进出小窗不该让同一次回退重复弹一次。
-    LaunchedEffect(fellBackToGpu) {
-        if (!fellBackToGpu || isPipLayout) return@LaunchedEffect
-        hostState.showSnackbar(backendFallbackHint)
-    }
 
     LaunchedEffect(missingFonts, hideChrome) {
         if (missingFonts.isEmpty() || missingFontMessage.isEmpty() || isPipLayout || hideChrome) {

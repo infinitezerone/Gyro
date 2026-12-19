@@ -644,12 +644,10 @@ jni_fn! {
         _class: JClass,
         backend: jint
     ) {
-        let target = match backend {
-            x if x == crate::render::MPV_RENDERER_GPU_NEXT as jint => {
-                crate::render::MPV_RENDERER_GPU_NEXT
-            }
-            x if x == crate::render::MPV_RENDERER_AUTO as jint => crate::render::MPV_RENDERER_AUTO,
-            _ => crate::render::MPV_RENDERER_GPU,
+        let target = if backend == crate::render::MPV_RENDERER_GPU_NEXT as jint {
+            crate::render::MPV_RENDERER_GPU_NEXT
+        } else {
+            crate::render::MPV_RENDERER_GPU
         };
         // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
         crate::render::set_desired_mpv_renderer(target);
@@ -695,7 +693,7 @@ jni_fn! {
     /// bits  0..8    desired
     /// bits  8..16   active
     /// bits 16..24   attempted
-    /// bit  24       fell_back
+    /// bit  24       reserved (0)
     /// bit  25       context_ready
     /// bits 32..64   error（i32 按位保留符号）
     /// ```
@@ -707,7 +705,6 @@ jni_fn! {
         (snapshot.desired as jlong)
             | ((snapshot.active as jlong) << 8)
             | ((snapshot.attempted as jlong) << 16)
-            | ((u8::from(snapshot.fell_back) as jlong) << 24)
             | ((u8::from(snapshot.context_ready) as jlong) << 25)
             | (((snapshot.error as u32) as jlong) << 32)
     }

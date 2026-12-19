@@ -499,7 +499,7 @@ pub fn signal_first_frame() {
     emit_event(&mut guard, JAVA_EVENT_FIRST_FRAME, current as i64);
 }
 
-/// 通知 Kotlin 侧实际渲染后端已确定（含 gpu-next 回退结论）。
+/// 通知 Kotlin 侧实际渲染后端已确定（含成功、失败或不变的事实）。
 ///
 /// 由渲染线程在 `mpv_render_context` 创建后调用，让 UI 订阅事实而不是在若干生命周期事件上轮询。
 pub fn notify_render_backend_changed() {

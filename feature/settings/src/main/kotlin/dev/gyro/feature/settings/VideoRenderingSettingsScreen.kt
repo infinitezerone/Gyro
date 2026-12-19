@@ -198,20 +198,11 @@ fun VideoRenderingSettingsContent(
                             options = listOf(
                                 stringResource(R.string.settings_engine_render_backend_gpu),
                                 stringResource(R.string.settings_engine_render_backend_gpu_next),
-                                stringResource(R.string.settings_engine_render_backend_auto),
                             ),
-                            selectedIndex = when (selectedBackend) {
-                                RenderBackendMode.GPU -> 0
-                                RenderBackendMode.GPU_NEXT -> 1
-                                RenderBackendMode.AUTO -> 2
-                            },
+                            selectedIndex = if (selectedBackend == RenderBackendMode.GPU_NEXT) 1 else 0,
                             onSelect = { idx ->
                                 onUpdateRenderBackend(
-                                    when (idx) {
-                                        0 -> RenderBackendMode.GPU
-                                        1 -> RenderBackendMode.GPU_NEXT
-                                        else -> RenderBackendMode.AUTO
-                                    }
+                                    if (idx == 1) RenderBackendMode.GPU_NEXT else RenderBackendMode.GPU
                                 )
                             },
                             modifier = Modifier.padding(
@@ -227,7 +218,6 @@ fun VideoRenderingSettingsContent(
                                     RenderBackendMode.GPU -> R.string.settings_engine_render_backend_gpu_desc
                                     RenderBackendMode.GPU_NEXT ->
                                         R.string.settings_engine_render_backend_gpu_next_desc
-                                    RenderBackendMode.AUTO -> R.string.settings_engine_render_backend_auto_desc
                                 }
                             ),
                             style = MaterialTheme.typography.bodySmall,

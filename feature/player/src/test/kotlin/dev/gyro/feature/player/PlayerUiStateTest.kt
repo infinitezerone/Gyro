@@ -49,7 +49,6 @@ class PlayerUiStateTest {
             failureReason = PlaybackFailureReason.Unknown,
             suppressedAutoSkipKinds = setOf(SkipSegmentKind.INTRO),
             mpvConfOverriddenKeys = setOf("speed"),
-            renderBackendState = RenderBackendState(fellBack = true),
             castSessionState = CastSessionState.Disconnected,
             playlistItems = listOf(itemA, itemB),
             playlistIndex = 0,
@@ -72,7 +71,7 @@ class PlayerUiStateTest {
         assertEquals(PlaybackFailureReason.Unknown, ui.failureReason)
         assertEquals(setOf(SkipSegmentKind.INTRO), ui.suppressedAutoSkipKinds)
         assertEquals(setOf("speed"), ui.mpvConfOverriddenKeys)
-        assertEquals(RenderBackendNotice.FellBack, ui.renderBackendNotice)
+        assertEquals(RenderBackendNotice.None, ui.renderBackendNotice)
         assertEquals(PlaylistRepeatMode.LOOP_ALL, ui.playlist.repeatMode)
         assertEquals(0, ui.playlist.currentIndex)
         assertTrue(ui.playlist.hasNext)

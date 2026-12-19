@@ -796,9 +796,8 @@ fun PlayerScreen(
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
 
-        // 9. 渲染后端回退与字幕缺字等瞬态提示（共用队列避免重叠）
+        // 9. 字幕缺字瞬态提示
         PlayerTransientSnackbarHost(
-            fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
             missingFonts = uiState.snapshot.missingSubtitleFonts,
             isPipLayout = isPipLayout,
             hideChrome = hideChrome,

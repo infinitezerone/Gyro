@@ -60,7 +60,7 @@
 <summary>Full feature list</summary>
 
 - **Rendering & Picture Quality**
-  - **Dual Render Backends**: Switchable `gpu-next` (`libplacebo`), classic `gpu`, and Auto fallback, with zero-copy hardware, copy-back, and software decoding.
+  - **Dual Render Backends**: Explicitly switchable `gpu-next` (`libplacebo`) and classic `gpu`, with zero-copy hardware, copy-back, and software decoding.
   - **HDR & Color Pipeline**: HDR10 / HLG playback, selectable tone-mapping curves (`Spline`, `BT.2390`, `BT.2446a`), inverse tone mapping (`gpu-next`), interpolation, 4-level debanding, deinterlacing, and brightness/contrast/saturation calibration.
   - **Custom Shaders & `mpv.conf`**: Import and stack custom `.glsl` shaders in order with live hot-switching (and automatic copy-back handling), plus a built-in `mpv.conf` editor that highlights UI keys overridden by your config.
   - **Display & Geometry**: Seamless content refresh-rate matching (Android 11+), horizontal mirror flip, 5 aspect modes (`Fit`, `Crop`, `Stretch`, `16:9`, `4:3`), and multi-edition / program switching.

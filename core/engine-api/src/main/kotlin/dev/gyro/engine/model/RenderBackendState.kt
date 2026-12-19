@@ -26,6 +26,4 @@ data class RenderBackendState(
     val active: RenderBackendMode = RenderBackendMode.GPU,
     /** 创建失败时的事实；`null` 表示没有待处理失败。 */
     val failure: RenderBackendFailure? = null,
-    /** 自动档本次回退为 gpu（仅提示，不代表失败）。 */
-    val fellBack: Boolean = false,
 )

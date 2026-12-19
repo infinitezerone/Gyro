@@ -437,13 +437,11 @@ class GyroPlayerEngine(
         val failureCode = facts.errorCode.takeIf { it != 0 }
         val active = RenderBackendMode.fromNativeCode(facts.active)
         val attempted = RenderBackendMode.fromNativeCode(facts.attempted)
-        val fellBack = facts.fellBack
 
         // 唯一的写入点：下面两个字段只是这份快照的派生视图，不允许单独写。
         _renderBackendState.value = RenderBackendState(
             active = active,
             failure = failureCode?.let { RenderBackendFailure(errorCode = it, attempted = attempted) },
-            fellBack = fellBack,
         )
         if (_engineCoreInfo.value.activeRenderBackend != active) {
             _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = active)

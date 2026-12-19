@@ -355,7 +355,6 @@ fun SettingsContent(
                 val configuredLabel = when (settings.renderBackendMode) {
                     RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
                     RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
-                    RenderBackendMode.AUTO -> stringResource(R.string.settings_engine_render_backend_auto)
                 }
                 val engineCoreSummary = if (engineCoreInfo.mpvVersion.isNotBlank()) {
                     stringResource(

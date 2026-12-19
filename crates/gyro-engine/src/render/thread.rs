@@ -77,7 +77,7 @@ unsafe fn reconcile_render_context(
         return;
     }
     // 后端是创建参数：只在"配置值相对上次尝试发生了变化"时重建一次。
-    // 不用 active 判断，否则回退设备每次 attach 都会重复失败一遍。
+    // 不用 active 判断，否则失败配置在每次 attach 都会重复失败一遍。
     if super::attempted_mpv_renderer() != super::desired_mpv_renderer()
         && strategy.recreate_render_context(mpv_render_ctx)
     {

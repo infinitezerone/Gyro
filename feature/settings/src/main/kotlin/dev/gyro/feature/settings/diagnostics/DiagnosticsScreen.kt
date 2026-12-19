@@ -559,7 +559,6 @@ private fun LogPreviewSection(
 private fun renderBackendLabel(mode: RenderBackendMode): String = when (mode) {
     RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
     RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
-    RenderBackendMode.AUTO -> stringResource(R.string.settings_engine_render_backend_auto)
 }
 
 @Composable

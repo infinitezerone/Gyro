@@ -137,11 +137,10 @@ isn't".
 
 Backend selection (`render/frame.rs`):
 
-- `MPV_RENDERER_AUTO` (the default) tries `gpu-next` and falls back to `gpu` for that creation
-  only; the configured mode is untouched and the event is recorded as a fallback, not a failure.
-- An explicit backend never falls back. `getRenderBackendFailure` carries the mpv error so the UI
-  can offer a switch to `gpu`, and `getAttemptedRenderBackend` tells it which tier actually failed
-  — a `gpu-next` failure is the only one where "switch to gpu" means anything.
+- The selected backend (`gpu` by default, or `gpu-next`) is the only one tried; neither falls back
+  automatically. The backend snapshot carries the mpv error and attempted tier so the UI can
+  surface a failure and offer a switch to `gpu` after a `gpu-next` failure — the only case where
+  "switch to gpu" means anything.
 - `native_set_render_backend` only records the desired backend. It takes effect the next time a
   render context is created; a running session does not re-pick its EGL config, so a change that
   needs 10 extra bits applies on the next surface attach, not immediately.

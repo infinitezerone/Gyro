@@ -208,7 +208,6 @@ open class RealMpvNativeBridge : MpvNativeBridge {
             active = ((packed ushr 8) and 0xFFL).toInt(),
             attempted = ((packed ushr 16) and 0xFFL).toInt(),
             errorCode = (packed ushr 32).toInt(),
-            fellBack = ((packed ushr 24) and 1L) == 1L,
             contextReady = ((packed ushr 25) and 1L) == 1L,
         )
     }

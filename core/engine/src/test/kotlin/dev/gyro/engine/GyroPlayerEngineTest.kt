@@ -745,16 +745,14 @@ class GyroPlayerEngineTest {
     fun testReleaseClearsRenderBackendSessionState() {
         engine.attachSurface(Any())
         fakeBridge.attemptedRenderBackendResult =
-            dev.gyro.core.model.RenderBackendMode.AUTO.nativeCode
+            dev.gyro.core.model.RenderBackendMode.GPU_NEXT.nativeCode
         fakeBridge.renderBackendFailureResult = -20
-        fakeBridge.renderBackendFallbackResult = true
         fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
         assertEquals(-20, engine.renderBackendState.value.failure?.errorCode)
 
         engine.release()
 
         assertEquals(null, engine.renderBackendState.value.failure)
-        assertEquals(false, engine.renderBackendState.value.fellBack)
         assertEquals(false, engine.engineCoreInfo.value.isNativeInitialized)
         assertEquals(
             dev.gyro.core.model.RenderBackendMode.GPU,

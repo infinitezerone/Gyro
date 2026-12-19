@@ -75,14 +75,11 @@ import javax.inject.Inject
 sealed interface RenderBackendNotice {
     data object None : RenderBackendNotice
 
-    /** 自动档回退为 gpu：起播提示一次。 */
-    data object FellBack : RenderBackendNotice
-
     /**
-     * 后端创建失败：任何档位失败都要透出，否则就是黑屏且没有任何提示。
+     * 后端创建失败：gpu 或 gpu-next 失败都要透出，否则就是黑屏且没有任何提示。
      *
-     * [canSwitchToGpu] 只在显式 gpu-next 失败时为真——自动档已经把 gpu 也试过了，gpu 档本身
-     * 失败更是无从切换，此时给出"切换到 gpu"只会是无效操作。
+     * [canSwitchToGpu] 只在显式 gpu-next 失败时为真；gpu 档自身失败无从切换，
+     * 此时给出"切换到 gpu"只会是无效操作。
      */
     data class Failed(
         val errorCode: Int,
@@ -90,21 +87,13 @@ sealed interface RenderBackendNotice {
     ) : RenderBackendNotice
 }
 
-/**
- * 后端快照 → 展示状态的纯映射。
- *
- * 失败优先于回退提示：回退成功时 [RenderBackendState.failure] 为 null，两者不会同时成立。
- */
+/** 后端快照 → 展示状态的纯映射。 */
 internal fun renderBackendNoticeOf(state: RenderBackendState): RenderBackendNotice {
-    val failure = state.failure
-    return when {
-        failure != null -> RenderBackendNotice.Failed(
-            errorCode = failure.errorCode,
-            canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
-        )
-        state.fellBack -> RenderBackendNotice.FellBack
-        else -> RenderBackendNotice.None
-    }
+    val failure = state.failure ?: return RenderBackendNotice.None
+    return RenderBackendNotice.Failed(
+        errorCode = failure.errorCode,
+        canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
+    )
 }
 
 private data class PlaybackSessionExtras(

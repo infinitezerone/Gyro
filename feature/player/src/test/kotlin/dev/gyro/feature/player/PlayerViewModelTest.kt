@@ -797,23 +797,6 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun testAutoBackendFailureIsSurfacedWithoutSwitchAction() = runPlayerTest {
-        // 自动档两条路都失败：必须透出失败，但不能给"切换到 gpu"这种无效动作。
-        backgroundScope.launch { viewModel.playbackUiState.collect {} }
-        runCurrent()
-
-        fakeBridge.attemptedRenderBackendResult = RenderBackendMode.AUTO.nativeCode
-        fakeBridge.renderBackendFailureResult = -20
-        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
-        advanceUntilIdle()
-
-        assertEquals(
-            RenderBackendNotice.Failed(errorCode = -20, canSwitchToGpu = false),
-            viewModel.playbackUiState.value.renderBackendNotice,
-        )
-    }
-
-    @Test
     fun testPlaylistPanelStateHydratesAndIgnoresSleepTimerTicks() = runPlayerTest {
         var playlistEmissions = 0
         backgroundScope.launch { viewModel.sheetStates.playlist.collect { playlistEmissions++ } }
@@ -846,21 +829,13 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun testRenderBackendNoticeMappingCoversEveryOutcome() {
-        // 3 档 × 4 结果全部走同一条纯映射，不需要构造 ViewModel 或引擎。
+    fun testRenderBackendNoticeMappingCoversExplicitFailuresAndNone() {
+        // 两种显式后端和空状态全部走同一条纯映射，不需要构造 ViewModel 或引擎。
         assertEquals(
             RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = true),
             renderBackendNoticeOf(
                 RenderBackendState(
                     failure = RenderBackendFailure(-13, RenderBackendMode.GPU_NEXT),
-                )
-            ),
-        )
-        assertEquals(
-            RenderBackendNotice.Failed(errorCode = -20, canSwitchToGpu = false),
-            renderBackendNoticeOf(
-                RenderBackendState(
-                    failure = RenderBackendFailure(-20, RenderBackendMode.AUTO),
                 )
             ),
         )
@@ -871,10 +846,6 @@ class PlayerViewModelTest {
                     failure = RenderBackendFailure(-13, RenderBackendMode.GPU),
                 )
             ),
-        )
-        assertEquals(
-            RenderBackendNotice.FellBack,
-            renderBackendNoticeOf(RenderBackendState(fellBack = true)),
         )
         assertEquals(
             RenderBackendNotice.None,

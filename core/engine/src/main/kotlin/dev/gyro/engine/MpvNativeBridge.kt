@@ -270,13 +270,12 @@ interface MpvNativeBridge {
  * Native 渲染后端事实的一次性快照（`0 = gpu`、`1 = gpu-next`、`2 = 从未尝试`）。
  *
  * 与 domain 层的 `RenderBackendState` 分开命名：这一层只搬运 native 说了什么，不做任何
- * "回退算不算失败"之类的判断。
+ * 状态映射或 UI 判断。
  */
 data class RenderBackendFacts(
     val desired: Int = 0,
     val active: Int = 0,
     val attempted: Int = 2,
     val errorCode: Int = 0,
-    val fellBack: Boolean = false,
     val contextReady: Boolean = false,
 )
