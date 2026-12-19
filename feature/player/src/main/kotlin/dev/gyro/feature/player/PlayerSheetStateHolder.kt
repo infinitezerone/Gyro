@@ -8,11 +8,7 @@ import dev.gyro.core.model.UserSettings
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import java.io.File
 
 /**
@@ -42,8 +38,9 @@ class PlayerSheetPanelStates(
 )
 
 /**
- * feature 层的面板状态持有者：把会话/设置/库状态按面板拆成小 StateFlow，
- * 由 PlayerViewModel 构造和持有；UI 只消费对应面板的 flow，不自行拼装。
+ * 面板状态持有者的组合根：只负责装配各面板组的 [StateFlow]，
+ * 具体 combine/stateIn 逻辑按消费边界拆在 [PlayerQueuePanelStateHolder]、
+ * [PlayerSettingsPanelStateHolder]、[PlayerSubtitlePanelStateHolder] 中。
  */
 internal class PlayerSheetStateHolder(
     scope: CoroutineScope,
@@ -60,50 +57,44 @@ internal class PlayerSheetStateHolder(
     sleepTimerState: StateFlow<PlayerSleepTimerUiState>,
     mpvVersion: String,
 ) {
-    private val started = SharingStarted.WhileSubscribed(5_000)
+    private val queuePanels = PlayerQueuePanelStateHolder(
+        scope = scope,
+        playback = playback,
+        playlistProgress = playlistProgress,
+        timeline = timeline,
+    )
+    private val settingsPanels = PlayerSettingsPanelStateHolder(
+        scope = scope,
+        playback = playback,
+        settings = settings,
+        mediaInfo = mediaInfo,
+        customShaders = customShaders,
+        danmakuState = danmakuState,
+        sleepTimerState = sleepTimerState,
+        mpvVersion = mpvVersion,
+    )
+    private val subtitlePanels = PlayerSubtitlePanelStateHolder(
+        scope = scope,
+        playback = playback,
+        settings = settings,
+        subtitleFolderCoverage = subtitleFolderCoverage,
+        subtitleFonts = subtitleFonts,
+        danmakuState = danmakuState,
+        mediaInfo = mediaInfo,
+        onlineSubtitleState = onlineSubtitleState,
+    )
 
     val states: PlayerSheetPanelStates = PlayerSheetPanelStates(
-        settingsHub = combine(
-            playback,
-            settings,
-            mediaInfo,
-            danmakuState,
-            sleepTimerState,
-        ) { playback, settings, mediaInfo, danmakuState, sleepTimer ->
-            toPlayerSettingsHubUiState(playback, settings, mediaInfo, danmakuState, sleepTimer)
-        }.stateIn<PlayerSettingsHubUiState?>(scope, started, null),
-        videoSettings = combine(playback, customShaders) { playback, customShaders ->
-            toPlayerVideoSettingsPanelUiState(playback, customShaders)
-        }.stateIn<PlayerVideoSettingsPanelUiState?>(scope, started, null),
-        audioSettings = playback
-            .map { toPlayerAudioSettingsPanelUiState(it) }
-            .stateIn<PlayerAudioSettingsPanelUiState?>(scope, started, null),
-        subtitleSettings = combine(
-            playback,
-            settings,
-            subtitleFolderCoverage,
-            subtitleFonts,
-        ) { playback, settings, coverage, fonts ->
-            toPlayerSubtitleSettingsPanelUiState(playback, settings, coverage, fonts)
-        }.stateIn<PlayerSubtitleSettingsPanelUiState?>(scope, started, null),
-        onlineSubtitles = combine(playback, mediaInfo, onlineSubtitleState) { playback, mediaInfo, online ->
-            toPlayerOnlineSubtitlePanelUiState(playback, mediaInfo, online)
-        }.stateIn<PlayerOnlineSubtitlePanelUiState?>(scope, started, null),
-        danmaku = combine(playback, settings, danmakuState, mediaInfo) { playback, settings, danmaku, mediaInfo ->
-            toPlayerDanmakuPanelUiState(playback, settings, danmaku, mediaInfo)
-        }.stateIn<PlayerDanmakuPanelUiState?>(scope, started, null),
-        speed = playback
-            .map { toPlayerSpeedSettingsPanelUiState(it) }
-            .stateIn<PlayerSpeedSettingsPanelUiState?>(scope, started, null),
-        sleepTimer = sleepTimerState.stateIn<PlayerSleepTimerUiState?>(scope, started, null),
-        statsInfo = combine(playback, mediaInfo) { playback, mediaInfo ->
-            toPlayerMediaInfoStatsPanelUiState(playback, mediaInfo, mpvVersion)
-        }.stateIn<PlayerMediaInfoStatsPanelUiState?>(scope, started, null),
-        playlist = combine(playback, playlistProgress, timeline) { playback, progress, timeline ->
-            toPlayerPlaylistPanelUiState(playback, progress, timeline)
-        }.stateIn<PlayerPlaylistPanelUiState?>(scope, started, null),
-        chapters = combine(playback, timeline) { playback, timeline ->
-            toPlayerChaptersPanelUiState(playback, timeline)
-        }.stateIn<PlayerChaptersPanelUiState?>(scope, started, null),
+        settingsHub = settingsPanels.settingsHub,
+        videoSettings = settingsPanels.videoSettings,
+        audioSettings = settingsPanels.audioSettings,
+        subtitleSettings = subtitlePanels.subtitleSettings,
+        onlineSubtitles = subtitlePanels.onlineSubtitles,
+        danmaku = subtitlePanels.danmaku,
+        speed = settingsPanels.speed,
+        sleepTimer = settingsPanels.sleepTimer,
+        statsInfo = settingsPanels.statsInfo,
+        playlist = queuePanels.playlist,
+        chapters = queuePanels.chapters,
     )
 }
