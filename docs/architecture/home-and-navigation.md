@@ -104,7 +104,6 @@ flowchart TB
 |---|---|---|---|
 | `Screen.Home` | — | Home list | `CollectionDetail`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Search`, `Settings` |
 | `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Player`, `RemoteSourceEditor` |
-| `Screen.RemoteSourceEditor` | `val sourceId: String? = null` | Home detail | `RemoteBrowser` |
 | `Screen.History` | — | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
@@ -112,6 +111,7 @@ flowchart TB
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.Settings` | — | Settings list | `AudioSettings`, `BackupRestore`, `Diagnostics`, `FolderManagement`, `GestureSettings`, `MpvConfigEditor`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
 | `Screen.FolderManagement` | — | Home / Settings detail | — |
+| `Screen.RemoteSourceEditor` | `val sourceId: String? = null, val initialType: RemoteSourceType? = null, val browseAfterSave: Boolean = true` | Home / Settings detail | `RemoteBrowser` |
 | `Screen.StorageManagement` | — | Settings detail | — |
 | `Screen.BackupRestore` | — | Settings detail | `RemoteSourceEditor` |
 | `Screen.Diagnostics` | — | Settings detail | — |

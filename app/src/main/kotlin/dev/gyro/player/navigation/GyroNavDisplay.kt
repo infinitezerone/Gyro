@@ -31,6 +31,7 @@ import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
 import dev.gyro.feature.home.HomeScreen
@@ -315,17 +316,24 @@ fun GyroNavDisplay(
                 )
             }
             entry<Screen.RemoteSourceEditor>(
-                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+                metadata = GyroListDetailSceneStrategy.detailPane(
+                    GyroListDetailSceneStrategy.GROUP_HOME,
+                    GyroListDetailSceneStrategy.GROUP_SETTINGS,
+                ),
             ) { editorRoute ->
                 RemoteSourceEditorScreen(
                     onBack = { appState.popBack() },
-                    onSavedAndBrowse = { savedId ->
-                        val browser = Screen.RemoteBrowser(savedId)
-                        if (isTwoPane) {
-                            appState.openHomeDetail(browser, true)
-                        } else {
-                            appState.replaceCurrentWith(browser)
+                    onSavedAndBrowse = if (editorRoute.browseAfterSave) {
+                        { savedId ->
+                            val browser = Screen.RemoteBrowser(savedId)
+                            if (isTwoPane) {
+                                appState.openHomeDetail(browser, true)
+                            } else {
+                                appState.replaceCurrentWith(browser)
+                            }
                         }
+                    } else {
+                        null
                     },
                     onDeleted = {
                         appState.popAfterRemoteSourceDeleted(editorRoute.sourceId)
@@ -339,9 +347,10 @@ fun GyroNavDisplay(
                         }
                     },
                     viewModel = hiltViewModel<RemoteSourceEditorViewModel, RemoteSourceEditorViewModel.Factory>(
-                        key = editorRoute.sourceId ?: "__new_remote_source__",
+                        key = editorRoute.sourceId
+                            ?: "__new_remote_source__${editorRoute.initialType?.name.orEmpty()}",
                     ) { factory ->
-                        factory.create(editorRoute.sourceId)
+                        factory.create(editorRoute.sourceId, editorRoute.initialType)
                     },
                 )
             }
@@ -589,7 +598,12 @@ fun GyroNavDisplay(
                         if (appState.popBack() == null) onFinish()
                     },
                     onAddWebDavSource = {
-                        appState.backStack.add(Screen.RemoteSourceEditor(null))
+                        appState.backStack.add(
+                            Screen.RemoteSourceEditor(
+                                initialType = RemoteSourceType.WEBDAV,
+                                browseAfterSave = false,
+                            ),
+                        )
                     },
                     modifier = Modifier.fillMaxSize()
                 )

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.RemoteSourceType
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -102,10 +103,15 @@ sealed interface Screen : NavKey {
         val initialPath: String? = null,
     ) : Screen
 
-    /** 远程来源编辑页；[sourceId] 为 null 表示新增。 */
+    /**
+     * 远程来源编辑页；[sourceId] 为 null 表示新增，[initialType] 只对新增生效。
+     * [browseAfterSave] 为 false 时新建保存后返回上一页（备份页），为 true 时直接进入远程浏览。
+     */
     @Serializable
     data class RemoteSourceEditor(
         val sourceId: String? = null,
+        val initialType: RemoteSourceType? = null,
+        val browseAfterSave: Boolean = true,
     ) : Screen
 
     /** 播放历史独立浏览页。 */

@@ -3,14 +3,18 @@ package dev.gyro.feature.settings.backup
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -52,6 +57,7 @@ import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.BACKUP_FILE_EXTENSION
 import dev.gyro.core.model.BackupWebDavEntry
@@ -167,6 +173,8 @@ internal fun BackupRestoreContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(GyroDimens.SectionGap),
         ) {
+            item { BackupOverviewSection() }
+
             if (uiState.isBusy) {
                 item {
                     LinearProgressIndicator(
@@ -239,6 +247,70 @@ internal fun BackupRestoreContent(
 }
 
 @Composable
+private fun BackupOverviewSection() {
+    GyroSettingsGroup {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(GyroShapes.Group)
+                        .background(GyroColors.Primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = GyroIcons.Cloud,
+                        contentDescription = null,
+                        tint = GyroColors.PrimaryLight,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.backup_overview_title),
+                        style = GyroTypography.RowTitle.copy(fontWeight = FontWeight.SemiBold),
+                        color = GyroColors.TextPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.backup_overview_summary),
+                        style = GyroTypography.Subtitle,
+                        color = GyroColors.TextSecondary,
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = GyroIcons.Lock,
+                    contentDescription = null,
+                    tint = GyroColors.TextMuted,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = stringResource(R.string.backup_overview_credentials),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextMuted,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun BackupOptionsSection(
     includeFonts: Boolean,
     exportPassphrase: String,
@@ -292,6 +364,7 @@ private fun LocalBackupSection(
         GyroSettingsGroup {
             GyroActionRow(
                 title = stringResource(R.string.backup_export_file),
+                subtitle = stringResource(R.string.backup_export_file_desc),
                 icon = GyroIcons.Save,
                 enabled = !isBusy,
                 onClick = onExportFile,
@@ -299,6 +372,7 @@ private fun LocalBackupSection(
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
             GyroActionRow(
                 title = stringResource(R.string.backup_restore_file),
+                subtitle = stringResource(R.string.backup_restore_file_desc),
                 icon = GyroIcons.FolderOpen,
                 enabled = !isBusy,
                 onClick = onImportFile,
@@ -320,20 +394,23 @@ private fun WebDavBackupSection(
     val context = LocalContext.current
     val selectedSource = uiState.webDavSources.firstOrNull { it.id == uiState.selectedWebDavSourceId }
 
+    val canAddAnotherSource = selectedSource != null
     Column(modifier = Modifier.fillMaxWidth()) {
-        GyroSectionHeader(title = stringResource(R.string.backup_section_webdav))
+        GyroSectionHeader(
+            title = stringResource(R.string.backup_section_webdav),
+            actionLabel = if (canAddAnotherSource) {
+                stringResource(R.string.backup_webdav_add_short)
+            } else {
+                null
+            },
+            onActionClick = if (canAddAnotherSource) onAddWebDavSource else null,
+        )
         GyroSettingsGroup {
             if (selectedSource == null) {
                 GyroActionRow(
-                    title = stringResource(R.string.backup_webdav_no_source_title),
+                    title = stringResource(R.string.backup_webdav_add_source),
                     subtitle = stringResource(R.string.backup_webdav_no_source_desc),
                     icon = GyroIcons.CloudOutline,
-                    onClick = onAddWebDavSource,
-                )
-                GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-                GyroActionRow(
-                    title = stringResource(R.string.backup_webdav_add_source),
-                    icon = GyroIcons.Add,
                     onClick = onAddWebDavSource,
                 )
             } else {
@@ -356,6 +433,11 @@ private fun WebDavBackupSection(
                         label = stringResource(R.string.backup_webdav_dir_label),
                         showClearButton = true,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.backup_webdav_dir_hint),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextMuted,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -489,6 +571,7 @@ private fun RestoreConfirmationDialog(
         manifest.skipProfileCount,
         manifest.shaderCount,
         manifest.fontCount,
+        manifest.externalSubtitleCount,
     )
     val errorText = when (prompt.passphraseError) {
         RestorePassphraseError.REQUIRED -> stringResource(R.string.backup_error_passphrase_required)

@@ -75,14 +75,20 @@ class BackupRestoreViewModel @Inject constructor(
         viewModelScope.launch {
             remoteSourceRepository.observeSources().collect { sources ->
                 val davSources = sources.filter { it.type == RemoteSourceType.WEBDAV }
+                val previousSources = _uiState.value.webDavSources
                 val previousId = _uiState.value.selectedWebDavSourceId
-                val resolvedId = davSources.firstOrNull { it.id == previousId }?.id
+                // A WebDAV server added from this screen becomes the active target on return.
+                val addedId = davSources.firstOrNull { candidate ->
+                    previousSources.none { it.id == candidate.id }
+                }?.id
+                val resolvedId = addedId
+                    ?: davSources.firstOrNull { it.id == previousId }?.id
                     ?: davSources.firstOrNull()?.id
                 _uiState.update { state ->
                     state.copy(
                         webDavSources = davSources,
                         selectedWebDavSourceId = resolvedId,
-                        webDavBackups = if (resolvedId == null) emptyList() else state.webDavBackups,
+                        webDavBackups = if (resolvedId == previousId) state.webDavBackups else emptyList(),
                     )
                 }
                 if (resolvedId != null && resolvedId != previousId) {

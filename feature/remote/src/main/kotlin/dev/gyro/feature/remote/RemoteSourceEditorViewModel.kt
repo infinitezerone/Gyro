@@ -182,14 +182,30 @@ class RemoteSourceEditorViewModel @AssistedInject constructor(
     private val discoverSmbHostsUseCase: DiscoverSmbHostsUseCase,
     private val remoteSourceRepository: RemoteSourceRepository,
     @Assisted val sourceId: String?,
+    @Assisted val initialType: RemoteSourceType? = null,
 ) : ViewModel() {
 
     @AssistedFactory
     interface Factory {
-        fun create(sourceId: String?): RemoteSourceEditorViewModel
+        fun create(
+            sourceId: String?,
+            initialType: RemoteSourceType?,
+        ): RemoteSourceEditorViewModel
     }
 
-    private val _state = MutableStateFlow(RemoteSourceEditorUiState(isNew = sourceId == null))
+    private val _state = MutableStateFlow(
+        RemoteSourceEditorUiState(
+            form = if (sourceId == null && initialType != null) {
+                RemoteSourceForm(
+                    params = RemoteSourceParams.defaultFor(initialType),
+                    port = initialType.defaultPort.toString(),
+                )
+            } else {
+                RemoteSourceForm()
+            },
+            isNew = sourceId == null,
+        ),
+    )
     val state: StateFlow<RemoteSourceEditorUiState> = _state.asStateFlow()
 
     private var existingCreatedAtEpochMs: Long = 0L

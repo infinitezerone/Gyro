@@ -52,6 +52,29 @@ class BackupRestoreViewModelTest {
     }
 
     @Test
+    fun addedWebDavSource_isAutoSelectedAfterReturningToBackup() = runTest {
+        val old = RemoteSource(
+            id = "dav-old",
+            type = RemoteSourceType.WEBDAV,
+            name = "Old NAS",
+            host = "old.local",
+            port = 80,
+            params = RemoteSourceParams.WebDav(),
+        )
+        val repo = FakeRemoteSourceRepository(listOf(old))
+        val vm = BackupRestoreViewModel(FakeBackupRepository(), repo)
+        advanceUntilIdle()
+        assertEquals("dav-old", vm.uiState.value.selectedWebDavSourceId)
+
+        val added = old.copy(id = "dav-new", name = "New NAS", host = "new.local")
+        repo.updateSources(listOf(old, added))
+        advanceUntilIdle()
+
+        assertEquals("dav-new", vm.uiState.value.selectedWebDavSourceId)
+        assertEquals(2, vm.uiState.value.webDavSources.size)
+    }
+
+    @Test
     fun restoreWithEncryptedBackup_surfacesPassphraseErrorsAndAllowsSkipSecrets() = runTest {
         val backupRepo = FakeBackupRepository().apply {
             requiresPassphrase = true
@@ -115,6 +138,10 @@ class BackupRestoreViewModelTest {
         override suspend fun getSource(id: String): RemoteSource? = flow.value.firstOrNull { it.id == id }
         override suspend fun saveSource(source: RemoteSource, preserveExistingPassword: Boolean) = source
         override suspend fun deleteSource(id: String) {}
+
+        fun updateSources(sources: List<RemoteSource>) {
+            flow.value = sources
+        }
     }
 
     private class FakeBackupRepository : BackupRepository {

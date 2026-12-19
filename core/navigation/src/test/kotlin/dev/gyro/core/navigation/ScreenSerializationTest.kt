@@ -3,6 +3,7 @@ package dev.gyro.core.navigation
 import android.net.TestUri
 import android.net.Uri
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.RemoteSourceType
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -76,6 +77,12 @@ class ScreenSerializationTest {
             // 非 LOCAL 作用域也必须完整往返，否则 Navigation 3 保存/恢复后会退回本地搜索。
             Screen.Search(scope = SearchScope.PLAYLIST),
             Screen.Search(FolderId("ms:Anime"), SearchScope.PLAYLIST),
+            Screen.RemoteSourceEditor(),
+            Screen.RemoteSourceEditor(sourceId = "dav-1"),
+            Screen.RemoteSourceEditor(
+                initialType = RemoteSourceType.WEBDAV,
+                browseAfterSave = false,
+            ),
         )
 
         for (route in routes) {
