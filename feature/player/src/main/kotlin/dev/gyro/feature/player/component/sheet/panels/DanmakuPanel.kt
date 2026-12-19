@@ -88,6 +88,7 @@ internal fun DanmakuPanelContent(
     var showCandidatePicker by remember { mutableStateOf(false) }
     var showServiceDialog by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val onlineConfigured = state.danmakuConfig.isConfigured
 
     val submitSearch = {
         keyboard?.hide()
@@ -124,43 +125,51 @@ internal fun DanmakuPanelContent(
 
                         GyroGroupDivider()
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            GyroSearchBar(
-                                query = queryText,
-                                onQueryChange = { queryText = it },
-                                placeholder = stringResource(R.string.danmaku_search_hint),
-                                onSubmit = submitSearch,
-                                modifier = Modifier.weight(1f),
-                            )
-                            val searchEnabled = !danmaku.isLoading && queryText.isNotBlank()
-                            Box(
+                        if (onlineConfigured) {
+                            Row(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f)
-                                        else GyroColors.SurfaceVariant,
-                                    )
-                                    .clickable(enabled = searchEnabled, onClick = submitSearch),
-                                contentAlignment = Alignment.Center,
+                                    .fillMaxWidth()
+                                    .padding(horizontal = GyroDimens.ContentInset, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = GyroIcons.Search,
-                                    contentDescription = stringResource(R.string.danmaku_search_action),
-                                    tint = if (searchEnabled) GyroColors.PrimaryLight else GyroColors.TextMuted,
-                                    modifier = Modifier.size(20.dp),
+                                GyroSearchBar(
+                                    query = queryText,
+                                    onQueryChange = { queryText = it },
+                                    placeholder = stringResource(R.string.danmaku_search_hint),
+                                    onSubmit = submitSearch,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                val searchEnabled = !danmaku.isLoading && queryText.isNotBlank()
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (searchEnabled) GyroColors.Primary.copy(alpha = 0.22f)
+                                            else GyroColors.SurfaceVariant,
+                                        )
+                                        .clickable(enabled = searchEnabled, onClick = submitSearch),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = GyroIcons.Search,
+                                        contentDescription = stringResource(R.string.danmaku_search_action),
+                                        tint = if (searchEnabled) GyroColors.PrimaryLight else GyroColors.TextMuted,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
+                        } else {
+                            GyroActionRow(
+                                title = stringResource(R.string.danmaku_configure_service),
+                                icon = GyroIcons.Settings,
+                                onClick = { showServiceDialog = true },
+                            )
                         }
 
                         val candidates = danmaku.match?.candidates.orEmpty()
-                        if (candidates.isNotEmpty()) {
+                        if (onlineConfigured && candidates.isNotEmpty()) {
                             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                             GyroNavigationRow(
                                 title = stringResource(R.string.danmaku_pick_episode_fmt, candidates.size),
@@ -336,9 +345,10 @@ internal fun DanmakuPanelContent(
                     title = stringResource(R.string.danmaku_service_title),
                     subtitle = stringResource(R.string.danmaku_service_subtitle),
                     icon = GyroIcons.Settings,
-                    value = state.danmakuConfig.effectiveEndpoint
+                    value = state.danmakuConfig.configuredEndpoint
                         .removePrefix("https://")
-                        .removePrefix("http://"),
+                        .removePrefix("http://")
+                        .ifBlank { stringResource(R.string.danmaku_service_unconfigured) },
                     onClick = { showServiceDialog = true },
                 )
             }
@@ -392,7 +402,13 @@ private fun DanmakuStatusRow(state: PlayerDanmakuPanelUiState) {
                 val primaryText = when {
                     danmaku.errorMessage != null -> danmaku.errorMessage
                     danmaku.items.isEmpty() && danmaku.sourceType == DanmakuSourceType.NONE ->
-                        stringResource(R.string.danmaku_status_empty)
+                        stringResource(
+                            if (state.danmakuConfig.isConfigured) {
+                                R.string.danmaku_status_empty
+                            } else {
+                                R.string.danmaku_status_unconfigured
+                            },
+                        )
                     else -> {
                         val label = danmaku.sourceLabel.ifBlank {
                             if (danmaku.sourceType == DanmakuSourceType.LOCAL_XML) {

@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,6 +51,20 @@ class DandanplayClientTest {
         assertEquals("myApp", headers["X-AppId"])
         assertEquals("1700000000", headers["X-Timestamp"])
         assertEquals(expectedSig, headers["X-Signature"])
+    }
+
+    @Test
+    fun blankEndpoint_doesNotSendRequestsAndReportsNotConfigured() = runBlocking {
+        val config = DanmakuConfig()
+
+        val search = client.searchEpisodes(config, "Test")
+        val comments = client.fetchComments(config, episodeId = 1L)
+
+        assertTrue(search is DandanSearchOutcome.Error)
+        assertFalse((search as DandanSearchOutcome.Error).authRequired)
+        assertTrue(comments is DandanCommentsOutcome.Error)
+        assertFalse((comments as DandanCommentsOutcome.Error).authRequired)
+        assertEquals(0, server.requestCount)
     }
 
     @Test

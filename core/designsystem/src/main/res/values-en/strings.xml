@@ -859,7 +859,9 @@
     <string name="danmaku_section_display">Display &amp; Filters</string>
     <string name="danmaku_section_service">Service Config</string>
     <string name="danmaku_status_loading">Matching and loading danmaku…</string>
-    <string name="danmaku_status_empty">No danmaku loaded (search or import local XML)</string>
+    <string name="danmaku_status_empty">No danmaku loaded (search online or import local XML)</string>
+    <string name="danmaku_status_unconfigured">Online danmaku is not configured; load a local XML file instead</string>
+    <string name="danmaku_configure_service">Configure online danmaku</string>
     <string name="danmaku_status_count_fmt">%1$s · %2$d items</string>
     <string name="danmaku_status_xml_label">Local XML</string>
     <string name="danmaku_match_auto">Auto</string>
@@ -883,13 +885,14 @@
     <string name="danmaku_filter_scroll">Scrolling</string>
     <string name="danmaku_filter_top">Top fixed</string>
     <string name="danmaku_filter_bottom">Bottom fixed</string>
-    <string name="danmaku_service_title">Dandanplay Service</string>
-    <string name="danmaku_service_subtitle">Custom endpoint or Open Platform keys</string>
-    <string name="danmaku_service_hint">Defaults to https://api.dandanplay.net when blank</string>
+    <string name="danmaku_service_title">Online Danmaku Service</string>
+    <string name="danmaku_service_subtitle">Your own compatible endpoint; official Dandanplay needs AppId and AppSecret</string>
+    <string name="danmaku_service_hint">No Dandanplay credentials are bundled. Official access requires your own AppId and AppSecret; a compatible endpoint such as danmu_api also works. No requests are sent while the endpoint is blank.</string>
+    <string name="danmaku_service_unconfigured">Not configured</string>
     <string name="danmaku_endpoint_label">API endpoint</string>
-    <string name="danmaku_appid_label">AppId (optional)</string>
-    <string name="danmaku_appsecret_label">AppSecret (optional)</string>
-    <string name="danmaku_reset_endpoint">Reset to default</string>
+    <string name="danmaku_endpoint_placeholder">https://api.example.com</string>
+    <string name="danmaku_appid_label">AppId</string>
+    <string name="danmaku_appsecret_label">AppSecret</string>
     <string name="danmaku_summary_count_fmt">%1$d items</string>
 
 </resources>

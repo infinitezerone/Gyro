@@ -2,7 +2,6 @@ package dev.gyro.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -56,7 +55,7 @@ fun DanmakuServiceConfigDialog(
                     value = endpoint,
                     onValueChange = { endpoint = it },
                     label = stringResource(R.string.danmaku_endpoint_label),
-                    placeholder = DanmakuConfig.DEFAULT_ENDPOINT,
+                    placeholder = stringResource(R.string.danmaku_endpoint_placeholder),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -75,11 +74,6 @@ fun DanmakuServiceConfigDialog(
                     isPassword = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { endpoint = "" }) {
-                        Text(text = stringResource(R.string.danmaku_reset_endpoint))
-                    }
-                }
             }
         },
         confirmButton = {

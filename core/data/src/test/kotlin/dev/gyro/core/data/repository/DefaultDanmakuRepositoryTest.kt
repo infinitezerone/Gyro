@@ -135,6 +135,34 @@ class DefaultDanmakuRepositoryTest {
     }
 
     @Test
+    fun loadForMedia_withoutEndpointUsesNoOnlineService() = runBlocking {
+        val result = repository.loadForMedia(
+            mediaUri = "content://media/external/video/99",
+            mediaTitle = "[SubsPlease] Frieren - 04 [1080p].mkv",
+            config = DanmakuConfig(),
+        )
+
+        assertEquals(DanmakuSourceType.NONE, result.sourceType)
+        assertTrue(result.items.isEmpty())
+        assertNull(result.errorMessage)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun searchAndLoad_withoutEndpointMakesNoRequest() = runBlocking {
+        val result = repository.searchAndLoad(
+            mediaUri = "content://media/external/video/99",
+            query = "Frieren",
+            episode = null,
+            config = DanmakuConfig(),
+        )
+
+        assertTrue(result.items.isEmpty())
+        assertEquals(DanmakuSourceType.NONE, result.sourceType)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun loadFromCandidate_marksUserOverride() = runBlocking {
         server.enqueue(
             MockResponse()

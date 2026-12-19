@@ -72,7 +72,10 @@ class DandanplayClient @Inject constructor(
         if (cleanQuery.isEmpty()) {
             return@withContext DandanSearchOutcome.Success(emptyList())
         }
-        val endpoint = config.effectiveEndpoint
+        val endpoint = config.configuredEndpoint
+        if (endpoint.isBlank()) {
+            return@withContext DandanSearchOutcome.Error("Danmaku service is not configured")
+        }
         val baseUrl = "$endpoint$SEARCH_EPISODES_PATH".toHttpUrlOrNull()
             ?: return@withContext DandanSearchOutcome.Error("Invalid danmaku endpoint: $endpoint")
 
@@ -130,7 +133,10 @@ class DandanplayClient @Inject constructor(
         if (episodeId <= 0L) {
             return@withContext DandanCommentsOutcome.Error("Invalid episodeId: $episodeId")
         }
-        val endpoint = config.effectiveEndpoint
+        val endpoint = config.configuredEndpoint
+        if (endpoint.isBlank()) {
+            return@withContext DandanCommentsOutcome.Error("Danmaku service is not configured")
+        }
         val path = "$COMMENT_PATH_PREFIX$episodeId"
         val baseUrl = "$endpoint$path".toHttpUrlOrNull()
             ?: return@withContext DandanCommentsOutcome.Error("Invalid danmaku endpoint: $endpoint")

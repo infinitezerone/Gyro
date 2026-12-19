@@ -29,8 +29,9 @@ data class DanmakuItem(
 /**
  * 弹弹play 聚合弹幕服务配置。
  *
- * - [endpoint] 留空时回退至 [DEFAULT_ENDPOINT]，支持自定义代理或兼容端点（如 `danmu_api`）。
- * - [appId] / [appSecret] 为可选开放平台凭据（仅用于本地计算 SHA256 签名请求头）。
+ * - [endpoint] 由用户自行填写兼容服务地址；留空表示未配置，不自动访问任何内置在线服务。
+ * - [appId] / [appSecret] 为开放平台凭据（仅用于本地计算 SHA256 签名请求头），弹弹play
+ *   官方接口要求自行申请后填写。
  */
 @Serializable
 data class DanmakuConfig(
@@ -38,15 +39,14 @@ data class DanmakuConfig(
     val appId: String = "",
     val appSecret: String = "",
 ) {
-    val effectiveEndpoint: String
-        get() = endpoint.trim().ifBlank { DEFAULT_ENDPOINT }.removeSuffix("/")
+    val configuredEndpoint: String
+        get() = endpoint.trim().removeSuffix("/")
+
+    val isConfigured: Boolean
+        get() = configuredEndpoint.isNotEmpty()
 
     val hasCredentials: Boolean
         get() = appId.isNotBlank() && appSecret.isNotBlank()
-
-    companion object {
-        const val DEFAULT_ENDPOINT = "https://api.dandanplay.net"
-    }
 }
 
 /**

@@ -309,11 +309,11 @@ fun SubtitleSettingsContent(
                             title = stringResource(R.string.danmaku_service_title),
                             subtitle = stringResource(R.string.danmaku_service_subtitle),
                             icon = GyroIcons.Cloud,
-                            value = settings.danmakuConfig.effectiveEndpoint
+                            value = settings.danmakuConfig.configuredEndpoint
                                 .removePrefix("https://")
-                                .removePrefix("http://"),
-                            valueHighlighted = settings.danmakuConfig.endpoint.isNotBlank() ||
-                                settings.danmakuConfig.hasCredentials,
+                                .removePrefix("http://")
+                                .ifBlank { stringResource(R.string.danmaku_service_unconfigured) },
+                            valueHighlighted = settings.danmakuConfig.isConfigured,
                             onClick = { showDanmakuServiceDialog = true },
                         )
                     }

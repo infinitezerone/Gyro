@@ -54,7 +54,7 @@ class DefaultDanmakuRepository @Inject constructor(
             }
         }
 
-        if (existing != null && existing.dandanEpisodeId != null && existing.dandanEpisodeId!! > 0L) {
+        if (config.isConfigured && existing != null && existing.dandanEpisodeId != null && existing.dandanEpisodeId!! > 0L) {
             val boundCandidate = DanmakuEpisodeCandidate(
                 animeId = existing.dandanAnimeId ?: 0L,
                 animeTitle = existing.dandanAnimeTitle.orEmpty(),
@@ -74,6 +74,11 @@ class DefaultDanmakuRepository @Inject constructor(
             if (xmlResult.items.isNotEmpty() || xmlResult.errorMessage == null) {
                 return xmlResult.copy(timeOffsetMs = offsetMs)
             }
+        }
+
+        // No endpoint means no implicit online service: local XML still loads, but no network search.
+        if (!config.isConfigured) {
+            return DanmakuResult(items = emptyList(), timeOffsetMs = offsetMs)
         }
 
         val rawTitle = mediaTitle?.takeIf { it.isNotBlank() }
@@ -105,6 +110,9 @@ class DefaultDanmakuRepository @Inject constructor(
         }
         val offsetMs = runCatching { withContext(ioDispatcher) { bindingDao?.get(mediaUri)?.timeOffsetMs } }
             .getOrNull() ?: 0L
+        if (!config.isConfigured) {
+            return DanmakuResult(items = emptyList(), timeOffsetMs = offsetMs)
+        }
         val parsed = if (episode == null) SubtitleQueryParser.parse(clean) else null
         val effectiveQuery = parsed?.title?.takeIf { it.isNotBlank() } ?: clean
         val effectiveEpisode = episode ?: parsed?.episode
@@ -122,6 +130,9 @@ class DefaultDanmakuRepository @Inject constructor(
         allCandidates: List<DanmakuEpisodeCandidate>,
         config: DanmakuConfig,
     ): DanmakuResult {
+        if (!config.isConfigured) {
+            return DanmakuResult(items = emptyList())
+        }
         val existingOffset = withContext(ioDispatcher) {
             val prev = runCatching { bindingDao?.get(mediaUri) }.getOrNull()
             val offset = prev?.timeOffsetMs ?: 0L
