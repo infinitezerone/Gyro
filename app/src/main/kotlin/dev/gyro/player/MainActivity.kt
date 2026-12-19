@@ -209,9 +209,6 @@ class MainActivity : AppCompatActivity() {
                                     },
                                     onPlayerExited = {
                                         viewModel.onPlayerDestinationRemoved()
-                                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                        }
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )

@@ -2,7 +2,9 @@ package dev.gyro.feature.player.component
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
+import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -243,6 +245,8 @@ internal fun PlayerSystemEffects(
             videoWidth = videoWidth,
             videoHeight = videoHeight,
             geometryReady = geometryReady,
+            autoRotateEnabled = isAutoRotateEnabled(act),
+            entryOrientation = playerState.orientationOnEntry,
         ) ?: return@LaunchedEffect
         if (act.requestedOrientation != targetOrientation) {
             act.requestedOrientation = targetOrientation
@@ -256,7 +260,10 @@ internal fun PlayerSystemEffects(
             if (!act.isChangingConfigurations &&
                 act.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             ) {
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                act.requestedOrientation = resolvePlayerExitOrientation(
+                    autoRotateEnabled = isAutoRotateEnabled(act),
+                    entryOrientation = playerState.orientationOnEntry,
+                )
             }
         }
     }
@@ -347,8 +354,14 @@ internal fun resolveRequestedOrientation(
     videoWidth: Int,
     videoHeight: Int,
     geometryReady: Boolean,
+    autoRotateEnabled: Boolean = true,
+    entryOrientation: Int = Configuration.ORIENTATION_PORTRAIT,
 ): Int? = when (policy) {
-    PlaybackOrientation.SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    PlaybackOrientation.SYSTEM -> if (autoRotateEnabled) {
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    } else {
+        lockedScreenOrientation(entryOrientation)
+    }
     PlaybackOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     PlaybackOrientation.BY_VIDEO -> {
         if (!geometryReady || videoWidth <= 0 || videoHeight <= 0) {
@@ -360,3 +373,30 @@ internal fun resolveRequestedOrientation(
         }
     }
 }
+
+/**
+ * With auto-rotate off, clearing the request leaves Android on its system rotation lock, which a
+ * forced player landscape may have changed to landscape. Restore the pre-player orientation instead.
+ */
+internal fun resolvePlayerExitOrientation(
+    autoRotateEnabled: Boolean,
+    entryOrientation: Int,
+): Int = if (autoRotateEnabled) {
+    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+} else {
+    lockedScreenOrientation(entryOrientation)
+}
+
+private fun lockedScreenOrientation(entryOrientation: Int): Int =
+    if (entryOrientation == Configuration.ORIENTATION_LANDSCAPE) {
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+internal fun isAutoRotateEnabled(activity: Activity): Boolean =
+    Settings.System.getInt(
+        activity.contentResolver,
+        Settings.System.ACCELEROMETER_ROTATION,
+        0,
+    ) != 0

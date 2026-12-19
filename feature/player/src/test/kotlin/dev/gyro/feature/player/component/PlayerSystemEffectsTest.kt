@@ -1,5 +1,8 @@
 package dev.gyro.feature.player.component
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import dev.gyro.core.model.PlaybackOrientation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -74,5 +77,56 @@ class PlayerSystemEffectsTest {
         )
 
         assertEquals(2, selected?.modeId)
+    }
+
+    @Test
+    fun `auto rotate off restores the orientation the player opened with after exit`() {
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            resolvePlayerExitOrientation(
+                autoRotateEnabled = false,
+                entryOrientation = Configuration.ORIENTATION_PORTRAIT,
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolvePlayerExitOrientation(
+                autoRotateEnabled = false,
+                entryOrientation = Configuration.ORIENTATION_LANDSCAPE,
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            resolvePlayerExitOrientation(
+                autoRotateEnabled = true,
+                entryOrientation = Configuration.ORIENTATION_PORTRAIT,
+            ),
+        )
+    }
+
+    @Test
+    fun `system orientation keeps pre-player lock while auto rotate is off`() {
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            resolveRequestedOrientation(
+                policy = PlaybackOrientation.SYSTEM,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+                autoRotateEnabled = false,
+                entryOrientation = Configuration.ORIENTATION_PORTRAIT,
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            resolveRequestedOrientation(
+                policy = PlaybackOrientation.SYSTEM,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                geometryReady = true,
+                autoRotateEnabled = true,
+                entryOrientation = Configuration.ORIENTATION_PORTRAIT,
+            ),
+        )
     }
 }
