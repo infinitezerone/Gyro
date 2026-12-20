@@ -2,6 +2,7 @@ package dev.gyro.core.data.thumbnail
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri as AndroidUri
 import coil3.ImageLoader
@@ -22,6 +23,7 @@ import coil3.video.VideoFrameDecoder
 import dev.gyro.core.data.repository.isLocalThumbnailScheme
 import dev.gyro.core.data.repository.isLocalThumbnailUri
 import java.io.File
+import java.io.FileOutputStream
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadFactory
@@ -111,14 +113,29 @@ object VideoThumbnailLoader {
     /**
      * Decodes local file URI videos directly with [MediaMetadataRetriever] instead of relying on
      * Coil's MIME-based [VideoFrameDecoder] routing. This works for extensionless downloads and
-     * containers such as MPEG-TS that the Coil video decoder may reject.
+     * containers such as MPEG-TS that the Coil video decoder may reject. Decoded frames are also
+     * persisted in Coil's disk cache so cold starts do not re-run MediaCodec extraction.
      */
-    internal class LocalVideoFileFetcher(private val uri: CoilUri) : Fetcher {
+    internal class LocalVideoFileFetcher(
+        private val uri: CoilUri,
+        private val diskCache: DiskCache?,
+    ) : Fetcher {
         override suspend fun fetch(): FetchResult? {
             val path = uri.toAndroidUri().path ?: return null
             val file = File(path)
             if (!file.isFile) return null
+            val cacheKey = diskCacheKey(file)
+            if (diskCache != null) {
+                readFromDiskCache(diskCache, cacheKey)?.let { cached ->
+                    return ImageFetchResult(
+                        image = cached.asImage(),
+                        isSampled = true,
+                        dataSource = DataSource.DISK,
+                    )
+                }
+            }
             val bitmap = extractLocalVideoFrame(file) ?: return null
+            if (diskCache != null) writeToDiskCache(diskCache, cacheKey, bitmap)
             return ImageFetchResult(
                 image = bitmap.asImage(),
                 isSampled = true,
@@ -129,8 +146,13 @@ object VideoThumbnailLoader {
         class Factory : Fetcher.Factory<CoilUri> {
             override fun create(data: CoilUri, options: Options, imageLoader: ImageLoader): Fetcher? {
                 if (data.scheme != "file") return null
-                return LocalVideoFileFetcher(data)
+                return LocalVideoFileFetcher(data, imageLoader.diskCache)
             }
+        }
+
+        companion object {
+            internal fun diskCacheKey(file: File): String =
+                "local_video_thumb:${file.absolutePath}:${file.length()}:${file.lastModified()}"
         }
     }
 
@@ -158,6 +180,25 @@ object VideoThumbnailLoader {
 private const val LOCAL_VIDEO_FRAME_PERCENT = 0.1
 private const val LOCAL_FRAME_WIDTH = 320
 private const val LOCAL_FRAME_HEIGHT = 180
+private const val LOCAL_THUMB_JPEG_QUALITY = 82
+
+private fun readFromDiskCache(cache: DiskCache, key: String): Bitmap? = runCatching {
+    cache.openSnapshot(key)?.use { snapshot ->
+        BitmapFactory.decodeFile(snapshot.data.toFile().absolutePath)
+    }
+}.getOrNull()
+
+private fun writeToDiskCache(cache: DiskCache, key: String, bitmap: Bitmap) {
+    val editor = runCatching { cache.openEditor(key) }.getOrNull() ?: return
+    try {
+        FileOutputStream(editor.data.toFile()).use { output ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, LOCAL_THUMB_JPEG_QUALITY, output)
+        }
+        editor.commit()
+    } catch (_: Throwable) {
+        runCatching { editor.abort() }
+    }
+}
 
 private fun extractLocalVideoFrame(file: File): Bitmap? =
     LocalTsFrameExtractor.extract(file) ?: extractFrameWithRetriever(file)
