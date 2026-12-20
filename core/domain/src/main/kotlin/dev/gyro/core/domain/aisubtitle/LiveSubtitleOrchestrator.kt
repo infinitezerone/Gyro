@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /**
@@ -52,6 +53,8 @@ class LiveSubtitleOrchestrator(
         const val CUE_GAP_MS = 50L
         const val EXTRACT_RETRY_BACKOFF_MS = 500L
         val TRANSLATION_RETRY_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
+        const val LOCAL_BATCH_WAIT_MS = 250L
+        const val LOCAL_BATCH_MIN_LEAD_MS = 1_500L
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -268,12 +271,7 @@ class LiveSubtitleOrchestrator(
                 waiting.remove(ready)
             }
             val playhead = playheadMs
-            val eligible = cache.snapshotCommittedCues()
-                .filter {
-                    it.translatedText.isNullOrBlank() &&
-                        SubtitleTextPreprocessor.isTranslatable(it.originalText) &&
-                        (it.startMs to it.originalText) !in waiting
-                }
+            var eligible = eligibleTranslations(waiting)
             if (eligible.isEmpty()) {
                 val closed = select<Boolean> {
                     signals.onReceiveCatching { it.isClosed }
@@ -284,6 +282,10 @@ class LiveSubtitleOrchestrator(
                 }
                 if (closed) return@coroutineScope
                 continue
+            }
+            if (!firstRequest && translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                eligible = awaitLocalBatch(eligible, waiting, signals, context.config.chunkDurationMs)
+                if (eligible.isEmpty()) continue
             }
             // Give overdue lines a turn while keeping the current and upcoming lines first.
             val (pending, usePast) = selectTranslationBatch(
@@ -314,6 +316,34 @@ class LiveSubtitleOrchestrator(
             }
             scheduleTranslationRetries(pending, successful, failures, waiting, retryReady, this)
         }
+    }
+
+    private fun eligibleTranslations(waiting: Set<Pair<Long, String>>): List<LiveSubtitleCue> =
+        cache.snapshotCommittedCues().filter {
+            it.translatedText.isNullOrBlank() &&
+                SubtitleTextPreprocessor.isTranslatable(it.originalText) &&
+                (it.startMs to it.originalText) !in waiting
+        }
+
+    private suspend fun awaitLocalBatch(
+        initial: List<LiveSubtitleCue>,
+        waiting: Set<Pair<Long, String>>,
+        signals: Channel<Unit>,
+        durationMs: Long,
+    ): List<LiveSubtitleCue> {
+        val first = initial.minByOrNull { it.startMs } ?: return initial
+        if (initial.size >= 3 || first.startMs - playheadMs < LOCAL_BATCH_MIN_LEAD_MS) return initial
+        var available = initial
+        withTimeoutOrNull(LOCAL_BATCH_WAIT_MS) {
+            while (available.size < 3) {
+                if (signals.receiveCatching().isClosed) break
+                available = eligibleTranslations(waiting)
+                val earliest = available.minOfOrNull { it.startMs } ?: break
+                if (earliest - playheadMs < LOCAL_BATCH_MIN_LEAD_MS) break
+                if (available.count { it.startMs - earliest < durationMs.coerceAtLeast(1L) } >= 3) break
+            }
+        }
+        return available
     }
 
     private fun selectTranslationBatch(

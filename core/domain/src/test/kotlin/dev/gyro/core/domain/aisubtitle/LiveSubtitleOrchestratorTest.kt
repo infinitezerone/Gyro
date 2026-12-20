@@ -14,6 +14,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,6 +23,50 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveSubtitleOrchestratorTest {
+
+    @Test
+    fun localTranslationBrieflyCombinesOnlyUpcomingCues() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val batches = mutableListOf<List<String>>()
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String, audioTrackIndex: Int?, fromMs: Long, maxDurationMs: Long,
+            ): AudioPcmSegment? = null
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                emptyList<LiveSubtitleCue>()
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "local"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>, contextHistory: List<LiveSubtitleCue>, targetLanguage: String,
+            ): List<LiveSubtitleCue> {
+                batches += cues.map { it.originalText }
+                return cues.map { it.copy(translatedText = "译") }
+            }
+        }
+        val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
+        orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
+        orchestrator.hydrate(listOf(LiveSubtitleCue(0, 1000, "first")), emptyList())
+        runCurrent()
+        assertEquals(listOf(listOf("first")), batches)
+        orchestrator.hydrate(listOf(LiveSubtitleCue(5000, 5500, "second")), emptyList())
+        runCurrent()
+        advanceTimeBy(100)
+        orchestrator.hydrate(
+            listOf(LiveSubtitleCue(6000, 6500, "third"), LiveSubtitleCue(7000, 7500, "fourth")), emptyList(),
+        )
+        runCurrent()
+        assertEquals(listOf("second", "third", "fourth"), batches[1])
+        workerScope.cancel()
+    }
 
     @Test
     fun translationRetriesAfterMultipleFailuresWithoutLosingOriginal() = runTest {
