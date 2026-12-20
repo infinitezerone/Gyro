@@ -66,6 +66,7 @@ fun GyroConfirmDialog(
     dismissText: String? = null,
     isDestructive: Boolean = false,
     icon: (@Composable () -> Unit)? = null,
+    messageMaxLines: Int = Int.MAX_VALUE,
 ) {
     GyroAlertDialog(
         onDismissRequest = onDismiss,
@@ -78,7 +79,13 @@ fun GyroConfirmDialog(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        text = { Text(text = message) },
+        text = {
+            Text(
+                text = message,
+                maxLines = messageMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         confirmButton = {
             GyroButton(
                 text = confirmText,

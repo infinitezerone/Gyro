@@ -93,3 +93,8 @@ enum class ResizeMode {
     ASPECT_16_9,
     ASPECT_4_3
 }
+
+/**
+ * Live audio passthrough negotiation state derived from active `AudioDeviceInfo` capabilities.
+ */
+typealias AudioPassthroughStatus = dev.gyro.core.model.AudioPassthroughStatus

@@ -6,6 +6,7 @@ import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.view.Display
 import android.view.Surface
+import androidx.core.graphics.createBitmap
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -16,8 +17,10 @@ import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 import dev.gyro.core.model.SUBTITLE_FONTS_DIR_NAME
 import dev.gyro.core.model.UserSettings
 import dev.gyro.engine.api.controller.RenderController
+import dev.gyro.engine.audio.AndroidAudioOutputProbe
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.audio.AudioFocusController
+import dev.gyro.engine.audio.AudioOutputProbe
 import dev.gyro.engine.audio.GyroAudioFocusManager
 import dev.gyro.engine.config.HwdecValues
 import dev.gyro.engine.config.DecoderResolver
@@ -97,7 +100,11 @@ class GyroPlayerEngine(
     private val eventWorkQueue: SerialTaskQueue = SerialTaskQueue("MpvEvents"),
     override val shaders: ShaderController = ShaderController(bridge, ShaderManager(context), store, ioDispatcher),
     override val geometry: VideoGeometryCoordinator = VideoGeometryCoordinator(bridge, store, eventWorkQueue),
-    override val audio: AudioEffectsController = AudioEffectsController(bridge, store),
+    override val audio: AudioEffectsController = AudioEffectsController(
+        bridge = bridge,
+        store = store,
+        outputProbe = context?.let(::AndroidAudioOutputProbe) ?: AudioOutputProbe.None,
+    ),
     override val video: VideoEffectsController = VideoEffectsController(bridge, store),
     override val trackManager: TrackAndChapterManager = TrackAndChapterManager(bridge, store),
     override val tuning: SyncTuningController = SyncTuningController(bridge, store),
@@ -196,7 +203,6 @@ class GyroPlayerEngine(
         remoteResolver = remoteResolver,
         context = context,
         decoderResolver = decoderResolver,
-        ioDispatcher = ioDispatcher,
         emitFact = { fact -> _facts.tryEmit(fact) },
     )
 
@@ -279,6 +285,9 @@ class GyroPlayerEngine(
         val toneMapping = settings.toneMapping
         val videoScale = settings.videoScalePreset
         val highQuality = settings.highQualityRendering
+        if (previousState.isDefaultsOnly || previousState.settings.verboseLogging != settings.verboseLogging) {
+            setVerboseLogging(settings.verboseLogging)
+        }
         // 下发期望后端；实际生效值等 render thread 建好 context 后由 RENDER_BACKEND 事件回传，
         // 这里不做乐观写入，否则回退时 UI 会先显示成"已切换"。
         bridge.setRenderBackend(settings.renderBackendMode.nativeCode)
@@ -443,13 +452,11 @@ class GyroPlayerEngine(
         val failureCode = facts.errorCode.takeIf { it != 0 }
         val active = RenderBackendMode.fromNativeCode(facts.active)
         val attempted = RenderBackendMode.fromNativeCode(facts.attempted)
-        val fellBack = facts.fellBack
 
         // 唯一的写入点：下面两个字段只是这份快照的派生视图，不允许单独写。
         _renderBackendState.value = RenderBackendState(
             active = active,
             failure = failureCode?.let { RenderBackendFailure(errorCode = it, attempted = attempted) },
-            fellBack = fellBack,
         )
         if (_engineCoreInfo.value.activeRenderBackend != active) {
             _engineCoreInfo.value = _engineCoreInfo.value.copy(activeRenderBackend = active)
@@ -633,7 +640,7 @@ class GyroPlayerEngine(
             ?: geometry.videoDimensions.value.height.toLong()).toInt()
         val (targetWidth, targetHeight) = clampScreenshotDimensions(rawWidth, rawHeight)
             ?: return@withContext null
-        val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(targetWidth, targetHeight)
         if (!bridge.captureFrameIntoBitmap(bitmap, includeSubtitles)) {
             bitmap.recycle()
             return@withContext null
@@ -655,9 +662,66 @@ class GyroPlayerEngine(
         return w to h
     }
 
+    override fun getDiagnosticLogs(): String {
+        val kotlinLogs = dev.gyro.engine.trace.EngineLog.snapshot()
+        val nativeLogs = bridge.getNativeLogs()
+        return buildString {
+            if (kotlinLogs.isNotBlank()) {
+                appendLine("=== Engine (Kotlin) ===")
+                appendLine(kotlinLogs)
+            }
+            if (nativeLogs.isNotBlank()) {
+                if (isNotEmpty()) appendLine()
+                appendLine("=== Native / mpv ===")
+                append(nativeLogs)
+            }
+        }.trimEnd()
+    }
+
+    override fun clearDiagnosticLogs() {
+        dev.gyro.engine.trace.EngineLog.clear()
+        bridge.clearNativeLogs()
+    }
+
+    override fun setVerboseLogging(enabled: Boolean) {
+        bridge.setNativeLogLevel(if (enabled) "v" else "info")
+    }
+
+    override fun getGpuRendererName(): String {
+        return runCatching { bridge.getGpuRenderer() }
+            .getOrDefault("")
+            .takeUnless { it.isBlank() || it == "unknown" }
+            .orEmpty()
+    }
+
+    override fun refreshSubtitleFonts() {
+        trackManager.clearMissingSubtitleFonts()
+        if (!isInitialized.get()) return
+        val fontsDir = context?.let {
+            runCatching { File(it.filesDir, SUBTITLE_FONTS_DIR_NAME).apply { mkdirs() }.absolutePath }
+                .getOrNull()
+        }
+        if (!fontsDir.isNullOrBlank()) {
+            bridge.setPropertyString(MpvOption.SUB_FONTS_DIR.key, fontsDir)
+        }
+        val activeSid = store.current.tracks
+            .firstOrNull { it.type == dev.gyro.engine.model.TrackType.SUBTITLE && it.isSelected }
+            ?.id
+        if (activeSid != null && activeSid > 0) {
+            bridge.setPropertyString("sid", activeSid.toString())
+            bridge.command(arrayOf("sub-reload"))
+        }
+    }
+
+    override fun observeAudioPassthroughStatus(
+        enabled: kotlinx.coroutines.flow.Flow<Boolean>,
+    ): kotlinx.coroutines.flow.Flow<dev.gyro.core.model.AudioPassthroughStatus> =
+        audio.observeAudioPassthroughStatus(enabled)
+
     override fun release() {
         engineJob.cancel()
         eventWorkQueue.clear()
+        audio.release()
         loadCoordinator.release()
         store.batch {
             store.update {

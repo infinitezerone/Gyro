@@ -14,19 +14,6 @@ sealed interface PlaybackFact {
     val decoderInUse: String
 
     /**
-     * A load stopped making observable progress.
-     *
-     * [NoProgressCause.CORE_UNRESPONSIVE] means nothing arrived and the native core failed a
-     * liveness probe — the core is wedged, which is the only case that is not retryable in-process.
-     */
-    data class NoProgress(
-        val cause: NoProgressCause,
-        val waitedMs: Long,
-        override val decoderInUse: String = "",
-        val wedgedUnderHardware: Boolean = false,
-    ) : PlaybackFact
-
-    /**
      * mpv reported `end-file(reason=error)` for the stream or file.
      *
      * This is a neutral termination signal across network timeouts, HTTP errors, demux failures,
@@ -58,13 +45,6 @@ sealed interface PlaybackFact {
  * for the policy) can never disagree about what happened.
  */
 fun PlaybackError.toFact(decoderInUse: String): PlaybackFact = when (this) {
-    is PlaybackError.NoProgress -> PlaybackFact.NoProgress(
-        cause = trigger,
-        waitedMs = waitedMs,
-        decoderInUse = hwdecInUse.ifBlank { decoderInUse },
-        wedgedUnderHardware = wedgedUnderHardware,
-    )
-
     is PlaybackError.PlaybackFailed -> PlaybackFact.EndFileError(
         decoderInUse = decoderInUse,
         detail = message,

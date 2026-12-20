@@ -8,6 +8,7 @@ import dev.gyro.core.domain.model.MediaFeedQuery
 import dev.gyro.core.domain.model.MediaFeedState
 import dev.gyro.core.domain.model.VideoSortOrder
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.MediaFolderSummary
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -52,97 +53,22 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 triggerFlow.drop(1).collect { mediaRepository.requestRefresh() }
             }
 
-            val hiddenFoldersFlow = queryFlow
-                .map { it.hiddenFolders }
-                .distinctUntilChanged()
-
-            val folderNamesFlow = combine(
-                mediaRepository.observeFolderIds(),
-                hiddenFoldersFlow,
-            ) { folders, hidden ->
-                if (hidden.isEmpty()) folders else folders.filterNot { it in hidden }
-            }.distinctUntilChanged()
-
-            val folderSummariesFlow = combine(
-                mediaRepository.observeFolderSummaries(),
-                hiddenFoldersFlow,
-            ) { summaries, hidden ->
-                if (hidden.isEmpty()) summaries else summaries.filterNot { it.folderId in hidden }
-            }.distinctUntilChanged()
+            val hiddenFoldersFlow = queryFlow.map { it.hiddenFolders }.distinctUntilChanged()
+            val folderNamesFlow = observeVisibleFolders(hiddenFoldersFlow)
+            val folderSummariesFlow = observeVisibleFolderSummaries(hiddenFoldersFlow)
 
             // The selected folder can disappear (its last file was deleted, a SAF grant was revoked).
             // Validating it against the live folder list before it reaches SQL keeps a stale
             // selection from filtering the whole library down to nothing.
-            val effectiveQuery = combine(
-                queryFlow,
-                folderNamesFlow,
-            ) { query, folders ->
+            val effectiveQuery = combine(queryFlow, folderNamesFlow) { query, folders ->
                 query.copy(selectedFolder = query.selectedFolder?.takeIf { it in folders })
             }.distinctUntilChanged()
 
-            val windowQuery = effectiveQuery
-                .map { Triple(it.selectedFolder, it.searchQuery, it.hiddenFolders) }
-                .distinctUntilChanged()
-
-            // Each result is shipped together with the request that produced it. Combining the rows
-            // with the *current* query instead let the new folder select one frame before SQL
-            // answered, so entering a folder briefly rendered the previous list under the new header.
-            val filteredFlow = effectiveQuery
-                .map {
-                    WindowRequest(
-                        folder = it.selectedFolder,
-                        search = it.searchQuery,
-                        sort = it.sortOrder,
-                        loadedPages = it.loadedPages,
-                        hiddenFolders = it.hiddenFolders,
-                    )
-                }
-                .distinctUntilChanged()
-                .flatMapLatest { request ->
-                    mediaRepository.observeFiltered(
-                        folder = request.folder,
-                        search = request.search,
-                        sort = request.sort.toMediaSort(),
-                        limit = MEDIA_PAGE_SIZE * request.loadedPages,
-                        offset = 0,
-                        excludedFolders = if (request.folder == null) request.hiddenFolders else emptySet(),
-                    ).map { rows -> request to rows }
-                }
-
-            val totalFlow = windowQuery
-                .flatMapLatest { (folder, search, hidden) ->
-                    mediaRepository.observeFilteredCount(
-                        folder = folder,
-                        search = search,
-                        excludedFolders = if (folder == null) hidden else emptySet(),
-                    )
-                }
-
-            val feedFlow = combine(
-                mediaRepository.observeVideos(),
-                filteredFlow,
-                totalFlow,
-                combine(folderSummariesFlow, folderNamesFlow, ::Pair),
-            ) { videos, window, total, (folderSummaries, folderNames) ->
-                val (request, filtered) = window
-                if (videos == null) {
-                    // Nothing scanned yet: report "unknown" rather than an empty library.
-                    null
-                } else {
-                    MediaFeedState.Ready(
-                        // The loaded window doubles as the playback queue: both describe "what the
-                        // user is looking at", and growing the page is what extends either.
-                        rawVideos = filtered,
-                        filteredVideos = filtered,
-                        folders = folderNames,
-                        effectiveSelectedFolder = request.folder,
-                        sortOrder = request.sort,
-                        totalCount = total,
-                        hasMore = total > filtered.size,
-                        folderSummaries = folderSummaries,
-                    )
-                }
-            }.distinctUntilChanged()
+            val feedFlow = buildReadyFeedFlow(
+                effectiveQuery = effectiveQuery,
+                folderNamesFlow = folderNamesFlow,
+                folderSummariesFlow = folderSummariesFlow,
+            )
 
             emitAll(
                 combine(
@@ -153,6 +79,87 @@ class ObserveMediaFeedUseCase @Inject constructor(
                 }
             )
         }
+    }
+
+    private fun observeVisibleFolders(hiddenFoldersFlow: Flow<Set<FolderId>>): Flow<List<FolderId>> =
+        combine(mediaRepository.observeFolderIds(), hiddenFoldersFlow) { folders, hidden ->
+            if (hidden.isEmpty()) folders else folders.filterNot { it in hidden }
+        }.distinctUntilChanged()
+
+    private fun observeVisibleFolderSummaries(
+        hiddenFoldersFlow: Flow<Set<FolderId>>,
+    ): Flow<List<MediaFolderSummary>> =
+        combine(mediaRepository.observeFolderSummaries(), hiddenFoldersFlow) { summaries, hidden ->
+            if (hidden.isEmpty()) summaries else summaries.filterNot { it.folderId in hidden }
+        }.distinctUntilChanged()
+
+    private fun buildReadyFeedFlow(
+        effectiveQuery: Flow<MediaFeedQuery>,
+        folderNamesFlow: Flow<List<FolderId>>,
+        folderSummariesFlow: Flow<List<MediaFolderSummary>>,
+    ): Flow<MediaFeedState.Ready?> {
+        val windowQuery = effectiveQuery
+            .map { Triple(it.selectedFolder, it.searchQuery, it.hiddenFolders) }
+            .distinctUntilChanged()
+
+        // Each result is shipped together with the request that produced it. Combining the rows
+        // with the *current* query instead let the new folder select one frame before SQL
+        // answered, so entering a folder briefly rendered the previous list under the new header.
+        val filteredFlow = effectiveQuery
+            .map {
+                WindowRequest(
+                    folder = it.selectedFolder,
+                    search = it.searchQuery,
+                    sort = it.sortOrder,
+                    loadedPages = it.loadedPages,
+                    hiddenFolders = it.hiddenFolders,
+                )
+            }
+            .distinctUntilChanged()
+            .flatMapLatest { request ->
+                mediaRepository.observeFiltered(
+                    folder = request.folder,
+                    search = request.search,
+                    sort = request.sort.toMediaSort(),
+                    limit = MEDIA_PAGE_SIZE * request.loadedPages,
+                    offset = 0,
+                    excludedFolders = if (request.folder == null) request.hiddenFolders else emptySet(),
+                ).map { rows -> request to rows }
+            }
+
+        val totalFlow = windowQuery.flatMapLatest { (folder, search, hidden) ->
+            mediaRepository.observeFilteredCount(
+                folder = folder,
+                search = search,
+                excludedFolders = if (folder == null) hidden else emptySet(),
+            )
+        }
+
+        return combine(
+            mediaRepository.observeVideos(),
+            filteredFlow,
+            totalFlow,
+            combine(folderSummariesFlow, folderNamesFlow, ::Pair),
+        ) { videos, window, total, (folderSummaries, folderNames) ->
+            val (request, filtered) = window
+            if (videos == null) {
+                // Nothing scanned yet: report "unknown" rather than an empty library.
+                null
+            } else {
+                MediaFeedState.Ready(
+                    // The loaded window doubles as the playback queue: both describe "what the
+                    // user is looking at", and growing the page is what extends either.
+                    rawVideos = filtered,
+                    filteredVideos = filtered,
+                    folders = folderNames,
+                    effectiveSelectedFolder = request.folder,
+                    sortOrder = request.sort,
+                    totalCount = total,
+                    hasMore = total > filtered.size,
+                    folderSummaries = folderSummaries,
+                )
+            }
+        }.distinctUntilChanged()
     }
 }
 

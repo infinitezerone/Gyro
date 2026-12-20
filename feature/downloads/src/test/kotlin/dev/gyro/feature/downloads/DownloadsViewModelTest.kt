@@ -1,0 +1,134 @@
+package dev.gyro.feature.downloads
+
+import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadTask
+import dev.gyro.core.model.DownloadSourceKind
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DownloadsViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun task(
+        id: String,
+        status: DownloadStatus,
+        createdAtMs: Long,
+        completedAtMs: Long? = null,
+    ) = DownloadTask(
+        id = id,
+        sourceId = "src",
+        sourceKind = DownloadSourceKind.WEBDAV,
+        path = "/$id.mkv",
+        totalBytes = 100L,
+        downloadedBytes = if (status == DownloadStatus.COMPLETED) 100L else 10L,
+        status = status,
+        localPath = if (status == DownloadStatus.COMPLETED) "/tmp/$id.mkv" else null,
+        errorMessage = null,
+        createdAtMs = createdAtMs,
+        updatedAtMs = createdAtMs,
+        completedAtMs = completedAtMs,
+    )
+
+    @Test
+    fun state_sortsActiveByCreationAndCompletedNewestFirst_andRecoversOnce() = runTest(testDispatcher) {
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns flowOf(
+            listOf(
+                task("done-old", DownloadStatus.COMPLETED, createdAtMs = 1L, completedAtMs = 10L),
+                task("queued", DownloadStatus.QUEUED, createdAtMs = 20L),
+                task("done-new", DownloadStatus.COMPLETED, createdAtMs = 2L, completedAtMs = 30L),
+            )
+        )
+        val viewModel = DownloadsViewModel(repository)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(listOf("queued"), viewModel.uiState.value.activeTasks.map { it.id })
+        assertEquals(listOf("done-new", "done-old"), viewModel.uiState.value.completedTasks.map { it.id })
+        coVerify(exactly = 1) { repository.recoverInterrupted() }
+        job.cancel()
+    }
+
+    @Test
+    fun actions_delegateToRepository() = runTest(testDispatcher) {
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns flowOf(emptyList())
+        val viewModel = DownloadsViewModel(repository)
+
+        viewModel.pause("a")
+        viewModel.resume("b")
+        viewModel.remove("c")
+        advanceUntilIdle()
+
+        coVerify { repository.pause("a") }
+        coVerify { repository.resume("b") }
+        coVerify { repository.remove("c") }
+    }
+
+    @Test
+    fun bulkActions_onlyTouchMatchingStatuses() = runTest(testDispatcher) {
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns flowOf(
+            listOf(
+                task("running", DownloadStatus.DOWNLOADING, createdAtMs = 1L),
+                task("queued", DownloadStatus.QUEUED, createdAtMs = 2L),
+                task("paused", DownloadStatus.PAUSED, createdAtMs = 3L),
+                task("failed", DownloadStatus.FAILED, createdAtMs = 4L),
+                task("done", DownloadStatus.COMPLETED, createdAtMs = 5L, completedAtMs = 6L),
+            )
+        )
+        val viewModel = DownloadsViewModel(repository)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.pauseAll()
+        viewModel.resumeAll()
+        viewModel.removeCompleted()
+        advanceUntilIdle()
+
+        coVerify { repository.pause("running") }
+        coVerify { repository.pause("queued") }
+        coVerify(exactly = 0) { repository.pause("paused") }
+        coVerify(exactly = 0) { repository.pause("failed") }
+        coVerify(exactly = 0) { repository.pause("done") }
+
+        coVerify { repository.resume("paused") }
+        coVerify { repository.resume("failed") }
+        coVerify(exactly = 0) { repository.resume("running") }
+        coVerify(exactly = 0) { repository.resume("queued") }
+        coVerify(exactly = 0) { repository.resume("done") }
+
+        coVerify { repository.remove("done") }
+        coVerify(exactly = 0) { repository.remove("running") }
+        job.cancel()
+    }
+}
+

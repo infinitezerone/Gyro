@@ -17,4 +17,5 @@ fun M3uEntry.toPlaylistMediaItem(): VideoMediaItem = VideoMediaItem(
     height = 0,
     dateModified = 0L,
     folderName = groupTitle.orEmpty(),
+    httpHeaders = httpHeaders,
 )

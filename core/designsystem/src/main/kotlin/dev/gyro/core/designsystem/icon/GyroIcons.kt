@@ -223,6 +223,9 @@ object GyroIcons {
         /** Material Symbols `closed_caption` · fill=0 · wght=500（开关关闭态） */
         @DrawableRes val SubtitlesOutline: Int = R.drawable.ic_subtitles_outline
 
+        /** Material Symbols `comment` · fill=1 · wght=500 */
+        @DrawableRes val Danmaku: Int = R.drawable.ic_danmaku
+
         /** Material Symbols `playlist_play` · fill=1 · wght=500 · autoMirrored */
         @DrawableRes val PlaylistPlay: Int = R.drawable.ic_playlist_play
 
@@ -273,6 +276,12 @@ object GyroIcons {
 
         /** Material Symbols `fit_screen` · fill=1 · wght=500 */
         @DrawableRes val FitScreen: Int = R.drawable.ic_fit_screen
+
+        /** Material Symbols `share` · fill=1 · wght=500 */
+        @DrawableRes val Share: Int = R.drawable.ic_share
+
+        /** Material Symbols `open_in_new` · fill=1 · wght=500 */
+        @DrawableRes val OpenInNew: Int = R.drawable.ic_open_in_new
         // endregion
     }
 
@@ -481,6 +490,9 @@ object GyroIcons {
     val SubtitlesOutline: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.SubtitlesOutline)
 
+    val Danmaku: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Danmaku)
+
     val PlaylistPlay: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.PlaylistPlay)
 
@@ -538,6 +550,12 @@ object GyroIcons {
     val Flip: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Flip)
 
+    val Share: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Share)
+
+    val OpenInNew: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.OpenInNew)
+
     // endregion
 
     internal val allDrawableNames: List<String> = listOf(
@@ -594,6 +612,7 @@ object GyroIcons {
         "ic_edit",
         "ic_subtitles",
         "ic_subtitles_outline",
+        "ic_danmaku",
         "ic_playlist_play",
         "ic_headphones",
         "ic_audio_track",
@@ -621,6 +640,8 @@ object GyroIcons {
         "ic_subscriptions_outline",
         "ic_grid_view",
         "ic_view_list",
+        "ic_share",
+        "ic_open_in_new",
     )
 
     internal val allDrawableIds: List<Int> = listOf(
@@ -677,6 +698,7 @@ object GyroIcons {
         Res.Edit,
         Res.Subtitles,
         Res.SubtitlesOutline,
+        Res.Danmaku,
         Res.PlaylistPlay,
         Res.Headphones,
         Res.AudioTrack,
@@ -704,5 +726,7 @@ object GyroIcons {
         Res.SubscriptionsOutline,
         Res.GridView,
         Res.ViewList,
+        Res.Share,
+        Res.OpenInNew,
     )
 }

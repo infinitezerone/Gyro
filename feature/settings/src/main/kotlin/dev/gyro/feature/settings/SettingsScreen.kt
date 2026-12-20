@@ -54,11 +54,14 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToStorageManagement: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
+    onNavigateToBackupRestore: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val customFolderCount by viewModel.customFolderCount.collectAsStateWithLifecycle()
@@ -80,11 +83,14 @@ fun SettingsScreen(
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToStorageManagement = onNavigateToStorageManagement,
+        onNavigateToDownloads = onNavigateToDownloads,
+        onNavigateToBackupRestore = onNavigateToBackupRestore,
         onNavigateToGestures = onNavigateToGestures,
         onNavigateToVideoRendering = onNavigateToVideoRendering,
         onNavigateToAudio = onNavigateToAudio,
         onNavigateToSubtitle = onNavigateToSubtitle,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
+        onNavigateToDiagnostics = onNavigateToDiagnostics,
         onUpdateThemeMode = { viewModel.setThemeMode(it) },
         onUpdateDynamicColor = { viewModel.setDynamicColor(it) },
         onUpdateAutoResume = { viewModel.setAutoResume(it) },
@@ -109,11 +115,14 @@ fun SettingsContent(
     appVersionName: String = "",
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToStorageManagement: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
+    onNavigateToBackupRestore: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
     onNavigateToAudio: () -> Unit = {},
     onNavigateToSubtitle: () -> Unit = {},
     onNavigateToMpvConfig: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
     onUpdateAutoPip: (Boolean) -> Unit = {},
     onUpdatePlaybackOrientation: (PlaybackOrientation) -> Unit = {},
     onUpdateBackgroundAudio: (Boolean) -> Unit = {},
@@ -328,6 +337,18 @@ fun SettingsContent(
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(
+                            title = stringResource(R.string.downloads_title),
+                            icon = GyroIcons.ArrowDownward,
+                            onClick = onNavigateToDownloads,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_backup_restore),
+                            icon = GyroIcons.Sync,
+                            onClick = onNavigateToBackupRestore,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
                             title = stringResource(R.string.settings_mpv_conf),
                             icon = GyroIcons.Tune,
                             value = mpvConfSummary,
@@ -343,7 +364,6 @@ fun SettingsContent(
                 val configuredLabel = when (settings.renderBackendMode) {
                     RenderBackendMode.GPU -> stringResource(R.string.settings_engine_render_backend_gpu)
                     RenderBackendMode.GPU_NEXT -> stringResource(R.string.settings_engine_render_backend_gpu_next)
-                    RenderBackendMode.AUTO -> stringResource(R.string.settings_engine_render_backend_auto)
                 }
                 val engineCoreSummary = if (engineCoreInfo.mpvVersion.isNotBlank()) {
                     stringResource(
@@ -367,6 +387,12 @@ fun SettingsContent(
                             title = stringResource(R.string.settings_engine_core),
                             value = engineCoreSummary,
                             icon = GyroIcons.Movie,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.settings_diagnostics),
+                            icon = GyroIcons.Help,
+                            onClick = onNavigateToDiagnostics,
                         )
                     }
                 }

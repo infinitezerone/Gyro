@@ -86,8 +86,8 @@ fun GyroFloatingTopBarActionButton(
 @Composable
 fun GyroLargePageHeader(
     title: String,
-    collapseProgress: Float = 0f,
     modifier: Modifier = Modifier,
+    collapseProgress: Float = 0f,
     horizontalPadding: Dp = 16.dp,
     collapseProgressProvider: (() -> Float)? = null,
 ) {

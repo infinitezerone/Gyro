@@ -18,6 +18,7 @@ import dev.gyro.core.datastore.UserSettingsDataStoreFactory
 import dev.gyro.core.domain.model.PlaybackSource
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.service.PlaybackServiceLauncher
+import dev.gyro.core.domain.session.PlaybackSession
 import dev.gyro.core.domain.session.DefaultPlaybackSession
 import dev.gyro.core.domain.usecase.SavePlaybackProgressUseCase
 import dev.gyro.core.model.HwdecMode
@@ -28,8 +29,12 @@ import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
+import dev.gyro.engine.model.PlaybackSnapshot
+import dev.gyro.engine.model.PlaybackState as EnginePlaybackState
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -311,6 +316,46 @@ class PlaybackServiceTest {
             val state = adapter.buildStateForTest()
             assertEquals(Player.STATE_IDLE, state.playbackState)
             assertNotNull(state.playerError)
+        } finally {
+            adapter.releaseForTest()
+        }
+    }
+
+    @Test
+    fun adapterSurfacesProjectedSessionPlaybackStateAndRoutesTransportControls() = runServiceTest {
+        val stateFlow = MutableStateFlow(
+            PlaybackSnapshot(
+                mediaTitle = "Movie · Living Room TV",
+                isPlaying = true,
+                playbackState = EnginePlaybackState.READY,
+                durationMs = 600_000L,
+            )
+        )
+        val timePosFlow = MutableStateFlow(45_000L)
+        val mockedSession = mockk<PlaybackSession>(relaxed = true) {
+            every { state } returns stateFlow
+            every { timePosMs } returns timePosFlow
+            every { currentUri } returns MutableStateFlow(Uri.parse("https://example.com/movie.mp4"))
+            every { playlist.items } returns MutableStateFlow(emptyList())
+            every { playlist.currentIndex } returns MutableStateFlow(0)
+        }
+        val adapter = SessionPlayerAdapter(
+            session = mockedSession,
+            mainDispatcher = testDispatcher,
+            compressionDispatcher = testDispatcher,
+            looper = testLooper,
+            coroutineScope = CoroutineScope(SupervisorJob() + testDispatcher),
+        )
+        try {
+            val state = adapter.buildStateForTest()
+            assertTrue(state.playWhenReady)
+            assertEquals(Player.STATE_READY, state.playbackState)
+            assertEquals(45_000L, state.contentPositionMsSupplier.get())
+
+            adapter.setPlayWhenReadyForTest(false)
+            adapter.seekForTest(0, 90_000L, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            verify(exactly = 1) { mockedSession.pause() }
+            verify(exactly = 1) { mockedSession.seekTo(90_000L) }
         } finally {
             adapter.releaseForTest()
         }

@@ -17,6 +17,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
 import dev.gyro.core.designsystem.theme.GyroTypography
+import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.EQUALIZER_BANDS
 import dev.gyro.core.model.EQUALIZER_GAIN_LIMIT_DB
 import java.util.Locale
@@ -201,13 +202,39 @@ fun AudioNormalizeDownmixSwitchRow(
 }
 
 @Composable
+fun rememberAudioPassthroughSubtitle(
+    enabled: Boolean,
+    status: AudioPassthroughStatus,
+): String? = when {
+    !enabled -> null
+    !status.isSupported -> {
+        if (status.outputDeviceName.isNotBlank()) {
+            stringResource(R.string.audio_passthrough_unsupported_device_pcm_fmt, status.outputDeviceName)
+        } else {
+            stringResource(R.string.audio_passthrough_unsupported_pcm)
+        }
+    }
+    status.negotiatedCodecs.isNotEmpty() -> {
+        val codecsLabel = status.negotiatedCodecs.joinToString(", ") { it.uppercase() }
+        if (status.outputDeviceName.isNotBlank()) {
+            stringResource(R.string.audio_passthrough_active_device_fmt, codecsLabel, status.outputDeviceName)
+        } else {
+            stringResource(R.string.audio_passthrough_active_fmt, codecsLabel)
+        }
+    }
+    else -> null
+}
+
+@Composable
 fun AudioPassthroughSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     GyroSwitchRow(
         title = stringResource(R.string.hub_audio_passthrough),
+        subtitle = subtitle,
         icon = GyroIcons.Headphones,
         checked = checked,
         onCheckedChange = onCheckedChange,

@@ -50,6 +50,7 @@ internal object GyroNative {
         val next = try {
             nativeNextEpoch()
         } catch (e: UnsatisfiedLinkError) {
+            EngineLog.d(TAG, "Native nextEpoch unavailable (${e.message}), using Kotlin counter")
             eventPipeline.nextEpoch()
         }
         eventPipeline.updateEpoch(next)
@@ -138,6 +139,11 @@ internal object GyroNative {
     external fun cancelFfmpegAudioStream(handle: Long)
     external fun closeFfmpegAudioStream(handle: Long)
 
+    // ---------- Diagnostic Log Ring Buffer ----------
+    external fun getNativeLogs(): String
+    external fun clearNativeLogs()
+    external fun setNativeLogLevel(level: String)
+
     // ---------- Native Callback Dispatchers (Called from Rust) ----------
 
     @JvmStatic
@@ -180,6 +186,12 @@ internal object GyroNative {
     @JvmOverloads
     fun onPropertyString(name: String, value: String, epoch: Long = 0L) {
         eventPipeline.publish(MpvEvent.StringProperty(name, value, epoch))
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun onMissingSubtitleFont(fontFamily: String, epoch: Long = 0L) {
+        eventPipeline.publish(MpvEvent.MissingSubtitleFont(fontFamily, epoch))
     }
 }
 

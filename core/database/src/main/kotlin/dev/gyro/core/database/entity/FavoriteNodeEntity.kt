@@ -1,6 +1,7 @@
 package dev.gyro.core.database.entity
 
 import androidx.room3.Entity
+import androidx.room3.ColumnInfo
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
@@ -34,4 +35,7 @@ data class FavoriteNodeEntity(
     val title: String,
     val targetUri: String = "",
     val createdAtEpochMs: Long,
+    /** Canonical media identity; folder nodes keep empty. Defaults to legacy uri-string key. */
+    @ColumnInfo(defaultValue = "''")
+    val identity: String = targetUri,
 )

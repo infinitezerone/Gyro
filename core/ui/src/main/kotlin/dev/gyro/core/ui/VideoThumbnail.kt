@@ -19,10 +19,13 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.video.videoFramePercent
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.data.thumbnail.ContentThumbnailFetcher
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.icon.GyroIcons
+
+private const val VIDEO_FRAME_PERCENT = 0.1
 
 /**
  * High-performance video thumbnail component powered by Coil 3.
@@ -51,6 +54,7 @@ fun VideoThumbnail(
             .data(uri)
             .size(targetWidth, targetHeight)
             .crossfade(crossfade)
+            .videoFramePercent(VIDEO_FRAME_PERCENT)
             .build()
     }
 

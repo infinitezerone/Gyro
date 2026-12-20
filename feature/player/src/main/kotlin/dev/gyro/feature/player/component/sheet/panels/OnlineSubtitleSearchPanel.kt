@@ -49,7 +49,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.OnlineSubtitleItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerOnlineSubtitlePanelUiState
 
 private enum class LangFilter {
     ALL,
@@ -60,12 +60,12 @@ private enum class LangFilter {
 
 @Composable
 internal fun OnlineSubtitleSearchPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerOnlineSubtitlePanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val onlineState = state.onlineSubtitleState
-    val defaultQuery = rememberSaveable(state.mediaInfo?.title) {
-        SubtitleQueryParser.parse(state.mediaInfo?.title.orEmpty()).searchQuery
+    val defaultQuery = rememberSaveable(state.mediaTitle) {
+        SubtitleQueryParser.parse(state.mediaTitle).searchQuery
     }
     var queryText by rememberSaveable(onlineState.query) {
         mutableStateOf(onlineState.query.ifBlank { defaultQuery })

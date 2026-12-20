@@ -347,4 +347,97 @@ class PlaybackLifecycleControllerTest {
         stepController.onEvent(MpvEvent.FlagProperty("pause", false))
         assertTrue(store.current.isPlaying)
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cacheSpeed_clearsAfterStaleWindowWithoutNewSpeedOrBufferGrowth() = runTest {
+        val cacheController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            scopeProvider = { this },
+        )
+
+        cacheController.onEvent(MpvEvent.LongProperty("cache-speed", 8_192L))
+        assertEquals(8_192L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        // Remains visible just before the staleness window expires.
+        advanceTimeBy(PlaybackLifecycleController.DEFAULT_CACHE_SPEED_STALE_TIMEOUT_MS - 1L)
+        runCurrent()
+        assertEquals(8_192L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        // Flat cache duration / buffering percent must NOT keep stale speed alive.
+        cacheController.onEvent(MpvEvent.DoubleProperty("demuxer-cache-duration", 0.0))
+        cacheController.onEvent(MpvEvent.LongProperty("cache-buffering-state", 0L))
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(0L, store.diagnostics.value.cacheSpeedBytesPerSec)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cacheSpeed_staysAliveWhileBufferGrowsThenClearsOnceStalled() = runTest {
+        val cacheController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            scopeProvider = { this },
+        )
+
+        cacheController.onEvent(MpvEvent.LongProperty("cache-speed", 8_192L))
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(8_192L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        // Forward cache duration grows: refreshes the staleness window even if cache-speed stayed flat.
+        cacheController.onEvent(MpvEvent.DoubleProperty("demuxer-cache-duration", 1.5))
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(8_192L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        // Caching percentage grows: refreshes the window again.
+        cacheController.onEvent(MpvEvent.LongProperty("cache-buffering-state", 35L))
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(8_192L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        // Once both stop growing, speed zeroes after the full stale window.
+        advanceTimeBy(PlaybackLifecycleController.DEFAULT_CACHE_SPEED_STALE_TIMEOUT_MS)
+        runCurrent()
+        assertEquals(0L, store.diagnostics.value.cacheSpeedBytesPerSec)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cacheSpeed_resetsImmediatelyOnZeroOrFileLoadedAndCancelsDecayJob() = runTest {
+        val cacheController = PlaybackLifecycleController(
+            bridge = bridge,
+            store = store,
+            audioFocusManager = fakeAudioFocus,
+            getTimePosMs = { 0L },
+            scopeProvider = { this },
+        )
+
+        cacheController.onEvent(MpvEvent.LongProperty("cache-speed", 16_384L))
+        assertEquals(16_384L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        cacheController.onEvent(MpvEvent.LongProperty("cache-speed", 0L))
+        assertEquals(0L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        // Pending timer from earlier file must not wipe speed emitted after a new load.
+        cacheController.onEvent(MpvEvent.LongProperty("cache-speed", 4_096L))
+        advanceTimeBy(2_000L)
+        runCurrent()
+        cacheController.onLoadStarted()
+        assertEquals(0L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        cacheController.onEvent(MpvEvent.LongProperty("cache-speed", 32_768L))
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(32_768L, store.diagnostics.value.cacheSpeedBytesPerSec)
+
+        cacheController.release()
+    }
 }

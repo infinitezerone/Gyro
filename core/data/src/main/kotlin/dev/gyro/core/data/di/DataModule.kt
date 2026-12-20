@@ -6,14 +6,27 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import dev.gyro.core.data.repository.AiSubtitleModelManager
+import dev.gyro.core.data.backup.DefaultBackupRepository
 import dev.gyro.core.data.repository.AppCacheRepository
+import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAiSubtitleModelManager
+import dev.gyro.core.data.repository.DanmakuRepository
+import dev.gyro.core.data.download.DefaultDownloadRangeReaderFactory
+import dev.gyro.core.data.download.DownloadRangeReaderFactory
+import dev.gyro.core.data.identity.DefaultMediaIdentityResolver
+import dev.gyro.core.data.identity.MediaIdentityResolver
+import dev.gyro.core.data.repository.DownloadRepository
+import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
+import dev.gyro.core.data.repository.DefaultDanmakuRepository
+import dev.gyro.core.data.repository.DefaultDiagnosticLogRepository
+import dev.gyro.core.data.repository.DefaultDownloadRepository
 import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
 import dev.gyro.core.data.repository.DefaultM3uImportRepository
+import dev.gyro.core.data.remote.DefaultCastMediaResolver
 import dev.gyro.core.data.remote.DefaultRemoteMediaResolver
 import dev.gyro.core.data.repository.DefaultMediaRepository
 import dev.gyro.core.data.repository.DefaultMpvConfigRepository
@@ -60,6 +73,24 @@ interface DataModule {
 
     @Binds
     @Singleton
+    fun bindDownloadRepository(
+        impl: DefaultDownloadRepository,
+    ): DownloadRepository
+
+    @Binds
+    @Singleton
+    fun bindDownloadRangeReaderFactory(
+        impl: DefaultDownloadRangeReaderFactory,
+    ): DownloadRangeReaderFactory
+
+    @Binds
+    @Singleton
+    fun bindMediaIdentityResolver(
+        impl: DefaultMediaIdentityResolver,
+    ): MediaIdentityResolver
+
+    @Binds
+    @Singleton
     fun bindCustomFolderRepository(
         impl: DefaultCustomFolderRepository,
     ): CustomFolderRepository
@@ -69,6 +100,12 @@ interface DataModule {
     fun bindSettingsRepository(
         impl: DefaultSettingsRepository,
     ): SettingsRepository
+
+    @Binds
+    @Singleton
+    fun bindBackupRepository(
+        impl: DefaultBackupRepository,
+    ): BackupRepository
 
     @Binds
     @Singleton
@@ -93,6 +130,12 @@ interface DataModule {
     fun bindSubtitleRepository(
         impl: DefaultSubtitleRepository,
     ): SubtitleRepository
+
+    @Binds
+    @Singleton
+    fun bindDanmakuRepository(
+        impl: DefaultDanmakuRepository,
+    ): DanmakuRepository
 
     @Binds
     @Singleton
@@ -138,6 +181,12 @@ interface DataModule {
 
     @Binds
     @Singleton
+    fun bindCastMediaResolver(
+        impl: DefaultCastMediaResolver,
+    ): dev.gyro.core.model.CastMediaResolver
+
+    @Binds
+    @Singleton
     fun bindSkipProfileRepository(
         impl: DefaultSkipProfileRepository,
     ): SkipProfileRepository
@@ -147,6 +196,12 @@ interface DataModule {
     fun bindAppCacheRepository(
         impl: DefaultAppCacheRepository,
     ): AppCacheRepository
+
+    @Binds
+    @Singleton
+    fun bindDiagnosticLogRepository(
+        impl: DefaultDiagnosticLogRepository,
+    ): DiagnosticLogRepository
 
     @Binds
     @Singleton

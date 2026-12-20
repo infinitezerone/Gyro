@@ -109,13 +109,6 @@ interface MpvNativeBridge {
     fun captureFrameIntoBitmap(bitmap: android.graphics.Bitmap, includeSubtitles: Boolean): Boolean = false
 
     /**
-     * Executes [cmd] only if the native epoch still matches [expectedEpoch] when dispatched.
-     */
-    fun commandIfEpoch(expectedEpoch: Long, cmd: Array<out String>) {
-        if (currentEpoch() == expectedEpoch) command(cmd)
-    }
-
-    /**
      * Sets an mpv configuration option string prior to [init].
      * @return 0 on success, negative error code on failure.
      */
@@ -189,6 +182,10 @@ interface MpvNativeBridge {
      */
     fun getGpuRenderer(): String
 
+    fun getNativeLogs(): String = ""
+    fun clearNativeLogs() {}
+    fun setNativeLogLevel(level: String) {}
+
     /**
      * Switches the requested libmpv vo_libmpv backend (`0 = gpu`, `1 = gpu-next`).
      */
@@ -219,12 +216,6 @@ interface MpvNativeBridge {
      * side now publishes them under one lock, so a single call is enough.
      */
     fun getRenderBackendFacts(): RenderBackendFacts = RenderBackendFacts()
-
-    /**
-     * Checks whether the native mpv core can still answer a lightweight property read within
-     * [timeoutMs]. Returns false when mpv's dispatch lock is wedged (e.g. a stuck MediaCodec).
-     */
-    fun probeCoreResponsive(timeoutMs: Long): Boolean = true
 
     // ---------- Format & Event Constants ----------
 
@@ -279,13 +270,12 @@ interface MpvNativeBridge {
  * Native 渲染后端事实的一次性快照（`0 = gpu`、`1 = gpu-next`、`2 = 从未尝试`）。
  *
  * 与 domain 层的 `RenderBackendState` 分开命名：这一层只搬运 native 说了什么，不做任何
- * "回退算不算失败"之类的判断。
+ * 状态映射或 UI 判断。
  */
 data class RenderBackendFacts(
     val desired: Int = 0,
     val active: Int = 0,
     val attempted: Int = 2,
     val errorCode: Int = 0,
-    val fellBack: Boolean = false,
     val contextReady: Boolean = false,
 )

@@ -28,4 +28,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     testImplementation(project(":core:testing"))
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
 }

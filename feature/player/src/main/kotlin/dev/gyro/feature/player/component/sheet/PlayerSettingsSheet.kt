@@ -2,9 +2,18 @@ package dev.gyro.feature.player.component.sheet
 
 import androidx.compose.runtime.Composable
 import dev.gyro.feature.player.PortraitSheetMetrics
+import dev.gyro.feature.player.PlayerSheetPanelStates
 
 private const val PORTRAIT_SHEET_HEIGHT_FRACTION = 0.62f
 private const val ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION = 0.78f
+
+/** 竖屏设置抽屉的高度上限。弹幕面板可滚动，与普通设置页一致；只有在线字幕列表使用 78%。 */
+internal fun portraitSheetHeightFraction(route: PlayerSheetRoute): Float =
+    if (route == PlayerSheetRoute.ONLINE_SUBTITLES) {
+        ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION
+    } else {
+        PORTRAIT_SHEET_HEIGHT_FRACTION
+    }
 
 /**
  * 播放器设置抽屉宿主 (PlayerSettingsSheet)。
@@ -13,8 +22,9 @@ private const val ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION = 0.78f
  */
 @Composable
 fun PlayerSettingsSheet(
-    state: PlayerSheetUiState,
+    panelStates: PlayerSheetPanelStates,
     callbacks: PlayerSheetCallbacks,
+    statsOverlayEnabled: Boolean,
     nav: SheetNavState,
     visible: Boolean = true,
     isLandscape: Boolean = false,
@@ -24,11 +34,7 @@ fun PlayerSettingsSheet(
     onDismiss: () -> Unit,
     onHidden: () -> Unit = {},
 ) {
-    val sheetHeightFraction = if (nav.current == PlayerSheetRoute.ONLINE_SUBTITLES) {
-        ONLINE_SUBTITLE_SHEET_HEIGHT_FRACTION
-    } else {
-        PORTRAIT_SHEET_HEIGHT_FRACTION
-    }
+    val sheetHeightFraction = portraitSheetHeightFraction(nav.current)
     AnchoredSheetScaffold(
         visible = visible,
         isLandscape = isLandscape,
@@ -40,8 +46,9 @@ fun PlayerSettingsSheet(
         onHidden = onHidden,
     ) {
         PlayerSettingsSheetContent(
-            state = state,
+            panelStates = panelStates,
             callbacks = callbacks,
+            statsOverlayEnabled = statsOverlayEnabled,
             selectedTab = nav.current,
             backStackDepth = nav.depth,
             canNavigateBack = nav.canGoBack,

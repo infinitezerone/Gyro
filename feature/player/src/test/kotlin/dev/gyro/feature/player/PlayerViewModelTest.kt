@@ -83,6 +83,7 @@ class PlayerViewModelTest {
     private lateinit var historyLookup: suspend (Uri) -> PlaybackProgress?
     private lateinit var mediaRepo: FakeMediaRepository
     private lateinit var viewModel: PlayerViewModel
+    private lateinit var session: DefaultPlaybackSession
     private lateinit var testScope: CoroutineScope
 
     @Before
@@ -128,7 +129,7 @@ class PlayerViewModelTest {
         val saveProgressUseCase = SavePlaybackProgressUseCase(engine, historyRepo)
         val serviceLauncher = PlaybackServiceLauncher.NoOp
         val thumbnailRepo = DefaultThumbnailRepository(testContext, testScope, testDispatcher)
-        val session = DefaultPlaybackSession(
+        session = DefaultPlaybackSession(
             engine = engine,
             mediaRepository = mediaRepo,
             historyRepository = historyRepo,
@@ -333,7 +334,7 @@ class PlayerViewModelTest {
 
         assertTrue(lookupCancelled)
         assertEquals(newUri, engine.currentUri.value)
-        assertEquals(newUri, viewModel.activeUri.value)
+        assertEquals(newUri, session.currentUri.value)
         assertEquals("New title", engine.mediaTitle.value)
     }
 
@@ -408,7 +409,7 @@ class PlayerViewModelTest {
 
             assertTrue(oldLookupReturned)
             assertEquals(newUri, engine.currentUri.value)
-            assertEquals(newUri, viewModel.activeUri.value)
+            assertEquals(newUri, session.currentUri.value)
             assertEquals("New title", engine.mediaTitle.value)
             assertTrue(mediaRepo.queriedUris.isEmpty())
         } finally {
@@ -443,7 +444,7 @@ class PlayerViewModelTest {
         val item2 = VideoMediaItem(2L, "file:///video2.mp4", "Video 2", 2000L, 200L, 0, 0, 0L, "F")
         viewModel.setPlaylistAndPlay(listOf(item1, item2), item1)
         testScheduler.runCurrent()
-        assertEquals(0, viewModel.playlistManager.currentIndex.value)
+        assertEquals(0, session.playlist.currentIndex.value)
 
         // End of first video
         fakeBridge.emitEndFile()
@@ -451,8 +452,8 @@ class PlayerViewModelTest {
         testScheduler.advanceTimeBy(600L)
         testScheduler.runCurrent()
 
-        assertEquals(1, viewModel.playlistManager.currentIndex.value)
-        assertEquals("Video 2", viewModel.playlistManager.currentItem?.displayName)
+        assertEquals(1, session.playlist.currentIndex.value)
+        assertEquals("Video 2", session.playlist.currentItem?.displayName)
     }
 
     @Test
@@ -525,6 +526,36 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun testResetTransientControlsOnExitClearsAbLoopAndResetsSpeed() = runPlayerTest {
+        viewModel.setAbLoopA(10.0)
+        viewModel.setAbLoopB(20.0)
+        fakeBridge.emitPropertyDouble("speed", 1.5)
+        runCurrent()
+        assertEquals(10.0, session.state.value.abLoopASeconds, 0.0)
+        assertEquals(20.0, session.state.value.abLoopBSeconds, 0.0)
+        assertEquals(1.5f, session.state.value.speed)
+
+        viewModel.resetTransientControlsOnExit()
+        runCurrent()
+
+        assertEquals(-1.0, session.state.value.abLoopASeconds, 0.0)
+        assertEquals(-1.0, session.state.value.abLoopBSeconds, 0.0)
+        assertEquals(1.0, fakeBridge.properties["speed"] as Double, 0.0)
+    }
+
+    @Test
+    fun testCurrentTimePosReadsSessionTimelineDirectly() = runPlayerTest {
+        viewModel.openUri(TestUri("file:///clock.mp4"))
+        runCurrent()
+        fakeBridge.emitFileLoaded()
+        fakeBridge.emitPropertyDouble("duration", 120.0)
+        fakeBridge.emitPropertyDouble("time-pos", 42.0)
+        runCurrent()
+
+        assertEquals(42_000L, viewModel.currentTimePosMs())
+    }
+
+    @Test
     fun testOnPipDismissedPausesWithoutEndingSession() = runPlayerTest {
         val uri = TestUri("file:///video_pip_dismiss.mp4")
         engine.attachSurface()
@@ -538,13 +569,13 @@ class PlayerViewModelTest {
         runCurrent()
 
         assertTrue(engine.isSurfaceAttached)
-        assertTrue(viewModel.session.sessionInfo.value.isActive)
+        assertTrue(session.sessionInfo.value.isActive)
 
         viewModel.onPipDismissed()
         runCurrent()
 
         assertTrue(fakeBridge.properties["pause"] == true)
-        assertTrue(viewModel.session.sessionInfo.value.isActive)
+        assertTrue(session.sessionInfo.value.isActive)
         assertEquals(uri, engine.currentUri.value)
         assertFalse(engine.isSurfaceAttached)
         assertEquals(35_000L, awaitProgress(uri)?.positionMs)
@@ -582,11 +613,11 @@ class PlayerViewModelTest {
 
         assertTrue(viewModel.playNext())
         testScheduler.runCurrent()
-        assertEquals(1, viewModel.playlistManager.currentIndex.value)
+        assertEquals(1, session.playlist.currentIndex.value)
 
         assertTrue(viewModel.playPrevious())
         testScheduler.runCurrent()
-        assertEquals(0, viewModel.playlistManager.currentIndex.value)
+        assertEquals(0, session.playlist.currentIndex.value)
     }
 
     @Test
@@ -732,7 +763,7 @@ class PlayerViewModelTest {
 
     @Test
     fun testExplicitGpuNextFailureOffersSwitchToGpu() = runPlayerTest {
-        backgroundScope.launch { viewModel.renderBackendNotice.collect {} }
+        backgroundScope.launch { viewModel.playbackUiState.collect {} }
         runCurrent()
 
         fakeBridge.attemptedRenderBackendResult = RenderBackendMode.GPU_NEXT.nativeCode
@@ -742,30 +773,48 @@ class PlayerViewModelTest {
 
         assertEquals(
             RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = true),
-            viewModel.renderBackendNotice.value,
+            viewModel.playbackUiState.value.renderBackendNotice,
         )
     }
 
     @Test
-    fun testAutoBackendFailureIsSurfacedWithoutSwitchAction() = runPlayerTest {
-        // 自动档两条路都失败：必须透出失败，但不能给"切换到 gpu"这种无效动作。
-        backgroundScope.launch { viewModel.renderBackendNotice.collect {} }
+    fun testSleepTimerTicksDoNotEmitPlaybackUiState() = runPlayerTest {
+        val playbackEmissions = mutableListOf<PlayerPlaybackUiState>()
+        backgroundScope.launch { viewModel.playbackUiState.collect { playbackEmissions += it } }
+        backgroundScope.launch { viewModel.sleepTimerUiState.collect {} }
+        runCurrent()
+        val emissionsBeforeTimer = playbackEmissions.size
+
+        viewModel.setSleepTimer(1)
+        runCurrent()
+        assertEquals(60L, viewModel.sleepTimerUiState.value.secondsRemaining)
+
+        advanceTimeBy(1_000L)
         runCurrent()
 
-        fakeBridge.attemptedRenderBackendResult = RenderBackendMode.AUTO.nativeCode
-        fakeBridge.renderBackendFailureResult = -20
-        fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
-        advanceUntilIdle()
+        assertEquals(59L, viewModel.sleepTimerUiState.value.secondsRemaining)
+        assertEquals(emissionsBeforeTimer, playbackEmissions.size)
+    }
 
-        assertEquals(
-            RenderBackendNotice.Failed(errorCode = -20, canSwitchToGpu = false),
-            viewModel.renderBackendNotice.value,
-        )
+    @Test
+    fun testPlaylistPanelStateHydratesAndIgnoresSleepTimerTicks() = runPlayerTest {
+        var playlistEmissions = 0
+        backgroundScope.launch { viewModel.sheetStates.playlist.collect { playlistEmissions++ } }
+        runCurrent()
+        assertNotNull(viewModel.sheetStates.playlist.value)
+        val emissionsBeforeTimer = playlistEmissions
+
+        viewModel.setSleepTimer(1)
+        runCurrent()
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(emissionsBeforeTimer, playlistEmissions)
     }
 
     @Test
     fun testGpuBackendFailureIsSurfacedWithoutSwitchAction() = runPlayerTest {
-        backgroundScope.launch { viewModel.renderBackendNotice.collect {} }
+        backgroundScope.launch { viewModel.playbackUiState.collect {} }
         runCurrent()
 
         fakeBridge.attemptedRenderBackendResult = RenderBackendMode.GPU.nativeCode
@@ -775,26 +824,18 @@ class PlayerViewModelTest {
 
         assertEquals(
             RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = false),
-            viewModel.renderBackendNotice.value,
+            viewModel.playbackUiState.value.renderBackendNotice,
         )
     }
 
     @Test
-    fun testRenderBackendNoticeMappingCoversEveryOutcome() {
-        // 3 档 × 4 结果全部走同一条纯映射，不需要构造 ViewModel 或引擎。
+    fun testRenderBackendNoticeMappingCoversExplicitFailuresAndNone() {
+        // 两种显式后端和空状态全部走同一条纯映射，不需要构造 ViewModel 或引擎。
         assertEquals(
             RenderBackendNotice.Failed(errorCode = -13, canSwitchToGpu = true),
             renderBackendNoticeOf(
                 RenderBackendState(
                     failure = RenderBackendFailure(-13, RenderBackendMode.GPU_NEXT),
-                )
-            ),
-        )
-        assertEquals(
-            RenderBackendNotice.Failed(errorCode = -20, canSwitchToGpu = false),
-            renderBackendNoticeOf(
-                RenderBackendState(
-                    failure = RenderBackendFailure(-20, RenderBackendMode.AUTO),
                 )
             ),
         )
@@ -805,10 +846,6 @@ class PlayerViewModelTest {
                     failure = RenderBackendFailure(-13, RenderBackendMode.GPU),
                 )
             ),
-        )
-        assertEquals(
-            RenderBackendNotice.FellBack,
-            renderBackendNoticeOf(RenderBackendState(fellBack = true)),
         )
         assertEquals(
             RenderBackendNotice.None,

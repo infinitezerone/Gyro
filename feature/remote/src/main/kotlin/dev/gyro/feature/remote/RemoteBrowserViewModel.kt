@@ -7,6 +7,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.domain.usecase.BrowseRemoteDirectoryUseCase
@@ -90,6 +91,7 @@ enum class RemoteSortOrder {
 
 sealed interface RemoteBrowserEvent {
     data object SourceDeleted : RemoteBrowserEvent
+    data object DownloadQueued : RemoteBrowserEvent
     data class ShowMessage(val message: String) : RemoteBrowserEvent
 }
 
@@ -148,6 +150,7 @@ data class RemoteBrowserUiState(
 class RemoteBrowserViewModel @AssistedInject constructor(
     private val browseDirectory: BrowseRemoteDirectoryUseCase,
     private val remoteSourceRepository: RemoteSourceRepository,
+    private val downloadRepository: DownloadRepository,
     private val favoritesRepository: FavoritesRepository,
     private val settingsRepository: SettingsRepository,
     @Assisted("sourceId") val sourceId: String,
@@ -361,6 +364,21 @@ class RemoteBrowserViewModel @AssistedInject constructor(
             val folder = favoritesRepository.createFolder(null, folderName)
             favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
             _events.send(RemoteBrowserEvent.ShowMessage("已加入「${folder.title}」"))
+        }
+    }
+
+    /** Queue a remote file for offline download; the URL is resolved later by the download engine. */
+    fun enqueueDownload(entry: RemoteFileEntry) {
+        val source = _state.value.source ?: return
+        viewModelScope.launch {
+            try {
+                downloadRepository.enqueue(source.id, source.type, entry.path, entry.sizeBytes)
+                _events.send(RemoteBrowserEvent.DownloadQueued)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _events.send(RemoteBrowserEvent.ShowMessage(t.message ?: "Failed to add download"))
+            }
         }
     }
 

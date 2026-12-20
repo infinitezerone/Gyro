@@ -44,9 +44,9 @@ import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.VerticalSwipeMode
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.api.controller.RenderController
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.trace.SwitchTrace
+import dev.gyro.feature.player.PlayerPlaybackUiState
 import dev.gyro.feature.player.PlayerState
 import dev.gyro.feature.player.PlayerViewportState
 import dev.gyro.feature.player.computeRestingVideoBounds
@@ -69,11 +69,11 @@ import android.annotation.SuppressLint
  */
 // gestureModifier is spliced into the page chain rather than applied to this composable's root,
 // so it keeps a name that says which chain it belongs to instead of being called modifier.
-@SuppressLint("ModifierParameter")
+@SuppressLint("ModifierParameter", "ComposeModifierWithoutDefault")
 @Composable
 internal fun BoxScope.PlayerVideoFeedLayer(
     renderController: RenderController,
-    snapshot: PlaybackSnapshot,
+    playbackUiState: PlayerPlaybackUiState,
     playlist: List<VideoMediaItem>,
     currentPlaylistIndex: Int,
     activeUri: Uri?,
@@ -88,10 +88,10 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     freezeViewportFullscreen: Boolean = false,
     onSurfaceViewAvailable: (GyroSurfaceView?) -> Unit,
 ) {
-    val videoAspect = snapshot.videoAspect
+    val videoAspect = playbackUiState.snapshot.videoAspect
 
     // In PiP mode, always fit to the native video aspect ratio to perfectly fill the PiP floating window
-    val effectiveResizeMode = if (isPipLayout) ResizeMode.FIT else snapshot.resizeMode
+    val effectiveResizeMode = if (isPipLayout) ResizeMode.FIT else playbackUiState.snapshot.resizeMode
 
     // Portrait bottom sheet: the picture is fitted into the space the sheet leaves instead of
     // being nudged by a fixed offset. Reading sheetState.visibleHeightPx inside graphicsLayer
@@ -189,15 +189,8 @@ internal fun BoxScope.PlayerVideoFeedLayer(
                     val b = pipFullscreenFitBounds
                     val pipW = if (size.width > 0f) size.width else screenW
                     val pipH = if (size.height > 0f) size.height else screenH
-                    val pipScale = if (b != null && b.width > 0f && b.height > 0f && pipW > 0f && pipH > 0f) {
-                        val scaleW = pipW / b.width
-                        val scaleH = pipH / b.height
-                        val maxScale = maxOf(scaleW, scaleH)
-                        if (kotlin.math.abs(scaleW - scaleH) / maxScale <= 0.02f) {
-                            maxScale
-                        } else {
-                            minOf(scaleW, scaleH)
-                        }
+                    val pipScale = if (b != null) {
+                        computePipFitScale(b.width, b.height, pipW, pipH)
                     } else {
                         1f
                     }
@@ -220,7 +213,7 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             // Inner graphicsLayer: zero-copy FBO 0 at resting 0°, or unified full-screen GLES
             // viewport projection whenever transformed or fitted above the portrait sheet.
             .graphicsLayer {
-                val curHFlip = snapshot.videoHFlip
+                val curHFlip = playbackUiState.snapshot.videoHFlip
                 val sheetMetrics = if (!isLandscape && !isPipLayout) {
                     playerState.currentPortraitSheetMetrics()
                 } else {
@@ -306,10 +299,10 @@ internal fun BoxScope.PlayerVideoFeedLayer(
             }
             .then(surfaceLayoutModifier),
         renderController = renderController,
-        isHdr = snapshot.isHdr,
-        videoDimensions = snapshot.videoDimensions,
-        videoFrameRate = snapshot.videoFrameRate,
-        firstFrameRendered = snapshot.firstFrameRendered,
+        isHdr = playbackUiState.snapshot.isHdr,
+        videoDimensions = playbackUiState.snapshot.videoDimensions,
+        videoFrameRate = playbackUiState.snapshot.videoFrameRate,
+        firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
         yieldFrameRateToUi = playerState.isSheetMotionActive,
         onSurfaceViewAvailable = onSurfaceViewAvailable,
         onAppliedBufferSizeChanged = { viewport.onAppliedBufferSizeChanged(it) }
@@ -320,22 +313,22 @@ internal fun BoxScope.PlayerVideoFeedLayer(
     val activeIsInPlaylist = activeUriString != null && playlist.any { it.uriString == activeUriString }
     val shutterState = rememberPlayerShutterState(
         activeUri = activeUri,
-        isSwitching = snapshot.session.isSwitching,
-        firstFrameRendered = snapshot.firstFrameRendered,
-        geometryReady = snapshot.geometryReady,
+        isSwitching = playbackUiState.snapshot.session.isSwitching,
+        firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
+        geometryReady = playbackUiState.snapshot.geometryReady,
         videoAspect = videoAspect,
-        videoWidth = snapshot.videoDimensions.width,
-        videoHeight = snapshot.videoDimensions.height,
+        videoWidth = playbackUiState.snapshot.videoDimensions.width,
+        videoHeight = playbackUiState.snapshot.videoDimensions.height,
         resizeMode = effectiveResizeMode,
         containerSize = viewport.videoContainerSize,
         bufferSize = viewport.appliedBufferSize,
     )
     val shutterCovers = shutterState.covers(
         activeUri = activeUri,
-        playbackState = snapshot.playbackState,
+        playbackState = playbackUiState.snapshot.playbackState,
         isPipLayout = isPipLayout,
-        firstFrameRendered = snapshot.firstFrameRendered,
-        isSwitching = snapshot.session.isSwitching,
+        firstFrameRendered = playbackUiState.snapshot.firstFrameRendered,
+        isSwitching = playbackUiState.snapshot.session.isSwitching,
     )
     val isCurrentVideoReady = !shutterCovers &&
         (!activeIsInPlaylist || activePlaylistItem?.uriString == activeUriString)
@@ -468,3 +461,20 @@ internal fun shouldUseContentTransformPath(
         resizeMode != ResizeMode.FIT ||
         hFlip
     )
+
+private fun computePipFitScale(
+    boundsWidth: Float,
+    boundsHeight: Float,
+    pipWidth: Float,
+    pipHeight: Float,
+): Float {
+    if (boundsWidth <= 0f || boundsHeight <= 0f || pipWidth <= 0f || pipHeight <= 0f) return 1f
+    val scaleW = pipWidth / boundsWidth
+    val scaleH = pipHeight / boundsHeight
+    val maxScale = maxOf(scaleW, scaleH)
+    return if (kotlin.math.abs(scaleW - scaleH) / maxScale <= 0.02f) {
+        maxScale
+    } else {
+        minOf(scaleW, scaleH)
+    }
+}

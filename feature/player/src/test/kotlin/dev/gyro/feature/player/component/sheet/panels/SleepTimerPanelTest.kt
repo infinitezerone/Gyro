@@ -9,14 +9,18 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.feature.player.PlayerSettingsHubUiState
+import dev.gyro.feature.player.PlayerSheetPanelStates
+import dev.gyro.feature.player.PlayerSleepTimerUiState
 import dev.gyro.feature.player.component.sheet.PlayerSettingsSheetContent
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,23 +41,34 @@ class SleepTimerPanelTest {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 PlayerSettingsSheetContent(
-                    state = PlayerSheetUiState(
-                        sleepTimerMode = SleepTimerMode.AfterDuration(900L),
-                        sleepTimerSecondsRemaining = 900L,
+                    panelStates = PlayerSheetPanelStates(
+                        settingsHub = MutableStateFlow(
+                            PlayerSettingsHubUiState(
+                                sleepTimerMode = SleepTimerMode.AfterDuration(900L),
+                                sleepTimerSecondsRemaining = 900L,
+                            ),
+                        ),
+                        sleepTimer = MutableStateFlow(
+                            PlayerSleepTimerUiState(
+                                mode = SleepTimerMode.AfterDuration(900L),
+                                secondsRemaining = 900L,
+                            ),
+                        ),
                     ),
                     callbacks = PlayerSheetCallbacks(
                         onOpenCustomSleepTimer = { openCustomCount++ },
                     ),
+                    statsOverlayEnabled = false,
                     initialTab = PlayerSheetRoute.SETTINGS_HUB,
                 )
             }
         }
 
         val timerTitle = composeRule.activity.getString(R.string.sleep_timer_title)
-        composeRule.onNodeWithText(timerTitle).performClick()
+        composeRule.onNodeWithText(timerTitle).performScrollTo().performClick()
 
         val customRow = composeRule.activity.getString(R.string.sleep_timer_custom)
-        composeRule.onNodeWithText(customRow).assertExists().performClick()
+        composeRule.onNodeWithText(customRow).assertExists().performScrollTo().performClick()
         assertEquals(1, openCustomCount)
     }
 
@@ -65,11 +80,14 @@ class SleepTimerPanelTest {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 PlayerSettingsSheetContent(
-                    state = PlayerSheetUiState(),
+                    panelStates = PlayerSheetPanelStates(
+                        sleepTimer = MutableStateFlow(PlayerSleepTimerUiState()),
+                    ),
                     callbacks = PlayerSheetCallbacks(
                         onSetSleepTimer = { selectedMinutes.add(it) },
                         onSetSleepTimerEndOfEpisode = { endOfEpisodeCount++ },
                     ),
+                    statsOverlayEnabled = false,
                     initialTab = PlayerSheetRoute.SLEEP_TIMER,
                 )
             }

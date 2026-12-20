@@ -12,7 +12,7 @@ import dev.gyro.core.model.PlaybackProgress
     indices = [Index(value = ["updatedAt"])],
 )
 data class PlaybackHistoryEntity(
-    @PrimaryKey val uriString: String,
+    val uriString: String,
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
@@ -29,6 +29,8 @@ data class PlaybackHistoryEntity(
     val secondarySubtitleTrackId: Int? = null,
     val externalSubtitlesRaw: String? = null,
     val httpHeadersRaw: String = "",
+    /** Canonical playback identity (see MediaIdentity). Defaults to the legacy uri-string key. */
+    @PrimaryKey val identity: String = uriString,
 ) {
     fun toModel(): PlaybackProgress = PlaybackProgress(
         uriString = uriString,
@@ -41,6 +43,7 @@ data class PlaybackHistoryEntity(
         isHdr = isHdr,
         perFileState = perFileStateOrNull(),
         httpHeadersRaw = httpHeadersRaw,
+        identity = identity,
     )
 
     companion object {
@@ -63,6 +66,7 @@ data class PlaybackHistoryEntity(
                     ?.takeIf { it.isNotEmpty() }
                     ?.let(PersistedExternalSubtitle::serialize),
                 httpHeadersRaw = progress.httpHeadersRaw,
+                identity = progress.identity.ifBlank { progress.uriString },
             )
 
         private fun PlaybackHistoryEntity.hasPerFileState(): Boolean {

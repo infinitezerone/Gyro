@@ -25,6 +25,8 @@ data class VideoMediaItem(
      */
     val folderKey: String? = null,
     val thumbnailUrl: String? = null,
+    /** Per-item HTTP headers (for M3U entries: `#EXTVLCOPT` User-Agent / Referer). */
+    val httpHeaders: Map<String, String> = emptyMap(),
 ) {
     /**
      * 与媒体库分组、隐藏、跳过标定完全一致的文件夹身份。

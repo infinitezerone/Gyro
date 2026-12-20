@@ -109,11 +109,12 @@ class GyroSurfaceView @JvmOverloads constructor(
      * every frame and rebuilds itself when they differ, which also covers PQ <-> HLG swaps that
      * keep the buffer format at 10-bit.
      */
+    private fun isEffectiveSdrAlreadyApplied(enabled: Boolean): Boolean =
+        !enabled && requestedFormat == 0 && (appliedFormat == 0 || appliedFormat == PixelFormat.RGBA_8888)
+
     fun setHdrOutput(enabled: Boolean) {
         val format = if (enabled) PixelFormat.RGBA_1010102 else PixelFormat.RGBA_8888
-        if (format == requestedFormat ||
-            (!enabled && requestedFormat == 0 && (appliedFormat == 0 || appliedFormat == PixelFormat.RGBA_8888))
-        ) {
+        if (format == requestedFormat || isEffectiveSdrAlreadyApplied(enabled)) {
             requestedFormat = format
             return
         }

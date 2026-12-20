@@ -19,6 +19,9 @@ interface PlaybackHistoryDao {
     @Query("SELECT * FROM playback_history WHERE uriString = :uriString LIMIT 1")
     suspend fun getByUri(uriString: String): PlaybackHistoryEntity?
 
+    @Query("SELECT * FROM playback_history WHERE identity = :identity LIMIT 1")
+    suspend fun getByIdentity(identity: String): PlaybackHistoryEntity?
+
     @Query("SELECT * FROM playback_history")
     suspend fun getAllHistory(): List<PlaybackHistoryEntity>
 
@@ -31,6 +34,9 @@ interface PlaybackHistoryDao {
     @Query("DELETE FROM playback_history WHERE uriString = :uriString")
     suspend fun deleteByUri(uriString: String)
 
+    @Query("DELETE FROM playback_history WHERE identity = :identity")
+    suspend fun deleteByIdentity(identity: String)
+
     @Query("DELETE FROM playback_history")
     suspend fun clearAll()
 
@@ -41,7 +47,8 @@ interface PlaybackHistoryDao {
      * Keep record count within [keepCount] (e.g. 500 records), deleting oldest.
      */
     @Query(
-        "DELETE FROM playback_history WHERE uriString NOT IN (SELECT uriString FROM playback_history ORDER BY updatedAt DESC LIMIT :keepCount)"
+        "DELETE FROM playback_history WHERE identity NOT IN " +
+            "(SELECT identity FROM playback_history ORDER BY updatedAt DESC LIMIT :keepCount)"
     )
     suspend fun trimOldHistory(keepCount: Int = 500)
 }

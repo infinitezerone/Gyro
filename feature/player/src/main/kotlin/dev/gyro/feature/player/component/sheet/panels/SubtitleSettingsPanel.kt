@@ -41,7 +41,7 @@ import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
 import dev.gyro.feature.player.component.sheet.common.SheetSectionSpacing
@@ -54,7 +54,7 @@ import kotlin.math.roundToLong
  */
 @Composable
 internal fun SubtitleSettingsPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val primaryTrack = state.subtitleTracks.firstOrNull { it.isSelected }
@@ -116,7 +116,7 @@ internal fun SubtitleSettingsPanelContent(
 
 @Composable
 private fun SecondarySubtitleSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     candidates: List<TrackInfo>,
     callbacks: PlayerSheetCallbacks,
 ) {
@@ -178,7 +178,7 @@ private fun SecondarySubtitleSection(
 
 @Composable
 private fun PrimarySubtitlesSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -209,7 +209,7 @@ private fun PrimarySubtitlesSection(
 
 @Composable
 private fun SubtitleAcquireSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -242,7 +242,7 @@ private fun SubtitleAcquireSection(
 
 @Composable
 private fun AiSubtitleSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -306,7 +306,7 @@ private fun AiSubtitleSection(
 
 @Composable
 private fun SubtitleStyleSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     // 样式可用性由「选中轨类型 × 覆盖模式」决定：位图轨永远不可调；
@@ -363,7 +363,7 @@ private fun SubtitleStyleSection(
 
 @Composable
 private fun SubtitleFontsEncodingSection(
-    state: PlayerSheetUiState,
+    state: PlayerSubtitleSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     var showFontPicker by remember { mutableStateOf(false) }
@@ -401,12 +401,23 @@ private fun SubtitleFontsEncodingSection(
                 onClick = { showCodepageSheet = true },
             )
             GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+            val missingFontsSummary = when (state.missingSubtitleFonts.size) {
+                0 -> null
+                1 -> state.missingSubtitleFonts.first()
+                else -> stringResource(
+                    R.string.sub_missing_fonts_more_fmt,
+                    state.missingSubtitleFonts.first(),
+                    state.missingSubtitleFonts.size,
+                )
+            }
             GyroActionRow(
                 title = stringResource(R.string.sub_fonts_import_action),
-                subtitle = if (fontCount > 0) {
-                    stringResource(R.string.sub_fonts_count_fmt, fontCount)
-                } else {
-                    null
+                subtitle = when {
+                    missingFontsSummary != null ->
+                        stringResource(R.string.sub_missing_fonts_settings_hint_fmt, missingFontsSummary)
+                    fontCount > 0 ->
+                        stringResource(R.string.sub_fonts_count_fmt, fontCount)
+                    else -> null
                 },
                 icon = GyroIcons.Folder,
                 onClick = callbacks.onImportSubtitleFonts,

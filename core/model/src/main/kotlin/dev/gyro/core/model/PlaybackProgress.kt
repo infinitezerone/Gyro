@@ -98,6 +98,8 @@ data class PlaybackProgress(
     val isHdr: Boolean = false,
     val perFileState: PerFilePlaybackState? = null,
     val httpHeadersRaw: String = "",
+    /** Canonical content identity; equals uriString for legacy rows that predate the identity key. */
+    val identity: String = uriString,
 ) {
     val httpHeaders: Map<String, String>
         get() = CustomHttpHeaders.parse(httpHeadersRaw)

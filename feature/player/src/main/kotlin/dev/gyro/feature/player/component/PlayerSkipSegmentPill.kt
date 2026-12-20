@@ -82,8 +82,8 @@ internal fun PlayerSkipSegmentPill(
     hasNextEpisode: Boolean,
     durationMs: Long,
     onSkip: (SkipSegment) -> Unit,
-    onDismiss: (SkipSegmentKind) -> Unit = {},
     modifier: Modifier = Modifier,
+    onDismiss: (SkipSegmentKind) -> Unit = {},
 ) {
     AnimatedVisibility(
         visible = visible && segment != null,

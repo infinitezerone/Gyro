@@ -106,6 +106,10 @@ class GyroAppState(
         backStack.add(Screen.StorageManagement)
     }
 
+    fun navigateToBackupRestore() {
+        backStack.add(Screen.BackupRestore)
+    }
+
     fun navigateToMpvConfig() {
         backStack.add(Screen.MpvConfigEditor)
     }
@@ -148,6 +152,16 @@ class GyroAppState(
             backStack.add(Screen.Settings)
         }
         backStack.add(Screen.OnlineSubtitleSources)
+    }
+
+    /**
+     * Player → Diagnostics & bug report. Keeps [Screen.Settings] underneath in two-pane mode.
+     */
+    fun openDiagnosticsFromPlayer(isTwoPane: Boolean) {
+        if (isTwoPane && Screen.Settings !in backStack) {
+            backStack.add(Screen.Settings)
+        }
+        backStack.add(Screen.Diagnostics)
     }
 
     /**

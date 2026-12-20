@@ -38,7 +38,6 @@ class DecoderReportingTest {
             override fun getFilesDir(): File = filesDir
         }
         val facts = object : DeviceDecoderFacts {
-            override val fingerprint: String? = "test-build"
             override fun capability(mime: String?, width: Int, height: Int) =
                 if (width in 1 until 1280) {
                     VideoDecodeCapability.Verdict.NO_HARDWARE

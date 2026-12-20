@@ -7,23 +7,17 @@ import androidx.core.net.toUri
 import dev.gyro.engine.MpvNativeBridge
 import dev.gyro.engine.audio.AudioEffectsController
 import dev.gyro.engine.api.media.MediaItem
-import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaUrlTitleExtractor
-import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteMediaResolver
-import dev.gyro.core.model.RemoteUri
 import dev.gyro.engine.media.MediaResourceResolver
 import dev.gyro.engine.media.ResolvedMediaSource
 import dev.gyro.engine.media.resolveVideoMimeType
 import dev.gyro.engine.config.DecoderResolver
 import dev.gyro.engine.config.HwdecDecision
-import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackFact
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
 import dev.gyro.engine.model.SessionPhase
-import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.toFact
 import dev.gyro.engine.state.PlaybackStore
 import dev.gyro.engine.trace.EngineLog
@@ -31,13 +25,10 @@ import dev.gyro.engine.trace.SwitchTrace
 import dev.gyro.engine.tuning.SyncTuningController
 import dev.gyro.engine.video.VideoGeometryCoordinator
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import dev.gyro.engine.config.MpvOption
 import dev.gyro.engine.config.MpvOptionConfigurator
@@ -68,57 +59,12 @@ class MediaLoadCoordinator(
     private val context: android.content.Context? = null,
     /** Single owner of "which decoder does this load ask for"; see [DecoderResolver]. */
     private val decoderResolver: DecoderResolver = DecoderResolver(),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Publishes observations to the session layer; the engine never acts on them itself. */
     private val emitFact: (PlaybackFact) -> Unit = {},
 ) {
 
     companion object {
         private const val TAG = "MediaLoadCoordinator"
-
-        /**
-         * How long a network load may make no progress before it is reported as stalled.
-         *
-         * Measured, not guessed: with `network-timeout=15`, a server that accepts and never answers
-         * is aborted by mpv itself at 24–29 s, and a 1-byte-per-2s trickle at ~31 s. The window has
-         * to sit clearly above both, or this watchdog wins the race and reports a network problem as
-         * a dead core — which now means killing the process.
-         */
-        internal const val STALL_TIMEOUT_MS = 40_000L
-
-        /**
-         * The same bound for a local source. There is no network to wait for: a local file either
-         * opens in milliseconds or the native core is wedged, so sitting on a spinner for 30 s only
-         * delays the verdict.
-         */
-        internal const val LOCAL_STALL_TIMEOUT_MS = 10_000L
-
-        /**
-         * How long an already-loaded file may keep the video clock frozen without presenting a
-         * single frame before it is treated as a decoder failure. First frames land in 0.2–0.6 s
-         * on healthy hardware, so this is generous while still being an order of magnitude faster
-         * than the generic stall bound.
-         */
-        internal const val NO_PICTURE_TIMEOUT_MS = 6_000L
-
-        /**
-         * The same bound for a network source, where joining a live playlist or waiting for the
-         * first segment can legitimately hold the picture back for several seconds.
-         */
-        internal const val NETWORK_NO_PICTURE_TIMEOUT_MS = 15_000L
-
-        /** Progress is sampled at this cadence; it also rounds the timeouts above. */
-        private const val PROGRESS_POLL_MS = 500L
-
-        /** Bound on the liveness probe used to tell a stalled source apart from a wedged core. */
-        internal const val LIVENESS_PROBE_TIMEOUT_MS = 6_000L
-
-        /**
-         * How long a load is still watched while the user keeps it paused. A paused player
-         * advances nothing by design, and nothing here should outlive the user's intent: past
-         * this point the watch ends and any later failure is mpv's own to report.
-         */
-        private const val PAUSED_WATCH_LIMIT_MS = 60_000L
 
         /** context 就绪事件丢失时的兜底：宁可退回旧行为，也不能让队列永久挂起。 */
         private const val RENDER_CONTEXT_TIMEOUT_MS = 600L
@@ -225,44 +171,7 @@ class MediaLoadCoordinator(
         discardPending()
 
         if (targetResolver.needsResolution(effectiveUri, target)) {
-            val jobEpoch = epoch
-            currentLoadJob = coroutineScope().launch {
-                var owned: ResolvedMediaSource? = null
-                try {
-                    val resolved = targetResolver.resolve(item, target, effectiveUri)
-                    owned = resolved
-                    SwitchTrace.log("RESOLVE_PATH_DONE", "target=${resolved.targetDescription}, epoch=$jobEpoch")
-                    if (jobEpoch == bridge.currentEpoch()) {
-                        submitOrQueue(
-                            source = resolved,
-                            startPositionMs = item.startPositionMs,
-                            label = target,
-                            epoch = jobEpoch,
-                            extraOptions = extraOptions,
-                        )
-                        owned = null
-                    } else {
-                        EngineLog.i(TAG, "load: resolved target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding")
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (t: Throwable) {
-                    if (jobEpoch == bridge.currentEpoch()) {
-                        EngineLog.e(TAG, "load: cannot resolve $target", t)
-                        val error = PlaybackErrorClassifier.fromSourceOpenFailure(t)
-                        store.update {
-                            it.copy(
-                                session = SessionPhase.Failed(target, error),
-                                error = error,
-                                playbackState = PlaybackState.ERROR
-                            )
-                        }
-                        emitFact(error.toFact(""))
-                    }
-                } finally {
-                    owned?.close()
-                }
-            }
+            currentLoadJob = launchAsyncSourceResolve(item, target, effectiveUri, epoch, extraOptions)
         } else {
             submitOrQueue(
                 source = ResolvedMediaSource(target),
@@ -271,6 +180,56 @@ class MediaLoadCoordinator(
                 epoch = epoch,
                 extraOptions = extraOptions,
             )
+        }
+    }
+
+    private fun launchAsyncSourceResolve(
+        item: MediaItem,
+        target: String,
+        effectiveUri: Uri?,
+        jobEpoch: Long,
+        extraOptions: List<Pair<String, String>>,
+    ): Job = coroutineScope().launch {
+        var owned: ResolvedMediaSource? = null
+        try {
+            val resolved = targetResolver.resolve(item, target, effectiveUri)
+            owned = resolved
+            SwitchTrace.log("RESOLVE_PATH_DONE", "target=${resolved.targetDescription}, epoch=$jobEpoch")
+            if (jobEpoch == bridge.currentEpoch()) {
+                submitOrQueue(
+                    source = resolved,
+                    startPositionMs = item.startPositionMs,
+                    label = target,
+                    epoch = jobEpoch,
+                    extraOptions = extraOptions,
+                )
+                owned = null
+            } else {
+                EngineLog.i(TAG, "load: resolved target for expired epoch $jobEpoch (current=${bridge.currentEpoch()}), discarding")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            synchronized(surfaceLock) {
+                if (jobEpoch == bridge.currentEpoch()) {
+                    EngineLog.e(TAG, "load: cannot resolve $target", t)
+                    val error = PlaybackErrorClassifier.fromSourceOpenFailure(t)
+                    store.update {
+                        if (jobEpoch != bridge.currentEpoch()) {
+                            it
+                        } else {
+                            it.copy(
+                                session = SessionPhase.Failed(target, error),
+                                error = error,
+                                playbackState = PlaybackState.ERROR,
+                            )
+                        }
+                    }
+                    emitFact(error.toFact(""))
+                }
+            }
+        } finally {
+            owned?.close()
         }
     }
 
@@ -393,12 +352,7 @@ class MediaLoadCoordinator(
             geometry.onSwitchStarted(target, startPositionMs, initialWidth, initialHeight)
             audio.reset()
             tuning.reset()
-            store.updateDiagnostics {
-                it.copy(
-                    cacheSpeedBytesPerSec = 0L,
-                    cacheBufferingPercent = 0,
-                )
-            }
+            playbackController.onLoadStarted()
             store.update { it.copy(playbackState = PlaybackState.BUFFERING) }
             timeline.onLoadStarted(startPositionMs, initialDurationMs)
 
@@ -571,7 +525,6 @@ class MediaLoadCoordinator(
         }
         bridge.command(loadArgs)
         playbackController.play()
-        watchLoadProgress(epoch, label)
     }
 
     /**
@@ -613,194 +566,6 @@ class MediaLoadCoordinator(
      */
     private fun HwdecDecision.toPerFileOptions(): List<Pair<String, String>> =
         if (needsPerFileOption) listOf(MpvOption.HWDEC.key to value) else emptyList()
-
-    /**
-     * Watches a submitted load and terminates it when it stops making observable progress.
-     *
-     * Two different failures look identical on screen (a spinner), but they need different
-     * verdicts and different timeouts:
-     *
-     * - **No signal at all.** A wedged native core (a vendor decoder stuck inside `MediaCodec`)
-     *   never delivers `FILE_LOADED`, so nothing upstream notices. This watcher runs on the engine
-     *   scope — never on the blocked write path — and reads only the store and timeline, so it
-     *   still fires when the event pump is dead.
-     * - **Loaded, but no picture.** The file opened and the event pump is alive, yet no frame is
-     *   ever presented — mpv may well keep decoding audio and advancing its clock while its video
-     *   output stays silent, so position movement is not evidence of health here. This is reported
-     *   as [PlaybackError.NoProgress] with [NoProgressCause.NO_PICTURE]: not a stall (the core is
-     *   answering), and not a verdict either — the session layer decides whether that earns a
-     *   cheaper decoder.
-     *
-     * A slow source is not a stall: buffer growth, cache throughput or any position movement means
-     * data is still flowing. Only the absence of all movement is terminal.
-     *
-     * `isFileLoaded` used to be one of the "alive" signals. It is a state, not progress, and it
-     * hid exactly the second failure mode above: a loaded file with a frozen clock re-armed the
-     * window forever and the session spun indefinitely.
-     */
-    private fun watchLoadProgress(epoch: Long, label: String) {
-        // The submitted label, not `currentUri`: a String load keeps no Uri, and network sources
-        // need the longer window that mpv's own `network-timeout` implies. LAN sources count as
-        // network too — opening a file from a NAS is exactly as slow as streaming it.
-        val isNetwork = createNetworkCheck(label) || RemoteUri.isRemoteUri(label)
-        val noSignalTimeout = if (isNetwork) STALL_TIMEOUT_MS else LOCAL_STALL_TIMEOUT_MS
-        val noPictureTimeout = if (isNetwork) NETWORK_NO_PICTURE_TIMEOUT_MS else NO_PICTURE_TIMEOUT_MS
-        coroutineScope().launch {
-            var lastPosition = timeline.timePosMs.value
-            var lastBuffered = timeline.bufferedPosMs.value
-            var lastDiagnostics = store.diagnostics.value
-            var idleMs = 0L
-            var noPictureMs = 0L
-            var pausedMs = 0L
-            while (true) {
-                delay(PROGRESS_POLL_MS)
-                if (epoch != bridge.currentEpoch()) return@launch
-                val snapshot = store.current
-                if (!isAwaitingPlayback(snapshot)) return@launch
-
-                val diagnostics = store.diagnostics.value
-                val position = timeline.timePosMs.value
-                val buffered = timeline.bufferedPosMs.value
-                val clockMoved = position != lastPosition
-                val cacheMoved = buffered != lastBuffered ||
-                    diagnostics.cacheSpeedBytesPerSec != lastDiagnostics.cacheSpeedBytesPerSec ||
-                    diagnostics.cacheForwardBytes != lastDiagnostics.cacheForwardBytes ||
-                    diagnostics.cacheDurationSec != lastDiagnostics.cacheDurationSec
-                val moved = clockMoved || cacheMoved
-                lastPosition = position
-                lastBuffered = buffered
-                lastDiagnostics = diagnostics
-
-                // A paused file advances nothing by design; time spent paused never counts toward
-                // a deadline, so resuming always grants a full window. The watch itself does not
-                // run forever on a player the user parked on purpose.
-                if (snapshot.playbackState == PlaybackState.READY && !snapshot.isPlaying) {
-                    idleMs = 0L
-                    noPictureMs = 0L
-                    pausedMs += PROGRESS_POLL_MS
-                    if (pausedMs >= PAUSED_WATCH_LIMIT_MS) {
-                        EngineLog.i(TAG, "progress watch: giving up on a paused load (epoch=$epoch)")
-                        return@launch
-                    }
-                    continue
-                }
-                pausedMs = 0L
-
-                // 渲染后端创建失败时，"文件已加载但没有首帧"是必然结果，不是解码/网络故障。
-                // 在这里判超时只会在后端失败卡片下面再叠一张误归因的播放错误卡，所以整段看门狗
-                // 停摆：后端失败本身由独立卡片解释，恢复后首帧到达会把状态自然带回 READY。
-                // 读的是 native 已写入的原子快照，不会阻塞，也不属于 mpv 同步读。
-                if (bridge.getRenderBackendFailure() != 0) {
-                    idleMs = 0L
-                    noPictureMs = 0L
-                    continue
-                }
-
-                idleMs = if (moved || snapshot.firstFrameRendered) 0L else idleMs + PROGRESS_POLL_MS
-                // Require a visible surface, a non-audio-only track list, and—for network streams—
-                // no active pre-frame buffering. Audio-only files, headless background playback, and
-                // slow network buffering must never trigger a decoder downgrade.
-                val hasVideoOrUnknown = snapshot.tracks.isEmpty() ||
-                    snapshot.tracks.any { it.type == TrackType.VIDEO }
-                val loadedButBlind = timeline.isFileLoaded &&
-                    !snapshot.firstFrameRendered &&
-                    isSurfaceAttached &&
-                    hasVideoOrUnknown
-                noPictureMs = when {
-                    !loadedButBlind -> 0L
-                    isNetwork && cacheMoved && !clockMoved -> 0L
-                    else -> noPictureMs + PROGRESS_POLL_MS
-                }
-                val error = evaluateLoadTimeoutError(
-                    epoch = epoch,
-                    snapshot = snapshot,
-                    noPictureMs = noPictureMs,
-                    idleMs = idleMs,
-                    noPictureTimeout = noPictureTimeout,
-                    noSignalTimeout = noSignalTimeout,
-                ) ?: continue
-
-                EngineLog.w(
-                    TAG,
-                    "progress watch: '${error.message}' since epoch $epoch " +
-                        "(loaded=${timeline.isFileLoaded}, firstFrame=${snapshot.firstFrameRendered})",
-                )
-                store.batch {
-                    store.update {
-                        it.copy(
-                            session = SessionPhase.Failed(it.currentUri?.toString(), error),
-                            error = error,
-                            playbackState = PlaybackState.ERROR,
-                        )
-                    }
-                }
-                emitFact(error.toFact(error.hwdecInUse))
-                return@launch
-            }
-        }
-    }
-
-    private suspend fun evaluateLoadTimeoutError(
-        epoch: Long,
-        snapshot: PlaybackSnapshot,
-        noPictureMs: Long,
-        idleMs: Long,
-        noPictureTimeout: Long,
-        noSignalTimeout: Long,
-    ): PlaybackError.NoProgress? {
-        val timedOutNoPicture = noPictureMs > noPictureTimeout
-        val timedOutNoSignal = idleMs > noSignalTimeout
-        if (!timedOutNoPicture && !timedOutNoSignal) return null
-
-        val waitedMs = if (timedOutNoPicture) noPictureTimeout else noSignalTimeout
-        val coreAlive = withContext(ioDispatcher) {
-            bridge.probeCoreResponsive(LIVENESS_PROBE_TIMEOUT_MS)
-        }
-        if (epoch != bridge.currentEpoch()) return null
-
-        val hwdecInUse = snapshot.effectiveDecoderLabel()
-        return when {
-            !coreAlive -> {
-                val fileLoaded = timeline.isFileLoaded || nativeFileLoadedEpoch == epoch
-                PlaybackError.NoProgress(
-                    trigger = NoProgressCause.CORE_UNRESPONSIVE,
-                    waitedMs = waitedMs,
-                    hwdecInUse = hwdecInUse,
-                    wedgedUnderHardware = fileLoaded &&
-                        HwdecMode.fromRuntimeValue(hwdecInUse)?.isHardware == true,
-                )
-            }
-            timedOutNoPicture -> PlaybackError.NoProgress(
-                trigger = NoProgressCause.NO_PICTURE,
-                waitedMs = waitedMs,
-                hwdecInUse = hwdecInUse,
-            )
-            else -> {
-                // Core is alive; abort the stalled load so it stops spinning in the background.
-                bridge.commandIfEpoch(epoch, arrayOf("stop"))
-                PlaybackError.NoProgress(
-                    trigger = NoProgressCause.NO_DATA,
-                    waitedMs = waitedMs,
-                    hwdecInUse = hwdecInUse,
-                )
-            }
-        }
-    }
-
-    /**
-     * True while the load is still expected to produce a first picture.
-     *
-     * Once a frame has been presented the session is considered live: mid-playback freezes are
-     * mpv's to report (`end-file`), and this watcher would otherwise have to model buffering.
-     */
-    private fun isAwaitingPlayback(snapshot: PlaybackSnapshot): Boolean = when (snapshot.playbackState) {
-        PlaybackState.IDLE, PlaybackState.ENDED, PlaybackState.ERROR -> false
-        PlaybackState.BUFFERING -> true
-        PlaybackState.READY -> !snapshot.firstFrameRendered
-    }
-
-    private fun createNetworkCheck(uri: String): Boolean =
-        uri.isNotEmpty() && PlaybackProgress.isNetworkStreamUri(uri)
 
     fun attachSurface(surface: Surface) {
         synchronized(surfaceLock) {

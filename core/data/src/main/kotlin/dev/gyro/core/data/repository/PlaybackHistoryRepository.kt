@@ -11,7 +11,10 @@ import kotlinx.coroutines.flow.Flow
  * Data is backed by Room as the Single Source of Truth (SSOT).
  */
 interface PlaybackHistoryRepository {
-    /** Cold view of the persisted history as a URI-to-model map. Collecting is the caller's decision, not ours. */
+    /**
+     * Cold view of persisted history keyed by both the last playback URI and its media identity
+     * alias. Collecting is the caller's decision, not ours.
+     */
     val progressMap: Flow<Map<String, PlaybackProgress>>
 
     /** Cold view of the persisted history ordered by updatedAt descending. */

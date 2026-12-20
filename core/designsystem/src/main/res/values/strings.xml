@@ -2,10 +2,6 @@
     <!-- App & Common -->
     <string name="app_name">Gyro</string>
     <string name="action_open_file">打开文件</string>
-    <string name="action_add_folder">添加目录</string>
-    <string name="action_add_folder_desc">挂载本地或存储卡目录</string>
-    <string name="action_remote_source_desc">连接 SMB / WebDAV NAS</string>
-    <string name="action_open_stream_desc">输入直播或网络流直链</string>
     <string name="action_grant_permission">允许访问</string>
     <string name="action_open_app_settings">打开设置</string>
     <string name="action_reset">重置</string>
@@ -18,23 +14,11 @@
     <string name="action_confirm">确认</string>
     <string name="action_cancel">取消</string>
     <string name="action_play">播放</string>
-    <string name="action_paste">粘贴</string>
     <string name="action_open_network_stream">网络播放直链</string>
-    <string name="network_stream_dialog_title">网络播放直链</string>
-    <string name="network_stream_url_label">播放直链 / M3U 列表</string>
-    <string name="network_stream_hint">输入直链、M3U8 或粘贴 cURL</string>
-    <string name="network_stream_clipboard_detected">检测到剪贴板链接</string>
-    <string name="network_stream_clipboard_curl_fmt">检测到 cURL 命令（含 %1$d 条请求头）</string>
-    <string name="network_stream_action_fill">填入</string>
     <string name="network_stream_action_paste">粘贴</string>
-    <string name="network_stream_action_paste_play">播放</string>
     <string name="network_stream_curl_parsed_fmt">已提取链接与 %1$d 条请求头</string>
     <string name="network_stream_scheme_inferred_fmt">将自动补全为 %1$s</string>
-    <string name="network_stream_edit_and_play">编辑并播放</string>
-    <string name="network_stream_headers_count_fmt">%1$d 条请求头</string>
     <string name="network_stream_invalid_url">请输入有效的 http / https / rtsp 链接</string>
-    <string name="network_stream_recent_title">最近播放的网络流</string>
-    <string name="network_stream_recent_empty">暂无网络流记录</string>
     <string name="network_stream_live_badge">直播</string>
     <string name="action_play_from_start">从头播放</string>
     <string name="action_copy_link">复制链接</string>
@@ -44,19 +28,17 @@
     <string name="cd_more_options">更多操作</string>
     <string name="video_details_title">视频详情</string>
     <string name="video_details_filename">文件名</string>
-    <string name="video_details_folder">文件夹</string>
     <string name="video_details_resolution">分辨率</string>
     <string name="video_details_duration">时长</string>
     <string name="video_details_size">大小</string>
     <string name="video_details_format">格式</string>
 
     <!-- Home Screen -->
-    <string name="home_title">媒体库</string>
     <string name="home_continue_watching">继续观看</string>
     <string name="home_all_videos">全部视频</string>
-    <string name="home_folders">文件夹</string>
     <string name="home_folder_unknown">未知目录</string>
-    <string name="home_delete_video_confirm">将从设备永久删除该视频，无法撤销。</string>
+    <string name="home_delete_video_title">删除视频？</string>
+    <string name="home_delete_video_confirm_fmt">将从设备永久删除「%1$s」，无法撤销。</string>
     <string name="sort_date_desc">修改时间 (最新优先)</string>
     <string name="sort_date_asc">修改时间 (最早优先)</string>
     <string name="sort_name_asc">视频名称 (A-Z)</string>
@@ -69,26 +51,13 @@
     <string name="sort_short_name_desc">Z-A</string>
     <string name="sort_short_size_desc">大小</string>
     <string name="sort_short_duration_desc">时长</string>
-    <string name="folder_sort_name_asc">名称 (A-Z)</string>
-    <string name="folder_sort_name_desc">名称 (Z-A)</string>
-    <string name="folder_sort_latest_desc">最近更新</string>
-    <string name="folder_sort_count_desc">视频数量 (多到少)</string>
-    <string name="folder_sort_size_desc">占用空间 (大到小)</string>
-    <string name="folder_sort_short_name_asc">A-Z</string>
-    <string name="folder_sort_short_name_desc">Z-A</string>
-    <string name="folder_sort_short_latest_desc">最近</string>
-    <string name="folder_sort_short_count_desc">数量</string>
-    <string name="folder_sort_short_size_desc">大小</string>
     <string name="sort_field_name">名称</string>
     <string name="sort_field_modified">修改时间</string>
     <string name="sort_field_size">大小</string>
     <string name="sort_field_duration">时长</string>
     <string name="sort_field_count">视频数量</string>
-    <string name="sort_field_short_modified">时间</string>
-    <string name="sort_field_short_count">数量</string>
     <string name="sort_field_created">创建时间</string>
     <string name="sort_field_items_count">内容数量</string>
-    <string name="playlist_search_hint">搜索合集或条目</string>
     <string name="cd_sort_ascending">升序</string>
     <string name="cd_sort_descending">降序</string>
     <string name="view_mode_grid">宫格视图</string>
@@ -97,29 +66,16 @@
     <plurals name="home_video_count">
         <item quantity="other">%d 个视频</item>
     </plurals>
-    <string name="home_storage_unconnected">未连接存储</string>
-    <string name="home_folder_all_count">全部 (%1$d)</string>
-    <string name="home_folder_item_count">%1$s (%2$d)</string>
     <string name="home_permission_title">需要访问本地视频</string>
     <string name="home_permission_desc">授权后可浏览与播放设备视频</string>
     <string name="home_permission_denied_note">请在系统设置中开启媒体访问权限</string>
-    <string name="home_partial_permission_title">当前仅授权了部分视频</string>
     <string name="home_partial_permission_desc">仅授权部分视频，其余不会显示</string>
-    <string name="home_partial_permission_action">管理授权</string>
-    <string name="home_partial_banner_text">当前仅显示已选视频</string>
     <string name="home_partial_empty_title">尚未选择视频</string>
     <string name="home_partial_empty_desc">仅授予部分权限，请选视频或开启全部</string>
     <string name="home_partial_select_action">选择视频</string>
     <string name="permission_partial_manage_title">管理媒体授权</string>
     <string name="permission_partial_select_more">选择或更改视频</string>
     <string name="permission_partial_open_settings">前往系统设置更改权限</string>
-    <string name="settings_permission_media">媒体库访问权限</string>
-    <string name="settings_permission_full">全部允许</string>
-    <string name="settings_permission_partial">部分授权</string>
-    <string name="settings_permission_none">未授权</string>
-    <string name="settings_permission_partial_desc">当前仅能访问已选视频，点击调整</string>
-    <string name="settings_permission_full_desc">已授权访问设备中的全部视频</string>
-    <string name="settings_permission_none_desc">缺少媒体库权限，点击去授权</string>
     <string name="home_empty_videos_title">暂无视频</string>
     <string name="home_empty_videos_desc">未检测到视频文件</string>
     <string name="home_empty_search_title">未找到匹配视频</string>
@@ -130,13 +86,10 @@
     <string name="player_empty_desc">从媒体库选择或打开视频</string>
     <string name="player_error_title">无法播放此视频</string>
     <string name="player_error_desc">文件损坏或格式不受支持</string>
-    <string name="player_error_stalled">播放器无响应，重启将改用软件解码</string>
     <string name="action_retry">重试</string>
     <string name="action_skip_next">跳过</string>
     <string name="player_error_file_not_found">未找到视频文件，可能已被移动或删除</string>
     <string name="player_error_permission_denied">缺少文件访问权限，请重新选择或授权目录</string>
-    <string name="player_error_codec_crash">解码器异常中断，请尝试重试或切换其他视频</string>
-    <string name="player_hwdec_fallback_toast">硬件解码失败，已自动切换为软件解码</string>
 
     <!-- Sheet Tabs -->
     <string name="sheet_tab_playlist">列表</string>
@@ -154,20 +107,11 @@
     <string name="track_none_audio">无多音轨</string>
     <string name="track_add_external_sub">添加本地字幕</string>
     <string name="track_add_external_audio">添加音轨</string>
-    <string name="track_external_audio_added">已添加音轨</string>
-    <string name="track_external_audio_failed">音轨添加失败</string>
-    <string name="video_transform_title">画面方向</string>
     <string name="video_mirror_flip">镜像翻转</string>
-    <string name="video_mirror_flip_desc">水平镜像画面（适合练舞与跟练）</string>
     <string name="sub_pos_title">位置</string>
-    <string name="sub_pos_bottom">底端</string>
-    <string name="sub_pos_raised">微升</string>
-    <string name="sub_pos_middle">偏中</string>
     <string name="sync_audio_delay">音频延迟</string>
     <string name="sync_sub_delay">字幕延迟</string>
-    <string name="speed_title">播放速度</string>
     <string name="aspect_title">画面比例</string>
-    <string name="stats_decoder">解码模式</string>
 
     <!-- Media Info Tab -->
     <string name="info_file_size">文件大小</string>
@@ -176,10 +120,8 @@
     <!-- Content Descriptions for Accessibility -->
     <string name="cd_play">播放</string>
     <string name="cd_pause">暂停</string>
-    <string name="cd_prev_video">上一集</string>
     <string name="cd_rewind_10s">快退 10 秒</string>
     <string name="cd_forward_10s">快进 10 秒</string>
-    <string name="cd_next_video">下一集</string>
     <string name="cd_playlist">播放列表</string>
     <string name="cd_exit_fullscreen">退出全屏</string>
     <string name="cd_lock">锁定屏幕</string>
@@ -191,15 +133,11 @@
     <!-- Settings Screen -->
     <string name="settings_title">设置</string>
     <string name="settings_auto_resume">断点续播</string>
-    <string name="settings_auto_resume_desc">自动恢复上次播放进度</string>
     <string name="settings_auto_pip">自动画中画</string>
-    <string name="settings_auto_pip_desc">切回桌面时自动以小窗悬浮播放</string>
     <string name="settings_bg_audio">后台播放</string>
-    <string name="settings_bg_audio_desc">切出应用或锁屏时继续在后台播放音频</string>
     <string name="settings_screenshot_include_subtitles">截图包含字幕</string>
 
     <!-- Settings: Decoder & Video -->
-    <string name="settings_group_decoder">视频</string>
     <string name="stats_tone_mapping">色调映射</string>
     <string name="settings_default_hwdec">解码方式</string>
     <string name="settings_hwdec_mediacodec">硬件解码</string>
@@ -208,36 +146,17 @@
     <string name="settings_hwdec_copy_desc">画质增强可用，略耗电</string>
     <string name="settings_hwdec_sw">软件解码</string>
     <string name="settings_hwdec_sw_desc">兼容性最好，耗电较高</string>
-    <string name="settings_hwdec_active_mediacodec">硬件解码</string>
-    <string name="settings_hwdec_active_copy">兼容硬件解码</string>
-    <string name="settings_hwdec_active_sw">软件解码</string>
-    <string name="settings_hwdec_wedged_title">已暂时切换为软件解码</string>
-    <string name="settings_hwdec_wedged_desc">硬件解码曾无响应，已自动回退防卡死。</string>
-    <string name="settings_hwdec_wedged_reset">恢复硬件解码</string>
     <string name="settings_hdr_output">HDR 显示</string>
     <string name="settings_hdr_output_auto">自动 HDR</string>
-    <string name="settings_hdr_output_auto_desc">屏幕支持时启用 HDR</string>
     <string name="settings_hdr_output_sdr">仅 SDR</string>
-    <string name="settings_hdr_output_sdr_desc">映射为标准 SDR</string>
-    <string name="settings_hdr_active_auto">自动 HDR</string>
-    <string name="settings_hdr_active_sdr">仅 SDR</string>
-    <string name="settings_high_quality_rendering">高质量渲染</string>
-    <string name="settings_high_quality_rendering_desc">开启样条色度插值(Spline36)、Sigmoid抗振铃、线性光混合与防色带抖动；关闭时使用低发热的标准双线性渲染</string>
-    <string name="settings_advanced_rendering">高级渲染</string>
-    <string name="settings_video_scale_bilinear_item">Bilinear</string>
-    <string name="settings_video_scale_lanczos_item">Lanczos</string>
-    <string name="settings_video_scale_spline36_item">Spline36</string>
     <string name="settings_interpolation">运动插帧</string>
     <string name="settings_interpolation_desc">提升低帧率视频播放平滑度</string>
 
     <!-- Settings: Audio & Subtitles -->
     <string name="settings_sub_autoload">自动加载外挂字幕</string>
-    <string name="settings_sub_autoload_desc">自动加载同目录同名字幕</string>
 
     <!-- Settings: Gestures -->
-    <string name="settings_group_gestures">手势控制</string>
     <string name="settings_gestures_enabled">屏幕触控手势</string>
-    <string name="settings_gestures_enabled_desc">支持滑动手势与双击快进</string>
 
     <!-- Settings: About -->
     <string name="settings_group_about">关于</string>
@@ -249,25 +168,18 @@
     <string name="settings_engine_render_backend_gpu">gpu（经典）</string>
     <string name="settings_engine_render_backend_gpu_desc">直出渲染管线，功耗更低（Android 10 默认）</string>
     <string name="settings_engine_render_backend_gpu_next">gpu-next</string>
-    <string name="settings_engine_render_backend_auto">自动</string>
-    <string name="settings_engine_render_backend_auto_desc">优先 gpu-next，失败时本次使用 gpu（不改配置）</string>
     <string name="settings_engine_render_backend_gpu_next_desc">libplacebo 色彩管线，HDR 与缩放画质更强</string>
     <string name="player_editions_title">版本 / 节目流</string>
     <string name="player_render_backend_failed_message_fmt">gpu-next 渲染上下文创建失败（错误码 %1$d）。</string>
     <string name="player_render_backend_failed_switch">切换到 gpu</string>
     <string name="player_render_backend_failed_generic_message_fmt">渲染上下文创建失败（错误码 %1$d），当前无法输出画面。</string>
     <string name="player_render_backend_failed_hint">请返回后重新进入播放，或重启应用再试。</string>
-    <string name="player_render_backend_auto_fallback">gpu-next 不可用，已使用 gpu 播放</string>
 
     <!-- Settings: Storage & Folders -->
     <string name="settings_folders_manage">本地来源管理</string>
-    <string name="settings_folders_manage_desc">管理系统媒体库权限与自定义扫描目录</string>
 
     <!-- Folders Management Screen -->
     <string name="folders_title">本地来源管理</string>
-    <string name="folders_scope_hint">扫描含 .nomedia 的隐藏目录或加载同目录字幕</string>
-    <string name="folders_empty_title">暂未添加文件夹</string>
-    <string name="folders_empty_desc">可单独授权含 .nomedia 的隐藏目录，或为本地目录解锁同目录外挂字幕</string>
     <plurals name="folders_item_videos">
         <item quantity="other">%d 个视频</item>
     </plurals>
@@ -277,6 +189,7 @@
     <!-- Common Elements & Action Additions (R6) -->
     <string name="common_unknown">未知</string>
     <string name="common_off">关闭</string>
+    <string name="common_on">开启</string>
     <string name="cd_brightness">亮度</string>
     <string name="cd_volume">音量</string>
     <string name="hud_speed_indicator">%1$sx</string>
@@ -284,11 +197,9 @@
     <string name="hud_forward_seconds">+%1$d秒</string>
 
     <!-- R1: GLSL Shaders Management -->
-    <string name="shader_custom">自定义着色器</string>
 
     <!-- R2: Custom mpv.conf Configuration -->
     <string name="settings_mpv_conf">mpv.conf</string>
-    <string name="settings_mpv_conf_desc">自定义 mpv 原生配置文件</string>
     <string name="mpv_config_title">mpv.conf 编辑器</string>
     <string name="mpv_config_save">保存并应用</string>
     <string name="mpv_config_reset_default">恢复默认配置</string>
@@ -306,28 +217,19 @@
 
     <!-- R7: MX Player Style Custom Gestures -->
     <string name="settings_group_gestures_detail">手势与操控</string>
-    <string name="settings_group_gestures_detail_desc">滑动、双击与长按倍速</string>
     <string name="app_settings">应用设置</string>
     <string name="gesture_settings_title">手势与操控设置</string>
     <string name="settings_gesture_vertical_mode">垂直滑动功能</string>
     <string name="settings_gesture_vertical_mode_vol_bright">音量与亮度</string>
     <string name="settings_gesture_vertical_mode_switch_video">切换视频</string>
     <string name="settings_gesture_volume">垂直滑动调节音量</string>
-    <string name="settings_gesture_volume_desc">右侧上下滑动调节音量</string>
     <string name="settings_gesture_brightness">垂直滑动调节亮度</string>
-    <string name="settings_gesture_brightness_desc">左侧上下滑动调节亮度</string>
     <string name="settings_gesture_seek">水平滑动进度调节</string>
-    <string name="settings_gesture_seek_desc">水平滑动快退与快进</string>
     <string name="settings_gesture_double_tap_seek">双击边缘快退/快进</string>
-    <string name="settings_gesture_double_tap_seek_desc">双击左右侧快退与快进</string>
     <string name="settings_gesture_double_tap_play">双击中心播放/暂停</string>
-    <string name="settings_gesture_double_tap_play_desc">双击中央区域播放或暂停</string>
     <string name="settings_gesture_long_press_speed">长按屏幕倍速播放</string>
-    <string name="settings_gesture_long_press_speed_desc">长按临时倍速播放</string>
     <string name="settings_gesture_zoom">双指缩放与自由拖拽</string>
-    <string name="settings_gesture_zoom_desc">双指缩放与拖动平移画面</string>
     <string name="settings_gesture_swap_sides">左右手习惯对调</string>
-    <string name="settings_gesture_swap_sides_desc">交换左右侧调节功能</string>
     <string name="settings_gesture_volume_sensitivity">音量滑动灵敏度</string>
     <string name="settings_gesture_brightness_sensitivity">亮度滑动灵敏度</string>
     <string name="settings_gesture_seek_sensitivity">进度滑动灵敏度</string>
@@ -349,7 +251,6 @@
     <string name="mpv_config_unsaved">未保存</string>
     <!-- Two unrelated counters in one line cannot be expressed as plurals. -->
     <string name="mpv_config_stats_format" tools:ignore="PluralsCandidate">%1$d 行 · %2$d 字符</string>
-    <string name="settings_mpv_conf_default">默认</string>
     <string name="settings_mpv_conf_active_fmt" tools:ignore="PluralsCandidate">已启用 · %1$d 项</string>
     <string name="mpv_config_banner_title">mpv.conf 已接管：%1$s</string>
     <string name="mpv_config_banner_settings_hint">以配置文件为准</string>
@@ -372,7 +273,6 @@
 
     <!-- R8: Player Sheet Sub Tabs & Hub - Groups -->
     <string name="audio_loudness_leveling">响度均衡</string>
-    <string name="audio_loudness_leveling_desc">平衡音量高低差</string>
     <string name="audio_equalizer">均衡器</string>
     <string name="audio_equalizer_flat">平直</string>
     <string name="eq_preset_vocal">人声</string>
@@ -387,17 +287,10 @@
     <string name="hwdec_badge_hw_plus">HW+</string>
     <string name="hwdec_badge_sw">SW</string>
     <string name="cd_decoder_mode">切换解码模式</string>
-    <string name="hwdec_copy">硬件解码（拷贝）</string>
-    <string name="hwdec_copy_recommended">硬件解码（拷贝）</string>
-    <string name="hwdec_copy_desc">支持所有自定义着色器，略耗电</string>
-    <string name="hwdec_direct">硬件解码</string>
-    <string name="hwdec_direct_desc">最省电，支持常规着色器</string>
     <string name="hwdec_sw">软件解码</string>
-    <string name="hwdec_sw_desc">最兼容，耗电较高</string>
 
     <!-- R8: Shaders & Upscaling -->
     <string name="shader_none">原画</string>
-    <string name="shader_none_desc">关闭全部着色器</string>
     <string name="shader_empty_hint">支持导入 .glsl 着色器并按序叠加</string>
     <string name="shader_active_count_fmt">已启用 %1$d 个着色器</string>
     <string name="shader_auto_switched_hw_plus">此着色器需要兼容解码，已自动切换至 HW+</string>
@@ -416,17 +309,11 @@
     <string name="color_label_saturation">饱和度</string>
     <string name="settings_video_color_calibration">色彩校准</string>
     <string name="color_state_tuned">已微调</string>
-    <string name="color_state_standard">标准原画</string>
 
     <!-- R8: Deband & motion interpolation -->
     <string name="settings_deband">色带消除</string>
-    <string name="video_deband_desc">消除渐变色带</string>
 
     <!-- R8: Video scaling -->
-    <string name="settings_video_scale">画面缩放算法</string>
-    <string name="video_scale_spline36_desc">锐利清晰</string>
-    <string name="video_scale_bilinear_desc">柔和平滑</string>
-    <string name="video_scale_lanczos_desc">细节丰富，适合高码率</string>
 
     <!-- R8: HDR & tone mapping -->
     <string name="tone_map_auto">自动</string>
@@ -441,11 +328,6 @@
     <string name="deband_level_high">强</string>
     <string name="tone_map_spline">Spline</string>
     <string name="tone_map_spline_desc">平滑过渡，兼顾高光细节</string>
-    <string name="settings_gamut_mapping">色域映射</string>
-    <string name="gamut_map_auto">自动</string>
-    <string name="gamut_map_perceptual">感知</string>
-    <string name="gamut_map_relative">相对</string>
-    <string name="gamut_map_clip">裁剪</string>
     <string name="settings_inverse_tone_mapping">SDR 逆向 HDR 提亮</string>
     <string name="settings_inverse_tone_mapping_desc">仅在 gpu-next 模式下扩展 SDR 动态范围</string>
 
@@ -453,7 +335,6 @@
     <string name="settings_audio_track">音频轨道</string>
     <string name="settings_audio_boost">音量增强</string>
     <string name="audio_boost_levels">增强幅度</string>
-    <string name="delay_synced_label">已同步</string>
     <string name="hub_stereo_downmix">立体声下混</string>
     <string name="audio_normalize_downmix">下混响度均衡</string>
     <string name="audio_normalize_downmix_desc">多声道下混时保持响度稳定</string>
@@ -462,35 +343,18 @@
     <!-- R8: Subtitle settings rows -->
     <string name="settings_subtitle_track">字幕轨道</string>
     <string name="sub_scale_section">字号</string>
-    <string name="sub_scale_compact">0.8x</string>
-    <string name="sub_scale_standard">1.0x</string>
-    <string name="sub_scale_large">1.2x</string>
-    <string name="sub_scale_xlarge">1.5x</string>
 
     <!-- R8: Advanced & diagnostics rows -->
     <string name="settings_playback_speed">播放倍速</string>
     <string name="action_view_details">查看详情</string>
 
     <!-- R8: Real-time stats & media info -->
-    <string name="stats_realtime_section">实时渲染与同步指标</string>
-    <string name="stats_fps_placeholder">实时 FPS</string>
-    <string name="stats_fps_label">输出帧率</string>
-    <string name="stats_dropped_total">丢帧统计</string>
-    <string name="stats_av_sync_label">音画同步偏差 (A-V)</string>
-    <string name="stats_display_fps_label">屏幕刷新率</string>
-    <string name="stats_decode_pipeline">解码管线</string>
     <string name="stats_audio_output">音频输出后端</string>
     <string name="stats_pixel_format">像素格式 / 色彩</string>
     <string name="stats_render_backend">渲染后端</string>
     <string name="stats_engine_version">播放核心版本</string>
     <string name="stats_libplacebo_version">libplacebo 版本</string>
-    <string name="stats_live_bitrate_fmt">实时码率：%1$s</string>
-    <string name="stats_sampling_bitrate">正在采样码率波形…</string>
     <string name="stats_overlay_screen_title">性能浮层</string>
-    <string name="stats_overlay_screen_desc">左上角显示性能数据</string>
-    <string name="stats_action_collapse">收起统计面板</string>
-    <string name="stats_action_expand">展开统计面板</string>
-    <string name="stats_action_switch_corner">切换边角</string>
     <string name="info_source_section">片源媒体规格</string>
     <string name="info_native_resolution">物理分辨率</string>
     <string name="info_dynamic_range">动态范围</string>
@@ -515,8 +379,6 @@
     <!-- Player sheet: dynamic labels and secondary copy -->
     <string name="shader_import_glsl">导入本地 .glsl 滤镜</string>
     <string name="speed_reset">恢复 1.0x</string>
-    <string name="speed_presets">预设倍速</string>
-    <string name="downmix_desc">多声道转为立体声</string>
     <string name="ab_loop_clear">清除 AB 循环</string>
     <string name="ab_loop_set_a">设 A</string>
     <string name="ab_loop_set_b">设 B</string>
@@ -533,19 +395,14 @@
     <string name="sleep_timer_end_of_episode">播完本集</string>
     <string name="sleep_timer_end_of_episode_badge">播完本集停</string>
     <string name="sleep_timer_custom">自定义</string>
-    <string name="sleep_timer_custom_title">自定义时长</string>
     <string name="sleep_timer_minutes_format">%1$d 分钟</string>
     <string name="sleep_timer_custom_dialog_title">自定义定时关闭</string>
     <string name="sleep_timer_custom_approx_hours_mins">约 %1$d 小时 %2$d 分钟</string>
     <string name="sleep_timer_custom_approx_mins">约 %1$d 分钟</string>
-    <string name="sleep_timer_custom_add_10m">+10分</string>
-    <string name="sleep_timer_custom_add_30m">+30分</string>
-    <string name="sleep_timer_custom_add_60m">+1小时</string>
     <string name="sleep_timer_custom_unit">分钟</string>
     <string name="action_start_timer">开启定时</string>
 
     <!-- Quick Action Matrix & Loop -->
-    <string name="playback_mode_title">播放方式</string>
     <string name="loop_mode_title">循环模式</string>
     <string name="loop_mode_stop">播完即停</string>
     <string name="loop_mode_none">顺序连播</string>
@@ -563,7 +420,6 @@
     <string name="color_channel_alpha">不透明度</string>
     <string name="sub_style_disabled_bitmap_hint">位图字幕不支持样式调整</string>
     <string name="sub_style_ass_respect_hint">字幕自带样式，此调整不生效</string>
-    <string name="sub_style_scope_hint">样式仅对文本字幕生效</string>
     <string name="sub_secondary_bitmap_hint">位图字幕不支持次字幕</string>
     <string name="sub_ass_override_mode_title">自带样式</string>
     <string name="sub_ass_mode_respect">保留</string>
@@ -582,11 +438,7 @@
     <string name="sub_color_cyan">浅蓝</string>
     <string name="sub_color_green">浅绿</string>
     <string name="sub_border_title">描边</string>
-    <string name="sub_border_none">无</string>
 
-    <string name="sub_border_thin">细</string>
-    <string name="sub_border_medium">标准</string>
-    <string name="sub_border_thick">粗</string>
     <string name="sub_back_color_title">背景色</string>
     <string name="sub_back_transparent">无</string>
     <string name="sub_back_semi">半透</string>
@@ -607,13 +459,9 @@
     <string name="sub_online_filter_source_fmt">%1$s (%2$d)</string>
     <string name="sub_online_partial_error_fmt">部分字幕源不可用：%1$s</string>
     <string name="sub_online_sources_title">在线字幕源</string>
-    <string name="sub_online_sources_desc">管理在线搜索源与 API Key</string>
-    <string name="sub_online_source_enabled">已启用</string>
     <string name="sub_online_source_not_configured">未配置 Key</string>
     <string name="sub_online_source_thunder_desc">免 Key · 按文件指纹匹配</string>
     <string name="sub_online_exact_match">精确匹配</string>
-    <string name="sub_online_source_opensubtitles_desc">官方 REST API，需在 opensubtitles.com 申请 API Key</string>
-    <string name="sub_online_source_assrt_desc">射手伪网官方 API，需在 assrt.net 申请 Token</string>
     <string name="sub_online_custom_add">添加字幕源</string>
     <string name="sub_online_custom_edit">编辑字幕源</string>
     <string name="sub_online_custom_name_label">源名称</string>
@@ -647,19 +495,12 @@
     <string name="sub_style_preset_manage_hint">长按可删除</string>
     <string name="sheet_section_sub_acquire">获取字幕</string>
     <string name="sheet_section_sub_fonts_encoding">字体与编码</string>
-    <string name="skip_intro_outro_title">跳过片头/片尾</string>
     <string name="skip_intro_outro_off">关闭</string>
-    <string name="skip_intro_outro_auto_only">已开启</string>
     <string name="skip_intro_title">跳过片头</string>
     <string name="skip_outro_title">跳过片尾</string>
-    <string name="skip_auto_title">自动跳过</string>
     <string name="skip_intro_action">跳过片头</string>
     <string name="skip_outro_action">跳过片尾</string>
     <string name="skip_outro_next_action">下一集</string>
-    <string name="skip_seconds_fmt">%1$d秒</string>
-    <string name="skip_unsaved">有未保存的修改</string>
-    <string name="skip_confirm_discard_title">放弃这些修改？</string>
-    <string name="skip_confirm_discard_desc">本次调整不会生效，原设置不受影响。</string>
     <string name="skip_auto_skipped_intro">已跳过片头</string>
     <string name="skip_auto_skipped_outro">已跳过片尾</string>
     <string name="skip_upcoming_intro_fmt">%1$ds 后跳过片头</string>
@@ -668,7 +509,6 @@
     <string name="action_undo">撤销</string>
     <string name="cd_dismiss_skip">忽略本次跳过提示</string>
     <string name="action_save">保存</string>
-    <string name="action_discard">放弃</string>
     <string name="track_secondary_subtitle">次字幕 (双语)</string>
     <string name="track_secondary_none">无次字幕</string>
     <string name="sub_secondary_pos_label">次字幕纵向位置</string>
@@ -680,20 +520,37 @@
     <string name="custom_speed_slider">无级调速</string>
 
     <!-- Player Sheet Progressive Disclosure -->
-    <string name="sheet_quick_timer">定时</string>
-    <string name="sheet_quick_bg_audio">后台听视频</string>
     <string name="sheet_quick_cast">投屏</string>
     <string name="cd_cast">投屏</string>
     <string name="cast_unavailable_notice">当前设备未提供系统投屏入口</string>
+    <string name="cast_sheet_title">投屏到设备</string>
+    <string name="cast_scanning_hint">正在搜索局域网内的 DLNA / UPnP 电视或盒子…</string>
+    <string name="cast_empty_title">未发现可投屏设备</string>
+    <string name="cast_empty_subtitle">请确认手机与电视/盒子连接在同一 Wi-Fi，且已开启 DLNA / 无线投屏接收端</string>
+    <string name="cast_action_refresh">重新扫描</string>
+    <string name="cast_system_mirror_title">系统屏幕镜像 / 无线投屏</string>
+    <string name="cast_system_mirror_subtitle">打开系统投屏设置（Miracast / 无线显示）</string>
+    <string name="cast_status_connecting">正在连接 %1$s…</string>
+    <string name="cast_status_playing">正在 %1$s 上播放</string>
+    <string name="cast_status_paused">已在 %1$s 上暂停</string>
+    <string name="cast_status_stopped">%1$s 已停止播放</string>
+    <string name="cast_status_error">投屏失败：%1$s</string>
+    <string name="cast_action_switch_device">切换设备</string>
+    <string name="cast_action_disconnect">退出投屏</string>
+    <string name="cast_action_resume_phone">回到手机播放</string>
+    <string name="cast_action_retry">重试</string>
+    <string name="cast_volume_label">电视音量 %1$d%%</string>
+    <string name="cast_device_connected_badge">已连接</string>
+    <string name="cast_no_media_notice">当前没有可投屏的视频</string>
+    <string name="cast_supported_formats">支持格式：%1$s</string>
+    <string name="cast_supported_formats_more">%1$s（共 %2$d 种）</string>
+    <string name="cast_supported_formats_title">设备报告的格式</string>
+    <string name="cast_supported_formats_hint">保留服务器报告的支持类型；实际播放仍取决于该设备的文件解码、容器和音轨支持。这里只列原始类型，不代表所有参数都已验证。</string>
     <string name="sheet_quick_pip">画中画</string>
     <string name="sheet_section_picture_enhance">画质增强</string>
     <string name="sheet_section_audio_effects">音效与均衡器</string>
     <string name="sheet_section_audio_sync_output">同步与输出</string>
     <string name="sheet_section_sub_style">样式与位置</string>
-    <string name="sheet_section_eq_custom">自定义频响</string>
-    <string name="sheet_decoder_hint">排障用</string>
-    <string name="sheet_status_default">默认</string>
-    <string name="sheet_status_custom">自定义</string>
 
     <!-- Settings Screen Progressive Disclosure -->
     <string name="settings_group_playback">播放</string>
@@ -702,48 +559,29 @@
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_zh">简体中文</string>
     <string name="settings_language_en">English</string>
-    <string name="settings_group_general">通用</string>
     <string name="settings_audio_title">音频</string>
     <string name="settings_subtitle_title">字幕</string>
-    <string name="settings_group_playback_library">播放与媒体库</string>
-    <string name="settings_group_appearance">外观与主题</string>
-    <string name="settings_theme_mode">界面主题</string>
     <string name="settings_theme_system">跟随系统</string>
-    <string name="settings_theme_light">浅色模式</string>
     <string name="settings_theme_dark">深色模式</string>
     <string name="settings_dynamic_color">动态取色</string>
-    <string name="settings_seek_step">快进/快退步长</string>
-    <string name="settings_auto_skip_intro_outro">自动跳过片头/片尾</string>
-    <string name="settings_group_expert">专家配置</string>
-    <string name="settings_gesture_summary_fmt">双击 %1$d 秒 · 长按 %2$.1fX</string>
     <string name="settings_rendering_entry_title">视频</string>
-    <string name="settings_rendering_entry_desc">解码器、HDR 与画质参数</string>
-    <string name="settings_group_audio_subtitle">音频与字幕</string>
-    <string name="settings_audio_subtitle_entry_title">音频与字幕</string>
-    <string name="settings_audio_subtitle_entry_desc">首选语言、音频直通与默认字幕样式</string>
-    <string name="settings_audio_subtitle_summary_default">默认</string>
-    <string name="settings_group_audio_prefs">音频偏好</string>
     <string name="settings_group_subtitle_source">字幕来源</string>
     <string name="settings_group_subtitle_fonts">字体</string>
     <string name="settings_sub_default_style">默认字幕样式</string>
-    <string name="settings_audio_passthrough_desc">直出 AC3 / E-AC3 / DTS-HD / TrueHD 码流至功放</string>
     <string name="settings_preferred_audio_lang">首选音轨语言</string>
     <string name="settings_preferred_sub_lang">首选字幕语言</string>
-    <string name="settings_lang_auto">自动（跟随片源默认）</string>
     <string name="settings_lang_auto_short">自动</string>
-    <string name="settings_lang_zh">中文优先</string>
-    <string name="settings_lang_en">英语优先</string>
-    <string name="settings_lang_ja">日语优先</string>
-    <string name="settings_lang_custom">自定义语言代码</string>
     <string name="settings_lang_custom_hint">逗号分隔 ISO 639 代码，如 zh,chi,en,eng</string>
 
     <!-- Remote sources (SMB / WebDAV) -->
     <string name="remote_sources_title">远程服务器</string>
     <string name="remote_add_source">添加服务器</string>
-    <string name="remote_sources_empty_hint">添加 SMB 或 WebDAV 服务器，浏览局域网与网盘影片</string>
     <string name="remote_type_smb">SMB</string>
     <string name="remote_type_webdav">WebDAV</string>
-    <string name="remote_server_type_label">服务器类型</string>
+    <string name="remote_type_selector_label">网络源类型</string>
+    <string name="remote_type_smb_desc">局域网共享文件夹，支持 SMB2/3</string>
+    <string name="remote_type_webdav_desc">NAS 或网盘上的 WebDAV 服务</string>
+    <string name="remote_type_openlist_desc">OpenList / Alist v3 服务</string>
     <string name="remote_browser_title">远程浏览</string>
     <string name="remote_editor_new_title">添加服务器</string>
     <string name="remote_name_label">名称</string>
@@ -789,7 +627,6 @@
     <string name="remote_error_unknown">连接失败，请稍后重试</string>
     <string name="remote_root_breadcrumb">根目录</string>
     <string name="remote_input_required">请填写必填项</string>
-    <string name="remote_count_badge_fmt">%1$d 个视频</string>
     <string name="remote_local_network_permission_required">需开启「局域网」权限以访问设备</string>
     <string name="remote_share_optional_placeholder">可选</string>
     <string name="remote_scan_smb_hosts">扫描局域网</string>
@@ -807,7 +644,6 @@
     <string name="remote_file_type_audio">音频文件</string>
     <string name="remote_save_and_browse">保存并打开</string>
     <string name="remote_status_lan_required">需局域网</string>
-    <string name="remote_status_failed">上次连接失败</string>
     <string name="remote_section_connection">连接</string>
     <string name="remote_section_auth">认证</string>
     <string name="remote_advanced_options">高级选项（可选）</string>
@@ -817,13 +653,11 @@
     <string name="remote_delete_confirm_message">仅删除「%1$s」连接，服务器文件不受影响。</string>
     <string name="remote_host_placeholder">192.168.1.10 / nas.example.com</string>
     <string name="remote_host_parse_hint">可粘贴 URL 或输入 IP:端口/路径</string>
-    <string name="remote_base_path_placeholder">/dav</string>
     <string name="remote_headers_placeholder">X-Custom-Auth: token123</string>
     <string name="cd_show_password">显示密码</string>
     <string name="cd_hide_password">隐藏密码</string>
 
     <!-- Collections (virtual folder) -->
-    <string name="favorite_title">合集</string>
     <string name="favorite_new_folder">新建合集</string>
     <string name="favorite_rename">重命名</string>
     <string name="favorite_move_to">移动到…</string>
@@ -850,8 +684,6 @@
     <string name="collection_add_link_hint">https://example.com/video.mp4</string>
     <string name="collection_import_result_fmt">已添加 %1$d 项</string>
     <string name="collection_import_none">没有新增内容，可能已在合集中</string>
-    <string name="playlist_import_success_fmt">已加入「%1$s」（%2$d 项）</string>
-    <string name="network_stream_headers_toggle">自定义请求头（可选）</string>
     <string name="network_stream_headers_hint">每行「名称: 值」，如：\nReferer: https://example.com</string>
     <string name="network_stream_headers_error">请求头格式有误：每行需为「名称: 值」</string>
     <string name="playlist_empty_title">暂无合集</string>
@@ -860,8 +692,6 @@
     <string name="playlist_folder_empty_desc">点右下角「+」从文件或链接添加</string>
     <string name="playlist_item_count_fmt">%1$d 项</string>
     <string name="playlist_new_hint">合集名称</string>
-    <string name="home_tab_files">文件</string>
-    <string name="home_tab_recent">最近</string>
     <string name="home_history_title">播放历史</string>
     <string name="history_clear_all">清空历史</string>
     <string name="history_clear_confirm_title">清空全部播放历史？</string>
@@ -872,14 +702,10 @@
     <string name="home_recent_filter_local">本地</string>
     <string name="home_recent_filter_remote">远程·流</string>
     <string name="home_recent_empty">暂无播放记录</string>
-    <string name="action_switch_to_grid">网格模式</string>
-    <string name="action_switch_to_list">列表模式</string>
     <string name="home_folder_count_fmt">%1$d 个文件夹</string>
     <string name="cd_manage_authorized_folders">文件夹管理</string>
     <string name="folder_action_hide">隐藏</string>
     <string name="folder_hidden_toast_fmt">已隐藏「%1$s」，可在文件夹管理中恢复</string>
-    <string name="folders_hidden_section_title">已隐藏的文件夹</string>
-    <string name="folders_hidden_empty_hint">在首页长按文件夹即可隐藏</string>
     <string name="folders_action_unhide">恢复显示</string>
     <string name="folders_action_restore_all">全部恢复</string>
     <string name="search_recent_title">最近搜索</string>
@@ -893,38 +719,20 @@
     <string name="search_section_playlist_fmt">收藏与播单 · %1$d</string>
     <string name="search_prompt_playlist_title">搜索收藏与播单</string>
     <string name="search_prompt_playlist_desc">输入关键词查找收藏夹里的目录与条目</string>
-    <string name="cd_local_library_actions">本地媒体库操作</string>
-    <string name="home_local_actions_title">本地媒体库</string>
-    <string name="home_local_actions_subtitle">管理扫描范围与访问权限</string>
-    <string name="home_local_add_saf_folder">添加文件夹</string>
     <string name="home_local_rescan">重新扫描</string>
-    <string name="home_local_grant_media_access">授予全部媒体权限</string>
-    <string name="home_local_saf_added_scanning">已添加文件夹，正在扫描…</string>
     <string name="home_local_rescanning">正在扫描…</string>
-    <string name="settings_sources_mediastore_only">已开启媒体库</string>
-    <string name="settings_sources_mediastore_and_saf_fmt">媒体库 · %1$d 个目录</string>
     <string name="settings_sources_partial_only">部分授权</string>
-    <string name="settings_sources_partial_and_saf_fmt">部分授权 · %1$d 个目录</string>
-    <string name="settings_sources_saf_only_fmt">仅 %1$d 个目录</string>
     <string name="settings_sources_none">未开启</string>
-    <string name="home_local_sources_title">选择本地视频来源</string>
-    <string name="home_local_sources_desc">可自动扫描系统媒体库，或手动添加指定文件夹，两种方式可自由组合</string>
     <string name="local_source_mediastore_title">系统媒体库</string>
     <string name="local_source_mediastore_desc">自动扫描设备公共视频目录</string>
-    <string name="local_source_saf_title">手动添加的文件夹</string>
-    <string name="local_source_saf_desc">无需全局权限，自由选取隐藏目录或外置存储</string>
     <string name="local_source_status_enabled">已开启</string>
     <string name="local_source_status_partial">部分授权</string>
     <string name="local_source_status_disabled">未开启</string>
     <string name="local_source_mediastore_partial_desc">仅读已选视频，点击增选或开全权限</string>
     <string name="local_source_mediastore_disabled_desc">授权后自动扫描设备公共视频</string>
     <string name="local_source_mediastore_denied_desc">权限已关闭，点击前往设置开启</string>
-    <string name="local_source_saf_section_title">手动添加的文件夹</string>
     <string name="local_source_saf_empty_title">暂未添加文件夹</string>
-    <string name="local_source_saf_empty_desc">点击添加隐藏目录或外置存储</string>
     <string name="subtitle_auto_match_grant_title">开启同目录自动匹配字幕</string>
-    <string name="subtitle_auto_match_grant_desc">授权当前目录，自动加载 .ass / .srt 等同目录字幕</string>
-    <string name="subtitle_auto_match_grant_action">去授权</string>
     <string name="subtitle_auto_match_granted_empty">已开启当前目录字幕自动匹配</string>
     <string name="subtitle_auto_match_granted_loaded_fmt">已授权目录并加载 %1$d 条同目录字幕</string>
     <string name="action_restore_screen">还原屏幕</string>
@@ -959,14 +767,8 @@
     <string name="sub_fonts_delete_cd">删除字体</string>
     <string name="settings_two_pane_placeholder_title">选择左侧设置项</string>
     <string name="settings_two_pane_placeholder_desc">在左侧选择项目以调整配置</string>
-    <string name="network_recent_streams_section">最近网络流</string>
-    <string name="network_streams_expand_all_fmt">全部 (%1$d)</string>
-    <string name="network_streams_collapse">收起</string>
     <string name="network_empty_all_title">暂无网络内容</string>
     <string name="network_empty_all_desc">添加 SMB / WebDAV 或打开播放直链</string>
-    <string name="network_search_hint">搜索服务器或网络流</string>
-    <string name="network_server_count_fmt">%1$d 台服务器</string>
-    <string name="network_refresh_status">刷新连接状态</string>
     <string name="sort_field_protocol">协议</string>
     <string name="sort_field_host">地址</string>
     <string name="sort_field_status">状态</string>
@@ -974,6 +776,199 @@
     <string name="remote_filter_video_empty_title">当前目录没有视频</string>
     <string name="remote_filter_video_empty_desc">已开启「只看视频」过滤</string>
     <string name="remote_filter_show_all">显示全部文件</string>
+    <string name="settings_backup_restore">备份与恢复</string>
+    <string name="backup_overview_title">备份与迁移你的数据</string>
+    <string name="backup_overview_summary">包含设置、播放记录、收藏、跳过规则、远端服务器、着色器和外部字幕；不包含视频文件。</string>
+    <string name="backup_overview_credentials">默认不导出密码与 API Key；设置备份密码后才会加密写入。</string>
+    <string name="backup_section_options">备份选项</string>
+    <string name="backup_include_fonts_title">包含已导入字体</string>
+    <string name="backup_include_fonts_subtitle">关闭可减小备份体积；其余设置与数据仍会保留</string>
+    <string name="backup_passphrase_label">备份密码（可选）</string>
+    <string name="backup_passphrase_placeholder">留空则不导出密码与 API Key</string>
+    <string name="backup_passphrase_hint">由于远端源密码在本机采用系统硬件密钥加密，跨设备迁移需设密码保护传输；留空时将自动剔除敏感凭据。</string>
+    <string name="backup_section_local">本地文件</string>
+    <string name="backup_export_file">导出备份文件</string>
+    <string name="backup_export_file_desc">保存为本地备份文件，可分享或带到其他设备</string>
+    <string name="backup_restore_file">从文件恢复</string>
+    <string name="backup_restore_file_desc">从已有备份文件恢复，会覆盖当前设置与数据</string>
+    <string name="backup_section_webdav">WebDAV 云备份</string>
+    <string name="backup_webdav_no_source_desc">连接 NAS 或网盘上的 WebDAV 服务，直接上传与恢复备份</string>
+    <string name="backup_webdav_add_source">添加 WebDAV 服务器</string>
+    <string name="backup_webdav_add_short">添加服务器</string>
+    <string name="backup_webdav_server_label">WebDAV 服务器</string>
+    <string name="backup_webdav_dir_label">远端目录</string>
+    <string name="backup_webdav_dir_hint">上传时会自动创建该远端目录</string>
+    <string name="backup_webdav_upload">立即备份</string>
+    <string name="backup_webdav_refresh">刷新列表</string>
+    <string name="backup_webdav_empty">远端目录暂无备份文件，上传后会显示在这里</string>
+    <string name="backup_webdav_restore_action">恢复</string>
+    <string name="backup_restore_dialog_title">确认恢复此备份？</string>
+    <string name="backup_restore_summary_fmt">创建于 %1$s\n含 %2$d 条历史、%3$d 个远端服务器、%4$d 条收藏、%5$d 条跳过规则、%6$d 个着色器、%7$d 个字体、%8$d 个外部字幕。\n\n恢复会覆盖当前设置与数据库记录，视频文件不受影响。</string>
+    <string name="backup_restore_passphrase_label">输入备份密码以解锁凭据</string>
+    <string name="backup_restore_confirm">确认恢复</string>
+    <string name="backup_restore_skip_secrets">跳过凭据直接恢复</string>
+    <string name="backup_error_passphrase_required">此备份包含加密凭据，请输入备份密码或选择跳过凭据</string>
+    <string name="backup_error_passphrase_wrong">备份密码错误，请重试</string>
+    <string name="backup_export_success_fmt">已导出备份（%1$d 条历史，%2$d 个远端源）</string>
+    <string name="backup_webdav_upload_success_fmt">已上传至 WebDAV：%1$s</string>
+    <string name="backup_restore_success">恢复完成，设置与数据已更新</string>
+    <string name="backup_restore_success_no_secrets">恢复完成（已跳过加密凭据，请重新填写远端密码）</string>
+    <string name="backup_operation_failed_fmt">操作失败：%1$s</string>
+
+    <!-- 诊断日志与一键提 Issue -->
+    <string name="settings_diagnostics">诊断日志与问题反馈</string>
+    <string name="diagnostics_title">诊断日志与反馈</string>
+    <string name="diagnostics_section_crash">上次异常崩溃记录</string>
+    <string name="diagnostics_crash_copy">复制崩溃堆栈</string>
+    <string name="diagnostics_crash_copied_toast">已复制崩溃堆栈</string>
+    <string name="diagnostics_section_env">运行环境</string>
+    <string name="diagnostics_env_device">设备与系统</string>
+    <string name="diagnostics_env_backend">渲染后端</string>
+    <string name="diagnostics_env_backend_fallback_fmt">配置为 %1$s · 当前生效 %2$s</string>
+    <string name="diagnostics_env_decoder">硬件解码</string>
+    <string name="diagnostics_env_gpu">图形渲染器</string>
+    <string name="diagnostics_env_last_media">最近播放媒体</string>
+    <string name="diagnostics_section_actions">导出与反馈</string>
+    <string name="diagnostics_share_file">分享完整日志文件 (.txt)</string>
+    <string name="diagnostics_export_file">保存到本地 (.txt)</string>
+    <string name="diagnostics_copy_report">复制完整诊断报告</string>
+    <string name="diagnostics_submit_issue">在 GitHub 反馈问题</string>
+    <string name="diagnostics_redact_note">导出与上报前会自动脱敏账号密码、Token、Cookie 与局域网 IP。</string>
+    <string name="diagnostics_section_capture">日志采集</string>
+    <string name="diagnostics_verbose_title">详细 mpv 日志</string>
+    <string name="diagnostics_verbose_subtitle">捕获 libplacebo、渲染与解码调试细节（重现问题时开启，持久生效）</string>
+    <string name="diagnostics_include_logcat_title">导出时包含进程 Logcat</string>
+    <string name="diagnostics_refresh">刷新</string>
+    <string name="diagnostics_clear">清空会话日志</string>
+    <string name="diagnostics_section_preview">核心日志预览</string>
+    <string name="diagnostics_filter_all">全部</string>
+    <string name="diagnostics_filter_warn_err">警告与错误</string>
+    <string name="diagnostics_filter_mpv">mpv</string>
+    <string name="diagnostics_empty">当前会话暂未捕获到引擎诊断日志</string>
+    <string name="diagnostics_line_count_fmt">共 %1$d 行</string>
+    <string name="diagnostics_copied_toast">已复制完整诊断报告</string>
+    <string name="diagnostics_export_success_fmt">已导出日志文件（%1$s）</string>
+    <string name="diagnostics_cleared_toast">已清空当前会话日志</string>
+    <string name="diagnostics_operation_failed_fmt">操作失败：%1$s</string>
+    <string name="diagnostics_no_browser_toast">未找到可用浏览器或分享应用</string>
+    <string name="player_error_open_diagnostics">诊断与反馈</string>
+    <string name="audio_passthrough_active_fmt">已协商直通：%1$s</string>
+    <string name="audio_passthrough_active_device_fmt">已协商直通：%1$s（%2$s）</string>
+    <string name="audio_passthrough_unsupported_pcm">当前输出设备不支持直通，已回退 PCM 解码</string>
+    <string name="audio_passthrough_unsupported_device_pcm_fmt">当前设备（%1$s）不支持直通，已回退 PCM 解码</string>
+    <string name="sub_missing_fonts_snackbar_fmt">字幕缺少字体：%1$s</string>
+    <string name="sub_missing_fonts_more_fmt">%1$s 等 %2$d 种字体</string>
+    <string name="sub_missing_fonts_import_action">导入字体</string>
+    <string name="sub_missing_fonts_settings_hint_fmt">检测到当前字幕缺少字体：%1$s</string>
+
+    <!-- 弹幕 -->
+    <string name="hub_group_danmaku">弹幕</string>
+    <string name="danmaku_enable">启用弹幕</string>
+    <string name="danmaku_section_source">弹幕来源与匹配</string>
+    <string name="danmaku_section_sync">时间轴校准</string>
+    <string name="danmaku_section_display">显示与过滤</string>
+    <string name="danmaku_section_service">服务配置</string>
+    <string name="danmaku_status_loading">正在匹配并加载弹幕…</string>
+    <string name="danmaku_status_empty">暂无弹幕（可在线搜索或导入本地 XML）</string>
+    <string name="danmaku_status_unconfigured">未配置在线弹幕服务，可加载本地 XML 弹幕</string>
+    <string name="danmaku_configure_service">配置在线弹幕服务</string>
+    <string name="danmaku_status_count_fmt">%1$s · %2$d 条</string>
+    <string name="danmaku_status_xml_label">本地 XML</string>
+    <string name="danmaku_match_auto">自动匹配</string>
+    <string name="danmaku_match_override">已指定</string>
+    <string name="danmaku_match_fallback">待确认</string>
+    <string name="danmaku_search_hint">输入番剧名或关键词搜索弹幕</string>
+    <string name="danmaku_search_action">搜索</string>
+    <string name="danmaku_pick_episode_fmt">切换匹配剧集（%1$d 个候选）</string>
+    <string name="danmaku_pick_episode_title">选择弹幕匹配剧集</string>
+    <string name="danmaku_pick_episode_subtitle">选择后将为当前视频记住</string>
+    <string name="danmaku_import_xml">加载本地 XML 弹幕</string>
+    <string name="danmaku_clear_binding">重置为自动匹配</string>
+    <string name="danmaku_area_label">显示区域</string>
+    <string name="danmaku_area_quarter">1/4 屏</string>
+    <string name="danmaku_area_half">半屏</string>
+    <string name="danmaku_area_three_quarter">3/4 屏</string>
+    <string name="danmaku_area_full">全屏</string>
+    <string name="danmaku_alpha_label">不透明度</string>
+    <string name="danmaku_font_size_label">字体大小</string>
+    <string name="danmaku_speed_label">滚动速度</string>
+    <string name="danmaku_filter_scroll">滚动弹幕</string>
+    <string name="danmaku_filter_top">顶部弹幕</string>
+    <string name="danmaku_filter_bottom">底部弹幕</string>
+    <string name="danmaku_service_title">在线弹幕服务</string>
+    <string name="danmaku_service_subtitle">自备兼容端点；弹弹play 官方接口需 AppId 与 AppSecret</string>
+    <string name="danmaku_service_hint">应用不内置弹弹play凭据。官方接口需自行申请 AppId 与 AppSecret，也可填写兼容服务端点；端点留空时不会发起在线请求。</string>
+    <string name="danmaku_service_unconfigured">未配置</string>
+    <string name="danmaku_endpoint_label">API 服务端点</string>
+    <string name="danmaku_endpoint_placeholder">https://api.example.com</string>
+    <string name="danmaku_appid_label">AppId</string>
+    <string name="danmaku_appsecret_label">AppSecret</string>
+    <string name="danmaku_summary_count_fmt">%1$d 条</string>
+
+    <!-- Offline downloads -->
+    <string name="download_notification_title">下载任务</string>
+    <string name="download_notification_preparing">准备下载…</string>
+    <string name="download_notification_progress_fmt">%1$s · %2$d%%</string>
+    <string name="download_notification_queued_fmt">等待下载：%1$s</string>
+    <string name="download_notification_channel_name">离线下载</string>
+
+    <string name="downloads_title">下载</string>
+    <string name="downloads_empty_title">还没有下载任务</string>
+    <string name="downloads_empty_description">在远程文件的菜单中选择「下载」，完成后可在这里离线播放。</string>
+    <string name="downloads_section_active">进行中</string>
+    <string name="downloads_section_completed">已完成</string>
+    <string name="downloads_filter_all">全部</string>
+    <string name="downloads_filter_active_fmt">进行中 (%1$d)</string>
+    <string name="downloads_filter_completed_fmt">已完成 (%1$d)</string>
+    <string name="downloads_empty_active_title">没有进行中的下载</string>
+    <string name="downloads_empty_completed_title">还没有已完成的下载</string>
+    <string name="downloads_source_direct">直链</string>
+    <string name="downloads_status_queued">等待中</string>
+    <string name="downloads_status_downloading">下载中</string>
+    <string name="downloads_status_paused">已暂停</string>
+    <string name="downloads_status_completed">已完成</string>
+    <string name="downloads_status_failed">下载失败</string>
+    <string name="downloads_action_pause">暂停</string>
+    <string name="downloads_action_resume">继续</string>
+    <string name="downloads_action_retry">重试</string>
+    <string name="downloads_action_delete">删除</string>
+    <string name="downloads_action_play">播放</string>
+    <string name="downloads_action_pause_all">全部暂停</string>
+    <string name="downloads_action_resume_all">全部继续</string>
+    <string name="downloads_action_clear_completed">清除已完成</string>
+    <string name="downloads_action_open_with">用其他应用打开</string>
+    <string name="downloads_action_share">分享</string>
+    <string name="downloads_progress_fmt">%1$s / %2$s · %3$d%%</string>
+    <string name="downloads_progress_unknown_fmt">已下载 %1$s</string>
+    <string name="downloads_speed_fmt">%1$s/s</string>
+    <string name="downloads_eta_fmt">剩余 %1$s</string>
+    <string name="downloads_delete_title">删除下载？</string>
+    <string name="downloads_delete_message_fmt">将删除「%1$s」及其本地文件。</string>
+    <string name="downloads_delete_confirm">删除</string>
+    <string name="downloads_clear_completed_title">清除已完成下载？</string>
+    <string name="downloads_clear_completed_message_fmt">将删除 %1$d 个已完成任务及其本地文件。</string>
+    <string name="downloads_clear_completed_confirm">清除</string>
+    <string name="downloads_file_missing">本地文件不存在或已被移除</string>
+    <string name="downloads_no_handler">没有可处理该文件的应用</string>
+    <string name="downloads_search_hint">搜索下载任务</string>
+    <string name="downloads_empty_search_title">未找到匹配的下载任务</string>
+    <string name="downloads_sort_time">时间</string>
+    <string name="downloads_storage_summary_fmt">已完成 %1$d 项 · 占用 %2$s · 可用 %3$s</string>
+    <string name="downloads_selected_fmt">已选择 %1$d 项</string>
+    <string name="downloads_select_all">全选</string>
+    <string name="downloads_select_none">取消全选</string>
+    <string name="downloads_delete_selected_title">删除所选下载？</string>
+    <string name="downloads_delete_selected_message_fmt">将删除选中的 %1$d 个任务及其本地文件。</string>
+    <string name="downloads_action_details">详情</string>
+    <string name="downloads_detail_status">状态</string>
+    <string name="downloads_detail_progress">进度</string>
+    <string name="downloads_detail_saved_path">保存路径</string>
+    <string name="downloads_detail_completed_time">完成时间</string>
+    <string name="downloads_detail_error">失败原因</string>
+    <string name="download_action">下载</string>
+    <string name="download_queued_message">已加入下载列表</string>
+    <string name="download_enqueue_failed_message">无法加入下载列表</string>
+    <string name="download_current_action">下载当前视频</string>
 
     <string name="ai_subtitle_section_title">AI 实时字幕</string>
     <string name="ai_subtitle_toggle_title">启用 AI 实时字幕</string>

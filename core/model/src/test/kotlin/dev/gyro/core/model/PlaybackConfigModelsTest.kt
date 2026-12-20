@@ -67,4 +67,17 @@ class PlaybackConfigModelsTest {
         assertEquals(ToneMappingAlgorithm.BT_2446A, settings.toneMapping)
         assertEquals(VideoScale.LANCZOS, settings.videoScalePreset)
     }
+
+    @Test
+    fun renderBackendModeOffersOnlyExplicitGpuAndGpuNext() {
+        assertEquals(
+            listOf(RenderBackendMode.GPU, RenderBackendMode.GPU_NEXT),
+            RenderBackendMode.entries,
+        )
+        assertEquals(RenderBackendMode.GPU, UserSettings().renderBackendMode)
+        assertEquals(RenderBackendMode.GPU_NEXT, RenderBackendMode.fromKey(RENDER_BACKEND_GPU_NEXT))
+        assertEquals(RenderBackendMode.GPU, RenderBackendMode.fromKey("auto"))
+        assertEquals(RenderBackendMode.GPU, RenderBackendMode.fromKey("unknown"))
+        assertEquals(RenderBackendMode.GPU, RenderBackendMode.fromNativeCode(3))
+    }
 }

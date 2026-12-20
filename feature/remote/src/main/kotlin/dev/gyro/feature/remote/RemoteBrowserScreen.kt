@@ -62,7 +62,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.showTransient
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
@@ -135,6 +135,7 @@ fun RemoteBrowserScreen(
     onPlayVideo: (item: VideoMediaItem, currentList: List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
     onEditSource: ((String) -> Unit)? = null,
+    onOpenDownloads: (() -> Unit)? = null,
     viewModel: RemoteBrowserViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -147,6 +148,7 @@ fun RemoteBrowserScreen(
     var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var detailTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val downloadQueuedMessage = stringResource(R.string.download_queued_message)
 
     LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
         if (gridState.isScrollInProgress && state.isSearching) {
@@ -158,6 +160,7 @@ fun RemoteBrowserScreen(
         viewModel.events.collect { event ->
             when (event) {
                 RemoteBrowserEvent.SourceDeleted -> onBack()
+                RemoteBrowserEvent.DownloadQueued -> snackbarHostState.showTransient(downloadQueuedMessage)
                 is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
             }
         }
@@ -179,7 +182,7 @@ fun RemoteBrowserScreen(
     } ?: stringResource(R.string.remote_browser_title)
     val displayEntries = state.filteredEntries
     val itemCount = displayEntries.size
-    val thumbnailImageLoader = rememberInsecureThumbnailImageLoader(
+    val thumbnailImageLoader = rememberRemoteThumbnailImageLoader(
         enabled = state.source?.let { it.useTls && it.allowSelfSignedTls } == true,
     )
 
@@ -231,6 +234,16 @@ fun RemoteBrowserScreen(
                                 onClick = {
                                     actionTargetEntry = null
                                     playEntry(entry)
+                                },
+                            )
+                        )
+                        add(
+                            MediaActionItem(
+                                label = stringResource(R.string.download_action),
+                                icon = GyroIcons.ArrowDownward,
+                                onClick = {
+                                    actionTargetEntry = null
+                                    viewModel.enqueueDownload(entry)
                                 },
                             )
                         )
@@ -430,6 +443,16 @@ fun RemoteBrowserScreen(
                                             onClick = {
                                                 showMoreMenu = false
                                                 onEditSource(viewModel.sourceId)
+                                            },
+                                        )
+                                    }
+                                    if (onOpenDownloads != null) {
+                                        GyroFloatingMenuItem(
+                                            label = stringResource(R.string.downloads_title),
+                                            leadingIcon = GyroIcons.ArrowDownward,
+                                            onClick = {
+                                                showMoreMenu = false
+                                                onOpenDownloads()
                                             },
                                         )
                                     }
@@ -796,9 +819,9 @@ private fun RemoteFileEntry.entryKind(): RemoteEntryKind = when {
 private fun RemoteGridCard(
     entry: RemoteFileEntry,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     imageLoader: ImageLoader? = null,
-    modifier: Modifier = Modifier,
 ) {
     val kind = remember(entry.name, entry.isDirectory) { entry.entryKind() }
     if (kind == RemoteEntryKind.DIRECTORY) {
@@ -927,9 +950,11 @@ private fun RemoteVideoThumbnail(
 }
 
 @Composable
-private fun rememberInsecureThumbnailImageLoader(enabled: Boolean): ImageLoader? {
-    if (!enabled) return null
+private fun rememberRemoteThumbnailImageLoader(enabled: Boolean): ImageLoader {
     val context = LocalContext.current
+    if (!enabled) {
+        return remember(context) { RemoteThumbnailLoader.get(context) }
+    }
     val loader = remember(context) {
         val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = Unit
@@ -943,11 +968,7 @@ private fun rememberInsecureThumbnailImageLoader(enabled: Boolean): ImageLoader?
             .sslSocketFactory(sslContext.socketFactory, trustAll)
             .hostnameVerifier { _, _ -> true }
             .build()
-        ImageLoader.Builder(context)
-            .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
-            }
-            .build()
+        RemoteThumbnailLoader.create(context, client)
     }
     DisposableEffect(loader) {
         onDispose { loader.shutdown() }

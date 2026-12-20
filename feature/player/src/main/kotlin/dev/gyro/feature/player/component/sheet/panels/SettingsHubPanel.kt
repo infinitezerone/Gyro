@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +50,7 @@ import dev.gyro.feature.player.GalleryRangeMode
 import dev.gyro.feature.player.R as PlayerR
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerSettingsHubUiState
 import dev.gyro.feature.player.component.sheet.common.SheetInlineSelectRow
 import dev.gyro.feature.player.component.sheet.common.displayLabel
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
@@ -65,9 +67,10 @@ import kotlin.math.round
  */
 @Composable
 internal fun SettingsHubPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
+    statsOverlayEnabled: Boolean,
 ) {
     Column(
         modifier = Modifier
@@ -76,7 +79,22 @@ internal fun SettingsHubPanelContent(
             .padding(top = 6.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        HubQuickActionRow(callbacks = callbacks)
+        HubQuickActionRow(isCasting = state.isCasting, callbacks = callbacks)
+
+        val onDownloadCurrentVideo = callbacks.onDownloadCurrentVideo
+        if (state.canDownloadCurrentVideo && onDownloadCurrentVideo != null) {
+            val context = LocalContext.current
+            GyroSettingsGroup {
+                GyroNavigationRow(
+                    title = stringResource(R.string.download_current_action),
+                    icon = GyroIcons.ArrowDownward,
+                    onClick = {
+                        onDownloadCurrentVideo()
+                        Toast.makeText(context, R.string.download_queued_message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        }
 
         CoreDomainsCard(
             state = state,
@@ -93,12 +111,14 @@ internal fun SettingsHubPanelContent(
             state = state,
             callbacks = callbacks,
             onNavigate = onNavigate,
+            statsOverlayEnabled = statsOverlayEnabled,
         )
     }
 }
 
 @Composable
 private fun HubQuickActionRow(
+    isCasting: Boolean,
     callbacks: PlayerSheetCallbacks,
 ) {
     Row(
@@ -124,7 +144,7 @@ private fun HubQuickActionRow(
         GyroQuickTile(
             label = stringResource(R.string.sheet_quick_cast),
             icon = GyroIcons.Cast,
-            selected = false,
+            selected = isCasting,
             onClick = callbacks.onCast,
             modifier = Modifier.weight(1f),
         )
@@ -140,11 +160,11 @@ private fun HubQuickActionRow(
 
 @Composable
 private fun PlaybackModesGroup(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
-    val timerBadge = formatSleepTimerBadge(state)
+    val timerBadge = formatSleepTimerBadge(state.sleepTimerMode, state.sleepTimerSecondsRemaining)
     val timerActive = state.sleepTimerMode !is SleepTimerMode.Off
     val speedModified = abs(state.currentSpeed - 1.0f) >= 0.01f
     val repeatModes = listOf(
@@ -277,7 +297,7 @@ private fun PlaybackModesGroup(
 
 @Composable
 private fun CoreDomainsCard(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     onNavigate: (PlayerSheetRoute) -> Unit,
 ) {
     val aspectLabel = state.currentResizeMode.displayLabel()
@@ -359,19 +379,33 @@ private fun CoreDomainsCard(
             valueHighlighted = subModified,
             onClick = { onNavigate(PlayerSheetRoute.SUBTITLES) },
         )
+        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        val danmakuSummary = when {
+            !state.danmakuEnabled -> stringResource(R.string.common_off)
+            state.danmakuState.items.isNotEmpty() ->
+                stringResource(R.string.danmaku_summary_count_fmt, state.danmakuState.items.size)
+            else -> stringResource(R.string.common_on)
+        }
+        GyroNavigationRow(
+            title = stringResource(R.string.hub_group_danmaku),
+            icon = GyroIcons.Danmaku,
+            value = danmakuSummary,
+            valueHighlighted = state.danmakuEnabled,
+            onClick = { onNavigate(PlayerSheetRoute.DANMAKU) },
+        )
     }
 }
 
 @Composable
 private fun FooterActionsCard(
-    state: PlayerSheetUiState,
+    state: PlayerSettingsHubUiState,
     callbacks: PlayerSheetCallbacks,
     onNavigate: (PlayerSheetRoute) -> Unit,
+    statsOverlayEnabled: Boolean,
 ) {
     val codecText = state.mediaInfo?.videoCodec?.let { shortCodecName(it) }?.ifBlank { null }
     val resolutionText = if (state.videoWidth > 0) "${state.videoHeight}P" else null
     val mediaSummary = listOfNotNull(resolutionText, codecText).joinToString(" · ")
-
     GyroSettingsGroup {
         BackgroundPlaybackSwitchRow(
             checked = state.backgroundAudio,
@@ -386,7 +420,7 @@ private fun FooterActionsCard(
         GyroSwitchRow(
             title = stringResource(R.string.stats_overlay_screen_title),
             icon = GyroIcons.Monitoring,
-            checked = state.statsOverlayEnabled,
+            checked = statsOverlayEnabled,
             onCheckedChange = callbacks.onToggleStatsOverlay,
         )
         GyroGroupDivider(insetStart = GyroDimens.DividerInset)

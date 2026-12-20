@@ -161,8 +161,8 @@ fun FolderGridCard(
  */
 @Composable
 fun FolderCardIcon(
-    previewUriString: String? = null,
     modifier: Modifier = Modifier,
+    previewUriString: String? = null,
 ) {
     val thumbnailUri: Uri? = remember(previewUriString) {
         previewUriString?.takeIf { it.isNotBlank() }?.toUri()

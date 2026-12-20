@@ -14,6 +14,8 @@ import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.domain.aisubtitle.AiSubtitleSessionController
 import dev.gyro.core.model.AiSubtitleSettings
+import dev.gyro.core.model.AudioPassthroughStatus
+import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
@@ -63,6 +65,14 @@ class SettingsViewModel @Inject constructor(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             repository.currentSettings ?: UserSettings(),
+        )
+
+    val audioPassthroughStatus: StateFlow<AudioPassthroughStatus> = engineCoreInfoProvider
+        .observeAudioPassthroughStatus(settings.map { it.audioPassthrough }.distinctUntilChanged())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            AudioPassthroughStatus(enabled = (repository.currentSettings ?: UserSettings()).audioPassthrough),
         )
 
     val customFolderCount: StateFlow<Int?> = customFolderRepository.savedFolderUris
@@ -132,6 +142,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setDanmakuEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDanmakuEnabled(enabled)
+        }
+    }
+
+    fun setDanmakuConfig(config: DanmakuConfig) {
+        viewModelScope.launch {
+            repository.setDanmakuConfig(config)
+        }
+    }
+
     fun setPlaybackOrientation(mode: PlaybackOrientation) {
         viewModelScope.launch {
             repository.setPlaybackOrientation(mode)
@@ -171,12 +193,6 @@ class SettingsViewModel @Inject constructor(
     fun setDefaultHwdec(mode: HwdecMode) {
         viewModelScope.launch {
             repository.setDefaultHwdec(mode)
-        }
-    }
-
-    fun clearHardwareDecodeWedged() {
-        viewModelScope.launch {
-            repository.clearHardwareDecodeWedged()
         }
     }
 

@@ -17,10 +17,28 @@ interface ThumbnailRepository {
      * full index pass per call (measured at ~60s per frame) and still yielded null frames, so the UI
      * degrades the filmstrip to a time ruler instead of asking for something that cannot arrive.
      */
-    fun canExtractFrames(uri: Uri?): Boolean {
-        val scheme = uri?.scheme?.lowercase() ?: return false
-        return scheme != "http" && scheme != "https" && scheme != "rtsp" && scheme != "rtmp"
-    }
+    fun canExtractFrames(uri: Uri?): Boolean = isLocalThumbnailUri(uri)
     suspend fun getArtwork(uri: Uri?, width: Int = 720, height: Int = 1280): Bitmap? = null
     fun release()
+}
+
+/**
+ * Schemes whose frames can be read locally by MediaMetadataRetriever / the video decoder. Anything
+ * else (http(s) streams, remote-source schemes, etc.) has no locally decodable frame: handing such
+ * a URI to Coil lets its network fetcher pull the whole video through the image pipeline.
+ */
+private val LOCAL_THUMBNAIL_SCHEMES: Set<String> = setOf(
+    "content",
+    "file",
+    "android.resource",
+    "asset",
+)
+
+internal fun isLocalThumbnailScheme(scheme: String?): Boolean =
+    scheme != null && scheme.lowercase() in LOCAL_THUMBNAIL_SCHEMES
+
+internal fun isLocalThumbnailUri(uri: Uri?): Boolean {
+    if (uri == null) return false
+    val scheme = uri.scheme ?: return uri.path?.startsWith("/") == true
+    return isLocalThumbnailScheme(scheme)
 }

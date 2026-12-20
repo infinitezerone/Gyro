@@ -17,6 +17,7 @@ dependencies {
     api(project(":core:model"))
     api(libs.coil.video)
     implementation(libs.apache.commons.compress)
+    implementation(libs.coil.network.core)
     // Persistence stays an implementation detail: consumers observe repository interfaces, they
     // must not reach for GyroDatabase/DAO/DataStore factories directly.
     implementation(project(":core:network"))
@@ -27,6 +28,8 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 
+    testImplementation(libs.mockwebserver)
     testImplementation(project(":core:testing"))
 }

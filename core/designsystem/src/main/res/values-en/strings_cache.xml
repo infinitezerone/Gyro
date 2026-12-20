@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_clear_cache">Clear cache</string>
     <string name="settings_clear_cache_dialog_title">Clear cache</string>
     <string name="settings_clear_cache_dialog_msg">Removes thumbnail, subtitle, and shader caches (%1$s). Your custom fonts, linked subtitles, library, and settings are kept.</string>
     <string name="settings_clear_cache_confirm">Clear</string>
@@ -8,12 +7,8 @@
     <string name="settings_clear_cache_done">Freed %1$s of cache</string>
 
     <string name="settings_storage_management">Storage &amp; cache</string>
-    <string name="storage_overview_title">Temporary cache</string>
-    <string name="storage_overview_subtitle_fmt">%1$s used · Only disposable files are removed</string>
-    <string name="storage_overview_empty_subtitle">No temporary cache on disk</string>
     <string name="storage_total_used_label">Managed app storage</string>
     <string name="storage_total_breakdown_fmt">Cache %1$s · Saved %2$s</string>
-    <string name="storage_action_clear_all_cache">Clear all cache</string>
     <string name="storage_action_clear_all_cache_fmt">Clear all cache · %1$s</string>
     <string name="storage_action_clear_short">Clear</string>
     <string name="storage_section_temp_cache">Temporary cache (rebuilt as needed)</string>
@@ -41,5 +36,4 @@
     <string name="storage_clear_external_subs_dialog_msg">Removes all saved external subtitle copies (%1$s) and unlinks them from playback history. Continue?</string>
     <string name="storage_clear_custom_shaders_dialog_msg">Deletes all imported custom GLSL shaders (%1$s) and disables active shaders. Continue?</string>
     <string name="storage_clear_bucket_done">Cleared %1$s, freed %2$s</string>
-    <string name="storage_clear_bucket_empty">Nothing to clear for %1$s</string>
 </resources>

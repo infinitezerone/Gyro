@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,13 +47,14 @@ import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
-import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackTriggerSource
 import dev.gyro.core.domain.session.PlaylistRepeatMode
 import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.CastSessionState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.UserSettings
@@ -62,7 +64,8 @@ import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
 import dev.gyro.feature.player.surface.GyroSurfaceView
 import dev.gyro.feature.player.component.AiLiveSubtitleOverlay
-import dev.gyro.feature.player.component.PlayerBackendFallbackSnackbar
+import dev.gyro.feature.player.component.CastControlOverlay
+import dev.gyro.feature.player.component.CastDevicePickerSheet
 import dev.gyro.feature.player.component.PlayerBufferingSpinner
 import dev.gyro.feature.player.component.PlayerEmptyStateOverlay
 import dev.gyro.feature.player.component.PlayerErrorOverlayHost
@@ -70,7 +73,9 @@ import dev.gyro.feature.player.component.PlayerErrorUiState
 import dev.gyro.feature.player.component.PlayerNoticeStage
 import dev.gyro.feature.player.component.PlayerPipLifecycleEffects
 import dev.gyro.feature.player.component.PlayerSystemEffects
+import dev.gyro.feature.player.component.PlayerTransientSnackbarHost
 import dev.gyro.feature.player.component.PlayerVideoFeedLayer
+import dev.gyro.feature.player.component.shouldOfferSoftwareRetry
 import dev.gyro.feature.player.gesture.PlayerZoomState
 
 /**
@@ -91,6 +96,7 @@ fun PlayerScreen(
     onBack: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenOnlineSubtitleSources: () -> Unit = onOpenSettings,
+    onOpenDiagnostics: () -> Unit = onOpenSettings,
 ) {
     val context = LocalContext.current
     val componentActivity = remember(context) { context.findComponentActivity() }
@@ -103,23 +109,13 @@ fun PlayerScreen(
     // Back committed (predictive gesture accepted or HUD back press): disable auto-PiP
     // synchronously alongside system-bar and orientation release so leaving via Home during the
     // pop transition never pulls an already-exited player into PiP, and reset transient A-B loop & speed.
-    val clearSessionOnlyControlsOnExit = remember(viewModel) {
-        {
-            if (viewModel.state.value.abLoopASeconds >= 0.0 || viewModel.state.value.abLoopBSeconds >= 0.0) {
-                viewModel.clearAbLoop()
-            }
-            if ("speed" !in viewModel.mpvConfOverriddenKeys.value && viewModel.state.value.speed != 1.0f) {
-                viewModel.setSpeed(1.0f)
-            }
-        }
-    }
-    val onBackCommitted = remember(playerState, componentActivity, clearSessionOnlyControlsOnExit, onBack) {
+    val onBackCommitted = remember(viewModel, playerState, componentActivity, onBack) {
         {
             if (!isExiting) {
                 isExiting = true
                 disableAutoEnterPip(componentActivity)
                 playerState.releaseSystemUi()
-                clearSessionOnlyControlsOnExit()
+                viewModel.resetTransientControlsOnExit()
             }
             onBack()
         }
@@ -129,15 +125,15 @@ fun PlayerScreen(
             isExiting = true
             disableAutoEnterPip(componentActivity)
             playerState.releaseSystemUi()
-            clearSessionOnlyControlsOnExit()
+            viewModel.resetTransientControlsOnExit()
         }
     }
 
     // 1. Session & Playback States
-    val snapshot by viewModel.state.collectAsStateWithLifecycle()
-    val playbackState = snapshot.playbackState
-    val isPlaying = snapshot.isPlaying
-    val durationMs = snapshot.durationMs
+    val uiState by viewModel.playbackUiState.collectAsStateWithLifecycle()
+    val playbackState = uiState.snapshot.playbackState
+    val isPlaying = uiState.snapshot.isPlaying
+    val durationMs = uiState.snapshot.durationMs
 
     // Sticky for the lifetime of this screen instance: a session teardown must never be able to
     // make an already-playing screen look like it was opened empty.
@@ -147,22 +143,21 @@ fun PlayerScreen(
             hasEverHadContent = true
         }
     }
-    val timePosState = viewModel.timePosMs.collectAsStateWithLifecycle()
-    val bufferedPosState = viewModel.bufferedPosMs.collectAsStateWithLifecycle()
-    val hwdecMode = snapshot.hwdecMode
-    val speed = snapshot.speed
-    val tracks = snapshot.tracks
-    val resizeMode = snapshot.resizeMode
-    val videoDimensions = snapshot.videoDimensions
-    val videoAspect = snapshot.videoAspect
-    val mediaTitle = snapshot.mediaTitle
-    val chapters = snapshot.chapters
-    val hdrFormat = snapshot.hdrFormat
+    val timelineState = viewModel.timeline.collectAsStateWithLifecycle()
+    val hwdecMode = uiState.snapshot.hwdecMode
+    val speed = uiState.snapshot.speed
+    val tracks = uiState.snapshot.tracks
+    val resizeMode = uiState.snapshot.resizeMode
+    val videoDimensions = uiState.snapshot.videoDimensions
+    val videoAspect = uiState.snapshot.videoAspect
+    val mediaTitle = uiState.snapshot.mediaTitle
+    val chapters = uiState.snapshot.chapters
+    val hdrFormat = uiState.snapshot.hdrFormat
 
     val liveSettings by viewModel.settings.collectAsStateWithLifecycle()
     val aiSubtitleState by viewModel.aiSubtitleState.collectAsStateWithLifecycle()
-    val failureReason by viewModel.failureReason.collectAsStateWithLifecycle()
-    val renderBackendNotice by viewModel.renderBackendNotice.collectAsStateWithLifecycle()
+    val failureReason = uiState.failureReason
+    val renderBackendNotice = uiState.renderBackendNotice
 
     val resources = LocalResources.current
     var pendingAutoSkipUndo by remember { mutableStateOf<PlaybackSessionEvent.AutoSkipped?>(null) }
@@ -215,24 +210,21 @@ fun PlayerScreen(
         onShowNotice = playerState::showNotice,
     )
 
-    val vmActiveUri by viewModel.activeUri.collectAsStateWithLifecycle()
-    val engineCurrentUri = snapshot.currentUri
-    val activeUri = vmActiveUri ?: engineCurrentUri ?: currentUri
+    val activeUri = uiState.snapshot.currentUri ?: currentUri
 
     // Network sources cannot produce filmstrip frames (the retriever needs a local file), so the
     // precise seeking panel degrades to a time ruler for them.
     val framePreviewAvailable = remember(viewModel, activeUri) { viewModel.canPreviewFrames(activeUri) }
 
-    val playlistMgr = viewModel.playlistManager
-    val playlist by playlistMgr.items.collectAsStateWithLifecycle()
-    val currentPlaylistIndex by playlistMgr.currentIndex.collectAsStateWithLifecycle()
+    val playlist = uiState.playlist.items
+    val currentPlaylistIndex = uiState.playlist.currentIndex
     LaunchedEffect(activeUri) {
         pendingAutoSkipUndo = null
         if (liveSettings.playbackOrientationMode == dev.gyro.core.model.PlaybackOrientation.BY_VIDEO) {
             playerState.hasManualOrientationOverride = false
         }
     }
-    val skipProfile by viewModel.skipProfile.collectAsStateWithLifecycle()
+    val skipProfile = uiState.skipProfile
     // 片头/片尾设定按剧集保存；识别不到所在文件夹时画廊里不提供这两组工具。
     val skipCalibrationAvailable = remember(activeUri, playlist) {
         isSkipCalibrationAvailable(activeUri, playlist)
@@ -250,9 +242,9 @@ fun PlayerScreen(
             globalOutroSeconds = liveSettings.skipOutroSeconds,
         )
     }
-    val playlistRepeatMode by viewModel.playlistRepeatMode.collectAsStateWithLifecycle()
+    val playlistRepeatMode = uiState.playlist.repeatMode
     // 列表循环时最后一集也有“下一个”（回到第一集），否则按钮会在循环开启后莫名消失。
-    val hasNext = playlistMgr.hasNext ||
+    val hasNext = uiState.playlist.hasNext ||
         (playlistRepeatMode == PlaylistRepeatMode.LOOP_ALL && playlist.size > 1)
 
     val currentPosterBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, activeUri) {
@@ -345,7 +337,40 @@ fun PlayerScreen(
     val windowLayout = rememberPlayerWindowLayout(configuration)
     val isLargeScreen = windowLayout.isLargeScreen
     val isLandscape = windowLayout.isLandscape
-    val handleCast: () -> Unit = {
+    val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
+    val localNetworkPermissionMessage = resources.getString(
+        dev.gyro.core.designsystem.R.string.remote_local_network_permission_required,
+    )
+    val withCastLocalNetworkPermission = remember(
+        withLocalNetworkPermission,
+        localNetworkPermissionMessage,
+        playerState,
+    ) {
+        localNetworkPermissionGate(withLocalNetworkPermission) {
+            playerState.showNotice(localNetworkPermissionMessage)
+        }
+    }
+    val castSessionState = uiState.castSessionState
+    val castDevices = uiState.castDevices
+    val isCastScanning = uiState.isCastScanning
+    var showCastSheet by remember { mutableStateOf(false) }
+    val isCasting = castSessionState !is CastSessionState.Disconnected
+
+    LaunchedEffect(isPipLayout) {
+        if (isPipLayout) {
+            showCastSheet = false
+        }
+    }
+    DisposableEffect(showCastSheet, isPipLayout, hideChrome) {
+        if (showCastSheet && !isPipLayout && !hideChrome) {
+            viewModel.startCastDiscovery()
+        }
+        onDispose {
+            viewModel.stopCastDiscovery()
+        }
+    }
+
+    val openSystemCastSettings: () -> Unit = {
         val started = runCatching {
             context.startActivity(Intent(Settings.ACTION_CAST_SETTINGS))
         }.isSuccess
@@ -355,6 +380,12 @@ fun PlayerScreen(
             )
         }
     }
+    val handleCast: () -> Unit = {
+        withCastLocalNetworkPermission { showCastSheet = true }
+    }
+    val refreshCastDiscovery: () -> Unit = {
+        withCastLocalNetworkPermission(viewModel::startCastDiscovery)
+    }
     val overlayActions = rememberPlayerScreenActions(
         viewModel = viewModel,
         playerState = playerState,
@@ -363,9 +394,9 @@ fun PlayerScreen(
         configuration = configuration,
         onBack = onBackCommitted,
         durationMsProvider = { durationMs },
-        timePosMsProvider = { timePosState.value },
+        timePosMsProvider = { timelineState.value.timePosMs },
         surfaceViewProvider = { surfaceViewRef },
-        mediaTitleProvider = { snapshot.mediaTitle },
+        mediaTitleProvider = { uiState.snapshot.mediaTitle },
         subtitleEnabled = subtitleEnabled,
         lastSubTrackId = lastSubTrackId,
         hasSubtitleTracks = hasSubtitleTracks,
@@ -395,9 +426,9 @@ fun PlayerScreen(
     // tap-to-reveal-controls is left here. The configured vertical mode still applies - SWITCH_VIDEO
     // is owned by the pager, BRIGHTNESS_AND_VOLUME is simply inert. Mid-play rebuffering counts as
     // ready because a decoded frame is on screen.
-    val playbackReadyForGestures = snapshot.playbackState != PlaybackState.ERROR &&
-        !snapshot.session.isSwitching &&
-        snapshot.firstFrameRendered
+    val playbackReadyForGestures = uiState.snapshot.playbackState != PlaybackState.ERROR &&
+        !uiState.snapshot.session.isSwitching &&
+        uiState.snapshot.firstFrameRendered
     val gestureConfig = remember(
         dynamicConfig,
         liveSettings.gesturesEnabled,
@@ -426,7 +457,7 @@ fun PlayerScreen(
         activeUri = activeUri,
         playerState = playerState,
         isPlaying = isPlaying,
-        currentPosMsProvider = { timePosState.value },
+        currentPosMsProvider = { timelineState.value.timePosMs },
         durationMs = durationMs,
         speed = speed,
         scope = scope,
@@ -468,13 +499,13 @@ fun PlayerScreen(
         isPipLayout = isPipLayout,
         isLandscape = isLandscape,
         isLargeScreen = isLargeScreen,
-        isHdr = snapshot.isHdr,
+        isHdr = uiState.snapshot.isHdr,
         orientationPolicy = liveSettings.playbackOrientationMode,
         videoWidth = videoDimensions.width,
         videoHeight = videoDimensions.height,
-        geometryReady = snapshot.geometryReady,
+        geometryReady = uiState.snapshot.geometryReady,
         scrubState = scrubState,
-        onResetAudioGain = { viewModel.session.audio.resetSoftwareGain() },
+        onResetAudioGain = { viewModel.resetSoftwareGain() },
         onHdrHeadroomChanged = { surfaceViewRef?.applyHdrHeadroom(it) },
     )
 
@@ -531,7 +562,7 @@ fun PlayerScreen(
         // 1. Video Canvas & Vertical Pager Feed
         PlayerVideoFeedLayer(
             renderController = viewModel.renderController,
-            snapshot = snapshot,
+            playbackUiState = uiState,
             playlist = playlist,
             currentPlaylistIndex = currentPlaylistIndex,
             activeUri = activeUri,
@@ -557,31 +588,53 @@ fun PlayerScreen(
             )
         }
 
+        // 1a. 弹幕渲染层（视频画布之上、控制层与错误浮层之下）
+        PlayerDanmakuHost(
+            viewModel = viewModel,
+            activeUri = activeUri,
+            danmakuEnabled = liveSettings.danmakuEnabled,
+            danmakuConfig = liveSettings.danmakuConfig,
+            danmakuDisplay = liveSettings.danmakuDisplay,
+            isPlaying = isPlaying,
+            playbackSpeed = speed,
+            isPipLayout = isPipLayout,
+            isCasting = isCasting,
+        )
+
         // 1b. 错误浮层：后端失败与播放错误互斥，最多一张卡
         PlayerErrorOverlayHost(
             state = PlayerErrorUiState(
                 backendNotice = renderBackendNotice,
                 playbackError =
-                    if (snapshot.playbackState == PlaybackState.ERROR) snapshot.error else null,
+                    if (uiState.snapshot.playbackState == PlaybackState.ERROR) uiState.snapshot.error else null,
                 failureReason = failureReason,
                 isPipLayout = isPipLayout,
             ),
             onSwitchToGpu = { viewModel.switchRenderBackendToGpu() },
             onRetry = { activeUri?.let { openUri(it) } },
-            onRetryWithSoftware = if (failureReason is PlaybackFailureReason.CodecCrash && activeUri != null) {
+            onRetryWithSoftware = if (
+                shouldOfferSoftwareRetry(
+                    hasActiveUri = activeUri != null,
+                    failureReason = failureReason,
+                    hwdecCurrent = uiState.snapshot.hwdecCurrent,
+                    hwdecRequested = uiState.snapshot.hwdecRequested,
+                    defaultHwdecMode = liveSettings.defaultHwdecMode,
+                ) && activeUri != null
+            ) {
                 {
-                    viewModel.session.setHwdec(HwdecMode.SOFTWARE)
+                    viewModel.setHwdec(HwdecMode.SOFTWARE)
                     openUri(activeUri)
                 }
             } else {
                 null
             },
             onSkipNext = if (hasNext) ({ viewModel.playNext() }) else null,
+            onOpenDiagnostics = onOpenDiagnostics,
             modifier = Modifier.padding(24.dp),
         )
 
         // 1c. 缓冲圈
-        if (playbackState == PlaybackState.BUFFERING && !isPipLayout) {
+        if (playbackState == PlaybackState.BUFFERING && !isPipLayout && !isCasting) {
             val scheme = activeUri?.scheme?.lowercase()
             val isNetwork = scheme != null && scheme != "content" && scheme != "file"
             PlayerBufferingSpinner(
@@ -593,13 +646,30 @@ fun PlayerScreen(
 
         // 1d. 空态浮层
         PlayerEmptyStateOverlay(
-            visible = !hasEverHadContent &&
+            visible = uiState.isHydrated &&
+                !hasEverHadContent &&
                 playbackState == PlaybackState.IDLE &&
                 durationMs == 0L &&
-                !isPipLayout,
+                !isPipLayout &&
+                !isCasting,
             onOpenFile = filePickers.onOpenVideoFile,
             modifier = Modifier.padding(24.dp),
         )
+
+        // 1e. DLNA 投屏远程控制浮层
+        if (isCasting && !isPipLayout && !hideChrome) {
+            CastControlOverlay(
+                sessionState = castSessionState,
+                onTogglePlayPause = viewModel::togglePlayPause,
+                onSeekRelative = viewModel::seekRelative,
+                onSetVolume = viewModel::setCastVolume,
+                onToggleMute = viewModel::toggleCastMute,
+                onSwitchDevice = handleCast,
+                onRetry = { device -> viewModel.castToDevice(device) },
+                onDisconnectResumeLocal = { viewModel.disconnectCast(resumeLocal = true) },
+                onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
+            )
+        }
 
         // 4. Touch HUD (Volume / Brightness / Scrub / Speed / Double-Tap)
         PlayerHudHost(
@@ -612,7 +682,7 @@ fun PlayerScreen(
         )
 
         // 5. Real-time Diagnostics HUD (behind controls so TopBar remains clear, zero jump on toggle)
-        val shaderLabel = snapshot.shaderState.summaryLabel.orEmpty()
+        val shaderLabel = uiState.snapshot.shaderState.summaryLabel.orEmpty()
         PlayerStatsHost(
             playerState = playerState,
             viewModel = viewModel,
@@ -623,20 +693,20 @@ fun PlayerScreen(
             windowLayout = windowLayout,
             diagnosticsFlow = viewModel.diagnostics,
             videoDimensions = videoDimensions,
-            videoFrameRate = snapshot.videoFrameRate,
+            videoFrameRate = uiState.snapshot.videoFrameRate,
             hwdecMode = hwdecMode,
-            hwdecCurrent = snapshot.hwdecCurrent,
+            hwdecCurrent = uiState.snapshot.hwdecCurrent,
             telemetryState = telemetryState,
-            hdrLabel = if (snapshot.isHdr) hdrFormat else null,
+            hdrLabel = if (uiState.snapshot.isHdr) hdrFormat else null,
             mediaTitle = mediaTitle,
             speed = speed,
-            deband = snapshot.deband,
+            deband = uiState.snapshot.deband,
             shaderLabel = shaderLabel,
-            audioPassthrough = snapshot.audioPassthrough,
+            audioPassthrough = uiState.snapshot.passthroughStatus.spdifOptionValue.isNotEmpty(),
             tracks = tracks,
-            secondarySubId = snapshot.secondarySubId,
-            timePosMs = { timePosState.value },
-            bufferedPosMs = { bufferedPosState.value },
+            secondarySubId = uiState.snapshot.secondarySubId,
+            timePosMs = { timelineState.value.timePosMs },
+            bufferedPosMs = { timelineState.value.bufferedPosMs },
         )
 
         // 6. Top & Bottom Streamline Controls Overlay
@@ -650,16 +720,16 @@ fun PlayerScreen(
                 mediaTitle = mediaTitle,
                 isPlaying = isPlaying,
                 isEnded = playbackState == PlaybackState.ENDED,
-                timePosMs = { timePosState.value },
+                timePosMs = { timelineState.value.timePosMs },
                 durationMs = { durationMs },
-                bufferedPosMs = { bufferedPosState.value },
+                bufferedPosMs = { if (isCasting) 0L else timelineState.value.bufferedPosMs },
                 resizeMode = resizeMode,
                 speed = speed,
                 scrubState = scrubState,
                 overlayActions = overlayActions,
                 subtitleEnabled = subtitleEnabled,
-                abLoopASeconds = snapshot.abLoopASeconds,
-                abLoopBSeconds = snapshot.abLoopBSeconds,
+                abLoopASeconds = uiState.snapshot.abLoopASeconds,
+                abLoopBSeconds = uiState.snapshot.abLoopBSeconds,
                 chapters = chapters,
                 videoBottomDp = videoBottomDp,
                 hdrFormat = hdrFormat,
@@ -668,13 +738,14 @@ fun PlayerScreen(
                 framePreviewAvailable = framePreviewAvailable,
                 videoAspectRatio = if (videoDimensions.height > 0) videoDimensions.width.toFloat() / videoDimensions.height.toFloat() else 16f / 9f,
                 hwdecMode = hwdecMode,
-                showDecoderBadge = snapshot.session is dev.gyro.engine.model.SessionPhase.Loaded &&
-                    snapshot.hwdecCurrent.isNotBlank(),
+                showDecoderBadge = uiState.snapshot.session is dev.gyro.engine.model.SessionPhase.Loaded &&
+                    uiState.snapshot.hwdecCurrent.isNotBlank(),
                 skipIntroRange = skipPlan.intro?.range,
                 skipOutroRange = skipPlan.outro?.range,
                 skipProfile = skipProfile,
                 skipCalibrationAvailable = skipCalibrationAvailable,
                 windowLayout = windowLayout,
+                isCasting = isCasting,
             )
         }
 
@@ -686,12 +757,9 @@ fun PlayerScreen(
             hideChrome = hideChrome,
             isLandscape = isLandscape,
             viewModel = viewModel,
-            snapshot = snapshot,
-            playlist = playlist,
-            currentPlaylistIndex = currentPlaylistIndex,
+            playbackUiState = uiState,
             mediaTitle = mediaTitle,
             activeUri = activeUri,
-            telemetryState = telemetryState,
             filePickers = filePickers,
             onOpenSettings = onOpenSettings,
             onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
@@ -711,7 +779,7 @@ fun PlayerScreen(
             viewModel = viewModel,
             skipPlan = skipPlan,
             autoSkipEnabled = true,
-            isAbLoopActive = snapshot.abLoopASeconds >= 0.0 && snapshot.abLoopBSeconds > snapshot.abLoopASeconds,
+            isAbLoopActive = uiState.snapshot.abLoopASeconds >= 0.0 && uiState.snapshot.abLoopBSeconds > uiState.snapshot.abLoopASeconds,
             pendingAutoSkipUndo = pendingAutoSkipUndo,
             onClearAutoSkipUndo = { pendingAutoSkipUndo = null },
             isPipLayout = isPipLayout,
@@ -722,7 +790,8 @@ fun PlayerScreen(
             activeUri = activeUri,
             playlist = playlist,
             currentPlaylistIndex = currentPlaylistIndex,
-            timePosMsProvider = { timePosState.value },
+            suppressedAutoSkipKinds = uiState.suppressedAutoSkipKinds,
+            timePosMsProvider = { timelineState.value.timePosMs },
         )
 
         // 7c. 瞬时提示层
@@ -739,11 +808,35 @@ fun PlayerScreen(
         // 8. Instant camera shutter white flash feedback
         PlayerShutterFlashOverlay(controller = screenshotController)
 
-        // 9. 自动档回退提示
-        PlayerBackendFallbackSnackbar(
-            fellBackToGpu = renderBackendNotice == RenderBackendNotice.FellBack,
+        // 9. 字幕缺字瞬态提示
+        PlayerTransientSnackbarHost(
+            missingFonts = uiState.snapshot.missingSubtitleFonts,
             isPipLayout = isPipLayout,
+            hideChrome = hideChrome,
+            onImportFonts = filePickers.onImportSubtitleFonts,
         )
+
+        // 10. DLNA 投屏设备选择抽屉
+        if (showCastSheet && !isPipLayout && !hideChrome) {
+            CastDevicePickerSheet(
+                devices = castDevices,
+                isScanning = isCastScanning,
+                sessionState = castSessionState,
+                onSelectDevice = { device ->
+                    if (activeUri == null) {
+                        playerState.showNotice(
+                            resources.getString(dev.gyro.core.designsystem.R.string.cast_no_media_notice),
+                        )
+                    } else {
+                        viewModel.castToDevice(device)
+                    }
+                },
+                onRefresh = refreshCastDiscovery,
+                onDisconnect = { viewModel.disconnectCast(resumeLocal = false) },
+                onOpenSystemCastSettings = openSystemCastSettings,
+                onDismiss = { showCastSheet = false },
+            )
+        }
     }
 }
 }

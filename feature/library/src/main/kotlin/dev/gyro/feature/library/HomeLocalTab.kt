@@ -45,7 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -167,8 +167,8 @@ fun HomeLocalTab(
     }.orEmpty()
     val allVideosPreview = readyFeed?.rawVideos?.firstOrNull()?.uriString
 
-    val context = LocalContext.current
-    val gridItems = remember(readyFeed, folderSummaries, allVideosTitle, allVideosSubtitle, unknownFolderTitle, context) {
+    val resources = LocalResources.current
+    val gridItems = remember(readyFeed, folderSummaries, allVideosTitle, allVideosSubtitle, unknownFolderTitle, resources) {
         if (readyFeed == null || readyFeed.rawVideos.isEmpty()) {
             emptyList()
         } else {
@@ -185,7 +185,7 @@ fun HomeLocalTab(
                     )
                 )
                 folderSummaries.forEach { folder ->
-                    val videoCountText = context.resources.getQuantityString(
+                    val videoCountText = resources.getQuantityString(
                         R.plurals.home_video_count,
                         folder.videoCount,
                         folder.videoCount,
@@ -513,8 +513,8 @@ private fun LocalToolbar(
 @Composable
 private fun PermissionRequiredView(
     onRequestPermission: () -> Unit,
-    isPermanentlyDenied: Boolean = false,
     modifier: Modifier = Modifier,
+    isPermanentlyDenied: Boolean = false,
 ) {
     GyroEmptyState(
         icon = GyroIcons.FolderOpen,
@@ -548,6 +548,7 @@ private fun PermissionRequiredView(
 
 @Composable
 private fun EmptyVideosView(
+    modifier: Modifier = Modifier,
     isRefreshing: Boolean = false,
     hasPermission: Boolean = true,
     isPartialPermission: Boolean = false,
@@ -557,7 +558,6 @@ private fun EmptyVideosView(
     onSelectPartialVideos: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     GyroEmptyState(
         icon = when {

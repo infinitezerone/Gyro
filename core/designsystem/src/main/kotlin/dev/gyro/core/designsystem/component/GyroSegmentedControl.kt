@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
@@ -101,7 +102,7 @@ fun GyroSegmentedControl(
                 color = thumbColor,
                 border = thumbBorder,
                 modifier = Modifier
-                    .offset(x = thumbOffsetX)
+                    .offset { IntOffset(thumbOffsetX.roundToPx(), 0) }
                     .width(segmentWidth)
                     .fillMaxHeight(),
                 content = {},

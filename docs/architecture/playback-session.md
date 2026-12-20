@@ -81,13 +81,55 @@ sequenceDiagram
   Session->>Queue: resolve active playlist & item
   Session->>Load: load(PlaybackSource)
   Load->>Engine: prepare / load(MediaItem, startPositionMs)
-  Engine-->>Session: PlaybackFact (NoProgress / EndFileError)
-  Session->>Recovery: decide(fact, budget, configuredHwdec)
-  alt RetryAfterDelay (network transient or cheaper HwdecMode)
+  Engine-->>Session: PlaybackFact (EndFileError / SourceUnavailable)
+  Session->>Recovery: decide(fact, budget, isNetworkSource)
+  alt RetryAfterDelay (transient mid-stream network error)
     Recovery-->>Session: RetryAfterDelay(delayMs)
     Session->>Load: reload at last known position
   else Playback active
     Engine-->>Session: position & chapter updates
     Session->>Skip: evaluate intro / outro auto-skip
+  end
+```
+
+## DLNA Casting & Local/Remote Handover
+
+`CastController` is owned by `PlaybackSession` as its `cast` sub-facade (matching `queue` and `skip`), keeping `PlayerViewModel` and `SessionPlayerAdapter` bound to a single `PlaybackSession` aggregate rather than branching on separate local vs. remote controllers.
+
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/PlaybackSession.kt::PlaybackSession,cast -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/cast/CastController.kt::CastController,castCurrentMedia,disconnect -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/cast/DefaultCastController.kt::DefaultCastController,LocalPlaybackHost -->
+<!-- SYMBOLS: core/domain/src/main/kotlin/dev/gyro/core/domain/session/DefaultPlaybackSession.kt::DefaultPlaybackSession,endSession -->
+```mermaid
+sequenceDiagram
+  participant UI as PlayerViewModel / Media3 Adapter
+  participant Session as DefaultPlaybackSession
+  participant Cast as DefaultCastController
+  participant Network as DlnaControlClient & CastMediaServer
+  participant Service as PlaybackServiceLauncher
+
+  UI->>Session: cast.castCurrentMedia(device)
+  Session->>Cast: attachLocalHost(LocalPlaybackHost) at init
+  Cast->>Session: snapshot() & pauseLocal()
+  Cast->>Network: resolveForCast() & startServingSession()
+  Cast->>Network: setMediaAndPlay(device, serveUrl, subtitleUrl)
+  Cast->>Service: start() (keep LAN proxy alive in background)
+  Cast->>Network: getSinkProtocolInfo(device) (best effort, non-blocking)
+  Network-->>Cast: SinkProtocolInfo formats -> Connected.sinkProtocolInfo
+
+  loop While casting active
+    Network-->>Cast: poll transport state, position, volume
+    Cast-->>Session: project state, isPlaying, playbackState, timePosMs
+    UI->>Session: play() / pause() / seekTo()
+    Session->>Cast: route transport actions to DLNA
+  end
+
+  alt Source switch (load) or session exit (endSession)
+    Session->>Cast: disconnect(resumeLocal = false)
+    Cast->>Network: stop(device) & stop media server
+    Session->>Service: stop() if session ended
+  else User taps resume on phone
+    UI->>Session: cast.disconnect(resumeLocal = true)
+    Cast-->>Session: onCastDisconnected(uri, positionMs, resumeLocal = true)
   end
 ```

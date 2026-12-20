@@ -1,10 +1,8 @@
 package dev.gyro.feature.settings
 
-import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
@@ -21,8 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.DebandSelectorControl
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
-import dev.gyro.core.designsystem.component.GyroButton
-import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
 import dev.gyro.core.designsystem.component.GyroGroupDivider
@@ -53,13 +49,11 @@ import dev.gyro.core.model.VideoScale
 fun VideoRenderingSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
-    val isHardwareDecodeWedged = settings.hardwareDecodeWedgedOn.isNotBlank() &&
-        settings.hardwareDecodeWedgedOn == Build.FINGERPRINT
     VideoRenderingSettingsContent(
         settings = settings,
         onBack = onBack,
@@ -74,8 +68,6 @@ fun VideoRenderingSettingsScreen(
         onUpdateDeband = { viewModel.setDebandStrength(it) },
         onUpdateDeinterlace = { viewModel.setDeinterlace(it) },
         onUpdateRenderBackend = { viewModel.setRenderBackend(it) },
-        isHardwareDecodeWedged = isHardwareDecodeWedged,
-        onClearHardwareDecodeWedged = { viewModel.clearHardwareDecodeWedged() },
         mpvConfOverriddenKeys = mpvConfOverriddenKeys,
         onNavigateToMpvConfig = onNavigateToMpvConfig,
         modifier = modifier,
@@ -91,17 +83,15 @@ fun VideoRenderingSettingsContent(
     onUpdateHighQuality: (Boolean) -> Unit,
     onUpdateVideoScale: (VideoScale) -> Unit,
     onUpdateToneMapping: (ToneMappingAlgorithm) -> Unit,
+    onUpdateInterpolation: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
     onUpdateGamutMapping: (GamutMappingMode) -> Unit = {},
     onUpdateInverseToneMapping: (Boolean) -> Unit = {},
-    onUpdateInterpolation: (Boolean) -> Unit,
     onUpdateDeband: (DebandStrength) -> Unit = {},
     onUpdateDeinterlace: (Boolean) -> Unit = {},
     onUpdateRenderBackend: (RenderBackendMode) -> Unit = {},
-    isHardwareDecodeWedged: Boolean = false,
-    onClearHardwareDecodeWedged: () -> Unit = {},
     mpvConfOverriddenKeys: Set<String> = emptySet(),
     onNavigateToMpvConfig: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val activeVideoMpvKeys = remember(mpvConfOverriddenKeys) {
         mpvConfOverriddenKeys.filter { it in MpvConfig.VIDEO_UI_KEYS }.sorted()
@@ -153,31 +143,6 @@ fun VideoRenderingSettingsContent(
                                 vertical = 12.dp,
                             ),
                         )
-                        if (isHardwareDecodeWedged) {
-                            GyroGroupDivider()
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_hwdec_wedged_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = GyroColors.Error,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_hwdec_wedged_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = GyroColors.TextSecondary,
-                                )
-                                GyroButton(
-                                    text = stringResource(R.string.settings_hwdec_wedged_reset),
-                                    onClick = onClearHardwareDecodeWedged,
-                                    style = GyroButtonStyle.Outlined,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -233,20 +198,11 @@ fun VideoRenderingSettingsContent(
                             options = listOf(
                                 stringResource(R.string.settings_engine_render_backend_gpu),
                                 stringResource(R.string.settings_engine_render_backend_gpu_next),
-                                stringResource(R.string.settings_engine_render_backend_auto),
                             ),
-                            selectedIndex = when (selectedBackend) {
-                                RenderBackendMode.GPU -> 0
-                                RenderBackendMode.GPU_NEXT -> 1
-                                RenderBackendMode.AUTO -> 2
-                            },
+                            selectedIndex = if (selectedBackend == RenderBackendMode.GPU_NEXT) 1 else 0,
                             onSelect = { idx ->
                                 onUpdateRenderBackend(
-                                    when (idx) {
-                                        0 -> RenderBackendMode.GPU
-                                        1 -> RenderBackendMode.GPU_NEXT
-                                        else -> RenderBackendMode.AUTO
-                                    }
+                                    if (idx == 1) RenderBackendMode.GPU_NEXT else RenderBackendMode.GPU
                                 )
                             },
                             modifier = Modifier.padding(
@@ -262,7 +218,6 @@ fun VideoRenderingSettingsContent(
                                     RenderBackendMode.GPU -> R.string.settings_engine_render_backend_gpu_desc
                                     RenderBackendMode.GPU_NEXT ->
                                         R.string.settings_engine_render_backend_gpu_next_desc
-                                    RenderBackendMode.AUTO -> R.string.settings_engine_render_backend_auto_desc
                                 }
                             ),
                             style = MaterialTheme.typography.bodySmall,

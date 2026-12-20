@@ -2,6 +2,7 @@ package dev.gyro.engine.api
 
 import android.graphics.Bitmap
 import android.net.Uri
+import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.EngineCoreInfo
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
@@ -22,6 +23,7 @@ import dev.gyro.engine.model.RenderBackendState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -150,6 +152,14 @@ interface PlayerEngine {
 
     fun abandonAudioFocus()
     fun release()
+
+    fun getDiagnosticLogs(): String = ""
+    fun clearDiagnosticLogs() {}
+    fun setVerboseLogging(enabled: Boolean) {}
+    fun getGpuRendererName(): String = ""
+    fun refreshSubtitleFonts() {}
+    fun observeAudioPassthroughStatus(enabled: Flow<Boolean>): Flow<AudioPassthroughStatus> =
+        enabled.map { AudioPassthroughStatus(enabled = it) }
 
     val engineCoreInfo: StateFlow<EngineCoreInfo>
         get() = DEFAULT_ENGINE_CORE_INFO

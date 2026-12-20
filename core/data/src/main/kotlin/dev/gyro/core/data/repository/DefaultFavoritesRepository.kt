@@ -4,6 +4,7 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.database.dao.FavoriteNodeDao
 import dev.gyro.core.database.entity.FavoriteNodeEntity
+import dev.gyro.core.data.identity.MediaIdentityResolver
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.FavoritesOverview
 import java.util.UUID
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 class DefaultFavoritesRepository @Inject constructor(
     private val dao: FavoriteNodeDao,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val identityResolver: MediaIdentityResolver? = null,
 ) : FavoritesRepository {
 
     override fun observeChildren(parentId: String?): Flow<List<FavoriteNode>> =
@@ -71,31 +73,43 @@ class DefaultFavoritesRepository @Inject constructor(
     override suspend fun addItem(parentId: String?, targetUri: String, title: String): FavoriteNode =
         withContext(ioDispatcher) {
             val trimmedUri = targetUri.trim()
-            // 同一父目录下同 URI 已收藏过：直接返回既有节点，不产生重复条目。
-            dao.findByUri(parentId, trimmedUri)?.toModel() ?: run {
-                val entity = FavoriteNodeEntity(
-                    id = UUID.randomUUID().toString(),
-                    parentId = parentId,
-                    isFolder = false,
-                    title = title.trim().ifEmpty { trimmedUri },
-                    targetUri = trimmedUri,
-                    createdAtEpochMs = System.currentTimeMillis(),
-                )
-                dao.upsert(entity)
-                entity.toModel()
+            val identity = identityResolver?.resolve(trimmedUri) ?: trimmedUri
+            // 同一父目录下同身份（或旧 URI key）已收藏过：直接返回既有节点，不产生重复条目。
+            val existing = dao.findByIdentity(parentId, identity) ?: dao.findByUri(parentId, trimmedUri)
+            if (existing != null) {
+                // Lazily promote a legacy uri-keyed node to its canonical identity.
+                if (!existing.isFolder && existing.identity != identity) {
+                    dao.upsert(existing.copy(identity = identity))
+                }
+                val resolvedIdentity = if (existing.isFolder) existing.identity else identity
+                return@withContext existing.toModel().copy(identity = resolvedIdentity)
             }
+            val entity = FavoriteNodeEntity(
+                id = UUID.randomUUID().toString(),
+                parentId = parentId,
+                isFolder = false,
+                title = title.trim().ifEmpty { trimmedUri },
+                targetUri = trimmedUri,
+                createdAtEpochMs = System.currentTimeMillis(),
+                identity = identity,
+            )
+            dao.upsert(entity)
+            entity.toModel()
         }
 
     override suspend fun addItems(parentId: String?, items: List<Pair<String, String>>): Int =
         withContext(ioDispatcher) {
             if (items.isEmpty()) return@withContext 0
-            val seenUris = dao.getChildren(parentId)
-                .mapTo(HashSet()) { it.targetUri }
+            val children = dao.getChildren(parentId)
+            val seenUris = children.mapTo(HashSet()) { it.targetUri }
+            val seenIdentities = children.filterNot { it.isFolder }.mapTo(HashSet()) { it.identity }
             val baseEpoch = System.currentTimeMillis()
             val entities = ArrayList<FavoriteNodeEntity>(items.size)
             items.forEachIndexed { index, (rawUri, rawTitle) ->
                 val trimmedUri = rawUri.trim()
                 if (trimmedUri.isEmpty() || !seenUris.add(trimmedUri)) return@forEachIndexed
+                val identity = identityResolver?.resolve(trimmedUri) ?: trimmedUri
+                if (!seenIdentities.add(identity)) return@forEachIndexed
                 entities += FavoriteNodeEntity(
                     id = UUID.randomUUID().toString(),
                     parentId = parentId,
@@ -103,6 +117,7 @@ class DefaultFavoritesRepository @Inject constructor(
                     title = rawTitle.trim().ifEmpty { trimmedUri },
                     targetUri = trimmedUri,
                     createdAtEpochMs = baseEpoch + index,
+                    identity = identity,
                 )
             }
             if (entities.isNotEmpty()) {
@@ -146,5 +161,6 @@ class DefaultFavoritesRepository @Inject constructor(
         title = title,
         targetUri = targetUri,
         createdAtEpochMs = createdAtEpochMs,
+        identity = identity,
     )
 }

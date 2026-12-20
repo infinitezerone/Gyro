@@ -1,0 +1,627 @@
+package dev.gyro.core.data.repository
+
+import dev.gyro.core.data.download.DownloadRangeReader
+import dev.gyro.core.data.download.DownloadRangeReaderFactory
+import dev.gyro.core.data.download.DownloadServiceLauncher
+import dev.gyro.core.data.download.RangeReaderSnapshot
+import dev.gyro.core.database.dao.DownloadTaskDao
+import dev.gyro.core.database.entity.DownloadTaskEntity
+import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadSourceKind
+import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.network.RemoteCredentialsCipher
+import dev.gyro.core.testing.fakes.FakeContext
+import dev.gyro.core.testing.time.FakeGyroClock
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class DefaultDownloadRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private lateinit var dao: FakeDownloadTaskDao
+    private lateinit var filesDir: File
+    private lateinit var factory: FakeRangeReaderFactory
+    private lateinit var cipher: FakeRemoteCredentialsCipher
+    private lateinit var repository: DefaultDownloadRepository
+    private var launchCount = 0
+
+    @Before
+    fun setUp() {
+        filesDir = tempFolder.newFolder("files")
+        dao = FakeDownloadTaskDao()
+        factory = FakeRangeReaderFactory()
+        cipher = FakeRemoteCredentialsCipher()
+        launchCount = 0
+        repository = DefaultDownloadRepository(
+            dao = dao,
+            readerFactory = factory,
+            serviceLauncher = DownloadServiceLauncher { launchCount++ },
+            credentialsCipher = cipher,
+            context = FakeContext(filesDir),
+            clock = FakeGyroClock(),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+
+    private fun partFile(taskId: String, name: String = "movie.bin"): File =
+        File(File(File(filesDir, "offline_downloads"), taskId), "$name.part")
+
+    private fun seedPartial(taskId: String, bytes: ByteArray, version: String? = null) {
+        val file = partFile(taskId)
+        file.parentFile?.mkdirs()
+        file.writeBytes(bytes)
+        dao.rows.value = dao.rows.value.map {
+            if (it.id == taskId) {
+                it.copy(
+                    status = DownloadStatus.PAUSED.name,
+                    downloadedBytes = bytes.size.toLong(),
+                    etag = version,
+                )
+            } else {
+                it
+            }
+        }
+    }
+
+    @Test
+    fun enqueue_thenRunPending_downloadsFileAndMarksCompleted() = runBlocking {
+        val body = "hello download".toByteArray()
+        factory.content = body
+        factory.version = "v1"
+
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", body.size.toLong())
+        assertEquals(DownloadStatus.QUEUED, queued.status)
+        assertEquals(1, launchCount)
+
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals(body.size.toLong(), done.downloadedBytes)
+        assertEquals(body.size.toLong(), done.totalBytes)
+        assertNotNull(done.localPath)
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+        assertFalse(partFile(queued.id).exists())
+        assertEquals(1, factory.openCalls)
+        assertEquals(listOf(0L to body.size.toLong()), factory.ranges)
+    }
+
+    @Test
+    fun resume_startsAtPartialOffsetAndCompletes() = runBlocking {
+        val full = ByteArray(10) { it.toByte() }
+        factory.content = full
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", full.size.toLong())
+        seedPartial(queued.id, full.copyOfRange(0, 4))
+
+        repository.resume(queued.id)
+        repository.runPending()
+
+        assertEquals(4L to 6L, factory.ranges.single())
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(full, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun resume_whenRevisionChanges_restartsFromZero() = runBlocking {
+        val oldPrefix = "ijkl".toByteArray()
+        val newBody = "new file content".toByteArray()
+        factory.content = newBody
+        factory.version = "v2"
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 16L)
+        seedPartial(queued.id, oldPrefix, version = "v1")
+
+        repository.resume(queued.id)
+        repository.runPending()
+
+        assertEquals(0L to newBody.size.toLong(), factory.ranges.single())
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(newBody, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun readFailure_marksFailed_andResumeRetriesToCompletion() = runBlocking {
+        val body = "retry succeeds".toByteArray()
+        factory.content = body
+        factory.failWith = java.io.IOException("HTTP 500")
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", body.size.toLong())
+        repository.runPending()
+
+        val failed = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.FAILED, failed.status)
+        assertTrue(failed.errorMessage.orEmpty().contains("HTTP 500"))
+        assertEquals(1, launchCount)
+
+        factory.failWith = null
+        repository.resume(queued.id)
+        assertEquals(2, launchCount)
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+        assertEquals(2, factory.openCalls)
+    }
+
+    @Test
+    fun enqueue_sameRemoteTwice_returnsExistingWithoutAnotherLaunch() = runBlocking {
+        val first = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
+        val second = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
+        assertEquals(first.id, second.id)
+        assertEquals(1, launchCount)
+        assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test
+    fun recoverInterrupted_requeuesDownloadingTaskAndSchedules() = runBlocking {
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
+        dao.rows.value = dao.rows.value.map { it.copy(status = DownloadStatus.DOWNLOADING.name) }
+
+        val recovered = repository.recoverInterrupted()
+
+        assertEquals(1, recovered)
+        assertEquals(DownloadStatus.QUEUED.name, dao.rows.value.single().status)
+        assertEquals(2, launchCount)
+    }
+
+    @Test
+    fun requeueInterrupted_requeuesWithoutSchedulingAnotherRunner() = runBlocking {
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
+        dao.rows.value = dao.rows.value.map { it.copy(status = DownloadStatus.DOWNLOADING.name) }
+
+        val recovered = repository.requeueInterrupted()
+
+        assertEquals(1, recovered)
+        assertEquals(DownloadStatus.QUEUED.name, dao.rows.value.single().status)
+        assertEquals(1, launchCount)
+    }
+
+    @Test
+    fun remove_deletesRowAndTaskDirectory() = runBlocking {
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
+        val dir = File(filesDir, "offline_downloads/" + queued.id)
+        seedPartial(queued.id, "partial".toByteArray())
+
+        repository.remove(queued.id)
+
+        assertNull(repository.getTask(queued.id))
+        assertFalse(dir.exists())
+    }
+
+    @Test
+    fun enqueue_supportsSmbSourcesThroughTheSameRangeReaderPath() = runBlocking {
+        val body = "smb bytes".toByteArray()
+        factory.content = body
+        val queued = repository.enqueue("src-smb", RemoteSourceType.SMB, "/Movies/movie.bin", body.size.toLong())
+        repository.runPending()
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun pause_cancelsInFlightTransfer_andResumeContinuesFromPartialFile() = runBlocking {
+        val full = ByteArray(256 * 1024) { (it % 251).toByte() }
+        factory.content = full
+        factory.chunkSize = 4096
+        factory.chunkDelayMs = 20
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", full.size.toLong())
+        val runner = launch(Dispatchers.Default) { repository.runPending() }
+
+        withTimeout(5_000) {
+            while (partFile(queued.id).let { !it.exists() || it.length() == 0L }) {
+                delay(10)
+            }
+        }
+        repository.pause(queued.id)
+        withTimeout(5_000) { runner.join() }
+
+        val paused = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.PAUSED, paused.status)
+        val offset = partFile(queued.id).length()
+        assertTrue(offset > 0L && offset < full.size.toLong())
+
+        factory.chunkDelayMs = 0
+        factory.ranges.clear()
+        repository.resume(queued.id)
+        repository.runPending()
+
+        assertEquals(offset to (full.size - offset), factory.ranges.single())
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(full, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun enqueueUrl_storesPlainAndEncryptedHeadersSeparately_andDownloads() = runBlocking {
+        val body = "m3u entry bytes".toByteArray()
+        factory.content = body
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/video.mp4",
+            displayName = "Demo Entry",
+            totalBytes = body.size.toLong(),
+            headers = mapOf(
+                "User-Agent" to "GyroTest/1.0",
+                "Referer" to "https://example.test/list.m3u",
+                "Cookie" to "session=secret",
+                "Authorization" to "Bearer token",
+            ),
+        )
+
+        assertEquals(DownloadSourceKind.HTTP_URL, queued.sourceKind)
+        assertEquals("Demo Entry", queued.fileName)
+        val row = dao.rows.value.single()
+        assertTrue(row.requestHeadersJson.orEmpty().contains("User-Agent"))
+        assertTrue(row.requestHeadersJson.orEmpty().contains("Referer"))
+        assertFalse(row.requestHeadersJson.orEmpty().contains("secret"))
+        assertFalse(row.requestHeadersJson.orEmpty().contains("Bearer"))
+        assertNotNull(row.credentialHeadersCipher)
+        assertFalse(row.credentialHeadersCipher.orEmpty().contains("secret"))
+        assertTrue(cipher.decryptPrefixed(row.credentialHeadersCipher!!).contains("session=secret"))
+
+        repository.runPending()
+
+        assertEquals(1, factory.urlOpenCalls)
+        assertEquals("GyroTest/1.0", factory.lastUrlHeaders["User-Agent"])
+        assertEquals("session=secret", factory.lastUrlHeaders["Cookie"])
+        assertEquals("Bearer token", factory.lastUrlHeaders["Authorization"])
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun enqueueUrl_usesHeaderHintsForFileNameAndDisplayName() = runBlocking {
+        val body = "video bytes".toByteArray()
+        factory.content = body
+        factory.suggestedFileName = "电影.mkv"
+        factory.suggestedExtension = "mkv"
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/?fid=abc&sign=xyz",
+            displayName = "",
+            totalBytes = body.size.toLong(),
+        )
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals("电影.mkv", done.fileName)
+        assertTrue(done.localPath!!.endsWith("电影.mkv"))
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun enqueueUrl_withoutHeaderName_usesContentTypeExtensionAndGenericName() = runBlocking {
+        val body = "video bytes".toByteArray()
+        factory.content = body
+        factory.suggestedExtension = "mp4"
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/?fid=abc&sign=xyz",
+            displayName = "",
+            totalBytes = body.size.toLong(),
+        )
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals("video.mp4", done.fileName)
+        assertTrue(done.localPath!!.endsWith("video.mp4"))
+    }
+
+    @Test
+    fun enqueueUrl_withoutHeaderHints_sniffsExtensionFromFileMagic() = runBlocking {
+        val body = byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(32)
+        factory.content = body
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/?fid=abc",
+            displayName = "",
+            totalBytes = body.size.toLong(),
+        )
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals("video.mp4", done.fileName)
+        assertTrue(done.localPath!!.endsWith("video.mp4"))
+    }
+
+    @Test
+    fun recoverInterrupted_repairsExtensionlessCompletedFile() = runBlocking {
+        val taskDir = File(filesDir, "offline_downloads/task-1").apply { mkdirs() }
+        val legacy = File(taskDir, "download")
+        legacy.writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(32))
+        dao.rows.value = listOf(
+            DownloadTaskEntity(
+                id = "task-1",
+                sourceId = "",
+                sourceType = DownloadSourceKind.HTTP_URL.name,
+                path = "https://example.test/?fid=abc",
+                totalBytes = legacy.length(),
+                downloadedBytes = legacy.length(),
+                status = DownloadStatus.COMPLETED.name,
+                localPath = legacy.absolutePath,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1000L,
+                updatedAtMs = 1000L,
+                completedAtMs = 1000L,
+                displayName = "?fid=abc&sign=xyz",
+            )
+        )
+
+        repository.recoverInterrupted()
+
+        val repaired = dao.rows.value.single()
+        val renamed = File(taskDir, "download.mp4")
+        assertTrue(renamed.exists())
+        assertFalse(legacy.exists())
+        assertEquals(renamed.absolutePath, repaired.localPath)
+        assertEquals("download.mp4", repaired.displayName)
+    }
+}
+
+private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
+    var content: ByteArray = ByteArray(0)
+    var version: String? = null
+    var suggestedFileName: String? = null
+    var suggestedExtension: String? = null
+    var failWith: Throwable? = null
+    var chunkSize: Int = 64 * 1024
+    var chunkDelayMs: Long = 0
+    var openCalls: Int = 0
+    var urlOpenCalls: Int = 0
+    var lastUrlHeaders: Map<String, String> = emptyMap()
+    val ranges = mutableListOf<Pair<Long, Long>>()
+
+    override suspend fun open(sourceId: String, path: String): DownloadRangeReader {
+        openCalls += 1
+        return newReader()
+    }
+
+    override suspend fun openUrl(url: String, headers: Map<String, String>): DownloadRangeReader {
+        urlOpenCalls += 1
+        lastUrlHeaders = headers
+        return newReader()
+    }
+
+    private fun newReader(): DownloadRangeReader =
+        object : DownloadRangeReader {
+            override suspend fun snapshot(): RangeReaderSnapshot =
+                RangeReaderSnapshot(
+                    totalBytes = content.size.toLong(),
+                    version = version,
+                    suggestedFileName = suggestedFileName,
+                    suggestedExtension = suggestedExtension,
+                )
+
+            override fun read(offset: Long, length: Long): Flow<ByteArray> = flow {
+                failWith?.let { throw it }
+                ranges += offset to length
+                var position = offset
+                var remaining = minOf(length, (content.size - offset).coerceAtLeast(0).toLong())
+                while (remaining > 0L) {
+                    if (chunkDelayMs > 0L) delay(chunkDelayMs)
+                    val count = minOf(remaining, chunkSize.toLong()).toInt()
+                    emit(content.copyOfRange(position.toInt(), position.toInt() + count))
+                    position += count
+                    remaining -= count
+                }
+            }
+        }
+}
+
+private class FakeRemoteCredentialsCipher : RemoteCredentialsCipher {
+    override fun encrypt(plainText: String): String = "encrypted:" + plainText.reversed()
+
+    override fun decrypt(cipherText: String): String = cipherText.removePrefix("encrypted:").reversed()
+}
+
+private class FakeDownloadTaskDao : DownloadTaskDao {
+    val rows = MutableStateFlow<List<DownloadTaskEntity>>(emptyList())
+    private val lock = Any()
+
+    private fun mutate(transform: (List<DownloadTaskEntity>) -> List<DownloadTaskEntity>): List<DownloadTaskEntity> =
+        synchronized(lock) {
+            val next = transform(rows.value)
+            rows.value = next
+            next
+        }
+
+    override fun observeAll(): Flow<List<DownloadTaskEntity>> =
+        rows.map { list -> list.sortedByDescending { it.createdAtMs } }
+
+    override suspend fun getById(id: String): DownloadTaskEntity? = rows.value.firstOrNull { it.id == id }
+
+    override suspend fun findByRemote(sourceId: String, path: String): DownloadTaskEntity? =
+        rows.value.firstOrNull { it.sourceId == sourceId && it.path == path }
+
+    override suspend fun findByLocalPath(localPath: String): DownloadTaskEntity? =
+        rows.value.firstOrNull { it.localPath == localPath }
+
+    override suspend fun getCompleted(): List<DownloadTaskEntity> =
+        rows.value.filter { it.status == DownloadStatus.COMPLETED.name }
+
+    override suspend fun nextByStatus(status: String): DownloadTaskEntity? =
+        rows.value.filter { it.status == status }.minByOrNull { it.createdAtMs }
+
+    override suspend fun claimQueued(id: String, now: Long): Int {
+        var claimed = 0
+        mutate { list ->
+            list.map {
+                if (it.id == id && it.status == DownloadStatus.QUEUED.name) {
+                    claimed = 1
+                    it.copy(status = DownloadStatus.DOWNLOADING.name, errorMessage = null, updatedAtMs = now)
+                } else {
+                    it
+                }
+            }
+        }
+        return claimed
+    }
+
+    override suspend fun activeCount(): Int =
+        rows.value.count { it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.DOWNLOADING.name }
+
+    override suspend fun upsert(task: DownloadTaskEntity) {
+        mutate { list ->
+            if (list.any { it.id == task.id }) list.map { if (it.id == task.id) task else it } else list + task
+        }
+    }
+
+    override suspend fun setStatus(id: String, status: String, now: Long) {
+        mutate { list ->
+            list.map { if (it.id == id) it.copy(status = status, errorMessage = null, updatedAtMs = now) else it }
+        }
+    }
+
+    override suspend fun setStatusWithError(id: String, status: String, message: String?, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) it.copy(status = status, errorMessage = message, updatedAtMs = now) else it
+            }
+        }
+    }
+
+    override suspend fun updateProgress(
+        id: String,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        etag: String?,
+        lastModified: String?,
+        now: Long,
+    ) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(
+                        downloadedBytes = downloadedBytes,
+                        totalBytes = totalBytes,
+                        etag = etag,
+                        lastModified = lastModified,
+                        updatedAtMs = now,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    override suspend fun markCompleted(
+        id: String,
+        totalBytes: Long,
+        downloadedBytes: Long,
+        localPath: String,
+        now: Long,
+    ) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(
+                        status = DownloadStatus.COMPLETED.name,
+                        totalBytes = totalBytes,
+                        downloadedBytes = downloadedBytes,
+                        localPath = localPath,
+                        errorMessage = null,
+                        completedAtMs = now,
+                        updatedAtMs = now,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    override suspend fun requeue(id: String, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(
+                        status = DownloadStatus.QUEUED.name,
+                        errorMessage = null,
+                        completedAtMs = null,
+                        updatedAtMs = now,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    override suspend fun recoverInterrupted(now: Long): Int {
+        var count = 0
+        mutate { list ->
+            list.map {
+                if (it.status == DownloadStatus.DOWNLOADING.name) {
+                    count += 1
+                    it.copy(status = DownloadStatus.QUEUED.name, updatedAtMs = now)
+                } else {
+                    it
+                }
+            }
+        }
+        return count
+    }
+
+    override suspend fun deleteById(id: String) {
+        mutate { list -> list.filterNot { it.id == id } }
+    }
+
+    override suspend fun deleteCompleted() {
+        mutate { list -> list.filterNot { it.status == DownloadStatus.COMPLETED.name } }
+    }
+
+    override suspend fun updateDownloadedBytes(id: String, downloadedBytes: Long, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) it.copy(downloadedBytes = downloadedBytes, updatedAtMs = now) else it
+            }
+        }
+    }
+
+    override suspend fun fillDisplayName(id: String, displayName: String, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id && it.displayName.isNullOrBlank()) {
+                    it.copy(displayName = displayName, updatedAtMs = now)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    override suspend fun updateCompletedFile(id: String, localPath: String, displayName: String, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(localPath = localPath, displayName = displayName, updatedAtMs = now)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+}

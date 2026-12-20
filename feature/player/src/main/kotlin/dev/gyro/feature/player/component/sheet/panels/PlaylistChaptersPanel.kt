@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,11 +46,14 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.time.formatDuration
+import dev.gyro.feature.player.isDownloadablePlaybackItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerChaptersPanelUiState
+import dev.gyro.feature.player.PlayerPlaylistPanelUiState
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.icon.GyroIcons
 
@@ -58,10 +62,10 @@ import dev.gyro.core.designsystem.icon.GyroIcons
  */
 @Composable
 internal fun PlaylistPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerPlaylistPanelUiState,
     callbacks: PlayerSheetCallbacks,
+    modifier: Modifier = Modifier,
     isEditing: Boolean = false,
-    modifier: Modifier = Modifier
 ) {
     if (state.playlist.isEmpty()) {
         Box(
@@ -86,6 +90,7 @@ internal fun PlaylistPanelContent(
 
         val context = LocalContext.current
         val localThumbnailLoader = remember(context) { VideoThumbnailLoader.get(context) }
+        val remoteThumbnailLoader = remember(context) { RemoteThumbnailLoader.get(context) }
 
         LazyColumn(
             state = listState,
@@ -170,6 +175,7 @@ internal fun PlaylistPanelContent(
                                         .size(192, 108)
                                         .crossfade(true)
                                         .build(),
+                                    imageLoader = remoteThumbnailLoader,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
@@ -324,6 +330,27 @@ internal fun PlaylistPanelContent(
                             }
                         }
                     }
+                    val downloadPlaylistItem = callbacks.onDownloadPlaylistItem
+                    if (!isEditing && downloadPlaylistItem != null && isDownloadablePlaybackItem(item)) {
+                        IconButton(
+                            onClick = {
+                                downloadPlaylistItem(index)
+                                Toast.makeText(
+                                    context,
+                                    R.string.download_queued_message,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = GyroIcons.ArrowDownward,
+                                contentDescription = stringResource(R.string.download_action),
+                                tint = GyroColors.TextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -335,7 +362,7 @@ internal fun PlaylistPanelContent(
  */
 @Composable
 internal fun ChaptersPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerChaptersPanelUiState,
     callbacks: PlayerSheetCallbacks,
     modifier: Modifier = Modifier
 ) {

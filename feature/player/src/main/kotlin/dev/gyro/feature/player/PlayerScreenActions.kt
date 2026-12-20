@@ -181,7 +181,7 @@ fun createPlayerOverlayActions(
         },
         onSelectHwdec = { mode ->
             onResetControlsTimeout()
-            viewModel.session.setHwdec(mode)
+            viewModel.setHwdec(mode)
         },
     )
 }
@@ -210,11 +210,11 @@ private fun toggleSubtitleTrack(
     hasSubtitleTracks: Boolean,
 ) {
     when {
-        subtitleEnabled -> viewModel.session.selectTrack(TrackType.SUBTITLE, 0)
+        subtitleEnabled -> viewModel.selectTrack(TrackType.SUBTITLE, 0)
         !hasSubtitleTracks -> {
             playerState.hideControls()
             playerState.activeSheetTab = PlayerSheetRoute.SUBTITLES
         }
-        else -> viewModel.session.selectTrack(TrackType.SUBTITLE, lastSubTrackId.coerceAtLeast(1))
+        else -> viewModel.selectTrack(TrackType.SUBTITLE, lastSubTrackId.coerceAtLeast(1))
     }
 }

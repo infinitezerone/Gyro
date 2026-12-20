@@ -111,6 +111,17 @@ class StreamUrlParserTest {
     }
 
     @Test
+    fun `direct file download urls exclude manifests and non-http schemes`() {
+        assertTrue(StreamUrlParser.isDirectFileDownloadUrl("https://example.com/movie.mp4?token=abc"))
+        assertTrue(StreamUrlParser.isDirectFileDownloadUrl("http://example.com/download?id=1"))
+        assertFalse(StreamUrlParser.isDirectFileDownloadUrl("https://example.com/live.m3u8"))
+        assertFalse(StreamUrlParser.isDirectFileDownloadUrl("https://example.com/list.m3u"))
+        assertFalse(StreamUrlParser.isDirectFileDownloadUrl("https://example.com/manifest.mpd"))
+        assertFalse(StreamUrlParser.isDirectFileDownloadUrl("rtsp://example.com/live"))
+        assertFalse(StreamUrlParser.isDirectFileDownloadUrl("content://media/external/video/1"))
+    }
+
+    @Test
     fun `returns null for invalid text`() {
         assertNull(StreamUrlParser.parseSmartInput("   "))
         assertNull(StreamUrlParser.parseSmartInput("not a url"))

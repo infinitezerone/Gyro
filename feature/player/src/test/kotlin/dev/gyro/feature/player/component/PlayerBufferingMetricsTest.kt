@@ -1,7 +1,12 @@
 package dev.gyro.feature.player.component
 
+import android.net.TestUri
+import dev.gyro.core.domain.model.PlaybackFailureReason
+import dev.gyro.core.model.HwdecMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerBufferingMetricsTest {
@@ -30,5 +35,76 @@ class PlayerBufferingMetricsTest {
         assertEquals("512 B/s", formatBufferingSpeed(512L))
         assertEquals("512 KB/s", formatBufferingSpeed(512L * 1024L))
         assertEquals("3.5 MB/s", formatBufferingSpeed(3_670_016L))
+    }
+
+    @Test
+    fun `shouldOfferSoftwareRetry offers switch on non-source failures under hardware decoding`() {
+        assertTrue(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.DemuxError("failed"),
+                hwdecCurrent = "",
+                hwdecRequested = "mediacodec,mediacodec-copy",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            )
+        )
+        assertTrue(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.Unknown,
+                hwdecCurrent = "none",
+                hwdecRequested = "mediacodec-copy",
+                defaultHwdecMode = HwdecMode.HARDWARE_COPY,
+            )
+        )
+    }
+
+    @Test
+    fun `shouldOfferSoftwareRetry hides switch for missing files, permission errors, or software mode`() {
+        assertFalse(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = false,
+                failureReason = PlaybackFailureReason.DemuxError("failed"),
+                hwdecCurrent = "mediacodec",
+                hwdecRequested = "mediacodec",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            )
+        )
+        assertFalse(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.FileNotFound(TestUri("file:///missing.mp4")),
+                hwdecCurrent = "mediacodec",
+                hwdecRequested = "mediacodec",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            )
+        )
+        assertFalse(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.PermissionDenied(TestUri("file:///denied.mp4")),
+                hwdecCurrent = "mediacodec",
+                hwdecRequested = "mediacodec",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            )
+        )
+        assertFalse(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.DemuxError("failed"),
+                hwdecCurrent = "no",
+                hwdecRequested = "mediacodec",
+                defaultHwdecMode = HwdecMode.HARDWARE_DIRECT,
+            )
+        )
+        assertFalse(
+            shouldOfferSoftwareRetry(
+                hasActiveUri = true,
+                failureReason = PlaybackFailureReason.DemuxError("failed"),
+                hwdecCurrent = "",
+                hwdecRequested = "",
+                defaultHwdecMode = HwdecMode.SOFTWARE,
+            )
+        )
     }
 }

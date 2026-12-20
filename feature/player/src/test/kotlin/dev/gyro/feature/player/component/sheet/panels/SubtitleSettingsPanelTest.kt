@@ -22,10 +22,8 @@ import dev.gyro.core.designsystem.theme.GyroTheme
 import dev.gyro.engine.model.SubtitleTrackKind
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
-import dev.gyro.feature.player.component.sheet.PlayerSettingsSheetContent
+import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,13 +63,12 @@ class SubtitleSettingsPanelTest {
 
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
-                PlayerSettingsSheetContent(
-                    state = PlayerSheetUiState(tracks = tracks),
+                SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(tracks = tracks),
                     callbacks = PlayerSheetCallbacks(
                         onSelectTrack = { type, id -> selectedTrack = type to id },
                         onSelectSecondarySubtitle = { selectedSecondaryId = it },
                     ),
-                    initialTab = PlayerSheetRoute.SUBTITLES,
                 )
             }
         }
@@ -101,8 +98,8 @@ class SubtitleSettingsPanelTest {
         var pickedFamily: String? = null
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
-                PlayerSettingsSheetContent(
-                    state = PlayerSheetUiState(
+                SubtitleSettingsPanelContent(
+                    state = PlayerSubtitleSettingsPanelUiState(
                         subtitleFonts = listOf(
                             dev.gyro.core.model.SubtitleFont("Arial.ttf", 1024L, null, "Arial"),
                         ),
@@ -111,7 +108,6 @@ class SubtitleSettingsPanelTest {
                     callbacks = PlayerSheetCallbacks(
                         onSetSubtitleFontFamily = { pickedFamily = it },
                     ),
-                    initialTab = PlayerSheetRoute.SUBTITLES,
                 )
             }
         }
@@ -141,7 +137,7 @@ class SubtitleSettingsPanelTest {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 SubtitleSettingsPanelContent(
-                    state = PlayerSheetUiState(isSubtitleFolderCovered = isCovered),
+                    state = PlayerSubtitleSettingsPanelUiState(isSubtitleFolderCovered = isCovered),
                     callbacks = PlayerSheetCallbacks(
                         onGrantSubtitleFolder = { grantClicked = true },
                     ),

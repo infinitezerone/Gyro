@@ -8,6 +8,7 @@ import dev.gyro.core.data.repository.AiSubtitleModelManager
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.PlaybackHistoryRepository
 import dev.gyro.core.data.repository.ThumbnailRepository
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.model.StorageBucketGroup
 import dev.gyro.core.model.StorageBucketId
@@ -28,7 +29,8 @@ class ThumbnailCacheBucketProvider @Inject constructor(
     override val id: StorageBucketId = StorageBucketId.THUMBNAIL_CACHE
     override val group: StorageBucketGroup = StorageBucketGroup.CACHE
     override val clearable: Boolean = true
-    override val claimedCacheSubdirs: Set<String> = setOf("coil3_disk_cache", "image_cache")
+    override val claimedCacheSubdirs: Set<String> =
+        setOf("coil3_disk_cache", "coil3_remote_image_cache", "image_cache")
 
     override suspend fun measure(): StorageBucketUsage = withContext(ioDispatcher) {
         val dirs = resolveDirs()
@@ -52,6 +54,8 @@ class ThumbnailCacheBucketProvider @Inject constructor(
         val before = measure().bytes
         runCatching { VideoThumbnailLoader.get(context).memoryCache?.clear() }
         runCatching { VideoThumbnailLoader.get(context).diskCache?.clear() }
+        runCatching { RemoteThumbnailLoader.get(context).memoryCache?.clear() }
+        runCatching { RemoteThumbnailLoader.get(context).diskCache?.clear() }
         resolveDirs().forEach { clearDirectoryContents(it) }
         runCatching { thumbnailRepository.release() }
         val after = measure().bytes

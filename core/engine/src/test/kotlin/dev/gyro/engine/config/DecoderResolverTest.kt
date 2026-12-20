@@ -10,20 +10,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The decoder ladder and the device memory meet in [DecoderResolver]; these tests pin down the
- * order they are consulted in, because a wrong order silently disables hardware decoding or
- * overrides a choice the user made on purpose.
+ * The decoder ladder meets device capabilities in [DecoderResolver]; these tests pin down how
+ * configured defaults and codec-table verdicts are resolved without carrying state across loads.
  */
 class DecoderResolverTest {
 
-    private val fingerprint = "brand/model/build"
-
     private fun resolver(
-        wedgedOn: String = "",
         verdict: VideoDecodeCapability.Verdict = VideoDecodeCapability.Verdict.CLAIMED,
     ): DecoderResolver {
         val facts = object : DeviceDecoderFacts {
-            override val fingerprint: String? = this@DecoderResolverTest.fingerprint
             override fun capability(mime: String?, width: Int, height: Int) = verdict
         }
         return DecoderResolver(facts)
@@ -31,13 +26,12 @@ class DecoderResolverTest {
 
     private fun settings(
         defaultHwdec: String = HWDEC_HARDWARE,
-        wedgedOn: String = "",
-    ) = UserSettings(defaultHwdec = defaultHwdec, hardwareDecodeWedgedOn = wedgedOn)
+    ) = UserSettings(defaultHwdec = defaultHwdec)
 
     // ---------- engine-wide configuration ----------
 
     @Test
-    fun `a device that never wedged keeps the configured decoder`() {
+    fun `forConfiguration keeps the configured decoder`() {
         // No zero-copy support here, so "hardware" resolves to copy-back: the point is that it
         // stays hardware instead of collapsing to software.
         val decision = resolver().forConfiguration(settings(), zeroCopySafe = false)
@@ -45,48 +39,6 @@ class DecoderResolverTest {
         assertEquals(HwdecReason.CONFIGURED, decision.reason)
         assertEquals("mediacodec-copy", decision.value)
         assertFalse(decision.needsPerFileOption)
-    }
-
-    @Test
-    fun `a build that wedged the core falls back to software`() {
-        // Zero-copy counts as safe on purpose: the remembered wedge must win over the EGL probe,
-        // because the probe only says the driver advertises the extension.
-        val decision = resolver().forConfiguration(
-            settings(wedgedOn = fingerprint),
-            zeroCopySafe = true,
-        )
-
-        assertEquals(HwdecReason.DEVICE_WEDGED, decision.reason)
-        assertEquals(HWDEC_SOFTWARE, decision.value)
-    }
-
-    @Test
-    fun `a different fingerprint means a different build and the memory expires`() {
-        val decision = resolver().forConfiguration(
-            settings(defaultHwdec = "mediacodec-copy", wedgedOn = "brand/model/old-build"),
-            zeroCopySafe = true,
-        )
-
-        assertEquals(HwdecReason.CONFIGURED, decision.reason)
-        assertEquals("mediacodec-copy", decision.value)
-    }
-
-    @Test
-    fun `a blank fingerprint cannot match a remembered one`() {
-        // Unit tests and stripped-down builds report no fingerprint; a blank match would make
-        // every device look like it had wedged.
-        val facts = object : DeviceDecoderFacts {
-            override val fingerprint: String? = ""
-            override fun capability(mime: String?, width: Int, height: Int) =
-                VideoDecodeCapability.Verdict.CLAIMED
-        }
-        val decision = DecoderResolver(facts).forConfiguration(
-            settings(defaultHwdec = "", wedgedOn = "brand/model/build"),
-            zeroCopySafe = true,
-        )
-
-        assertEquals(HwdecReason.CONFIGURED, decision.reason)
-        assertEquals("$HWDEC_HARDWARE,mediacodec-copy", decision.value)
     }
 
     // ---------- per load ----------

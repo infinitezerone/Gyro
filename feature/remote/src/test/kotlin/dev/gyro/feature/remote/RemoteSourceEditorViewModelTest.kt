@@ -45,6 +45,15 @@ class RemoteSourceEditorViewModelTest {
     }
 
     @Test
+    fun `new WebDAV editor starts with WebDAV params and its default port`() = runTest(testDispatcher) {
+        val vm = editorViewModel(initialType = RemoteSourceType.WEBDAV)
+
+        assertTrue(vm.state.value.isNew)
+        assertTrue(vm.state.value.form.params is RemoteSourceParams.WebDav)
+        assertEquals("80", vm.state.value.form.port)
+    }
+
+    @Test
     fun `testSucceeded survives name change but resets when connection fields change`() = runTest(testDispatcher) {
         val sourcesFlow = MutableStateFlow<List<RemoteSource>>(emptyList())
         val repo = object : RemoteSourceRepository {
@@ -496,7 +505,10 @@ class RemoteSourceEditorViewModelTest {
         override suspend fun deleteSource(id: String) = Unit
     }
 
-    private fun editorViewModel(repo: RemoteSourceRepository = stubRepo()): RemoteSourceEditorViewModel =
+    private fun editorViewModel(
+        repo: RemoteSourceRepository = stubRepo(),
+        initialType: RemoteSourceType? = null,
+    ): RemoteSourceEditorViewModel =
         RemoteSourceEditorViewModel(
             saveSource = mockk<SaveRemoteSourceUseCase>(relaxed = true),
             deleteSource = mockk<DeleteRemoteSourceUseCase>(relaxed = true),
@@ -504,5 +516,6 @@ class RemoteSourceEditorViewModelTest {
             discoverSmbHostsUseCase = mockk<DiscoverSmbHostsUseCase>(relaxed = true),
             remoteSourceRepository = repo,
             sourceId = null,
+            initialType = initialType,
         )
 }

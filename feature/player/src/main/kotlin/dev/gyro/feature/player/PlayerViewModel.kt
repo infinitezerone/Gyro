@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
+import dev.gyro.core.data.repository.DanmakuRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DefaultEngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.FavoritesRepository
@@ -26,68 +28,65 @@ import dev.gyro.core.domain.model.PlaylistStep
 import dev.gyro.core.domain.model.SessionEndReason
 import dev.gyro.core.domain.model.contentUri
 import dev.gyro.core.domain.session.PlaybackSession
-import dev.gyro.core.domain.session.Playlist
 import dev.gyro.core.domain.session.PlaylistRepeatMode
-import dev.gyro.core.domain.session.SleepTimerMode
+import dev.gyro.core.model.CastDevice
+import dev.gyro.core.model.CastSessionState
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
+import dev.gyro.core.model.DanmakuEpisodeCandidate
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.DebandStrength
 import dev.gyro.core.model.FavoriteNode
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.OnlineSubtitleItem
-import dev.gyro.core.model.OnlineSubtitleSearchResult
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.PlayerGestureConfig
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SkipRange
+import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SubAssOverrideMode
 import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.PlaybackState
+import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.RenderBackendState
+import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.OnlineSubtitleUiState
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
-import kotlin.math.abs
 
-/**
- * UI state container and user event adapter for the Player screen.
- * Consumes solely the application-scoped [PlaybackSession] contract and repositories without
- * holding direct references to the underlying engine or owning playback lifecycle state machines.
- */
 /** 渲染后端相关的独立 UI 状态，不与播放错误状态合并。 */
 sealed interface RenderBackendNotice {
     data object None : RenderBackendNotice
-    /** 自动档回退为 gpu：起播提示一次。 */
-    data object FellBack : RenderBackendNotice
+
     /**
-     * 后端创建失败：任何档位失败都要透出，否则就是黑屏且没有任何提示。
+     * 后端创建失败：gpu 或 gpu-next 失败都要透出，否则就是黑屏且没有任何提示。
      *
-     * [canSwitchToGpu] 只在显式 gpu-next 失败时为真——自动档已经把 gpu 也试过了，gpu 档本身
-     * 失败更是无从切换，此时给出"切换到 gpu"只会是无效操作。
+     * [canSwitchToGpu] 只在显式 gpu-next 失败时为真；gpu 档自身失败无从切换，
+     * 此时给出"切换到 gpu"只会是无效操作。
      */
     data class Failed(
         val errorCode: Int,
@@ -95,43 +94,52 @@ sealed interface RenderBackendNotice {
     ) : RenderBackendNotice
 }
 
-/**
- * 后端快照 → 展示状态的纯映射。
- *
- * 失败优先于回退提示：回退成功时 [RenderBackendState.failure] 为 null，两者不会同时成立。
- * 做成顶层纯函数是为了让 3 档 × 4 结果的组合可以直接表驱动测试，不必构造 ViewModel。
- */
+/** 后端快照 → 展示状态的纯映射。 */
 internal fun renderBackendNoticeOf(state: RenderBackendState): RenderBackendNotice {
-    // 跨模块的 public 属性不能智能转换，先落到局部变量。
-    val failure = state.failure
-    return when {
-        failure != null -> RenderBackendNotice.Failed(
-            errorCode = failure.errorCode,
-            canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
-        )
-        state.fellBack -> RenderBackendNotice.FellBack
-        else -> RenderBackendNotice.None
-    }
+    val failure = state.failure ?: return RenderBackendNotice.None
+    return RenderBackendNotice.Failed(
+        errorCode = failure.errorCode,
+        canSwitchToGpu = failure.attempted == RenderBackendMode.GPU_NEXT,
+    )
 }
 
+private data class PlaybackSessionExtras(
+    val failureReason: PlaybackFailureReason?,
+    val skipProfile: SkipProfile?,
+    val suppressedAutoSkipKinds: Set<SkipSegmentKind>,
+)
+
+private data class PlaybackEnvironmentExtras(
+    val mpvConfOverriddenKeys: Set<String>,
+    val renderBackendState: RenderBackendState,
+    val castSessionState: CastSessionState,
+    val castDevices: List<CastDevice>,
+    val isCastScanning: Boolean,
+)
+
+private data class PlaybackQueueExtras(
+    val items: List<VideoMediaItem>,
+    val currentIndex: Int,
+    val repeatMode: PlaylistRepeatMode,
+)
+
+/**
+ * UI state container and user event adapter for the Player screen.
+ * Consumes [PlaybackSession] and grouped UI delegates without holding direct references to the
+ * underlying engine or owning low-level playback lifecycle state machines.
+ */
 @HiltViewModel
-class PlayerViewModel internal constructor(
-    val session: PlaybackSession,
-    private val settingsRepository: SettingsRepository,
-    private val thumbnailRepository: ThumbnailRepository,
-    private val screenshotRepository: ScreenshotRepository,
-    private val subtitleRepository: SubtitleRepository,
-    private val onlineSubtitleRepository: OnlineSubtitleRepository,
-    private val customFolderRepository: CustomFolderRepository,
-    private val subtitleFontRepository: SubtitleFontRepository,
-    private val favoritesRepository: FavoritesRepository,
-    engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
+class PlayerViewModel @Inject constructor(
+    private val session: PlaybackSession,
+    private val settingsDelegate: PlayerSettingsDelegate,
+    private val libraryDelegate: PlayerLibraryDelegate,
+    private val captureDelegate: PlayerCaptureDelegate,
     private val playbackHistoryRepository: PlaybackHistoryRepository? = null,
     private val aiSubtitleController: AiSubtitleSessionController? = null,
+    private val downloadRepository: DownloadRepository? = null,
 ) : ViewModel() {
 
-    @Inject
-    constructor(
+    internal constructor(
         session: PlaybackSession,
         settingsRepository: SettingsRepository,
         thumbnailRepository: ThumbnailRepository,
@@ -141,28 +149,159 @@ class PlayerViewModel internal constructor(
         customFolderRepository: CustomFolderRepository,
         subtitleFontRepository: SubtitleFontRepository,
         favoritesRepository: FavoritesRepository,
-        playbackHistoryRepository: PlaybackHistoryRepository,
-        engineCoreInfoProvider: EngineCoreInfoProvider,
-        aiSubtitleController: AiSubtitleSessionController,
+        engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
+        playbackHistoryRepository: PlaybackHistoryRepository? = null,
+        danmakuRepository: DanmakuRepository? = null,
+        downloadRepository: DownloadRepository? = null,
+        aiSubtitleController: AiSubtitleSessionController? = null,
     ) : this(
-        session,
-        settingsRepository,
-        thumbnailRepository,
-        screenshotRepository,
-        subtitleRepository,
-        onlineSubtitleRepository,
-        customFolderRepository,
-        subtitleFontRepository,
-        favoritesRepository,
-        engineCoreInfoProvider,
-        playbackHistoryRepository,
-        aiSubtitleController,
+        session = session,
+        settingsDelegate = PlayerSettingsDelegate(settingsRepository, engineCoreInfoProvider),
+        libraryDelegate = PlayerLibraryDelegate(
+            subtitleFontRepository = subtitleFontRepository,
+            favoritesRepository = favoritesRepository,
+            customFolderRepository = customFolderRepository,
+            subtitleRepository = subtitleRepository,
+            onlineSubtitleRepository = onlineSubtitleRepository,
+            danmakuRepository = danmakuRepository,
+        ),
+        captureDelegate = PlayerCaptureDelegate(thumbnailRepository, screenshotRepository),
+        playbackHistoryRepository = playbackHistoryRepository,
+        downloadRepository = downloadRepository,
+        aiSubtitleController = aiSubtitleController,
     )
 
-    val bundledMpvVersion: String = engineCoreInfoProvider.engineCoreInfo.value.mpvVersion
+    val bundledMpvVersion: String = settingsDelegate.bundledMpvVersion
 
-    val state: StateFlow<PlaybackSnapshot> get() = session.state
+    fun startCastDiscovery() = session.cast.startDiscovery()
+    fun stopCastDiscovery() = session.cast.stopDiscovery()
+    fun castToDevice(device: CastDevice) = session.cast.castCurrentMedia(device)
+    fun setCastVolume(volume: Int) = session.cast.setVolume(volume)
+    fun toggleCastMute() = session.cast.toggleMute()
+    fun disconnectCast(resumeLocal: Boolean = false) = session.cast.disconnect(resumeLocal)
+
+    /**
+     * [PlayerPlaybackUiState] 中不来自 [PlaybackSnapshot] 的会话字段。
+     *
+     * 必须声明在 [playbackUiState] 之前：属性初始化按文本顺序执行。
+     */
+    private val playbackExtras: Flow<PlayerPlaybackExtras> = combine(
+        combine(
+            session.failureReason,
+            session.skip.currentProfile,
+            session.skip.suppressedAutoSkipKinds,
+        ) { failureReason, skipProfile, suppressedAutoSkipKinds ->
+            PlaybackSessionExtras(
+                failureReason = failureReason,
+                skipProfile = skipProfile,
+                suppressedAutoSkipKinds = suppressedAutoSkipKinds,
+            )
+        },
+        combine(
+            session.tuning.mpvConfOverriddenKeys,
+            session.renderBackendState,
+            session.cast.sessionState,
+            session.cast.devices,
+            session.cast.isScanning,
+        ) { keys, renderBackendState, castSessionState, castDevices, isCastScanning ->
+            PlaybackEnvironmentExtras(
+                mpvConfOverriddenKeys = keys,
+                renderBackendState = renderBackendState,
+                castSessionState = castSessionState,
+                castDevices = castDevices,
+                isCastScanning = isCastScanning,
+            )
+        },
+        combine(
+            session.playlist.items,
+            session.playlist.currentIndex,
+            session.playlist.repeatMode,
+        ) { items, currentIndex, repeatMode ->
+            PlaybackQueueExtras(
+                items = items,
+                currentIndex = currentIndex,
+                repeatMode = repeatMode,
+            )
+        },
+    ) { sessionExtras, environment, queue ->
+        PlayerPlaybackExtras(
+            failureReason = sessionExtras.failureReason,
+            skipProfile = sessionExtras.skipProfile,
+            suppressedAutoSkipKinds = sessionExtras.suppressedAutoSkipKinds,
+            mpvConfOverriddenKeys = environment.mpvConfOverriddenKeys,
+            renderBackendState = environment.renderBackendState,
+            castSessionState = environment.castSessionState,
+            castDevices = environment.castDevices,
+            isCastScanning = environment.isCastScanning,
+            playlistItems = queue.items,
+            playlistIndex = queue.currentIndex,
+            playlistRepeatMode = queue.repeatMode,
+        )
+    }
+
+    /**
+     * 主屏播放状态投影：把 `PlaybackSnapshot` 与 session 的独立慢流收成一个 StateFlow。
+     *
+     * 真相源仍是 session；这里做的是字段裁剪 + 合并，UI 不再直接读 session 内部结构。
+     * 高频时间轴见 [timeline]；诊断遥测保持独立（[diagnostics]）。
+     */
+    val playbackUiState: StateFlow<PlayerPlaybackUiState> =
+        combine(session.state, playbackExtras) { snapshot, extras ->
+            snapshot.toPlayerPlaybackUiState(extras)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PlayerPlaybackUiState(),
+        )
+
+    /** 高频进度时钟投影（timePosMs / bufferedPosMs）。 */
+    val timeline: StateFlow<PlayerTimelineUiState> =
+        combine(session.timePosMs, session.bufferedPosMs) { timePosMs, bufferedPosMs ->
+            PlayerTimelineUiState(timePosMs = timePosMs, bufferedPosMs = bufferedPosMs)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PlayerTimelineUiState(),
+        )
+
+    /**
+     * 当前播放位置（毫秒）。给只在点击/首次组合时同步取值的 UI 用：直接读会话权威值，
+     * 不受 [timeline] 的 `WhileSubscribed` 订阅状态影响。
+     */
+    fun currentTimePosMs(): Long = session.timePosMs.value
+
+    /**
+     * 睡眠定时器投影：倒计时每秒变化，与主投影分开，只让定时器相关 UI 采集。
+     */
+    val sleepTimerUiState: StateFlow<PlayerSleepTimerUiState> =
+        combine(session.sleepTimerMode, session.sleepTimerSecondsRemaining) { mode, seconds ->
+            PlayerSleepTimerUiState(mode = mode, secondsRemaining = seconds)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PlayerSleepTimerUiState(),
+        )
+
+    /**
+     * 睡眠定时器的当前值。自定义定时滚轮只在首次组合时读取初始分钟数，不能依赖
+     * [sleepTimerUiState] 订阅后的首帧，因此这里直接从会话取权威值。
+     */
+    fun currentSleepTimerState(): PlayerSleepTimerUiState = PlayerSleepTimerUiState(
+        mode = session.sleepTimerMode.value,
+        secondsRemaining = session.sleepTimerSecondsRemaining.value,
+    )
+
+    /** 诊断遥测：高频且刻意独立于播放快照，原样透出。 */
     val diagnostics: StateFlow<PlaybackDiagnostics> get() = session.diagnostics
+
+    val renderController: RenderController get() = session.render
+
+    val events: SharedFlow<PlaybackSessionEvent> get() = session.events
+
+    val settings: StateFlow<UserSettings> = settingsDelegate.settingsFlow(viewModelScope)
+    val aiSubtitleState: StateFlow<AiSubtitleSessionState> =
+        aiSubtitleController?.state ?: MutableStateFlow(AiSubtitleSessionState.Idle)
+    val gestureConfig: StateFlow<PlayerGestureConfig> = settingsDelegate.gestureConfigFlow(settings, viewModelScope)
 
     val playlistProgress: StateFlow<Map<String, PlaybackProgress>> =
         (playbackHistoryRepository?.recentHistory ?: flowOf(emptyList()))
@@ -173,39 +312,76 @@ class PlayerViewModel internal constructor(
                 initialValue = emptyMap(),
             )
 
+    val subtitleFonts: StateFlow<List<SubtitleFont>> = libraryDelegate.subtitleFontsFlow(viewModelScope)
+    val favoriteFolders: StateFlow<List<FavoriteNode>> = libraryDelegate.favoriteFoldersFlow(viewModelScope)
+    val subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage> =
+        libraryDelegate.subtitleFolderCoverageFlow(session.currentUri, viewModelScope)
+
+    private val _mediaInfo = MutableStateFlow<MediaInfo?>(null)
+    val mediaInfo: StateFlow<MediaInfo?> = _mediaInfo.asStateFlow()
+
+    private val _customShaders = MutableStateFlow<List<File>>(emptyList())
+    val customShaders: StateFlow<List<File>> = _customShaders.asStateFlow()
+
+    private val onlineSubtitleCoordinator = OnlineSubtitleCoordinator(
+        repository = libraryDelegate.onlineSubtitleRepository,
+        scope = viewModelScope,
+        activeUriProvider = { session.currentUri.value },
+        effectiveTitleProvider = {
+            _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+                ?: session.state.value.mediaTitle.takeIf { it.isNotBlank() }
+                ?: session.currentUri.value?.lastPathSegment
+        },
+        applySubtitle = session::addExternalSubtitle,
+    )
+    val onlineSubtitleState: StateFlow<OnlineSubtitleUiState> get() = onlineSubtitleCoordinator.state
+
+    private val danmakuCoordinator = DanmakuCoordinator(
+        repository = libraryDelegate.danmakuRepository,
+        scope = viewModelScope,
+        activeUriProvider = { session.currentUri.value },
+        effectiveTitleProvider = {
+            _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
+                ?: session.state.value.mediaTitle.takeIf { it.isNotBlank() }
+                ?: session.currentUri.value?.lastPathSegment
+        },
+    )
+    val danmakuState: StateFlow<DanmakuUiState> get() = danmakuCoordinator.state
+
+    /** 面板状态持有者：按面板拆分投影，UI 只采集当前可见面板对应的 flow。 */
+    private val sheetStateHolder = PlayerSheetStateHolder(
+        scope = viewModelScope,
+        playback = playbackUiState,
+        settings = settings,
+        mediaInfo = mediaInfo,
+        customShaders = customShaders,
+        playlistProgress = playlistProgress,
+        subtitleFolderCoverage = subtitleFolderCoverage,
+        subtitleFonts = subtitleFonts,
+        aiSubtitleState = aiSubtitleState,
+        onlineSubtitleState = onlineSubtitleState,
+        danmakuState = danmakuState,
+        timeline = timeline,
+        sleepTimerState = sleepTimerUiState,
+        mpvVersion = bundledMpvVersion,
+    )
+
+    val sheetStates: PlayerSheetPanelStates get() = sheetStateHolder.states
+
+    private val scrubSeekCoordinator = ScrubSeekCoordinator(
+        scope = viewModelScope,
+        activeUriProvider = { session.currentUri.value },
+        issueSeek = ::seekTo,
+    )
+
+    private var initializedUri: Uri? = null
+    private var mediaInfoJob: Job? = null
+
     /**
      * 用户在失败卡片里确认：把持久化的渲染后端改成 gpu。
-     *
-     * 这里不抢先清空失败提示：清空必须由 native 的创建结果驱动（`RENDER_BACKEND` 事件）。
-     * 抢清会在"卡片消失"与"画面恢复"之间留出空窗，露出被它压住的误报播放错误卡片。
+     * 不抢先清空失败提示，由 native 的 `RENDER_BACKEND` 结果驱动恢复。
      */
-    fun switchRenderBackendToGpu() {
-        viewModelScope.launch {
-            settingsRepository.setRenderBackend(RenderBackendMode.GPU)
-        }
-    }
-    val isPlaying: StateFlow<Boolean> get() = session.isPlaying
-    val playbackState: StateFlow<PlaybackState> get() = session.playbackState
-    val activeUri: StateFlow<Uri?> get() = session.currentUri
-    val timePosMs: StateFlow<Long> get() = session.timePosMs
-    val bufferedPosMs: StateFlow<Long> get() = session.bufferedPosMs
-    val playlistManager: Playlist get() = session.playlist
-    val playlistRepeatMode: StateFlow<PlaylistRepeatMode> get() = session.playlist.repeatMode
-    val renderController: RenderController get() = session.render
-    val failureReason: StateFlow<PlaybackFailureReason?> get() = session.failureReason
-    val sleepTimerSecondsRemaining: StateFlow<Long> get() = session.sleepTimerSecondsRemaining
-    val sleepTimerMode: StateFlow<SleepTimerMode> get() = session.sleepTimerMode
-    val mpvConfOverriddenKeys: StateFlow<Set<String>> get() = session.tuning.mpvConfOverriddenKeys
-
-    val settings: StateFlow<UserSettings> = settingsRepository.settings
-        .stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            settingsRepository.currentSettings ?: UserSettings(),
-        )
-
-    val aiSubtitleState: StateFlow<AiSubtitleSessionState> =
-        aiSubtitleController?.state ?: MutableStateFlow(AiSubtitleSessionState.Idle)
+    fun switchRenderBackendToGpu() = persistSetting { setRenderBackend(RenderBackendMode.GPU) }
 
     init {
         if (aiSubtitleController != null) {
@@ -268,7 +444,7 @@ class PlayerViewModel internal constructor(
 
     fun setAiSubtitleEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            settingsRepository.setAiSubtitleEnabled(enabled)
+            settingsDelegate.settingsRepository.setAiSubtitleEnabled(enabled)
         }
     }
 
@@ -296,32 +472,10 @@ class PlayerViewModel internal constructor(
         }
     }
 
-    /** 渲染后端提示：唯一事实来自 [PlaybackSession.renderBackendState]，这里只做纯映射。 */
-    val renderBackendNotice: StateFlow<RenderBackendNotice> = session.renderBackendState
-        .map(::renderBackendNoticeOf)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            RenderBackendNotice.None,
-        )
-
-    val skipProfile: StateFlow<SkipProfile?> get() = session.skip.currentProfile
-    val suppressedAutoSkipKinds: StateFlow<Set<dev.gyro.core.model.SkipSegmentKind>>
-        get() = session.skip.suppressedAutoSkipKinds
-
-    /** 保存一次标定，作用域固定为媒体所在文件夹。 */
     fun saveSkipCalibration(intro: SkipRange?, outro: SkipRange?) =
         session.skip.saveCalibration(intro, outro)
 
     fun clearSkipCalibration() = session.skip.clearCalibration()
-
-    val subtitleFonts: StateFlow<List<SubtitleFont>> = subtitleFontRepository.fonts
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    val favoriteFolders: StateFlow<List<FavoriteNode>> =
-        favoritesRepository.observeAll()
-            .map { nodes -> nodes.filter { it.isFolder } }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun addToCollection(
         uri: String,
@@ -330,11 +484,7 @@ class PlayerViewModel internal constructor(
         onAdded: (folderTitle: String) -> Unit = {},
     ) {
         viewModelScope.launch {
-            favoritesRepository.addItem(parentId = folderId, targetUri = uri, title = title)
-            val folderTitle = favoriteFolders.value.firstOrNull { it.id == folderId }?.title
-                ?: favoritesRepository.getNode(folderId)?.title
-                ?: ""
-            onAdded(folderTitle)
+            onAdded(libraryDelegate.addToCollection(uri, title, folderId, favoriteFolders.value))
         }
     }
 
@@ -345,260 +495,107 @@ class PlayerViewModel internal constructor(
         onAdded: (folderTitle: String) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val folder = favoritesRepository.createFolder(null, folderName)
-            favoritesRepository.addItem(parentId = folder.id, targetUri = uri, title = title)
-            onAdded(folder.title)
+            onAdded(libraryDelegate.addToNewCollection(uri, title, folderName))
         }
     }
 
     suspend fun importSubtitleFonts(uris: List<Uri>): SubtitleFontImportResult =
-        subtitleFontRepository.importFonts(uris)
-
-    val gestureConfig: StateFlow<PlayerGestureConfig> = settings
-        .map { it.gestureConfig }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = settings.value.gestureConfig,
-        )
-
-    fun setBackgroundAudio(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setBackgroundAudio(enabled)
-        }
-    }
-
-    fun setScreenshotIncludeSubtitles(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setScreenshotIncludeSubtitles(enabled)
-        }
-    }
-
-    fun requestBackgroundPlayback() {
-        session.requestOneShotBackgroundPlayback()
-    }
-
-    fun setDebandStrength(strength: DebandStrength) {
-        session.video.setDebandStrength(strength)
-        viewModelScope.launch {
-            settingsRepository.setDebandStrength(strength)
-        }
-    }
-
-    fun setDeinterlace(enabled: Boolean) {
-        session.video.setDeinterlace(enabled)
-        viewModelScope.launch {
-            settingsRepository.setDeinterlace(enabled)
-        }
-    }
-
-    fun setNightMode(enabled: Boolean) {
-        session.audio.setNightMode(enabled)
-        viewModelScope.launch {
-            settingsRepository.setNightMode(enabled)
-        }
-    }
-
-    fun setAudioPassthrough(enabled: Boolean) {
-        session.audio.setAudioPassthrough(enabled)
-        viewModelScope.launch {
-            settingsRepository.setAudioPassthrough(enabled)
-        }
-    }
-
-    fun setStereoDownmix(enabled: Boolean) {
-        session.audio.setStereoDownmix(enabled)
-        viewModelScope.launch {
-            settingsRepository.setStereoDownmix(enabled)
-        }
-    }
-
-    fun setAudioNormalizeDownmix(enabled: Boolean) {
-        session.audio.setAudioNormalizeDownmix(enabled)
-        viewModelScope.launch {
-            settingsRepository.setAudioNormalizeDownmix(enabled)
-        }
-    }
-
-    fun previewEqualizerGains(gainsDb: List<Double>) {
-        session.audio.setEqualizerGains(gainsDb)
-    }
-
-    fun setEqualizerGains(gainsDb: List<Double>) {
-        session.audio.setEqualizerGains(gainsDb)
-        viewModelScope.launch {
-            settingsRepository.setEqualizerGains(gainsDb)
-        }
-    }
-
-    fun previewSubtitleScale(scale: Double) {
-        session.tuning.setSubtitleScale(scale)
-    }
-
-    fun setSubtitleScale(scale: Double) {
-        session.tuning.setSubtitleScale(scale)
-        viewModelScope.launch {
-            settingsRepository.setSubtitleScale(scale)
-        }
-    }
-
-    fun previewSubtitlePosition(percent: Long) {
-        session.tuning.setSubtitlePosition(percent)
-    }
-
-    fun setSubtitlePosition(percent: Long) {
-        session.tuning.setSubtitlePosition(percent)
-        viewModelScope.launch {
-            settingsRepository.setSubtitlePositionPercent(percent)
-        }
-    }
-
-    fun previewSecondarySubPosition(percent: Long) {
-        session.tuning.setSecondarySubPosition(percent)
-    }
-
-    fun setSecondarySubPosition(percent: Long) {
-        session.tuning.setSecondarySubPosition(percent)
-        viewModelScope.launch {
-            settingsRepository.setSecondarySubtitlePositionPercent(percent)
-        }
-    }
-
-    fun setSubAssOverride(mode: SubAssOverrideMode) {
-        session.tuning.setSubAssOverride(mode)
-        viewModelScope.launch {
-            settingsRepository.setSubAssOverride(mode)
-        }
-    }
-
-    fun setSubtitleFontFamily(family: String) {
-        // 热应用到当前文件（sub-reload），同时写入全局默认。
-        session.tuning.setSubtitleFont(family)
-        viewModelScope.launch {
-            settingsRepository.setSubtitleFontFamily(family)
-        }
-    }
-
-    fun setSubtitleCodepage(codepage: String) {
-        session.tuning.setSubtitleCodepage(codepage)
-        viewModelScope.launch {
-            settingsRepository.setSubtitleCodepage(codepage)
-        }
-    }
-
-    fun setSubtitleColor(colorHex: String) {
-        session.tuning.setSubtitleColor(colorHex)
-        viewModelScope.launch {
-            settingsRepository.setSubtitleColor(colorHex)
-        }
-    }
-
-    fun previewSubtitleBorderSize(size: Double) {
-        session.tuning.setSubtitleBorderSize(size)
-    }
-
-    fun setSubtitleBorderSize(size: Double) {
-        session.tuning.setSubtitleBorderSize(size)
-        viewModelScope.launch {
-            settingsRepository.setSubtitleBorderSize(size)
-        }
-    }
-
-    fun setSubtitleBackColor(colorHex: String) {
-        session.tuning.setSubtitleBackColor(colorHex)
-        viewModelScope.launch {
-            settingsRepository.setSubtitleBackColor(colorHex)
-        }
-    }
-
-    fun applySubtitleStylePreset(preset: SubtitleStylePreset) {
-        session.tuning.setSubtitleScale(preset.scale)
-        session.tuning.setSubtitlePosition(preset.positionPercent)
-        preset.colorHex.trim().takeIf { it.isNotEmpty() }?.let { session.tuning.setSubtitleColor(it) }
-        session.tuning.setSubtitleBorderSize(preset.borderSize)
-        preset.backColorHex.trim().takeIf { it.isNotEmpty() }?.let { session.tuning.setSubtitleBackColor(it) }
-        viewModelScope.launch {
-            settingsRepository.applySubtitleStylePreset(preset)
-        }
-    }
-
-    fun setSkipIntroSeconds(seconds: Int) {
-        viewModelScope.launch {
-            settingsRepository.setSkipIntroSeconds(seconds)
-        }
-    }
-
-    fun setSkipOutroSeconds(seconds: Int) {
-        viewModelScope.launch {
-            settingsRepository.setSkipOutroSeconds(seconds)
-        }
-    }
-
-    fun setAutoSkipIntroOutro(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setAutoSkipIntroOutro(enabled)
-        }
-    }
-
-    fun saveSubtitleStylePreset(preset: SubtitleStylePreset) {
-        viewModelScope.launch {
-            settingsRepository.saveSubtitleStylePreset(preset)
-        }
-    }
-
-    fun deleteSubtitleStylePreset(presetId: String) {
-        viewModelScope.launch {
-            settingsRepository.deleteSubtitleStylePreset(presetId)
-        }
-    }
-
-    val events: SharedFlow<PlaybackSessionEvent> get() = session.events
-
-    private val _mediaInfo = MutableStateFlow<MediaInfo?>(null)
-    val mediaInfo: StateFlow<MediaInfo?> = _mediaInfo.asStateFlow()
-
-    private val _customShaders = MutableStateFlow<List<File>>(emptyList())
-    val customShaders: StateFlow<List<File>> = _customShaders.asStateFlow()
-
-    private val _onlineSubtitleState = MutableStateFlow(OnlineSubtitleUiState())
-    val onlineSubtitleState: StateFlow<OnlineSubtitleUiState> = _onlineSubtitleState.asStateFlow()
-    private var onlineSearchJob: Job? = null
-    private var onlineDownloadJob: Job? = null
-    private var onlineSubtitleUri: Uri? = null
-
-    val subtitleFolderCoverage: StateFlow<SubtitleFolderCoverage> = combine(
-        session.currentUri,
-        customFolderRepository.savedFolderUris,
-    ) { uri, _ -> uri }
-        .map { uri ->
-            if (uri == null) SubtitleFolderCoverage(isCovered = true)
-            else subtitleRepository.inspectSubtitleFolderCoverage(uri)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = SubtitleFolderCoverage(isCovered = true),
-        )
-
-    suspend fun authorizeSubtitleFolderAndLoad(treeUri: Uri): Int {
-        if (!customFolderRepository.addFolder(treeUri)) return -1
-        val uri = activeUri.value ?: return 0
-        val subUris = subtitleRepository.findCompanionSubtitles(uri, state.value.mediaTitle)
-        var loaded = 0
-        for (subUri in subUris) {
-            if (session.addExternalSubtitle(subUri)) {
-                loaded++
+        libraryDelegate.importSubtitleFonts(uris).also { result ->
+            if (result.importedCount > 0) {
+                session.refreshSubtitleFonts()
             }
         }
-        return loaded
-    }
 
-    private var initializedUri: Uri? = null
+    fun requestBackgroundPlayback() = session.requestOneShotBackgroundPlayback()
+
+    fun setBackgroundAudio(enabled: Boolean) = persistSetting { setBackgroundAudio(enabled) }
+    fun setScreenshotIncludeSubtitles(enabled: Boolean) = persistSetting { setScreenshotIncludeSubtitles(enabled) }
+    fun setSkipIntroSeconds(seconds: Int) = persistSetting { setSkipIntroSeconds(seconds) }
+    fun setSkipOutroSeconds(seconds: Int) = persistSetting { setSkipOutroSeconds(seconds) }
+    fun setAutoSkipIntroOutro(enabled: Boolean) = persistSetting { setAutoSkipIntroOutro(enabled) }
+    fun saveSubtitleStylePreset(preset: SubtitleStylePreset) = persistSetting { saveSubtitleStylePreset(preset) }
+    fun deleteSubtitleStylePreset(presetId: String) = persistSetting { deleteSubtitleStylePreset(presetId) }
+
+    fun setDebandStrength(strength: DebandStrength) =
+        applyAndPersistSetting({ session.video.setDebandStrength(strength) }) { setDebandStrength(strength) }
+
+    fun setDeinterlace(enabled: Boolean) =
+        applyAndPersistSetting({ session.video.setDeinterlace(enabled) }) { setDeinterlace(enabled) }
+
+    fun setNightMode(enabled: Boolean) =
+        applyAndPersistSetting({ session.audio.setNightMode(enabled) }) { setNightMode(enabled) }
+
+    fun setAudioPassthrough(enabled: Boolean) =
+        applyAndPersistSetting({ session.audio.setAudioPassthrough(enabled) }) { setAudioPassthrough(enabled) }
+
+    fun setStereoDownmix(enabled: Boolean) =
+        applyAndPersistSetting({ session.audio.setStereoDownmix(enabled) }) { setStereoDownmix(enabled) }
+
+    fun setAudioNormalizeDownmix(enabled: Boolean) =
+        applyAndPersistSetting({ session.audio.setAudioNormalizeDownmix(enabled) }) {
+            setAudioNormalizeDownmix(enabled)
+        }
+
+    fun previewEqualizerGains(gainsDb: List<Double>) = session.audio.setEqualizerGains(gainsDb)
+    fun setEqualizerGains(gainsDb: List<Double>) =
+        applyAndPersistSetting({ session.audio.setEqualizerGains(gainsDb) }) { setEqualizerGains(gainsDb) }
+
+    fun previewSubtitleScale(scale: Double) = session.tuning.setSubtitleScale(scale)
+    fun setSubtitleScale(scale: Double) =
+        applyAndPersistSetting({ session.tuning.setSubtitleScale(scale) }) { setSubtitleScale(scale) }
+
+    fun previewSubtitlePosition(percent: Long) = session.tuning.setSubtitlePosition(percent)
+    fun setSubtitlePosition(percent: Long) =
+        applyAndPersistSetting({ session.tuning.setSubtitlePosition(percent) }) { setSubtitlePositionPercent(percent) }
+
+    fun previewSecondarySubPosition(percent: Long) = session.tuning.setSecondarySubPosition(percent)
+    fun setSecondarySubPosition(percent: Long) =
+        applyAndPersistSetting({ session.tuning.setSecondarySubPosition(percent) }) {
+            setSecondarySubtitlePositionPercent(percent)
+        }
+
+    fun setSubAssOverride(mode: SubAssOverrideMode) =
+        applyAndPersistSetting({ session.tuning.setSubAssOverride(mode) }) { setSubAssOverride(mode) }
+
+    fun setSubtitleFontFamily(family: String) =
+        applyAndPersistSetting({ session.tuning.setSubtitleFont(family) }) { setSubtitleFontFamily(family) }
+
+    fun setSubtitleCodepage(codepage: String) =
+        applyAndPersistSetting({ session.tuning.setSubtitleCodepage(codepage) }) { setSubtitleCodepage(codepage) }
+
+    fun setSubtitleColor(colorHex: String) =
+        applyAndPersistSetting({ session.tuning.setSubtitleColor(colorHex) }) { setSubtitleColor(colorHex) }
+
+    fun previewSubtitleBorderSize(size: Double) = session.tuning.setSubtitleBorderSize(size)
+    fun setSubtitleBorderSize(size: Double) =
+        applyAndPersistSetting({ session.tuning.setSubtitleBorderSize(size) }) { setSubtitleBorderSize(size) }
+
+    fun setSubtitleBackColor(colorHex: String) =
+        applyAndPersistSetting({ session.tuning.setSubtitleBackColor(colorHex) }) { setSubtitleBackColor(colorHex) }
+
+    fun applySubtitleStylePreset(preset: SubtitleStylePreset) = applyAndPersistSetting(
+        applyToSession = {
+            session.tuning.setSubtitleScale(preset.scale)
+            session.tuning.setSubtitlePosition(preset.positionPercent)
+            preset.colorHex.trim().takeIf { it.isNotEmpty() }?.let(session.tuning::setSubtitleColor)
+            session.tuning.setSubtitleBorderSize(preset.borderSize)
+            preset.backColorHex.trim().takeIf { it.isNotEmpty() }?.let(session.tuning::setSubtitleBackColor)
+        },
+        persist = { applySubtitleStylePreset(preset) },
+    )
+
+    suspend fun authorizeSubtitleFolderAndLoad(treeUri: Uri): Int =
+        libraryDelegate.authorizeSubtitleFolderAndLoad(
+            treeUri = treeUri,
+            activeUri = session.currentUri.value,
+            mediaTitle = session.state.value.mediaTitle,
+            addExternalSubtitle = session::addExternalSubtitle,
+        )
 
     fun initialize(uri: Uri?) {
         if (uri == null || (initializedUri == uri && session.currentUri.value == uri)) return
         initializedUri = uri
-        val source = if (playlistManager.items.value.isEmpty()) {
+        val source = if (session.playlist.items.value.isEmpty()) {
             PlaybackSource.Single(uri = uri, skipIfAlreadyActive = true)
         } else {
             PlaybackSource.UriItem(uri = uri, skipIfAlreadyActive = true)
@@ -606,135 +603,19 @@ class PlayerViewModel internal constructor(
         session.load(source)
     }
 
-    fun onPipDismissed() {
-        session.handlePipDismissed()
-    }
+    fun onPipDismissed() = session.handlePipDismissed()
 
     fun onUserExit() {
         initializedUri = null
-        resetOnlineSubtitleState()
+        scrubSeekCoordinator.reset()
+        onlineSubtitleCoordinator.reset()
         session.endSession(SessionEndReason.USER_EXIT)
     }
 
-    fun prepareOnlineSubtitleSearch() {
-        val current = activeUri.value
-        if (current != onlineSubtitleUri) {
-            onlineSubtitleUri = current
-            resetOnlineSubtitleState()
-        }
-    }
-
-    fun searchOnlineSubtitles(query: String) {
-        val trimmed = query.trim()
-        onlineSearchJob?.cancel()
-        if (trimmed.isBlank()) {
-            _onlineSubtitleState.update {
-                it.copy(
-                    query = "",
-                    isSearching = false,
-                    results = emptyList(),
-                    hasSearched = false,
-                    errorMessage = null,
-                    downloadFailed = false,
-                )
-            }
-            return
-        }
-        onlineSubtitleUri = activeUri.value
-        onlineSearchJob = viewModelScope.launch {
-            _onlineSubtitleState.update {
-                it.copy(
-                    query = trimmed,
-                    isSearching = true,
-                    errorMessage = null,
-                    downloadFailed = false,
-                )
-            }
-            val effectiveTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
-                ?: state.value.mediaTitle.takeIf { it.isNotBlank() }
-                ?: activeUri.value?.lastPathSegment
-            when (
-                val result = onlineSubtitleRepository.search(
-                    query = trimmed,
-                    mediaTitle = effectiveTitle,
-                    mediaUri = activeUri.value?.toString(),
-                )
-            ) {
-                is OnlineSubtitleSearchResult.Success -> {
-                    _onlineSubtitleState.update {
-                        it.copy(
-                            isSearching = false,
-                            results = result.items,
-                            sourceStatuses = result.sourceStatuses,
-                            hasSearched = true,
-                            usedKeywordSearch = result.usedKeywordSearch,
-                            noEnabledSources = false,
-                            errorMessage = null,
-                        )
-                    }
-                }
-                is OnlineSubtitleSearchResult.Error -> {
-                    _onlineSubtitleState.update {
-                        it.copy(
-                            isSearching = false,
-                            results = emptyList(),
-                            sourceStatuses = emptyList(),
-                            hasSearched = true,
-                            noEnabledSources = false,
-                            errorMessage = result.message,
-                        )
-                    }
-                }
-                OnlineSubtitleSearchResult.NoEnabledSources -> {
-                    _onlineSubtitleState.update {
-                        it.copy(
-                            isSearching = false,
-                            results = emptyList(),
-                            sourceStatuses = emptyList(),
-                            hasSearched = true,
-                            noEnabledSources = true,
-                            errorMessage = null,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun downloadAndApplyOnlineSubtitle(item: OnlineSubtitleItem) {
-        onlineDownloadJob?.cancel()
-        val targetUri = activeUri.value
-        onlineDownloadJob = viewModelScope.launch {
-            _onlineSubtitleState.update {
-                it.copy(
-                    downloadingId = item.id,
-                    downloadFailed = false,
-                )
-            }
-            val effectiveTitle = _mediaInfo.value?.title?.takeIf { it.isNotBlank() }
-                ?: state.value.mediaTitle.takeIf { it.isNotBlank() }
-                ?: activeUri.value?.lastPathSegment
-            val uri = onlineSubtitleRepository.downloadToCache(item, mediaTitle = effectiveTitle)
-            if (activeUri.value != targetUri) {
-                _onlineSubtitleState.update { it.copy(downloadingId = null) }
-                return@launch
-            }
-            val applied = uri != null && session.addExternalSubtitle(uri)
-            _onlineSubtitleState.update {
-                it.copy(
-                    downloadingId = null,
-                    loadedId = if (applied) item.id else it.loadedId,
-                    downloadFailed = !applied,
-                )
-            }
-        }
-    }
-
-    fun resetOnlineSubtitleState() {
-        onlineSearchJob?.cancel()
-        onlineDownloadJob?.cancel()
-        _onlineSubtitleState.value = OnlineSubtitleUiState()
-    }
+    fun prepareOnlineSubtitleSearch() = onlineSubtitleCoordinator.prepareSearch()
+    fun searchOnlineSubtitles(query: String) = onlineSubtitleCoordinator.search(query)
+    fun downloadAndApplyOnlineSubtitle(item: OnlineSubtitleItem) = onlineSubtitleCoordinator.downloadAndApply(item)
+    fun resetOnlineSubtitleState() = onlineSubtitleCoordinator.reset()
 
     fun openUri(
         uri: Uri,
@@ -764,24 +645,59 @@ class PlayerViewModel internal constructor(
         session.load(PlaybackSource.Single(uri = uri, displayTitle = displayName))
 
     fun playNext(): Boolean = session.navigate(PlaylistStep.Next)
-
     fun playPrevious(): Boolean = session.navigate(PlaylistStep.Previous)
-
     fun playAtIndex(
         index: Int,
         source: PlaybackTriggerSource = PlaybackTriggerSource.USER_PLAYLIST_CLICK,
     ): Boolean = session.navigate(PlaylistStep.AtIndex(index), triggerSource = source)
 
-    fun movePlaylistItem(fromIndex: Int, toIndex: Int): Boolean =
-        session.queue.moveItem(fromIndex, toIndex)
+    fun movePlaylistItem(fromIndex: Int, toIndex: Int): Boolean = session.queue.moveItem(fromIndex, toIndex)
+    fun removePlaylistItem(index: Int): Boolean = session.queue.removeAt(index)
 
-    fun removePlaylistItem(index: Int): Boolean =
-        session.queue.removeAt(index)
+    /** Queue a downloadable playlist entry (direct HTTP(S) file or playable remote reference). */
+    fun downloadPlaylistItem(index: Int) {
+        val repository = downloadRepository ?: return
+        val item = session.playlist.items.value.getOrNull(index) ?: return
+        if (!isDownloadablePlaybackItem(item)) return
+        viewModelScope.launch {
+            runCatching {
+                enqueuePlaylistItemDownload(repository, item)
+            }
+        }
+    }
+
+    fun downloadCurrentItem() = downloadPlaylistItem(session.playlist.currentIndex.value)
+
+    private suspend fun enqueuePlaylistItemDownload(
+        repository: DownloadRepository,
+        item: VideoMediaItem,
+    ) {
+        val uri = item.uriString
+        if (StreamUrlParser.isDirectFileDownloadUrl(uri)) {
+            repository.enqueueUrl(
+                url = uri,
+                displayName = item.displayName,
+                totalBytes = item.sizeBytes.takeIf { it > 0L } ?: -1L,
+                headers = item.httpHeaders,
+            )
+            return
+        }
+        val type = RemoteUri.type(uri) ?: error("Unsupported playlist download URI")
+        val sourceId = RemoteUri.sourceId(uri) ?: error("Missing remote source id")
+        val path = RemoteUri.path(uri) ?: error("Missing remote path")
+        require(VideoFileTypes.isPlayableVideo(path.substringAfterLast('/'))) {
+            "Not a playable remote video"
+        }
+        repository.enqueue(
+            sourceId = sourceId,
+            sourceType = type,
+            path = path,
+            totalBytes = item.sizeBytes.takeIf { it > 0L } ?: -1L,
+        )
+    }
 
     fun togglePlayPause() = session.togglePlayPause()
-
     fun play() = session.play()
-
     fun pause() = session.pause()
 
     fun seekTo(positionMs: Long) {
@@ -790,28 +706,107 @@ class PlayerViewModel internal constructor(
     }
 
     fun seekRelative(deltaMs: Long) = session.seekRelative(deltaMs)
-
     fun frameStep(forward: Boolean) = session.frameStep(forward)
-
     fun setSpeed(speed: Float) = session.setSpeed(speed)
 
+    // ---- session 命令的 ViewModel 入口（UI 不再直接持有 session 引用） ----
+
+    fun setHwdec(mode: HwdecMode) = session.setHwdec(mode)
+    fun setResizeMode(mode: ResizeMode) = session.setResizeMode(mode)
+    fun selectTrack(type: TrackType, id: Int) = session.selectTrack(type, id)
+    fun selectSecondarySubtitle(id: Int) = session.selectSecondarySubtitle(id)
+    fun selectEdition(id: Int) = session.selectEdition(id)
+    fun seekToChapter(index: Int) = session.seekToChapter(index)
+
+    fun clearShaders() = session.clearShaders()
+    fun setBrightness(value: Int) = session.video.setBrightness(value)
+    fun setContrast(value: Int) = session.video.setContrast(value)
+    fun setSaturation(value: Int) = session.video.setSaturation(value)
+    fun resetColors() = session.video.resetColors()
+
+    fun setSoftwareVolume(gain: Double) = session.audio.setSoftwareVolume(gain)
+    fun resetSoftwareGain() = session.audio.resetSoftwareGain()
+
+    fun setSubtitleDelay(delaySec: Double) = session.tuning.setSubtitleDelay(delaySec)
+    fun setSecondarySubDelay(delaySec: Double) = session.tuning.setSecondarySubDelay(delaySec)
+    fun setAudioDelay(delaySec: Double) = session.tuning.setAudioDelay(delaySec)
+
+    fun setSleepTimer(minutes: Int) = session.setSleepTimer(minutes)
+    fun setSleepTimerEndOfEpisode() = session.setSleepTimerEndOfEpisode()
+    fun setPlaylistRepeatMode(mode: PlaylistRepeatMode) = session.setPlaylistRepeatMode(mode)
+    fun toggleVideoHFlip() = session.setVideoHFlip(!session.state.value.videoHFlip)
+
+    fun setSkipCalibrationOpen(open: Boolean) = session.skip.setCalibrationOpen(open)
+    fun performSkip(kind: SkipSegmentKind, endMs: Long) = session.skip.performSkip(kind, endMs)
+    fun suppressAutoSkipForCurrentItem(kind: SkipSegmentKind) =
+        session.skip.suppressAutoSkipForCurrentItem(kind)
+    fun undoAutoSkip(kind: SkipSegmentKind, fromPositionMs: Long) =
+        session.skip.undoAutoSkip(kind, fromPositionMs)
+
     fun addExternalSubtitle(uri: Uri) {
-        viewModelScope.launch {
-            session.addExternalSubtitle(uri)
-        }
+        viewModelScope.launch { session.addExternalSubtitle(uri) }
     }
 
     fun addExternalAudioTrack(uri: Uri) {
-        viewModelScope.launch {
-            session.addExternalAudioTrack(uri)
+        viewModelScope.launch { session.addExternalAudioTrack(uri) }
+    }
+
+    fun syncDanmakuForMedia(uri: Uri?, enabled: Boolean, config: DanmakuConfig) =
+        danmakuCoordinator.syncForMedia(uri, enabled, config)
+
+    fun setDanmakuEnabled(enabled: Boolean) {
+        persistSetting { setDanmakuEnabled(enabled) }
+        if (enabled) {
+            danmakuCoordinator.syncForMedia(
+                uri = session.currentUri.value,
+                enabled = true,
+                config = settings.value.danmakuConfig,
+            )
         }
     }
 
+    fun setDanmakuConfig(config: DanmakuConfig) {
+        persistSetting { setDanmakuConfig(config) }
+        if (settings.value.danmakuEnabled) {
+            val query = danmakuState.value.lastQuery
+            if (query.isNotBlank()) {
+                danmakuCoordinator.search(query, config)
+            } else {
+                danmakuCoordinator.syncForMedia(session.currentUri.value, enabled = true, config = config)
+            }
+        }
+    }
+
+    fun updateDanmakuDisplay(transform: (DanmakuDisplaySettings) -> DanmakuDisplaySettings) =
+        persistSetting { updateDanmakuDisplay(transform) }
+
+    fun searchDanmaku(query: String) =
+        danmakuCoordinator.search(query, settings.value.danmakuConfig)
+
+    fun selectDanmakuCandidate(candidate: DanmakuEpisodeCandidate) =
+        danmakuCoordinator.selectCandidate(candidate, settings.value.danmakuConfig)
+
+    fun loadDanmakuXml(uri: Uri) {
+        if (!settings.value.danmakuEnabled) {
+            persistSetting { setDanmakuEnabled(true) }
+        }
+        danmakuCoordinator.loadXmlUri(uri)
+    }
+
+    fun setDanmakuTimeOffset(offsetMs: Long) =
+        danmakuCoordinator.setTimeOffset(offsetMs)
+
+    fun adjustDanmakuTimeOffset(deltaMs: Long) =
+        danmakuCoordinator.adjustTimeOffset(deltaMs)
+
+    fun resetDanmakuTimeOffset() =
+        danmakuCoordinator.resetTimeOffset()
+
+    fun clearDanmakuBinding() =
+        danmakuCoordinator.clearBindingAndReload(settings.value.danmakuConfig)
+
     fun setVideoRotation(degrees: Int) = session.setVideoRotation(degrees)
-
     fun setVideoHFlip(enabled: Boolean) = session.setVideoHFlip(enabled)
-
-    private var mediaInfoJob: Job? = null
 
     fun refreshMediaInfo(
         fallbackTitle: String = "",
@@ -819,55 +814,37 @@ class PlayerViewModel internal constructor(
         fallbackSize: Long = 0L,
     ) {
         mediaInfoJob?.cancel()
-        val targetUri = activeUri.value
+        val targetUri = session.currentUri.value
         mediaInfoJob = viewModelScope.launch {
             val info = session.queryMediaInfo(
                 fallbackTitle = fallbackTitle,
                 fallbackUri = fallbackUri,
                 fallbackSize = fallbackSize,
             )
-            if (activeUri.value == targetUri) {
+            if (session.currentUri.value == targetUri) {
                 _mediaInfo.value = info
             }
         }
     }
 
     fun refreshCustomShaders() {
-        viewModelScope.launch {
-            _customShaders.value = session.listCustomShaders()
-        }
+        viewModelScope.launch { _customShaders.value = session.listCustomShaders() }
     }
 
-    fun toggleCustomShaderFile(
-        file: File,
-        onAutoSwitchedToHwPlus: () -> Unit = {},
-    ) {
+    fun toggleCustomShaderFile(file: File, onAutoSwitchedToHwPlus: () -> Unit = {}) {
         val wasActive = file.absolutePath in session.state.value.shaderState.activePaths
         session.toggleShader(file.absolutePath)
         if (!wasActive) {
-            viewModelScope.launch {
-                val requiresCopyBack = session.shaderRequiresCopyBack(file)
-                if (requiresCopyBack && session.state.value.hwdecMode == HwdecMode.HARDWARE_DIRECT) {
-                    session.setHwdec(HwdecMode.HARDWARE_COPY)
-                    onAutoSwitchedToHwPlus()
-                }
-            }
+            viewModelScope.launch { switchToHwCopyIfNeeded(listOf(file), onAutoSwitchedToHwPlus) }
         }
     }
 
-    fun importCustomShaders(
-        uris: List<Uri>,
-        onAutoSwitchedToHwPlus: () -> Unit = {},
-    ) {
+    fun importCustomShaders(uris: List<Uri>, onAutoSwitchedToHwPlus: () -> Unit = {}) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             val imported = session.importCustomShaders(uris)
             refreshCustomShaders()
-            val requiresCopyBack = imported.any { session.shaderRequiresCopyBack(it) }
-            if (requiresCopyBack && session.state.value.hwdecMode == HwdecMode.HARDWARE_DIRECT) {
-                session.setHwdec(HwdecMode.HARDWARE_COPY)
-                onAutoSwitchedToHwPlus()
-            }
+            switchToHwCopyIfNeeded(imported, onAutoSwitchedToHwPlus)
         }
     }
 
@@ -879,138 +856,67 @@ class PlayerViewModel internal constructor(
     }
 
     fun setAbLoopA(seconds: Double): Boolean = session.setAbLoopA(seconds)
-
     fun setAbLoopB(seconds: Double): Boolean = session.setAbLoopB(seconds)
-
     fun clearAbLoop() = session.clearAbLoop()
 
-    private var pendingPreciseSeekJob: Job? = null
-    private var lastPreciseSeekTimestamp = 0L
-    private var lastPreciseSeekPosMs = 0L
-    private var lastPreciseSeekEventUptime = 0L
-
-    /** Uri and position of the preview seek actually issued, for duplicate suppression. */
-    private var lastIssuedSeek: Pair<Uri?, Long>? = null
-
-    companion object {
-        private const val FAST_SCROLL_VELOCITY_THRESHOLD = 4.0
-        private const val POSTER_WIDTH = 720
-        private const val POSTER_HEIGHT = 1280
-
-        /**
-         * Preview seek cadence while dragging the filmstrip or scrub bar. Slow enough for a network
-         * seek to finish instead of being restarted mid-flight (mpv aborts the old seek when a new
-         * one arrives, wasting the partially fetched range), fast enough that the preview feels
-         * live; the seekable demuxer cache makes the small adjacent steps this cadence produces
-         * free even on streams.
-         */
-        private const val SCRUB_SEEK_INTERVAL_MS = 150L
-
-        /**
-         * Trailing debounce after a fast fling: no seeks while the pointer is in transit, one seek
-         * once it settles, so a network gesture costs one or two range fetches instead of dozens.
-         */
-        private const val SCRUB_FLING_DEBOUNCE_MS = 200L
-
-        /** 同一帧的判定容差：30fps 每帧约 33ms，取 25ms 足以抹平两条路径的取整差。 */
-        private const val SEEK_SAME_FRAME_TOLERANCE_MS = 25L
-
-        private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
-    }
-
-    fun onPreciseSeek(positionMs: Long, isScrubbing: Boolean) {
-        val now = monotonicNowMs()
-        if (isScrubbing) {
-            val timeDelta = (now - lastPreciseSeekEventUptime).coerceAtLeast(1L)
-            val posDelta = abs(positionMs - lastPreciseSeekPosMs)
-            val isFirstEvent = (now - lastPreciseSeekEventUptime) > 250L || lastPreciseSeekEventUptime == 0L
-            val velocity = if (isFirstEvent) 0.0 else (posDelta.toDouble() / timeDelta.toDouble())
-
-            lastPreciseSeekEventUptime = now
-            lastPreciseSeekPosMs = positionMs
-
-            if (velocity > FAST_SCROLL_VELOCITY_THRESHOLD) {
-                pendingPreciseSeekJob?.cancel()
-                pendingPreciseSeekJob = viewModelScope.launch {
-                    delay(SCRUB_FLING_DEBOUNCE_MS)
-                    lastPreciseSeekTimestamp = monotonicNowMs()
-                    issueScrubSeek(positionMs)
-                }
-            } else {
-                val elapsed = now - lastPreciseSeekTimestamp
-                if (elapsed >= SCRUB_SEEK_INTERVAL_MS || lastPreciseSeekTimestamp == 0L) {
-                    lastPreciseSeekTimestamp = now
-                    pendingPreciseSeekJob?.cancel()
-                    issueScrubSeek(positionMs)
-                } else {
-                    pendingPreciseSeekJob?.cancel()
-                    pendingPreciseSeekJob = viewModelScope.launch {
-                        delay(SCRUB_SEEK_INTERVAL_MS - elapsed)
-                        lastPreciseSeekTimestamp = monotonicNowMs()
-                        issueScrubSeek(positionMs)
-                    }
-                }
-            }
-        } else {
-            pendingPreciseSeekJob?.cancel()
-            lastPreciseSeekTimestamp = now
-            lastPreciseSeekEventUptime = 0L
-            lastPreciseSeekPosMs = positionMs
-            issueScrubSeek(positionMs)
-        }
-    }
-
     /**
-     * Issues the preview seek unless that frame is already on screen. A finger held still jitters
-     * around the same step, and each duplicate would otherwise restart an in-flight network seek;
-     * the release commit rides the same guard, since the last scrub seek already landed there.
-     * Keyed by uri too, so a new file never inherits the previous file's suppression.
-     *
-     * 容差按“同一帧”算：时间轴抬手与胶卷停稳会对同一位置各自换算毫秒，差几毫秒也应视为同一次。
+     * 离开播放页时清理会话级临时控制。直接读会话权威值，不经过按订阅启停的 UI 投影。
      */
-    private fun issueScrubSeek(positionMs: Long) {
-        val last = lastIssuedSeek
-        if (last != null &&
-            last.first == activeUri.value &&
-            abs(last.second - positionMs) <= SEEK_SAME_FRAME_TOLERANCE_MS
-        ) {
-            return
+    fun resetTransientControlsOnExit() {
+        val playback = session.state.value
+        if (playback.abLoopASeconds >= 0.0 || playback.abLoopBSeconds >= 0.0) {
+            clearAbLoop()
         }
-        lastIssuedSeek = activeUri.value to positionMs
-        session.seekTo(positionMs)
-        aiSubtitleController?.onSeek(positionMs)
+        if ("speed" !in session.tuning.mpvConfOverriddenKeys.value && playback.speed != 1.0f) {
+            setSpeed(1.0f)
+        }
     }
+
+    fun onPreciseSeek(positionMs: Long, isScrubbing: Boolean) =
+        scrubSeekCoordinator.onPreciseSeek(positionMs, isScrubbing)
 
     suspend fun getFilmstripThumbnail(timeMs: Long): Bitmap? =
-        thumbnailRepository.getThumbnail(activeUri.value, timeMs)
+        captureDelegate.getFilmstripThumbnail(session.currentUri.value, timeMs)
 
     /** False for network sources, where the filmstrip falls back to a time ruler. */
-    fun canPreviewFrames(uri: Uri? = activeUri.value): Boolean =
-        thumbnailRepository.canExtractFrames(uri)
+    fun canPreviewFrames(uri: Uri? = session.currentUri.value): Boolean =
+        captureDelegate.canPreviewFrames(uri)
 
     suspend fun loadPosterBitmap(uri: Uri): Bitmap? =
-        thumbnailRepository.getArtwork(uri, POSTER_WIDTH, POSTER_HEIGHT)
+        captureDelegate.loadPosterBitmap(uri)
 
     suspend fun saveScreenshot(bitmap: Bitmap, mediaTitle: String, positionMs: Long): Boolean =
-        screenshotRepository.saveScreenshot(bitmap, mediaTitle, positionMs)
+        captureDelegate.saveScreenshot(bitmap, mediaTitle, positionMs)
 
-    suspend fun captureNativeScreenshot(
-        mediaTitle: String,
-        positionMs: Long,
-    ): Boolean {
-        val bitmap = session.captureScreenshot(
+    suspend fun captureNativeScreenshot(mediaTitle: String, positionMs: Long): Boolean =
+        captureDelegate.captureNativeScreenshot(
+            session = session,
             includeSubtitles = settings.value.screenshotIncludeSubtitles,
-        ) ?: return false
-        return try {
-            screenshotRepository.saveScreenshot(
-                bitmap = bitmap,
-                mediaTitle = mediaTitle,
-                positionMs = positionMs,
-                format = Bitmap.CompressFormat.PNG,
-                quality = 100,
-            )
-        } finally {
-            bitmap.recycle()
+            mediaTitle = mediaTitle,
+            positionMs = positionMs,
+        )
+
+    private inline fun persistSetting(crossinline persist: suspend SettingsRepository.() -> Unit) {
+        viewModelScope.launch { settingsDelegate.settingsRepository.persist() }
+    }
+
+    private inline fun applyAndPersistSetting(
+        applyToSession: () -> Unit,
+        crossinline persist: suspend SettingsRepository.() -> Unit,
+    ) {
+        applyToSession()
+        persistSetting(persist)
+    }
+
+    private suspend fun switchToHwCopyIfNeeded(
+        files: List<File>,
+        onAutoSwitchedToHwPlus: () -> Unit,
+    ) {
+        if (files.any { session.shaderRequiresCopyBack(it) } &&
+            session.state.value.hwdecMode == HwdecMode.HARDWARE_DIRECT
+        ) {
+            session.setHwdec(HwdecMode.HARDWARE_COPY)
+            onAutoSwitchedToHwPlus()
         }
     }
 }

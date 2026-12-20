@@ -13,8 +13,9 @@ import android.webkit.MimeTypeMap
  * that the chosen decoder cannot do the job. It catches the common case — a profile, level or
  * resolution that no hardware codec supports — without opening the file or touching mpv.
  *
- * It deliberately does **not** claim to catch a decoder that says "supported" and then produces
- * nothing; no codec table can express that. That case is what the no-picture watchdog is for.
+ * It deliberately does **not** claim to catch a decoder that says "supported" and then fails
+ * during playback; frame-level fallback is delegated to mpv's `hwdec-software-fallback`, and
+ * manual software retry remains available on the player error card.
  */
 class VideoDecodeCapability(
     private val codecs: () -> List<Codec> = ::platformCodecs,

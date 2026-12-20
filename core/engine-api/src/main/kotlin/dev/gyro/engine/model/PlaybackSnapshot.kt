@@ -38,6 +38,7 @@ data class PlaybackSnapshot(
     val highQualityRendering: Boolean = false,
     val interpolation: Boolean = false,
     val audioPassthrough: Boolean = false,
+    val passthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(),
     val speed: Float = 1.0f,
 
     // Video geometry
@@ -56,6 +57,7 @@ data class PlaybackSnapshot(
     val tracks: List<TrackInfo> = emptyList(),
     val chapters: List<ChapterInfo> = emptyList(),
     val editions: List<EditionInfo> = emptyList(),
+    val missingSubtitleFonts: List<String> = emptyList(),
     val currentChapter: Int = -1,
     val shaderState: GlslShaderState = GlslShaderState(),
     val activeRenderBackend: RenderBackendMode = RenderBackendMode.GPU,

@@ -7,8 +7,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.theme.GyroTheme
+import dev.gyro.feature.player.PlayerAudioSettingsPanelUiState
+import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
+import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +28,7 @@ class PlayerMpvConfBannerTest {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 SubtitleSettingsPanelContent(
-                    state = PlayerSheetUiState(
+                    state = PlayerSubtitleSettingsPanelUiState(
                         mpvConfOverriddenKeys = setOf("sub-font", "blend-subtitles", "sub-codepage", "hwdec"),
                     ),
                     callbacks = PlayerSheetCallbacks(),
@@ -49,7 +51,7 @@ class PlayerMpvConfBannerTest {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 VideoSettingsPanelContent(
-                    state = PlayerSheetUiState(
+                    state = PlayerVideoSettingsPanelUiState(
                         mpvConfOverriddenKeys = setOf("interpolation", "hwdec", "scale", "vo", "sub-scale"),
                     ),
                     callbacks = PlayerSheetCallbacks(),
@@ -71,7 +73,7 @@ class PlayerMpvConfBannerTest {
         composeRule.setContent {
             GyroTheme(darkTheme = true, monochrome = true) {
                 AudioSettingsPanelContent(
-                    state = PlayerSheetUiState(
+                    state = PlayerAudioSettingsPanelUiState(
                         mpvConfOverriddenKeys = setOf("audio-spdif", "af", "alang", "ao", "scale"),
                     ),
                     callbacks = PlayerSheetCallbacks(),

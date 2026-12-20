@@ -18,13 +18,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
@@ -32,6 +32,7 @@ import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,8 +63,10 @@ fun GyroMediaDetailsDialog(
     title: String,
     rows: List<MediaDetailRow>,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val copiedMessage = stringResource(R.string.media_details_copied)
     // 复制反馈落在被点的那一行上，1.2s 后自动复原：比 Toast 更能说明"复制了哪一条"。
@@ -76,6 +79,7 @@ fun GyroMediaDetailsDialog(
 
     GyroAlertDialog(
         onDismissRequest = onDismiss,
+        modifier = modifier,
         title = {
             Text(
                 text = title,
@@ -113,7 +117,9 @@ fun GyroMediaDetailsDialog(
                                     IconButton(
                                         onClick = {
                                             focusManager.clearFocus()
-                                            clipboardManager.setText(AnnotatedString(row.value))
+                                            coroutineScope.launch {
+                                                clipboard.setPlainText(row.value, label = row.label)
+                                            }
                                             copiedLabel = row.label
                                         },
                                         modifier = Modifier.size(28.dp),

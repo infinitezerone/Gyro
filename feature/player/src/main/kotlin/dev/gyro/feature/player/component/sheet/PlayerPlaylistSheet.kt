@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.feature.player.PortraitSheetMetrics
+import dev.gyro.feature.player.PlayerPlaylistPanelUiState
 import dev.gyro.feature.player.component.sheet.common.SheetToolHeader
 import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
 
@@ -26,7 +27,7 @@ import dev.gyro.feature.player.component.sheet.panels.PlaylistPanelContent
  */
 @Composable
 fun PlayerPlaylistSheet(
-    state: PlayerSheetUiState,
+    state: PlayerPlaylistPanelUiState,
     callbacks: PlayerSheetCallbacks,
     isLandscape: Boolean,
     onDismiss: () -> Unit,

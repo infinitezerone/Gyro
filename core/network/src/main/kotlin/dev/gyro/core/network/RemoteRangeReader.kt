@@ -4,6 +4,12 @@ import dev.gyro.core.model.RemoteSource
 import java.io.IOException
 import java.io.OutputStream
 
+/** One probe result: total size plus an opaque revision token used to detect remote changes. */
+data class RemoteRangeProbe(
+    val sizeBytes: Long,
+    val version: String? = null,
+)
+
 /**
  * 下游输出流写失败（如播放器 Seek 主动关闭本地 HTTP 连接），
  * 供上层区分「远端 SMB 故障」与「本地客户端断开」，避免误清连接与缓存。
@@ -24,6 +30,13 @@ interface RemoteRangeReader {
 
     /** [path]（相对来源根）的字节数；不可得或不存在时返回 <=0。 */
     fun fileSize(source: RemoteSource, path: String): Long
+
+    /**
+     * Size and optional revision token (for example an HTTP ETag) for resume bookkeeping.
+     * Protocols without a validator use the default: size only, version = null.
+     */
+    fun probe(source: RemoteSource, path: String): RemoteRangeProbe =
+        RemoteRangeProbe(sizeBytes = fileSize(source, path), version = null)
 
     /**
      * 从 [start] 起向 [output] 写入 [source] 上 [path] 的至多 [length] 字节，返回实际写入数。

@@ -16,6 +16,7 @@ import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
 import dev.gyro.core.designsystem.component.EqualizerControlSection
+import dev.gyro.core.designsystem.component.rememberAudioPassthroughSubtitle
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
@@ -29,6 +30,7 @@ import dev.gyro.core.designsystem.component.LoudnessLevelingSwitchRow
 import dev.gyro.core.designsystem.component.StereoDownmixSwitchRow
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.UserSettings
 
@@ -36,13 +38,15 @@ import dev.gyro.core.model.UserSettings
 fun AudioSettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    onNavigateToMpvConfig: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToMpvConfig: () -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val audioPassthroughStatus by viewModel.audioPassthroughStatus.collectAsStateWithLifecycle()
     val mpvConfOverriddenKeys by viewModel.mpvConfOverriddenKeys.collectAsStateWithLifecycle()
     AudioSettingsContent(
         settings = settings,
+        audioPassthroughStatus = audioPassthroughStatus,
         onBack = onBack,
         onUpdatePreferredAudioLanguages = viewModel::setPreferredAudioLanguages,
         onUpdateNightMode = viewModel::setNightMode,
@@ -64,6 +68,7 @@ fun AudioSettingsContent(
     onUpdateNightMode: (Boolean) -> Unit,
     onUpdateAudioPassthrough: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    audioPassthroughStatus: AudioPassthroughStatus = AudioPassthroughStatus(enabled = settings.audioPassthrough),
     onUpdateStereoDownmix: (Boolean) -> Unit = {},
     onUpdateAudioNormalizeDownmix: (Boolean) -> Unit = {},
     onUpdateEqualizerGains: (List<Double>) -> Unit = {},
@@ -136,8 +141,13 @@ fun AudioSettingsContent(
                             onCheckedChange = onUpdateAudioNormalizeDownmix,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        val passthroughSubtitle = rememberAudioPassthroughSubtitle(
+                            enabled = settings.audioPassthrough,
+                            status = audioPassthroughStatus,
+                        )
                         AudioPassthroughSwitchRow(
                             checked = settings.audioPassthrough,
+                            subtitle = passthroughSubtitle,
                             onCheckedChange = onUpdateAudioPassthrough,
                         )
                     }

@@ -22,8 +22,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +77,7 @@ fun PlayerPlaybackErrorCard(
     failureReason: PlaybackFailureReason? = null,
     onRetryWithSoftware: (() -> Unit)? = null,
     onSkipNext: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     // The cause is not rendered directly; keeping it as a parameter makes the failure identity
     // part of the composable's inputs, so switching to a different error does not reuse stale content.
@@ -82,10 +86,6 @@ fun PlayerPlaybackErrorCard(
     val descriptionRes = when (failureReason) {
         is PlaybackFailureReason.FileNotFound -> R.string.player_error_file_not_found
         is PlaybackFailureReason.PermissionDenied -> R.string.player_error_permission_denied
-        is PlaybackFailureReason.CodecCrash -> R.string.player_error_codec_crash
-        // Not a broken file: the player stopped answering, so saying "corrupted or unsupported"
-        // sends the user to fix the wrong thing.
-        is PlaybackFailureReason.PlayerUnresponsive -> R.string.player_error_stalled
         is PlaybackFailureReason.DemuxError,
         PlaybackFailureReason.Unknown,
         null -> R.string.player_error_desc
@@ -119,42 +119,50 @@ fun PlayerPlaybackErrorCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f)
             )
-            if (failureReason !is PlaybackFailureReason.PlayerUnresponsive) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GyroColors.Primary,
+                        contentColor = GyroColors.OnPrimary,
+                    )
                 ) {
-                    Button(
-                        onClick = onRetry,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = GyroColors.Primary,
-                            contentColor = GyroColors.OnPrimary,
-                        )
+                    Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.action_retry))
+                }
+                if (onRetryWithSoftware != null) {
+                    OutlinedButton(
+                        onClick = onRetryWithSoftware,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     ) {
-                        Icon(GyroIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.hwdec_sw))
+                    }
+                }
+                if (onSkipNext != null) {
+                    OutlinedButton(
+                        onClick = onSkipNext,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    ) {
+                        Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_retry))
+                        Text(stringResource(R.string.action_skip_next))
                     }
-                    if (onRetryWithSoftware != null) {
-                        OutlinedButton(
-                            onClick = onRetryWithSoftware,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        ) {
-                            Text(stringResource(R.string.hwdec_sw))
-                        }
-                    }
-                    if (onSkipNext != null) {
-                        OutlinedButton(
-                            onClick = onSkipNext,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        ) {
-                            Icon(GyroIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.action_skip_next))
-                        }
-                    }
+                }
+            }
+            if (onOpenDiagnostics != null) {
+                TextButton(
+                    onClick = onOpenDiagnostics,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
+                ) {
+                    Icon(GyroIcons.Help, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.player_error_open_diagnostics))
                 }
             }
         }
@@ -167,8 +175,8 @@ fun PlayerPlaybackErrorCard(
  * 与 [PlayerPlaybackErrorCard] 独立：mpv 不会因为 render context 创建失败进入 ERROR，
  * 所以后端的失败必须有自己的展示通道，而不是借用播放错误状态。
  *
- * 只有显式 gpu-next 失败时才提供"切换到 gpu"：自动档已经试过 gpu，gpu 档自身失败更是无从
- * 切换，给出按钮只会是无效操作，因此那种情况改为展示恢复提示。
+ * 只有显式 gpu-next 失败时才提供"切换到 gpu"：gpu 档自身失败无从切换，
+ * 给出按钮只会是无效操作，因此那种情况改为展示恢复提示。
  */
 @Composable
 fun PlayerRenderBackendFailureCard(
@@ -176,6 +184,7 @@ fun PlayerRenderBackendFailureCard(
     canSwitchToGpu: Boolean,
     onSwitchToGpu: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -220,6 +229,16 @@ fun PlayerRenderBackendFailureCard(
                     color = Color.White.copy(alpha = 0.5f)
                 )
             }
+            if (onOpenDiagnostics != null) {
+                TextButton(
+                    onClick = onOpenDiagnostics,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
+                ) {
+                    Icon(GyroIcons.Help, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.player_error_open_diagnostics))
+                }
+            }
         }
     }
 }
@@ -244,6 +263,26 @@ data class PlayerErrorUiState(
  * 同一时刻只允许存在一张卡片：后端创建失败解释了"为什么完全没有画面"，因此优先于
  * 通用播放错误卡片。两个卡片各自独立聚合状态，但展示在这里互斥收敛。
  */
+internal fun shouldOfferSoftwareRetry(
+    hasActiveUri: Boolean,
+    failureReason: PlaybackFailureReason?,
+    hwdecCurrent: String,
+    hwdecRequested: String,
+    defaultHwdecMode: HwdecMode,
+): Boolean {
+    if (!hasActiveUri) return false
+    if (failureReason is PlaybackFailureReason.FileNotFound ||
+        failureReason is PlaybackFailureReason.PermissionDenied
+    ) {
+        return false
+    }
+    val current = hwdecCurrent.takeIf { it.isNotBlank() && !it.equals("none", ignoreCase = true) }
+    val activeMode = current?.let(HwdecMode::fromRuntimeValue)
+        ?: HwdecMode.fromRuntimeValue(hwdecRequested)
+        ?: defaultHwdecMode
+    return activeMode.isHardware
+}
+
 @Composable
 fun BoxScope.PlayerErrorOverlayHost(
     state: PlayerErrorUiState,
@@ -252,6 +291,7 @@ fun BoxScope.PlayerErrorOverlayHost(
     onSkipNext: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onRetryWithSoftware: (() -> Unit)? = null,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     if (state.isPipLayout) return
     val playbackError = state.playbackError
@@ -261,6 +301,7 @@ fun BoxScope.PlayerErrorOverlayHost(
             errorCode = backendFailure.errorCode,
             canSwitchToGpu = backendFailure.canSwitchToGpu,
             onSwitchToGpu = onSwitchToGpu,
+            onOpenDiagnostics = onOpenDiagnostics,
             modifier = modifier.align(Alignment.Center),
         )
         playbackError != null -> PlayerPlaybackErrorCard(
@@ -269,6 +310,7 @@ fun BoxScope.PlayerErrorOverlayHost(
             failureReason = state.failureReason,
             onRetryWithSoftware = onRetryWithSoftware,
             onSkipNext = onSkipNext,
+            onOpenDiagnostics = onOpenDiagnostics,
             modifier = modifier.align(Alignment.Center),
         )
     }
@@ -332,20 +374,46 @@ fun BoxScope.PlayerNoticeStage(
     )
 }
 
-/** 自动档回退提示：本次确实回退到 gpu 时提示一次。 */
+/**
+ * 播放器底部字幕缺字提示的统一宿主。
+ */
 @Composable
-fun BoxScope.PlayerBackendFallbackSnackbar(
-    fellBackToGpu: Boolean,
+fun BoxScope.PlayerTransientSnackbarHost(
+    missingFonts: List<String>,
     isPipLayout: Boolean,
+    hideChrome: Boolean,
+    onImportFonts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hostState = remember { SnackbarHostState() }
-    val hint = stringResource(R.string.player_render_backend_auto_fallback)
-    // 只以"是否回退"为 key：进出小窗不该让同一次回退重复弹一次。
-    LaunchedEffect(fellBackToGpu) {
-        if (!fellBackToGpu) return@LaunchedEffect
-        hostState.showSnackbar(hint)
+    val primaryFont = missingFonts.firstOrNull().orEmpty()
+    val fontSummary = when {
+        missingFonts.isEmpty() -> ""
+        missingFonts.size == 1 -> primaryFont
+        else -> stringResource(R.string.sub_missing_fonts_more_fmt, primaryFont, missingFonts.size)
     }
+    val missingFontMessage = if (fontSummary.isNotEmpty()) {
+        stringResource(R.string.sub_missing_fonts_snackbar_fmt, fontSummary)
+    } else {
+        ""
+    }
+    val importActionLabel = stringResource(R.string.sub_missing_fonts_import_action)
+    val importFontsState = rememberUpdatedState(onImportFonts)
+
+    LaunchedEffect(missingFonts, hideChrome) {
+        if (missingFonts.isEmpty() || missingFontMessage.isEmpty() || isPipLayout || hideChrome) {
+            return@LaunchedEffect
+        }
+        val result = hostState.showSnackbar(
+            message = missingFontMessage,
+            actionLabel = importActionLabel,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            importFontsState.value()
+        }
+    }
+
     if (!isPipLayout) {
         GyroSnackbarHost(
             hostState = hostState,

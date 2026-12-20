@@ -745,16 +745,14 @@ class GyroPlayerEngineTest {
     fun testReleaseClearsRenderBackendSessionState() {
         engine.attachSurface(Any())
         fakeBridge.attemptedRenderBackendResult =
-            dev.gyro.core.model.RenderBackendMode.AUTO.nativeCode
+            dev.gyro.core.model.RenderBackendMode.GPU_NEXT.nativeCode
         fakeBridge.renderBackendFailureResult = -20
-        fakeBridge.renderBackendFallbackResult = true
         fakeBridge.emitEvent(MpvNativeBridge.Event.RENDER_BACKEND)
         assertEquals(-20, engine.renderBackendState.value.failure?.errorCode)
 
         engine.release()
 
         assertEquals(null, engine.renderBackendState.value.failure)
-        assertEquals(false, engine.renderBackendState.value.fellBack)
         assertEquals(false, engine.engineCoreInfo.value.isNativeInitialized)
         assertEquals(
             dev.gyro.core.model.RenderBackendMode.GPU,
@@ -859,5 +857,23 @@ class GyroPlayerEngineTest {
         } finally {
             freshEngine.release()
         }
+    }
+
+    @Test
+    fun refreshSubtitleFonts_clearsMissingListAndReloadsActiveSubtitle() {
+        engine.warmUp()
+        fakeBridge.properties["track-list/count"] = 1L
+        fakeBridge.properties["track-list/0/id"] = 3L
+        fakeBridge.properties["track-list/0/type"] = "sub"
+        fakeBridge.properties["track-list/0/selected"] = true
+        fakeBridge.emitFileLoaded()
+        engine.trackManager.onEvent(MpvEvent.MissingSubtitleFont("FZLanTingHeiS-R-GB"))
+        assertEquals(listOf("FZLanTingHeiS-R-GB"), engine.state.value.missingSubtitleFonts)
+
+        engine.refreshSubtitleFonts()
+
+        assertEquals(emptyList<String>(), engine.state.value.missingSubtitleFonts)
+        assertEquals("3", fakeBridge.properties["sid"])
+        assertTrue(fakeBridge.commands.any { it == listOf("sub-reload") })
     }
 }

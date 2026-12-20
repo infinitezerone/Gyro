@@ -33,8 +33,9 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
+import dev.gyro.core.designsystem.component.readPlainText
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -68,7 +69,7 @@ import kotlinx.coroutines.launch
 /**
  * 远程服务器编辑页：
  * - 新建模式首屏同时展示「局域网设备」手动扫描区（空态提示入口，不自动扫描）、剪贴板 URL 智能嗅探与默认展开的手动配置表单；
- * - 卡片内集成 `SMB` / `WebDAV` 双段切换器、主机/端口同行排布与可选名称兜底；编辑模式协议为只读展示，换协议请走「添加服务器」；
+ * - 卡片内用下拉选择器切换 `SMB` / `WebDAV` / `OpenList`，并展示当前类型说明；编辑模式协议为只读展示，换协议请走「添加服务器」；
  * - 端口外置不再挤开高级选项，高级选项仅收敛共享名/域或自定义请求头等低频参数；
  * - 删除入口统一收敛在顶栏红色图标（带确认弹窗），表单尾部不重复提供。
  */
@@ -84,7 +85,7 @@ fun RemoteSourceEditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
 
     val localNetworkDeniedMsg = stringResource(R.string.remote_local_network_permission_required)
     val withLocalNetworkPermission = rememberLocalNetworkPermissionRunner()
@@ -112,7 +113,7 @@ fun RemoteSourceEditorScreen(
         if (state.isNew) {
             // 仅做剪贴板嗅探；局域网扫描不自动发起，由「扫描局域网」按钮手动触发
             clipboardServerUrl = RemoteSourceEditorViewModel.extractClipboardServerUrl(
-                clipboardManager.getText()?.text,
+                clipboard.readPlainText(),
             )
         }
     }
@@ -237,7 +238,7 @@ fun RemoteSourceEditorScreen(
                             GyroSectionHeader(title = stringResource(R.string.remote_section_connection))
                             GyroSettingsGroup {
                                 if (state.isNew) {
-                                    ProtocolSegmentedSelector(
+                                    ProtocolDropdownSelector(
                                         selectedType = form.type,
                                         onSelectType = { type ->
                                             focusManager.clearFocus()

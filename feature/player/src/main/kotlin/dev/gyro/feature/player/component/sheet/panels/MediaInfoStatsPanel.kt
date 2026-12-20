@@ -17,7 +17,7 @@ import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.RENDER_BACKEND_GPU_NEXT
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerMediaInfoStatsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.MediaInfoRow
 import dev.gyro.feature.player.component.sheet.common.shortCodecName
 import java.util.Locale
@@ -27,7 +27,7 @@ import java.util.Locale
  */
 @Composable
 internal fun MediaInfoStatsPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerMediaInfoStatsPanelUiState,
     @Suppress("UNUSED_PARAMETER") callbacks: PlayerSheetCallbacks,
 ) {
     val resolvedInfo = state.mediaInfo ?: MediaInfo(
@@ -36,9 +36,7 @@ internal fun MediaInfoStatsPanelContent(
         } else {
             ""
         },
-        videoFps = state.fps,
         hwdecCurrent = state.hwdec,
-        droppedFrames = state.droppedFrames,
     )
 
     Column(
@@ -54,7 +52,7 @@ internal fun MediaInfoStatsPanelContent(
 
 @Composable
 private fun MediaInfoSection(
-    state: PlayerSheetUiState,
+    state: PlayerMediaInfoStatsPanelUiState,
     resolvedInfo: MediaInfo,
 ) {
     val codec = resolvedInfo.videoCodec.ifBlank { stringResource(R.string.common_unknown) }

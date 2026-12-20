@@ -108,50 +108,53 @@ data class MpvConfig(
         fun parse(text: String): Map<String, String> {
             val map = linkedMapOf<String, String>()
             text.lineSequence().forEach { rawLine ->
-                val line = rawLine.trim()
-                if (line.isEmpty() || line.startsWith("#")) return@forEach
-                if (line.startsWith("[") && line.endsWith("]")) return@forEach
-
-                val cleanLine = line.removePrefix("--").trim()
-                if (cleanLine.isEmpty() || cleanLine.startsWith("=") || cleanLine.startsWith("#")) return@forEach
-
+                val cleanLine = normalizeConfigLine(rawLine) ?: return@forEach
                 val eqIndex = cleanLine.indexOf('=')
                 if (eqIndex > 0) {
-                    val key = cleanLine.substring(0, eqIndex).trim().lowercase()
-                    val afterEq = cleanLine.substring(eqIndex + 1)
-
-                    val commentIdx = findInlineCommentIndex(afterEq)
-                    var rawVal = (if (commentIdx >= 0) afterEq.substring(0, commentIdx) else afterEq).trim()
-
-                    if ((rawVal.startsWith('"') && rawVal.endsWith('"')) ||
-                        (rawVal.startsWith('\'') && rawVal.endsWith('\''))
-                    ) {
-                        if (rawVal.length >= 2) {
-                            rawVal = rawVal.substring(1, rawVal.length - 1)
-                        }
-                    }
-                    if (key.isNotEmpty()) {
-                        map[key] = rawVal
-                    }
-                } else if (cleanLine.isNotEmpty()) {
-                    var rawFlag = cleanLine
-                    val commentIdx = findInlineCommentIndex(rawFlag)
-                    if (commentIdx >= 0) {
-                        rawFlag = rawFlag.substring(0, commentIdx).trim()
-                    }
-                    if (rawFlag.isNotEmpty() && !rawFlag.contains('=')) {
-                        if (rawFlag.lowercase().startsWith("no-")) {
-                            val flagKey = rawFlag.drop(3).trim().lowercase()
-                            if (flagKey.isNotEmpty()) {
-                                map[flagKey] = "no"
-                            }
-                        } else {
-                            map[rawFlag.lowercase()] = "yes"
-                        }
-                    }
+                    parseKeyValueLine(cleanLine, eqIndex, map)
+                } else {
+                    parseFlagLine(cleanLine, map)
                 }
             }
             return map
+        }
+
+        private fun normalizeConfigLine(rawLine: String): String? {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) return null
+            if (line.startsWith("[") && line.endsWith("]")) return null
+            val cleanLine = line.removePrefix("--").trim()
+            if (cleanLine.isEmpty() || cleanLine.startsWith("=") || cleanLine.startsWith("#")) return null
+            return cleanLine
+        }
+
+        private fun parseKeyValueLine(cleanLine: String, eqIndex: Int, map: MutableMap<String, String>) {
+            val key = cleanLine.substring(0, eqIndex).trim().lowercase()
+            if (key.isEmpty()) return
+            val afterEq = cleanLine.substring(eqIndex + 1)
+            val commentIdx = findInlineCommentIndex(afterEq)
+            val trimmedVal = (if (commentIdx >= 0) afterEq.substring(0, commentIdx) else afterEq).trim()
+            map[key] = stripMatchingQuotes(trimmedVal)
+        }
+
+        private fun stripMatchingQuotes(value: String): String {
+            if (value.length < 2) return value
+            val quotedDouble = value.startsWith('"') && value.endsWith('"')
+            val quotedSingle = value.startsWith('\'') && value.endsWith('\'')
+            return if (quotedDouble || quotedSingle) value.substring(1, value.length - 1) else value
+        }
+
+        private fun parseFlagLine(cleanLine: String, map: MutableMap<String, String>) {
+            val commentIdx = findInlineCommentIndex(cleanLine)
+            val rawFlag = (if (commentIdx >= 0) cleanLine.substring(0, commentIdx) else cleanLine).trim()
+            if (rawFlag.isEmpty() || rawFlag.contains('=')) return
+            val lower = rawFlag.lowercase()
+            if (lower.startsWith("no-")) {
+                val flagKey = lower.drop(3).trim()
+                if (flagKey.isNotEmpty()) map[flagKey] = "no"
+            } else {
+                map[lower] = "yes"
+            }
         }
 
         private fun findInlineCommentIndex(str: String): Int {

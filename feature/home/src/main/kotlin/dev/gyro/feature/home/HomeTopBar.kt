@@ -45,6 +45,7 @@ fun HomeTopBar(
     onOpenSettings: () -> Unit,
     onOpenSearch: (SearchScope) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenDownloads: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onAddRemoteSource: () -> Unit = {},
     isPartialPermission: Boolean = false,
@@ -113,6 +114,13 @@ fun HomeTopBar(
                         onClick = {
                             showOverflowMenu = false
                             onOpenHistory()
+                        },
+                    )
+                    GyroFloatingMenuItem(
+                        label = stringResource(R.string.downloads_title),
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenDownloads()
                         },
                     )
                     if (currentTab == HomeTab.LOCAL && isPartialPermission) {

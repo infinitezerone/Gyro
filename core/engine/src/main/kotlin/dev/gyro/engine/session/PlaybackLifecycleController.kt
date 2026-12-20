@@ -40,6 +40,7 @@ open class PlaybackLifecycleController(
     private val onFact: (PlaybackFact) -> Unit = {},
     private val scopeProvider: () -> CoroutineScope? = { null },
     private val seekBufferingDelayMs: Long = DEFAULT_SEEK_BUFFERING_DELAY_MS,
+    private val cacheSpeedStaleTimeoutMs: Long = DEFAULT_CACHE_SPEED_STALE_TIMEOUT_MS,
     private val elapsedRealtimeMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : EngineSubsystem {
 
@@ -69,10 +70,14 @@ open class PlaybackLifecycleController(
     private var seekBufferingActive: Boolean = false
     private var seekBufferingJob: Job? = null
     private var seekGeneration: Long = 0L
+    private var cacheSpeedDecayJob: Job? = null
+    private var cacheSpeedGeneration: Long = 0L
 
     companion object {
         private const val TAG = "PlaybackLifecycle"
         const val DEFAULT_SEEK_BUFFERING_DELAY_MS = 500L
+        const val DEFAULT_CACHE_SPEED_STALE_TIMEOUT_MS = 2_500L
+        private const val CACHE_GROWTH_EPSILON_SEC = 1e-3
         private const val FRAME_STEP_SUPPRESS_WINDOW_MS = 500L
         private val NoOpReplay: () -> Unit = {}
 
@@ -116,240 +121,256 @@ open class PlaybackLifecycleController(
 
     override fun onEvent(event: MpvEvent) {
         when (event) {
-            is MpvEvent.Lifecycle -> when (event.id) {
-                MpvNativeBridge.Event.FIRST_FRAME -> {
-                    val pos = getTimePosMs()
-                    SwitchTrace.log("KOTLIN_EVENT_FIRST_FRAME", "timePos=${pos}ms")
-                    EngineLog.i(TAG, "First frame presented at ${pos}ms")
-                }
-                MpvNativeBridge.Event.FILE_LOADED -> {
-                    SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
-                    clearBufferingFlags()
-                    cumulativeVoDropped = 0L
-                    lastRawVoDrop = 0L
-                    cumulativeDecDropped = 0L
-                    lastRawDecDrop = 0L
-                    store.updateDiagnostics {
-                        it.copy(
-                            droppedFrames = 0L,
-                            voDroppedFrames = 0L,
-                            decoderDroppedFrames = 0L,
-                            mistimedFrames = 0L,
-                            voDelayedFrames = 0L,
-                            totalAvSyncChangeSec = 0.0,
-                            cacheDurationSec = 0.0,
-                            cacheForwardBytes = 0L,
-                            cacheTotalBytes = 0L,
-                            cacheSpeedBytesPerSec = 0L,
-                            cacheBufferingPercent = 0,
-                        )
-                    }
-                    val hwdec = bridge.getPropertyString("hwdec-current") ?: "none"
-                    val mpvTitle = bridge.getPropertyString("media-title")?.takeIf { it.isNotBlank() }
-                    val isUnpaused = bridge.getBoolean("pause")?.let { !it }
-
-                    store.update { state ->
-                        val target = currentSessionTarget(state.session)
-                        val title = if (getRequestedTitle().isBlank() && mpvTitle != null) {
-                            mpvTitle
-                        } else {
-                            state.mediaTitle
-                        }
-                        state.copy(
-                            session = SessionPhase.Loaded(target),
-                            error = null,
-                            hwdecCurrent = hwdec,
-                            mediaTitle = title,
-                            playbackState = PlaybackState.READY,
-                            isPlaying = isUnpaused ?: state.isPlaying
-                        )
-                    }
-                }
-                MpvNativeBridge.Event.END_FILE -> {
-                    clearBufferingFlags()
-                    store.update {
-                        it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
-                    }
-                }
-                MpvNativeBridge.Event.SHUTDOWN -> {
-                    clearBufferingFlags()
-                    store.update {
-                        it.copy(isPlaying = false, playbackState = PlaybackState.IDLE)
-                    }
-                }
-                MpvNativeBridge.Event.PLAYBACK_RESTART -> {
-                    cancelSeekBuffering()
-                    store.update {
-                        it.copy(playbackState = PlaybackState.READY)
-                    }
-                }
-            }
-            is MpvEvent.EndFile -> when (event.reason) {
-                MpvNativeBridge.EndReason.EOF -> {
-                    clearBufferingFlags()
-                    store.update {
-                        it.copy(isPlaying = false, playbackState = PlaybackState.ENDED)
-                    }
-                }
-                MpvNativeBridge.EndReason.ERROR -> {
-                    clearBufferingFlags()
-                    val wasLoaded = store.current.session is SessionPhase.Loaded
-                    val target = currentSessionTarget(store.current.session)
-                    val cause = MpvLoadException(
-                        reason = event.reason,
-                        message = "mpv failed to load or play media (reason=${event.reason}, error=${event.error}, target=$target)"
-                    )
-                    val error = PlaybackErrorClassifier.fromMpvEndFileError(
-                        cause = cause,
-                        afterFileLoaded = wasLoaded,
-                        mpvErrorCode = event.error,
-                    )
-                    val decoderInUse = store.current.hwdecCurrent
-                    store.update {
-                        it.copy(
-                            session = SessionPhase.Failed(target.ifBlank { null }, error),
-                            error = error,
-                            playbackState = PlaybackState.ERROR,
-                            isPlaying = false
-                        )
-                    }
-                    // The snapshot carries the error for the UI; the fact carries what the policy
-                    // needs. Emitting here keeps both derived from the same classification.
-                    onFact(error.toFact(decoderInUse))
-                }
-                MpvNativeBridge.EndReason.QUIT -> {
-                    clearBufferingFlags()
-                    store.update {
-                        it.copy(isPlaying = false, playbackState = PlaybackState.IDLE)
-                    }
-                }
-                MpvNativeBridge.EndReason.STOP,
-                MpvNativeBridge.EndReason.REDIRECT -> {
-                    // STOP is emitted when `loadfile ... replace` tears down the previous item;
-                    // do not overwrite the new item's Resolving/Submitting phase.
-                }
-            }
-            is MpvEvent.LongProperty -> when (event.name) {
-                "frame-drop-count" -> {
-                    val raw = event.value
-                    if (raw >= lastRawVoDrop) {
-                        cumulativeVoDropped += (raw - lastRawVoDrop)
-                    } else {
-                        // mpv reset drop_count to 0 on seek
-                        cumulativeVoDropped += raw
-                    }
-                    lastRawVoDrop = raw
-                    val totalDropped = cumulativeVoDropped + cumulativeDecDropped
-                    store.updateDiagnostics {
-                        it.copy(
-                            droppedFrames = totalDropped,
-                            voDroppedFrames = cumulativeVoDropped,
-                        )
-                    }
-                }
-                "decoder-frame-drop-count" -> {
-                    val raw = event.value
-                    if (raw >= lastRawDecDrop) {
-                        cumulativeDecDropped += (raw - lastRawDecDrop)
-                    } else {
-                        cumulativeDecDropped += raw
-                    }
-                    lastRawDecDrop = raw
-                    val totalDropped = cumulativeVoDropped + cumulativeDecDropped
-                    store.updateDiagnostics {
-                        it.copy(
-                            droppedFrames = totalDropped,
-                            decoderDroppedFrames = cumulativeDecDropped,
-                        )
-                    }
-                }
-                "mistimed-frame-count" -> store.updateDiagnostics { it.copy(mistimedFrames = event.value) }
-                "vo-delayed-frame-count" -> store.updateDiagnostics { it.copy(voDelayedFrames = event.value) }
-                "cache-speed" -> store.updateDiagnostics { it.copy(cacheSpeedBytesPerSec = event.value) }
-                "cache-buffering-state" -> store.updateDiagnostics {
-                    it.copy(cacheBufferingPercent = event.value.toInt().coerceIn(0, 100))
-                }
-                "video-bitrate" -> store.updateDiagnostics { it.copy(videoBitrate = event.value) }
-                "packet-video-bitrate" -> store.updateDiagnostics {
-                    if (event.value > 0L && it.videoBitrate <= 0L) it.copy(videoBitrate = event.value) else it
-                }
-                "audio-bitrate" -> store.updateDiagnostics { it.copy(audioBitrate = event.value) }
-                "packet-audio-bitrate" -> store.updateDiagnostics {
-                    if (event.value > 0L && it.audioBitrate <= 0L) it.copy(audioBitrate = event.value) else it
-                }
-            }
-            is MpvEvent.DoubleProperty -> when (event.name) {
-                "speed" -> store.update { it.copy(speed = event.value.toFloat()) }
-                "estimated-vf-fps" -> store.updateDiagnostics { it.copy(fps = event.value) }
-                "vsync-ratio" -> store.updateDiagnostics { it.copy(vsyncRatio = event.value) }
-                "avsync" -> store.updateDiagnostics { it.copy(avSyncSec = event.value) }
-                "total-avsync-change" -> store.updateDiagnostics { it.copy(totalAvSyncChangeSec = event.value) }
-                "audio-delay" -> store.updateDiagnostics { it.copy(audioDelaySec = event.value) }
-                "display-fps" -> store.updateDiagnostics { it.copy(displayFps = event.value) }
-                "estimated-display-fps" -> store.updateDiagnostics { it.copy(estimatedDisplayFps = event.value) }
-                "container-fps" -> store.updateDiagnostics { it.copy(containerFps = event.value) }
-                "demuxer-cache-duration" -> {
-                    val cacheStateJson = if (store.hasDiagnosticsSubscribers) {
-                        bridge.getPropertyString("demuxer-cache-state")
-                    } else {
-                        null
-                    }
-                    val fwBytes = cacheStateJson?.let { extractJsonLong(it, "fw-bytes") }
-                    val totalBytes = cacheStateJson?.let { extractJsonLong(it, "total-bytes") }
-                    store.updateDiagnostics {
-                        it.copy(
-                            cacheDurationSec = event.value,
-                            cacheForwardBytes = fwBytes ?: it.cacheForwardBytes,
-                            cacheTotalBytes = totalBytes ?: it.cacheTotalBytes,
-                        )
-                    }
-                }
-            }
-            is MpvEvent.FlagProperty -> {
-                when (event.name) {
-                    "pause" -> {
-                        if (event.value) {
-                            frameStepSuppressUntilMs = 0L
-                        } else if (elapsedRealtimeMs() < frameStepSuppressUntilMs) {
-                            return
-                        }
-                        store.update {
-                            when (it.playbackState) {
-                                PlaybackState.ENDED,
-                                PlaybackState.ERROR -> it
-                                PlaybackState.BUFFERING -> it.copy(isPlaying = !event.value)
-                                PlaybackState.IDLE,
-                                PlaybackState.READY -> it.copy(
-                                    isPlaying = !event.value,
-                                    playbackState = if (!event.value) PlaybackState.READY else it.playbackState,
-                                )
-                            }
-                        }
-                    }
-                    "paused-for-cache" -> {
-                        if (!event.value) {
-                            store.updateDiagnostics { it.copy(cacheBufferingPercent = 0) }
-                        }
-                        val shouldBuffer = synchronized(bufferingLock) {
-                            isPausedForCache = event.value
-                            isPausedForCache || seekBufferingActive
-                        }
-                        applyBufferingState(shouldBuffer)
-                    }
-                    "seeking" -> handleSeekingFlag(event.value)
-                    "eof-reached" -> handleEofReached(event.value)
-                }
-            }
-            is MpvEvent.StringProperty -> {
-                when (event.name) {
-                    "hwdec-current" -> store.update { it.copy(hwdecCurrent = event.value) }
-                    "media-title" -> if (event.value.isNotBlank() && getRequestedTitle().isBlank()) {
-                        store.update { it.copy(mediaTitle = event.value) }
-                    }
-                }
-            }
+            is MpvEvent.Lifecycle -> handleLifecycleEvent(event.id)
+            is MpvEvent.EndFile -> handleEndFileEvent(event)
+            is MpvEvent.LongProperty -> handleLongPropertyEvent(event)
+            is MpvEvent.DoubleProperty -> handleDoublePropertyEvent(event)
+            is MpvEvent.FlagProperty -> handleFlagPropertyEvent(event)
+            is MpvEvent.StringProperty -> handleStringPropertyEvent(event)
             is MpvEvent.PropertyChanged -> Unit
+            is MpvEvent.MissingSubtitleFont -> Unit
             is MpvEvent.Desync -> reconcileAfterEventGap(event.droppedEvents)
+        }
+    }
+
+    private fun handleLifecycleEvent(id: Int) {
+        when (id) {
+            MpvNativeBridge.Event.FIRST_FRAME -> {
+                val pos = getTimePosMs()
+                SwitchTrace.log("KOTLIN_EVENT_FIRST_FRAME", "timePos=${pos}ms")
+                EngineLog.i(TAG, "First frame presented at ${pos}ms")
+            }
+            MpvNativeBridge.Event.FILE_LOADED -> onFileLoaded()
+            MpvNativeBridge.Event.END_FILE -> {
+                clearBufferingFlags()
+                store.update { it.copy(isPlaying = false, playbackState = PlaybackState.ENDED) }
+            }
+            MpvNativeBridge.Event.SHUTDOWN -> {
+                clearBufferingFlags()
+                store.update { it.copy(isPlaying = false, playbackState = PlaybackState.IDLE) }
+            }
+            MpvNativeBridge.Event.PLAYBACK_RESTART -> {
+                cancelSeekBuffering()
+                store.update { it.copy(playbackState = PlaybackState.READY) }
+            }
+        }
+    }
+
+    private fun onFileLoaded() {
+        SwitchTrace.log("KOTLIN_EVENT_FILE_LOADED", "")
+        clearBufferingFlags()
+        cumulativeVoDropped = 0L
+        lastRawVoDrop = 0L
+        cumulativeDecDropped = 0L
+        lastRawDecDrop = 0L
+        store.updateDiagnostics {
+            it.copy(
+                droppedFrames = 0L,
+                voDroppedFrames = 0L,
+                decoderDroppedFrames = 0L,
+                mistimedFrames = 0L,
+                voDelayedFrames = 0L,
+                totalAvSyncChangeSec = 0.0,
+                cacheDurationSec = 0.0,
+                cacheForwardBytes = 0L,
+                cacheTotalBytes = 0L,
+                cacheSpeedBytesPerSec = 0L,
+                cacheBufferingPercent = 0,
+            )
+        }
+        val hwdec = bridge.getPropertyString("hwdec-current") ?: "none"
+        val mpvTitle = bridge.getPropertyString("media-title")?.takeIf { it.isNotBlank() }
+        val isUnpaused = bridge.getBoolean("pause")?.let { !it }
+        store.update { state ->
+            val target = currentSessionTarget(state.session)
+            val title = if (getRequestedTitle().isBlank() && mpvTitle != null) mpvTitle else state.mediaTitle
+            state.copy(
+                session = SessionPhase.Loaded(target),
+                error = null,
+                hwdecCurrent = hwdec,
+                mediaTitle = title,
+                playbackState = PlaybackState.READY,
+                isPlaying = isUnpaused ?: state.isPlaying,
+            )
+        }
+    }
+
+    private fun handleEndFileEvent(event: MpvEvent.EndFile) {
+        when (event.reason) {
+            MpvNativeBridge.EndReason.EOF -> {
+                clearBufferingFlags()
+                store.update { it.copy(isPlaying = false, playbackState = PlaybackState.ENDED) }
+            }
+            MpvNativeBridge.EndReason.ERROR -> {
+                clearBufferingFlags()
+                val wasLoaded = store.current.session is SessionPhase.Loaded
+                val target = currentSessionTarget(store.current.session)
+                val cause = MpvLoadException(
+                    reason = event.reason,
+                    message = "mpv failed to load or play media (reason=${event.reason}, error=${event.error}, target=$target)",
+                )
+                val error = PlaybackErrorClassifier.fromMpvEndFileError(
+                    cause = cause,
+                    afterFileLoaded = wasLoaded,
+                    mpvErrorCode = event.error,
+                )
+                val decoderInUse = store.current.hwdecCurrent
+                store.update {
+                    it.copy(
+                        session = SessionPhase.Failed(target.ifBlank { null }, error),
+                        error = error,
+                        playbackState = PlaybackState.ERROR,
+                        isPlaying = false,
+                    )
+                }
+                onFact(error.toFact(decoderInUse))
+            }
+            MpvNativeBridge.EndReason.QUIT -> {
+                clearBufferingFlags()
+                store.update { it.copy(isPlaying = false, playbackState = PlaybackState.IDLE) }
+            }
+            MpvNativeBridge.EndReason.STOP,
+            MpvNativeBridge.EndReason.REDIRECT -> Unit
+        }
+    }
+
+    private fun handleLongPropertyEvent(event: MpvEvent.LongProperty) {
+        when (event.name) {
+            "frame-drop-count" -> {
+                cumulativeVoDropped += if (event.value >= lastRawVoDrop) (event.value - lastRawVoDrop) else event.value
+                lastRawVoDrop = event.value
+                store.updateDiagnostics {
+                    it.copy(
+                        droppedFrames = cumulativeVoDropped + cumulativeDecDropped,
+                        voDroppedFrames = cumulativeVoDropped,
+                    )
+                }
+            }
+            "decoder-frame-drop-count" -> {
+                cumulativeDecDropped += if (event.value >= lastRawDecDrop) (event.value - lastRawDecDrop) else event.value
+                lastRawDecDrop = event.value
+                store.updateDiagnostics {
+                    it.copy(
+                        droppedFrames = cumulativeVoDropped + cumulativeDecDropped,
+                        decoderDroppedFrames = cumulativeDecDropped,
+                    )
+                }
+            }
+            "mistimed-frame-count" -> store.updateDiagnostics { it.copy(mistimedFrames = event.value) }
+            "vo-delayed-frame-count" -> store.updateDiagnostics { it.copy(voDelayedFrames = event.value) }
+            "cache-speed" -> {
+                val bytesPerSec = event.value.coerceAtLeast(0L)
+                store.updateDiagnostics { it.copy(cacheSpeedBytesPerSec = bytesPerSec) }
+                if (bytesPerSec > 0L) {
+                    armCacheSpeedDecay()
+                } else {
+                    cancelCacheSpeedDecay()
+                }
+            }
+            "cache-buffering-state" -> {
+                val percent = event.value.toInt().coerceIn(0, 100)
+                var grewWithActiveSpeed = false
+                store.updateDiagnostics { current ->
+                    grewWithActiveSpeed =
+                        percent > current.cacheBufferingPercent && current.cacheSpeedBytesPerSec > 0L
+                    current.copy(cacheBufferingPercent = percent)
+                }
+                if (grewWithActiveSpeed) {
+                    armCacheSpeedDecay()
+                }
+            }
+            "video-bitrate" -> store.updateDiagnostics { it.copy(videoBitrate = event.value) }
+            "packet-video-bitrate" -> store.updateDiagnostics {
+                if (event.value > 0L && it.videoBitrate <= 0L) it.copy(videoBitrate = event.value) else it
+            }
+            "audio-bitrate" -> store.updateDiagnostics { it.copy(audioBitrate = event.value) }
+            "packet-audio-bitrate" -> store.updateDiagnostics {
+                if (event.value > 0L && it.audioBitrate <= 0L) it.copy(audioBitrate = event.value) else it
+            }
+        }
+    }
+
+    private fun handleDoublePropertyEvent(event: MpvEvent.DoubleProperty) {
+        when (event.name) {
+            "speed" -> store.update { it.copy(speed = event.value.toFloat()) }
+            "estimated-vf-fps" -> store.updateDiagnostics { it.copy(fps = event.value) }
+            "vsync-ratio" -> store.updateDiagnostics { it.copy(vsyncRatio = event.value) }
+            "avsync" -> store.updateDiagnostics { it.copy(avSyncSec = event.value) }
+            "total-avsync-change" -> store.updateDiagnostics { it.copy(totalAvSyncChangeSec = event.value) }
+            "audio-delay" -> store.updateDiagnostics { it.copy(audioDelaySec = event.value) }
+            "display-fps" -> store.updateDiagnostics { it.copy(displayFps = event.value) }
+            "estimated-display-fps" -> store.updateDiagnostics { it.copy(estimatedDisplayFps = event.value) }
+            "container-fps" -> store.updateDiagnostics { it.copy(containerFps = event.value) }
+            "demuxer-cache-duration" -> updateDemuxerCacheDuration(event.value)
+        }
+    }
+
+    private fun updateDemuxerCacheDuration(cacheDurationSec: Double) {
+        val cacheStateJson = if (store.hasDiagnosticsSubscribers) {
+            bridge.getPropertyString("demuxer-cache-state")
+        } else {
+            null
+        }
+        val fwBytes = cacheStateJson?.let { extractJsonLong(it, "fw-bytes") }
+        val totalBytes = cacheStateJson?.let { extractJsonLong(it, "total-bytes") }
+        var grewWithActiveSpeed = false
+        store.updateDiagnostics { current ->
+            val bufferGrew = cacheDurationSec > current.cacheDurationSec + CACHE_GROWTH_EPSILON_SEC ||
+                (fwBytes != null && fwBytes > current.cacheForwardBytes)
+            grewWithActiveSpeed = bufferGrew && current.cacheSpeedBytesPerSec > 0L
+            current.copy(
+                cacheDurationSec = cacheDurationSec,
+                cacheForwardBytes = fwBytes ?: current.cacheForwardBytes,
+                cacheTotalBytes = totalBytes ?: current.cacheTotalBytes,
+            )
+        }
+        if (grewWithActiveSpeed) {
+            armCacheSpeedDecay()
+        }
+    }
+
+    private fun handleFlagPropertyEvent(event: MpvEvent.FlagProperty) {
+        when (event.name) {
+            "pause" -> {
+                if (event.value) {
+                    frameStepSuppressUntilMs = 0L
+                } else if (elapsedRealtimeMs() < frameStepSuppressUntilMs) {
+                    return
+                }
+                store.update {
+                    when (it.playbackState) {
+                        PlaybackState.ENDED,
+                        PlaybackState.ERROR -> it
+                        PlaybackState.BUFFERING -> it.copy(isPlaying = !event.value)
+                        PlaybackState.IDLE,
+                        PlaybackState.READY -> it.copy(
+                            isPlaying = !event.value,
+                            playbackState = if (!event.value) PlaybackState.READY else it.playbackState,
+                        )
+                    }
+                }
+            }
+            "paused-for-cache" -> {
+                if (!event.value) {
+                    store.updateDiagnostics { it.copy(cacheBufferingPercent = 0) }
+                }
+                val shouldBuffer = synchronized(bufferingLock) {
+                    isPausedForCache = event.value
+                    isPausedForCache || seekBufferingActive
+                }
+                applyBufferingState(shouldBuffer)
+            }
+            "seeking" -> handleSeekingFlag(event.value)
+            "eof-reached" -> handleEofReached(event.value)
+        }
+    }
+
+    private fun handleStringPropertyEvent(event: MpvEvent.StringProperty) {
+        when (event.name) {
+            "hwdec-current" -> store.update { it.copy(hwdecCurrent = event.value) }
+            "media-title" -> if (event.value.isNotBlank() && getRequestedTitle().isBlank()) {
+                store.update { it.copy(mediaTitle = event.value) }
+            }
         }
     }
 
@@ -436,6 +457,51 @@ open class PlaybackLifecycleController(
         }
     }
 
+    private fun armCacheSpeedDecay() {
+        val scope = scopeProvider() ?: return
+        if (cacheSpeedStaleTimeoutMs <= 0L) return
+        val generation = synchronized(bufferingLock) {
+            cacheSpeedDecayJob?.cancel()
+            cacheSpeedDecayJob = null
+            ++cacheSpeedGeneration
+        }
+        val job = scope.launch {
+            delay(cacheSpeedStaleTimeoutMs)
+            val shouldClear = synchronized(bufferingLock) {
+                if (cacheSpeedGeneration == generation) {
+                    cacheSpeedDecayJob = null
+                    true
+                } else {
+                    false
+                }
+            }
+            if (shouldClear) {
+                store.updateDiagnostics {
+                    if (it.cacheSpeedBytesPerSec > 0L) it.copy(cacheSpeedBytesPerSec = 0L) else it
+                }
+            }
+        }
+        synchronized(bufferingLock) {
+            if (cacheSpeedGeneration == generation) {
+                cacheSpeedDecayJob = job
+            } else {
+                job.cancel()
+            }
+        }
+    }
+
+    private fun cancelCacheSpeedDecay() {
+        synchronized(bufferingLock) {
+            cacheSpeedGeneration++
+            cacheSpeedDecayJob?.cancel()
+            cacheSpeedDecayJob = null
+        }
+    }
+
+    internal fun onLoadStarted() {
+        clearBufferingFlags()
+    }
+
     private fun clearBufferingFlags() {
         synchronized(bufferingLock) {
             isPausedForCache = false
@@ -444,6 +510,9 @@ open class PlaybackLifecycleController(
             seekGeneration++
             seekBufferingJob?.cancel()
             seekBufferingJob = null
+            cacheSpeedGeneration++
+            cacheSpeedDecayJob?.cancel()
+            cacheSpeedDecayJob = null
         }
         store.updateDiagnostics {
             it.copy(
@@ -601,6 +670,8 @@ open class PlaybackLifecycleController(
     }
 
     fun release() {
+        cancelSeekBuffering()
+        cancelCacheSpeedDecay()
         audioFocusManager.release()
     }
 

@@ -519,48 +519,22 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
             (api.mpv_render_context_create)(out_ctx, handle, params.as_mut_ptr())
         };
 
-        // 自动档：优先 gpu-next，失败则回退 gpu（仅本次创建，不改配置、不报错）。
-        // 显式指定后端时不回退：失败就是把失败暴露给用户，由错误卡片决定是否切换。
-        let mut actual = if desired == super::MPV_RENDERER_AUTO {
-            super::MPV_RENDERER_GPU_NEXT
-        } else {
-            desired
-        };
-        let mut fell_back = false;
-        let mut rc = if desired == super::MPV_RENDERER_AUTO {
-            try_create(super::MPV_RENDERER_GPU_NEXT, mpv_render_ctx)
-        } else {
-            try_create(desired, mpv_render_ctx)
-        };
+        // 选定的后端不回退：失败时保留错误码和 attempted 事实，由错误卡片让用户显式切换。
+        let rc = try_create(desired, mpv_render_ctx);
         // 成功 = 返回 0 且真的拿到了上下文；只判 rc 会把"返回 0 但指针为空"当成成功。
-        let mut created = rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null();
-        if !created && desired == super::MPV_RENDERER_AUTO {
-            nlog(&format!(
-                "EGL: 自动档 gpu-next 创建失败 rc={rc}，回退至 gpu"
-            ));
-            *mpv_render_ctx = std::ptr::null_mut();
-            actual = super::MPV_RENDERER_GPU;
-            rc = try_create(super::MPV_RENDERER_GPU, mpv_render_ctx);
-            created = rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null();
-            // 回退成功：只标记"自动档回退"，不算失败，避免和显式失败共用一个错误码字段。
-            fell_back = created;
-        }
-        // 整批一次写完：读写在同一把锁里，不再依赖"写序 active→attempted→fallback→error、
-        // 读端先读 error"这个约定。五次独立 JNI 读之间若插进一次创建，就会读到半新半旧的值。
+        let created = rc == MPV_ERROR_SUCCESS && !mpv_render_ctx.is_null();
+        // 整批一次写完：读写在同一把锁里。五次独立 JNI 读之间若插进一次创建，会读到半新半旧的值。
         super::update_render_backend(|snapshot| {
             snapshot.context_ready = created;
             if created {
-                // `actual` 只会是 gpu 或 gpu-next（AUTO 在 try_create 前已解析成 gpu-next）。
-                snapshot.active = actual;
+                snapshot.active = desired;
             }
             snapshot.attempted = desired;
-            snapshot.fell_back = fell_back;
-            // 自动档两条路都失败时上报的是回退那一次的 rc；rc == 0 但指针为空会被归一成通用错误码。
             snapshot.error = resolve_renderer_error(rc, created);
         });
         nlog("ATTACH[8]: mpv_render_context_create 返回");
         if created {
-            let label = if actual == super::MPV_RENDERER_GPU_NEXT {
+            let label = if desired == super::MPV_RENDERER_GPU_NEXT {
                 "gpu-next"
             } else {
                 "gpu"
@@ -571,7 +545,7 @@ pub unsafe fn ensure_render_context(mpv_render_ctx: &mut *mut c_void) {
         } else {
             nlog(&format!("EGL: mpv_render_context 创建失败 rc={rc}"));
         }
-        // 失败也必须通知：UI 只在事件里读错误码/回退结论，不通知就等于失败没有用户可见入口。
+        // 失败也必须通知：UI 只在事件里读错误码和 attempted，不通知就等于失败没有用户可见入口。
         crate::events::notify_render_backend_changed();
 
         if created {

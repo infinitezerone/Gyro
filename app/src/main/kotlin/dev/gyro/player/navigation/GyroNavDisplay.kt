@@ -31,8 +31,10 @@ import dev.gyro.core.designsystem.component.rememberGyroWindowMetrics
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
+import dev.gyro.feature.downloads.DownloadsScreen
 import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
@@ -51,6 +53,8 @@ import dev.gyro.feature.settings.SettingsScreen
 import dev.gyro.feature.settings.SubtitleFontsScreen
 import dev.gyro.feature.settings.SubtitleSettingsScreen
 import dev.gyro.feature.settings.VideoRenderingSettingsScreen
+import dev.gyro.feature.settings.backup.BackupRestoreScreen
+import dev.gyro.feature.settings.diagnostics.DiagnosticsScreen
 import dev.gyro.feature.settings.folders.FolderManagementScreen
 import dev.gyro.feature.settings.gestures.GestureSettingsScreen
 import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
@@ -58,6 +62,7 @@ import dev.gyro.feature.settings.storage.StorageManagementScreen
 import dev.gyro.feature.settings.subtitle.AiSubtitleSettingsScreen
 import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.player.MainActivityViewModel
+import java.io.File
 
 /**
  * Top-level navigation display orchestrating screens and transitions via Navigation 3.
@@ -230,6 +235,9 @@ fun GyroNavDisplay(
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History, isTwoPane)
                     },
+                    onOpenDownloads = {
+                        appState.openHomeDetail(Screen.Downloads, isTwoPane)
+                    },
                     onOpenSearch = { scope ->
                         appState.backStack.add(Screen.Search(scope = scope))
                     },
@@ -306,6 +314,9 @@ fun GyroNavDisplay(
                     onEditSource = { id ->
                         appState.backStack.add(Screen.RemoteSourceEditor(id))
                     },
+                    onOpenDownloads = {
+                        appState.backStack.add(Screen.Downloads)
+                    },
                     viewModel = hiltViewModel<RemoteBrowserViewModel, RemoteBrowserViewModel.Factory>(
                         key = "${browserRoute.sourceId}:${browserRoute.initialPath.orEmpty()}",
                     ) { factory ->
@@ -314,17 +325,24 @@ fun GyroNavDisplay(
                 )
             }
             entry<Screen.RemoteSourceEditor>(
-                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_HOME),
+                metadata = GyroListDetailSceneStrategy.detailPane(
+                    GyroListDetailSceneStrategy.GROUP_HOME,
+                    GyroListDetailSceneStrategy.GROUP_SETTINGS,
+                ),
             ) { editorRoute ->
                 RemoteSourceEditorScreen(
                     onBack = { appState.popBack() },
-                    onSavedAndBrowse = { savedId ->
-                        val browser = Screen.RemoteBrowser(savedId)
-                        if (isTwoPane) {
-                            appState.openHomeDetail(browser, true)
-                        } else {
-                            appState.replaceCurrentWith(browser)
+                    onSavedAndBrowse = if (editorRoute.browseAfterSave) {
+                        { savedId ->
+                            val browser = Screen.RemoteBrowser(savedId)
+                            if (isTwoPane) {
+                                appState.openHomeDetail(browser, true)
+                            } else {
+                                appState.replaceCurrentWith(browser)
+                            }
                         }
+                    } else {
+                        null
                     },
                     onDeleted = {
                         appState.popAfterRemoteSourceDeleted(editorRoute.sourceId)
@@ -338,9 +356,10 @@ fun GyroNavDisplay(
                         }
                     },
                     viewModel = hiltViewModel<RemoteSourceEditorViewModel, RemoteSourceEditorViewModel.Factory>(
-                        key = editorRoute.sourceId ?: "__new_remote_source__",
+                        key = editorRoute.sourceId
+                            ?: "__new_remote_source__${editorRoute.initialType?.name.orEmpty()}",
                     ) { factory ->
-                        factory.create(editorRoute.sourceId)
+                        factory.create(editorRoute.sourceId, editorRoute.initialType)
                     },
                 )
             }
@@ -394,6 +413,23 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            entry<Screen.Downloads>(
+                metadata = GyroListDetailSceneStrategy.detailPane(
+                    GyroListDetailSceneStrategy.GROUP_HOME,
+                    GyroListDetailSceneStrategy.GROUP_SETTINGS,
+                ),
+            ) {
+                DownloadsScreen(
+                    onBack = { appState.popBack() },
+                    onPlay = { task ->
+                        task.localPath?.let { path ->
+                            launchUri(Uri.fromFile(File(path)), displayTitle = task.fileName)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = hiltViewModel(),
+                )
+            }
             entry<Screen.Player> { playerScreen ->
                 val playerViewModel: PlayerViewModel = hiltViewModel()
                 // The player scene is disposed only once its exit transition is over. Guarding on the
@@ -426,6 +462,9 @@ fun GyroNavDisplay(
                     onOpenOnlineSubtitleSources = {
                         appState.openOnlineSubtitleSourcesFromPlayer(isTwoPane)
                     },
+                    onOpenDiagnostics = {
+                        appState.openDiagnosticsFromPlayer(isTwoPane)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -457,6 +496,12 @@ fun GyroNavDisplay(
                     onNavigateToStorageManagement = {
                         appState.openSettingsDetail(Screen.StorageManagement, isTwoPane)
                     },
+                    onNavigateToDownloads = {
+                        appState.openSettingsDetail(Screen.Downloads, isTwoPane)
+                    },
+                    onNavigateToBackupRestore = {
+                        appState.openSettingsDetail(Screen.BackupRestore, isTwoPane)
+                    },
                     onNavigateToGestures = {
                         appState.openSettingsDetail(Screen.GestureSettings, isTwoPane)
                     },
@@ -471,6 +516,9 @@ fun GyroNavDisplay(
                     },
                     onNavigateToMpvConfig = {
                         appState.openSettingsDetail(Screen.MpvConfigEditor, isTwoPane)
+                    },
+                    onNavigateToDiagnostics = {
+                        appState.openSettingsDetail(Screen.Diagnostics, isTwoPane)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -577,6 +625,36 @@ fun GyroNavDisplay(
                 metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
             ) {
                 StorageManagementScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.BackupRestore>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                BackupRestoreScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = {
+                        if (appState.popBack() == null) onFinish()
+                    },
+                    onAddWebDavSource = {
+                        appState.backStack.add(
+                            Screen.RemoteSourceEditor(
+                                initialType = RemoteSourceType.WEBDAV,
+                                browseAfterSave = false,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            entry<Screen.Diagnostics>(
+                metadata = GyroListDetailSceneStrategy.detailPane(GyroListDetailSceneStrategy.GROUP_SETTINGS),
+            ) {
+                DiagnosticsScreen(
                     viewModel = hiltViewModel(),
                     onBack = {
                         if (appState.popBack() == null) onFinish()

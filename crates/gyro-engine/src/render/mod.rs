@@ -79,15 +79,13 @@ pub struct SessionState {
     pub desired_mpv_renderer: AtomicU8,
     /// 当前活跃 mpv_render_context 实际使用的 backend。
     pub active_mpv_renderer: AtomicU8,
-    /// 最近一次创建 context 时实际尝试的配置值（无论成功或回退）。
+    /// 最近一次创建 context 时实际尝试的配置值（无论成功或失败）。
     ///
     /// 名字是"尝试"而不是"已应用"：创建失败时这里同样会写入，它记录的是"这个配置值已经试过"，
-    /// 用来避免回退设备每次 attach 都重复拆建。
+    /// 用来避免同一档配置失败后每次 attach 都重复拆建。
     pub attempted_mpv_renderer: AtomicU8,
     /// 最近一次为"期望后端"创建 context 的 mpv 错误码；0 表示没有失败。
     pub last_renderer_error: AtomicI32,
-    /// 最近一次创建 context 时是否由自动档回退到 gpu（仅用于提示，不代表失败）。
-    pub last_renderer_fallback: AtomicBool,
     /// `mpv_render_context` 是否已建成。
     ///
     /// loadfile 必须等它为 true：mpv 的 render API 要求先有 context 才能初始化 vo，而
@@ -135,7 +133,6 @@ impl SessionState {
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU),
             attempted_mpv_renderer: AtomicU8::new(MPV_RENDERER_UNKNOWN),
             last_renderer_error: AtomicI32::new(0),
-            last_renderer_fallback: AtomicBool::new(false),
             render_context_ready: AtomicBool::new(false),
         }
     }
@@ -180,7 +177,6 @@ impl SessionState {
         self.attempted_mpv_renderer
             .store(MPV_RENDERER_UNKNOWN, Ordering::Release);
         self.last_renderer_error.store(0, Ordering::Release);
-        self.last_renderer_fallback.store(false, Ordering::Release);
         self.render_context_ready.store(false, Ordering::Release);
     }
 }
@@ -189,24 +185,21 @@ impl SessionState {
 
 pub const MPV_RENDERER_GPU: u8 = 0;
 pub const MPV_RENDERER_GPU_NEXT: u8 = 1;
-/// 自动档：优先 gpu-next，创建失败时回退 gpu（仅本次创建，不改配置）。
-pub const MPV_RENDERER_AUTO: u8 = 3;
 /// 尚未尝试过任何配置值（session 重置后的初值），与"尝试过 gpu"区分开。
 pub const MPV_RENDERER_UNKNOWN: u8 = 2;
 
 fn normalize_mpv_renderer(backend: u8) -> u8 {
     match backend {
         MPV_RENDERER_GPU_NEXT => MPV_RENDERER_GPU_NEXT,
-        MPV_RENDERER_AUTO => MPV_RENDERER_AUTO,
         _ => MPV_RENDERER_GPU,
     }
 }
 
 /// One consistent read of the render backend and render-context state.
 ///
-/// These six fields are six sides of one fact, but they live in six separate atomics. The writer
-/// orders them active -> attempted -> fallback -> error and the reader used to have to trust that
-/// order across five separate JNI calls; a context creation landing between two of those calls
+/// These five fields are five sides of one fact, but they live in five separate atomics. The writer
+/// orders them active -> attempted -> error and the reader used to have to trust that order across
+/// four separate JNI calls; a context creation landing between two of those calls
 /// (attach followed immediately by a backend switch) yielded a half-new snapshot. Reads go through
 /// [render_backend_snapshot] and writes through [update_render_backend], both under one lock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -215,7 +208,6 @@ pub struct RenderBackendSnapshot {
     pub active: u8,
     pub attempted: u8,
     pub error: i32,
-    pub fell_back: bool,
     pub context_ready: bool,
 }
 
@@ -230,7 +222,6 @@ fn read_render_backend_unlocked() -> RenderBackendSnapshot {
         active: G_SESSION.active_mpv_renderer.load(Ordering::Acquire),
         attempted: G_SESSION.attempted_mpv_renderer.load(Ordering::Acquire),
         error: G_SESSION.last_renderer_error.load(Ordering::Acquire),
-        fell_back: G_SESSION.last_renderer_fallback.load(Ordering::Acquire),
         context_ready: G_SESSION.render_context_ready.load(Ordering::Acquire),
     }
 }
@@ -258,9 +249,6 @@ pub fn update_render_backend(update: impl FnOnce(&mut RenderBackendSnapshot)) {
         .attempted_mpv_renderer
         .store(snapshot.attempted, Ordering::Release);
     G_SESSION
-        .last_renderer_fallback
-        .store(snapshot.fell_back, Ordering::Release);
-    G_SESSION
         .last_renderer_error
         .store(snapshot.error, Ordering::Release);
     // `active` and `context_ready` are published last: they are what the UI acts on, so by the
@@ -277,7 +265,7 @@ pub fn update_render_backend(update: impl FnOnce(&mut RenderBackendSnapshot)) {
 ///
 /// 后端是创建参数，运行中改不了：配置只在这里存值，真正的应用统一发生在
 /// `AttachSurface` 创建/复用 `mpv_render_context` 时。设置页改完值后，
-/// 用户返回播放页重新 attach 即生效；回退（gpu-next 创建失败）也只在那一次创建里发生。
+/// 用户返回播放页重新 attach 即生效；失败后不会自动换档，等待用户显式切换。
 pub fn set_desired_mpv_renderer(backend: u8) {
     let normalized = normalize_mpv_renderer(backend);
     update_render_backend(|snapshot| snapshot.desired = normalized);
@@ -288,7 +276,7 @@ pub fn desired_mpv_renderer() -> u8 {
 }
 
 pub fn set_active_mpv_renderer(backend: u8) {
-    // active 只能是实际建成的后端（gpu / gpu-next），自动档不落在 active 上。
+    // active 只能是实际建成的后端（gpu / gpu-next）。
     let actual = if backend == MPV_RENDERER_GPU_NEXT {
         MPV_RENDERER_GPU_NEXT
     } else {
@@ -301,7 +289,7 @@ pub fn active_mpv_renderer() -> u8 {
     G_SESSION.active_mpv_renderer.load(Ordering::Acquire)
 }
 
-/// 记录本次创建实际尝试的配置值（成功或回退都算一次尝试）。
+/// 记录本次创建实际尝试的配置值（成功或失败都算一次尝试）。
 pub fn set_attempted_mpv_renderer(backend: u8) {
     update_render_backend(|snapshot| snapshot.attempted = backend);
 }
@@ -319,11 +307,6 @@ pub fn last_renderer_error() -> i32 {
     G_SESSION.last_renderer_error.load(Ordering::Acquire)
 }
 
-/// 记录本次是否由自动档回退到 gpu（仅用于 UI 提示，不是失败）。
-pub fn set_last_renderer_fallback(fell_back: bool) {
-    update_render_backend(|snapshot| snapshot.fell_back = fell_back);
-}
-
 /// 标记 `mpv_render_context` 是否已建成。
 ///
 /// Kotlin 侧在它变成 true 之前不允许下发 loadfile：render API 要求 vo 初始化时 context 已存在，
@@ -334,10 +317,6 @@ pub fn set_render_context_ready(ready: bool) {
 
 pub fn is_render_context_ready() -> bool {
     G_SESSION.render_context_ready.load(Ordering::Acquire)
-}
-
-pub fn last_renderer_fallback() -> bool {
-    G_SESSION.last_renderer_fallback.load(Ordering::Acquire)
 }
 
 // ---------- 输出色彩空间 ----------
@@ -493,7 +472,6 @@ mod tests {
             active_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             attempted_mpv_renderer: AtomicU8::new(MPV_RENDERER_GPU_NEXT),
             last_renderer_error: AtomicI32::new(-13),
-            last_renderer_fallback: AtomicBool::new(false),
             render_context_ready: AtomicBool::new(true),
         };
 

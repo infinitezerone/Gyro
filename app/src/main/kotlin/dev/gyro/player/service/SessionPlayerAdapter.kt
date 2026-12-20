@@ -237,25 +237,15 @@ class SessionPlayerAdapter(
 
     override fun getState(): State {
         val snapshot = session.state.value
-        val isPlaying = snapshot.isPlaying
-        val engineState = snapshot.playbackState
-        val durationMs = snapshot.durationMs.coerceAtLeast(0L)
         val posMs = session.timePosMs.value.coerceAtLeast(0L)
+        val durationMs = snapshot.durationMs.coerceAtLeast(0L)
         val speed = snapshot.speed.coerceAtLeast(0.1f)
         anchor = PositionAnchor(
             posMs = posMs,
             realtimeMs = realtimeMsProvider(),
-            isPlaying = isPlaying,
+            isPlaying = snapshot.isPlaying,
             speed = speed,
         )
-
-        val playerState = when (engineState) {
-            EnginePlaybackState.IDLE,
-            EnginePlaybackState.ERROR -> Player.STATE_IDLE
-            EnginePlaybackState.BUFFERING -> Player.STATE_BUFFERING
-            EnginePlaybackState.READY -> Player.STATE_READY
-            EnginePlaybackState.ENDED -> Player.STATE_ENDED
-        }
 
         val playlistItems = session.playlist.items.value
         val currentIndex = session.playlist.currentIndex.value
@@ -264,20 +254,24 @@ class SessionPlayerAdapter(
         } else {
             0
         }
-        val artworkBytes = currentArtworkBytes
-        val mediaTitle = snapshot.mediaTitle
-        val fallbackUri = session.currentUri.value?.toString()
-
         val mediaItemDataList = getOrBuildMediaItemDataList(
             playlistItems = playlistItems,
             safeCurrentIndex = safeCurrentIndex,
             durationMs = durationMs,
-            artworkBytes = artworkBytes,
-            mediaTitle = mediaTitle,
-            fallbackUri = fallbackUri,
+            artworkBytes = currentArtworkBytes,
+            mediaTitle = snapshot.mediaTitle,
+            fallbackUri = session.currentUri.value?.toString(),
         )
 
-        val positionSupplier = if (isPlaying && playerState == Player.STATE_READY) {
+        val playerState = when (snapshot.playbackState) {
+            EnginePlaybackState.IDLE,
+            EnginePlaybackState.ERROR -> Player.STATE_IDLE
+            EnginePlaybackState.BUFFERING -> Player.STATE_BUFFERING
+            EnginePlaybackState.READY -> Player.STATE_READY
+            EnginePlaybackState.ENDED -> Player.STATE_ENDED
+        }
+
+        val positionSupplier = if (snapshot.isPlaying && playerState == Player.STATE_READY) {
             PositionSupplier.getExtrapolating(posMs, speed)
         } else {
             PositionSupplier.getConstant(posMs)
@@ -285,13 +279,13 @@ class SessionPlayerAdapter(
 
         val stateBuilder = State.Builder()
             .setAvailableCommands(COMMANDS)
-            .setPlayWhenReady(isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlayWhenReady(snapshot.isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(playerState)
             .setPlaybackParameters(PlaybackParameters(speed))
             .setPlaylist(mediaItemDataList)
             .setCurrentMediaItemIndex(safeCurrentIndex)
             .setContentPositionMs(positionSupplier)
-        if (engineState == EnginePlaybackState.ERROR) {
+        if (snapshot.playbackState == EnginePlaybackState.ERROR) {
             stateBuilder.setPlayerError(
                 Media3PlaybackException(
                     snapshot.error?.message ?: "Playback failed",

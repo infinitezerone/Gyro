@@ -1,7 +1,7 @@
 package dev.gyro.core.data.subtitle
 
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
@@ -60,7 +60,7 @@ class VideoFingerprintExtractor @Inject constructor(
     }
 
     private fun computeForUri(uriString: String): VideoFingerprint? {
-        val parsed = Uri.parse(uriString)
+        val parsed = uriString.toUri()
         val scheme = parsed.scheme?.lowercase()
         return when {
             scheme == null || scheme == "file" -> {

@@ -103,49 +103,70 @@ object StreamUrlParser {
         return pathWithoutQuery.endsWith(".m3u") || pathWithoutQuery.endsWith(".m3u8")
     }
 
+    /**
+     * Whether a M3U playlist entry can be queued as a direct HTTP file download. HLS/DASH
+     * manifests are excluded: they are playlists of segments, not a single ranged file.
+     */
+    fun isDirectFileDownloadUrl(url: String): Boolean {
+        val scheme = url.substringBefore("://").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        if (isLikelyPlaylistUrl(url)) return false
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return !path.endsWith(".mpd")
+    }
+
     fun formatHeaders(headers: Map<String, String>): String =
         headers.entries.joinToString("\n") { (k, v) -> "$k: $v" }
+
+    private val EXTENSION_BADGES: List<Pair<String, StreamBadgeInfo>> = listOf(
+        ".m3u8" to StreamBadgeInfo("HLS · m3u8", isLiveLikely = true),
+        ".m3u" to StreamBadgeInfo("HLS · m3u8", isLiveLikely = true),
+        ".mpd" to StreamBadgeInfo("DASH · mpd", isLiveLikely = true),
+        ".flv" to StreamBadgeInfo("FLV", isLiveLikely = true),
+        ".mp4" to StreamBadgeInfo("MP4"),
+        ".m4v" to StreamBadgeInfo("M4V"),
+        ".mkv" to StreamBadgeInfo("MKV"),
+        ".webm" to StreamBadgeInfo("WEBM"),
+        ".ts" to StreamBadgeInfo("TS"),
+        ".mov" to StreamBadgeInfo("MOV"),
+    )
+
+    private val SCHEME_BADGES: Map<String, StreamBadgeInfo> = mapOf(
+        "rtsp" to StreamBadgeInfo("RTSP", isLiveLikely = true),
+        "rtmp" to StreamBadgeInfo("RTMP", isLiveLikely = true),
+        "rtmps" to StreamBadgeInfo("RTMP", isLiveLikely = true),
+        "srt" to StreamBadgeInfo("SRT", isLiveLikely = true),
+        "udp" to StreamBadgeInfo("UDP / RTP", isLiveLikely = true),
+        "rtp" to StreamBadgeInfo("UDP / RTP", isLiveLikely = true),
+        "http" to StreamBadgeInfo("HTTP"),
+        "https" to StreamBadgeInfo("HTTP"),
+    )
+
+    private val CURL_HEADER_FLAGS: Map<String, String> = mapOf(
+        "-A" to "User-Agent",
+        "--user-agent" to "User-Agent",
+        "-e" to "Referer",
+        "--referer" to "Referer",
+        "-b" to "Cookie",
+        "--cookie" to "Cookie",
+    )
+
+    private val CURL_SKIP_ARG_FLAGS: Set<String> = setOf(
+        "-X", "--request", "--data", "-d", "--data-raw",
+    )
 
     fun detectFormatBadge(url: String): StreamBadgeInfo? {
         val resolved = parseSmartInput(url)?.url ?: return null
         val scheme = resolved.substringBefore("://").lowercase()
-        val pathWithoutQuery = resolved
-            .substringBefore('?')
-            .substringBefore('#')
-            .lowercase()
+        val pathWithoutQuery = resolved.substringBefore('?').substringBefore('#').lowercase()
 
-        return when {
-            pathWithoutQuery.endsWith(".m3u8") || pathWithoutQuery.endsWith(".m3u") ->
-                StreamBadgeInfo("HLS · m3u8", isLiveLikely = true)
-            pathWithoutQuery.endsWith(".mpd") ->
-                StreamBadgeInfo("DASH · mpd", isLiveLikely = true)
-            scheme == "rtsp" ->
-                StreamBadgeInfo("RTSP", isLiveLikely = true)
-            scheme == "rtmp" || scheme == "rtmps" ->
-                StreamBadgeInfo("RTMP", isLiveLikely = true)
-            scheme == "srt" ->
-                StreamBadgeInfo("SRT", isLiveLikely = true)
-            scheme == "udp" || scheme == "rtp" ->
-                StreamBadgeInfo("UDP / RTP", isLiveLikely = true)
-            pathWithoutQuery.endsWith(".flv") ->
-                StreamBadgeInfo("FLV", isLiveLikely = true)
-            pathWithoutQuery.endsWith(".mp4") ->
-                StreamBadgeInfo("MP4")
-            pathWithoutQuery.endsWith(".m4v") ->
-                StreamBadgeInfo("M4V")
-            pathWithoutQuery.endsWith(".mkv") ->
-                StreamBadgeInfo("MKV")
-            pathWithoutQuery.endsWith(".webm") ->
-                StreamBadgeInfo("WEBM")
-            pathWithoutQuery.endsWith(".ts") ->
-                StreamBadgeInfo("TS")
-            pathWithoutQuery.endsWith(".mov") ->
-                StreamBadgeInfo("MOV")
-            scheme == "http" || scheme == "https" ->
-                StreamBadgeInfo("HTTP")
-            else ->
-                StreamBadgeInfo(scheme.uppercase(), isLiveLikely = true)
+        if (pathWithoutQuery.endsWith(".m3u8") || pathWithoutQuery.endsWith(".m3u") || pathWithoutQuery.endsWith(".mpd")) {
+            return EXTENSION_BADGES.first { (ext, _) -> pathWithoutQuery.endsWith(ext) }.second
         }
+        return SCHEME_BADGES[scheme]?.takeIf { scheme != "http" && scheme != "https" }
+            ?: EXTENSION_BADGES.firstOrNull { (ext, _) -> pathWithoutQuery.endsWith(ext) }?.second
+            ?: SCHEME_BADGES[scheme]
+            ?: StreamBadgeInfo(scheme.uppercase(), isLiveLikely = true)
     }
 
     fun inferTitleFromUrl(url: String): String {
@@ -202,79 +223,47 @@ object StreamUrlParser {
         var i = 0
         while (i < tokens.size) {
             val token = tokens[i]
+            val mappedHeader = CURL_HEADER_FLAGS[token]
             when {
-                token == "-H" || token == "--header" -> {
-                    val headerLine = tokens.getOrNull(i + 1)
-                    if (headerLine != null) {
-                        val colon = headerLine.indexOf(':')
-                        if (colon > 0) {
-                            val key = headerLine.substring(0, colon).trim()
-                            val value = headerLine.substring(colon + 1).trim()
-                            if (key.isNotEmpty() && value.isNotEmpty()) {
-                                headers[key] = value
-                            }
-                        }
-                        i += 2
-                        continue
-                    }
+                (token == "-H" || token == "--header") && i + 1 < tokens.size -> {
+                    parseHeaderLine(tokens[i + 1], headers)
+                    i += 2
                 }
                 token.startsWith("--header=") -> {
-                    val headerLine = token.removePrefix("--header=")
-                    val colon = headerLine.indexOf(':')
-                    if (colon > 0) {
-                        val key = headerLine.substring(0, colon).trim()
-                        val value = headerLine.substring(colon + 1).trim()
-                        if (key.isNotEmpty() && value.isNotEmpty()) {
-                            headers[key] = value
-                        }
-                    }
+                    parseHeaderLine(token.removePrefix("--header="), headers)
+                    i += 1
                 }
-                token == "-A" || token == "--user-agent" -> {
-                    tokens.getOrNull(i + 1)?.takeIf { it.isNotBlank() }?.let {
-                        headers["User-Agent"] = it
-                    }
+                mappedHeader != null -> {
+                    tokens.getOrNull(i + 1)?.takeIf { it.isNotBlank() }?.let { headers[mappedHeader] = it }
                     i += 2
-                    continue
-                }
-                token == "-e" || token == "--referer" -> {
-                    tokens.getOrNull(i + 1)?.takeIf { it.isNotBlank() }?.let {
-                        headers["Referer"] = it
-                    }
-                    i += 2
-                    continue
-                }
-                token == "-b" || token == "--cookie" -> {
-                    tokens.getOrNull(i + 1)?.takeIf { it.isNotBlank() }?.let {
-                        headers["Cookie"] = it
-                    }
-                    i += 2
-                    continue
                 }
                 token == "--url" -> {
-                    val candidate = tokens.getOrNull(i + 1)
-                    if (candidate != null && isValidStreamUrl(candidate) && foundUrl == null) {
-                        foundUrl = candidate.trim()
+                    tokens.getOrNull(i + 1)?.takeIf { foundUrl == null && isValidStreamUrl(it) }?.let {
+                        foundUrl = it.trim()
                     }
                     i += 2
-                    continue
                 }
-                token == "-X" || token == "--request" || token == "--data" ||
-                    token == "-d" || token == "--data-raw" -> {
-                    i += 2
-                    continue
-                }
-                foundUrl == null -> {
-                    val cleaned = trimTrailingNoise(token)
-                    if (isValidStreamUrl(cleaned)) {
-                        foundUrl = cleaned
+                token in CURL_SKIP_ARG_FLAGS -> i += 2
+                else -> {
+                    if (foundUrl == null) {
+                        val cleaned = trimTrailingNoise(token)
+                        if (isValidStreamUrl(cleaned)) foundUrl = cleaned
                     }
+                    i += 1
                 }
             }
-            i++
         }
 
-        return foundUrl?.let {
-            ParsedStreamInput(url = it, headers = headers, fromCurl = true)
+        return foundUrl?.let { ParsedStreamInput(url = it, headers = headers, fromCurl = true) }
+    }
+
+    private fun parseHeaderLine(headerLine: String, headers: MutableMap<String, String>) {
+        val colon = headerLine.indexOf(':')
+        if (colon <= 0) return
+        val key = headerLine.substring(0, colon).trim()
+        val value = headerLine.substring(colon + 1).trim()
+        if (key.isNotEmpty() && value.isNotEmpty()) {
+            headers[key] = value
         }
     }
 

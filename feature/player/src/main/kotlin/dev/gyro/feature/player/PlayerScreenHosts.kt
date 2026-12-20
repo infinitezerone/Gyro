@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,8 @@ import dev.gyro.core.designsystem.component.FavoriteFolderOption
 import dev.gyro.core.designsystem.component.FavoriteTargetPickerSheet
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.model.ChapterInfo
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteUri
@@ -44,11 +47,11 @@ import dev.gyro.core.model.SkipSegmentKind
 import dev.gyro.core.model.SkipTimeline
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.engine.model.PlaybackDiagnostics
-import dev.gyro.engine.model.PlaybackSnapshot
 import dev.gyro.engine.model.ResizeMode
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.engine.model.VideoDimensions
+import dev.gyro.feature.player.component.DanmakuOverlay
 import dev.gyro.feature.player.component.PlayerControlsOverlay
 import dev.gyro.feature.player.component.PlayerHudOverlay
 import dev.gyro.feature.player.component.PlayerOverlayActions
@@ -62,6 +65,42 @@ import dev.gyro.feature.player.component.sheet.panels.resolveCustomSleepTimerIni
 import dev.gyro.feature.player.gesture.PlayerZoomState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
+@Composable
+internal fun PlayerDanmakuHost(
+    viewModel: PlayerViewModel,
+    activeUri: Uri?,
+    danmakuEnabled: Boolean,
+    danmakuConfig: DanmakuConfig,
+    danmakuDisplay: DanmakuDisplaySettings,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    isPipLayout: Boolean,
+    isCasting: Boolean,
+) {
+    LaunchedEffect(viewModel, activeUri, danmakuEnabled, danmakuConfig) {
+        viewModel.syncDanmakuForMedia(
+            uri = activeUri,
+            enabled = danmakuEnabled,
+            config = danmakuConfig,
+        )
+    }
+    if (!danmakuEnabled || isPipLayout || isCasting) return
+    val danmakuState by viewModel.danmakuState.collectAsStateWithLifecycle()
+    if (danmakuState.items.isEmpty()) return
+    val timeline by viewModel.timeline.collectAsStateWithLifecycle()
+
+    DanmakuOverlay(
+        danmakus = danmakuState.items,
+        currentPositionMs = timeline.timePosMs,
+        isEnabled = true,
+        isPlaying = isPlaying,
+        playbackSpeed = playbackSpeed,
+        timeOffsetMs = danmakuState.timeOffsetMs,
+        displaySettings = danmakuDisplay,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
 
 @Composable
 internal fun BoxScope.PlayerHudHost(
@@ -205,6 +244,7 @@ internal fun BoxScope.PlayerControlsHost(
     skipProfile: SkipProfile?,
     skipCalibrationAvailable: Boolean,
     windowLayout: PlayerWindowLayout,
+    isCasting: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val loadFilmstripThumbnail: suspend (Long) -> Bitmap? = remember(viewModel) {
@@ -255,6 +295,7 @@ internal fun BoxScope.PlayerControlsHost(
         skipCalibrationAvailable = skipCalibrationAvailable,
         isScreenTransformed = zoomState.isTransformed,
         onResetScreenTransform = onResetScreenTransform,
+        isCasting = isCasting,
         windowLayout = windowLayout,
     )
 }
@@ -267,12 +308,9 @@ internal fun PlayerSheetMountHost(
     hideChrome: Boolean,
     isLandscape: Boolean,
     viewModel: PlayerViewModel,
-    snapshot: PlaybackSnapshot,
-    playlist: List<VideoMediaItem>,
-    currentPlaylistIndex: Int,
+    playbackUiState: PlayerPlaybackUiState,
     mediaTitle: String,
     activeUri: Uri?,
-    telemetryState: PlayerTelemetryState,
     filePickers: PlayerFilePickers,
     onOpenSettings: () -> Unit,
     onOpenOnlineSubtitleSources: () -> Unit,
@@ -332,14 +370,14 @@ internal fun PlayerSheetMountHost(
             showCustomSleepTimerSheet = true
         }
     }
-    val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, snapshot.durationMs, snapshot.isPlaying) {
+    val handleOpenGalleryMode = remember(playerState, scrubState, viewModel, playbackUiState.snapshot.durationMs, playbackUiState.snapshot.isPlaying) {
         { mode: GalleryRangeMode ->
-            val currentMs = viewModel.timePosMs.value.coerceAtLeast(0L)
-            val duration = snapshot.durationMs
+            val currentMs = viewModel.currentTimePosMs().coerceAtLeast(0L)
+            val duration = playbackUiState.snapshot.durationMs
             if (duration > 0L) {
                 scrubState.update((currentMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
             }
-            scrubState.enterPreciseSeeking(currentMs, snapshot.isPlaying, mode)
+            scrubState.enterPreciseSeeking(currentMs, playbackUiState.snapshot.isPlaying, mode)
             viewModel.pause()
             playerState.showControls = true
             playerState.activeSheetTab = null
@@ -361,17 +399,15 @@ internal fun PlayerSheetMountHost(
             isLandscape = isLandscape,
             viewModel = viewModel,
             playerState = playerState,
-            snapshot = snapshot,
-            playlist = playlist,
-            currentPlaylistIndex = currentPlaylistIndex,
             mediaTitle = mediaTitle,
             activeUri = activeUri,
-            telemetryState = telemetryState,
+            shaderState = playbackUiState.snapshot.shaderState,
             onImportCustomShader = filePickers.onImportCustomShader,
             onAddExternalSubtitle = filePickers.onAddExternalSubtitle,
             onImportSubtitleFonts = filePickers.onImportSubtitleFonts,
             onGrantSubtitleFolder = filePickers.onGrantSubtitleFolder,
             onAddExternalAudio = filePickers.onAddExternalAudio,
+            onPickDanmakuXml = filePickers.onPickDanmakuXml,
             onOpenFullSettings = onOpenSettings,
             onOpenOnlineSubtitleSources = onOpenOnlineSubtitleSources,
             onEnterPip = handleEnterPip,
@@ -417,14 +453,16 @@ internal fun PlayerSheetMountHost(
     }
 
     if (showCustomSleepTimerSheet) {
-        val sleepTimerMode by viewModel.sleepTimerMode.collectAsStateWithLifecycle()
-        val sleepTimerSec by viewModel.sleepTimerSecondsRemaining.collectAsStateWithLifecycle()
+        val sleepTimer = viewModel.currentSleepTimerState()
         SleepTimerCustomWheelSheet(
-            initialMinutes = resolveCustomSleepTimerInitialMinutes(sleepTimerMode, sleepTimerSec),
+            initialMinutes = resolveCustomSleepTimerInitialMinutes(
+                sleepTimer.mode,
+                sleepTimer.secondsRemaining,
+            ),
             onDismiss = { showCustomSleepTimerSheet = false },
             onConfirm = { minutes ->
                 showCustomSleepTimerSheet = false
-                viewModel.session.setSleepTimer(minutes)
+                viewModel.setSleepTimer(minutes)
             },
         )
     }
@@ -448,12 +486,12 @@ internal fun BoxScope.PlayerSkipSegmentHost(
     activeUri: Uri?,
     playlist: List<VideoMediaItem>,
     currentPlaylistIndex: Int,
+    suppressedAutoSkipKinds: Set<SkipSegmentKind>,
     timePosMsProvider: () -> Long,
 ) {
     val isScrubbingOrSeeking = scrubState.isActive || scrubState.isPreciseSeeking
     val isSheetVisible = playerState.activeSheetTab != null && !isPipLayout && !hideChrome
     var dismissedSkipKinds by remember(activeUri) { mutableStateOf(emptySet<SkipSegmentKind>()) }
-    val suppressedAutoSkipKinds by viewModel.suppressedAutoSkipKinds.collectAsStateWithLifecycle()
     val isOverlayBlocked = isPipLayout || hideChrome || isScrubbingOrSeeking || isAbLoopActive
     val canEvaluateSkip = !isOverlayBlocked && durationMs > 0L
     val activeSkip by remember(canEvaluateSkip, skipPlan) {
@@ -491,9 +529,9 @@ internal fun BoxScope.PlayerSkipSegmentHost(
     // 画廊标定期间挂起自动跳过：否则刚标完片头，播放位置正好落在新区间里就会被立刻弹走。
     val isSkipCalibrationOpen = scrubState.isPreciseSeeking && !isPipLayout && !hideChrome
     DisposableEffect(viewModel, isSkipCalibrationOpen) {
-        viewModel.session.skip.setCalibrationOpen(isSkipCalibrationOpen)
+        viewModel.setSkipCalibrationOpen(isSkipCalibrationOpen)
         onDispose {
-            viewModel.session.skip.setCalibrationOpen(false)
+            viewModel.setSkipCalibrationOpen(false)
         }
     }
     val showSkipPill = activeSkipSegment != null &&
@@ -522,7 +560,7 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         segment = activeSkipSegment,
         hasNextEpisode = hasNextEpisode,
         durationMs = durationMs,
-        onSkip = { segment -> viewModel.session.skip.performSkip(segment.kind, segment.endMs) },
+        onSkip = { segment -> viewModel.performSkip(segment.kind, segment.endMs) },
         onDismiss = { kind -> dismissedSkipKinds = dismissedSkipKinds + kind },
         modifier = Modifier
             .align(Alignment.BottomStart)
@@ -535,9 +573,9 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         upcoming = upcomingSkip,
         hasNextEpisode = hasNextEpisode,
         durationMs = durationMs,
-        onSkipNow = { target -> viewModel.session.skip.performSkip(target.kind, target.range.endMs) },
+        onSkipNow = { target -> viewModel.performSkip(target.kind, target.range.endMs) },
         onCancel = { kind ->
-            viewModel.session.skip.suppressAutoSkipForCurrentItem(kind)
+            viewModel.suppressAutoSkipForCurrentItem(kind)
             dismissedSkipKinds = dismissedSkipKinds + kind
         },
         modifier = Modifier
@@ -551,7 +589,7 @@ internal fun BoxScope.PlayerSkipSegmentHost(
         kind = pendingAutoSkipUndo?.kind,
         onUndo = {
             pendingAutoSkipUndo?.let { undo ->
-                viewModel.session.skip.undoAutoSkip(undo.kind, undo.fromPositionMs)
+                viewModel.undoAutoSkip(undo.kind, undo.fromPositionMs)
             }
             onClearAutoSkipUndo()
         },

@@ -90,4 +90,22 @@ class WebDavRangeReaderTest {
             assertArrayEquals(payload.copyOfRange(40, 65), out.toByteArray())
         }
     }
+    @Test
+    fun `probe returns content range size and etag version`() {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-0/100")
+                    .setHeader("ETag", "\"abc\"")
+                    .setBody("x")
+            )
+            server.start()
+
+            val probe = reader().probe(sourceFor(server), "/video.mkv")
+
+            assertEquals(100L, probe.sizeBytes)
+            assertEquals("\"abc\"", probe.version)
+        }
+    }
 }

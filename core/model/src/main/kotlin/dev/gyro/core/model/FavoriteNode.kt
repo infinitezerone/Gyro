@@ -14,6 +14,8 @@ data class FavoriteNode(
     val title: String,
     val targetUri: String = "",
     val createdAtEpochMs: Long,
+    /** Canonical media identity; folder nodes keep empty. Defaults to legacy uri-string key. */
+    val identity: String = targetUri,
 )
 
 /** 收藏夹整体概览（首页入口卡的「N 个文件夹 · M 项」计数）。 */

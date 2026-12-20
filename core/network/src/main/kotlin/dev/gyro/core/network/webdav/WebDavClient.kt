@@ -2,6 +2,7 @@ package dev.gyro.core.network.webdav
 
 import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteOperationException
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URLDecoder
 import java.time.Instant
@@ -12,6 +13,7 @@ import javax.inject.Inject
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import okhttp3.HttpUrl
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,8 +22,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.w3c.dom.Element
 
 /**
- * 轻量 WebDAV 客户端：PROPFIND 列目录 + DOM 解析 multistatus，Basic 认证，可选信任自签 TLS。
- * 只实现 Gyro 需要的子集（列表 / 探测），不涉及上传、锁定等完整语义。
+ * 轻量 WebDAV 客户端：PROPFIND 列目录 + DOM 解析 multistatus，以及面向备份的 MKCOL / PUT / GET，
+ * Basic/Digest 认证与自签 TLS 由 [WebDavClientFactory] 提供。
  */
 class WebDavClient @Inject constructor() {
 
@@ -39,6 +41,118 @@ class WebDavClient @Inject constructor() {
 
     /** Depth:0 探测，仅校验可达与认证。 */
     fun probe(client: OkHttpClient, httpUrl: HttpUrl): List<DavEntry> = propfind(httpUrl, depth = 0, client = client)
+
+    /** Creates a WebDAV collection at [httpUrl]; treats existing-collection 405 as idempotent success. */
+    fun mkcol(client: OkHttpClient, httpUrl: HttpUrl) {
+        val request = Request.Builder()
+            .url(httpUrl)
+            .method("MKCOL", ByteArray(0).toRequestBody(null))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val code = response.code
+            if (response.isSuccessful || code == HTTP_METHOD_NOT_ALLOWED) return
+            throw RemoteOperationException(
+                error = mapHttpStatus(code),
+                message = "WebDAV MKCOL failed: HTTP $code (${describe(code)})",
+            )
+        }
+    }
+
+    /** Ensures every segment of [subPath] exists under [basePath], creating missing folders progressively. */
+    fun ensureDirectory(
+        client: OkHttpClient,
+        host: String,
+        port: Int,
+        useTls: Boolean,
+        basePath: String,
+        subPath: String,
+    ) {
+        val segments = subPath.split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) return
+        val prefix = StringBuilder()
+        for (segment in segments) {
+            prefix.append('/').append(segment)
+            val url = buildUrl(host = host, port = port, useTls = useTls, basePath = basePath, subPath = prefix.toString())
+            val exists = try {
+                probe(client, url)
+                true
+            } catch (e: RemoteOperationException) {
+                if (e.error == RemoteError.NotFound) false else throw e
+            }
+            if (!exists) {
+                mkcol(client, url)
+            }
+        }
+    }
+
+    /** Uploads [bytes] via HTTP PUT to [httpUrl]. */
+    fun put(
+        client: OkHttpClient,
+        httpUrl: HttpUrl,
+        bytes: ByteArray,
+        contentType: MediaType = DEFAULT_BINARY_MEDIA_TYPE,
+    ) {
+        val request = Request.Builder()
+            .url(httpUrl)
+            .put(bytes.toRequestBody(contentType))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val code = response.code
+            if (!response.isSuccessful) {
+                throw RemoteOperationException(
+                    error = mapHttpStatus(code),
+                    message = "WebDAV PUT failed: HTTP $code (${describe(code)})",
+                )
+            }
+        }
+    }
+
+    /** Downloads a WebDAV file via HTTP GET, guarding against unbounded responses above [maxBytes]. */
+    fun get(
+        client: OkHttpClient,
+        httpUrl: HttpUrl,
+        maxBytes: Long = DEFAULT_MAX_GET_BYTES,
+    ): ByteArray {
+        val request = Request.Builder()
+            .url(httpUrl)
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            val code = response.code
+            val body = response.body
+            if (!response.isSuccessful || body == null) {
+                throw RemoteOperationException(
+                    error = mapHttpStatus(code),
+                    message = "WebDAV GET failed: HTTP $code (${describe(code)})",
+                )
+            }
+            val contentLength = body.contentLength()
+            if (contentLength > maxBytes) {
+                throw RemoteOperationException(
+                    error = RemoteError.Unknown("Backup archive exceeds $maxBytes bytes"),
+                    message = "WebDAV GET exceeded max size ($contentLength > $maxBytes)",
+                )
+            }
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0L
+            body.byteStream().use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        throw RemoteOperationException(
+                            error = RemoteError.Unknown("Backup archive exceeds $maxBytes bytes"),
+                            message = "WebDAV GET exceeded max size (> $maxBytes)",
+                        )
+                    }
+                    out.write(buffer, 0, read)
+                }
+            }
+            return out.toByteArray()
+        }
+    }
 
     private fun propfind(httpUrl: HttpUrl, depth: Int, client: OkHttpClient): List<DavEntry> {
         val request = Request.Builder()
@@ -175,6 +289,9 @@ class WebDavClient @Inject constructor() {
         PROPFIND_BODY.toRequestBody("application/xml".toMediaType())
 
     companion object {
+        private const val HTTP_METHOD_NOT_ALLOWED = 405
+        const val DEFAULT_MAX_GET_BYTES: Long = 64L * 1024L * 1024L
+        private val DEFAULT_BINARY_MEDIA_TYPE: MediaType = "application/zip".toMediaType()
 
         /** 用 HttpUrl.Builder 参数化拼出目录 URL（segments 为解码后的路径段列表）。 */
         fun buildUrl(

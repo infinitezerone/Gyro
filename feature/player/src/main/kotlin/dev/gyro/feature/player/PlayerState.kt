@@ -3,6 +3,7 @@ package dev.gyro.feature.player
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
@@ -23,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import dev.gyro.feature.player.component.isAutoRotateEnabled
+import dev.gyro.feature.player.component.resolvePlayerExitOrientation
 import kotlinx.coroutines.delay
 
 /**
@@ -83,6 +86,10 @@ class PlayerState(
     /** 本次播放会话内用户手动点过旋转按钮；置位后不再被自动方向策略覆盖。 */
     var hasManualOrientationOverride by mutableStateOf(false)
         internal set
+
+    /** Orientation when the player opened; used to restore the pre-player lock on exit. */
+    val orientationOnEntry: Int =
+        activity?.resources?.configuration?.orientation ?: Configuration.ORIENTATION_PORTRAIT
 
 
     var lastInteractionTrigger by mutableLongStateOf(0L)
@@ -241,7 +248,10 @@ class PlayerState(
         if (!act.isChangingConfigurations &&
             act.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         ) {
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            act.requestedOrientation = resolvePlayerExitOrientation(
+                autoRotateEnabled = isAutoRotateEnabled(act),
+                entryOrientation = orientationOnEntry,
+            )
         }
     }
 

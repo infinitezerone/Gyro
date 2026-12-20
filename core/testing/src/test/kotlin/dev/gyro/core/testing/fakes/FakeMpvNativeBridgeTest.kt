@@ -24,7 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Unit test suite for [FakeMpvNativeBridge].
@@ -403,6 +403,7 @@ class FakeMpvNativeBridgeTest {
                     is MpvEvent.Lifecycle -> null
                     is MpvEvent.EndFile -> event.reason
                     is MpvEvent.Desync -> null
+                    is MpvEvent.MissingSubtitleFont -> event.fontFamily
                 }
             )
         }
@@ -577,7 +578,7 @@ class FakeMpvNativeBridgeTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         for (t in 0 until threadCount) {
             val threadId = t
@@ -588,7 +589,7 @@ class FakeMpvNativeBridgeTest {
                         fakeBridge.command(arrayOf("seek", "$i", "relative", "t=$threadId"))
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -599,7 +600,7 @@ class FakeMpvNativeBridgeTest {
         assertTrue("Timeout awaiting command threads", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions occurred during concurrent commands", 0, errors.get())
+        assertNull("Exceptions occurred during concurrent commands: ${firstError.get()}", firstError.get())
         val recordedCount = fakeBridge.commands.size
         assertEquals(
             "FakeMpvNativeBridge must record all commands without loss under 16-thread concurrency",
@@ -618,7 +619,7 @@ class FakeMpvNativeBridgeTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
         val surface = createTestSurface()
 
         for (t in 0 until threadCount) {
@@ -630,7 +631,7 @@ class FakeMpvNativeBridgeTest {
                         fakeBridge.detachSurface()
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -641,7 +642,7 @@ class FakeMpvNativeBridgeTest {
         assertTrue("Timeout awaiting surface threads", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions occurred during concurrent surface ops", 0, errors.get())
+        assertNull("Exceptions occurred during concurrent surface ops: ${firstError.get()}", firstError.get())
         assertEquals(
             "attachSurfaceCount must not drop increments under 16-thread concurrency",
             totalExpected,
@@ -666,7 +667,7 @@ class FakeMpvNativeBridgeTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         for (t in 0 until threadCount) {
             val threadId = t
@@ -689,7 +690,7 @@ class FakeMpvNativeBridgeTest {
                         fakeBridge.isPropertyObserved("obs_$threadId")
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -700,7 +701,7 @@ class FakeMpvNativeBridgeTest {
         assertTrue("Timeout awaiting property threads", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("Exceptions occurred during concurrent property/option access", 0, errors.get())
+        assertNull("Exceptions occurred during concurrent property/option access: ${firstError.get()}", firstError.get())
         assertEquals(threadCount, fakeBridge.options.size)
         assertEquals(threadCount, fakeBridge.observedProperties.size)
     }
@@ -712,7 +713,7 @@ class FakeMpvNativeBridgeTest {
         val executor = Executors.newFixedThreadPool(threadCount)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
         val expectedEventCount = (threadCount / 4) * iterations * 2
         val receivedEvents = CountDownLatch(expectedEventCount)
         val events = recordEvents { receivedEvents.countDown() }
@@ -758,7 +759,7 @@ class FakeMpvNativeBridgeTest {
                         }
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -769,7 +770,7 @@ class FakeMpvNativeBridgeTest {
             startGate.countDown()
             assertTrue("Timeout awaiting heterogeneous stress threads", doneGate.await(15, TimeUnit.SECONDS))
 
-            assertEquals("Zero errors expected under heterogeneous concurrent stress", 0, errors.get())
+            assertNull("Zero errors expected under heterogeneous concurrent stress: ${firstError.get()}", firstError.get())
             assertTrue("Timeout awaiting flow events", receivedEvents.await(5, TimeUnit.SECONDS))
             assertEquals(expectedEventCount, events.size)
             assertEquals(expectedEventCount / 2, events.filterIsInstance<MpvEvent.LongProperty>().size)
@@ -789,7 +790,7 @@ class FakeMpvNativeBridgeTest {
         val executor = Executors.newFixedThreadPool(threadCount + 1)
         val startGate = CountDownLatch(1)
         val doneGate = CountDownLatch(threadCount + 1)
-        val errors = AtomicInteger(0)
+        val firstError = AtomicReference<Throwable?>(null)
 
         // 8 worker threads continuously writing
         for (t in 0 until threadCount) {
@@ -803,7 +804,7 @@ class FakeMpvNativeBridgeTest {
                         fakeBridge.setOptionString("opt_$threadId", "val_$i")
                     }
                 } catch (e: Throwable) {
-                    errors.incrementAndGet()
+                    firstError.compareAndSet(null, e)
                 } finally {
                     doneGate.countDown()
                 }
@@ -819,7 +820,7 @@ class FakeMpvNativeBridgeTest {
                     fakeBridge.reset()
                 }
             } catch (e: Throwable) {
-                errors.incrementAndGet()
+                firstError.compareAndSet(null, e)
             } finally {
                 doneGate.countDown()
             }
@@ -829,6 +830,6 @@ class FakeMpvNativeBridgeTest {
         assertTrue("Timeout awaiting reset concurrency", doneGate.await(10, TimeUnit.SECONDS))
         executor.shutdown()
 
-        assertEquals("No exceptions or deadlocks when reset() is called concurrently", 0, errors.get())
+        assertNull("No exceptions or deadlocks when reset() is called concurrently: ${firstError.get()}", firstError.get())
     }
 }

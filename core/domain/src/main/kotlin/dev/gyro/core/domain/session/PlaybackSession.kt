@@ -1,6 +1,7 @@
 package dev.gyro.core.domain.session
 
 import android.net.Uri
+import dev.gyro.core.domain.cast.CastController
 import dev.gyro.core.domain.model.PlaybackFailureReason
 import dev.gyro.core.domain.model.PlaybackSessionEvent
 import dev.gyro.core.domain.model.PlaybackSessionInfo
@@ -48,6 +49,7 @@ interface PlaybackSession {
     val playlist: Playlist
     val queue: QueueController
     val skip: SessionSkipController
+    val cast: CastController get() = CastController.NoOp
     val render: RenderController
     val video: VideoController
     val audio: AudioController
@@ -87,6 +89,8 @@ interface PlaybackSession {
     fun selectTrack(type: TrackType, id: Int)
     fun selectSecondarySubtitle(id: Int)
     fun selectEdition(id: Int) {}
+    fun clearMissingSubtitleFonts() {}
+    fun refreshSubtitleFonts() {}
     suspend fun addExternalSubtitle(uri: Uri): Boolean
     suspend fun addExternalAudioTrack(uri: Uri): Boolean
 

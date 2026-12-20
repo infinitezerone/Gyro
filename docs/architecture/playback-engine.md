@@ -33,19 +33,19 @@ flowchart LR
 ## Kotlin ↔ Rust JNI Contract
 
 <!-- GENERATED:JNI_CONTRACT:START -->
-> Verified 1:1 JNI parity: **32** downcalls (`GyroNative` -> `jni.rs`) and **7** upcalls (`events.rs` -> `GyroNative`).
+> Verified 1:1 JNI parity: **40** downcalls (`GyroNative` -> `jni.rs`) and **8** upcalls (`events.rs` -> `GyroNative`).
 
 ```mermaid
 flowchart LR
   KT["GyroNative (Kotlin)"]
   RS["libgyro_engine.so (Rust JNI)"]
-  jni_g0["MPV Commands, Properties & Epoch (15)\nnativeNextEpoch\nnativeCurrentEpoch\ncommand\nsetOptionString\ngetPropertyLong\ngetPropertyDouble\ngetPropertyBoolean\ngetPropertyString\nsetPropertyLong\nsetPropertyDouble\nsetPropertyBoolean\nsetPropertyString\nobserveProperty\nextractAudioPcmToFile\ncancelAudioExtraction"]
+  jni_g0["MPV Commands, Properties & Epoch (23)\nnativeNextEpoch\nnativeCurrentEpoch\ncommand\nsetOptionString\ngetPropertyLong\ngetPropertyDouble\ngetPropertyBoolean\ngetPropertyString\nsetPropertyLong\nsetPropertyDouble\nsetPropertyBoolean\nsetPropertyString\nobserveProperty\nextractAudioPcmToFile\ncancelAudioExtraction\nopenFfmpegAudioStream\nreadFfmpegAudioStream\nseekFfmpegAudioStream\ncancelFfmpegAudioStream\ncloseFfmpegAudioStream\ngetNativeLogs\nclearNativeLogs\nsetNativeLogLevel"]
   KT --> jni_g0 --> RS
   jni_g1["Lifecycle & Surface (7)\ncreate\ninit\ndestroy\nattachSurface\ndetachSurface\nredraw\nrebuildSurface"]
   KT --> jni_g1 --> RS
   jni_g2["Render & Diagnostics (10)\nsetRenderBackend\ngetActiveRenderBackend\nisRenderContextReady\ngetRenderBackendFailure\ngetRenderBackendSnapshot\ncaptureFrameIntoBitmap\nsetContentTransform\nhdrColorSpaceSupport\nisZeroCopySafe\ngetGpuRenderer"]
   KT --> jni_g2 --> RS
-  cb_upcalls["MpvEventPipeline Upcalls (7)\nonEvent\nonEndFile\nonPropertyNone\nonPropertyFlag\nonPropertyLong\nonPropertyDouble\nonPropertyString"]
+  cb_upcalls["MpvEventPipeline Upcalls (8)\nonEvent\nonEndFile\nonPropertyNone\nonPropertyFlag\nonPropertyLong\nonPropertyDouble\nonPropertyString\nonMissingSubtitleFont"]
   RS --> cb_upcalls --> KT
 ```
 <!-- GENERATED:JNI_CONTRACT:END -->

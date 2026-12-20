@@ -27,7 +27,7 @@ class MpvOptionConfiguratorTest {
     }
 
     @Test
-    fun mpvConfWinsOverGuiWhenExplicitAndWedgedSafetyBeatsMpvConf() {
+    fun mpvConfWinsOverGuiWhenExplicit() {
         configurator.apply(
             bridge,
             mapOf("hwdec" to "no", "sub-auto" to "no"),
@@ -36,26 +36,6 @@ class MpvOptionConfiguratorTest {
 
         assertEquals("no", bridge.options["hwdec"])
         assertEquals("no", bridge.options["sub-auto"])
-
-        // When device hardware decode is wedged on current fingerprint, Layer 3 safety forces "no".
-        val wedgedResolver = DecoderResolver(
-            object : DeviceDecoderFacts {
-                override val fingerprint: String = "test/device/build"
-                override fun capability(mime: String?, width: Int, height: Int) =
-                    dev.gyro.engine.media.VideoDecodeCapability.Verdict.UNKNOWN
-            }
-        )
-        val wedgedConfigurator = MpvOptionConfigurator(decoderResolver = wedgedResolver)
-        val wedgedBridge = FakeMpvNativeBridge()
-        wedgedConfigurator.apply(
-            wedgedBridge,
-            mapOf("hwdec" to "mediacodec"),
-            UserSettings(
-                defaultHwdec = "mediacodec",
-                hardwareDecodeWedgedOn = "test/device/build",
-            )
-        )
-        assertEquals("no", wedgedBridge.options["hwdec"])
     }
 
     @Test

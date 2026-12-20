@@ -24,6 +24,7 @@ internal fun Project.configureAndroidLint(extension: ApplicationExtension) {
         lint {
             checkDependencies = true
             enable += "UnusedResources"
+            error += "UnusedResources"
             configureCommonLint(this)
         }
     }
@@ -53,4 +54,31 @@ private fun configureCommonLint(lint: Lint) {
     // resolve; x86_64 is in that list, so the ChromeOS check only ever reports the gap it
     // cannot see.
     lint.disable += "ChromeOsAbiSupport"
+
+    // Curated Slack compose-lint-checks policy (high-signal correctness & layout rules stay
+    // enforced as errors so regressions fail CI immediately):
+    val enforcedComposeRules = listOf(
+        "ModifierParameter",
+        "LocalContextResourcesRead",
+        "UseOfNonLambdaOffsetOverload",
+        "ComposeRememberMissing",
+        "ComposeModifierReused",
+        "ComposeModifierMissing",
+        "ComposeModifierWithoutDefault",
+        "ComposeMultipleContentEmitters",
+        "ComposeMutableParameters",
+        "SlotReused",
+        "ComposeNamingLowercase",
+        "ComposeNamingUppercase",
+        "ComposeM2Api",
+    )
+    lint.error += enforcedComposeRules
+    // Disable pure style/ergonomic checks that clash with Gyro's screen/preview conventions:
+    lint.disable += "ComposePreviewPublic"
+    lint.disable += "ComposeParameterOrder"
+    lint.disable += "ComposeReadOnlyComposable"
+    lint.disable += "ComposeViewModelForwarding"
+    lint.disable += "ComposeViewModelInjection"
+    lint.disable += "ComposeCompositionLocalUsage"
+    lint.disable += "ComposeNonRestartableComposable"
 }

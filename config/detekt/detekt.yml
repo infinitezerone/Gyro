@@ -3,7 +3,7 @@
 
 config:
   validation: true
-  warningsAsErrors: false
+  warningsAsErrors: true
 
 complexity:
   active: true

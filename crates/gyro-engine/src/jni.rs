@@ -7,6 +7,7 @@ use jni::sys::{jboolean, jdouble, jfloatArray, jint, jlong, jobject, JNI_VERSION
 use jni::{JNIEnv, JavaVM};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::Ordering;
+use std::sync::{Mutex, OnceLock};
 
 use crate::events::{
     cache_class, event_thread, EVENT_THREAD, G_APP_CTX, G_EVENT_THREAD_EXIT, G_VM,
@@ -372,6 +373,21 @@ fn register_gyro_natives(env: &mut JNIEnv, class: &JClass) -> Result<(), jni::er
             sig: "(J)V".into(),
             fn_ptr: native_close_ffmpeg_audio_stream as *mut c_void,
         },
+        jni::NativeMethod {
+            name: "getNativeLogs".into(),
+            sig: "()Ljava/lang/String;".into(),
+            fn_ptr: native_get_native_logs as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "clearNativeLogs".into(),
+            sig: "()V".into(),
+            fn_ptr: native_clear_native_logs as *mut c_void,
+        },
+        jni::NativeMethod {
+            name: "setNativeLogLevel".into(),
+            sig: "(Ljava/lang/String;)V".into(),
+            fn_ptr: native_set_native_log_level as *mut c_void,
+        },
     ];
     env.register_native_methods(class, &methods)
 }
@@ -484,32 +500,10 @@ jni_fn! {
                 Ok(h) => h,
                 Err(_) => return,
             };
-            // 调试开关：`adb shell setprop debug.gyro.mpv_log_level v` 才能拿到
-            // libplacebo / vo 的逐帧日志，用于确认实际渲染管线而不只是 context 建成。
+            // 调试开关：优先应用内设置的日志级别，其次 `adb shell setprop debug.gyro.mpv_log_level v`。
             // 只抬 request 级别不够：msg-level 不放开，verbose 消息在进 log 回调前就被丢掉。
             // 非 Android 目标（host 单元测试）没有 __system_property_get，保持默认级别。
-            #[cfg(target_os = "android")]
-            let log_level = {
-                extern "C" {
-                    fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
-                }
-                let mut level = String::from("info");
-                let mut buf = [0 as c_char; 92];
-                let len =
-                    __system_property_get(c"debug.gyro.mpv_log_level".as_ptr(), buf.as_mut_ptr());
-                if len > 0 {
-                    let value = CStr::from_ptr(buf.as_ptr())
-                        .to_string_lossy()
-                        .trim()
-                        .to_string();
-                    if !value.is_empty() {
-                        level = value;
-                    }
-                }
-                level
-            };
-            #[cfg(not(target_os = "android"))]
-            let log_level = String::from("info");
+            let log_level = resolve_effective_log_level();
             if log_level != "info" {
                 if let Ok(modules) =
                     CString::new(format!("libplacebo=v,vo=v,gpu-next=v,all={log_level}"))
@@ -685,12 +679,10 @@ jni_fn! {
         _class: JClass,
         backend: jint
     ) {
-        let target = match backend {
-            x if x == crate::render::MPV_RENDERER_GPU_NEXT as jint => {
-                crate::render::MPV_RENDERER_GPU_NEXT
-            }
-            x if x == crate::render::MPV_RENDERER_AUTO as jint => crate::render::MPV_RENDERER_AUTO,
-            _ => crate::render::MPV_RENDERER_GPU,
+        let target = if backend == crate::render::MPV_RENDERER_GPU_NEXT as jint {
+            crate::render::MPV_RENDERER_GPU_NEXT
+        } else {
+            crate::render::MPV_RENDERER_GPU
         };
         // 后端是创建参数：这里只记录配置，真正的应用发生在 attach 创建 render context 时。
         crate::render::set_desired_mpv_renderer(target);
@@ -736,7 +728,7 @@ jni_fn! {
     /// bits  0..8    desired
     /// bits  8..16   active
     /// bits 16..24   attempted
-    /// bit  24       fell_back
+    /// bit  24       reserved (0)
     /// bit  25       context_ready
     /// bits 32..64   error（i32 按位保留符号）
     /// ```
@@ -748,7 +740,6 @@ jni_fn! {
         (snapshot.desired as jlong)
             | ((snapshot.active as jlong) << 8)
             | ((snapshot.attempted as jlong) << 16)
-            | ((u8::from(snapshot.fell_back) as jlong) << 24)
             | ((u8::from(snapshot.context_ready) as jlong) << 25)
             | (((snapshot.error as u32) as jlong) << 32)
     }
@@ -1342,5 +1333,117 @@ jni_fn! {
         handle: jlong
     ) {
         crate::ffmpeg_audio::close_stream(handle);
+    }
+}
+
+static G_DESIRED_LOG_LEVEL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+
+fn desired_log_level_lock() -> &'static Mutex<Option<String>> {
+    G_DESIRED_LOG_LEVEL.get_or_init(|| Mutex::new(None))
+}
+
+fn sanitize_mpv_log_level(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "error" => "error",
+        "warn" => "warn",
+        "info" => "info",
+        "v" | "verbose" => "v",
+        "debug" => "debug",
+        _ => "info",
+    }
+}
+
+fn resolve_effective_log_level() -> String {
+    if let Ok(guard) = desired_log_level_lock().lock() {
+        if let Some(level) = guard.as_ref() {
+            return level.clone();
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        extern "C" {
+            fn __system_property_get(name: *const c_char, value: *mut c_char) -> c_int;
+        }
+        let mut buf = [0 as c_char; 92];
+        let len = unsafe {
+            __system_property_get(c"debug.gyro.mpv_log_level".as_ptr(), buf.as_mut_ptr())
+        };
+        if len > 0 {
+            let value = unsafe { CStr::from_ptr(buf.as_ptr()) }
+                .to_string_lossy()
+                .trim()
+                .to_string();
+            if !value.is_empty() {
+                return value;
+            }
+        }
+    }
+    String::from("info")
+}
+
+jni_fn! {
+    fn native_get_native_logs(
+        env: JNIEnv,
+        _class: JClass
+    ) -> jobject, default = std::ptr::null_mut(); {
+        let text = crate::log_buffer::snapshot();
+        match env.new_string(text) {
+            Ok(j) => j.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+}
+
+jni_fn! {
+    fn native_clear_native_logs(
+        _env: JNIEnv,
+        _class: JClass
+    ) {
+        crate::log_buffer::clear();
+    }
+}
+
+jni_fn! {
+    fn native_set_native_log_level(
+        env: JNIEnv,
+        _class: JClass,
+        level: JString
+    ) {
+        let mut env = env;
+        let raw: String = match env.get_string(&level) {
+            Ok(s) => s.into(),
+            Err(_) => return,
+        };
+        let sanitized = sanitize_mpv_log_level(&raw);
+        if let Ok(mut guard) = desired_log_level_lock().lock() {
+            *guard = Some(sanitized.to_string());
+        }
+        let _ = with_api(|api| {
+            let (_guard, handle) = match unsafe { mpv_handle_guarded() } {
+                Ok(pair) => pair,
+                Err(_) => return,
+            };
+            let msg_level = if sanitized == "info" {
+                String::from("all=info")
+            } else {
+                format!("libplacebo=v,vo=v,gpu-next=v,all={sanitized}")
+            };
+            if let Ok(c_msg_level) = CString::new(msg_level) {
+                let mut ptr = c_msg_level.as_ptr() as *mut c_char;
+                unsafe {
+                    (api.mpv_set_property)(
+                        handle,
+                        c"msg-level".as_ptr(),
+                        MPV_FORMAT_STRING,
+                        std::ptr::from_mut(&mut ptr).cast::<c_void>(),
+                    );
+                }
+            }
+            if let Ok(c_level) = CString::new(sanitized) {
+                unsafe {
+                    (api.mpv_request_log_messages)(handle, c_level.as_ptr());
+                }
+            }
+        });
     }
 }

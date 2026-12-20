@@ -144,6 +144,7 @@ internal fun GalleryTimecodeText(
     durationMs: Long,
     padHours: Boolean,
     tokens: GyroPlayerTokens,
+    modifier: Modifier = Modifier,
 ) {
     val currentSecond by remember(effectiveTimeMsProvider) {
         derivedStateOf { (effectiveTimeMsProvider() / 1_000L).coerceAtLeast(0L) }
@@ -152,30 +153,35 @@ internal fun GalleryTimecodeText(
         " / " + formatDuration(durationMs, padHours = padHours)
     }
 
-    Text(
-        text = formatDuration(currentSecond * 1_000L, padHours = padHours),
-        style = TextStyle(
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = tokens.ink,
-            fontFeatureSettings = "tnum",
-            shadow = Shadow(color = Color.Black, blurRadius = 6f),
-        ),
-        maxLines = 1,
-        softWrap = false,
-    )
-    Text(
-        text = formattedDuration,
-        style = TextStyle(
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Normal,
-            color = tokens.inkSecondary,
-            fontFeatureSettings = "tnum",
-            shadow = Shadow(color = Color.Black, blurRadius = 6f),
-        ),
-        maxLines = 1,
-        softWrap = false,
-    )
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = formatDuration(currentSecond * 1_000L, padHours = padHours),
+            style = TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = tokens.ink,
+                fontFeatureSettings = "tnum",
+                shadow = Shadow(color = Color.Black, blurRadius = 6f),
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = formattedDuration,
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
+                color = tokens.inkSecondary,
+                fontFeatureSettings = "tnum",
+                shadow = Shadow(color = Color.Black, blurRadius = 6f),
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }
 
 /**

@@ -75,11 +75,11 @@ It is wired into the root `check` task and `:app:preBuild`, so it runs on `assem
 
 ## Release Gates
 
-Pre-release decisions that must be revisited before the first public release. This section records the decision, not a migration plan.
+Production invariants and schema rules enforced on public builds (`v1.0.0+`).
 
-| Gate | Current decision | Re-evaluate before |
+| Gate | Current invariant | Verified by |
 |---|---|---|
-| Room schema versioning | Pre-release builds keep `fallbackToDestructiveMigration`: no migrations are written, and any schema change may drop local playback history, progress, favorites and remote sources. | The first public release: enable `exportSchema`, add `v1 -> v2` migration coverage, or explicitly record that wiping data on the first public version is acceptable. |
+| Room schema migrations | Shipped builds start at schema `v3` (`exportSchema = true`). Destructive fallback applies only to pre-release `v1`/`v2` schemas and explicit downgrades; every `v3+` upgrade requires an explicit `Migration` and matching exported JSON under `core/database/schemas/`. | `GyroDatabaseMigrationTest` |
 
 ## Resolved Failures & Their Diagnostics
 
@@ -137,11 +137,10 @@ isn't".
 
 Backend selection (`render/frame.rs`):
 
-- `MPV_RENDERER_AUTO` (the default) tries `gpu-next` and falls back to `gpu` for that creation
-  only; the configured mode is untouched and the event is recorded as a fallback, not a failure.
-- An explicit backend never falls back. `getRenderBackendFailure` carries the mpv error so the UI
-  can offer a switch to `gpu`, and `getAttemptedRenderBackend` tells it which tier actually failed
-  — a `gpu-next` failure is the only one where "switch to gpu" means anything.
+- The selected backend (`gpu` by default, or `gpu-next`) is the only one tried; neither falls back
+  automatically. The backend snapshot carries the mpv error and attempted tier so the UI can
+  surface a failure and offer a switch to `gpu` after a `gpu-next` failure — the only case where
+  "switch to gpu" means anything.
 - `native_set_render_backend` only records the desired backend. It takes effect the next time a
   render context is created; a running session does not re-pick its EGL config, so a change that
   needs 10 extra bits applies on the next surface attach, not immediately.
@@ -162,4 +161,33 @@ HDR path:
 - Dolby Vision is never passed through: Profile 5 is ICtCp, which `vo_gpu` cannot convert cleanly
   (it would render with a strong purple/green tint), so DV sources play as tone-mapped SDR. That
   decision lives in `HdrOutputPlanner`, not in the geometry coordinator.
+
+### Direct-link video playback OOM via Coil network fetcher
+
+Status: resolved. Opening a direct `http(s)` video link (network link dialog, saved link, M3U entry)
+could exhaust the 256 MB Java heap within seconds; the crash surfaced on arbitrary threads
+(`Choreographer.onVsync`, `DefaultDispatcher-worker`) and repeated on every player/history visit.
+
+Root cause: `coil-network-okhttp` was added for OpenList `thumb` image URLs, and Coil 3's
+ServiceLoader registered its `NetworkFetcher` into every `ImageLoader` in the process. The local
+video thumbnail loader (`VideoThumbnailLoader`) and poster path (`DefaultThumbnailRepository.getArtwork`)
+were then handed the playing media's own URI; for a direct `http(s)` video that URL is the video
+stream, so Coil downloaded the whole body while looking for an image. HPROF dumps of the crash
+showed ~6,800 live 8 KB Okio segments and `coil3.network.NetworkFetcher` requests against the video
+URL.
+
+The fix:
+- `coil-network-okhttp` is gone; remote image thumbnails go through an explicit `RemoteThumbnailLoader`
+  whose `BoundedOkHttpNetworkClient` rejects non-image responses and caps bodies at 8 MB.
+- `VideoThumbnailLoader` has no network fetcher and allowlists only local media schemes
+  (`content`, `file`, `android.resource`, `asset`); `DefaultThumbnailRepository` refuses non-local
+  URIs for both frames and artwork.
+
+Notes for later:
+- `android.net.Uri` carries no notion of "local video frame" vs "remote image" vs "video stream";
+  any new thumbnail/poster path must go through one of the two loaders above instead of building
+  its own `ImageRequest`/`AsyncImage` with a media URI.
+- A direct `http(s)` video no longer gets a poster/notification artwork (placeholder only); if that
+  is ever wanted, use bounded range extraction or the first rendered frame, never Coil's generic
+  fetch.
 

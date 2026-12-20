@@ -2,6 +2,8 @@ package dev.gyro.core.data.repository
 
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.CustomOnlineSubtitleSource
+import dev.gyro.core.model.DanmakuConfig
+import dev.gyro.core.model.DanmakuDisplaySettings
 import dev.gyro.core.model.FolderId
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
@@ -51,12 +53,6 @@ interface SettingsRepository {
         updateSettings { it.copy(screenshotIncludeSubtitles = enabled) }
     suspend fun setSeekStepSeconds(seconds: Int): UserSettings
     suspend fun setDefaultHwdec(hwdec: String): UserSettings
-
-    /** Remembers that hardware decoding wedged the core on the current build of this device. */
-    suspend fun markHardwareDecodeWedged(): UserSettings
-
-    /** Clears the above, so the next launch tries hardware decoding again. */
-    suspend fun clearHardwareDecodeWedged(): UserSettings
     suspend fun setDefaultHwdec(mode: HwdecMode): UserSettings = setDefaultHwdec(mode.persistedKey)
     suspend fun setHdrOutputMode(mode: String): UserSettings
     suspend fun setHdrOutputMode(mode: HdrOutputMode): UserSettings = setHdrOutputMode(mode.persistedKey)
@@ -70,6 +66,8 @@ interface SettingsRepository {
     suspend fun setHighQualityRendering(enabled: Boolean): UserSettings
     suspend fun setInterpolation(enabled: Boolean): UserSettings
     suspend fun setRenderBackend(mode: RenderBackendMode): UserSettings
+    suspend fun setVerboseLogging(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(verboseLogging = enabled) }
     suspend fun setAudioPassthrough(enabled: Boolean): UserSettings
     suspend fun setStereoDownmix(enabled: Boolean): UserSettings
     suspend fun setAudioNormalizeDownmix(enabled: Boolean): UserSettings
@@ -224,7 +222,6 @@ interface SettingsRepository {
                 subtitleBackColor = preset.backColorHex.trim().ifBlank { current.subtitleBackColor },
             )
         }
-
     suspend fun updateAiSubtitleSettings(
         transform: (AiSubtitleSettings) -> AiSubtitleSettings,
     ): UserSettings = updateSettings { current ->
@@ -233,4 +230,32 @@ interface SettingsRepository {
 
     suspend fun setAiSubtitleEnabled(enabled: Boolean): UserSettings =
         updateAiSubtitleSettings { it.copy(enabled = enabled) }
+
+    suspend fun setDanmakuEnabled(enabled: Boolean): UserSettings =
+        updateSettings { it.copy(danmakuEnabled = enabled) }
+
+    suspend fun setDanmakuConfig(config: DanmakuConfig): UserSettings =
+        updateSettings {
+            it.copy(
+                danmakuConfig = DanmakuConfig(
+                    endpoint = config.endpoint.trim(),
+                    appId = config.appId.trim(),
+                    appSecret = config.appSecret.trim(),
+                ),
+            )
+        }
+
+    suspend fun updateDanmakuDisplay(
+        transform: (DanmakuDisplaySettings) -> DanmakuDisplaySettings,
+    ): UserSettings = updateSettings { current ->
+        val next = transform(current.danmakuDisplay)
+        current.copy(
+            danmakuDisplay = next.copy(
+                alpha = next.alpha.coerceIn(0.15f, 1.0f),
+                fontSizeSp = next.fontSizeSp.coerceIn(12f, 28f),
+                speedMultiplier = next.speedMultiplier.coerceIn(0.5f, 2.0f),
+                displayAreaRatio = next.displayAreaRatio.coerceIn(0.25f, 1.0f),
+            ),
+        )
+    }
 }

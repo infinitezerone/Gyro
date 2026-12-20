@@ -16,10 +16,19 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.engine.model.TrackInfo
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.PlayerScrubState
+import dev.gyro.feature.player.PlayerAudioSettingsPanelUiState
+import dev.gyro.feature.player.PlayerChaptersPanelUiState
+import dev.gyro.feature.player.PlayerMediaInfoStatsPanelUiState
+import dev.gyro.feature.player.PlayerPlaylistPanelUiState
+import dev.gyro.feature.player.PlayerSettingsHubUiState
+import dev.gyro.feature.player.PlayerSheetPanelStates
+import dev.gyro.feature.player.PlayerSpeedSettingsPanelUiState
+import dev.gyro.feature.player.PlayerSubtitleSettingsPanelUiState
+import dev.gyro.feature.player.PlayerVideoSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.component.sheet.PlayerSheetRoute
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
 import dev.gyro.feature.player.component.sheet.PlayerSettingsSheetContent
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -168,17 +177,18 @@ fun PlayerMediaInfoSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.STATS_INFO,
-            state = PlayerSheetUiState(
-                hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
-                hwdecMode = HwdecMode.HARDWARE_DIRECT,
-                fps = 23.976,
-                videoWidth = 1920,
-                videoHeight = 1080,
-                bitrateHistory = listOf(3_800_000L, 4_500_000L, 4_200_000L, 4_900_000L),
-                videoBitrate = 4_800_000L,
-                mediaInfo = sampleMediaInfo
+            panelStates = PlayerSheetPanelStates(
+                statsInfo = MutableStateFlow(
+                    PlayerMediaInfoStatsPanelUiState(
+                        hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
+                        videoWidth = 1920,
+                        videoHeight = 1080,
+                        mediaInfo = sampleMediaInfo,
+                    ),
+                ),
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -198,24 +208,29 @@ fun PlayerVideoSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.VIDEO,
-            state = PlayerSheetUiState(
-                currentResizeMode = ResizeMode.CROP,
-                shaderState = GlslShaderState(
-                    activeShaders = listOf(
-                        GlslShaderEntry(
-                            path = "/shaders/Anime4K_Upscale.glsl",
-                            displayName = "Anime4K_Upscale",
-                            requiresCopyBack = true,
-                        )
-                    )
+            panelStates = PlayerSheetPanelStates(
+                videoSettings = MutableStateFlow(
+                    PlayerVideoSettingsPanelUiState(
+                        currentResizeMode = ResizeMode.CROP,
+                        shaderState = GlslShaderState(
+                            activeShaders = listOf(
+                                GlslShaderEntry(
+                                    path = "/shaders/Anime4K_Upscale.glsl",
+                                    displayName = "Anime4K_Upscale",
+                                    requiresCopyBack = true,
+                                ),
+                            ),
+                        ),
+                        debandStrength = DebandStrength.MEDIUM,
+                        brightness = 15,
+                        contrast = 5,
+                        saturation = -10,
+                        hwdecMode = HwdecMode.HARDWARE_COPY,
+                    ),
                 ),
-                debandStrength = DebandStrength.MEDIUM,
-                brightness = 15,
-                contrast = 5,
-                saturation = -10,
-                hwdecMode = HwdecMode.HARDWARE_COPY,
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -239,18 +254,19 @@ fun PlayerSettingsHubPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.SETTINGS_HUB,
-            state = PlayerSheetUiState(
-                durationMs = 1_440_000L,
-                chapters = sampleChapters,
-                tracks = sampleTracks,
-                softwareVolume = 125.0,
-                hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
-                hwdecMode = HwdecMode.HARDWARE_DIRECT,
-                fps = 60.0,
-                videoWidth = 1920,
-                videoHeight = 1080
+            panelStates = PlayerSheetPanelStates(
+                settingsHub = MutableStateFlow(
+                    PlayerSettingsHubUiState(
+                        durationMs = 1_440_000L,
+                        tracks = sampleTracks,
+                        softwareVolume = 125.0,
+                        videoWidth = 1920,
+                        videoHeight = 1080,
+                    ),
+                ),
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -270,19 +286,20 @@ fun PlayerPlaylistSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.PLAYLIST,
-            state = PlayerSheetUiState(
-                playlist = listOf(
-                    dev.gyro.core.model.VideoMediaItem(1L, "content://1", "Episode 01 - The Beginning", 1440000L, 500000000L, 1920, 1080, 0L, "Season 1"),
-                    dev.gyro.core.model.VideoMediaItem(2L, "content://2", "Episode 02 - Into The Forest", 1500000L, 500000000L, 1920, 1080, 0L, "Season 1"),
-                    dev.gyro.core.model.VideoMediaItem(3L, "content://3", "Episode 03 - Discovery", 1480000L, 500000000L, 1920, 1080, 0L, "Season 1")
+            panelStates = PlayerSheetPanelStates(
+                playlist = MutableStateFlow(
+                    PlayerPlaylistPanelUiState(
+                        playlist = listOf(
+                            dev.gyro.core.model.VideoMediaItem(1L, "content://1", "Episode 01 - The Beginning", 1440000L, 500000000L, 1920, 1080, 0L, "Season 1"),
+                            dev.gyro.core.model.VideoMediaItem(2L, "content://2", "Episode 02 - Into The Forest", 1500000L, 500000000L, 1920, 1080, 0L, "Season 1"),
+                            dev.gyro.core.model.VideoMediaItem(3L, "content://3", "Episode 03 - Discovery", 1480000L, 500000000L, 1920, 1080, 0L, "Season 1"),
+                        ),
+                        currentPlaylistIndex = 0,
+                    ),
                 ),
-                currentPlaylistIndex = 0,
-                chapters = listOf(
-                    dev.gyro.core.model.ChapterInfo(0, "OP", 0L),
-                    dev.gyro.core.model.ChapterInfo(1, "Main Part", 90000L)
-                )
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -307,14 +324,18 @@ fun PlayerSubtitlesSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.SUBTITLES,
-            state = PlayerSheetUiState(
-                durationMs = 1_440_000L,
-                tracks = sampleTracks,
-                subDelaySec = 0.5,
-                subScale = 1.2,
-                subPos = 100L
+            panelStates = PlayerSheetPanelStates(
+                subtitleSettings = MutableStateFlow(
+                    PlayerSubtitleSettingsPanelUiState(
+                        tracks = sampleTracks,
+                        subDelaySec = 0.5,
+                        subScale = 1.2,
+                        subPos = 100L,
+                    ),
+                ),
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -339,14 +360,18 @@ fun PlayerAudioSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.AUDIO,
-            state = PlayerSheetUiState(
-                durationMs = 1_440_000L,
-                tracks = sampleTracks,
-                softwareVolume = 125.0,
-                nightMode = true,
-                audioDelaySec = -0.2
+            panelStates = PlayerSheetPanelStates(
+                audioSettings = MutableStateFlow(
+                    PlayerAudioSettingsPanelUiState(
+                        tracks = sampleTracks,
+                        softwareVolume = 125.0,
+                        nightMode = true,
+                        audioDelaySec = -0.2,
+                    ),
+                ),
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -366,8 +391,11 @@ fun PlayerSpeedSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.SPEED,
-            state = PlayerSheetUiState(currentSpeed = 1.25f),
-            callbacks = PlayerSheetCallbacks()
+            panelStates = PlayerSheetPanelStates(
+                speed = MutableStateFlow(PlayerSpeedSettingsPanelUiState(currentSpeed = 1.25f)),
+            ),
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -387,15 +415,24 @@ fun PlayerStatsSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.STATS_INFO,
-            state = PlayerSheetUiState(
-                hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
-                hwdecMode = HwdecMode.HARDWARE_DIRECT,
-                fps = 59.94,
-                droppedFrames = 3L,
-                videoWidth = 3840,
-                videoHeight = 2160
+            panelStates = PlayerSheetPanelStates(
+                statsInfo = MutableStateFlow(
+                    PlayerMediaInfoStatsPanelUiState(
+                        hwdec = HwdecMode.HARDWARE_DIRECT.persistedKey,
+                        videoWidth = 3840,
+                        videoHeight = 2160,
+                        mediaInfo = dev.gyro.core.model.MediaInfo(
+                            title = "Stats Preview",
+                            videoResolution = "3840 × 2160",
+                            videoFps = 59.94,
+                            droppedFrames = 3L,
+                            hwdecCurrent = HwdecMode.HARDWARE_DIRECT.persistedKey,
+                        ),
+                    ),
+                ),
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -560,13 +597,17 @@ fun PlayerChaptersSheetPreview() {
     ) {
         PlayerSettingsSheetContent(
             initialTab = PlayerSheetRoute.CHAPTERS,
-            state = PlayerSheetUiState(
-                chapters = sampleChapters,
-                currentChapterIndex = 2,
-                currentTimePosMs = 325_000L,
-                durationMs = 600_000L,
+            panelStates = PlayerSheetPanelStates(
+                chapters = MutableStateFlow(
+                    PlayerChaptersPanelUiState(
+                        chapters = sampleChapters,
+                        currentChapterIndex = 2,
+                        currentTimePosMs = 325_000L,
+                    ),
+                ),
             ),
-            callbacks = PlayerSheetCallbacks()
+            callbacks = PlayerSheetCallbacks(),
+            statsOverlayEnabled = false,
         )
     }
 }
@@ -622,4 +663,3 @@ fun PlayerFloatingPillsPreview() {
         )
     }
 }
-

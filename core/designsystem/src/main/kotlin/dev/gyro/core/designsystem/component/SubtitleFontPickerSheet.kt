@@ -46,6 +46,7 @@ fun SubtitleFontPickerSheet(
     selectedFamily: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val families = remember(fonts) {
         fonts.groupBy { it.familyName ?: subtitleFontDisplayName(it.fileName) }
@@ -62,6 +63,7 @@ fun SubtitleFontPickerSheet(
     GyroBottomSheet(
         title = stringResource(R.string.sub_font_family_title),
         onDismissRequest = onDismiss,
+        modifier = modifier,
     ) {
         Column(
             modifier = Modifier

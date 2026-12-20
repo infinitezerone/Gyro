@@ -25,16 +25,8 @@ object M3uPlaylistParser {
     private val GROUP_TITLE_REGEX = Regex("""group-title\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE)
 
     fun parse(content: String, baseUrl: String? = null): ParsedM3u {
-        val normalized = content.removePrefix("\uFEFF")
-        val lines = normalized.lineSequence().map { it.trim() }.toList()
-
-        val isHls = lines.any { line ->
-            line.startsWith("#EXT-X-TARGETDURATION", ignoreCase = true) ||
-                line.startsWith("#EXT-X-MEDIA-SEQUENCE", ignoreCase = true) ||
-                line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true) ||
-                line.startsWith("#EXT-X-PLAYLIST-TYPE", ignoreCase = true)
-        }
-        if (isHls) {
+        val lines = content.removePrefix("\uFEFF").lineSequence().map { it.trim() }.toList()
+        if (containsHlsTag(lines)) {
             return ParsedM3u(entries = emptyList(), isHlsMediaPlaylist = true)
         }
 
@@ -59,30 +51,13 @@ object M3uPlaylistParser {
                     pendingGroup = line.substringAfter(':').trim().takeIf { it.isNotEmpty() }
                 }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
-                    val opt = line.substringAfter(':').trim()
-                    val eq = opt.indexOf('=')
-                    if (eq > 0) {
-                        val key = opt.substring(0, eq).trim().lowercase()
-                        val value = opt.substring(eq + 1).trim()
-                        if (value.isNotEmpty()) {
-                            when (key) {
-                                "http-user-agent" -> pendingHeaders["User-Agent"] = value
-                                "http-referrer", "http-referer" -> pendingHeaders["Referer"] = value
-                            }
-                        }
-                    }
+                    parseExtVlcOpt(line, pendingHeaders)
                 }
                 line.startsWith("#") -> Unit
                 else -> {
-                    val resolvedUrl = resolveUrl(line, resolvedBaseUri)
-                    if (resolvedUrl != null) {
-                        val title = pendingTitle?.takeIf { it.isNotBlank() }
-                            ?: MediaUrlTitleExtractor.extractFromUrl(resolvedUrl)
-                            ?: resolvedUrl.substringAfterLast('/').substringBefore('?')
-                                .takeIf { it.isNotBlank() }
-                            ?: "Stream ${entries.size + 1}"
+                    resolveUrl(line, resolvedBaseUri)?.let { resolvedUrl ->
                         entries += M3uEntry(
-                            title = title,
+                            title = resolveEntryTitle(pendingTitle, resolvedUrl, entries.size),
                             url = resolvedUrl,
                             groupTitle = pendingGroup,
                             httpHeaders = pendingHeaders.toMap(),
@@ -97,6 +72,36 @@ object M3uPlaylistParser {
 
         return ParsedM3u(entries = entries, isHlsMediaPlaylist = false)
     }
+
+    private fun containsHlsTag(lines: List<String>): Boolean = lines.any { line ->
+        line.startsWith("#EXT-X-TARGETDURATION", ignoreCase = true) ||
+            line.startsWith("#EXT-X-MEDIA-SEQUENCE", ignoreCase = true) ||
+            line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true) ||
+            line.startsWith("#EXT-X-PLAYLIST-TYPE", ignoreCase = true)
+    }
+
+    private fun parseExtVlcOpt(line: String, headers: MutableMap<String, String>) {
+        val opt = line.substringAfter(':').trim()
+        val eq = opt.indexOf('=')
+        if (eq <= 0) return
+        val key = opt.substring(0, eq).trim().lowercase()
+        val value = opt.substring(eq + 1).trim()
+        if (value.isEmpty()) return
+        when (key) {
+            "http-user-agent" -> headers["User-Agent"] = value
+            "http-referrer", "http-referer" -> headers["Referer"] = value
+        }
+    }
+
+    private fun resolveEntryTitle(
+        pendingTitle: String?,
+        resolvedUrl: String,
+        entryCount: Int,
+    ): String =
+        pendingTitle?.takeIf { it.isNotBlank() }
+            ?: MediaUrlTitleExtractor.extractFromUrl(resolvedUrl)
+            ?: resolvedUrl.substringAfterLast('/').substringBefore('?').takeIf { it.isNotBlank() }
+            ?: "Stream ${entryCount + 1}"
 
     private fun parseExtInf(line: String): Pair<String?, String?> {
         val commaIndex = findMetadataCommaIndex(line)

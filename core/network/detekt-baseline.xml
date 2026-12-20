@@ -1,8 +1,0 @@
-<?xml version="1.0" ?>
-<SmellBaseline>
-  <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>CyclomaticComplexMethod:SubtitleDownloadHelper.kt:SubtitleDownloadHelper$fun downloadUrlToFile: Boolean</ID>
-    <ID>NestedBlockDepth:SubtitleDownloadHelper.kt:SubtitleDownloadHelper$fun downloadUrlToFile: Boolean</ID>
-  </CurrentIssues>
-</SmellBaseline>

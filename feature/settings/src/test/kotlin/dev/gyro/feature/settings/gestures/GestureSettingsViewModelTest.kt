@@ -1,5 +1,6 @@
 package dev.gyro.feature.settings.gestures
 
+import androidx.lifecycle.ViewModelStore
 import dev.gyro.core.data.repository.DefaultSettingsRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.datastore.UserSettingsDataStoreFactory
@@ -9,8 +10,9 @@ import dev.gyro.core.model.UserSettings
 import dev.gyro.core.testing.util.MainDispatcherRule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -31,10 +33,15 @@ class GestureSettingsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val scopes = mutableListOf<CoroutineScope>()
+    private val viewModelStore = ViewModelStore()
 
     @After
     fun tearDown() {
-        scopes.forEach { it.cancel() }
+        viewModelStore.clear()
+        runBlocking {
+            scopes.forEach { it.coroutineContext[Job]?.cancelAndJoin() }
+        }
+        scopes.clear()
     }
 
     private fun createViewModel(
@@ -50,7 +57,9 @@ class GestureSettingsViewModelTest {
             repo.updateSettings { initial }
             repo.settings.first { it == initial }
         }
-        return Pair(GestureSettingsViewModel(repo), repo)
+        val vm = GestureSettingsViewModel(repo)
+        viewModelStore.put("vm_${scopes.size}", vm)
+        return Pair(vm, repo)
     }
 
     private fun currentSettings(repo: SettingsRepository): UserSettings =

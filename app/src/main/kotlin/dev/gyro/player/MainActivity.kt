@@ -91,7 +91,15 @@ class MainActivity : AppCompatActivity() {
             ),
         )
         applyEdgeToEdge(themeSettings.darkTheme)
+        observeThemeSettings { themeSettings = it }
+        configureDisplayCutout()
 
+        setContent {
+            MainActivityRoot(themeSettings = themeSettings)
+        }
+    }
+
+    private fun observeThemeSettings(onThemeChanged: (ThemeSettings) -> Unit) {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(
@@ -110,13 +118,15 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                     .distinctUntilChanged()
-                    .onEach { themeSettings = it }
+                    .onEach(onThemeChanged)
                     .map { it.darkTheme }
                     .distinctUntilChanged()
                     .collect(::applyEdgeToEdge)
             }
         }
+    }
 
+    private fun configureDisplayCutout() {
         // Extend completely into display cutout (camera hole) in both portrait and landscape
         window.attributes.layoutInDisplayCutoutMode =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -124,97 +134,94 @@ class MainActivity : AppCompatActivity() {
             } else {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
+    }
 
-        setContent {
-            val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    @androidx.compose.runtime.Composable
+    private fun MainActivityRoot(themeSettings: ThemeSettings) {
+        val sessionInfo by viewModel.sessionInfo.collectAsStateWithLifecycle()
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-            val appState = rememberGyroAppState(
-                initialSessionActive = sessionInfo.isActive,
-                initialActiveUri = sessionInfo.activeUri,
-                // The external request was parsed in onCreate/onNewIntent, before composition:
-                // making the player the start destination skips the library entirely on this path.
-                initialExternalUri = externalRequest?.primaryUri,
-            )
+        val appState = rememberGyroAppState(
+            initialSessionActive = sessionInfo.isActive,
+            initialActiveUri = sessionInfo.activeUri,
+            // The external request was parsed in onCreate/onNewIntent, before composition:
+            // making the player the start destination skips the library entirely on this path.
+            initialExternalUri = externalRequest?.primaryUri,
+        )
 
-            // A video handed to us by another app: load it and show the player, exactly like
-            // tapping it in the library.
-            LaunchedEffect(externalRequest) {
-                val request = externalRequest ?: return@LaunchedEffect
-                externalRequest = null
-                viewModel.onExternalRequest(request)
-                appState.navigateToPlayer(request.primaryUri)
-            }
+        // A video handed to us by another app: load it and show the player, exactly like
+        // tapping it in the library.
+        LaunchedEffect(externalRequest) {
+            val request = externalRequest ?: return@LaunchedEffect
+            externalRequest = null
+            viewModel.onExternalRequest(request)
+            appState.navigateToPlayer(request.primaryUri)
+        }
 
-
-            var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }
-            LaunchedEffect(sessionInfo.isActive) {
-                if (wasSessionActive && !sessionInfo.isActive) {
-                    if (!appState.removePlayerScreens()) {
-                        finish()
-                    }
-                }
-                wasSessionActive = sessionInfo.isActive
-            }
-
-            // Restoration guard only: a session that is active while no Player destination exists
-            // (e.g. restored state that no longer shows the player) must not outlive its UI. Runtime
-            // exits are detected by the player entry's disposal in GyroNavDisplay, which happens after
-            // the pop transition instead of on its first frame.
-            LaunchedEffect(Unit) {
-                if (viewModel.sessionInfo.value.isActive && !appState.isPlayerOnStack) {
-                    viewModel.onPlayerDestinationRemoved()
+        var wasSessionActive by remember { mutableStateOf(sessionInfo.isActive) }
+        LaunchedEffect(sessionInfo.isActive) {
+            if (wasSessionActive && !sessionInfo.isActive) {
+                if (!appState.removePlayerScreens()) {
+                    finish()
                 }
             }
+            wasSessionActive = sessionInfo.isActive
+        }
 
-            GyroThemeRevealHost(
-                themeKey = themeSettings,
-                isDark = themeSettings.darkTheme,
+        // Restoration guard only: a session that is active while no Player destination exists
+        // (e.g. restored state that no longer shows the player) must not outlive its UI. Runtime
+        // exits are detected by the player entry's disposal in GyroNavDisplay, which happens after
+        // the pop transition instead of on its first frame.
+        LaunchedEffect(Unit) {
+            if (viewModel.sessionInfo.value.isActive && !appState.isPlayerOnStack) {
+                viewModel.onPlayerDestinationRemoved()
+            }
+        }
+
+        GyroThemeRevealHost(
+            themeKey = themeSettings,
+            isDark = themeSettings.darkTheme,
+        ) {
+            GyroTheme(
+                darkTheme = themeSettings.darkTheme,
+                dynamicColor = themeSettings.dynamicColor,
             ) {
-                GyroTheme(
-                    darkTheme = themeSettings.darkTheme,
-                    dynamicColor = themeSettings.dynamicColor,
-                ) {
-                    GyroBottomSheetHost {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = GyroColors.Background
-                            ) {
-                                if (uiState is MainActivityUiState.Success) {
-                                    GyroNavDisplay(
-                                        appState = appState,
-                                        viewModel = viewModel,
-                                        onFinish = {
-                                            // Root-level Back on an external-start stack finishes the
-                                            // Activity without popping the Player entry, so the entry's
-                                            // disposal guard never fires and the session would survive
-                                            // into the next launch. End it here explicitly; idempotent.
-                                            viewModel.onPlayerDestinationRemoved()
-                                            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                            }
-                                            finish()
-                                        },
-                                        onPlayerExited = {
-                                            viewModel.onPlayerDestinationRemoved()
-                                            if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-                                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(modifier = Modifier.fillMaxSize())
-                                }
+                GyroBottomSheetHost {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = GyroColors.Background
+                        ) {
+                            if (uiState is MainActivityUiState.Success) {
+                                GyroNavDisplay(
+                                    appState = appState,
+                                    viewModel = viewModel,
+                                    onFinish = {
+                                        // Root-level Back on an external-start stack finishes the
+                                        // Activity without popping the Player entry, so the entry's
+                                        // disposal guard never fires and the session would survive
+                                        // into the next launch. End it here explicitly; idempotent.
+                                        viewModel.onPlayerDestinationRemoved()
+                                        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                        }
+                                        finish()
+                                    },
+                                    onPlayerExited = {
+                                        viewModel.onPlayerDestinationRemoved()
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize())
                             }
-                            GyroSnackbarHost(
-                                hostState = LocalSnackbarHostState.current,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .offset(y = SnackbarCenterOffset),
-                            )
                         }
+                        GyroSnackbarHost(
+                            hostState = LocalSnackbarHostState.current,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .offset(y = SnackbarCenterOffset),
+                        )
                     }
                 }
             }

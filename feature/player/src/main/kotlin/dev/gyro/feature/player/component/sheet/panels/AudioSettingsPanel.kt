@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.AudioNormalizeDownmixSwitchRow
 import dev.gyro.core.designsystem.component.AudioPassthroughSwitchRow
+import dev.gyro.core.designsystem.component.rememberAudioPassthroughSubtitle
 import dev.gyro.core.designsystem.component.EqualizerControlSection
 import dev.gyro.core.designsystem.component.GyroActionRow
 import dev.gyro.core.designsystem.component.GyroFineTuneSliderRow
@@ -40,7 +41,7 @@ import dev.gyro.core.model.MpvConfig
 import dev.gyro.core.model.time.formatDuration
 import dev.gyro.engine.model.TrackType
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerAudioSettingsPanelUiState
 import dev.gyro.feature.player.component.sheet.common.DelayCalibrationBlock
 import dev.gyro.feature.player.component.sheet.common.EmptyTrackNotice
 import dev.gyro.feature.player.component.sheet.common.SheetSectionHeader
@@ -53,7 +54,7 @@ import kotlin.math.round
  */
 @Composable
 internal fun AudioSettingsPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerAudioSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val activeAudioMpvKeys = remember(state.mpvConfOverriddenKeys) {
@@ -117,8 +118,13 @@ internal fun AudioSettingsPanelContent(
                     onCheckedChange = callbacks.onSetAudioNormalizeDownmix,
                 )
                 GyroGroupDivider()
+                val passthroughSubtitle = rememberAudioPassthroughSubtitle(
+                    enabled = state.audioPassthrough,
+                    status = state.passthroughStatus,
+                )
                 AudioPassthroughSwitchRow(
                     checked = state.audioPassthrough,
+                    subtitle = passthroughSubtitle,
                     onCheckedChange = callbacks.onToggleAudioPassthrough,
                 )
             }
@@ -128,7 +134,7 @@ internal fun AudioSettingsPanelContent(
 
 @Composable
 private fun AudioTracksSection(
-    state: PlayerSheetUiState,
+    state: PlayerAudioSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -165,7 +171,7 @@ private fun AudioTracksSection(
 
 @Composable
 private fun SoftwareVolumeCard(
-    state: PlayerSheetUiState,
+    state: PlayerAudioSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val roundedVolume = round(state.softwareVolume).toInt()

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -29,10 +30,11 @@ data class FavoriteFolderOption(
 fun GyroNameInputDialog(
     title: String,
     hint: String,
-    initialText: String = "",
-    validate: ((String) -> String?)? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialText: String = "",
+    validate: ((String) -> String?)? = null,
 ) {
     var text by remember(initialText) { mutableStateOf(initialText) }
     val trimmed = text.trim()
@@ -40,6 +42,7 @@ fun GyroNameInputDialog(
     val canSubmit = trimmed.isNotEmpty() && errorText == null
     GyroAlertDialog(
         onDismissRequest = onDismiss,
+        modifier = modifier,
         title = { Text(title, style = GyroTypography.DialogTitle) },
         text = {
             GyroTextField(

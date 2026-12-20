@@ -66,18 +66,19 @@ fun subtitleFontDisplayName(fileName: String): String =
 fun subtitleFontFormat(fileName: String): String =
     fileName.substringAfterLast('.', "").uppercase(Locale.ROOT)
 
+private val VALID_SFNT_MAGICS: Set<Int> = setOf(
+    0x00010000, // TrueType (.ttf)
+    0x4F54544F, // OTTO (.otf)
+    0x74746366, // ttcf (.ttc/.otc)
+    0x74727565, // true (Apple TrueType)
+    0x74797031, // typ1 (PostScript SFNT)
+)
+
 fun hasValidFontHeader(header: ByteArray, length: Int): Boolean {
     if (length < 4 || header.size < 4) return false
-    val b0 = header[0].toInt() and 0xFF
-    val b1 = header[1].toInt() and 0xFF
-    val b2 = header[2].toInt() and 0xFF
-    val b3 = header[3].toInt() and 0xFF
-    return when {
-        b0 == 0x00 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00 -> true // TrueType (.ttf)
-        b0 == 0x4F && b1 == 0x54 && b2 == 0x54 && b3 == 0x4F -> true // OTTO (.otf)
-        b0 == 0x74 && b1 == 0x74 && b2 == 0x63 && b3 == 0x66 -> true // ttcf (.ttc/.otc)
-        b0 == 0x74 && b1 == 0x72 && b2 == 0x75 && b3 == 0x65 -> true // true (Apple TrueType)
-        b0 == 0x74 && b1 == 0x79 && b2 == 0x70 && b3 == 0x31 -> true // typ1 (PostScript SFNT)
-        else -> false
-    }
+    val magic = ((header[0].toInt() and 0xFF) shl 24) or
+        ((header[1].toInt() and 0xFF) shl 16) or
+        ((header[2].toInt() and 0xFF) shl 8) or
+        (header[3].toInt() and 0xFF)
+    return magic in VALID_SFNT_MAGICS
 }

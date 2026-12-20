@@ -398,5 +398,24 @@ class TrackAndChapterManagerTest {
         assertTrue(tracks.first { it.id == 2 }.isSelected)
     }
 
+    @Test
+    fun missingSubtitleFonts_deduplicatesAndClearsOnTrackSwitchOrEnd() {
+        manager.onEvent(dev.gyro.engine.MpvEvent.MissingSubtitleFont("Source Han Sans SC"))
+        manager.onEvent(dev.gyro.engine.MpvEvent.MissingSubtitleFont("source han sans sc"))
+        manager.onEvent(dev.gyro.engine.MpvEvent.MissingSubtitleFont("FZLanTingHeiS-R-GB"))
+        manager.onEvent(dev.gyro.engine.MpvEvent.MissingSubtitleFont("   "))
+
+        assertEquals(listOf("Source Han Sans SC", "FZLanTingHeiS-R-GB"), manager.missingSubtitleFonts.value)
+
+        manager.selectTrack(TrackType.SUBTITLE, 2)
+        assertEquals(emptyList<String>(), manager.missingSubtitleFonts.value)
+
+        manager.onEvent(dev.gyro.engine.MpvEvent.MissingSubtitleFont("Arial"))
+        assertEquals(listOf("Arial"), manager.missingSubtitleFonts.value)
+
+        manager.onEvent(dev.gyro.engine.MpvEvent.Lifecycle(dev.gyro.engine.MpvNativeBridge.Event.END_FILE))
+        assertEquals(emptyList<String>(), manager.missingSubtitleFonts.value)
+    }
+
     // endregion
 }

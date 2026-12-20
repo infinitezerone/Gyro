@@ -33,48 +33,55 @@ internal object SubtitleDownloadHelper {
     ): Boolean {
         val url = rawUrl.trim().toHttpUrlOrNull() ?: return false
         if (url.scheme != "http" && url.scheme != "https") return false
+        if (!ensureParentDir(targetFile)) return false
 
-        val parent = targetFile.parentFile
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            return false
-        }
-
-        val tempFile = File(parent ?: targetFile.absoluteFile.parentFile, "${targetFile.name}.part")
+        val tempFile = File(targetFile.parentFile ?: targetFile.absoluteFile.parentFile, "${targetFile.name}.part")
         return try {
-            val request = Request.Builder().url(url).get().build()
-            val rawBytes = httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return false
-                val body = response.body ?: return false
-                if (body.contentLength() > MAX_SUBTITLE_BYTES) return false
-
-                val bufferOut = ByteArrayOutputStream()
-                var totalRead = 0L
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        totalRead += read
-                        if (totalRead > MAX_SUBTITLE_BYTES) return false
-                        bufferOut.write(buffer, 0, read)
-                    }
-                }
-                bufferOut.toByteArray()
-            }
-
+            val rawBytes = fetchBoundedBytes(httpClient, url) ?: return false
             val processedBytes = finalizeSubtitleBytes(rawBytes, episodeHint) ?: return false
             if (processedBytes.isEmpty()) return false
-
-            tempFile.writeBytes(processedBytes)
-            if (targetFile.exists()) targetFile.delete()
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
+            writeTempAndPromote(tempFile, targetFile, processedBytes)
             targetFile.exists() && targetFile.length() > 0L
         } catch (_: Throwable) {
             tempFile.delete()
             false
+        }
+    }
+
+    private fun ensureParentDir(targetFile: File): Boolean {
+        val parent = targetFile.parentFile ?: return true
+        return parent.exists() || parent.mkdirs()
+    }
+
+    private fun fetchBoundedBytes(httpClient: OkHttpClient, url: okhttp3.HttpUrl): ByteArray? {
+        val request = Request.Builder().url(url).get().build()
+        return httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body ?: return null
+            if (body.contentLength() > MAX_SUBTITLE_BYTES) return null
+
+            val bufferOut = ByteArrayOutputStream()
+            var totalRead = 0L
+            body.byteStream().use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    totalRead += read
+                    if (totalRead > MAX_SUBTITLE_BYTES) return null
+                    bufferOut.write(buffer, 0, read)
+                }
+            }
+            bufferOut.toByteArray()
+        }
+    }
+
+    private fun writeTempAndPromote(tempFile: File, targetFile: File, bytes: ByteArray) {
+        tempFile.writeBytes(bytes)
+        if (targetFile.exists()) targetFile.delete()
+        if (!tempFile.renameTo(targetFile)) {
+            tempFile.copyTo(targetFile, overwrite = true)
+            tempFile.delete()
         }
     }
 

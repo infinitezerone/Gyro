@@ -37,10 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class FakeMpvNativeBridge(
     @Volatile var isZeroCopySafeResult: Boolean = true,
     @Volatile var gpuRendererResult: String = "Adreno (TM) 750",
-    @Volatile var coreResponsive: Boolean = true,
 ) : MpvNativeBridge {
-
-    override fun probeCoreResponsive(timeoutMs: Long): Boolean = coreResponsive
 
     // Deliberately NOT the production MpvEventPipeline: the production pipeline pumps events
     // off a merge map on real dispatchers, which would make every emit* below asynchronous and
@@ -210,8 +207,6 @@ class FakeMpvNativeBridge(
     /** 与 [renderBackendFailureResult] 配对：失败时实际尝试的档位（2 = 从未尝试）。 */
     @Volatile
     var attemptedRenderBackendResult: Int = 2
-    @Volatile
-    var renderBackendFallbackResult: Boolean = false
 
     override fun getRenderBackendFailure(): Int = renderBackendFailureResult
 
@@ -220,7 +215,6 @@ class FakeMpvNativeBridge(
         active = renderBackendResult,
         attempted = attemptedRenderBackendResult,
         errorCode = renderBackendFailureResult,
-        fellBack = renderBackendFallbackResult,
         contextReady = renderContextReady,
     )
 

@@ -1,0 +1,8 @@
+v1.0.6-beta.1:
+- New DLNA casting: LAN device discovery, remote playback/seek/volume controls, subtitles, and renderer-supported format display
+- Local backup/restore and WebDAV cloud backup with optional passphrase encryption
+- New danmaku: local XML, opt-in online matching/search, timeline offset, and display filters
+- Diagnostics log export and GitHub issue reporting, plus audio passthrough negotiated from the active output device
+- Gallery frame stepping, per-file secondary/external subtitle memory, missing-font prompts and live font reload
+- Redesigned storage management, thumbnail disk caching, and playback stability fixes
+- Explicit gpu / gpu-next backends only; fixed landscape orientation remaining after leaving the player

@@ -40,7 +40,6 @@ import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import dev.gyro.core.testing.rules.MockUriRule
 import dev.gyro.engine.GyroPlayerEngine
 import dev.gyro.engine.MpvNativeBridge
-import dev.gyro.engine.model.NoProgressCause
 import dev.gyro.engine.model.PlaybackError
 import dev.gyro.engine.model.PlaybackFact
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -657,135 +656,6 @@ class DomainUseCasesTest {
     }
 
     @Test
-    fun testAWedgedCoreIsReportedAsUnrecoverableButAMissingPictureIsNot() = runCaseTest {
-        val holder = PlaybackSessionStateHolder()
-        holder.setSessionActive(true)
-        val events = mutableListOf<PlaybackSessionEvent>()
-        val collector = launch { holder.events.collect { events += it } }
-        runCurrent()
-
-        val uri = TestUri("file:///test/wedged.mkv")
-        fun snapshot(error: PlaybackError) = PlaybackSnapshot(
-            playbackState = PlaybackState.ERROR,
-            currentUri = uri,
-            hwdecCurrent = "mediacodec",
-            error = error,
-        )
-
-        // No picture: the core still answers, so the answer is a decoder change, not a process exit.
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
-            snapshot = snapshot(
-                PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec")
-            ),
-            currentTimePosMs = 0L,
-            reloadUri = { _, _, _, _, _ -> },
-            reloadRawTarget = { },
-        )
-        runCurrent()
-        assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
-
-        // No data while core is still alive: timeout/demux error, never kills the process.
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec"),
-            snapshot = snapshot(
-                PlaybackError.NoProgress(NoProgressCause.NO_DATA, 10_000L, "mediacodec")
-            ),
-            currentTimePosMs = 0L,
-            reloadUri = { _, _, _, _, _ -> },
-            reloadRawTarget = { },
-        )
-        runCurrent()
-        assertTrue(events.none { it is PlaybackSessionEvent.EngineUnrecoverable })
-        assertTrue(holder.failureReason.value is PlaybackFailureReason.DemuxError)
-
-        // Core failed liveness probe before any file loaded: abort process without poisoning
-        // device hardware-decode capability.
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(
-                NoProgressCause.CORE_UNRESPONSIVE,
-                10_000L,
-                "mediacodec",
-                wedgedUnderHardware = false,
-            ),
-            snapshot = snapshot(
-                PlaybackError.NoProgress(
-                    NoProgressCause.CORE_UNRESPONSIVE,
-                    10_000L,
-                    "mediacodec",
-                    wedgedUnderHardware = false,
-                )
-            ),
-            currentTimePosMs = 0L,
-            reloadUri = { _, _, _, _, _ -> },
-            reloadRawTarget = { },
-        )
-        runCurrent()
-        assertTrue(events.contains(PlaybackSessionEvent.EngineUnrecoverable(markHardwareWedged = false)))
-        assertTrue(holder.failureReason.value is PlaybackFailureReason.PlayerUnresponsive)
-
-        // Core failed liveness probe while hardware decoding an opened file: mark hardware wedged.
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(
-                NoProgressCause.CORE_UNRESPONSIVE,
-                10_000L,
-                "mediacodec",
-                wedgedUnderHardware = true,
-            ),
-            snapshot = snapshot(
-                PlaybackError.NoProgress(
-                    NoProgressCause.CORE_UNRESPONSIVE,
-                    10_000L,
-                    "mediacodec",
-                    wedgedUnderHardware = true,
-                )
-            ),
-            currentTimePosMs = 0L,
-            reloadUri = { _, _, _, _, _ -> },
-            reloadRawTarget = { },
-        )
-        runCurrent()
-        assertTrue(events.contains(PlaybackSessionEvent.EngineUnrecoverable(markHardwareWedged = true)))
-
-        collector.cancel()
-    }
-
-    @Test
-    fun testNoPictureUnderHardwareReportsCodecCrashWithoutAutoFallback() = runCaseTest {
-        val holder = PlaybackSessionStateHolder()
-        holder.setSessionActive(true)
-
-        val events = mutableListOf<PlaybackSessionEvent>()
-        val collector = backgroundScope.launch { holder.events.collect { events.add(it) } }
-        runCurrent()
-
-        val uri = TestUri("content://media/external/video/media/hw_fail")
-        var reloads = 0
-
-        val blindSnapshot = PlaybackSnapshot(
-            playbackState = PlaybackState.ERROR,
-            currentUri = uri,
-            hwdecCurrent = "mediacodec",
-            error = PlaybackError.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
-        )
-
-        holder.onEngineFact(
-            fact = PlaybackFact.NoProgress(NoProgressCause.NO_PICTURE, 6_000L, "mediacodec"),
-            snapshot = blindSnapshot,
-            currentTimePosMs = 0L,
-            reloadUri = { _, _, _, _, _ -> reloads++ },
-            reloadRawTarget = { },
-        )
-        runCurrent()
-
-        assertEquals(0, reloads)
-        assertTrue(events.any { it is PlaybackSessionEvent.ErrorOccurred && it.reason is PlaybackFailureReason.CodecCrash })
-        assertTrue(holder.failureReason.value is PlaybackFailureReason.CodecCrash)
-
-        collector.cancel()
-    }
-
-    @Test
     fun testReloadWithoutExplicitHeadersReusesTheSessionHeaders() = runCaseTest {
         val session = buildSession()
         val uri = TestUri("https://cdn.example.com/protected.mp4")
@@ -1276,7 +1146,7 @@ class DomainUseCasesTest {
     }
 
     @Test
-    fun testExplicitSoftwareRetryAfterNoPictureReloadsAndAttachesCompanionSubtitles() = runCaseTest {
+    fun testExplicitSoftwareRetryAfterErrorReloadsAndAttachesCompanionSubtitles() = runCaseTest {
         val subUri = TestUri("content://subs/ep1.srt")
         val trackingSubRepo = object : SubtitleRepository {
             override suspend fun findCompanionSubtitles(videoUri: Uri, videoDisplayName: String?): List<Uri> =
@@ -1300,15 +1170,10 @@ class DomainUseCasesTest {
             session.load(PlaybackSource.Single(uri = uri, displayTitle = "Ep 1"))
             runCurrent()
 
-            fakeBridge.emitPropertyFlag("pause", false)
-            fakeBridge.emitFileLoaded()
+            fakeBridge.emitEndFile(reason = MpvNativeBridge.EndReason.ERROR)
             runCurrent()
 
-            advanceTimeBy(7_000L)
-            runCurrent()
-
-            // NO_PICTURE never auto-downgrades: surfaces CodecCrash and waits for explicit user action.
-            assertTrue(sessionStateHolder.failureReason.value is PlaybackFailureReason.CodecCrash)
+            assertTrue(sessionStateHolder.failureReason.value is PlaybackFailureReason.DemuxError)
             assertEquals(1, fakeBridge.findCommands("loadfile").size)
 
             session.setHwdec(HwdecMode.SOFTWARE)

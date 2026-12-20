@@ -16,7 +16,7 @@ import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.model.PlaybackSpeed
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
-import dev.gyro.feature.player.component.sheet.PlayerSheetUiState
+import dev.gyro.feature.player.PlayerSpeedSettingsPanelUiState
 import kotlin.math.abs
 
 /**
@@ -24,7 +24,7 @@ import kotlin.math.abs
  */
 @Composable
 internal fun SpeedSettingsPanelContent(
-    state: PlayerSheetUiState,
+    state: PlayerSpeedSettingsPanelUiState,
     callbacks: PlayerSheetCallbacks,
 ) {
     val isModified = abs(state.currentSpeed - 1.0f) >= 0.01f

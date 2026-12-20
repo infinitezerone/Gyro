@@ -1,7 +1,5 @@
 package dev.gyro.feature.remote
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,17 +33,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gyro.core.designsystem.R
+import dev.gyro.core.designsystem.component.GyroFloatingMenu
+import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroGroupDivider
+import dev.gyro.core.designsystem.component.GyroNavigationRow
 import dev.gyro.core.designsystem.component.GyroSettingsGroup
 import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.component.GyroToolbarPillButton
@@ -54,13 +53,18 @@ import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.DiscoveredSmbHost
 import dev.gyro.core.model.RemoteSourceType
-import kotlin.math.ceil
 
-/** 各协议展示元数据；新增 RemoteSourceType 枚举值时在此补齐三行即可接入选择器与设备列表（穷尽 when 编译器强制）。 */
+/** 各协议展示元数据；新增 RemoteSourceType 时在此补齐 label、description 与 icon。 */
 private fun RemoteSourceType.labelRes(): Int = when (this) {
     RemoteSourceType.SMB -> R.string.remote_type_smb
     RemoteSourceType.WEBDAV -> R.string.remote_type_webdav
     RemoteSourceType.OPENLIST -> R.string.remote_type_openlist
+}
+
+private fun RemoteSourceType.descriptionRes(): Int = when (this) {
+    RemoteSourceType.SMB -> R.string.remote_type_smb_desc
+    RemoteSourceType.WEBDAV -> R.string.remote_type_webdav_desc
+    RemoteSourceType.OPENLIST -> R.string.remote_type_openlist_desc
 }
 
 @Composable
@@ -70,59 +74,54 @@ private fun RemoteSourceType.icon(): ImageVector = when (this) {
     RemoteSourceType.OPENLIST -> GyroIcons.CloudOutline
 }
 
+/**
+ * 新建服务器时的网络源类型下拉选择。
+ *
+ * 当前类型、图标和说明常驻显示；点击整行后用统一浮岛菜单展开 SMB / WebDAV / OpenList。
+ * 切换类型会重排下方整组认证和路径字段，因此不把三种协议做成常驻的等宽分段按钮。
+ */
 @Composable
-internal fun ProtocolSegmentedSelector(
+internal fun ProtocolDropdownSelector(
     selectedType: RemoteSourceType,
     onSelectType: (RemoteSourceType) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // 统一分段样式：任意协议数量都是等宽分段，超过 3 个时自动均衡换行（不因数量切换风格）
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(GyroColors.SurfaceVariant.copy(alpha = 0.7f))
-                .padding(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        GyroNavigationRow(
+            title = stringResource(R.string.remote_type_selector_label),
+            value = stringResource(selectedType.labelRes()),
+            subtitle = stringResource(selectedType.descriptionRes()),
+            icon = selectedType.icon(),
+            showChevron = false,
+            badge = {
+                Icon(
+                    imageVector = GyroIcons.UnfoldMore,
+                    contentDescription = null,
+                    tint = GyroColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            onClick = { expanded = true },
+        )
+        GyroFloatingMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            minWidth = 220.dp,
+            maxWidth = 280.dp,
         ) {
-            segmentRows(RemoteSourceType.entries, maxPerRow = 3).forEach { rowTypes ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    rowTypes.forEach { type ->
-                        ProtocolSegmentItem(
-                            type = type,
-                            selected = type == selectedType,
-                            onSelectType = onSelectType,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+            RemoteSourceType.entries.forEach { type ->
+                GyroFloatingMenuItem(
+                    label = stringResource(type.labelRes()),
+                    leadingIcon = type.icon(),
+                    selected = type == selectedType,
+                    onClick = {
+                        expanded = false
+                        onSelectType(type)
+                    },
+                )
             }
         }
     }
-}
-
-/**
- * 将协议列表均衡拆成每行最多 [maxPerRow] 个的分段行（如 5 个 → 3+2），
- * 保证任意数量下都是同一套等宽分段样式，仅按数量换行。
- */
-private fun <T> segmentRows(items: List<T>, maxPerRow: Int): List<List<T>> {
-    if (items.size <= maxPerRow) return listOf(items)
-    val rowCount = ceil(items.size / maxPerRow.toDouble()).toInt()
-    val base = items.size / rowCount
-    val extra = items.size % rowCount
-    val rows = mutableListOf<List<T>>()
-    var start = 0
-    repeat(rowCount) { row ->
-        val count = base + if (row < extra) 1 else 0
-        rows += items.subList(start, start + count)
-        start += count
-    }
-    return rows
 }
 
 /** 编辑模式下的协议只读展示行：信息保留、不可切换（换协议请通过「添加服务器」新建）。 */
@@ -154,51 +153,6 @@ internal fun ProtocolReadOnlyRow(type: RemoteSourceType) {
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = GyroColors.TextPrimary,
-        )
-    }
-}
-
-@Composable
-private fun ProtocolSegmentItem(
-    type: RemoteSourceType,
-    selected: Boolean,
-    onSelectType: (RemoteSourceType) -> Unit,
-    modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 8.dp,
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) GyroColors.Primary else Color.Transparent,
-        animationSpec = tween(durationMillis = 160),
-        label = "ProtocolTabBg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) GyroColors.OnPrimary else GyroColors.TextSecondary,
-        animationSpec = tween(durationMillis = 160),
-        label = "ProtocolTabFg",
-    )
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(containerColor)
-            .clickable(role = Role.Tab) { onSelectType(type) }
-            .padding(vertical = 9.dp, horizontal = horizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = type.icon(),
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = stringResource(type.labelRes()),
-            fontSize = 13.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

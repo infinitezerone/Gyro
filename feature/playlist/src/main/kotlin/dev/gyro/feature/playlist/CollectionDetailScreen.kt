@@ -351,6 +351,18 @@ fun CollectionDetailScreen(
                         ),
                     )
                 }
+                if (viewModel.canDownload(node)) {
+                    add(
+                        MediaActionItem(
+                            label = stringResource(R.string.download_action),
+                            icon = GyroIcons.ArrowDownward,
+                            onClick = {
+                                actionTargetNode = null
+                                viewModel.download(node)
+                            },
+                        ),
+                    )
+                }
                 add(
                     MediaActionItem(
                         label = stringResource(R.string.favorite_rename),

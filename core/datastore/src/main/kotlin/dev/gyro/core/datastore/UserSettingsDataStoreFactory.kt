@@ -4,37 +4,17 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.dataStoreFile
 import dev.gyro.core.model.UserSettings
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
+import okio.buffer
 
 object UserSettingsDataStoreFactory {
     private const val DATASTORE_FILE = "user_settings.json"
-
-    init {
-        // In local JVM unit tests running on Windows host, android.os.Build.VERSION.SDK_INT is 0
-        // (default stub from android.jar). DataStore's File.atomicMoveTo checks SDK_INT >= 26
-        // to use Files.move(REPLACE_EXISTING); when 0, it falls back to File.renameTo which fails
-        // on Windows if the target exists. Ensure SDK_INT reflects minSdk (>= 29) on JVM.
-        try {
-            if (android.os.Build.VERSION.SDK_INT == 0) {
-                val field = android.os.Build.VERSION::class.java.getField("SDK_INT")
-                val unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply {
-                    isAccessible = true
-                }
-                val unsafe = unsafeField.get(null)
-                val putInt = unsafe.javaClass.getMethod("putInt", Any::class.java, Long::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                val staticFieldBase = unsafe.javaClass.getMethod("staticFieldBase", java.lang.reflect.Field::class.java)
-                val staticFieldOffset = unsafe.javaClass.getMethod("staticFieldOffset", java.lang.reflect.Field::class.java)
-
-                val base = staticFieldBase.invoke(unsafe, field)
-                val offset = staticFieldOffset.invoke(unsafe, field) as Long
-                putInt.invoke(unsafe, base, offset, 34)
-            }
-        } catch (_: Throwable) {
-        }
-    }
 
     fun create(
         context: Context,
@@ -47,12 +27,15 @@ object UserSettingsDataStoreFactory {
         scope: CoroutineScope,
     ): DataStore<UserSettings> =
         DataStoreFactory.create(
-            serializer = UserSettingsSerializer,
+            storage = OkioStorage(
+                fileSystem = FileSystem.SYSTEM,
+                serializer = UserSettingsSerializer,
+                producePath = { file.toOkioPath() },
+            ),
             // A corrupt file must not block startup: resetting to defaults loses preferences, while
             // throwing here would crash every launch (the repository only catches IOException).
             corruptionHandler = ReplaceFileCorruptionHandler { UserSettings() },
             scope = scope,
-            produceFile = { file },
         )
 
     fun createInMemory(
@@ -61,9 +44,9 @@ object UserSettingsDataStoreFactory {
     ): DataStore<UserSettings> {
         val tempFile = File.createTempFile("settings_test", ".json").apply {
             deleteOnExit()
-            outputStream().use {
+            FileSystem.SYSTEM.sink(toOkioPath()).buffer().use { sink ->
                 kotlinx.coroutines.runBlocking {
-                    UserSettingsSerializer.writeTo(initialSettings, it)
+                    UserSettingsSerializer.writeTo(initialSettings, sink)
                 }
             }
         }

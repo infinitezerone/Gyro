@@ -8,7 +8,7 @@
 
 * **Android 10 默认保留 `gpu`**：在早期 SoC（Android 10 基线设备）上，经典 `gpu` 后端配合自研单 Pass 补丁（`patches/mpv/0003`、`0004`）可直接将视频帧与变换矩阵一次性写入系统主缓冲 `FBO 0`，无需额外离屏 `render-to-texture` 与全屏二次 blit，在常规缩放/旋转场景下功耗、显存带宽和发热更优。
 * **开放 `gpu-next (libplacebo)` 选配能力**：随 `libmpv` 升级至 `0.42.0`（内嵌 `libplacebo v7.401.0`），部分发烧级色调映射、高级缩放与复杂 GLSL Shader 场景更适合由 `libplacebo` 驱动。但上游 `vo_libmpv` 的 `gpu-next` 后端不支持 Gyro 为 `gpu` 编写的 `MPV_RENDER_PARAM_OUTPUT_TRANSFORM` 与 `MPV_RENDER_PARAM_SKIP_USER_SHADERS`。
-* **结论**：默认策略 `RenderBackendMode.GPU` 不变；用户在「设置 → 视频」与播放器「画面 → 渲染后端」均可随时切换为 `gpu-next`，支持双模式共存与即时回退。
+* **结论**：默认策略 `RenderBackendMode.GPU` 不变；用户可在「设置 → 视频」切换到 `gpu-next`。后端只显式选择，创建失败时保留错误并向用户提供切换到 `gpu` 的操作，不做静默自动回退。
 
 ---
 
@@ -37,8 +37,8 @@
 ## 3. 播放期热切换与 EGL 上下文保全
 
 * **原地重建 `recreate_render_context`**：早期 `free_render_context` 在清理后调用 `ProbeTarget::release` 解绑当前 `EGLContext`（用于 `detachSurface` 路径），若在播放中直接串联 `free + ensure` 会使 `mpv_render_context_create` 因无活跃上下文报错 `rc=-18`（`glGetString(GL_VERSION) returned NULL`）。
-* **修复与回退**：在 `EglRenderStrategy::recreate_render_context` 中保持当前窗口 `EGLSurface` 与 `EGLContext` 绑定状态，经 `free_render_context_on_current` 清理旧 blit GL 资源与旧 `mpv_render_context` 后原地重建，再通过 `request_video_rearm` 恢复视频输出；若硬件驱动拒绝创建 `gpu-next`，Native 自动回退 `gpu` 并更新真实活跃状态。
-* **UI 状态一致**：`GyroPlayerEngine.configure` 下发异步切换指令后先乐观同步目标后端，待重建完成触发 `FILE_LOADED`/`FIRST_FRAME`/`TRACKS_CHANGED`/`PLAYBACK_RESTART` 后核对 `getActiveRenderBackend()`，既消除瞬态误报回退又真实呈现降级结果。
+* **修复与失败暴露**：在 `EglRenderStrategy::recreate_render_context` 中保持当前窗口 `EGLSurface` 与 `EGLContext` 绑定状态，经 `free_render_context_on_current` 清理旧 blit GL 资源与旧 `mpv_render_context` 后原地重建，再通过 `request_video_rearm` 恢复视频输出；若硬件驱动拒绝创建 `gpu-next`，Native 保留失败错误码和尝试档位并通知 UI，由错误卡片提供显式的「切换到 gpu」，不自动回退。
+* **UI 状态一致**：`GyroPlayerEngine.configure` 下发异步切换指令后先乐观同步目标后端，待重建完成触发 `FILE_LOADED`/`FIRST_FRAME`/`TRACKS_CHANGED`/`PLAYBACK_RESTART` 后核对 `getActiveRenderBackend()`，消除切换过程中的瞬态误报并真实呈现当前后端或失败状态。
 
 ---
 

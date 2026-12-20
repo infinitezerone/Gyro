@@ -376,6 +376,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
             "dev.gyro.feature.search",
             "dev.gyro.feature.player",
             "dev.gyro.feature.settings",
+            "dev.gyro.feature.downloads",
         ).filterNot { it == selfPackage }
         return Boundary(
             forbidden = listOf(
@@ -479,6 +480,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
                 "dev.gyro.player", "kotlinx.coroutines.Dispatchers",
                 "dev.gyro.feature.history", "dev.gyro.feature.search",
                 "dev.gyro.feature.player", "dev.gyro.feature.settings",
+                "dev.gyro.feature.downloads",
             )
         ),
         // 叶子业务模块：彼此零依赖，只能向下看见 core 层。
@@ -487,6 +489,7 @@ class ModuleBoundaryPlugin : Plugin<Project> {
         ":feature:playlist" to leafFeatureBoundary("dev.gyro.feature.playlist"),
         ":feature:history" to leafFeatureBoundary("dev.gyro.feature.history"),
         ":feature:search" to leafFeatureBoundary("dev.gyro.feature.search"),
+        ":feature:downloads" to leafFeatureBoundary("dev.gyro.feature.downloads"),
         ":feature:settings" to Boundary(
             forbidden = listOf(
                 "dev.gyro.core.database", "dev.gyro.core.datastore", "dev.gyro.engine",

@@ -22,13 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.gyro.core.designsystem.R
@@ -37,6 +37,8 @@ import dev.gyro.core.designsystem.component.GyroEmptyState
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaItemCard
+import dev.gyro.core.designsystem.component.setPlainText
+import kotlinx.coroutines.launch
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.PlaybackProgress
@@ -67,7 +69,8 @@ fun RecentTab(
     onOpenFolder: ((PlaybackProgress) -> Unit)? = null,
     onViewDetails: ((PlaybackProgress) -> Unit)? = null,
 ) {
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf(RecentFilter.ALL) }
     var actionTarget by remember { mutableStateOf<PlaybackProgress?>(null) }
 
@@ -174,7 +177,9 @@ fun RecentTab(
                         icon = GyroIcons.ContentCopy,
                         onClick = {
                             actionTarget = null
-                            clipboardManager.setText(AnnotatedString(record.uriString))
+                            coroutineScope.launch {
+                                clipboard.setPlainText(record.uriString)
+                            }
                         },
                     ),
                 )

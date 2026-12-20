@@ -11,6 +11,7 @@ pub mod audio_extract;
 pub mod events;
 pub mod ffmpeg_audio;
 pub mod jni;
+pub mod log_buffer;
 pub mod logic;
 pub mod mpv;
 pub mod render;
@@ -32,6 +33,7 @@ extern "C" {
 }
 
 pub fn nlog(msg: &str) {
+    log_buffer::record(4, msg);
     #[cfg(target_os = "android")]
     {
         if let Ok(text) = std::ffi::CString::new(msg) {
@@ -44,6 +46,7 @@ pub fn nlog(msg: &str) {
 }
 
 pub fn nlog_prio(prio: std::ffi::c_int, msg: &str) {
+    log_buffer::record(prio, msg);
     #[cfg(target_os = "android")]
     {
         if let Ok(text) = std::ffi::CString::new(msg) {
@@ -102,6 +105,12 @@ macro_rules! log_error {
 }
 
 pub fn tracelog(stage: &str, details: &str) {
+    let trace_line = if details.is_empty() {
+        format!("[trace] {stage}")
+    } else {
+        format!("[trace] {stage} {details}")
+    };
+    log_buffer::record(4, &trace_line);
     #[cfg(target_os = "android")]
     {
         let msg = if details.is_empty() {

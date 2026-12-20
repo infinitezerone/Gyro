@@ -14,10 +14,12 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.createBitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -274,10 +276,21 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
     private var runtimeShader: RuntimeShader? = null
 
     init {
-        setOnTouchListener { _, _ -> true }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
         }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP) {
+            performClick()
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
     fun configure(
@@ -437,7 +450,7 @@ private class ThemeRevealOverlayView(context: Context) : View(context) {
 
     private companion object {
         val placeholderShader: BitmapShader by lazy(LazyThreadSafetyMode.NONE) {
-            val px = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val px = createBitmap(1, 1)
             BitmapShader(px, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         }
 

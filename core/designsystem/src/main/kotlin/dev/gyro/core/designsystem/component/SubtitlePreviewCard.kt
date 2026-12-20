@@ -42,10 +42,10 @@ import dev.gyro.core.model.SUBTITLE_COLOR_WHITE
 fun SubtitlePreviewCard(
     fontScale: Double,
     subPos: Long,
+    modifier: Modifier = Modifier,
     textColorHex: String = SUBTITLE_COLOR_WHITE,
     borderSize: Double = SUBTITLE_BORDER_SIZE_DEFAULT,
     backColorHex: String = SUBTITLE_BACK_COLOR_TRANSPARENT,
-    modifier: Modifier = Modifier,
 ) {
     val bottomPaddingDp = ((100L - subPos).coerceIn(0L, 20L) * 3.2f + 10f).dp
     val textColor = parseGyroHexColor(textColorHex, Color.White)
