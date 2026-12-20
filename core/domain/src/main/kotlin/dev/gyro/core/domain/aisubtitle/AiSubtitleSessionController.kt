@@ -235,7 +235,12 @@ class AiSubtitleSessionController internal constructor(
             val cacheKey = listOf(
                 mediaUri,
                 audioTrackIndex?.toString().orEmpty(),
-                clean.backendKind.name,
+                // Earlier streaming caches may have marked buffered speech as covered.
+                if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                    clean.backendKind.name + "-stream-coverage-v2"
+                } else {
+                    clean.backendKind.name
+                },
                 if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
                     clean.localModelId.name
                 } else {

@@ -76,11 +76,23 @@ internal class StreamingSubtitlePipeline(
                 val producer = launch {
                     runProducer(params, stream, vadSession, queue, initialStart)
                 }
+                val translations = Channel<List<LiveSubtitleCue>>(Channel.UNLIMITED)
+                val translator = launch {
+                    for (cues in translations) {
+                        if (!coroutineContextIsActive(params.epoch)) break
+                        translateBatch(cues, params)
+                    }
+                }
                 val consumer = launch {
-                    runConsumer(params, queue)
+                    try {
+                        runConsumer(params, queue, translations)
+                    } finally {
+                        translations.close()
+                    }
                 }
                 producer.join()
                 consumer.join()
+                translator.join()
             }
         } finally {
             queue.close()
@@ -99,17 +111,36 @@ internal class StreamingSubtitlePipeline(
         initialStartMs: Long,
     ) {
         var cursorMs = initialStartMs
+        var coverageStartMs = initialStartMs
         var consecutiveReadFailures = 0
         try {
             while (coroutineContextIsActive(params.epoch)) {
-                cursorMs = waitIfAheadOrSkipCovered(params, stream, vadSession, cursorMs)
+                val previousCursor = cursorMs
+                cursorMs = waitIfAheadOrSkipCovered(params, stream, vadSession, queue, cursorMs)
+                if (cursorMs != previousCursor) {
+                    if (previousCursor > coverageStartMs) {
+                        queue.send(PipelineItem.Silence(coverageStartMs, previousCursor))
+                    }
+                    coverageStartMs = cursorMs
+                }
                 when (val chunkResult = stream.readChunk(AudioPcmStream.DEFAULT_CHUNK_SAMPLES)) {
                     is AudioExtractResult.Segment -> {
                         consecutiveReadFailures = 0
                         cursorMs = emitVadSpans(chunkResult.segment, vadSession, queue)
+                        // Streaming VAD can retain speech across several chunks. Only mark
+                        // the settled prefix after all emitted speech has been queued.
+                        val settledEnd = cursorMs - VAD_SETTLE_MS
+                        if (settledEnd > coverageStartMs) {
+                            queue.send(PipelineItem.Silence(coverageStartMs, settledEnd))
+                            coverageStartMs = settledEnd
+                        }
                     }
                     is AudioExtractResult.EndOfStream -> {
                         flushFinalVadSpans(vadSession, queue, cursorMs)
+                        if (cursorMs > coverageStartMs) {
+                            queue.send(PipelineItem.Silence(coverageStartMs, cursorMs))
+                            coverageStartMs = cursorMs
+                        }
                         if (!coroutineContextIsActive(params.epoch)) break
                         params.signal.receive()
                     }
@@ -132,19 +163,24 @@ internal class StreamingSubtitlePipeline(
         params: RunParams,
         stream: AudioPcmStream,
         vadSession: StreamingVadSession,
+        queue: Channel<PipelineItem>,
         currentCursorMs: Long,
     ): Long {
         var cursor = currentCursorMs
         while (coroutineContextIsActive(params.epoch)) {
             val playhead = playheadProvider()
             val horizon = playhead + params.config.lookaheadWindowMs
-            val nextGap = cache.nextUncoveredPositionMs(playhead, horizon)
+            // A slow recognizer may be behind the playhead. Never skip that
+            // unprocessed audio just because playback has advanced.
+            val nextGap = cache.nextUncoveredPositionMs(cursor, horizon)
             if (nextGap == null || cursor >= horizon) {
                 params.signal.receive()
                 continue
             }
             if (nextGap > cursor + SEEK_SKIP_THRESHOLD_MS) {
                 onLog("stream skip covered ${cursor}ms -> ${nextGap}ms")
+                // Flush buffered speech before a seek resets the VAD session.
+                flushFinalVadSpans(vadSession, queue, cursor)
                 if (stream.seek(nextGap)) {
                     vadSession.reset()
                     cursor = nextGap
@@ -161,18 +197,14 @@ internal class StreamingSubtitlePipeline(
         queue: Channel<PipelineItem>,
     ): Long {
         val spans = vadSession.feed(segment)
-        if (spans.isEmpty()) {
-            queue.send(PipelineItem.Silence(segment.startMs, segment.endMs))
-        } else {
-            for (span in spans) {
-                queue.send(
-                    PipelineItem.Speech(
-                        span = span,
-                        coveredFromMs = minOf(segment.startMs, span.startMs),
-                        coveredToMs = maxOf(segment.endMs, span.endMs),
-                    ),
-                )
-            }
+        for (span in spans) {
+            queue.send(
+                PipelineItem.Speech(
+                    span = span,
+                    coveredFromMs = span.startMs,
+                    coveredToMs = span.endMs,
+                ),
+            )
         }
         return segment.endMs
     }
@@ -197,17 +229,30 @@ internal class StreamingSubtitlePipeline(
     private suspend fun runConsumer(
         params: RunParams,
         queue: Channel<PipelineItem>,
+        translations: Channel<List<LiveSubtitleCue>>,
     ) {
         var consecutiveAsrFailures = 0
+        val failedSpans = mutableListOf<Pair<Long, Long>>()
+        val deferredMarkers = mutableListOf<PipelineItem.Silence>()
+        fun markSettled(start: Long, end: Long) {
+            var cursor = start
+            for ((failedStart, failedEnd) in failedSpans.sortedBy { it.first }) {
+                if (failedEnd <= cursor || failedStart >= end) continue
+                if (failedStart > cursor) cache.markCovered(cursor, minOf(failedStart, end))
+                cursor = maxOf(cursor, failedEnd)
+            }
+            if (cursor < end) cache.markCovered(cursor, end)
+            failedSpans.removeAll { it.second <= end }
+        }
         for (first in queue) {
             if (!coroutineContextIsActive(params.epoch)) break
             if (first is PipelineItem.Silence) {
-                cache.markCovered(first.startMs, first.endMs)
+                markSettled(first.startMs, first.endMs)
                 publishState(params.transcriptionEngine)
                 continue
             }
             val firstSpeech = first as PipelineItem.Speech
-            val batch = collectReadyBatch(firstSpeech, queue)
+            val batch = collectReadyBatch(firstSpeech, queue, deferredMarkers)
             val recognized = mutableListOf<LiveSubtitleCue>()
             var maxCoveredEnd = firstSpeech.coveredToMs
 
@@ -218,18 +263,27 @@ internal class StreamingSubtitlePipeline(
                     val cues = params.transcriptionEngine.transcribe(item.span, params.config.sourceLanguage)
                     recognized += cues
                     consecutiveAsrFailures = 0
-                    cache.markCovered(item.coveredFromMs, item.coveredToMs)
+                    if (cues.isEmpty()) failedSpans += item.coveredFromMs to item.coveredToMs
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
+                    failedSpans += item.coveredFromMs to item.coveredToMs
                     consecutiveAsrFailures++
                     onLog("stream asr failed ($consecutiveAsrFailures/$MAX_FAILURES): ${t.message}")
                     if (consecutiveAsrFailures >= MAX_FAILURES) throw t
                 }
             }
 
+            for (marker in deferredMarkers) markSettled(marker.startMs, marker.endMs)
+            deferredMarkers.clear()
             if (recognized.isNotEmpty() && coroutineContextIsActive(params.epoch)) {
-                deliverRecognizedBatch(recognized, maxCoveredEnd, params)
+                val padded = applyPadding(SubtitleTextPreprocessor.prepareForTranslation(recognized), maxCoveredEnd)
+                cache.upsertCues(padded)
+                publishState(params.transcriptionEngine)
+                onCuesUpdated()
+                if (params.config.targetLanguage?.isNotBlank() == true && params.translationEngine?.isAvailable() == true) {
+                    translations.send(padded)
+                }
             } else if (coroutineContextIsActive(params.epoch)) {
                 publishState(params.transcriptionEngine)
             }
@@ -239,12 +293,14 @@ internal class StreamingSubtitlePipeline(
     private fun collectReadyBatch(
         first: PipelineItem.Speech,
         queue: Channel<PipelineItem>,
+        deferredMarkers: MutableList<PipelineItem.Silence>,
     ): List<PipelineItem.Speech> {
         val batch = mutableListOf(first)
         while (batch.size < MAX_CONSUMER_BATCH) {
             val next = queue.tryReceive().getOrNull() ?: break
             if (next is PipelineItem.Silence) {
-                cache.markCovered(next.startMs, next.endMs)
+                deferredMarkers += next
+                break
                 continue
             }
             batch += next as PipelineItem.Speech
@@ -252,17 +308,11 @@ internal class StreamingSubtitlePipeline(
         return batch
     }
 
-    private suspend fun deliverRecognizedBatch(
-        recognized: List<LiveSubtitleCue>,
-        hardLimitMs: Long,
+    private suspend fun translateBatch(
+        padded: List<LiveSubtitleCue>,
         params: RunParams,
     ) {
-        val prepared = SubtitleTextPreprocessor.prepareForTranslation(recognized)
-        val padded = applyPadding(prepared, hardLimitMs)
-        cache.upsertCues(padded)
-        publishState(params.transcriptionEngine)
-        onCuesUpdated()
-
+        if (padded.isEmpty()) return
         val targetLang = params.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return
         val translator = params.translationEngine?.takeIf { it.isAvailable() } ?: return
         val contextLines = maxOf(params.config.contextWindowLines, MIN_ROLLING_CONTEXT_LINES)
@@ -296,6 +346,8 @@ internal class StreamingSubtitlePipeline(
         const val MAX_CONSUMER_BATCH = 3
         const val MAX_FAILURES = 3
         const val READ_RETRY_BACKOFF_MS = 500L
+        // Covers the native VAD's maximum utterance duration (8s) and edge padding.
+        const val VAD_SETTLE_MS = 10_000L
         const val SEEK_SKIP_THRESHOLD_MS = 2_000L
         const val MIN_ROLLING_CONTEXT_LINES = 6
     }

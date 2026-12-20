@@ -7,12 +7,15 @@ import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.engine.api.AudioExtractResult
 import dev.gyro.engine.api.AudioPcmStream
 import dev.gyro.engine.api.StreamingVadSession
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -275,5 +278,77 @@ class StreamingSubtitlePipelineTest {
         assertTrue(orchestrator.snapshotCoveredIntervals().isEmpty())
         orchestrator.stop()
         workerScope.cancel()
+    }
+
+    @Test
+    fun laggingAudioIsProcessedWhileTranslationWaits() = runTest {
+        val readGate = CompletableDeferred<Unit>()
+        val translationGate = CompletableDeferred<Unit>()
+        var playhead = 0L
+        var seeks = 0
+        var index = 0
+        val stream = object : AudioPcmStream {
+            override suspend fun readChunk(maxSamples: Int): AudioExtractResult {
+                readGate.await()
+                if (index == 3) return AudioExtractResult.EndOfStream
+                val start = index++ * 1_000L
+                return AudioExtractResult.Segment(AudioPcmSegment(start, start + 1_000L, pcm16 = byteArrayOf(1, 2)))
+            }
+            override suspend fun seek(positionMs: Long): Boolean { seeks++; return true }
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        val vad = object : StreamingVadSession {
+            override suspend fun feed(segment: AudioPcmSegment) = listOf(segment)
+            override suspend fun flush() = emptyList<AudioPcmSegment>()
+            override suspend fun reset() = Unit
+            override fun close() = Unit
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "line"))
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "translation"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>, contextHistory: List<LiveSubtitleCue>, targetLanguage: String,
+            ): List<LiveSubtitleCue> {
+                translationGate.await()
+                return cues.map { it.copy(translatedText = "译文") }
+            }
+        }
+        val cache = LiveSubtitleTimelineCache()
+        val signal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val pipeline = StreamingSubtitlePipeline(
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = stream
+            },
+            streamingVadFactory = StreamingVadFactory { vad },
+            cache = cache, playheadProvider = { playhead }, isEpochActive = { true },
+            applyPadding = { cues, _ -> cues }, publishState = {}, onCuesUpdated = {}, onLog = {},
+        )
+        val job = launch {
+            pipeline.run(StreamingSubtitlePipeline.RunParams(
+                epoch = 1, mediaUri = "file:///demo", audioTrackIndex = null,
+                transcriptionEngine = asr, translationEngine = translator,
+                config = AiSubtitleConfig(lookaheadWindowMs = 20_000L, targetLanguage = "zh-CN"),
+                signal = signal,
+            ))
+        }
+        runCurrent()
+        playhead = 8_000L
+        readGate.complete(Unit)
+        runCurrent()
+        assertEquals(0, seeks)
+        assertEquals(3, cache.snapshotCommittedCues().size)
+        translationGate.complete(Unit)
+        runCurrent()
+        assertTrue(cache.snapshotCommittedCues().all { it.translatedText == "译文" })
+        job.cancel()
     }
 }
