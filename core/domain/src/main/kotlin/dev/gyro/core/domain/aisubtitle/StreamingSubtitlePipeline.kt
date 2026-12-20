@@ -254,26 +254,10 @@ internal class StreamingSubtitlePipeline(
             }
             val firstSpeech = first as PipelineItem.Speech
             val batch = collectReadyBatch(firstSpeech, queue, deferredMarkers)
-            val recognized = mutableListOf<LiveSubtitleCue>()
-            var maxCoveredEnd = firstSpeech.coveredToMs
-
-            for (item in batch) {
-                if (!coroutineContextIsActive(params.epoch)) break
-                maxCoveredEnd = maxOf(maxCoveredEnd, item.coveredToMs)
-                try {
-                    val cues = transcribeWithRetry(params, item.span)
-                    recognized += cues
-                    consecutiveAsrFailures = 0
-                    if (cues.isEmpty()) failedSpans += item.coveredFromMs to item.coveredToMs
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (t: Throwable) {
-                    failedSpans += item.coveredFromMs to item.coveredToMs
-                    consecutiveAsrFailures++
-                    onLog("stream asr failed ($consecutiveAsrFailures/$MAX_FAILURES): ${t.message}")
-                    if (consecutiveAsrFailures >= MAX_FAILURES) throw t
-                }
-            }
+            val result = transcribeBatch(params, batch, consecutiveAsrFailures, failedSpans)
+            val recognized = result.cues
+            val maxCoveredEnd = result.maxCoveredEnd
+            consecutiveAsrFailures = result.failures
 
             for (marker in deferredMarkers) markSettled(marker.startMs, marker.endMs)
             deferredMarkers.clear()
@@ -289,6 +273,41 @@ internal class StreamingSubtitlePipeline(
                 publishState(params.transcriptionEngine)
             }
         }
+    }
+
+    private data class TranscribedBatch(
+        val cues: List<LiveSubtitleCue>,
+        val maxCoveredEnd: Long,
+        val failures: Int,
+    )
+
+    private suspend fun transcribeBatch(
+        params: RunParams,
+        batch: List<PipelineItem.Speech>,
+        initialFailures: Int,
+        failedSpans: MutableList<Pair<Long, Long>>,
+    ): TranscribedBatch {
+        val recognized = mutableListOf<LiveSubtitleCue>()
+        var maxCoveredEnd = batch.first().coveredToMs
+        var failures = initialFailures
+        for (item in batch) {
+            if (!coroutineContextIsActive(params.epoch)) break
+            maxCoveredEnd = maxOf(maxCoveredEnd, item.coveredToMs)
+            try {
+                val cues = transcribeWithRetry(params, item.span)
+                recognized += cues
+                failures = 0
+                if (cues.isEmpty()) failedSpans += item.coveredFromMs to item.coveredToMs
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                failedSpans += item.coveredFromMs to item.coveredToMs
+                failures++
+                onLog("stream asr failed ($failures/$MAX_FAILURES): ${t.message}")
+                if (failures >= MAX_FAILURES) throw t
+            }
+        }
+        return TranscribedBatch(recognized, maxCoveredEnd, failures)
     }
 
     private suspend fun transcribeWithRetry(
