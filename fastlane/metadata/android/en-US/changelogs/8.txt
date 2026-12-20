@@ -1,0 +1,6 @@
+v1.0.6-beta.2:
+- Added a download center with background downloads, resume support and task management
+- Start downloads from the current video, collections and remote browsers
+- Download from HTTP, SMB and WebDAV sources, including M3U entries
+- Improved media identification for playback progress and favorites when URL signatures change
+- Avoid computing local file fingerprints before playback
