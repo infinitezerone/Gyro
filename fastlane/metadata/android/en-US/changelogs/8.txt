@@ -4,3 +4,4 @@ v1.0.6-beta.2:
 - Download from HTTP, SMB and WebDAV sources, including M3U entries
 - Improved media identification for playback progress and favorites when URL signatures change
 - Avoid computing local file fingerprints before playback
+- Fixed out-of-memory errors when video URLs were loaded as thumbnails and bounded remote image downloads
