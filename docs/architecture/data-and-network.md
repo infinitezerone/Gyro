@@ -63,7 +63,7 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v8** (`8` tables).
+> Extracted from `GyroDatabase` **v9** (`8` tables).
 
 ```mermaid
 erDiagram
@@ -126,7 +126,7 @@ erDiagram
     Long lastGeneration
   }
   playback_history {
-    String uriString PK
+    String uriString
     Long positionMs
     Long durationMs
     Long updatedAt
@@ -141,6 +141,7 @@ erDiagram
     Int secondarySubtitleTrackId
     String externalSubtitlesRaw
     String httpHeadersRaw
+    String identity PK
   }
   remote_sources {
     String id PK

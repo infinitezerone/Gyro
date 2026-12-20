@@ -4,6 +4,7 @@ import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
+import dev.gyro.core.data.identity.MediaIdentityResolver
 import dev.gyro.core.model.CustomHttpHeaders
 import dev.gyro.core.model.PerFilePlaybackState
 import dev.gyro.core.model.PersistedExternalSubtitle
@@ -33,6 +34,7 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
     @ApplicationScope private val appScope: CoroutineScope,
     private val cipher: RemoteCredentialsCipher,
     private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
+    private val identityResolver: MediaIdentityResolver? = null,
 ) : PlaybackHistoryRepository {
 
     /** 供不注入 Keystore 的 JVM 单元测试直接构造。 */
@@ -40,7 +42,8 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
         dao: PlaybackHistoryDao,
         appScope: CoroutineScope,
         externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
-    ) : this(dao, appScope, PassThroughRemoteCredentialsCipher, externalSubtitleStore)
+        identityResolver: MediaIdentityResolver? = null,
+    ) : this(dao, appScope, PassThroughRemoteCredentialsCipher, externalSubtitleStore, identityResolver)
 
     private val writesSinceTrim = AtomicInteger(0)
     private val writeMutex = Mutex()
@@ -67,7 +70,17 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
     override val progressMap: Flow<Map<String, PlaybackProgress>> =
         dao.observeRecentHistory(MAX_ENTRIES)
-            .map { entities -> entities.associate { it.uriString to it.toDecryptedModel() } }
+            .map { entities ->
+                buildMap {
+                    for (entity in entities) {
+                        val progress = entity.toDecryptedModel()
+                        // Last playback URI keeps existing UI lookups working; the identity alias
+                        // lets the same progress be found after switching to a downloaded copy.
+                        put(entity.uriString, progress)
+                        if (progress.identity != entity.uriString) put(progress.identity, progress)
+                    }
+                }
+            }
             .distinctUntilChanged()
 
     override val recentHistory: Flow<List<PlaybackProgress>> =
@@ -75,8 +88,14 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
             .map { entities -> entities.map { it.toDecryptedModel() } }
             .distinctUntilChanged()
 
-    override suspend fun getProgress(uri: Uri): PlaybackProgress? =
-        dao.getByUri(uri.toString())?.toDecryptedModel()
+    override suspend fun getProgress(uri: Uri): PlaybackProgress? {
+        val uriStr = uri.toString()
+        val identity = resolveIdentityOrLegacy(uriStr)
+        return (dao.getByIdentity(identity) ?: dao.getByUri(uriStr))?.toDecryptedModel()
+    }
+
+    private suspend fun resolveIdentityOrLegacy(uriString: String): String =
+        identityResolver?.resolve(uriString) ?: uriString
 
     private fun PlaybackHistoryEntity.toDecryptedModel(): PlaybackProgress {
         val model = toModel()
@@ -88,9 +107,12 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
     }
 
     override suspend fun deleteProgress(uri: Uri) {
+        val uriStr = uri.toString()
+        val identity = resolveIdentityOrLegacy(uriStr)
         writeMutex.withLock {
-            uriDeleteSequence[uri.toString()] = writeSequence.incrementAndGet()
-            dao.deleteByUri(uri.toString())
+            uriDeleteSequence[uriStr] = writeSequence.incrementAndGet()
+            dao.deleteByIdentity(identity)
+            dao.deleteByUri(uriStr)
             pruneUnreferencedExternalSubtitles()
         }
     }
@@ -167,12 +189,17 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
     private fun enqueueDeleteIfUnstarted(uriStr: String, seq: Long, capturedClearEpoch: Long) {
         writeChannel.trySend {
             if (isWriteStale(uriStr, seq, capturedClearEpoch)) return@trySend
-            val existing = dao.getByUri(uriStr)
+            val identity = resolveIdentityOrLegacy(uriStr)
+            val existing = dao.getByIdentity(identity) ?: dao.getByUri(uriStr)
             // 误触防护只针对「从未有过有效进度」的记录：打开 1 秒就关掉的第一次
             // 打开不留垃圾。已有有效进度（看过一段/已看完）的记录不能被一次
             // 2 秒内的打开关掉抹掉——那是会话监控的正常检查点，不是误触。
             if (existing == null || existing.positionMs < MIN_RESUME_POSITION_MS) {
+                dao.deleteByIdentity(identity)
                 dao.deleteByUri(uriStr)
+                if (existing != null && existing.identity != identity) {
+                    dao.deleteByIdentity(existing.identity)
+                }
                 pruneUnreferencedExternalSubtitles()
             }
         }
@@ -193,17 +220,20 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
     ) {
         writeChannel.trySend {
             if (isWriteStale(uriStr, seq, capturedClearEpoch)) return@trySend
+            val identity = resolveIdentityOrLegacy(uriStr)
             val existing = if (videoWidth <= 0 || videoHeight <= 0 || httpHeaders == null) {
-                dao.getByUri(uriStr)
+                dao.getByIdentity(identity)
             } else {
                 null
             }
+            val legacy = dao.getByUri(uriStr)?.takeIf { it.identity != identity }
+            val preserved = existing ?: legacy
             // 没有新维度时保留库里已探明过的视频宽高与 HDR 标记，避免缓冲期或重置进度时的存盘抹掉元数据。
-            val effectiveWidth = if (videoWidth > 0 && videoHeight > 0) videoWidth else (existing?.videoWidth ?: 0)
-            val effectiveHeight = if (videoWidth > 0 && videoHeight > 0) videoHeight else (existing?.videoHeight ?: 0)
-            val effectiveIsHdr = if (videoWidth > 0 && videoHeight > 0) isHdr else (existing?.isHdr ?: isHdr)
+            val effectiveWidth = if (videoWidth > 0 && videoHeight > 0) videoWidth else (preserved?.videoWidth ?: 0)
+            val effectiveHeight = if (videoWidth > 0 && videoHeight > 0) videoHeight else (preserved?.videoHeight ?: 0)
+            val effectiveIsHdr = if (videoWidth > 0 && videoHeight > 0) isHdr else (preserved?.isHdr ?: isHdr)
             val effectiveHeadersRaw = httpHeaders?.let { cipher.encryptPrefixed(CustomHttpHeaders.serialize(it)) }
-                ?: existing?.httpHeadersRaw.orEmpty()
+                ?: preserved?.httpHeadersRaw.orEmpty()
             dao.upsert(
                 PlaybackHistoryEntity(
                     uriString = uriStr,
@@ -223,8 +253,12 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
                         ?.takeIf { it.isNotEmpty() }
                         ?.let(PersistedExternalSubtitle::serialize),
                     httpHeadersRaw = effectiveHeadersRaw,
+                    identity = identity,
                 )
             )
+            // A pre-identity local row (identity was its uriString) is folded into the new
+            // fingerprint row instead of leaving two history entries for the same content.
+            if (legacy != null) dao.deleteByIdentity(legacy.identity)
             if (writesSinceTrim.incrementAndGet() % TRIM_INTERVAL == 0) {
                 dao.trimOldHistory(MAX_ENTRIES)
                 pruneUnreferencedExternalSubtitles()

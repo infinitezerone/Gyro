@@ -12,6 +12,8 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DanmakuRepository
 import dev.gyro.core.data.download.DefaultDownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
+import dev.gyro.core.data.identity.DefaultMediaIdentityResolver
+import dev.gyro.core.data.identity.MediaIdentityResolver
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
@@ -77,6 +79,12 @@ interface DataModule {
     fun bindDownloadRangeReaderFactory(
         impl: DefaultDownloadRangeReaderFactory,
     ): DownloadRangeReaderFactory
+
+    @Binds
+    @Singleton
+    fun bindMediaIdentityResolver(
+        impl: DefaultMediaIdentityResolver,
+    ): MediaIdentityResolver
 
     @Binds
     @Singleton

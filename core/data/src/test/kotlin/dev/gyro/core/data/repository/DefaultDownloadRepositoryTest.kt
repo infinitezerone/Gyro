@@ -360,6 +360,9 @@ private class FakeDownloadTaskDao : DownloadTaskDao {
     override suspend fun findByRemote(sourceId: String, path: String): DownloadTaskEntity? =
         rows.value.firstOrNull { it.sourceId == sourceId && it.path == path }
 
+    override suspend fun findByLocalPath(localPath: String): DownloadTaskEntity? =
+        rows.value.firstOrNull { it.localPath == localPath }
+
     override suspend fun nextByStatus(status: String): DownloadTaskEntity? =
         rows.value.filter { it.status == status }.minByOrNull { it.createdAtMs }
 

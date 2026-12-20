@@ -545,13 +545,17 @@ class BackupRepositoryTest {
         val rows = linkedMapOf<String, PlaybackHistoryEntity>()
         override fun observeRecentHistory(limit: Int) = MutableStateFlow(rows.values.take(limit))
         override fun observeAllHistory() = MutableStateFlow(rows.values.toList())
-        override suspend fun getByUri(uriString: String) = rows[uriString]
+        override suspend fun getByUri(uriString: String) = rows.values.firstOrNull { it.uriString == uriString }
+        override suspend fun getByIdentity(identity: String) = rows[identity]
         override suspend fun getAllHistory() = rows.values.toList()
-        override suspend fun upsert(history: PlaybackHistoryEntity) { rows[history.uriString] = history }
+        override suspend fun upsert(history: PlaybackHistoryEntity) { rows[history.identity] = history }
         override suspend fun upsertAll(histories: List<PlaybackHistoryEntity>) {
-            histories.forEach { rows[it.uriString] = it }
+            histories.forEach { rows[it.identity] = it }
         }
-        override suspend fun deleteByUri(uriString: String) { rows.remove(uriString) }
+        override suspend fun deleteByUri(uriString: String) {
+            rows.values.removeAll { it.uriString == uriString }
+        }
+        override suspend fun deleteByIdentity(identity: String) { rows.remove(identity) }
         override suspend fun clearAll() { rows.clear() }
         override suspend fun clearAllExternalSubtitles() {}
         override suspend fun trimOldHistory(keepCount: Int) {}

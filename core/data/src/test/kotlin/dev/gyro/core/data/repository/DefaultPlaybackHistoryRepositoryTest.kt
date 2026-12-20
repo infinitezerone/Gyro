@@ -3,6 +3,7 @@ package dev.gyro.core.data.repository
 import android.net.TestUri
 import dev.gyro.core.database.dao.PlaybackHistoryDao
 import dev.gyro.core.database.entity.PlaybackHistoryEntity
+import dev.gyro.core.data.identity.MediaIdentityResolver
 import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.testing.fakes.FakePlaybackHistoryDao
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,7 @@ class DefaultPlaybackHistoryRepositoryTest {
                 override fun observeRecentHistory(limit: Int) = delegate.observeRecentHistory(limit)
                 override fun observeAllHistory() = delegate.observeAllHistory()
                 override suspend fun getByUri(uriString: String) = delegate.getByUri(uriString)
+                override suspend fun getByIdentity(identity: String) = delegate.getByIdentity(identity)
                 override suspend fun getAllHistory() = delegate.getAllHistory()
                 override suspend fun upsert(history: PlaybackHistoryEntity) {
                     upsertCount++
@@ -77,6 +79,10 @@ class DefaultPlaybackHistoryRepositoryTest {
                 override suspend fun deleteByUri(uriString: String) {
                     deleteCount++
                     delegate.deleteByUri(uriString)
+                }
+                override suspend fun deleteByIdentity(identity: String) {
+                    deleteCount++
+                    delegate.deleteByIdentity(identity)
                 }
                 override suspend fun clearAll() = delegate.clearAll()
                 override suspend fun clearAllExternalSubtitles() = delegate.clearAllExternalSubtitles()
@@ -384,6 +390,68 @@ class DefaultPlaybackHistoryRepositoryTest {
         } finally {
             repoScope.cancel()
             storeDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun saveProgress_sharesOneRecordAcrossUrisWithTheSameIdentity() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val resolver = MediaIdentityResolver { uri ->
+                if (uri.endsWith("video.mp4")) "local:shared" else null
+            }
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope, identityResolver = resolver)
+            val remote = TestUri("https://example.test/video.mp4")
+            val local = TestUri("file:///storage/video.mp4")
+
+            repo.saveProgress(remote, positionMs = 30_000L, durationMs = 120_000L, title = "Movie")
+            advanceUntilIdle()
+            repo.saveProgress(local, positionMs = 40_000L, durationMs = 120_000L, title = "Movie")
+            advanceUntilIdle()
+
+            assertEquals(40_000L, repo.getProgress(remote)?.positionMs)
+            assertEquals(40_000L, repo.getProgress(local)?.positionMs)
+            val row = dao.getAllHistory().single()
+            assertEquals("local:shared", row.identity)
+            assertEquals(local.toString(), row.uriString)
+
+            repo.deleteProgress(remote)
+            assertNull(repo.getProgress(local))
+            assertEquals(0, dao.getAllHistory().size)
+        } finally {
+            repoScope.cancel()
+        }
+    }
+
+    @Test
+    fun saveProgress_promotesLegacyUriRowToFingerprintIdentityWithoutDuplicates() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val uri = TestUri("file:///storage/movie.mp4")
+            dao.upsert(
+                PlaybackHistoryEntity(
+                    uriString = uri.toString(),
+                    positionMs = 20_000L,
+                    durationMs = 100_000L,
+                    updatedAt = 1_000L,
+                    title = "Movie",
+                )
+            )
+            val resolver = MediaIdentityResolver { "local:promoted" }
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope, identityResolver = resolver)
+
+            assertEquals(20_000L, repo.getProgress(uri)?.positionMs)
+            repo.saveProgress(uri, positionMs = 25_000L, durationMs = 100_000L, title = "Movie")
+            advanceUntilIdle()
+
+            val rows = dao.getAllHistory()
+            assertEquals(1, rows.size)
+            assertEquals("local:promoted", rows.single().identity)
+            assertEquals(25_000L, rows.single().positionMs)
+        } finally {
+            repoScope.cancel()
         }
     }
 }

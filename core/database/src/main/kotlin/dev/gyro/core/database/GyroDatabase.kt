@@ -38,7 +38,7 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         DanmakuBindingEntity::class,
         DownloadTaskEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -125,10 +125,60 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_8_9 = object : Migration(8, 9) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `playback_history_new` (
+                        `uriString` TEXT NOT NULL,
+                        `positionMs` INTEGER NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `videoWidth` INTEGER NOT NULL,
+                        `videoHeight` INTEGER NOT NULL,
+                        `isHdr` INTEGER NOT NULL,
+                        `subtitleDelaySec` REAL,
+                        `audioDelaySec` REAL,
+                        `audioTrackId` INTEGER,
+                        `subtitleTrackId` INTEGER,
+                        `secondarySubtitleTrackId` INTEGER,
+                        `externalSubtitlesRaw` TEXT,
+                        `httpHeadersRaw` TEXT NOT NULL,
+                        `identity` TEXT NOT NULL,
+                        PRIMARY KEY(`identity`)
+                    )
+                    """.trimIndent()
+                )
+                connection.execSQL(
+                    """
+                    INSERT INTO `playback_history_new` (
+                        `uriString`, `positionMs`, `durationMs`, `updatedAt`, `title`, `videoWidth`,
+                        `videoHeight`, `isHdr`, `subtitleDelaySec`, `audioDelaySec`, `audioTrackId`,
+                        `subtitleTrackId`, `secondarySubtitleTrackId`, `externalSubtitlesRaw`,
+                        `httpHeadersRaw`, `identity`
+                    ) SELECT
+                        `uriString`, `positionMs`, `durationMs`, `updatedAt`, `title`, `videoWidth`,
+                        `videoHeight`, `isHdr`, `subtitleDelaySec`, `audioDelaySec`, `audioTrackId`,
+                        `subtitleTrackId`, `secondarySubtitleTrackId`, `externalSubtitlesRaw`,
+                        `httpHeadersRaw`, `uriString`
+                    FROM `playback_history`
+                    """.trimIndent()
+                )
+                connection.execSQL("DROP TABLE `playback_history`")
+                connection.execSQL("ALTER TABLE `playback_history_new` RENAME TO `playback_history`")
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_playback_history_updatedAt` " +
+                        "ON `playback_history` (`updatedAt`)"
+                )
+            }
+        }
+
         internal fun applyMigrationPolicy(
             builder: Builder<GyroDatabase>,
             migrations: List<Migration> = listOf(
                 MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+                MIGRATION_8_9,
             ),
             driver: SQLiteDriver = BundledSQLiteDriver(),
         ): Builder<GyroDatabase> = builder

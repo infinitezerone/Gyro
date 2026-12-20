@@ -18,6 +18,9 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks WHERE sourceId = :sourceId AND path = :path LIMIT 1")
     suspend fun findByRemote(sourceId: String, path: String): DownloadTaskEntity?
 
+    @Query("SELECT * FROM download_tasks WHERE localPath = :localPath LIMIT 1")
+    suspend fun findByLocalPath(localPath: String): DownloadTaskEntity?
+
     @Query("SELECT * FROM download_tasks WHERE status = :status ORDER BY createdAtMs ASC LIMIT 1")
     suspend fun nextByStatus(status: String): DownloadTaskEntity?
 

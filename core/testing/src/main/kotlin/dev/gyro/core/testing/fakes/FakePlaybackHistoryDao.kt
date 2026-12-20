@@ -23,22 +23,30 @@ class FakePlaybackHistoryDao : PlaybackHistoryDao {
 
     override fun observeAllHistory(): Flow<List<PlaybackHistoryEntity>> = _historyFlow.asStateFlow()
 
-    override suspend fun getByUri(uriString: String): PlaybackHistoryEntity? = storage[uriString]
+    override suspend fun getByUri(uriString: String): PlaybackHistoryEntity? =
+        storage.values.firstOrNull { it.uriString == uriString }
+
+    override suspend fun getByIdentity(identity: String): PlaybackHistoryEntity? = storage[identity]
 
     override suspend fun getAllHistory(): List<PlaybackHistoryEntity> = storage.values.sortedByDescending { it.updatedAt }
 
     override suspend fun upsert(history: PlaybackHistoryEntity) {
-        storage[history.uriString] = history
+        storage[history.identity] = history
         updateFlow()
     }
 
     override suspend fun upsertAll(histories: List<PlaybackHistoryEntity>) {
-        histories.forEach { storage[it.uriString] = it }
+        histories.forEach { storage[it.identity] = it }
         updateFlow()
     }
 
     override suspend fun deleteByUri(uriString: String) {
-        storage.remove(uriString)
+        storage.values.removeAll { it.uriString == uriString }
+        updateFlow()
+    }
+
+    override suspend fun deleteByIdentity(identity: String) {
+        storage.remove(identity)
         updateFlow()
     }
 
@@ -61,7 +69,7 @@ class FakePlaybackHistoryDao : PlaybackHistoryDao {
     override suspend fun trimOldHistory(keepCount: Int) {
         val sorted = storage.values.sortedByDescending { it.updatedAt }
         if (sorted.size > keepCount) {
-            sorted.drop(keepCount).forEach { storage.remove(it.uriString) }
+            sorted.drop(keepCount).forEach { storage.remove(it.identity) }
             updateFlow()
         }
     }
