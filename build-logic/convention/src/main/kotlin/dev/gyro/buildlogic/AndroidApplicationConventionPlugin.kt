@@ -35,6 +35,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             add("implementation", project(":feature:playlist"))
             add("implementation", project(":feature:history"))
             add("implementation", project(":feature:search"))
+            add("implementation", project(":feature:downloads"))
 
             add("implementation", libs.findLibrary("androidx-lifecycle-runtime-ktx").get())
             add("implementation", libs.findLibrary("androidx-lifecycle-runtime-compose").get())

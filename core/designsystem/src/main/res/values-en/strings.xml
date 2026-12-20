@@ -902,4 +902,28 @@
     <string name="download_notification_queued_fmt">Waiting: %1$s</string>
     <string name="download_notification_channel_name">Offline downloads</string>
 
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_description">Choose Download from a remote file\'s menu, then watch it offline from here.</string>
+    <string name="downloads_section_active">In progress</string>
+    <string name="downloads_section_completed">Completed</string>
+    <string name="downloads_status_queued">Queued</string>
+    <string name="downloads_status_downloading">Downloading</string>
+    <string name="downloads_status_paused">Paused</string>
+    <string name="downloads_status_completed">Completed</string>
+    <string name="downloads_status_failed">Download failed</string>
+    <string name="downloads_action_pause">Pause</string>
+    <string name="downloads_action_resume">Resume</string>
+    <string name="downloads_action_retry">Retry</string>
+    <string name="downloads_action_delete">Delete</string>
+    <string name="downloads_action_play">Play</string>
+    <string name="downloads_progress_fmt">%1$s / %2$s · %3$d%%</string>
+    <string name="downloads_progress_unknown_fmt">%1$s downloaded</string>
+    <string name="downloads_delete_title">Delete download?</string>
+    <string name="downloads_delete_message_fmt">This removes "%1$s" and its local file.</string>
+    <string name="downloads_delete_confirm">Delete</string>
+    <string name="download_action">Download</string>
+    <string name="download_queued_message">Added to downloads</string>
+    <string name="download_unsupported_message">Offline downloads are not supported for this source yet</string>
+
 </resources>

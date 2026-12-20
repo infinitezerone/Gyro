@@ -54,6 +54,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToStorageManagement: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
     onNavigateToBackupRestore: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
@@ -82,6 +83,7 @@ fun SettingsScreen(
         onBack = onBack,
         onOpenFolderManagement = onOpenFolderManagement,
         onNavigateToStorageManagement = onNavigateToStorageManagement,
+        onNavigateToDownloads = onNavigateToDownloads,
         onNavigateToBackupRestore = onNavigateToBackupRestore,
         onNavigateToGestures = onNavigateToGestures,
         onNavigateToVideoRendering = onNavigateToVideoRendering,
@@ -113,6 +115,7 @@ fun SettingsContent(
     appVersionName: String = "",
     onOpenFolderManagement: () -> Unit = {},
     onNavigateToStorageManagement: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
     onNavigateToBackupRestore: () -> Unit = {},
     onNavigateToGestures: () -> Unit = {},
     onNavigateToVideoRendering: () -> Unit = {},
@@ -331,6 +334,12 @@ fun SettingsContent(
                             icon = GyroIcons.Delete,
                             value = cacheSizeLabel,
                             onClick = onNavigateToStorageManagement,
+                        )
+                        GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                        GyroNavigationRow(
+                            title = stringResource(R.string.downloads_title),
+                            icon = GyroIcons.ArrowDownward,
+                            onClick = onNavigateToDownloads,
                         )
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                         GyroNavigationRow(

@@ -1,5 +1,6 @@
 package dev.gyro.feature.remote
 
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.FavoritesRepository
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.data.repository.SettingsRepository
@@ -10,6 +11,7 @@ import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.Page
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -90,6 +92,7 @@ class RemoteBrowserViewModelTest {
         val vm = RemoteBrowserViewModel(
             browseDirectory = browseDirectory,
             remoteSourceRepository = sourceRepo,
+            downloadRepository = mockk<DownloadRepository>(relaxed = true),
             favoritesRepository = favoritesRepository,
             settingsRepository = settingsRepository,
             sourceId = "nas-1",
@@ -152,6 +155,7 @@ class RemoteBrowserViewModelTest {
         val vm = RemoteBrowserViewModel(
             browseDirectory = browseDirectory,
             remoteSourceRepository = sourceRepo,
+            downloadRepository = mockk<DownloadRepository>(relaxed = true),
             favoritesRepository = favoritesRepository,
             settingsRepository = settingsRepository,
             sourceId = "nas-1",
@@ -215,6 +219,7 @@ class RemoteBrowserViewModelTest {
         val vm = RemoteBrowserViewModel(
             browseDirectory = browseDirectory,
             remoteSourceRepository = sourceRepo,
+            downloadRepository = mockk<DownloadRepository>(relaxed = true),
             favoritesRepository = favoritesRepository,
             settingsRepository = settingsRepository,
             sourceId = "nas-1",
@@ -232,6 +237,51 @@ class RemoteBrowserViewModelTest {
         assertEquals(RemoteSortOrder.SIZE_ASC, vm.state.value.sortOrder)
         assertEquals(listOf("small.mkv", "large.mkv"), vm.state.value.entries.map { it.name })
         assertEquals(1, fetchCount)
+    }
+
+    @Test
+    fun `enqueueDownload delegates stable reference and emits queued event`() = runTest(testDispatcher) {
+        val sourceRepo = object : RemoteSourceRepository {
+            override fun observeSources(): Flow<List<RemoteSource>> = flowOf(listOf(sampleSource))
+            override suspend fun getSource(id: String): RemoteSource? = sampleSource
+            override suspend fun saveSource(source: RemoteSource, preserveExistingPassword: Boolean) = source
+            override suspend fun deleteSource(id: String) = Unit
+        }
+        val browseDirectory = mockk<BrowseRemoteDirectoryUseCase>()
+        coEvery { browseDirectory.peek(any(), any()) } returns null
+        coEvery { browseDirectory.page("nas-1", "", 0, 200) } returns Page(
+            items = emptyList(),
+            nextOffset = null,
+            totalCount = 0,
+        )
+        val favoritesRepository = mockk<FavoritesRepository>(relaxed = true) {
+            every { observeAll() } returns flowOf(emptyList())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { settings } returns flowOf(UserSettings())
+        }
+        val downloadRepository = mockk<DownloadRepository>(relaxed = true)
+        val vm = RemoteBrowserViewModel(
+            browseDirectory = browseDirectory,
+            remoteSourceRepository = sourceRepo,
+            downloadRepository = downloadRepository,
+            favoritesRepository = favoritesRepository,
+            settingsRepository = settingsRepository,
+            sourceId = "nas-1",
+            initialPath = null,
+        )
+        val events = mutableListOf<RemoteBrowserEvent>()
+        val eventJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { events += it }
+        }
+        advanceUntilIdle()
+
+        vm.enqueueDownload(RemoteFileEntry("a.mkv", "/dir/a.mkv", false, sizeBytes = 42L))
+        advanceUntilIdle()
+
+        coVerify { downloadRepository.enqueue("nas-1", RemoteSourceType.WEBDAV, "/dir/a.mkv", 42L) }
+        assertTrue(events.contains(RemoteBrowserEvent.DownloadQueued))
+        eventJob.cancel()
     }
 
     @Test
@@ -266,6 +316,7 @@ class RemoteBrowserViewModelTest {
         val vm = RemoteBrowserViewModel(
             browseDirectory = browseDirectory,
             remoteSourceRepository = sourceRepo,
+            downloadRepository = mockk<DownloadRepository>(relaxed = true),
             favoritesRepository = favoritesRepository,
             settingsRepository = settingsRepository,
             sourceId = "nas-1",

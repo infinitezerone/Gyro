@@ -34,6 +34,7 @@ import dev.gyro.core.model.PlaybackProgress
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.navigation.Screen
+import dev.gyro.feature.downloads.DownloadsScreen
 import dev.gyro.feature.home.HomeScreen
 import dev.gyro.feature.library.FolderDetailScreen
 import dev.gyro.feature.library.FolderDetailViewModel
@@ -60,6 +61,7 @@ import dev.gyro.feature.settings.mpv.MpvConfigEditorScreen
 import dev.gyro.feature.settings.storage.StorageManagementScreen
 import dev.gyro.feature.settings.subtitle.OnlineSubtitleSourcesScreen
 import dev.gyro.player.MainActivityViewModel
+import java.io.File
 
 /**
  * Top-level navigation display orchestrating screens and transitions via Navigation 3.
@@ -308,6 +310,9 @@ fun GyroNavDisplay(
                     onEditSource = { id ->
                         appState.backStack.add(Screen.RemoteSourceEditor(id))
                     },
+                    onOpenDownloads = {
+                        appState.backStack.add(Screen.Downloads)
+                    },
                     viewModel = hiltViewModel<RemoteBrowserViewModel, RemoteBrowserViewModel.Factory>(
                         key = "${browserRoute.sourceId}:${browserRoute.initialPath.orEmpty()}",
                     ) { factory ->
@@ -404,6 +409,23 @@ fun GyroNavDisplay(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            entry<Screen.Downloads>(
+                metadata = GyroListDetailSceneStrategy.detailPane(
+                    GyroListDetailSceneStrategy.GROUP_HOME,
+                    GyroListDetailSceneStrategy.GROUP_SETTINGS,
+                ),
+            ) {
+                DownloadsScreen(
+                    onBack = { appState.popBack() },
+                    onPlay = { task ->
+                        task.localPath?.let { path ->
+                            launchUri(Uri.fromFile(File(path)), displayTitle = task.fileName)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    viewModel = hiltViewModel(),
+                )
+            }
             entry<Screen.Player> { playerScreen ->
                 val playerViewModel: PlayerViewModel = hiltViewModel()
                 // The player scene is disposed only once its exit transition is over. Guarding on the
@@ -469,6 +491,9 @@ fun GyroNavDisplay(
                     },
                     onNavigateToStorageManagement = {
                         appState.openSettingsDetail(Screen.StorageManagement, isTwoPane)
+                    },
+                    onNavigateToDownloads = {
+                        appState.openSettingsDetail(Screen.Downloads, isTwoPane)
                     },
                     onNavigateToBackupRestore = {
                         appState.openSettingsDetail(Screen.BackupRestore, isTwoPane)

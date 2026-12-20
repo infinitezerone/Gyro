@@ -118,6 +118,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data object History : Screen
 
+    /** Offline download center (queue, progress and completed files). */
+    @Serializable
+    data object Downloads : Screen
+
     /** 本地文件夹详情页（浏览指定 [FolderId] 下的全部视频；为 null 表示全部视频）。 */
     @Serializable
     data class FolderDetail(

@@ -911,4 +911,28 @@
     <string name="download_notification_queued_fmt">等待下载：%1$s</string>
     <string name="download_notification_channel_name">离线下载</string>
 
+    <string name="downloads_title">下载</string>
+    <string name="downloads_empty_title">还没有下载任务</string>
+    <string name="downloads_empty_description">在远程文件的菜单中选择「下载」，完成后可在这里离线播放。</string>
+    <string name="downloads_section_active">进行中</string>
+    <string name="downloads_section_completed">已完成</string>
+    <string name="downloads_status_queued">等待中</string>
+    <string name="downloads_status_downloading">下载中</string>
+    <string name="downloads_status_paused">已暂停</string>
+    <string name="downloads_status_completed">已完成</string>
+    <string name="downloads_status_failed">下载失败</string>
+    <string name="downloads_action_pause">暂停</string>
+    <string name="downloads_action_resume">继续</string>
+    <string name="downloads_action_retry">重试</string>
+    <string name="downloads_action_delete">删除</string>
+    <string name="downloads_action_play">播放</string>
+    <string name="downloads_progress_fmt">%1$s / %2$s · %3$d%%</string>
+    <string name="downloads_progress_unknown_fmt">已下载 %1$s</string>
+    <string name="downloads_delete_title">删除下载？</string>
+    <string name="downloads_delete_message_fmt">将删除「%1$s」及其本地文件。</string>
+    <string name="downloads_delete_confirm">删除</string>
+    <string name="download_action">下载</string>
+    <string name="download_queued_message">已加入下载列表</string>
+    <string name="download_unsupported_message">暂不支持该来源的离线下载</string>
+
 </resources>

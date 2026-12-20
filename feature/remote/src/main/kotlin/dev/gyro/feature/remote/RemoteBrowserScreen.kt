@@ -135,6 +135,7 @@ fun RemoteBrowserScreen(
     onPlayVideo: (item: VideoMediaItem, currentList: List<VideoMediaItem>) -> Unit,
     modifier: Modifier = Modifier,
     onEditSource: ((String) -> Unit)? = null,
+    onOpenDownloads: (() -> Unit)? = null,
     viewModel: RemoteBrowserViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -147,6 +148,8 @@ fun RemoteBrowserScreen(
     var actionTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var detailTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val downloadQueuedMessage = stringResource(R.string.download_queued_message)
+    val downloadUnsupportedMessage = stringResource(R.string.download_unsupported_message)
 
     LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
         if (gridState.isScrollInProgress && state.isSearching) {
@@ -158,6 +161,8 @@ fun RemoteBrowserScreen(
         viewModel.events.collect { event ->
             when (event) {
                 RemoteBrowserEvent.SourceDeleted -> onBack()
+                RemoteBrowserEvent.DownloadQueued -> snackbarHostState.showTransient(downloadQueuedMessage)
+                RemoteBrowserEvent.DownloadUnsupported -> snackbarHostState.showTransient(downloadUnsupportedMessage)
                 is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
             }
         }
@@ -234,6 +239,18 @@ fun RemoteBrowserScreen(
                                 },
                             )
                         )
+                        if (source.type != RemoteSourceType.SMB) {
+                            add(
+                                MediaActionItem(
+                                    label = stringResource(R.string.download_action),
+                                    icon = GyroIcons.ArrowDownward,
+                                    onClick = {
+                                        actionTargetEntry = null
+                                        viewModel.enqueueDownload(entry)
+                                    },
+                                )
+                            )
+                        }
                     }
                     add(
                         MediaActionItem(
@@ -430,6 +447,16 @@ fun RemoteBrowserScreen(
                                             onClick = {
                                                 showMoreMenu = false
                                                 onEditSource(viewModel.sourceId)
+                                            },
+                                        )
+                                    }
+                                    if (onOpenDownloads != null) {
+                                        GyroFloatingMenuItem(
+                                            label = stringResource(R.string.downloads_title),
+                                            leadingIcon = GyroIcons.ArrowDownward,
+                                            onClick = {
+                                                showMoreMenu = false
+                                                onOpenDownloads()
                                             },
                                         )
                                     }
