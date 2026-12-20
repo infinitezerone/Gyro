@@ -701,6 +701,18 @@ static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr
         {
             ok = ok && gr.read(info.t.type);
 
+            // AngelSlim/Hy-MT3-1.8B-2bit-GGUF serializes Q2_0C tensors with ggml type id 45,
+            // while the portable Q2_0C port in this tree uses 40. The block layout is identical
+            // (block_q2_0c: one fp16 scale + 128 packed bytes per 512 weights), so normalize the
+            // wire id before validation and let the existing Q2_0C CPU kernels handle it.
+            if (info.t.type == 45) {
+                const int64_t arch_key = gguf_find_key(ctx, "general.architecture");
+                if (arch_key >= 0 && gguf_get_kv_type(ctx, arch_key) == GGUF_TYPE_STRING &&
+                    std::strcmp(gguf_get_val_str(ctx, arch_key), "hunyuan-dense") == 0) {
+                    info.t.type = GGML_TYPE_Q2_0C;
+                }
+            }
+
             // check that tensor type is within defined range
             if (info.t.type < 0 || info.t.type >= GGML_TYPE_COUNT) {
                 GGML_LOG_ERROR("%s: tensor '%s' has invalid ggml type %d. should be in [0, %d)\n",

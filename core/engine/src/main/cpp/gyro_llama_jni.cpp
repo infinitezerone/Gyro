@@ -29,6 +29,18 @@ void log_i(const char* message) {
     __android_log_print(ANDROID_LOG_INFO, kTag, "%s", message);
 }
 
+void llama_log_callback(ggml_log_level level, const char* text, void* /* user_data */) {
+    if (text == nullptr) return;
+    int priority = ANDROID_LOG_DEBUG;
+    switch (level) {
+        case GGML_LOG_LEVEL_ERROR: priority = ANDROID_LOG_ERROR; break;
+        case GGML_LOG_LEVEL_WARN:  priority = ANDROID_LOG_WARN;  break;
+        case GGML_LOG_LEVEL_INFO:  priority = ANDROID_LOG_DEBUG; break;
+        default:                   priority = ANDROID_LOG_VERBOSE; break;
+    }
+    __android_log_write(priority, kTag, text);
+}
+
 std::string jstring_to_utf8(JNIEnv* env, jstring value) {
     if (value == nullptr) return {};
     const jsize length = env->GetStringLength(value);
@@ -119,6 +131,7 @@ bool ensure_model_locked(const std::string& path) {
     if (g_model != nullptr && g_ctx != nullptr && g_model_path == path) return true;
     free_model_locked();
     if (!g_backend_initialized) {
+        llama_log_set(llama_log_callback, nullptr);
         llama_backend_init();
         g_backend_initialized = true;
     }

@@ -251,7 +251,8 @@ class AiSubtitleSessionController internal constructor(
                 clean.effectiveTranslationBaseUrl.takeIf {
                     clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
                 }.orEmpty(),
-                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.takeIf {
+                // Older local translation caches may contain only source cues after GGUF load failures.
+                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.plus("-type45-v1").takeIf {
                     clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL
                 }.orEmpty(),
             ).joinToString("|")
