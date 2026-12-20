@@ -40,33 +40,53 @@ class LiveSubtitleTimelineCache {
         if (incoming.isEmpty()) return
         synchronized(lock) {
             for (rawCue in incoming) {
-                if (rawCue.endMs <= rawCue.startMs) continue
-                val previousTranslation = cues.firstOrNull { existing ->
-                    abs(existing.startMs - rawCue.startMs) <= SAME_CUE_START_TOLERANCE_MS &&
-                        existing.originalText == rawCue.originalText && !existing.translatedText.isNullOrBlank()
-                }?.translatedText
-                var cue = if (rawCue.translatedText.isNullOrBlank() && previousTranslation != null) {
-                    rawCue.copy(translatedText = previousTranslation)
-                } else rawCue
-                cues.removeAll { existing ->
-                    abs(existing.startMs - cue.startMs) <= SAME_CUE_START_TOLERANCE_MS ||
-                        (existing.startMs >= cue.startMs && existing.endMs <= cue.endMs)
-                }
-                for (i in cues.indices) {
-                    val existing = cues[i]
-                    if (existing.startMs < cue.startMs && existing.endMs > cue.startMs) {
-                        val trimmedEnd = (cue.startMs - OVERLAP_GAP_MS).coerceAtLeast(existing.startMs + 1L)
-                        cues[i] = existing.copy(endMs = trimmedEnd)
-                    } else if (existing.startMs > cue.startMs && existing.startMs < cue.endMs) {
-                        val trimmedEnd = (existing.startMs - OVERLAP_GAP_MS).coerceAtLeast(cue.startMs + 1L)
-                        cue = cue.copy(endMs = minOf(cue.endMs, trimmedEnd))
-                    }
-                }
-                if (cue.endMs > cue.startMs) {
-                    cues.add(cue)
-                }
+                upsertCueLocked(rawCue)
             }
             cues.sortWith(compareBy<LiveSubtitleCue> { it.startMs }.thenBy { it.endMs })
+        }
+    }
+
+    private fun upsertCueLocked(rawCue: LiveSubtitleCue) {
+        if (rawCue.endMs <= rawCue.startMs) return
+        val previousTranslation = cues.firstOrNull { existing ->
+            sameSourceCue(existing, rawCue) && !existing.translatedText.isNullOrBlank()
+        }?.translatedText
+        val previousCue = cues.firstOrNull { sameSourceCue(it, rawCue) }
+        val alignedCue = if (previousCue != null &&
+            previousCue.startMs - rawCue.startMs > SAME_CUE_START_TOLERANCE_MS &&
+            previousCue.startMs < rawCue.endMs
+        ) {
+            rawCue.copy(startMs = previousCue.startMs)
+        } else rawCue
+        var cue = if (alignedCue.translatedText.isNullOrBlank() && previousTranslation != null) {
+            alignedCue.copy(translatedText = previousTranslation)
+        } else alignedCue
+        cues.removeAll { existing ->
+            val replacesDraft = existing.isProvisional && !cue.isProvisional &&
+                existing.startMs < cue.endMs && cue.startMs < existing.endMs
+            sameSourceCue(existing, cue) || replacesDraft
+        }
+        for (i in cues.indices) {
+            val existing = cues[i]
+            if (existing.startMs == cue.startMs && existing.endMs > cue.startMs) {
+                // Distinct finalized lines can share a timestamp. Give each a visible
+                // interval instead of discarding one based on its start time.
+                val overlapEnd = minOf(existing.endMs, cue.endMs)
+                val split = cue.startMs + ((overlapEnd - cue.startMs) / 2).coerceAtLeast(1L)
+                cues[i] = existing.copy(endMs = split)
+                cue = cue.copy(startMs = split, endMs = maxOf(cue.endMs, split + 1L))
+            } else if (existing.startMs < cue.startMs && existing.endMs > cue.startMs) {
+                val gap = minOf(OVERLAP_GAP_MS, (cue.startMs - existing.startMs) / 2)
+                val trimmedEnd = (cue.startMs - gap).coerceAtLeast(existing.startMs + 1L)
+                cues[i] = existing.copy(endMs = trimmedEnd)
+            } else if (existing.startMs > cue.startMs && existing.startMs < cue.endMs) {
+                val gap = minOf(OVERLAP_GAP_MS, (existing.startMs - cue.startMs) / 2)
+                val trimmedEnd = (existing.startMs - gap).coerceAtLeast(cue.startMs + 1L)
+                cue = cue.copy(endMs = minOf(cue.endMs, trimmedEnd))
+            }
+        }
+        if (cue.endMs > cue.startMs) {
+            cues.add(cue)
         }
     }
 
@@ -89,6 +109,11 @@ class LiveSubtitleTimelineCache {
     private companion object {
         const val SAME_CUE_START_TOLERANCE_MS = 200L
         const val OVERLAP_GAP_MS = 50L
+
+        fun sameSourceCue(first: LiveSubtitleCue, second: LiveSubtitleCue): Boolean =
+            first.originalText == second.originalText &&
+                (abs(first.startMs - second.startMs) <= SAME_CUE_START_TOLERANCE_MS ||
+                    (first.startMs < second.endMs && second.startMs < first.endMs))
     }
 
     /**

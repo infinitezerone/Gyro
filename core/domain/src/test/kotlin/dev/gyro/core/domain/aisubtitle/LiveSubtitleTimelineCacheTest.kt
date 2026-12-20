@@ -8,6 +8,32 @@ import org.junit.Test
 class LiveSubtitleTimelineCacheTest {
 
     @Test
+    fun distinctShortCuesAreNotDiscardedAsDuplicates() {
+        val cache = LiveSubtitleTimelineCache()
+        cache.upsertCues(
+            listOf(
+                LiveSubtitleCue(1_000L, 1_150L, "Yes"),
+                LiveSubtitleCue(1_120L, 1_300L, "No"),
+            ),
+        )
+        assertEquals(listOf("Yes", "No"), cache.snapshotCommittedCues().map { it.originalText })
+        assertEquals("Yes", cache.activeCueAt(1_050L)?.originalText)
+        assertEquals("No", cache.activeCueAt(1_200L)?.originalText)
+    }
+
+    @Test
+    fun sameStartDistinctCuesRemainVisibleAndRepeatedUpdatesDoNotDuplicate() {
+        val cache = LiveSubtitleTimelineCache()
+        val first = LiveSubtitleCue(1_000L, 2_000L, "First")
+        val second = LiveSubtitleCue(1_000L, 1_800L, "Second")
+        cache.upsertCues(listOf(first, second))
+        assertEquals("First", cache.activeCueAt(1_100L)?.originalText)
+        assertEquals("Second", cache.activeCueAt(1_600L)?.originalText)
+        cache.upsertCues(listOf(second))
+        assertEquals(listOf("First", "Second"), cache.snapshotCommittedCues().map { it.originalText })
+    }
+
+    @Test
     fun coveredIntervals_mergeAndReportGapsCorrectly() {
         val cache = LiveSubtitleTimelineCache()
         cache.markCovered(0L, 4_000L)
