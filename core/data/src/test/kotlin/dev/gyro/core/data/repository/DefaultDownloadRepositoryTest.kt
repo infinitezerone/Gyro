@@ -7,7 +7,9 @@ import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.network.RemoteCredentialsCipher
 import dev.gyro.core.testing.fakes.FakeContext
 import dev.gyro.core.testing.time.FakeGyroClock
 import java.io.File
@@ -39,6 +41,7 @@ class DefaultDownloadRepositoryTest {
     private lateinit var dao: FakeDownloadTaskDao
     private lateinit var filesDir: File
     private lateinit var factory: FakeRangeReaderFactory
+    private lateinit var cipher: FakeRemoteCredentialsCipher
     private lateinit var repository: DefaultDownloadRepository
     private var launchCount = 0
 
@@ -47,11 +50,13 @@ class DefaultDownloadRepositoryTest {
         filesDir = tempFolder.newFolder("files")
         dao = FakeDownloadTaskDao()
         factory = FakeRangeReaderFactory()
+        cipher = FakeRemoteCredentialsCipher()
         launchCount = 0
         repository = DefaultDownloadRepository(
             dao = dao,
             readerFactory = factory,
             serviceLauncher = DownloadServiceLauncher { launchCount++ },
+            credentialsCipher = cipher,
             context = FakeContext(filesDir),
             clock = FakeGyroClock(),
             ioDispatcher = Dispatchers.IO,
@@ -247,6 +252,44 @@ class DefaultDownloadRepositoryTest {
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(full, File(done.localPath!!).readBytes())
     }
+
+    @Test
+    fun enqueueUrl_storesPlainAndEncryptedHeadersSeparately_andDownloads() = runBlocking {
+        val body = "m3u entry bytes".toByteArray()
+        factory.content = body
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/video.mp4",
+            displayName = "Demo Entry",
+            totalBytes = body.size.toLong(),
+            headers = mapOf(
+                "User-Agent" to "GyroTest/1.0",
+                "Referer" to "https://example.test/list.m3u",
+                "Cookie" to "session=secret",
+                "Authorization" to "Bearer token",
+            ),
+        )
+
+        assertEquals(DownloadSourceKind.HTTP_URL, queued.sourceKind)
+        assertEquals("Demo Entry", queued.fileName)
+        val row = dao.rows.value.single()
+        assertTrue(row.requestHeadersJson.orEmpty().contains("User-Agent"))
+        assertTrue(row.requestHeadersJson.orEmpty().contains("Referer"))
+        assertFalse(row.requestHeadersJson.orEmpty().contains("secret"))
+        assertFalse(row.requestHeadersJson.orEmpty().contains("Bearer"))
+        assertNotNull(row.credentialHeadersCipher)
+        assertFalse(row.credentialHeadersCipher.orEmpty().contains("secret"))
+        assertTrue(cipher.decryptPrefixed(row.credentialHeadersCipher!!).contains("session=secret"))
+
+        repository.runPending()
+
+        assertEquals(1, factory.urlOpenCalls)
+        assertEquals("GyroTest/1.0", factory.lastUrlHeaders["User-Agent"])
+        assertEquals("session=secret", factory.lastUrlHeaders["Cookie"])
+        assertEquals("Bearer token", factory.lastUrlHeaders["Authorization"])
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+    }
 }
 
 private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
@@ -256,11 +299,23 @@ private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
     var chunkSize: Int = 64 * 1024
     var chunkDelayMs: Long = 0
     var openCalls: Int = 0
+    var urlOpenCalls: Int = 0
+    var lastUrlHeaders: Map<String, String> = emptyMap()
     val ranges = mutableListOf<Pair<Long, Long>>()
 
     override suspend fun open(sourceId: String, path: String): DownloadRangeReader {
         openCalls += 1
-        return object : DownloadRangeReader {
+        return newReader()
+    }
+
+    override suspend fun openUrl(url: String, headers: Map<String, String>): DownloadRangeReader {
+        urlOpenCalls += 1
+        lastUrlHeaders = headers
+        return newReader()
+    }
+
+    private fun newReader(): DownloadRangeReader =
+        object : DownloadRangeReader {
             override suspend fun snapshot(): RangeReaderSnapshot =
                 RangeReaderSnapshot(totalBytes = content.size.toLong(), version = version)
 
@@ -278,7 +333,12 @@ private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
                 }
             }
         }
-    }
+}
+
+private class FakeRemoteCredentialsCipher : RemoteCredentialsCipher {
+    override fun encrypt(plainText: String): String = "encrypted:" + plainText.reversed()
+
+    override fun decrypt(cipherText: String): String = cipherText.removePrefix("encrypted:").reversed()
 }
 
 private class FakeDownloadTaskDao : DownloadTaskDao {

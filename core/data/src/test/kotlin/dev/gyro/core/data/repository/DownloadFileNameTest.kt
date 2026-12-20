@@ -12,6 +12,7 @@ class DownloadFileNameTest {
         assertEquals("download", safeDownloadFileName("/dir/"))
         assertEquals("download", safeDownloadFileName("/dir/.."))
         assertEquals(180, safeDownloadFileName("/" + "x".repeat(300)).length)
+        assertEquals("movie.mp4", safeDownloadFileName("https://example.test/movie.mp4?token=secret"))
+        assertEquals("clip.mp4", safeDownloadFileName("https://example.test/clip.mp4#frag"))
     }
 }
-

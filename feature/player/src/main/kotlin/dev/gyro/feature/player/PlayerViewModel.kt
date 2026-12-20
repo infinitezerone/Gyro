@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DanmakuRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DefaultEngineCoreInfoProvider
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.FavoritesRepository
@@ -49,6 +50,7 @@ import dev.gyro.core.model.SubtitleFontImportResult
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -128,6 +130,7 @@ class PlayerViewModel @Inject constructor(
     private val libraryDelegate: PlayerLibraryDelegate,
     private val captureDelegate: PlayerCaptureDelegate,
     private val playbackHistoryRepository: PlaybackHistoryRepository? = null,
+    private val downloadRepository: DownloadRepository? = null,
 ) : ViewModel() {
 
     internal constructor(
@@ -143,6 +146,7 @@ class PlayerViewModel @Inject constructor(
         engineCoreInfoProvider: EngineCoreInfoProvider = DefaultEngineCoreInfoProvider,
         playbackHistoryRepository: PlaybackHistoryRepository? = null,
         danmakuRepository: DanmakuRepository? = null,
+        downloadRepository: DownloadRepository? = null,
     ) : this(
         session = session,
         settingsDelegate = PlayerSettingsDelegate(settingsRepository, engineCoreInfoProvider),
@@ -156,6 +160,7 @@ class PlayerViewModel @Inject constructor(
         ),
         captureDelegate = PlayerCaptureDelegate(thumbnailRepository, screenshotRepository),
         playbackHistoryRepository = playbackHistoryRepository,
+        downloadRepository = downloadRepository,
     )
 
     val bundledMpvVersion: String = settingsDelegate.bundledMpvVersion
@@ -548,6 +553,26 @@ class PlayerViewModel @Inject constructor(
 
     fun movePlaylistItem(fromIndex: Int, toIndex: Int): Boolean = session.queue.moveItem(fromIndex, toIndex)
     fun removePlaylistItem(index: Int): Boolean = session.queue.removeAt(index)
+
+    /**
+     * Queue a direct HTTP(S) playlist entry (for example an M3U item) for offline download.
+     * HLS/DASH entries are intentionally skipped by [StreamUrlParser.isDirectFileDownloadUrl].
+     */
+    fun downloadPlaylistItem(index: Int) {
+        val repository = downloadRepository ?: return
+        val item = session.playlist.items.value.getOrNull(index) ?: return
+        if (!StreamUrlParser.isDirectFileDownloadUrl(item.uriString)) return
+        viewModelScope.launch {
+            runCatching {
+                repository.enqueueUrl(
+                    url = item.uriString,
+                    displayName = item.displayName,
+                    totalBytes = item.sizeBytes,
+                    headers = item.httpHeaders,
+                )
+            }
+        }
+    }
 
     fun togglePlayPause() = session.togglePlayPause()
     fun play() = session.play()

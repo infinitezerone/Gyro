@@ -103,6 +103,18 @@ object StreamUrlParser {
         return pathWithoutQuery.endsWith(".m3u") || pathWithoutQuery.endsWith(".m3u8")
     }
 
+    /**
+     * Whether a M3U playlist entry can be queued as a direct HTTP file download. HLS/DASH
+     * manifests are excluded: they are playlists of segments, not a single ranged file.
+     */
+    fun isDirectFileDownloadUrl(url: String): Boolean {
+        val scheme = url.substringBefore("://").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        if (isLikelyPlaylistUrl(url)) return false
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        return !path.endsWith(".mpd")
+    }
+
     fun formatHeaders(headers: Map<String, String>): String =
         headers.entries.joinToString("\n") { (k, v) -> "$k: $v" }
 

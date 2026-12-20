@@ -16,13 +16,26 @@ interface DownloadRepository {
 
     /**
      * Adds a task for the stable remote reference. A completed/active duplicate is returned as-is;
-     * a failed duplicate is re-queued. Only WebDAV and OpenList are supported so far.
+     * a failed duplicate is re-queued.
      */
     suspend fun enqueue(
         sourceId: String,
         sourceType: RemoteSourceType,
         path: String,
         totalBytes: Long,
+    ): DownloadTask
+
+    /**
+     * Adds a direct HTTP(S) URL task (an M3U entry). The URL itself is persisted as the source of
+     * truth and is not re-resolved from the M3U; if it expires the task fails and can be retried.
+     * Non-sensitive headers (User-Agent, Referer...) are stored as plain JSON, while Cookie /
+     * Authorization headers go to a separate encrypted column.
+     */
+    suspend fun enqueueUrl(
+        url: String,
+        displayName: String,
+        totalBytes: Long = -1L,
+        headers: Map<String, String> = emptyMap(),
     ): DownloadTask
 
     suspend fun pause(id: String)

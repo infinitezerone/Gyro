@@ -40,6 +40,8 @@ class PlayerSheetCallbacks(
     val onSelectPlaylistItem: (Int) -> Unit = {},
     val onMovePlaylistItem: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
     val onRemovePlaylistItem: (index: Int) -> Unit = {},
+    /** Non-null when direct HTTP playlist entries can be queued for offline download. */
+    val onDownloadPlaylistItem: ((Int) -> Unit)? = null,
     val onSelectChapter: (Int) -> Unit = {},
     val onToggleCustomShaderFile: (File) -> Unit = {},
     val onClearShaders: () -> Unit = {},

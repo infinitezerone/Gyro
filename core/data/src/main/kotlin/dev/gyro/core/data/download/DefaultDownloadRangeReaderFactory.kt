@@ -5,6 +5,7 @@ import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.data.repository.RemoteSourceRepository
 import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.network.RemoteRangeReader
+import dev.gyro.core.network.di.BaseHttpClient
 import dev.gyro.core.network.openlist.OpenListRangeReader
 import dev.gyro.core.network.smb.SmbBrowser
 import dev.gyro.core.network.webdav.WebDavRangeReader
@@ -12,6 +13,7 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import okhttp3.OkHttpClient
 
 /**
  * Picks the protocol's existing range reader (the same ones the playback relay uses) and wraps
@@ -24,6 +26,7 @@ class DefaultDownloadRangeReaderFactory @Inject constructor(
     private val webDavRangeReader: WebDavRangeReader,
     private val openListRangeReader: OpenListRangeReader,
     private val smbBrowser: SmbBrowser,
+    @BaseHttpClient private val baseHttpClient: OkHttpClient,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRangeReaderFactory {
 
@@ -37,5 +40,7 @@ class DefaultDownloadRangeReaderFactory @Inject constructor(
         }
         return RemoteRangeReaderDownloadAdapter(reader, source, path, ioDispatcher)
     }
-}
 
+    override suspend fun openUrl(url: String, headers: Map<String, String>): DownloadRangeReader =
+        DirectHttpRangeReader(url = url, headers = headers, client = baseHttpClient, ioDispatcher = ioDispatcher)
+}

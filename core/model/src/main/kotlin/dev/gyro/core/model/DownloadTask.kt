@@ -11,9 +11,26 @@ enum class DownloadStatus {
     FAILED,
 }
 
+/** Where a download task gets its bytes from. Persisted by name in `download_tasks.sourceType`. */
+enum class DownloadSourceKind {
+    SMB,
+    WEBDAV,
+    OPENLIST,
+    /** A direct HTTP(S) URL such as an M3U entry. The URL is persisted in [DownloadTask.path]. */
+    HTTP_URL,
+}
+
+fun RemoteSourceType.toDownloadSourceKind(): DownloadSourceKind = when (this) {
+    RemoteSourceType.SMB -> DownloadSourceKind.SMB
+    RemoteSourceType.WEBDAV -> DownloadSourceKind.WEBDAV
+    RemoteSourceType.OPENLIST -> DownloadSourceKind.OPENLIST
+}
+
 /**
- * One offline download. [sourceId] and [path] are the stable remote reference: the concrete
- * URL is resolved again on every resume because signed/expiring URLs must never be persisted.
+ * One offline download. For remote sources [sourceId] and [path] are the stable reference whose
+ * concrete URL is resolved again on every resume. For [DownloadSourceKind.HTTP_URL] tasks
+ * (M3U entries) [sourceId] is empty and [path] is the entry URL itself: if it expires the task
+ * fails and is retried by the user, by design (no M3U re-fetch).
  *
  * [totalBytes] is -1 while the size is unknown; [downloadedBytes] is the durable byte offset of
  * the partial file. [localPath] is only set once the download completed.
@@ -21,7 +38,7 @@ enum class DownloadStatus {
 data class DownloadTask(
     val id: String,
     val sourceId: String,
-    val sourceType: RemoteSourceType,
+    val sourceKind: DownloadSourceKind,
     val path: String,
     val totalBytes: Long,
     val downloadedBytes: Long,
@@ -31,13 +48,27 @@ data class DownloadTask(
     val createdAtMs: Long,
     val updatedAtMs: Long,
     val completedAtMs: Long?,
+    val displayName: String? = null,
 ) {
     /** Stable application-owned remote URI; also the playback identity for the source file. */
     val remoteUri: String
-        get() = RemoteUri.build(sourceType, sourceId, path)
+        get() = when (sourceKind) {
+            DownloadSourceKind.HTTP_URL -> path
+            DownloadSourceKind.SMB -> RemoteUri.build(RemoteSourceType.SMB, sourceId, path)
+            DownloadSourceKind.WEBDAV -> RemoteUri.build(RemoteSourceType.WEBDAV, sourceId, path)
+            DownloadSourceKind.OPENLIST -> RemoteUri.build(RemoteSourceType.OPENLIST, sourceId, path)
+        }
 
     val fileName: String
-        get() = path.substringAfterLast('/').ifEmpty { path }
+        get() = displayName?.takeIf { it.isNotBlank() } ?: run {
+            val name = path.substringAfterLast('/')
+            val clean = if (sourceKind == DownloadSourceKind.HTTP_URL) {
+                name.substringBefore('?').substringBefore('#')
+            } else {
+                name
+            }
+            clean.ifEmpty { path }
+        }
 
     /** 0..1 when the total is known, else null (indeterminate progress). */
     val progressFraction: Float?

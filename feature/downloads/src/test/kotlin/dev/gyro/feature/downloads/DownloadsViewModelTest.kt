@@ -3,7 +3,7 @@ package dev.gyro.feature.downloads
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
-import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.DownloadSourceKind
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -45,7 +45,7 @@ class DownloadsViewModelTest {
     ) = DownloadTask(
         id = id,
         sourceId = "src",
-        sourceType = RemoteSourceType.WEBDAV,
+        sourceKind = DownloadSourceKind.WEBDAV,
         path = "/$id.mkv",
         totalBytes = 100L,
         downloadedBytes = if (status == DownloadStatus.COMPLETED) 100L else 10L,

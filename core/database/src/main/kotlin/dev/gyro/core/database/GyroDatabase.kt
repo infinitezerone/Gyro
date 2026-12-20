@@ -38,7 +38,7 @@ import dev.gyro.core.database.entity.SkipProfileEntity
         DanmakuBindingEntity::class,
         DownloadTaskEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class GyroDatabase : RoomDatabase() {
@@ -117,9 +117,19 @@ abstract class GyroDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_7_8 = object : Migration(7, 8) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE download_tasks ADD COLUMN displayName TEXT DEFAULT NULL")
+                connection.execSQL("ALTER TABLE download_tasks ADD COLUMN requestHeadersJson TEXT DEFAULT NULL")
+                connection.execSQL("ALTER TABLE download_tasks ADD COLUMN credentialHeadersCipher TEXT DEFAULT NULL")
+            }
+        }
+
         internal fun applyMigrationPolicy(
             builder: Builder<GyroDatabase>,
-            migrations: List<Migration> = listOf(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7),
+            migrations: List<Migration> = listOf(
+                MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+            ),
             driver: SQLiteDriver = BundledSQLiteDriver(),
         ): Builder<GyroDatabase> = builder
             .setDriver(driver)

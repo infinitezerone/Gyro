@@ -63,7 +63,7 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v7** (`8` tables).
+> Extracted from `GyroDatabase` **v8** (`8` tables).
 
 ```mermaid
 erDiagram
@@ -92,6 +92,9 @@ erDiagram
     Long createdAtMs
     Long updatedAtMs
     Long completedAtMs
+    String displayName
+    String requestHeadersJson
+    String credentialHeadersCipher
   }
   favorite_nodes {
     String id PK

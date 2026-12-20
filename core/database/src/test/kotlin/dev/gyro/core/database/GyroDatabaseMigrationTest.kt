@@ -117,8 +117,8 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate3To7_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
-        val dbFile = File(tempFolder.root, "gyro_v3_to_v7.db")
+    fun migrate3To8_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v3_to_v8.db")
         seedSchemaFromJson(dbFile, version = 3)
         seedV3SampleRows(dbFile)
 
@@ -170,7 +170,7 @@ class GyroDatabaseMigrationTest {
             assertEquals(10104L, binding?.dandanEpisodeId)
             assertEquals(-500L, binding?.timeOffsetMs)
 
-            // Verify v7 download_tasks table is created and writable after migration.
+            // Verify v7+ download_tasks table and v8 columns are writable after migration.
             db.downloadTaskDao().upsert(
                 DownloadTaskEntity(
                     id = "download-1",
@@ -192,11 +192,24 @@ class GyroDatabaseMigrationTest {
             val download = db.downloadTaskDao().getById("download-1")
             assertEquals(512L, download?.downloadedBytes)
             assertEquals("PAUSED", download?.status)
+
+            // Verify v8 columns are readable and writable on both migrated and new rows.
+            db.downloadTaskDao().upsert(
+                download!!.copy(
+                    displayName = "Demo",
+                    requestHeadersJson = "{\"User-Agent\":\"Gyro\"}",
+                    credentialHeadersCipher = "ENC_V1:cipher",
+                )
+            )
+            val enriched = db.downloadTaskDao().getById("download-1")
+            assertEquals("Demo", enriched?.displayName)
+            assertEquals("{\"User-Agent\":\"Gyro\"}", enriched?.requestHeadersJson)
+            assertEquals("ENC_V1:cipher", enriched?.credentialHeadersCipher)
         } finally {
             db.close()
         }
 
-        assertEquals(7, readUserVersion(dbFile))
+        assertEquals(8, readUserVersion(dbFile))
     }
 
     @Test
@@ -213,7 +226,7 @@ class GyroDatabaseMigrationTest {
 
         try {
             dbWithoutMigrations.playbackHistoryDao().getAllHistory()
-            fail("Expected Room to fail fast when a v3 -> v7 migration is missing")
+            fail("Expected Room to fail fast when a v3 -> v8 migration is missing")
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))
         } finally {
@@ -233,7 +246,7 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV7() = runTest {
+    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV8() = runTest {
         val dbFile = File(tempFolder.root, "prerelease_v1.db")
         val conn = driver.open(dbFile.absolutePath)
         try {
@@ -253,16 +266,16 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(7, readUserVersion(dbFile))
+        assertEquals(8, readUserVersion(dbFile))
     }
 
     @Test
-    fun downgradeFromFutureV8_recreatesDestructivelyToV7() = runTest {
-        val dbFile = File(tempFolder.root, "downgrade_v8.db")
+    fun downgradeFromFutureV9_recreatesDestructivelyToV8() = runTest {
+        val dbFile = File(tempFolder.root, "downgrade_v9.db")
         seedSchemaFromJson(dbFile, version = 5)
         val conn = driver.open(dbFile.absolutePath)
         try {
-            conn.execSQL("PRAGMA user_version = 8")
+            conn.execSQL("PRAGMA user_version = 9")
         } finally {
             conn.close()
         }
@@ -277,6 +290,6 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(7, readUserVersion(dbFile))
+        assertEquals(8, readUserVersion(dbFile))
     }
 }

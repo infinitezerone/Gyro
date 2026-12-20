@@ -6,13 +6,17 @@ import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.common.time.GyroClock
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
+import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadServiceLauncher
 import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.model.DownloadStatus
+import dev.gyro.core.model.DownloadSourceKind
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.model.RemoteSourceType
+import dev.gyro.core.model.toDownloadSourceKind
+import dev.gyro.core.network.RemoteCredentialsCipher
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -43,8 +47,9 @@ import kotlinx.coroutines.withContext
  * a cold flow of byte chunks out. HTTP (WebDAV/OpenList) and SMB live behind adapters; this class
  * holds no OkHttp types and never needs a protocol-specific cancellation handle.
  *
- * - The task row stores only sourceId + path, never a resolved URL; the reader factory is called
- *   for every attempt so signed links (OpenList) are fresh after a pause or app restart.
+ * - Remote-source rows store only sourceId + path and the reader factory resolves a fresh URL for
+ *   every attempt (signed OpenList links stay valid after a pause). M3U entries use the HTTP_URL
+ *   kind where the persisted path IS the entry URL; expiration fails the task and the user retries.
  * - The partial file is the source of truth for the resume offset; downloadedBytes mirrors it.
  * - A fresh snapshot (size + optional revision token) is compared with the task state before
  *   resuming; a changed remote file restarts from zero instead of appending mismatched bytes.
@@ -55,6 +60,7 @@ class DefaultDownloadRepository @Inject constructor(
     private val dao: DownloadTaskDao,
     private val readerFactory: DownloadRangeReaderFactory,
     private val serviceLauncher: DownloadServiceLauncher,
+    private val credentialsCipher: RemoteCredentialsCipher,
     @ApplicationContext private val context: Context,
     private val clock: GyroClock,
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -82,6 +88,53 @@ class DefaultDownloadRepository @Inject constructor(
         sourceType: RemoteSourceType,
         path: String,
         totalBytes: Long,
+    ): DownloadTask = enqueueTask(
+        sourceId = sourceId,
+        sourceKind = sourceType.toDownloadSourceKind(),
+        path = path,
+        displayName = null,
+        totalBytes = totalBytes,
+        requestHeadersJson = null,
+        credentialHeadersCipher = null,
+    )
+
+    override suspend fun enqueueUrl(
+        url: String,
+        displayName: String,
+        totalBytes: Long,
+        headers: Map<String, String>,
+    ): DownloadTask {
+        val trimmedUrl = url.trim()
+        require(trimmedUrl.startsWith("http://", ignoreCase = true) ||
+            trimmedUrl.startsWith("https://", ignoreCase = true)
+        ) { "Only HTTP(S) URL downloads are supported" }
+        val sanitized = DownloadHeaderCodec.sanitize(headers)
+        val plain = sanitized.filterKeys { !DownloadHeaderCodec.isSensitive(it) }
+        val sensitive = sanitized.filterKeys { DownloadHeaderCodec.isSensitive(it) }
+        val credentialCipher = if (sensitive.isEmpty()) {
+            null
+        } else {
+            credentialsCipher.encryptPrefixed(DownloadHeaderCodec.encode(sensitive).orEmpty())
+        }
+        return enqueueTask(
+            sourceId = "",
+            sourceKind = DownloadSourceKind.HTTP_URL,
+            path = trimmedUrl,
+            displayName = displayName.trim().takeIf { it.isNotEmpty() },
+            totalBytes = totalBytes,
+            requestHeadersJson = DownloadHeaderCodec.encode(plain),
+            credentialHeadersCipher = credentialCipher,
+        )
+    }
+
+    private suspend fun enqueueTask(
+        sourceId: String,
+        sourceKind: DownloadSourceKind,
+        path: String,
+        displayName: String?,
+        totalBytes: Long,
+        requestHeadersJson: String?,
+        credentialHeadersCipher: String?,
     ): DownloadTask = withContext(ioDispatcher) {
         require(path.isNotBlank()) { "Download path must not be blank" }
         val existing = dao.findByRemote(sourceId, path)
@@ -97,7 +150,7 @@ class DefaultDownloadRepository @Inject constructor(
         val entity = DownloadTaskEntity(
             id = UUID.randomUUID().toString(),
             sourceId = sourceId,
-            sourceType = sourceType.name,
+            sourceType = sourceKind.name,
             path = path,
             totalBytes = totalBytes.takeIf { it > 0L } ?: UNKNOWN_TOTAL,
             downloadedBytes = 0L,
@@ -109,6 +162,9 @@ class DefaultDownloadRepository @Inject constructor(
             createdAtMs = now,
             updatedAtMs = now,
             completedAtMs = null,
+            displayName = displayName,
+            requestHeadersJson = requestHeadersJson,
+            credentialHeadersCipher = credentialHeadersCipher,
         )
         dao.upsert(entity)
         serviceLauncher.start()
@@ -207,7 +263,7 @@ class DefaultDownloadRepository @Inject constructor(
     private suspend fun execute(taskId: String) {
         val task = dao.getById(taskId) ?: return
         if (task.status != DownloadStatus.DOWNLOADING.name) return
-        if (RemoteSourceType.entries.none { it.name == task.sourceType }) {
+        if (DownloadSourceKind.entries.none { it.name == task.sourceType }) {
             failTask(task.id, "Unknown source type: ${task.sourceType}")
             return
         }
@@ -262,7 +318,11 @@ class DefaultDownloadRepository @Inject constructor(
     }
 
     private suspend fun runRemote(task: DownloadTaskEntity, state: DownloadAttempt) {
-        val reader = readerFactory.open(task.sourceId, task.path)
+        val reader = if (task.sourceType == DownloadSourceKind.HTTP_URL.name) {
+            readerFactory.openUrl(task.path, loadTaskHeaders(task))
+        } else {
+            readerFactory.open(task.sourceId, task.path)
+        }
         val snapshot = reader.snapshot()
         if (snapshotChanged(snapshot, state)) resetPartial(state)
         if (snapshot.totalBytes > 0L) state.total = snapshot.totalBytes
@@ -292,6 +352,14 @@ class DefaultDownloadRepository @Inject constructor(
             throw IOException("Incomplete download: expected ${state.total} bytes, got ${state.downloaded}")
         }
         completeTask(task.id, state, clock.nowEpochMs())
+    }
+
+    private fun loadTaskHeaders(task: DownloadTaskEntity): Map<String, String> {
+        val plain = DownloadHeaderCodec.decode(task.requestHeadersJson)
+        val encrypted = task.credentialHeadersCipher
+        if (encrypted.isNullOrBlank()) return plain
+        val credentialJson = runCatching { credentialsCipher.decryptPrefixed(encrypted) }.getOrNull().orEmpty()
+        return plain + DownloadHeaderCodec.decode(credentialJson)
     }
 
     private fun snapshotChanged(snapshot: RangeReaderSnapshot, state: DownloadAttempt): Boolean {
@@ -367,7 +435,7 @@ class DefaultDownloadRepository @Inject constructor(
     private fun DownloadTaskEntity.toModel(): DownloadTask = DownloadTask(
         id = id,
         sourceId = sourceId,
-        sourceType = RemoteSourceType.entries.firstOrNull { it.name == sourceType } ?: RemoteSourceType.WEBDAV,
+        sourceKind = DownloadSourceKind.entries.firstOrNull { it.name == sourceType } ?: DownloadSourceKind.WEBDAV,
         path = path,
         totalBytes = totalBytes,
         downloadedBytes = downloadedBytes,
@@ -377,6 +445,7 @@ class DefaultDownloadRepository @Inject constructor(
         createdAtMs = createdAtMs,
         updatedAtMs = updatedAtMs,
         completedAtMs = completedAtMs,
+        displayName = displayName,
     )
 
     private companion object {
@@ -389,7 +458,14 @@ class DefaultDownloadRepository @Inject constructor(
 
 /** Turns the remote file name into one safe local path segment (never a path traversal). */
 internal fun safeDownloadFileName(path: String): String {
-    val raw = path.substringAfterLast('/').ifBlank { "download" }
+    val pathOnly = if (path.startsWith("http://", ignoreCase = true) ||
+        path.startsWith("https://", ignoreCase = true)
+    ) {
+        path.substringBefore('#').substringBefore('?')
+    } else {
+        path
+    }
+    val raw = pathOnly.substringAfterLast('/').ifBlank { "download" }
     val cleaned = buildString(raw.length) {
         for (ch in raw) {
             append(if (ch.isISOControl() || ch in "\\/:*?\"<>|") '_' else ch)
@@ -400,4 +476,3 @@ internal fun safeDownloadFileName(path: String): String {
 
 private fun describeError(t: Throwable): String =
     t.message?.takeIf { it.isNotBlank() }?.take(500) ?: t.javaClass.simpleName
-

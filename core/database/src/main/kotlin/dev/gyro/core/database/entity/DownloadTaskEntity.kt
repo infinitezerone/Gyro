@@ -26,4 +26,10 @@ data class DownloadTaskEntity(
     val createdAtMs: Long,
     val updatedAtMs: Long,
     val completedAtMs: Long?,
+    /** Display title, e.g. the M3U `#EXTINF` title for direct URL tasks. */
+    val displayName: String? = null,
+    /** Non-sensitive request headers (User-Agent, Referer) as JSON. Never put cookies here. */
+    val requestHeadersJson: String? = null,
+    /** Sensitive headers (Cookie/Authorization) JSON encrypted with RemoteCredentialsCipher. */
+    val credentialHeadersCipher: String? = null,
 )

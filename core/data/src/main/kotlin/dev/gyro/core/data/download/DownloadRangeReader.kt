@@ -28,8 +28,11 @@ interface DownloadRangeReader {
     fun read(offset: Long, length: Long): Flow<ByteArray>
 }
 
-/** Resolves a stable source reference into a fresh reader for one download attempt. */
-fun interface DownloadRangeReaderFactory {
+/** Resolves a download source reference into a fresh reader for one download attempt. */
+interface DownloadRangeReaderFactory {
+    /** Configured remote source: the URL is resolved freshly on every call. */
     suspend fun open(sourceId: String, path: String): DownloadRangeReader
-}
 
+    /** Direct HTTP(S) URL (M3U entry): the URL itself is the persisted source of truth. */
+    suspend fun openUrl(url: String, headers: Map<String, String>): DownloadRangeReader
+}

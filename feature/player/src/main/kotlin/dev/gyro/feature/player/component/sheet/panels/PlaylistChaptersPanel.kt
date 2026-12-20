@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import coil3.request.crossfade
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.time.formatDuration
+import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerChaptersPanelUiState
 import dev.gyro.feature.player.PlayerPlaylistPanelUiState
@@ -323,6 +325,29 @@ internal fun PlaylistPanelContent(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
+                        }
+                    }
+                    val downloadPlaylistItem = callbacks.onDownloadPlaylistItem
+                    if (!isEditing && downloadPlaylistItem != null &&
+                        StreamUrlParser.isDirectFileDownloadUrl(item.uriString)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                downloadPlaylistItem(index)
+                                Toast.makeText(
+                                    context,
+                                    R.string.download_queued_message,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = GyroIcons.ArrowDownward,
+                                contentDescription = stringResource(R.string.download_action),
+                                tint = GyroColors.TextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
