@@ -154,8 +154,8 @@ fun VideoCard(
 
     if (showConfirmDialog) {
         GyroConfirmDialog(
-            title = item.displayName,
-            message = stringResource(R.string.home_delete_video_confirm),
+            title = stringResource(R.string.home_delete_video_title),
+            message = stringResource(R.string.home_delete_video_confirm_fmt, item.displayName),
             confirmText = stringResource(R.string.action_delete),
             onConfirm = {
                 showConfirmDialog = false
@@ -163,6 +163,7 @@ fun VideoCard(
             },
             onDismiss = { showConfirmDialog = false },
             isDestructive = true,
+            messageMaxLines = 2,
         )
     }
 
