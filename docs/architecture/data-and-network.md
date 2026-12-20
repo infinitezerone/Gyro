@@ -11,6 +11,7 @@ flowchart LR
     mod_app[":app"]
     mod_core_domain[":core:domain"]
     mod_core_ui[":core:ui"]
+    mod_feature_downloads[":feature:downloads"]
     mod_feature_history[":feature:history"]
     mod_feature_home[":feature:home"]
     mod_feature_library[":feature:library"]
@@ -47,6 +48,7 @@ flowchart LR
   mod_core_network --> mod_core_common
   mod_core_network -. api .-> mod_core_model
   mod_core_ui --> mod_core_data
+  mod_feature_downloads --> mod_core_data
   mod_feature_history --> mod_core_data
   mod_feature_home --> mod_core_data
   mod_feature_library --> mod_core_data
@@ -61,7 +63,7 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v6** (`7` tables).
+> Extracted from `GyroDatabase` **v7** (`8` tables).
 
 ```mermaid
 erDiagram
@@ -74,6 +76,22 @@ erDiagram
     String localXmlUri
     Long timeOffsetMs
     Long updatedAt
+  }
+  download_tasks {
+    String id PK
+    String sourceId
+    String sourceType
+    String path
+    Long totalBytes
+    Long downloadedBytes
+    String status
+    String localPath
+    String errorMessage
+    String etag
+    String lastModified
+    Long createdAtMs
+    Long updatedAtMs
+    Long completedAtMs
   }
   favorite_nodes {
     String id PK

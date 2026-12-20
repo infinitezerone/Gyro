@@ -103,15 +103,16 @@ flowchart TB
 | Route (`Screen`) | Parameters | Two-Pane Role | Navigates To |
 |---|---|---|---|
 | `Screen.Home` | — | Home list | `CollectionDetail`, `FolderDetail`, `FolderManagement`, `History`, `Player`, `RemoteBrowser`, `RemoteSourceEditor`, `Search`, `Settings` |
-| `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Player`, `RemoteSourceEditor` |
+| `Screen.RemoteBrowser` | `val sourceId: String, val initialPath: String? = null` | Home detail | `Downloads`, `Player`, `RemoteSourceEditor` |
 | `Screen.History` | — | Home detail | `FolderDetail`, `Player`, `RemoteBrowser` |
 | `Screen.FolderDetail` | `val folderId: FolderId? = null` | Home detail | `Player`, `Search` |
 | `Screen.CollectionDetail` | `val folderId: String, val title: String` | Home detail | `Player`, `RemoteBrowser` |
 | `Screen.Player` | `val uri: Uri` | Fullscreen | `OnlineSubtitleSources`, `Settings` |
 | `Screen.Search` | `val initialFolder: FolderId? = null, val scope: SearchScope = SearchScope.LOCAL` | Fullscreen | `CollectionDetail`, `FolderDetail`, `Player`, `RemoteBrowser` |
-| `Screen.Settings` | — | Settings list | `AudioSettings`, `BackupRestore`, `Diagnostics`, `FolderManagement`, `GestureSettings`, `MpvConfigEditor`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
+| `Screen.Settings` | — | Settings list | `AudioSettings`, `BackupRestore`, `Diagnostics`, `Downloads`, `FolderManagement`, `GestureSettings`, `MpvConfigEditor`, `StorageManagement`, `SubtitleSettings`, `VideoRenderingSettings` |
 | `Screen.FolderManagement` | — | Home / Settings detail | — |
 | `Screen.RemoteSourceEditor` | `val sourceId: String? = null, val initialType: RemoteSourceType? = null, val browseAfterSave: Boolean = true` | Home / Settings detail | `RemoteBrowser` |
+| `Screen.Downloads` | — | Home / Settings detail | `Player` |
 | `Screen.StorageManagement` | — | Settings detail | — |
 | `Screen.BackupRestore` | — | Settings detail | `RemoteSourceEditor` |
 | `Screen.Diagnostics` | — | Settings detail | — |
