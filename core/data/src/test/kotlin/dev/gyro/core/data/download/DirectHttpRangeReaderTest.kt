@@ -14,6 +14,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -49,7 +50,8 @@ class DirectHttpRangeReaderTest {
             if (ignoreRange) return MockResponse().setResponseCode(200).setBody(Buffer().write(payload))
             val range = request.getHeader("Range").orEmpty().removePrefix("bytes=")
             val start = range.substringBefore('-').toLongOrNull() ?: 0L
-            val end = range.substringAfter('-').toLongOrNull()?.coerceAtMost(payload.lastIndex.toLong()) ?: payload.lastIndex.toLong()
+            val end = range.substringAfter('-').toLongOrNull()?.coerceAtMost(payload.lastIndex.toLong())
+                ?: payload.lastIndex.toLong()
             val from = start.coerceIn(0, payload.size.toLong()).toInt()
             val to = (end + 1).coerceIn(from.toLong(), payload.size.toLong()).toInt()
             return MockResponse()
@@ -65,18 +67,16 @@ class DirectHttpRangeReaderTest {
         val snapshot = reader().snapshot()
         assertEquals(body.size.toLong(), snapshot.totalBytes)
         assertEquals("\"etag-v1\"", snapshot.version)
+        assertEquals("bytes=0-0", server.takeRequest().getHeader("Range"))
     }
 
     @Test
-    fun read_returnsWholeBodyInBoundedRangeRequests() = runBlocking {
+    fun read_returnsWholeBodyFromSingleStreamingRequest() = runBlocking {
         val chunks = reader().read(0L, body.size.toLong()).toList()
         assertArrayEquals(body, chunks.fold(ByteArray(0)) { acc, it -> acc + it })
-        assertEquals(2, chunks.size)
-        assertEquals(2, server.requestCount)
-        val first = server.takeRequest()
-        assertEquals("bytes=0-262143", first.getHeader("Range"))
-        val second = server.takeRequest()
-        assertEquals("bytes=262144-349999", second.getHeader("Range"))
+        assertTrue(chunks.size > 1)
+        assertEquals(1, server.requestCount)
+        assertNull(server.takeRequest().getHeader("Range"))
     }
 
     @Test
@@ -86,9 +86,10 @@ class DirectHttpRangeReaderTest {
             .toList()
         assertArrayEquals(body.copyOfRange(123, 579), chunks.fold(ByteArray(0)) { acc, it -> acc + it })
         val request = server.takeRequest()
-        assertEquals("bytes=123-578", request.getHeader("Range"))
+        assertEquals("bytes=123-", request.getHeader("Range"))
         assertEquals("GyroTest", request.getHeader("User-Agent"))
         assertEquals("https://example.test/list.m3u", request.getHeader("Referer"))
+        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -96,10 +97,20 @@ class DirectHttpRangeReaderTest {
         server.dispatcher = rangeDispatcher(body, ignoreRange = true)
         val chunks = reader().read(100L, 50L).toList()
         assertArrayEquals(body.copyOfRange(100, 150), chunks.fold(ByteArray(0)) { acc, it -> acc + it })
+        assertEquals(1, server.requestCount)
     }
 
     @Test
-    fun cancellingAfterFirstChunk_stopsBeforeNextRequest() = runBlocking {
+    fun read_returnsNothingOn416() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(416)
+        }
+        val chunks = reader().read(1_000L, 50L).toList()
+        assertTrue(chunks.isEmpty())
+    }
+
+    @Test
+    fun cancellingAfterFirstChunk_stopsReading() = runBlocking {
         val first = reader().read(0L, body.size.toLong()).take(1).toList()
         assertEquals(1, first.size)
         assertEquals(1, server.requestCount)
@@ -118,4 +129,3 @@ class DirectHttpRangeReaderTest {
         }
     }
 }
-
