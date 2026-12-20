@@ -907,6 +907,12 @@
     <string name="downloads_empty_description">Choose Download from a remote file\'s menu, then watch it offline from here.</string>
     <string name="downloads_section_active">In progress</string>
     <string name="downloads_section_completed">Completed</string>
+    <string name="downloads_filter_all">All</string>
+    <string name="downloads_filter_active_fmt">Active (%1$d)</string>
+    <string name="downloads_filter_completed_fmt">Completed (%1$d)</string>
+    <string name="downloads_empty_active_title">No active downloads</string>
+    <string name="downloads_empty_completed_title">No completed downloads yet</string>
+    <string name="downloads_source_direct">Direct link</string>
     <string name="downloads_status_queued">Queued</string>
     <string name="downloads_status_downloading">Downloading</string>
     <string name="downloads_status_paused">Paused</string>

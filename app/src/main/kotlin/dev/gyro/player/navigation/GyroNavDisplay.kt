@@ -234,6 +234,9 @@ fun GyroNavDisplay(
                     onOpenHistory = {
                         appState.openHomeDetail(Screen.History, isTwoPane)
                     },
+                    onOpenDownloads = {
+                        appState.openHomeDetail(Screen.Downloads, isTwoPane)
+                    },
                     onOpenSearch = { scope ->
                         appState.backStack.add(Screen.Search(scope = scope))
                     },

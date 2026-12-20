@@ -90,6 +90,7 @@ fun HomeScreen(
     onOpenCollection: (folderId: String, title: String) -> Unit = { _, _ -> },
     onEditRemoteSource: (String?) -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     onOpenFolderManagement: () -> Unit = {},
     onOpenSearch: (SearchScope) -> Unit = {},
     onWarmUpPlayer: () -> Unit = {},
@@ -218,6 +219,7 @@ fun HomeScreen(
         onRefreshRemoteSources = { networkViewModel.refreshRemoteSources(it) },
         onTestRemoteSource = { networkViewModel.testRemoteSource(it) },
         onOpenHistory = onOpenHistory,
+        onOpenDownloads = onOpenDownloads,
         onOpenSearch = onOpenSearch,
         onAddFavorite = { uri, title, parentId -> networkViewModel.addFavorite(uri, title, parentId) },
         onAddFavoriteToNewFolder = { uri, title, folderName ->
@@ -307,6 +309,7 @@ fun HomeContent(
     onRefreshRemoteSources: (Boolean) -> Unit = {},
     onTestRemoteSource: (RemoteSource) -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     onAddFavorite: (String, String, String) -> Unit = { _, _, _ -> },
     onAddFavoriteToNewFolder: (String, String, String) -> Unit = { _, _, _ -> },
     favoriteFolders: List<FavoriteNode> = emptyList(),
@@ -378,6 +381,7 @@ fun HomeContent(
             HomeTopBar(
                 currentTab = currentTab,
                 onOpenHistory = onOpenHistory,
+                onOpenDownloads = onOpenDownloads,
                 onOpenSearch = onOpenSearch,
                 onOpenFolderManagement = onOpenFolderManagement,
                 onAddRemoteSource = { onEditRemoteSource(null) },
