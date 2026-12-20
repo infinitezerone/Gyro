@@ -945,6 +945,17 @@
     <string name="downloads_empty_search_title">No matching downloads</string>
     <string name="downloads_sort_time">Time</string>
     <string name="downloads_storage_summary_fmt">%1$d completed · %2$s used · %3$s free</string>
+    <string name="downloads_selected_fmt">%1$d selected</string>
+    <string name="downloads_select_all">Select all</string>
+    <string name="downloads_select_none">Deselect all</string>
+    <string name="downloads_delete_selected_title">Delete selected downloads?</string>
+    <string name="downloads_delete_selected_message_fmt">This removes %1$d selected downloads and their local files.</string>
+    <string name="downloads_action_details">Details</string>
+    <string name="downloads_detail_status">Status</string>
+    <string name="downloads_detail_progress">Progress</string>
+    <string name="downloads_detail_saved_path">Saved path</string>
+    <string name="downloads_detail_completed_time">Completed</string>
+    <string name="downloads_detail_error">Error</string>
     <string name="download_action">Download</string>
     <string name="download_queued_message">Added to downloads</string>
     <string name="download_enqueue_failed_message">Couldn\'t add to downloads</string>

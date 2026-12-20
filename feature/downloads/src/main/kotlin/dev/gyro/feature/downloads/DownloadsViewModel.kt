@@ -71,28 +71,43 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { repository.remove(id) }
     }
 
-    fun pauseAll() {
-        val ids = uiState.value.tasks
-            .filter { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING }
-            .map { it.id }
+    fun pauseTasks(ids: Collection<String>) {
         if (ids.isEmpty()) return
         viewModelScope.launch { ids.forEach { repository.pause(it) } }
     }
 
-    fun resumeAll() {
-        val ids = uiState.value.tasks
-            .filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
-            .map { it.id }
+    fun resumeTasks(ids: Collection<String>) {
         if (ids.isEmpty()) return
         viewModelScope.launch { ids.forEach { repository.resume(it) } }
     }
 
-    fun removeCompleted() {
-        val ids = uiState.value.tasks
-            .filter { it.status == DownloadStatus.COMPLETED }
-            .map { it.id }
+    fun removeTasks(ids: Collection<String>) {
         if (ids.isEmpty()) return
         viewModelScope.launch { ids.forEach { repository.remove(it) } }
+    }
+
+    fun pauseAll() {
+        pauseTasks(
+            uiState.value.tasks
+                .filter { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING }
+                .map { it.id },
+        )
+    }
+
+    fun resumeAll() {
+        resumeTasks(
+            uiState.value.tasks
+                .filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
+                .map { it.id },
+        )
+    }
+
+    fun removeCompleted() {
+        removeTasks(
+            uiState.value.tasks
+                .filter { it.status == DownloadStatus.COMPLETED }
+                .map { it.id },
+        )
     }
 
     private fun computeSpeeds(tasks: List<DownloadTask>): Map<String, DownloadSpeed> {

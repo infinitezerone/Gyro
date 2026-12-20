@@ -954,6 +954,17 @@
     <string name="downloads_empty_search_title">未找到匹配的下载任务</string>
     <string name="downloads_sort_time">时间</string>
     <string name="downloads_storage_summary_fmt">已完成 %1$d 项 · 占用 %2$s · 可用 %3$s</string>
+    <string name="downloads_selected_fmt">已选择 %1$d 项</string>
+    <string name="downloads_select_all">全选</string>
+    <string name="downloads_select_none">取消全选</string>
+    <string name="downloads_delete_selected_title">删除所选下载？</string>
+    <string name="downloads_delete_selected_message_fmt">将删除选中的 %1$d 个任务及其本地文件。</string>
+    <string name="downloads_action_details">详情</string>
+    <string name="downloads_detail_status">状态</string>
+    <string name="downloads_detail_progress">进度</string>
+    <string name="downloads_detail_saved_path">保存路径</string>
+    <string name="downloads_detail_completed_time">完成时间</string>
+    <string name="downloads_detail_error">失败原因</string>
     <string name="download_action">下载</string>
     <string name="download_queued_message">已加入下载列表</string>
     <string name="download_enqueue_failed_message">无法加入下载列表</string>
