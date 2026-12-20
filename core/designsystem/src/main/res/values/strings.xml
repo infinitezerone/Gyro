@@ -934,5 +934,6 @@
     <string name="download_action">下载</string>
     <string name="download_queued_message">已加入下载列表</string>
     <string name="download_enqueue_failed_message">无法加入下载列表</string>
+    <string name="download_current_action">下载当前视频</string>
 
 </resources>

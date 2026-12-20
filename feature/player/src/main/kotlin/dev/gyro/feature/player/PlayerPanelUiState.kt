@@ -14,6 +14,7 @@ import dev.gyro.core.model.GlslShaderState
 import dev.gyro.core.model.HwdecMode
 import dev.gyro.core.model.MediaInfo
 import dev.gyro.core.model.PlaybackProgress
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.RenderBackendMode
 import dev.gyro.core.model.SkipProfile
 import dev.gyro.core.model.SUBTITLE_BACK_COLOR_TRANSPARENT
@@ -25,6 +26,8 @@ import dev.gyro.core.model.SubtitleFont
 import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
+import dev.gyro.core.model.VideoFileTypes
+import dev.gyro.core.model.StreamUrlParser
 import dev.gyro.engine.model.AudioPassthroughStatus
 import dev.gyro.engine.model.EditionInfo
 import dev.gyro.engine.model.ResizeMode
@@ -82,6 +85,7 @@ data class PlayerSettingsHubUiState(
     val videoHeight: Int = 0,
     val backgroundAudio: Boolean = false,
     val screenshotIncludeSubtitles: Boolean = true,
+    val canDownloadCurrentVideo: Boolean = false,
 ) {
     val audioTracks: List<TrackInfo> get() = tracks.audioTracks()
     val subtitleTracks: List<TrackInfo> get() = tracks.subtitleTracks()
@@ -263,7 +267,19 @@ internal fun toPlayerSettingsHubUiState(
     videoHeight = playback.snapshot.videoDimensions.height,
     backgroundAudio = settings.backgroundAudio,
     screenshotIncludeSubtitles = settings.screenshotIncludeSubtitles,
+    canDownloadCurrentVideo = isDownloadablePlaybackItem(
+        playback.playlist.items.getOrNull(playback.playlist.currentIndex),
+    ),
 )
+
+/** Direct HTTP(S) files and playable remote-source files can be queued; local files cannot. */
+internal fun isDownloadablePlaybackItem(item: VideoMediaItem?): Boolean {
+    if (item == null) return false
+    val uri = item.uriString
+    if (StreamUrlParser.isDirectFileDownloadUrl(uri)) return true
+    val remotePath = RemoteUri.path(uri) ?: return false
+    return VideoFileTypes.isPlayableVideo(remotePath.substringAfterLast('/'))
+}
 
 internal fun toPlayerVideoSettingsPanelUiState(
     playback: PlayerPlaybackUiState,

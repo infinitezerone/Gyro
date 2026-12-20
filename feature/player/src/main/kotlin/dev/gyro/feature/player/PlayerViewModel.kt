@@ -51,6 +51,8 @@ import dev.gyro.core.model.SubtitleStylePreset
 import dev.gyro.core.model.UserSettings
 import dev.gyro.core.model.VideoMediaItem
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.model.RemoteUri
+import dev.gyro.core.model.VideoFileTypes
 import dev.gyro.engine.api.controller.RenderController
 import dev.gyro.engine.model.PlaybackDiagnostics
 import dev.gyro.engine.model.PlaybackSnapshot
@@ -554,24 +556,46 @@ class PlayerViewModel @Inject constructor(
     fun movePlaylistItem(fromIndex: Int, toIndex: Int): Boolean = session.queue.moveItem(fromIndex, toIndex)
     fun removePlaylistItem(index: Int): Boolean = session.queue.removeAt(index)
 
-    /**
-     * Queue a direct HTTP(S) playlist entry (for example an M3U item) for offline download.
-     * HLS/DASH entries are intentionally skipped by [StreamUrlParser.isDirectFileDownloadUrl].
-     */
+    /** Queue a downloadable playlist entry (direct HTTP(S) file or playable remote reference). */
     fun downloadPlaylistItem(index: Int) {
         val repository = downloadRepository ?: return
         val item = session.playlist.items.value.getOrNull(index) ?: return
-        if (!StreamUrlParser.isDirectFileDownloadUrl(item.uriString)) return
+        if (!isDownloadablePlaybackItem(item)) return
         viewModelScope.launch {
             runCatching {
-                repository.enqueueUrl(
-                    url = item.uriString,
-                    displayName = item.displayName,
-                    totalBytes = item.sizeBytes,
-                    headers = item.httpHeaders,
-                )
+                enqueuePlaylistItemDownload(repository, item)
             }
         }
+    }
+
+    fun downloadCurrentItem() = downloadPlaylistItem(session.playlist.currentIndex.value)
+
+    private suspend fun enqueuePlaylistItemDownload(
+        repository: DownloadRepository,
+        item: VideoMediaItem,
+    ) {
+        val uri = item.uriString
+        if (StreamUrlParser.isDirectFileDownloadUrl(uri)) {
+            repository.enqueueUrl(
+                url = uri,
+                displayName = item.displayName,
+                totalBytes = item.sizeBytes.takeIf { it > 0L } ?: -1L,
+                headers = item.httpHeaders,
+            )
+            return
+        }
+        val type = RemoteUri.type(uri) ?: error("Unsupported playlist download URI")
+        val sourceId = RemoteUri.sourceId(uri) ?: error("Missing remote source id")
+        val path = RemoteUri.path(uri) ?: error("Missing remote path")
+        require(VideoFileTypes.isPlayableVideo(path.substringAfterLast('/'))) {
+            "Not a playable remote video"
+        }
+        repository.enqueue(
+            sourceId = sourceId,
+            sourceType = type,
+            path = path,
+            totalBytes = item.sizeBytes.takeIf { it > 0L } ?: -1L,
+        )
     }
 
     fun togglePlayPause() = session.togglePlayPause()

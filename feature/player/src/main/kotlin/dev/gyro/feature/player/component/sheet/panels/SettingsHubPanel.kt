@@ -1,5 +1,6 @@
 package dev.gyro.feature.player.component.sheet.panels
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -389,8 +391,21 @@ private fun FooterActionsCard(
     val codecText = state.mediaInfo?.videoCodec?.let { shortCodecName(it) }?.ifBlank { null }
     val resolutionText = if (state.videoWidth > 0) "${state.videoHeight}P" else null
     val mediaSummary = listOfNotNull(resolutionText, codecText).joinToString(" · ")
+    val context = LocalContext.current
 
     GyroSettingsGroup {
+        val onDownloadCurrentVideo = callbacks.onDownloadCurrentVideo
+        if (state.canDownloadCurrentVideo && onDownloadCurrentVideo != null) {
+            GyroNavigationRow(
+                title = stringResource(R.string.download_current_action),
+                icon = GyroIcons.ArrowDownward,
+                onClick = {
+                    onDownloadCurrentVideo()
+                    Toast.makeText(context, R.string.download_queued_message, Toast.LENGTH_SHORT).show()
+                },
+            )
+            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+        }
         BackgroundPlaybackSwitchRow(
             checked = state.backgroundAudio,
             onCheckedChange = callbacks.onToggleBackgroundAudio,

@@ -225,6 +225,7 @@ internal fun createPlayerSheetCallbacks(
         onMovePlaylistItem = { from, to -> viewModel.movePlaylistItem(from, to) },
         onRemovePlaylistItem = { idx -> viewModel.removePlaylistItem(idx) },
         onDownloadPlaylistItem = { idx -> viewModel.downloadPlaylistItem(idx) },
+        onDownloadCurrentVideo = { viewModel.downloadCurrentItem() },
         onSelectChapter = { idx -> closeAndRun { viewModel.seekToChapter(idx) }() },
         onToggleCustomShaderFile = { file -> viewModel.toggleCustomShaderFile(file, onAutoSwitchedToHwPlus) },
         onClearShaders = { viewModel.clearShaders() },

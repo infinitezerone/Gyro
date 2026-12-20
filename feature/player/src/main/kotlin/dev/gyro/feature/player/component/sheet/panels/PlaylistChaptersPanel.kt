@@ -49,7 +49,7 @@ import coil3.request.crossfade
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.time.formatDuration
-import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.feature.player.isDownloadablePlaybackItem
 import dev.gyro.feature.player.component.sheet.PlayerSheetCallbacks
 import dev.gyro.feature.player.PlayerChaptersPanelUiState
 import dev.gyro.feature.player.PlayerPlaylistPanelUiState
@@ -328,9 +328,7 @@ internal fun PlaylistPanelContent(
                         }
                     }
                     val downloadPlaylistItem = callbacks.onDownloadPlaylistItem
-                    if (!isEditing && downloadPlaylistItem != null &&
-                        StreamUrlParser.isDirectFileDownloadUrl(item.uriString)
-                    ) {
+                    if (!isEditing && downloadPlaylistItem != null && isDownloadablePlaybackItem(item)) {
                         IconButton(
                             onClick = {
                                 downloadPlaylistItem(index)
