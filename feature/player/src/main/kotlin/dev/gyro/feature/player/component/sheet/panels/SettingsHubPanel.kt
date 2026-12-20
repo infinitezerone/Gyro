@@ -81,6 +81,21 @@ internal fun SettingsHubPanelContent(
     ) {
         HubQuickActionRow(isCasting = state.isCasting, callbacks = callbacks)
 
+        val onDownloadCurrentVideo = callbacks.onDownloadCurrentVideo
+        if (state.canDownloadCurrentVideo && onDownloadCurrentVideo != null) {
+            val context = LocalContext.current
+            GyroSettingsGroup {
+                GyroNavigationRow(
+                    title = stringResource(R.string.download_current_action),
+                    icon = GyroIcons.ArrowDownward,
+                    onClick = {
+                        onDownloadCurrentVideo()
+                        Toast.makeText(context, R.string.download_queued_message, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        }
+
         CoreDomainsCard(
             state = state,
             onNavigate = onNavigate,
@@ -391,21 +406,7 @@ private fun FooterActionsCard(
     val codecText = state.mediaInfo?.videoCodec?.let { shortCodecName(it) }?.ifBlank { null }
     val resolutionText = if (state.videoWidth > 0) "${state.videoHeight}P" else null
     val mediaSummary = listOfNotNull(resolutionText, codecText).joinToString(" · ")
-    val context = LocalContext.current
-
     GyroSettingsGroup {
-        val onDownloadCurrentVideo = callbacks.onDownloadCurrentVideo
-        if (state.canDownloadCurrentVideo && onDownloadCurrentVideo != null) {
-            GyroNavigationRow(
-                title = stringResource(R.string.download_current_action),
-                icon = GyroIcons.ArrowDownward,
-                onClick = {
-                    onDownloadCurrentVideo()
-                    Toast.makeText(context, R.string.download_queued_message, Toast.LENGTH_SHORT).show()
-                },
-            )
-            GyroGroupDivider(insetStart = GyroDimens.DividerInset)
-        }
         BackgroundPlaybackSwitchRow(
             checked = state.backgroundAudio,
             onCheckedChange = callbacks.onToggleBackgroundAudio,
