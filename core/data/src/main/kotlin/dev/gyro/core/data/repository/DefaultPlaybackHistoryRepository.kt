@@ -90,7 +90,10 @@ class DefaultPlaybackHistoryRepository @Inject constructor(
 
     override suspend fun getProgress(uri: Uri): PlaybackProgress? {
         val uriStr = uri.toString()
-        val identity = resolveIdentityOrLegacy(uriStr)
+        // Do not await a local-file fingerprint here: this runs before engine.load() and must
+        // not delay first playback on slow storage. Stable refs and already-cached local
+        // identities are cheap; otherwise the legacy uri-keyed row is the fallback.
+        val identity = identityResolver?.resolveCachedOrStable(uriStr) ?: uriStr
         return (dao.getByIdentity(identity) ?: dao.getByUri(uriStr))?.toDecryptedModel()
     }
 

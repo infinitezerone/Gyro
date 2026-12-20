@@ -28,6 +28,13 @@ import kotlinx.coroutines.withContext
  */
 fun interface MediaIdentityResolver {
     suspend fun resolve(uriString: String): String?
+
+    /**
+     * Non-blocking lookup used on the load path: stable references are calculated inline, local
+     * fingerprints only come from the in-memory cache. Never performs file I/O.
+     */
+    fun resolveCachedOrStable(uriString: String): String? =
+        MediaIdentity.fromStableReference(uriString)
 }
 
 @Singleton
@@ -38,6 +45,12 @@ class DefaultMediaIdentityResolver @Inject constructor(
 ) : MediaIdentityResolver {
 
     private val cache = ConcurrentHashMap<String, String>()
+
+    override fun resolveCachedOrStable(uriString: String): String? {
+        val key = uriString.trim()
+        if (key.isEmpty()) return null
+        return cache[key] ?: MediaIdentity.fromStableReference(key)
+    }
 
     override suspend fun resolve(uriString: String): String? {
         val key = uriString.trim()
@@ -65,7 +78,7 @@ class DefaultMediaIdentityResolver @Inject constructor(
 
     private fun identityOfTask(task: DownloadTaskEntity): String? =
         when (DownloadSourceKind.entries.firstOrNull { it.name == task.sourceType }) {
-            DownloadSourceKind.HTTP_URL -> task.path
+            DownloadSourceKind.HTTP_URL -> MediaIdentity.fromStableReference(task.path) ?: task.path
             DownloadSourceKind.WEBDAV -> RemoteUri.build(RemoteSourceType.WEBDAV, task.sourceId, task.path)
             DownloadSourceKind.OPENLIST -> RemoteUri.build(RemoteSourceType.OPENLIST, task.sourceId, task.path)
             DownloadSourceKind.SMB -> RemoteUri.build(RemoteSourceType.SMB, task.sourceId, task.path)

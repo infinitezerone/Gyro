@@ -398,8 +398,12 @@ class DefaultPlaybackHistoryRepositoryTest {
         val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
         try {
             val dao = FakePlaybackHistoryDao()
-            val resolver = MediaIdentityResolver { uri ->
-                if (uri.endsWith("video.mp4")) "local:shared" else null
+            val resolver = object : MediaIdentityResolver {
+                private fun identityFor(uri: String): String? =
+                    if (uri.endsWith("video.mp4")) "local:shared" else null
+
+                override suspend fun resolve(uriString: String): String? = identityFor(uriString)
+                override fun resolveCachedOrStable(uriString: String): String? = identityFor(uriString)
             }
             val repo = DefaultPlaybackHistoryRepository(dao, repoScope, identityResolver = resolver)
             val remote = TestUri("https://example.test/video.mp4")
@@ -450,6 +454,35 @@ class DefaultPlaybackHistoryRepositoryTest {
             assertEquals(1, rows.size)
             assertEquals("local:promoted", rows.single().identity)
             assertEquals(25_000L, rows.single().positionMs)
+        } finally {
+            repoScope.cancel()
+        }
+    }
+
+    @Test
+    fun getProgress_usesLegacyLookupWithoutAwaitingLocalFingerprint() = runTest(testDispatcher) {
+        val repoScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        try {
+            val dao = FakePlaybackHistoryDao()
+            val uri = TestUri("file:///storage/movie.mp4")
+            dao.upsert(
+                PlaybackHistoryEntity(
+                    uriString = uri.toString(),
+                    positionMs = 20_000L,
+                    durationMs = 100_000L,
+                    updatedAt = 1_000L,
+                    title = "Movie",
+                )
+            )
+            val resolver = object : MediaIdentityResolver {
+                override suspend fun resolve(uriString: String): String? =
+                    error("getProgress must not await local fingerprint computation")
+
+                override fun resolveCachedOrStable(uriString: String): String? = null
+            }
+            val repo = DefaultPlaybackHistoryRepository(dao, repoScope, identityResolver = resolver)
+
+            assertEquals(20_000L, repo.getProgress(uri)?.positionMs)
         } finally {
             repoScope.cancel()
         }
