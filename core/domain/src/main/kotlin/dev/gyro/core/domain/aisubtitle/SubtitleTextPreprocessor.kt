@@ -21,6 +21,30 @@ internal object SubtitleTextPreprocessor {
     )
     private val codeFenceRegex = Regex("""^```[a-zA-Z0-9_-]*\s*|\s*```$""")
     private val wrappingQuoteChars = charArrayOf('"', '\'', '“', '”', '「', '」', '『', '』')
+    private const val MAX_MEDIA_TITLE_CHARS = 80
+    private val uriLikeRegex = Regex("""^[a-z][a-z0-9+.-]*:""", RegexOption.IGNORE_CASE)
+    private val mediaExtensions = setOf(
+        "mp4", "mkv", "webm", "avi", "mov", "m4v", "flv", "wmv", "ts", "m2ts", "mts",
+        "rmvb", "rm", "mpg", "mpeg", "3gp", "ogv", "m3u8", "mpd",
+        "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus",
+        "srt", "ass", "ssa", "vtt",
+    )
+    private val genericMediaTitles = setOf(
+        "video", "videos", "movie", "movies", "file", "files", "download", "downloads",
+        "stream", "media", "play", "watch", "clip", "untitled", "unknown", "null",
+        "test", "sample", "index", "output", "final", "videoplayback",
+        "视频", "影片", "电影", "下载", "未命名", "未知", "测试", "录屏",
+    )
+    private val opaqueTitleRegex = Regex(
+        """^(?:\d+|[0-9a-fA-F]{8,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$""",
+    )
+    private val numericLikeTitleRegex = Regex("""^[\d\s._\-:]+$""")
+    private val cameraTitleRegex = Regex(
+        """^(?:vid|img|mov|video|audio|rec|screen[-_\s]?recording|screenshot|wx[-_\s]?camera|qqvideo|微信视频)[-_\s]?\d{4,}.*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val mixedOpaqueTokenRegex = Regex("""^[A-Za-z0-9]{16,}$""")
+    private val letterRegex = Regex("""[\p{L}]""")
 
     fun sanitizeOriginal(raw: String): String {
         val cleaned = raw
@@ -44,6 +68,49 @@ internal object SubtitleTextPreprocessor {
             val cleaned = sanitizeOriginal(cue.originalText)
             cue.copy(originalText = cleaned)
         }
+    }
+
+    /**
+     * 过滤文件名/URL 片段/哈希/录屏默认名等无意义的“标题”，只在确实是作品名时才注入翻译上下文。
+     * 媒体标题通常来自文件名或 URL 末段，直接塞进 prompt 只会浪费 token 甚至误导模型。
+     */
+    fun sanitizeMediaTitle(raw: String?): String? {
+        val title = raw?.trim().orEmpty()
+        if (title.isEmpty()) return null
+        if (uriLikeRegex.containsMatchIn(title)) return null
+        val candidate = extractTitleCandidate(title)
+        val stem = stripMediaExtension(candidate)
+            .replace(whitespaceRegex, " ")
+            .trim(*wrappingQuoteChars)
+            .trim()
+        if (stem.isEmpty()) return null
+        if (stem.lowercase() in genericMediaTitles) return null
+        if (opaqueTitleRegex.matches(stem)) return null
+        if (numericLikeTitleRegex.matches(stem)) return null
+        if (cameraTitleRegex.matches(stem)) return null
+        if (mixedOpaqueTokenRegex.matches(stem) &&
+            stem.any { it.isDigit() } &&
+            stem.any { it.isLetter() }
+        ) {
+            return null
+        }
+        if (!letterRegex.containsMatchIn(stem)) return null
+        return stem.take(MAX_MEDIA_TITLE_CHARS).trim()
+    }
+
+    private fun extractTitleCandidate(title: String): String {
+        if (!title.contains('/') && !title.contains('\\')) return title
+        val leaf = title.substringAfterLast('/').substringAfterLast('\\').trim()
+        if (leaf.isEmpty()) return title
+        val leafHasMediaExtension = leaf.substringAfterLast('.', "").lowercase() in mediaExtensions
+        return if (title.startsWith("/") || title.contains('\\') || leafHasMediaExtension) leaf else title
+    }
+
+    private fun stripMediaExtension(name: String): String {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0) return name
+        val extension = name.substring(dot + 1).lowercase()
+        return if (extension in mediaExtensions) name.substring(0, dot) else name
     }
 
     fun cleanTranslation(raw: String): String {
@@ -81,7 +148,7 @@ internal object SubtitleTextPreprocessor {
             cues = request,
             contextHistory = contextHistory,
             targetLanguage = targetLanguage,
-            mediaTitle = mediaTitle?.trim()?.takeIf { it.isNotEmpty() },
+            mediaTitle = sanitizeMediaTitle(mediaTitle),
         )
         val result = cues.toMutableList()
         indices.forEachIndexed { position, originalIndex ->

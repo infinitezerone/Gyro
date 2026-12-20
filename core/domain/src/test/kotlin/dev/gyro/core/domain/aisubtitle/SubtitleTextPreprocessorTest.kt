@@ -35,6 +35,24 @@ class SubtitleTextPreprocessorTest {
     }
 
     @Test
+    fun sanitizeMediaTitle_dropsMeaninglessTitlesAndKeepsRealOnes() {
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle(null))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("  "))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("video.mp4"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("download"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("123456"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("a1b2c3d4e5f6a7b8"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("550e8400-e29b-41d4-a716-446655440000"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("VID_20241220_123456.mp4"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("https://example.com/watch?v=1"))
+        assertNull(SubtitleTextPreprocessor.sanitizeMediaTitle("fdclose://abc"))
+
+        assertEquals("测试番剧", SubtitleTextPreprocessor.sanitizeMediaTitle("测试番剧"))
+        assertEquals("Frieren - 04 [1080p]", SubtitleTextPreprocessor.sanitizeMediaTitle("Frieren - 04 [1080p].mkv"))
+        assertEquals("葬送的芙莉莲 第4话", SubtitleTextPreprocessor.sanitizeMediaTitle("葬送的芙莉莲 第4话.mp4"))
+    }
+
+    @Test
     fun translateCues_skipsSoundCuesAndMergesBackByOriginalIndex() = runTest {
         var capturedMediaTitle: String? = null
         var capturedCues: List<LiveSubtitleCue> = emptyList()
@@ -77,6 +95,15 @@ class SubtitleTextPreprocessorTest {
         assertEquals("测试番剧", capturedMediaTitle)
         assertNull(result[0].translatedText)
         assertEquals("译:你好", result[1].translatedText)
+
+        SubtitleTextPreprocessor.translateCues(
+            translator = engine,
+            cues = cues,
+            contextHistory = emptyList(),
+            targetLanguage = "zh-CN",
+            mediaTitle = "video.mp4",
+        )
+        assertNull(capturedMediaTitle)
     }
 
     @Test
@@ -94,6 +121,7 @@ class SubtitleTextPreprocessorTest {
         assertTrue(prompt.contains("作品标题：测试番剧"))
         assertTrue(prompt.contains("将以下文本翻译为中文"))
         assertTrue(prompt.endsWith("<｜hy_Assistant｜>"))
+        assertEquals("", HyMt3PromptBuilder.buildBackground("video.mp4", emptyList()))
 
         val batch = HyMt3PromptBuilder.buildBatch(
             cues = listOf(

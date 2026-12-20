@@ -260,7 +260,7 @@ internal object HyMt3PromptBuilder {
 
     fun buildBackground(mediaTitle: String?, contextHistory: List<LiveSubtitleCue>): String {
         val parts = mutableListOf<String>()
-        mediaTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += "作品标题：$it" }
+        SubtitleTextPreprocessor.sanitizeMediaTitle(mediaTitle)?.let { parts += "作品标题：$it" }
         val history = contextHistory.filter { it.originalText.isNotBlank() }
         if (history.isNotEmpty()) {
             val lines = history.map { cue ->

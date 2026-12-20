@@ -99,7 +99,7 @@ class LiveSubtitleOrchestrator(
         activeMediaUri = mediaUri
         activeAudioTrackIndex = audioTrackIndex
         activeConfig = config
-        activeMediaTitle = mediaTitle?.trim()?.takeIf { it.isNotEmpty() }
+        activeMediaTitle = SubtitleTextPreprocessor.sanitizeMediaTitle(mediaTitle)
         activeTranscription = transcriptionEngine
         activeTranslation = translationEngine
         playheadMs = initialPositionMs.coerceAtLeast(0L)
