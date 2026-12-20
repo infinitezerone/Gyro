@@ -580,6 +580,8 @@ class BackupRepositoryTest {
         override suspend fun getAll() = rows.values.toList()
         override suspend fun findByUri(parentId: String?, targetUri: String) =
             rows.values.firstOrNull { it.parentId == parentId && it.targetUri == targetUri }
+        override suspend fun findByIdentity(parentId: String?, identity: String) =
+            rows.values.firstOrNull { it.parentId == parentId && it.identity == identity }
         override suspend fun upsert(entity: FavoriteNodeEntity) { rows[entity.id] = entity }
         override suspend fun upsertAll(entities: List<FavoriteNodeEntity>) { entities.forEach { rows[it.id] = it } }
         override suspend fun deleteById(id: String) { rows.remove(id) }

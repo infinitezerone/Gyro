@@ -38,6 +38,10 @@ interface FavoriteNodeDao {
     @Query("SELECT * FROM favorite_nodes WHERE parentId IS :parentId AND targetUri = :targetUri LIMIT 1")
     suspend fun findByUri(parentId: String?, targetUri: String): FavoriteNodeEntity?
 
+    /** Identity-based duplicate check for the same parent. */
+    @Query("SELECT * FROM favorite_nodes WHERE parentId IS :parentId AND identity = :identity LIMIT 1")
+    suspend fun findByIdentity(parentId: String?, identity: String): FavoriteNodeEntity?
+
     @Upsert
     suspend fun upsert(entity: FavoriteNodeEntity)
 

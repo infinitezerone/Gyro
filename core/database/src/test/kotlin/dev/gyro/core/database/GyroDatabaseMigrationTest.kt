@@ -117,8 +117,8 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate3To9_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
-        val dbFile = File(tempFolder.root, "gyro_v3_to_v9.db")
+    fun migrate3To10_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v3_to_v10.db")
         seedSchemaFromJson(dbFile, version = 3)
         seedV3SampleRows(dbFile)
 
@@ -144,6 +144,8 @@ class GyroDatabaseMigrationTest {
             val favorites = db.favoriteNodeDao().getAll()
             assertEquals(1, favorites.size)
             assertEquals("Demo Favorite", favorites.first().title)
+            // v9 -> v10 backfills favorite identity from its legacy targetUri.
+            assertEquals("content://media/external/video/42", favorites.first().identity)
 
             // Verify new v4/v5 columns are writable after migration.
             db.playbackHistoryDao().upsert(
@@ -212,7 +214,7 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(9, readUserVersion(dbFile))
+        assertEquals(10, readUserVersion(dbFile))
     }
 
     @Test
@@ -229,7 +231,7 @@ class GyroDatabaseMigrationTest {
 
         try {
             dbWithoutMigrations.playbackHistoryDao().getAllHistory()
-            fail("Expected Room to fail fast when a v3 -> v9 migration is missing")
+            fail("Expected Room to fail fast when a v3 -> v10 migration is missing")
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))
         } finally {
@@ -249,7 +251,7 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV9() = runTest {
+    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV10() = runTest {
         val dbFile = File(tempFolder.root, "prerelease_v1.db")
         val conn = driver.open(dbFile.absolutePath)
         try {
@@ -269,16 +271,16 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(9, readUserVersion(dbFile))
+        assertEquals(10, readUserVersion(dbFile))
     }
 
     @Test
-    fun downgradeFromFutureV10_recreatesDestructivelyToV9() = runTest {
-        val dbFile = File(tempFolder.root, "downgrade_v10.db")
+    fun downgradeFromFutureV11_recreatesDestructivelyToV10() = runTest {
+        val dbFile = File(tempFolder.root, "downgrade_v11.db")
         seedSchemaFromJson(dbFile, version = 5)
         val conn = driver.open(dbFile.absolutePath)
         try {
-            conn.execSQL("PRAGMA user_version = 10")
+            conn.execSQL("PRAGMA user_version = 11")
         } finally {
             conn.close()
         }
@@ -293,6 +295,6 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(9, readUserVersion(dbFile))
+        assertEquals(10, readUserVersion(dbFile))
     }
 }

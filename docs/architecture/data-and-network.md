@@ -63,7 +63,7 @@ flowchart LR
 ## Room Database Schema
 
 <!-- GENERATED:ROOM_SCHEMA:START -->
-> Extracted from `GyroDatabase` **v9** (`8` tables).
+> Extracted from `GyroDatabase` **v10** (`8` tables).
 
 ```mermaid
 erDiagram
@@ -103,6 +103,7 @@ erDiagram
     String title
     String targetUri
     Long createdAtEpochMs
+    String identity
   }
   media_item {
     String uri PK
