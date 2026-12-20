@@ -16,7 +16,6 @@ import dev.gyro.core.model.RemoteError
 import dev.gyro.core.model.RemoteFileEntry
 import dev.gyro.core.model.RemoteOperationException
 import dev.gyro.core.model.RemoteSource
-import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.model.UserSettings
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -93,7 +92,6 @@ enum class RemoteSortOrder {
 sealed interface RemoteBrowserEvent {
     data object SourceDeleted : RemoteBrowserEvent
     data object DownloadQueued : RemoteBrowserEvent
-    data object DownloadUnsupported : RemoteBrowserEvent
     data class ShowMessage(val message: String) : RemoteBrowserEvent
 }
 
@@ -372,10 +370,6 @@ class RemoteBrowserViewModel @AssistedInject constructor(
     /** Queue a remote file for offline download; the URL is resolved later by the download engine. */
     fun enqueueDownload(entry: RemoteFileEntry) {
         val source = _state.value.source ?: return
-        if (source.type == RemoteSourceType.SMB) {
-            viewModelScope.launch { _events.send(RemoteBrowserEvent.DownloadUnsupported) }
-            return
-        }
         viewModelScope.launch {
             try {
                 downloadRepository.enqueue(source.id, source.type, entry.path, entry.sizeBytes)

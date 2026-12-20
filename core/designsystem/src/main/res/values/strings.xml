@@ -933,6 +933,5 @@
     <string name="downloads_delete_confirm">删除</string>
     <string name="download_action">下载</string>
     <string name="download_queued_message">已加入下载列表</string>
-    <string name="download_unsupported_message">暂不支持该来源的离线下载</string>
 
 </resources>

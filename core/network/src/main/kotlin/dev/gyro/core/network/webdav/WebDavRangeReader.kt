@@ -5,6 +5,7 @@ import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.RemoteSource
 import dev.gyro.core.network.ClientWriteAbortedException
 import dev.gyro.core.network.RemoteRangeReader
+import dev.gyro.core.network.RemoteRangeProbe
 import dev.gyro.core.network.UpstreamHttpException
 import java.io.IOException
 import java.io.InputStream
@@ -28,7 +29,9 @@ class WebDavRangeReader @Inject constructor(
     @Dispatcher(GyroDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RemoteRangeReader {
 
-    override fun fileSize(source: RemoteSource, path: String): Long {
+    override fun fileSize(source: RemoteSource, path: String): Long = probe(source, path).sizeBytes
+
+    override fun probe(source: RemoteSource, path: String): RemoteRangeProbe {
         val httpUrl = WebDavClient.buildUrl(
             host = source.host,
             port = source.port,
@@ -48,7 +51,10 @@ class WebDavRangeReader @Inject constructor(
             val contentRange = response.header("Content-Range")
                 ?.substringAfter('/')
                 ?.toLongOrNull()
-            return contentRange ?: response.header("Content-Length")?.toLongOrNull() ?: -1L
+            val size = contentRange ?: response.header("Content-Length")?.toLongOrNull() ?: -1L
+            val version = response.header("ETag")?.takeIf { it.isNotBlank() }
+                ?: response.header("Last-Modified")?.takeIf { it.isNotBlank() }
+            return RemoteRangeProbe(sizeBytes = size, version = version)
         }
     }
 

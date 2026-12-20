@@ -149,7 +149,6 @@ fun RemoteBrowserScreen(
     var detailTargetEntry by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var favoriteRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     val downloadQueuedMessage = stringResource(R.string.download_queued_message)
-    val downloadUnsupportedMessage = stringResource(R.string.download_unsupported_message)
 
     LaunchedEffect(gridState.isScrollInProgress, state.isSearching) {
         if (gridState.isScrollInProgress && state.isSearching) {
@@ -162,7 +161,6 @@ fun RemoteBrowserScreen(
             when (event) {
                 RemoteBrowserEvent.SourceDeleted -> onBack()
                 RemoteBrowserEvent.DownloadQueued -> snackbarHostState.showTransient(downloadQueuedMessage)
-                RemoteBrowserEvent.DownloadUnsupported -> snackbarHostState.showTransient(downloadUnsupportedMessage)
                 is RemoteBrowserEvent.ShowMessage -> snackbarHostState.showTransient(event.message)
             }
         }
@@ -239,18 +237,16 @@ fun RemoteBrowserScreen(
                                 },
                             )
                         )
-                        if (source.type != RemoteSourceType.SMB) {
-                            add(
-                                MediaActionItem(
-                                    label = stringResource(R.string.download_action),
-                                    icon = GyroIcons.ArrowDownward,
-                                    onClick = {
-                                        actionTargetEntry = null
-                                        viewModel.enqueueDownload(entry)
-                                    },
-                                )
+                        add(
+                            MediaActionItem(
+                                label = stringResource(R.string.download_action),
+                                icon = GyroIcons.ArrowDownward,
+                                onClick = {
+                                    actionTargetEntry = null
+                                    viewModel.enqueueDownload(entry)
+                                },
                             )
-                        }
+                        )
                     }
                     add(
                         MediaActionItem(

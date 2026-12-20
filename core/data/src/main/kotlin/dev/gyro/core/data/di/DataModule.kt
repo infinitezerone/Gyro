@@ -10,8 +10,8 @@ import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DanmakuRepository
-import dev.gyro.core.data.download.DownloadSourceResolver
-import dev.gyro.core.data.download.RemoteDownloadSourceResolver
+import dev.gyro.core.data.download.DefaultDownloadRangeReaderFactory
+import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
@@ -74,9 +74,9 @@ interface DataModule {
 
     @Binds
     @Singleton
-    fun bindDownloadSourceResolver(
-        impl: RemoteDownloadSourceResolver,
-    ): DownloadSourceResolver
+    fun bindDownloadRangeReaderFactory(
+        impl: DefaultDownloadRangeReaderFactory,
+    ): DownloadRangeReaderFactory
 
     @Binds
     @Singleton

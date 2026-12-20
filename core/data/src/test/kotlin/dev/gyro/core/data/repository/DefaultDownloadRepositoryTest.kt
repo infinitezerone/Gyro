@@ -1,8 +1,9 @@
 package dev.gyro.core.data.repository
 
+import dev.gyro.core.data.download.DownloadRangeReader
+import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadServiceLauncher
-import dev.gyro.core.data.download.DownloadSourceResolver
-import dev.gyro.core.data.download.ResolvedDownloadRequest
+import dev.gyro.core.data.download.RangeReaderSnapshot
 import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.entity.DownloadTaskEntity
 import dev.gyro.core.model.DownloadStatus
@@ -10,21 +11,15 @@ import dev.gyro.core.model.RemoteSourceType
 import dev.gyro.core.testing.fakes.FakeContext
 import dev.gyro.core.testing.time.FakeGyroClock
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import okhttp3.Headers
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okio.Buffer
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,33 +36,21 @@ class DefaultDownloadRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private lateinit var server: MockWebServer
     private lateinit var dao: FakeDownloadTaskDao
     private lateinit var filesDir: File
+    private lateinit var factory: FakeRangeReaderFactory
     private lateinit var repository: DefaultDownloadRepository
-    private lateinit var client: OkHttpClient
     private var launchCount = 0
 
     @Before
     fun setUp() {
         filesDir = tempFolder.newFolder("files")
-        server = MockWebServer()
-        server.start()
         dao = FakeDownloadTaskDao()
-        client = OkHttpClient.Builder()
-            .connectTimeout(2, TimeUnit.SECONDS)
-            .readTimeout(2, TimeUnit.SECONDS)
-            .build()
+        factory = FakeRangeReaderFactory()
         launchCount = 0
         repository = DefaultDownloadRepository(
             dao = dao,
-            sourceResolver = DownloadSourceResolver { _, _, _ ->
-                ResolvedDownloadRequest(
-                    url = server.url("/movie.bin").toString(),
-                    headers = Headers.headersOf(),
-                    client = client,
-                )
-            },
+            readerFactory = factory,
             serviceLauncher = DownloadServiceLauncher { launchCount++ },
             context = FakeContext(filesDir),
             clock = FakeGyroClock(),
@@ -75,37 +58,31 @@ class DefaultDownloadRepositoryTest {
         )
     }
 
-    @After
-    fun tearDown() {
-        server.shutdown()
-    }
-
     private fun partFile(taskId: String, name: String = "movie.bin"): File =
         File(File(File(filesDir, "offline_downloads"), taskId), "$name.part")
 
-    private fun seedPartial(taskId: String, bytes: ByteArray, etag: String? = null) {
+    private fun seedPartial(taskId: String, bytes: ByteArray, version: String? = null) {
         val file = partFile(taskId)
         file.parentFile?.mkdirs()
         file.writeBytes(bytes)
-        val current = dao.rows.value.first { it.id == taskId }
         dao.rows.value = dao.rows.value.map {
             if (it.id == taskId) {
-                it.copy(status = DownloadStatus.PAUSED.name, downloadedBytes = bytes.size.toLong(), etag = etag)
+                it.copy(
+                    status = DownloadStatus.PAUSED.name,
+                    downloadedBytes = bytes.size.toLong(),
+                    etag = version,
+                )
             } else {
                 it
             }
         }
-        assertTrue(current.id == taskId)
     }
 
     @Test
     fun enqueue_thenRunPending_downloadsFileAndMarksCompleted() = runBlocking {
         val body = "hello download".toByteArray()
-        server.enqueue(
-            MockResponse().setResponseCode(200)
-                .setHeader("ETag", "\"v1\"")
-                .setBody(Buffer().write(body))
-        )
+        factory.content = body
+        factory.version = "v1"
 
         val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", body.size.toLong())
         assertEquals(DownloadStatus.QUEUED, queued.status)
@@ -120,96 +97,58 @@ class DefaultDownloadRepositoryTest {
         assertNotNull(done.localPath)
         assertArrayEquals(body, File(done.localPath!!).readBytes())
         assertFalse(partFile(queued.id).exists())
-
-        val request = server.takeRequest()
-        assertEquals("GET", request.method)
-        assertEquals("/movie.bin", request.path)
-        assertNull(request.getHeader("Range"))
+        assertEquals(1, factory.openCalls)
+        assertEquals(listOf(0L to body.size.toLong()), factory.ranges)
     }
 
     @Test
-    fun resume_sendsRangeFromPartialFileAndCompletes() = runBlocking {
+    fun resume_startsAtPartialOffsetAndCompletes() = runBlocking {
         val full = ByteArray(10) { it.toByte() }
+        factory.content = full
         val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", full.size.toLong())
         seedPartial(queued.id, full.copyOfRange(0, 4))
-        server.enqueue(
-            MockResponse().setResponseCode(206)
-                .setHeader("Content-Range", "bytes 4-9/10")
-                .setHeader("ETag", "\"v1\"")
-                .setBody(Buffer().write(full.copyOfRange(4, 10)))
-        )
 
         repository.resume(queued.id)
         repository.runPending()
 
-        val request = server.takeRequest()
-        assertEquals("bytes=4-", request.getHeader("Range"))
+        assertEquals(4L to 6L, factory.ranges.single())
         val done = repository.getTask(queued.id)!!
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(full, File(done.localPath!!).readBytes())
     }
 
     @Test
-    fun resume_whenServerIgnoresRange_restartsFromZero() = runBlocking {
-        val oldPrefix = "ijkl".toByteArray()
-        val newBody = "0123456789".toByteArray()
-        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", newBody.size.toLong())
-        seedPartial(queued.id, oldPrefix)
-        server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(newBody)))
-
-        repository.resume(queued.id)
-        repository.runPending()
-
-        assertEquals("bytes=4-", server.takeRequest().getHeader("Range"))
-        val done = repository.getTask(queued.id)!!
-        assertEquals(DownloadStatus.COMPLETED, done.status)
-        assertArrayEquals(newBody, File(done.localPath!!).readBytes())
-    }
-
-    @Test
-    fun resume_whenEtagChanges_restartsWithoutRange() = runBlocking {
+    fun resume_whenRevisionChanges_restartsFromZero() = runBlocking {
         val oldPrefix = "ijkl".toByteArray()
         val newBody = "new file content".toByteArray()
-        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", newBody.size.toLong())
-        seedPartial(queued.id, oldPrefix, etag = "\"old\"")
-        server.enqueue(
-            MockResponse().setResponseCode(206)
-                .setHeader("Content-Range", "bytes 4-9/10")
-                .setHeader("ETag", "\"new\"")
-                .setBody(Buffer().write(ByteArray(6)))
-        )
-        server.enqueue(
-            MockResponse().setResponseCode(200)
-                .setHeader("ETag", "\"new\"")
-                .setBody(Buffer().write(newBody))
-        )
+        factory.content = newBody
+        factory.version = "v2"
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 16L)
+        seedPartial(queued.id, oldPrefix, version = "v1")
 
         repository.resume(queued.id)
         repository.runPending()
 
-        val first = server.takeRequest()
-        assertEquals("bytes=4-", first.getHeader("Range"))
-        assertEquals("\"old\"", first.getHeader("If-Range"))
-        val second = server.takeRequest()
-        assertNull(second.getHeader("Range"))
+        assertEquals(0L to newBody.size.toLong(), factory.ranges.single())
         val done = repository.getTask(queued.id)!!
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(newBody, File(done.localPath!!).readBytes())
     }
 
     @Test
-    fun httpError_marksFailed_andResumeRetriesToCompletion() = runBlocking {
+    fun readFailure_marksFailed_andResumeRetriesToCompletion() = runBlocking {
         val body = "retry succeeds".toByteArray()
-        server.enqueue(MockResponse().setResponseCode(500))
-        server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(body)))
-
+        factory.content = body
+        factory.failWith = java.io.IOException("HTTP 500")
         val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", body.size.toLong())
         repository.runPending()
+
         val failed = repository.getTask(queued.id)!!
         assertEquals(DownloadStatus.FAILED, failed.status)
         assertTrue(failed.errorMessage.orEmpty().contains("HTTP 500"))
         assertEquals(1, launchCount)
 
+        factory.failWith = null
         repository.resume(queued.id)
         assertEquals(2, launchCount)
         repository.runPending()
@@ -217,6 +156,7 @@ class DefaultDownloadRepositoryTest {
         val done = repository.getTask(queued.id)!!
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(body, File(done.localPath!!).readBytes())
+        assertEquals(2, factory.openCalls)
     }
 
     @Test
@@ -265,25 +205,24 @@ class DefaultDownloadRepositoryTest {
     }
 
     @Test
-    fun enqueue_rejectsSmb() = runBlocking {
-        val thrown = runCatching {
-            repository.enqueue("src-smb", RemoteSourceType.SMB, "/Movies/movie.bin", 100L)
-        }.exceptionOrNull()
-        assertTrue(thrown is IllegalArgumentException)
+    fun enqueue_supportsSmbSourcesThroughTheSameRangeReaderPath() = runBlocking {
+        val body = "smb bytes".toByteArray()
+        factory.content = body
+        val queued = repository.enqueue("src-smb", RemoteSourceType.SMB, "/Movies/movie.bin", body.size.toLong())
+        repository.runPending()
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
     }
 
     @Test
     fun pause_cancelsInFlightTransfer_andResumeContinuesFromPartialFile() = runBlocking {
         val full = ByteArray(256 * 1024) { (it % 251).toByte() }
-        server.enqueue(
-            MockResponse().setResponseCode(200)
-                .setHeader("ETag", "\"v1\"")
-                .setBody(Buffer().write(full))
-                .throttleBody(4096, 20, TimeUnit.MILLISECONDS)
-        )
+        factory.content = full
+        factory.chunkSize = 4096
+        factory.chunkDelayMs = 20
         val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", full.size.toLong())
         val runner = launch(Dispatchers.Default) { repository.runPending() }
-        assertNotNull(server.takeRequest(2, TimeUnit.SECONDS))
 
         withTimeout(5_000) {
             while (partFile(queued.id).let { !it.exists() || it.length() == 0L }) {
@@ -298,21 +237,47 @@ class DefaultDownloadRepositoryTest {
         val offset = partFile(queued.id).length()
         assertTrue(offset > 0L && offset < full.size.toLong())
 
-        server.enqueue(
-            MockResponse().setResponseCode(206)
-                .setHeader("Content-Range", "bytes $offset-${full.lastIndex}/${full.size}")
-                .setHeader("ETag", "\"v1\"")
-                .setBody(Buffer().write(full.copyOfRange(offset.toInt(), full.size)))
-        )
+        factory.chunkDelayMs = 0
+        factory.ranges.clear()
         repository.resume(queued.id)
         repository.runPending()
 
-        val resumeRequest = server.takeRequest(2, TimeUnit.SECONDS)
-        assertNotNull(resumeRequest)
-        assertEquals("bytes=$offset-", resumeRequest!!.getHeader("Range"))
+        assertEquals(offset to (full.size - offset), factory.ranges.single())
         val done = repository.getTask(queued.id)!!
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(full, File(done.localPath!!).readBytes())
+    }
+}
+
+private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
+    var content: ByteArray = ByteArray(0)
+    var version: String? = null
+    var failWith: Throwable? = null
+    var chunkSize: Int = 64 * 1024
+    var chunkDelayMs: Long = 0
+    var openCalls: Int = 0
+    val ranges = mutableListOf<Pair<Long, Long>>()
+
+    override suspend fun open(sourceId: String, path: String): DownloadRangeReader {
+        openCalls += 1
+        return object : DownloadRangeReader {
+            override suspend fun snapshot(): RangeReaderSnapshot =
+                RangeReaderSnapshot(totalBytes = content.size.toLong(), version = version)
+
+            override fun read(offset: Long, length: Long): Flow<ByteArray> = flow {
+                failWith?.let { throw it }
+                ranges += offset to length
+                var position = offset
+                var remaining = minOf(length, (content.size - offset).coerceAtLeast(0).toLong())
+                while (remaining > 0L) {
+                    if (chunkDelayMs > 0L) delay(chunkDelayMs)
+                    val count = minOf(remaining, chunkSize.toLong()).toInt()
+                    emit(content.copyOfRange(position.toInt(), position.toInt() + count))
+                    position += count
+                    remaining -= count
+                }
+            }
+        }
     }
 }
 
