@@ -237,7 +237,7 @@ class AiSubtitleSessionController internal constructor(
                 audioTrackIndex?.toString().orEmpty(),
                 // Earlier streaming caches may have marked buffered speech as covered.
                 if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-                    clean.backendKind.name + "-stream-coverage-v2"
+                    clean.backendKind.name + "-media-clock-v3"
                 } else {
                     clean.backendKind.name
                 },

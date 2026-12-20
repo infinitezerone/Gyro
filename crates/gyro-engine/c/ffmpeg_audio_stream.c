@@ -216,6 +216,9 @@ typedef struct GyroFfmpegAudioStream {
     int fd;
     int audio_stream_idx;
     AVRational time_base;
+    // FFmpeg timestamps use the container clock. Playback is rebased to
+    // the container start, while preserving offsets between individual tracks.
+    int64_t media_start_ms;
     atomic_int cancelled;
 
     int16_t *pcm_buf;
@@ -372,7 +375,7 @@ int gyro_ff_audio_seek(GyroFfmpegAudioStream *s, int64_t target_ms, char *err_bu
     }
     int64_t clamped_ms = target_ms < 0 ? 0 : target_ms;
     AVRational ms_tb = {1, 1000};
-    int64_t ts = g_ff.av_rescale_q(clamped_ms, ms_tb, s->time_base);
+    int64_t ts = g_ff.av_rescale_q(clamped_ms + s->media_start_ms, ms_tb, s->time_base);
     int rc = g_ff.av_seek_frame(s->fmt_ctx, s->audio_stream_idx, ts, AVSEEK_FLAG_BACKWARD);
     if (rc < 0) {
         set_av_err(err_buf, err_cap, "av_seek_frame", rc);
@@ -481,6 +484,11 @@ GyroFfmpegAudioStream *gyro_ff_audio_open(
     s->audio_stream_idx = stream_idx;
     AVStream *st = s->fmt_ctx->streams[stream_idx];
     s->time_base = st->time_base;
+    if (s->fmt_ctx->start_time != AV_NOPTS_VALUE) {
+        const AVRational us_tb = {1, AV_TIME_BASE};
+        const AVRational ms_tb = {1, 1000};
+        s->media_start_ms = g_ff.av_rescale_q(s->fmt_ctx->start_time, us_tb, ms_tb);
+    }
 
     const AVCodec *codec = g_ff.avcodec_find_decoder(st->codecpar->codec_id);
     if (!codec) {
@@ -572,7 +580,7 @@ int gyro_ff_audio_read(
         if (recv_rc == 0) {
             int64_t pts = s->frame->best_effort_timestamp;
             int64_t pts_ms = (pts != AV_NOPTS_VALUE)
-                ? g_ff.av_rescale_q(pts, s->time_base, ms_tb)
+                ? g_ff.av_rescale_q(pts, s->time_base, ms_tb) - s->media_start_ms
                 : s->next_expected_ms;
             if (pts_ms < 0) pts_ms = 0;
             append_resampled_samples(
