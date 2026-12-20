@@ -941,6 +941,10 @@
     <string name="downloads_clear_completed_confirm">Clear</string>
     <string name="downloads_file_missing">Local file is missing or was removed</string>
     <string name="downloads_no_handler">No app available to open this file</string>
+    <string name="downloads_search_hint">Search downloads</string>
+    <string name="downloads_empty_search_title">No matching downloads</string>
+    <string name="downloads_sort_time">Time</string>
+    <string name="downloads_storage_summary_fmt">%1$d completed · %2$s used · %3$s free</string>
     <string name="download_action">Download</string>
     <string name="download_queued_message">Added to downloads</string>
     <string name="download_enqueue_failed_message">Couldn\'t add to downloads</string>
