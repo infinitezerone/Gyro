@@ -130,4 +130,18 @@ class LiveSubtitleTrackPublisherTest {
         assertEquals("source", restored.originalText)
         assertEquals("译文", restored.translatedText)
     }
+
+    @Test
+    fun unchangedCoverageIsNotWrittenAgain() {
+        val root = tempFolder.newFolder("coverage")
+        val publisher = LiveSubtitleTrackPublisher(root, FakeTrackController())
+        publisher.prepareSession("coverage", bilingual = true)
+        val covered = listOf(0L to 1000L)
+        publisher.publish(listOf(LiveSubtitleCue(0, 500, "one")), covered, bilingual = true)
+        val file = root.walkTopDown().single { it.extension == "covered" }
+        assertTrue(file.setLastModified(1_700_000_000_000L))
+        val timestamp = file.lastModified()
+        publisher.publish(listOf(LiveSubtitleCue(0, 500, "one", "一")), covered, bilingual = true)
+        assertEquals(timestamp, file.lastModified())
+    }
 }

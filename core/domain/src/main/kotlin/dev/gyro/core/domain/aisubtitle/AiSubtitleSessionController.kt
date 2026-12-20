@@ -11,6 +11,7 @@ import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSessionState
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
+import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.core.model.OnDeviceTranslationModelId
@@ -146,13 +147,7 @@ class AiSubtitleSessionController internal constructor(
         scope = scope,
         workerDispatcher = workerDispatcher,
         onLog = onLog,
-        onCuesUpdated = { cues, covered ->
-            trackPublisher?.publish(
-                cues = cues,
-                coveredIntervals = covered,
-                bilingual = showBilingual,
-            )
-        },
+        onCuesUpdated = { cues, covered -> queuePublish(cues, covered) },
         isNativeTrackMountedProvider = { trackPublisher?.isMounted == true },
         streamFactory = streamFactory,
         streamingVadFactory = streamingVadFactory,
@@ -160,6 +155,40 @@ class AiSubtitleSessionController internal constructor(
 
     @Volatile
     private var showBilingual: Boolean = true
+
+    private val publishLock = Any()
+    private var publishJob: Job? = null
+    private var pendingPublish: Pair<List<LiveSubtitleCue>, List<Pair<Long, Long>>>? = null
+
+    private fun queuePublish(cues: List<LiveSubtitleCue>, covered: List<Pair<Long, Long>>) {
+        if (trackPublisher == null) return
+        synchronized(publishLock) {
+            pendingPublish = cues to covered
+            if (publishJob == null) {
+                publishJob = scope.launch(workerDispatcher) {
+                    delay(PUBLISH_INTERVAL_MS)
+                    synchronized(publishLock) {
+                        publishJob = null
+                        publishPendingLocked()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun flushPendingPublish() {
+        synchronized(publishLock) {
+            publishJob?.cancel()
+            publishJob = null
+            publishPendingLocked()
+        }
+    }
+
+    private fun publishPendingLocked() {
+        val (cues, covered) = pendingPublish ?: return
+        pendingPublish = null
+        trackPublisher?.publish(cues, covered, showBilingual)
+    }
 
     @Volatile
     private var activeKey: SessionKey? = null
@@ -233,36 +262,8 @@ class AiSubtitleSessionController internal constructor(
             } else {
                 clean.asrModel
             }
-            val cacheKey = listOf(
-                mediaUri,
-                audioTrackIndex?.toString().orEmpty(),
-                // Earlier streaming caches may have marked buffered speech as covered.
-                if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-                    clean.backendKind.name + "-media-clock-v3"
-                } else {
-                    clean.backendKind.name
-                },
-                if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-                    clean.localModelId.name
-                } else {
-                    clean.asrModel
-                },
-                clean.useSileroVad.toString(),
-                clean.sourceLanguage,
-                clean.targetLanguage.takeIf { clean.translationEnabled }.orEmpty(),
-                clean.translationBackendKind.name.takeIf { clean.translationEnabled }.orEmpty(),
-                clean.translationModel.takeIf {
-                    clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-                }.orEmpty(),
-                clean.effectiveTranslationBaseUrl.takeIf {
-                    clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
-                }.orEmpty(),
-                "translation-cache-v2".takeIf { clean.translationEnabled }.orEmpty(),
-                // Keep source and translation together in the internal cache.
-                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.plus("-translation-cache-v2").takeIf {
-                    clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL
-                }.orEmpty(),
-            ).joinToString("|")
+            val cacheKey = buildSubtitleCacheKey(mediaUri, audioTrackIndex, clean)
+            flushPendingPublish()
             val cachedSnapshot = trackPublisher?.prepareSession(
                 sessionKey = cacheKey,
                 bilingual = clean.showBilingual,
@@ -300,6 +301,39 @@ class AiSubtitleSessionController internal constructor(
             }
             orchestrator.onPlaybackPositionChanged(positionMs)
         }
+    }
+
+    private fun buildSubtitleCacheKey(mediaUri: String, audioTrackIndex: Int?, clean: AiSubtitleSettings): String {
+        return listOf(
+            mediaUri,
+            audioTrackIndex?.toString().orEmpty(),
+            // Earlier streaming caches may have marked buffered speech as covered.
+            if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                clean.backendKind.name + "-media-clock-v3"
+            } else {
+                clean.backendKind.name
+            },
+            if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                clean.localModelId.name
+            } else {
+                clean.asrModel
+            },
+            clean.useSileroVad.toString(),
+            clean.sourceLanguage,
+            clean.targetLanguage.takeIf { clean.translationEnabled }.orEmpty(),
+            clean.translationBackendKind.name.takeIf { clean.translationEnabled }.orEmpty(),
+            clean.translationModel.takeIf {
+                clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            }.orEmpty(),
+            clean.effectiveTranslationBaseUrl.takeIf {
+                clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            }.orEmpty(),
+            "translation-cache-v2".takeIf { clean.translationEnabled }.orEmpty(),
+            // Keep source and translation together in the internal cache.
+            dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.plus("-translation-cache-v2").takeIf {
+                clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            }.orEmpty(),
+        ).joinToString("|")
     }
 
     fun onSeek(positionMs: Long) {
@@ -365,6 +399,7 @@ class AiSubtitleSessionController internal constructor(
         seekDebounceJob = null
         activeKey = null
         orchestrator.pauseWorker()
+        flushPendingPublish()
     }
 
     fun stop() {
@@ -372,6 +407,7 @@ class AiSubtitleSessionController internal constructor(
         seekDebounceJob = null
         activeKey = null
         orchestrator.stop()
+        flushPendingPublish()
         trackPublisher?.detach()
         if (onDeviceSpeechRuntime != null) {
             scope.launch(workerDispatcher) {
@@ -382,5 +418,6 @@ class AiSubtitleSessionController internal constructor(
 
     private companion object {
         const val SEEK_DEBOUNCE_MS = 250L
+        const val PUBLISH_INTERVAL_MS = 500L
     }
 }

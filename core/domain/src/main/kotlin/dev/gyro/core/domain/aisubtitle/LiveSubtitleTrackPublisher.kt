@@ -30,6 +30,7 @@ class LiveSubtitleTrackPublisher(
     private var activeSrtFile: File? = null
     private var activeCoveredFile: File? = null
     private var lastPublishedSrtText: String? = null
+    private var lastPublishedCovered: List<Pair<Long, Long>>? = null
 
     @Volatile
     var isMounted: Boolean = false
@@ -51,6 +52,7 @@ class LiveSubtitleTrackPublisher(
             activeSrtFile = srtFile
             activeCoveredFile = coveredFile
             lastPublishedSrtText = null
+            lastPublishedCovered = null
 
             if (!srtFile.isFile || srtFile.length() <= 0L) {
                 isMounted = false
@@ -86,7 +88,10 @@ class LiveSubtitleTrackPublisher(
             val coveredFile = activeCoveredFile ?: return
             cacheDir.mkdirs()
 
-            writeCoveredIntervals(coveredFile, coveredIntervals)
+            if (coveredIntervals != lastPublishedCovered) {
+                writeCoveredIntervals(coveredFile, coveredIntervals)
+                lastPublishedCovered = coveredIntervals.toList()
+            }
             // Preserve both texts internally even when the display is monolingual.
             val srtText = SrtFormatter.format(cues, bilingual = true)
             if (srtText.isBlank()) return
@@ -109,6 +114,7 @@ class LiveSubtitleTrackPublisher(
         activeSrtFile = null
         activeCoveredFile = null
         lastPublishedSrtText = null
+        lastPublishedCovered = null
     }
 
     private fun writeAtomically(target: File, content: String) {
