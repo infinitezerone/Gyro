@@ -119,6 +119,9 @@ class DefaultThumbnailRepository internal constructor(
 
     override suspend fun getArtwork(uri: Uri?, width: Int, height: Int): Bitmap? {
         if (uri == null || width <= 0 || height <= 0) return null
+        // Remote streams have no locally decodable frame: handing one to Coil makes its network
+        // fetcher download the entire video through the image pipeline and exhaust the heap.
+        if (isNetworkStreamScheme(uri.scheme)) return null
         return withContext(ioDispatcher) {
             coroutineContext.ensureActive()
             try {
