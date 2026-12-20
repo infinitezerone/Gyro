@@ -68,12 +68,15 @@ class StreamingSubtitlePipelineTest {
             override fun close() = Unit
         }
 
+        var asrAttempts = 0
         val asr = object : SpeechTranscriptionEngine {
             override val id = "stream-asr"
             override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
             override fun isAvailable() = true
-            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
-                listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "Cross-boundary line"))
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String): List<LiveSubtitleCue> {
+                if (++asrAttempts == 1) error("temporary ASR failure")
+                return listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "Cross-boundary line"))
+            }
         }
         val translator = object : SubtitleTranslationEngine {
             override val id = "stream-tr"
@@ -114,6 +117,7 @@ class StreamingSubtitlePipelineTest {
 
         val cues = orchestrator.snapshotCues()
         assertEquals(1, cues.size)
+        assertEquals(2, asrAttempts)
         assertEquals("Cross-boundary line", cues[0].originalText)
         assertEquals("跨边界句", cues[0].translatedText)
 

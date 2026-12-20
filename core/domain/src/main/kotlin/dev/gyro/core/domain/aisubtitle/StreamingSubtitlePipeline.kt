@@ -67,7 +67,8 @@ internal class StreamingSubtitlePipeline(
             startMs = initialStart,
         ) ?: return false
 
-        val vadSession = streamingVadFactory?.openSession() ?: BufferedEnergyStreamingVad()
+        val primaryVad = streamingVadFactory?.openSession()
+        val vadSession = primaryVad?.let { RecoveringStreamingVad(it, onLog) } ?: BufferedEnergyStreamingVad()
         val queue = Channel<PipelineItem>(capacity = WORK_QUEUE_CAPACITY)
         onLog("stream open ok start=${initialStart}ms vad=${vadSession::class.simpleName}")
 
@@ -260,7 +261,7 @@ internal class StreamingSubtitlePipeline(
                 if (!coroutineContextIsActive(params.epoch)) break
                 maxCoveredEnd = maxOf(maxCoveredEnd, item.coveredToMs)
                 try {
-                    val cues = params.transcriptionEngine.transcribe(item.span, params.config.sourceLanguage)
+                    val cues = transcribeWithRetry(params, item.span)
                     recognized += cues
                     consecutiveAsrFailures = 0
                     if (cues.isEmpty()) failedSpans += item.coveredFromMs to item.coveredToMs
@@ -288,6 +289,25 @@ internal class StreamingSubtitlePipeline(
                 publishState(params.transcriptionEngine)
             }
         }
+    }
+
+    private suspend fun transcribeWithRetry(
+        params: RunParams,
+        span: AudioPcmSegment,
+    ): List<LiveSubtitleCue> {
+        repeat(ASR_ATTEMPTS) { attempt ->
+            try {
+                val cues = params.transcriptionEngine.transcribe(span, params.config.sourceLanguage)
+                if (cues.isNotEmpty() || attempt == ASR_ATTEMPTS - 1) return cues
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (attempt == ASR_ATTEMPTS - 1) throw t
+                onLog("stream asr retry ${span.startMs}ms: ${t.message}")
+            }
+            delay(ASR_RETRY_DELAY_MS)
+        }
+        return emptyList()
     }
 
     private fun collectReadyBatch(
@@ -345,6 +365,8 @@ internal class StreamingSubtitlePipeline(
         const val WORK_QUEUE_CAPACITY = 8
         const val MAX_CONSUMER_BATCH = 3
         const val MAX_FAILURES = 3
+        const val ASR_ATTEMPTS = 2
+        const val ASR_RETRY_DELAY_MS = 400L
         const val READ_RETRY_BACKOFF_MS = 500L
         // Covers the native VAD's maximum utterance duration (8s) and edge padding.
         const val VAD_SETTLE_MS = 10_000L
