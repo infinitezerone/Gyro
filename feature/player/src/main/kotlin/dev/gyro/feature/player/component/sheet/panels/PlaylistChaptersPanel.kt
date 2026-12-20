@@ -46,6 +46,7 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.gyro.core.data.thumbnail.RemoteThumbnailLoader
 import dev.gyro.core.data.thumbnail.VideoThumbnailLoader
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.model.time.formatDuration
@@ -89,6 +90,7 @@ internal fun PlaylistPanelContent(
 
         val context = LocalContext.current
         val localThumbnailLoader = remember(context) { VideoThumbnailLoader.get(context) }
+        val remoteThumbnailLoader = remember(context) { RemoteThumbnailLoader.get(context) }
 
         LazyColumn(
             state = listState,
@@ -173,6 +175,7 @@ internal fun PlaylistPanelContent(
                                         .size(192, 108)
                                         .crossfade(true)
                                         .build(),
+                                    imageLoader = remoteThumbnailLoader,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),

@@ -10,7 +10,8 @@ import coil3.memory.MemoryCache
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.video.VideoFrameDecoder
-import dev.gyro.core.data.repository.isNetworkStreamScheme
+import dev.gyro.core.data.repository.isLocalThumbnailScheme
+import dev.gyro.core.data.repository.isLocalThumbnailUri
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadFactory
@@ -59,7 +60,7 @@ object VideoThumbnailLoader {
                 .fetcherCoroutineContext(newBoundedDispatcher("gyro-thumb-fetch", MAX_CONCURRENT_FETCHERS))
                 .decoderCoroutineContext(newBoundedDispatcher("gyro-thumb-decode", MAX_CONCURRENT_DECODERS))
                 .components {
-                    add(NetworkStreamGuardInterceptor)
+                    add(LocalOnlyGuardInterceptor)
                     add(ContentThumbnailFetcher.Factory(appContext))
                     add(VideoFrameDecoder.Factory())
                 }
@@ -69,27 +70,29 @@ object VideoThumbnailLoader {
     }
 
     /**
-     * Short-circuits remote stream URIs before Coil's auto-registered network fetcher can download
-     * an entire video to look for a frame. Library rows, history entries, playlist rows, the player
-     * poster layer and notification artwork all funnel through this loader with the media URI.
+     * Only local media schemes may reach this loader. Library rows, history entries, playlist rows,
+     * the player poster layer and notification artwork all pass the media URI here; allowing any
+     * non-local scheme would let a remote video URL be fetched as an image (the loader has no
+     * network fetcher registered, so an allowlist keeps that property true even if dependencies
+     * change later).
      */
-    private object NetworkStreamGuardInterceptor : Interceptor {
+    private object LocalOnlyGuardInterceptor : Interceptor {
         override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-            if (isNetworkStreamData(chain.request.data)) {
+            if (!isLocalThumbnailData(chain.request.data)) {
                 return ErrorResult(
                     image = null,
                     request = chain.request,
-                    throwable = IllegalArgumentException("Refusing to fetch a network media stream as an image"),
+                    throwable = IllegalArgumentException("Refusing to load a non-local media URI as a thumbnail"),
                 )
             }
             return chain.proceed()
         }
 
-        private fun isNetworkStreamData(data: Any?): Boolean = when (data) {
-            is CoilUri -> isNetworkStreamScheme(data.scheme)
-            is AndroidUri -> isNetworkStreamScheme(data.scheme)
-            is String -> isNetworkStreamScheme(AndroidUri.parse(data).scheme)
-            is java.net.URL -> isNetworkStreamScheme(data.protocol)
+        private fun isLocalThumbnailData(data: Any?): Boolean = when (data) {
+            is CoilUri -> isLocalThumbnailScheme(data.scheme)
+            is AndroidUri -> isLocalThumbnailUri(data)
+            is String -> isLocalThumbnailUri(runCatching { AndroidUri.parse(data) }.getOrNull())
+            is java.net.URL -> false
             else -> false
         }
     }
