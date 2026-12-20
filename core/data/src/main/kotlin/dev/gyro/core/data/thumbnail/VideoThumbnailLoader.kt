@@ -1,10 +1,16 @@
 package dev.gyro.core.data.thumbnail
 
 import android.content.Context
+import android.net.Uri as AndroidUri
 import coil3.ImageLoader
+import coil3.Uri as CoilUri
 import coil3.disk.DiskCache
+import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
+import coil3.request.ErrorResult
+import coil3.request.ImageResult
 import coil3.video.VideoFrameDecoder
+import dev.gyro.core.data.repository.isNetworkStreamScheme
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadFactory
@@ -53,11 +59,38 @@ object VideoThumbnailLoader {
                 .fetcherCoroutineContext(newBoundedDispatcher("gyro-thumb-fetch", MAX_CONCURRENT_FETCHERS))
                 .decoderCoroutineContext(newBoundedDispatcher("gyro-thumb-decode", MAX_CONCURRENT_DECODERS))
                 .components {
+                    add(NetworkStreamGuardInterceptor)
                     add(ContentThumbnailFetcher.Factory(appContext))
                     add(VideoFrameDecoder.Factory())
                 }
                 .build()
                 .also { instance = it }
+        }
+    }
+
+    /**
+     * Short-circuits remote stream URIs before Coil's auto-registered network fetcher can download
+     * an entire video to look for a frame. Library rows, history entries, playlist rows, the player
+     * poster layer and notification artwork all funnel through this loader with the media URI.
+     */
+    private object NetworkStreamGuardInterceptor : Interceptor {
+        override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+            if (isNetworkStreamData(chain.request.data)) {
+                return ErrorResult(
+                    image = null,
+                    request = chain.request,
+                    throwable = IllegalArgumentException("Refusing to fetch a network media stream as an image"),
+                )
+            }
+            return chain.proceed()
+        }
+
+        private fun isNetworkStreamData(data: Any?): Boolean = when (data) {
+            is CoilUri -> isNetworkStreamScheme(data.scheme)
+            is AndroidUri -> isNetworkStreamScheme(data.scheme)
+            is String -> isNetworkStreamScheme(AndroidUri.parse(data).scheme)
+            is java.net.URL -> isNetworkStreamScheme(data.protocol)
+            else -> false
         }
     }
 

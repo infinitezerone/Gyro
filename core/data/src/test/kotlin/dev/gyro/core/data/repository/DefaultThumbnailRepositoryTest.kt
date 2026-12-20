@@ -120,4 +120,15 @@ class DefaultThumbnailRepositoryTest {
         assertNull(repository.getArtwork(uri, width = 320, height = 180))
         coVerify(exactly = 1) { imageLoader.execute(any()) }
     }
+
+    @Test
+    fun getArtwork_skipsNetworkStreamUrls() = runTest(testDispatcher) {
+        val imageLoader = mockk<ImageLoader>()
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher) { imageLoader }
+
+        assertNull(repository.getArtwork(TestUri("https://example.com/movie.mp4"), width = 720, height = 1280))
+        assertNull(repository.getArtwork(TestUri("http://example.com/movie.mp4"), width = 720, height = 1280))
+        assertNull(repository.getArtwork(TestUri("rtsp://example.com/live"), width = 720, height = 1280))
+        coVerify(exactly = 0) { imageLoader.execute(any()) }
+    }
 }
