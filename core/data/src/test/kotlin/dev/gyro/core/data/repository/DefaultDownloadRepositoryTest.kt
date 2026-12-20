@@ -290,11 +290,101 @@ class DefaultDownloadRepositoryTest {
         assertEquals(DownloadStatus.COMPLETED, done.status)
         assertArrayEquals(body, File(done.localPath!!).readBytes())
     }
+
+    @Test
+    fun enqueueUrl_usesHeaderHintsForFileNameAndDisplayName() = runBlocking {
+        val body = "video bytes".toByteArray()
+        factory.content = body
+        factory.suggestedFileName = "电影.mkv"
+        factory.suggestedExtension = "mkv"
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/?fid=abc&sign=xyz",
+            displayName = "",
+            totalBytes = body.size.toLong(),
+        )
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        assertEquals("电影.mkv", done.fileName)
+        assertTrue(done.localPath!!.endsWith("电影.mkv"))
+        assertArrayEquals(body, File(done.localPath!!).readBytes())
+    }
+
+    @Test
+    fun enqueueUrl_withoutHeaderName_usesContentTypeExtensionAndGenericName() = runBlocking {
+        val body = "video bytes".toByteArray()
+        factory.content = body
+        factory.suggestedExtension = "mp4"
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/?fid=abc&sign=xyz",
+            displayName = "",
+            totalBytes = body.size.toLong(),
+        )
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals("video.mp4", done.fileName)
+        assertTrue(done.localPath!!.endsWith("video.mp4"))
+    }
+
+    @Test
+    fun enqueueUrl_withoutHeaderHints_sniffsExtensionFromFileMagic() = runBlocking {
+        val body = byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(32)
+        factory.content = body
+        val queued = repository.enqueueUrl(
+            url = "https://example.test/?fid=abc",
+            displayName = "",
+            totalBytes = body.size.toLong(),
+        )
+        repository.runPending()
+
+        val done = repository.getTask(queued.id)!!
+        assertEquals("video.mp4", done.fileName)
+        assertTrue(done.localPath!!.endsWith("video.mp4"))
+    }
+
+    @Test
+    fun recoverInterrupted_repairsExtensionlessCompletedFile() = runBlocking {
+        val taskDir = File(filesDir, "offline_downloads/task-1").apply { mkdirs() }
+        val legacy = File(taskDir, "download")
+        legacy.writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(32))
+        dao.rows.value = listOf(
+            DownloadTaskEntity(
+                id = "task-1",
+                sourceId = "",
+                sourceType = DownloadSourceKind.HTTP_URL.name,
+                path = "https://example.test/?fid=abc",
+                totalBytes = legacy.length(),
+                downloadedBytes = legacy.length(),
+                status = DownloadStatus.COMPLETED.name,
+                localPath = legacy.absolutePath,
+                errorMessage = null,
+                etag = null,
+                lastModified = null,
+                createdAtMs = 1000L,
+                updatedAtMs = 1000L,
+                completedAtMs = 1000L,
+                displayName = "?fid=abc&sign=xyz",
+            )
+        )
+
+        repository.recoverInterrupted()
+
+        val repaired = dao.rows.value.single()
+        val renamed = File(taskDir, "download.mp4")
+        assertTrue(renamed.exists())
+        assertFalse(legacy.exists())
+        assertEquals(renamed.absolutePath, repaired.localPath)
+        assertEquals("download.mp4", repaired.displayName)
+    }
 }
 
 private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
     var content: ByteArray = ByteArray(0)
     var version: String? = null
+    var suggestedFileName: String? = null
+    var suggestedExtension: String? = null
     var failWith: Throwable? = null
     var chunkSize: Int = 64 * 1024
     var chunkDelayMs: Long = 0
@@ -317,7 +407,12 @@ private class FakeRangeReaderFactory : DownloadRangeReaderFactory {
     private fun newReader(): DownloadRangeReader =
         object : DownloadRangeReader {
             override suspend fun snapshot(): RangeReaderSnapshot =
-                RangeReaderSnapshot(totalBytes = content.size.toLong(), version = version)
+                RangeReaderSnapshot(
+                    totalBytes = content.size.toLong(),
+                    version = version,
+                    suggestedFileName = suggestedFileName,
+                    suggestedExtension = suggestedExtension,
+                )
 
             override fun read(offset: Long, length: Long): Flow<ByteArray> = flow {
                 failWith?.let { throw it }
@@ -362,6 +457,9 @@ private class FakeDownloadTaskDao : DownloadTaskDao {
 
     override suspend fun findByLocalPath(localPath: String): DownloadTaskEntity? =
         rows.value.firstOrNull { it.localPath == localPath }
+
+    override suspend fun getCompleted(): List<DownloadTaskEntity> =
+        rows.value.filter { it.status == DownloadStatus.COMPLETED.name }
 
     override suspend fun nextByStatus(status: String): DownloadTaskEntity? =
         rows.value.filter { it.status == status }.minByOrNull { it.createdAtMs }
@@ -499,6 +597,30 @@ private class FakeDownloadTaskDao : DownloadTaskDao {
         mutate { list ->
             list.map {
                 if (it.id == id) it.copy(downloadedBytes = downloadedBytes, updatedAtMs = now) else it
+            }
+        }
+    }
+
+    override suspend fun fillDisplayName(id: String, displayName: String, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id && it.displayName.isNullOrBlank()) {
+                    it.copy(displayName = displayName, updatedAtMs = now)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
+    override suspend fun updateCompletedFile(id: String, localPath: String, displayName: String, now: Long) {
+        mutate { list ->
+            list.map {
+                if (it.id == id) {
+                    it.copy(localPath = localPath, displayName = displayName, updatedAtMs = now)
+                } else {
+                    it
+                }
             }
         }
     }

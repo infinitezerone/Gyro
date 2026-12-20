@@ -21,6 +21,9 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks WHERE localPath = :localPath LIMIT 1")
     suspend fun findByLocalPath(localPath: String): DownloadTaskEntity?
 
+    @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED'")
+    suspend fun getCompleted(): List<DownloadTaskEntity>
+
     @Query("SELECT * FROM download_tasks WHERE status = :status ORDER BY createdAtMs ASC LIMIT 1")
     suspend fun nextByStatus(status: String): DownloadTaskEntity?
 
@@ -77,6 +80,18 @@ interface DownloadTaskDao {
 
     @Query("UPDATE download_tasks SET downloadedBytes = :downloadedBytes, updatedAtMs = :now WHERE id = :id")
     suspend fun updateDownloadedBytes(id: String, downloadedBytes: Long, now: Long)
+
+    @Query(
+        "UPDATE download_tasks SET displayName = :displayName, updatedAtMs = :now " +
+            "WHERE id = :id AND (displayName IS NULL OR TRIM(displayName) = '')"
+    )
+    suspend fun fillDisplayName(id: String, displayName: String, now: Long)
+
+    @Query(
+        "UPDATE download_tasks SET localPath = :localPath, displayName = :displayName, " +
+            "updatedAtMs = :now WHERE id = :id"
+    )
+    suspend fun updateCompletedFile(id: String, localPath: String, displayName: String, now: Long)
 
     @Query("UPDATE download_tasks SET status = 'QUEUED', updatedAtMs = :now WHERE status = 'DOWNLOADING'")
     suspend fun recoverInterrupted(now: Long): Int

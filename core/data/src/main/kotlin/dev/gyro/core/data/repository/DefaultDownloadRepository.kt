@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.common.dispatcher.Dispatcher
 import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.common.time.GyroClock
+import dev.gyro.core.data.download.DownloadRangeReader
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadHeaderCodec
 import dev.gyro.core.data.download.DownloadServiceLauncher
@@ -120,7 +121,7 @@ class DefaultDownloadRepository @Inject constructor(
             sourceId = "",
             sourceKind = DownloadSourceKind.HTTP_URL,
             path = trimmedUrl,
-            displayName = displayName.trim().takeIf { it.isNotEmpty() },
+            displayName = displayName.trim().takeIf { isMeaningfulDisplayName(it) },
             totalBytes = totalBytes,
             requestHeadersJson = DownloadHeaderCodec.encode(plain),
             credentialHeadersCipher = credentialCipher,
@@ -211,10 +212,35 @@ class DefaultDownloadRepository @Inject constructor(
     }
 
     override suspend fun recoverInterrupted(): Int = withContext(ioDispatcher) {
+        repairCompletedFileNames()
         if (queueRunning) return@withContext 0
         val count = dao.recoverInterrupted(clock.nowEpochMs())
         if (count > 0) serviceLauncher.start()
         count
+    }
+
+    /** Backfills the container extension for completed files saved before header-based naming. */
+    private suspend fun repairCompletedFileNames() {
+        for (task in dao.getCompleted()) {
+            val localPath = task.localPath ?: continue
+            var file = File(localPath)
+            if (!file.isFile) continue
+            if (!hasVideoExtension(file.name)) {
+                val extension = inferVideoExtension(file) ?: continue
+                val renamed = File(file.parentFile, "${file.name}.$extension")
+                if (renamed.exists() || !file.renameTo(renamed)) continue
+                file = renamed
+            }
+            val displayName = task.displayName?.takeIf { isMeaningfulDisplayName(it) } ?: file.name
+            if (file.absolutePath != localPath || displayName != task.displayName) {
+                dao.updateCompletedFile(
+                    id = task.id,
+                    localPath = file.absolutePath,
+                    displayName = displayName,
+                    now = clock.nowEpochMs(),
+                )
+            }
+        }
     }
 
     override suspend fun requeueInterrupted(): Int = withContext(ioDispatcher) {
@@ -267,14 +293,18 @@ class DefaultDownloadRepository @Inject constructor(
             failTask(task.id, "Unknown source type: ${task.sourceType}")
             return
         }
-        val state = prepareAttempt(task) ?: return
+        var state: DownloadAttempt? = null
         try {
-            runRemote(task, state)
+            val reader = openReader(task)
+            val snapshot = reader.snapshot()
+            val attempt = prepareAttempt(task, snapshot) ?: return
+            state = attempt
+            runRemote(task, attempt, reader, snapshot)
         } catch (ce: CancellationException) {
-            persistPartialProgress(task, state)
+            state?.let { persistPartialProgress(task, it) }
             throw ce
         } catch (t: Throwable) {
-            persistPartialProgress(task, state)
+            state?.let { persistPartialProgress(task, it) }
             // The reader adapter turns cancellation into CancellationException at the chunk
             // boundary; if an underlying transport throws something else while our job is
             // already cancelled (pause/timeout), do not overwrite PAUSED with FAILED.
@@ -285,11 +315,26 @@ class DefaultDownloadRepository @Inject constructor(
         }
     }
 
-    private suspend fun prepareAttempt(task: DownloadTaskEntity): DownloadAttempt? {
+    private suspend fun openReader(task: DownloadTaskEntity): DownloadRangeReader =
+        if (task.sourceType == DownloadSourceKind.HTTP_URL.name) {
+            readerFactory.openUrl(task.path, loadTaskHeaders(task))
+        } else {
+            readerFactory.open(task.sourceId, task.path)
+        }
+
+    private suspend fun prepareAttempt(
+        task: DownloadTaskEntity,
+        snapshot: RangeReaderSnapshot,
+    ): DownloadAttempt? {
         val taskDir = File(downloadsRoot, task.id).apply { mkdirs() }
-        val fileName = safeDownloadFileName(task.path)
+        val legacyName = safeDownloadFileName(task.path)
+        val fileName = resolveLocalFileName(task.sourceType, task.path, task.displayName, snapshot)
         val partFile = File(taskDir, "$fileName.part")
         val finalFile = File(taskDir, fileName)
+        migrateLegacyFileName(taskDir, legacyName, fileName)
+        if (task.displayName.isNullOrBlank() && hasVideoExtension(fileName)) {
+            dao.fillDisplayName(task.id, fileName, clock.nowEpochMs())
+        }
 
         // A previous run may have renamed the file just before the process died.
         if (!partFile.exists() && finalFile.exists()) {
@@ -317,13 +362,22 @@ class DefaultDownloadRepository @Inject constructor(
         return state
     }
 
-    private suspend fun runRemote(task: DownloadTaskEntity, state: DownloadAttempt) {
-        val reader = if (task.sourceType == DownloadSourceKind.HTTP_URL.name) {
-            readerFactory.openUrl(task.path, loadTaskHeaders(task))
-        } else {
-            readerFactory.open(task.sourceId, task.path)
-        }
-        val snapshot = reader.snapshot()
+    private fun migrateLegacyFileName(taskDir: File, legacyName: String, fileName: String) {
+        if (legacyName == fileName) return
+        val legacyPart = File(taskDir, "$legacyName.part")
+        val newPart = File(taskDir, "$fileName.part")
+        if (legacyPart.exists() && !newPart.exists()) legacyPart.renameTo(newPart)
+        val legacyFinal = File(taskDir, legacyName)
+        val newFinal = File(taskDir, fileName)
+        if (legacyFinal.exists() && !newFinal.exists()) legacyFinal.renameTo(newFinal)
+    }
+
+    private suspend fun runRemote(
+        task: DownloadTaskEntity,
+        state: DownloadAttempt,
+        reader: DownloadRangeReader,
+        snapshot: RangeReaderSnapshot,
+    ) {
         if (snapshotChanged(snapshot, state)) resetPartial(state)
         if (snapshot.totalBytes > 0L) state.total = snapshot.totalBytes
         if (snapshot.version != null) state.version = snapshot.version
@@ -372,13 +426,20 @@ class DefaultDownloadRepository @Inject constructor(
 
     private suspend fun completeTask(taskId: String, state: DownloadAttempt, now: Long) {
         dao.updateProgress(taskId, state.downloaded, state.total, state.version, null, now)
-        if (state.finalFile.exists()) state.finalFile.delete()
-        if (!state.partFile.renameTo(state.finalFile)) throw IOException("Failed to finalize download file")
+        var targetFile = state.finalFile
+        if (!hasVideoExtension(targetFile.name)) {
+            inferVideoExtension(state.partFile)?.let { extension ->
+                targetFile = File(targetFile.parentFile, "${targetFile.name}.$extension")
+            }
+        }
+        if (targetFile.exists()) targetFile.delete()
+        if (!state.partFile.renameTo(targetFile)) throw IOException("Failed to finalize download file")
+        dao.fillDisplayName(taskId, targetFile.name, now)
         dao.markCompleted(
             id = taskId,
             totalBytes = if (state.total > 0L) state.total else state.downloaded,
             downloadedBytes = state.downloaded,
-            localPath = state.finalFile.absolutePath,
+            localPath = targetFile.absolutePath,
             now = now,
         )
     }
@@ -429,8 +490,14 @@ class DefaultDownloadRepository @Inject constructor(
         var lastPersistedUptime: Long = 0L
     }
 
-    private fun partFile(task: DownloadTaskEntity): File =
-        File(File(downloadsRoot, task.id), "${safeDownloadFileName(task.path)}.part")
+    private fun partFile(task: DownloadTaskEntity): File {
+        val dir = File(downloadsRoot, task.id)
+        val preferred = File(dir, "${safeDownloadFileName(task.path)}.part")
+        if (preferred.exists()) return preferred
+        return dir.listFiles { file -> file.isFile && file.name.endsWith(".part") }
+            ?.firstOrNull()
+            ?: preferred
+    }
 
     private fun DownloadTaskEntity.toModel(): DownloadTask = DownloadTask(
         id = id,
@@ -472,6 +539,109 @@ internal fun safeDownloadFileName(path: String): String {
         }
     }.trim().trimEnd('.').take(180)
     return cleaned.ifBlank { "download" }
+}
+
+/**
+ * Picks the local file name for a download attempt. Remote sources keep using their path;
+ * direct HTTP links use response-header hints (Content-Disposition / Content-Type) before falling
+ * back to the URL path, display name, or a generic `video` base, and always keep a video extension
+ * when one can be determined.
+ */
+internal fun resolveLocalFileName(
+    sourceType: String,
+    path: String,
+    displayName: String?,
+    snapshot: RangeReaderSnapshot,
+): String {
+    if (sourceType != DownloadSourceKind.HTTP_URL.name) return safeDownloadFileName(path)
+    val extension = normalizeExtension(snapshot.suggestedExtension)
+    val headerName = snapshot.suggestedFileName
+        ?.takeIf { it.isNotBlank() }
+        ?.let { safeDownloadFileName(it) }
+    val urlName = urlPathFileName(path)
+    val display = displayName?.takeIf { it.isNotBlank() }?.let { safeDownloadFileName(it) }
+    val base = headerName ?: urlName ?: display ?: DEFAULT_DIRECT_FILE_NAME
+    return ensureVideoExtension(base, extension)
+}
+
+private fun urlPathFileName(path: String): String? {
+    val clean = path.substringBefore('#').substringBefore('?')
+    val name = clean.substringAfterLast('/')
+    return name.takeIf { it.isNotBlank() && !it.equals("download", ignoreCase = true) }
+}
+
+internal fun ensureVideoExtension(name: String, extension: String?): String {
+    if (hasVideoExtension(name)) return name
+    val ext = normalizeExtension(extension) ?: return name
+    return "$name.$ext"
+}
+
+internal fun hasVideoExtension(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in KNOWN_VIDEO_EXTENSIONS
+
+/** Rejects query-string fragments and raw URLs that some direct-link entries carry as titles. */
+internal fun isMeaningfulDisplayName(name: String?): Boolean {
+    val value = name?.trim().orEmpty()
+    if (value.isEmpty()) return false
+    if (value.startsWith("?")) return false
+    if (value.contains("://")) return false
+    if (value.length > 160) return false
+    if (value.length > 20 && value.contains('&') && value.contains('=')) return false
+    return true
+}
+
+private fun normalizeExtension(extension: String?): String? =
+    extension?.trim()?.trimStart('.')?.lowercase()?.takeIf { ext ->
+        ext.isNotEmpty() && ext.length <= 5 && ext.all { it.isLetterOrDigit() }
+    }
+
+private val KNOWN_VIDEO_EXTENSIONS = setOf(
+    "mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "ts", "m2ts",
+    "3gp", "wmv", "mpg", "mpeg", "ogv", "rmvb", "rm", "vob", "mts", "asf",
+)
+
+private const val DEFAULT_DIRECT_FILE_NAME = "video"
+
+/** Sniffs common video container signatures so an extensionless file can still be named. */
+internal fun inferVideoExtension(file: File): String? {
+    if (!file.isFile) return null
+    val header = ByteArray(512)
+    val read = runCatching { file.inputStream().use { it.read(header) } }.getOrDefault(-1)
+    if (read < 4) return null
+    if (read >= 12 &&
+        header[4] == 'f'.code.toByte() && header[5] == 't'.code.toByte() &&
+        header[6] == 'y'.code.toByte() && header[7] == 'p'.code.toByte()
+    ) {
+        val brand = String(header, 8, (read - 8).coerceAtMost(4), Charsets.ISO_8859_1)
+        return if (brand.startsWith("3gp", ignoreCase = true) || brand.startsWith("3g2", ignoreCase = true)) {
+            "3gp"
+        } else {
+            "mp4"
+        }
+    }
+    if (header[0] == 0x1A.toByte() && header[1] == 0x45.toByte() &&
+        header[2] == 0xDF.toByte() && header[3] == 0xA3.toByte()
+    ) {
+        return "mkv"
+    }
+    if (read >= 12 &&
+        header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
+        header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
+        header[8] == 'A'.code.toByte() && header[9] == 'V'.code.toByte() &&
+        header[10] == 'I'.code.toByte()
+    ) {
+        return "avi"
+    }
+    if (read >= 3 &&
+        header[0] == 'F'.code.toByte() && header[1] == 'L'.code.toByte() &&
+        header[2] == 'V'.code.toByte()
+    ) {
+        return "flv"
+    }
+    if (header[0] == 0x47.toByte() && (read < 189 || header[188] == 0x47.toByte())) {
+        return "ts"
+    }
+    return null
 }
 
 private fun describeError(t: Throwable): String =

@@ -61,13 +61,19 @@ data class DownloadTask(
 
     val fileName: String
         get() = displayName?.takeIf { it.isNotBlank() } ?: run {
-            val name = path.substringAfterLast('/')
-            val clean = if (sourceKind == DownloadSourceKind.HTTP_URL) {
-                name.substringBefore('?').substringBefore('#')
+            val pathOnly = if (sourceKind == DownloadSourceKind.HTTP_URL) {
+                path.substringBefore('#').substringBefore('?')
             } else {
-                name
+                path
             }
-            clean.ifEmpty { path }
+            val name = pathOnly.substringAfterLast('/')
+            if (name.isNotBlank()) {
+                name
+            } else if (sourceKind == DownloadSourceKind.HTTP_URL) {
+                pathOnly.substringAfter("://").substringBefore('/').ifBlank { "download" }
+            } else {
+                path
+            }
         }
 
     /** 0..1 when the total is known, else null (indeterminate progress). */

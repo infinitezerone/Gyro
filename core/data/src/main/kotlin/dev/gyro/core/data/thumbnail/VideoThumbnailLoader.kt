@@ -4,14 +4,22 @@ import android.content.Context
 import android.net.Uri as AndroidUri
 import coil3.ImageLoader
 import coil3.Uri as CoilUri
+import coil3.decode.DataSource
+import coil3.decode.ImageSource
 import coil3.disk.DiskCache
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.SourceFetchResult
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
+import coil3.request.Options
+import coil3.toAndroidUri
 import coil3.video.VideoFrameDecoder
 import dev.gyro.core.data.repository.isLocalThumbnailScheme
 import dev.gyro.core.data.repository.isLocalThumbnailUri
+import java.io.File
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadFactory
@@ -62,6 +70,7 @@ object VideoThumbnailLoader {
                 .components {
                     add(LocalOnlyGuardInterceptor)
                     add(ContentThumbnailFetcher.Factory(appContext))
+                    add(LocalVideoFileFetcher.Factory())
                     add(VideoFrameDecoder.Factory())
                 }
                 .build()
@@ -94,6 +103,34 @@ object VideoThumbnailLoader {
             is String -> isLocalThumbnailUri(runCatching { AndroidUri.parse(data) }.getOrNull())
             is java.net.URL -> false
             else -> false
+        }
+    }
+
+    /**
+     * Serves local file URI videos with an explicit video MIME type so [VideoFrameDecoder] can
+     * extract a frame even when the file name has no extension (for example direct-link downloads
+     * saved as `download`).
+     */
+    internal class LocalVideoFileFetcher(
+        private val uri: CoilUri,
+        private val options: Options,
+    ) : Fetcher {
+        override suspend fun fetch(): FetchResult? {
+            val path = uri.toAndroidUri().path ?: return null
+            val file = File(path)
+            if (!file.isFile) return null
+            return SourceFetchResult(
+                source = ImageSource(file.toOkioPath(), options.fileSystem),
+                dataSource = DataSource.DISK,
+                mimeType = "video/*",
+            )
+        }
+
+        class Factory : Fetcher.Factory<CoilUri> {
+            override fun create(data: CoilUri, options: Options, imageLoader: ImageLoader): Fetcher? {
+                if (data.scheme != "file") return null
+                return LocalVideoFileFetcher(data, options)
+            }
         }
     }
 

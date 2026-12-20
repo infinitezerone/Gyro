@@ -2,10 +2,17 @@ package dev.gyro.core.data.download
 
 import kotlinx.coroutines.flow.Flow
 
-/** Size plus an opaque remote-revision token (for example an HTTP ETag); version may be null. */
+/**
+ * Size plus an opaque remote-revision token (for example an HTTP ETag); version may be null.
+ * [suggestedFileName] and [suggestedExtension] may be filled from response headers (for example
+ * Content-Disposition / Content-Type) so direct links without a usable URL path can still be saved
+ * with a meaningful name and container extension.
+ */
 data class RangeReaderSnapshot(
     val totalBytes: Long,
     val version: String? = null,
+    val suggestedFileName: String? = null,
+    val suggestedExtension: String? = null,
 )
 
 /**

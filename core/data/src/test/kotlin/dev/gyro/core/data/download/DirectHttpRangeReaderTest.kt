@@ -117,6 +117,43 @@ class DirectHttpRangeReaderTest {
     }
 
     @Test
+    fun snapshot_readsContentDispositionAndContentType() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-0/${body.size}")
+                    .setHeader(
+                        "Content-Disposition",
+                        "attachment; filename=\"fallback.mp4\"; filename*=UTF-8''%E7%94%B5%E5%BD%B1.mkv",
+                    )
+                    .setHeader("Content-Type", "video/x-matroska")
+                    .setBody(Buffer().write(body.copyOfRange(0, 1)))
+        }
+
+        val snapshot = reader().snapshot()
+
+        assertEquals("电影.mkv", snapshot.suggestedFileName)
+        assertEquals("mkv", snapshot.suggestedExtension)
+    }
+
+    @Test
+    fun snapshot_parsesQuotedContentDispositionFilenameAndContentType() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-0/${body.size}")
+                    .setHeader("Content-Disposition", "attachment; filename=\"my clip.mp4\"")
+                    .setHeader("Content-Type", "video/mp4; charset=binary")
+                    .setBody(Buffer().write(body.copyOfRange(0, 1)))
+        }
+
+        val snapshot = reader().snapshot()
+
+        assertEquals("my clip.mp4", snapshot.suggestedFileName)
+        assertEquals("mp4", snapshot.suggestedExtension)
+    }
+
+    @Test
     fun snapshot_nonSuccessThrowsHttpError() = runBlocking {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(403)

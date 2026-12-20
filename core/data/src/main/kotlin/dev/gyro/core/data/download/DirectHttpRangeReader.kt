@@ -50,7 +50,12 @@ internal class DirectHttpRangeReader(
                 206 -> parseContentRangeTotal(response.header("Content-Range")) ?: -1L
                 else -> response.body?.contentLength() ?: -1L
             }
-            RangeReaderSnapshot(totalBytes = total, version = versionOf(response))
+            RangeReaderSnapshot(
+                totalBytes = total,
+                version = versionOf(response),
+                suggestedFileName = parseContentDispositionFileName(response.header("Content-Disposition")),
+                suggestedExtension = extensionForContentType(response.header("Content-Type")),
+            )
         }
     }
 
@@ -141,5 +146,46 @@ internal class DirectHttpRangeReader(
 
         fun parseUnsatisfiedTotal(header: String?): Long? =
             header?.substringAfter('/', missingDelimiterValue = "")?.trim()?.toLongOrNull()
+    }
+}
+
+private val FILENAME_STAR = Regex("""filename\*\s*=\s*([^;]+)""", RegexOption.IGNORE_CASE)
+private val FILENAME = Regex("""filename\s*=\s*(?:"([^"]*)"|([^;]+))""", RegexOption.IGNORE_CASE)
+
+/** Extracts the preferred file name from a Content-Disposition header (RFC 5987 `filename*` first). */
+internal fun parseContentDispositionFileName(header: String?): String? {
+    if (header.isNullOrBlank()) return null
+    FILENAME_STAR.find(header)?.groupValues?.get(1)?.let { raw ->
+        val decoded = decodeRfc5987(raw)
+        if (!decoded.isNullOrBlank()) return decoded
+    }
+    val match = FILENAME.find(header) ?: return null
+    val quoted = match.groupValues[1]
+    val plain = match.groupValues[2]
+    return quoted.ifBlank { plain }.trim().takeIf { it.isNotBlank() }
+}
+
+private fun decodeRfc5987(raw: String): String? {
+    val value = raw.trim().trim('"')
+    val encoded = value.substringAfter("''", missingDelimiterValue = value)
+    return runCatching { java.net.URLDecoder.decode(encoded, "UTF-8") }.getOrNull()
+}
+
+/** Maps common video Content-Type values to a file extension without the leading dot. */
+internal fun extensionForContentType(header: String?): String? {
+    val mime = header?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    return when (mime) {
+        "video/mp4", "application/mp4" -> "mp4"
+        "video/x-matroska", "video/matroska" -> "mkv"
+        "video/webm" -> "webm"
+        "video/x-msvideo", "video/avi", "video/msvideo" -> "avi"
+        "video/quicktime" -> "mov"
+        "video/x-flv", "video/flv" -> "flv"
+        "video/mp2t" -> "ts"
+        "video/3gpp" -> "3gp"
+        "video/x-ms-wmv" -> "wmv"
+        "video/mpeg" -> "mpg"
+        "video/ogg" -> "ogv"
+        else -> null
     }
 }
