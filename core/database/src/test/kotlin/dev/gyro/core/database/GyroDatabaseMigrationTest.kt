@@ -7,6 +7,7 @@ import androidx.sqlite.execSQL
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.gyro.core.database.entity.DanmakuBindingEntity
+import dev.gyro.core.database.entity.DownloadTaskEntity
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -116,8 +117,8 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate3To6_preservesHistoryRemoteSourcesAndFavorites() = runTest {
-        val dbFile = File(tempFolder.root, "gyro_v3_to_v6.db")
+    fun migrate3To7_preservesHistoryRemoteSourcesFavoritesAndDownloads() = runTest {
+        val dbFile = File(tempFolder.root, "gyro_v3_to_v7.db")
         seedSchemaFromJson(dbFile, version = 3)
         seedV3SampleRows(dbFile)
 
@@ -168,11 +169,34 @@ class GyroDatabaseMigrationTest {
             val binding = db.danmakuBindingDao().get("content://media/external/video/42")
             assertEquals(10104L, binding?.dandanEpisodeId)
             assertEquals(-500L, binding?.timeOffsetMs)
+
+            // Verify v7 download_tasks table is created and writable after migration.
+            db.downloadTaskDao().upsert(
+                DownloadTaskEntity(
+                    id = "download-1",
+                    sourceId = "nas-1",
+                    sourceType = "WEBDAV",
+                    path = "/Movies/Demo.mkv",
+                    totalBytes = 1024L,
+                    downloadedBytes = 512L,
+                    status = "PAUSED",
+                    localPath = null,
+                    errorMessage = null,
+                    etag = "\"etag-1\"",
+                    lastModified = null,
+                    createdAtMs = 1700000000000L,
+                    updatedAtMs = 1700000001000L,
+                    completedAtMs = null,
+                )
+            )
+            val download = db.downloadTaskDao().getById("download-1")
+            assertEquals(512L, download?.downloadedBytes)
+            assertEquals("PAUSED", download?.status)
         } finally {
             db.close()
         }
 
-        assertEquals(6, readUserVersion(dbFile))
+        assertEquals(7, readUserVersion(dbFile))
     }
 
     @Test
@@ -189,7 +213,7 @@ class GyroDatabaseMigrationTest {
 
         try {
             dbWithoutMigrations.playbackHistoryDao().getAllHistory()
-            fail("Expected Room to fail fast when a v3 -> v6 migration is missing")
+            fail("Expected Room to fail fast when a v3 -> v7 migration is missing")
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message.orEmpty().contains("migration", ignoreCase = true))
         } finally {
@@ -209,7 +233,7 @@ class GyroDatabaseMigrationTest {
     }
 
     @Test
-    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV6() = runTest {
+    fun upgradeFromPreReleaseV1_recreatesDestructivelyToV7() = runTest {
         val dbFile = File(tempFolder.root, "prerelease_v1.db")
         val conn = driver.open(dbFile.absolutePath)
         try {
@@ -229,16 +253,16 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(6, readUserVersion(dbFile))
+        assertEquals(7, readUserVersion(dbFile))
     }
 
     @Test
-    fun downgradeFromFutureV7_recreatesDestructivelyToV6() = runTest {
-        val dbFile = File(tempFolder.root, "downgrade_v7.db")
+    fun downgradeFromFutureV8_recreatesDestructivelyToV7() = runTest {
+        val dbFile = File(tempFolder.root, "downgrade_v8.db")
         seedSchemaFromJson(dbFile, version = 5)
         val conn = driver.open(dbFile.absolutePath)
         try {
-            conn.execSQL("PRAGMA user_version = 7")
+            conn.execSQL("PRAGMA user_version = 8")
         } finally {
             conn.close()
         }
@@ -253,6 +277,6 @@ class GyroDatabaseMigrationTest {
             db.close()
         }
 
-        assertEquals(6, readUserVersion(dbFile))
+        assertEquals(7, readUserVersion(dbFile))
     }
 }
