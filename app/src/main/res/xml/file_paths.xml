@@ -3,4 +3,7 @@
     <cache-path
         name="diagnostics"
         path="diagnostics/" />
+    <files-path
+        name="downloads"
+        path="offline_downloads/" />
 </paths>

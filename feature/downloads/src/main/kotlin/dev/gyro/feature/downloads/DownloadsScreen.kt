@@ -1,6 +1,7 @@
 package dev.gyro.feature.downloads
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,19 +31,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroAdaptiveWidthDefaults
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroConfirmDialog
 import dev.gyro.core.designsystem.component.GyroEmptyState
+import dev.gyro.core.designsystem.component.GyroFloatingMenu
+import dev.gyro.core.designsystem.component.GyroFloatingMenuItem
 import dev.gyro.core.designsystem.component.GyroFloatingPageScaffold
 import dev.gyro.core.designsystem.component.GyroFloatingTopBar
+import dev.gyro.core.designsystem.component.GyroFloatingTopBarActionButton
 import dev.gyro.core.designsystem.component.GyroSectionHeader
 import dev.gyro.core.designsystem.component.GyroTopBarMode
+import dev.gyro.core.designsystem.component.LocalSnackbarHostState
 import dev.gyro.core.designsystem.component.MediaActionBottomSheet
 import dev.gyro.core.designsystem.component.MediaActionItem
 import dev.gyro.core.designsystem.component.MediaItemCard
+import dev.gyro.core.designsystem.component.showTransient
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.model.DownloadSourceKind
@@ -49,6 +57,8 @@ import dev.gyro.core.model.DownloadStatus
 import dev.gyro.core.model.DownloadTask
 import dev.gyro.core.ui.VideoThumbnail
 import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.launch
 
 private enum class DownloadsFilter { ALL, ACTIVE, COMPLETED }
 
@@ -60,9 +70,59 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
     var deleteTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var actionTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var filter by rememberSaveable { mutableStateOf(DownloadsFilter.ALL) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showClearCompletedConfirm by remember { mutableStateOf(false) }
+
+    fun notify(message: String) {
+        scope.launch { snackbarHostState.showTransient(message) }
+    }
+
+    fun launchOpenWith(task: DownloadTask) {
+        val uri = shareableFileUri(context, task)
+        if (uri == null) {
+            notify(context.getString(R.string.downloads_file_missing))
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, localVideoMimeType(task.fileName))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(
+            intent,
+            context.getString(R.string.downloads_action_open_with),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { context.startActivity(chooser) }
+            .onFailure { notify(context.getString(R.string.downloads_no_handler)) }
+    }
+
+    fun launchShare(task: DownloadTask) {
+        val uri = shareableFileUri(context, task)
+        if (uri == null) {
+            notify(context.getString(R.string.downloads_file_missing))
+            return
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = localVideoMimeType(task.fileName)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(
+            intent,
+            context.getString(R.string.downloads_action_share),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { context.startActivity(chooser) }
+            .onFailure { notify(context.getString(R.string.downloads_no_handler)) }
+    }
 
     GyroFloatingPageScaffold(
         modifier = modifier.fillMaxSize(),
@@ -72,6 +132,50 @@ fun DownloadsScreen(
             GyroFloatingTopBar(
                 title = stringResource(R.string.downloads_title),
                 onBack = onBack,
+                actions = {
+                    if (state.tasks.isNotEmpty()) {
+                        Box {
+                            GyroFloatingTopBarActionButton(
+                                onClick = { showOverflowMenu = true },
+                                icon = GyroIcons.MoreVert,
+                                contentDescription = stringResource(R.string.cd_more_options),
+                            )
+                            GyroFloatingMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                            ) {
+                                if (state.hasRunningTasks) {
+                                    GyroFloatingMenuItem(
+                                        label = stringResource(R.string.downloads_action_pause_all),
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.pauseAll()
+                                        },
+                                    )
+                                }
+                                if (state.hasResumableTasks) {
+                                    GyroFloatingMenuItem(
+                                        label = stringResource(R.string.downloads_action_resume_all),
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.resumeAll()
+                                        },
+                                    )
+                                }
+                                if (state.completedTasks.isNotEmpty()) {
+                                    GyroFloatingMenuItem(
+                                        label = stringResource(R.string.downloads_action_clear_completed),
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            showClearCompletedConfirm = true
+                                        },
+                                        isDestructive = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
             )
         },
     ) { contentPadding ->
@@ -146,6 +250,7 @@ fun DownloadsScreen(
                     itemsIndexed(items = activeTasks, key = { _, task -> task.id }) { index, task ->
                         DownloadTaskRow(
                             task = task,
+                            speed = state.speeds[task.id],
                             onClick = { actionTarget = task },
                             onMoreClick = { actionTarget = task },
                             showDivider = index < activeTasks.lastIndex,
@@ -164,6 +269,7 @@ fun DownloadsScreen(
                     itemsIndexed(items = completedTasks, key = { _, task -> task.id }) { index, task ->
                         DownloadTaskRow(
                             task = task,
+                            speed = null,
                             onClick = { onPlay(task) },
                             onMoreClick = { actionTarget = task },
                             showDivider = index < completedTasks.lastIndex,
@@ -199,18 +305,42 @@ fun DownloadsScreen(
         val resumeLabel = stringResource(R.string.downloads_action_resume)
         val retryLabel = stringResource(R.string.downloads_action_retry)
         val deleteLabel = stringResource(R.string.downloads_action_delete)
+        val openWithLabel = stringResource(R.string.downloads_action_open_with)
+        val shareLabel = stringResource(R.string.downloads_action_share)
         val actions = buildList {
             when (task.status) {
-                DownloadStatus.COMPLETED -> add(
-                    MediaActionItem(
-                        label = playLabel,
-                        icon = GyroIcons.Play,
-                        onClick = {
-                            actionTarget = null
-                            onPlay(task)
-                        },
-                    ),
-                )
+                DownloadStatus.COMPLETED -> {
+                    add(
+                        MediaActionItem(
+                            label = playLabel,
+                            icon = GyroIcons.Play,
+                            onClick = {
+                                actionTarget = null
+                                onPlay(task)
+                            },
+                        ),
+                    )
+                    add(
+                        MediaActionItem(
+                            label = openWithLabel,
+                            icon = GyroIcons.OpenInNew,
+                            onClick = {
+                                actionTarget = null
+                                launchOpenWith(task)
+                            },
+                        ),
+                    )
+                    add(
+                        MediaActionItem(
+                            label = shareLabel,
+                            icon = GyroIcons.Share,
+                            onClick = {
+                                actionTarget = null
+                                launchShare(task)
+                            },
+                        ),
+                    )
+                }
                 DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> add(
                     MediaActionItem(
                         label = pauseLabel,
@@ -256,7 +386,7 @@ fun DownloadsScreen(
         }
         MediaActionBottomSheet(
             title = task.fileName,
-            subtitle = downloadTaskSummary(task),
+            subtitle = downloadTaskSummary(task, state.speeds[task.id]),
             actions = actions,
             onDismiss = { actionTarget = null },
         )
@@ -273,6 +403,24 @@ fun DownloadsScreen(
             },
             onDismiss = { deleteTarget = null },
             isDestructive = true,
+            messageMaxLines = 2,
+        )
+    }
+
+    if (showClearCompletedConfirm) {
+        GyroConfirmDialog(
+            title = stringResource(R.string.downloads_clear_completed_title),
+            message = stringResource(
+                R.string.downloads_clear_completed_message_fmt,
+                state.completedTasks.size,
+            ),
+            confirmText = stringResource(R.string.downloads_clear_completed_confirm),
+            onConfirm = {
+                showClearCompletedConfirm = false
+                viewModel.removeCompleted()
+            },
+            onDismiss = { showClearCompletedConfirm = false },
+            isDestructive = true,
         )
     }
 }
@@ -280,6 +428,7 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadTaskRow(
     task: DownloadTask,
+    speed: DownloadSpeed?,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
     showDivider: Boolean,
@@ -297,7 +446,7 @@ private fun DownloadTaskRow(
     val localPath = task.localPath
     MediaItemCard(
         title = task.fileName,
-        subtitle = downloadTaskSummary(task, context),
+        subtitle = downloadTaskSummary(task, speed, context),
         onClick = onClick,
         onMoreClick = onMoreClick,
         durationBadge = badge,
@@ -340,9 +489,13 @@ private fun DownloadTaskRow(
 }
 
 @Composable
-private fun downloadTaskSummary(task: DownloadTask, context: Context = LocalContext.current): String {
+private fun downloadTaskSummary(
+    task: DownloadTask,
+    speed: DownloadSpeed?,
+    context: Context = LocalContext.current,
+): String {
     val sourceLabel = downloadSourceLabel(task.sourceKind)
-    val detail = downloadTaskDetail(task, context)
+    val detail = downloadTaskDetail(task, speed, context)
     return if (detail.isBlank()) sourceLabel else "$detail · $sourceLabel"
 }
 
@@ -357,7 +510,7 @@ private fun downloadSourceLabel(kind: DownloadSourceKind): String = stringResour
 )
 
 @Composable
-private fun downloadTaskDetail(task: DownloadTask, context: Context): String {
+private fun downloadTaskDetail(task: DownloadTask, speed: DownloadSpeed?, context: Context): String {
     val downloadedLabel = remember(task.downloadedBytes) {
         Formatter.formatShortFileSize(context, task.downloadedBytes.coerceAtLeast(0L))
     }
@@ -372,7 +525,22 @@ private fun downloadTaskDetail(task: DownloadTask, context: Context): String {
     }
     return when (task.status) {
         DownloadStatus.QUEUED -> stringResource(R.string.downloads_status_queued)
-        DownloadStatus.DOWNLOADING -> progressLine
+        DownloadStatus.DOWNLOADING -> {
+            val speedLabel = speed?.let {
+                stringResource(
+                    R.string.downloads_speed_fmt,
+                    Formatter.formatShortFileSize(context, it.bytesPerSecond.coerceAtLeast(0L)),
+                )
+            }
+            if (speedLabel != null) {
+                val etaLabel = speed.etaSeconds?.let {
+                    stringResource(R.string.downloads_eta_fmt, formatEta(it))
+                }
+                listOfNotNull(speedLabel, etaLabel, percent?.let { "$it%" }).joinToString(" · ")
+            } else {
+                progressLine
+            }
+        }
         DownloadStatus.PAUSED -> "${stringResource(R.string.downloads_status_paused)} · $progressLine"
         DownloadStatus.COMPLETED -> listOfNotNull(
             stringResource(R.string.downloads_status_completed),
@@ -383,4 +551,38 @@ private fun downloadTaskDetail(task: DownloadTask, context: Context): String {
             task.errorMessage?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
     }
+}
+
+private fun formatEta(seconds: Long): String {
+    val total = seconds.coerceAtLeast(0L)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val secs = total % 60
+    return if (hours > 0) {
+        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, secs)
+    } else {
+        String.format(Locale.getDefault(), "%d:%02d", minutes, secs)
+    }
+}
+
+private fun localVideoMimeType(fileName: String): String =
+    when (fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+        "mp4", "m4v" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"
+        "avi" -> "video/x-msvideo"
+        "mov" -> "video/quicktime"
+        "flv" -> "video/x-flv"
+        "ts", "m2ts" -> "video/mp2t"
+        "3gp" -> "video/3gpp"
+        else -> "video/*"
+    }
+
+private fun shareableFileUri(context: Context, task: DownloadTask): Uri? {
+    val path = task.localPath ?: return null
+    val file = File(path)
+    if (!file.isFile) return null
+    return runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }.getOrNull()
 }

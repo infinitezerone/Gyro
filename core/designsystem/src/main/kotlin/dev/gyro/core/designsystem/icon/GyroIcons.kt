@@ -276,6 +276,12 @@ object GyroIcons {
 
         /** Material Symbols `fit_screen` · fill=1 · wght=500 */
         @DrawableRes val FitScreen: Int = R.drawable.ic_fit_screen
+
+        /** Material Symbols `share` · fill=1 · wght=500 */
+        @DrawableRes val Share: Int = R.drawable.ic_share
+
+        /** Material Symbols `open_in_new` · fill=1 · wght=500 */
+        @DrawableRes val OpenInNew: Int = R.drawable.ic_open_in_new
         // endregion
     }
 
@@ -544,6 +550,12 @@ object GyroIcons {
     val Flip: ImageVector
         @Composable get() = ImageVector.vectorResource(Res.Flip)
 
+    val Share: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.Share)
+
+    val OpenInNew: ImageVector
+        @Composable get() = ImageVector.vectorResource(Res.OpenInNew)
+
     // endregion
 
     internal val allDrawableNames: List<String> = listOf(
@@ -628,6 +640,8 @@ object GyroIcons {
         "ic_subscriptions_outline",
         "ic_grid_view",
         "ic_view_list",
+        "ic_share",
+        "ic_open_in_new",
     )
 
     internal val allDrawableIds: List<Int> = listOf(
@@ -712,5 +726,7 @@ object GyroIcons {
         Res.SubscriptionsOutline,
         Res.GridView,
         Res.ViewList,
+        Res.Share,
+        Res.OpenInNew,
     )
 }

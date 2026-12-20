@@ -92,5 +92,43 @@ class DownloadsViewModelTest {
         coVerify { repository.resume("b") }
         coVerify { repository.remove("c") }
     }
+
+    @Test
+    fun bulkActions_onlyTouchMatchingStatuses() = runTest(testDispatcher) {
+        val repository = mockk<DownloadRepository>(relaxed = true)
+        every { repository.observeTasks() } returns flowOf(
+            listOf(
+                task("running", DownloadStatus.DOWNLOADING, createdAtMs = 1L),
+                task("queued", DownloadStatus.QUEUED, createdAtMs = 2L),
+                task("paused", DownloadStatus.PAUSED, createdAtMs = 3L),
+                task("failed", DownloadStatus.FAILED, createdAtMs = 4L),
+                task("done", DownloadStatus.COMPLETED, createdAtMs = 5L, completedAtMs = 6L),
+            )
+        )
+        val viewModel = DownloadsViewModel(repository)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.pauseAll()
+        viewModel.resumeAll()
+        viewModel.removeCompleted()
+        advanceUntilIdle()
+
+        coVerify { repository.pause("running") }
+        coVerify { repository.pause("queued") }
+        coVerify(exactly = 0) { repository.pause("paused") }
+        coVerify(exactly = 0) { repository.pause("failed") }
+        coVerify(exactly = 0) { repository.pause("done") }
+
+        coVerify { repository.resume("paused") }
+        coVerify { repository.resume("failed") }
+        coVerify(exactly = 0) { repository.resume("running") }
+        coVerify(exactly = 0) { repository.resume("queued") }
+        coVerify(exactly = 0) { repository.resume("done") }
+
+        coVerify { repository.remove("done") }
+        coVerify(exactly = 0) { repository.remove("running") }
+        job.cancel()
+    }
 }
 
