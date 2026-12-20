@@ -58,7 +58,7 @@ class LiveSubtitleTrackPublisher(
             }
 
             val parsedCues = runCatching {
-                SrtFormatter.parse(srtFile.readText(Charsets.UTF_8), bilingual = bilingual)
+                SrtFormatter.parse(srtFile.readText(Charsets.UTF_8), bilingual = true)
             }.getOrDefault(emptyList())
             val coveredIntervals = readCoveredIntervals(coveredFile)
             if (parsedCues.isEmpty() && coveredIntervals.isEmpty()) {
@@ -87,7 +87,8 @@ class LiveSubtitleTrackPublisher(
             cacheDir.mkdirs()
 
             writeCoveredIntervals(coveredFile, coveredIntervals)
-            val srtText = SrtFormatter.format(cues, bilingual = bilingual)
+            // Preserve both texts internally even when the display is monolingual.
+            val srtText = SrtFormatter.format(cues, bilingual = true)
             if (srtText.isBlank()) return
             if (!forceReload && srtText == lastPublishedSrtText) return
 

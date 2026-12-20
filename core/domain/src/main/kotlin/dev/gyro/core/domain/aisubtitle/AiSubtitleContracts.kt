@@ -86,6 +86,10 @@ interface SubtitleTranslationEngine {
 
     fun isAvailable(): Boolean
 
+    /** Interrupt a blocking local generation when the playback session changes. */
+    fun cancel() = Unit
+
+
     suspend fun translate(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,

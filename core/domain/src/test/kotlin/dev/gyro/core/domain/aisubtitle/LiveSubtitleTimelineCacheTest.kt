@@ -40,4 +40,16 @@ class LiveSubtitleTimelineCacheTest {
         )
         assertEquals(3, cache.committedCount())
     }
+
+    @Test
+    fun lateTranslationsPreserveCurrentTimingAndSource() {
+        val cache = LiveSubtitleTimelineCache()
+        val cue = LiveSubtitleCue(1_000L, 2_000L, "source")
+        cache.upsertCues(listOf(cue.copy(endMs = 1_800L)))
+        assertEquals(1, cache.applyTranslations(listOf(cue.copy(translatedText = "译文"))))
+        assertEquals(1_800L, cache.snapshotCommittedCues().single().endMs)
+        cache.upsertCues(listOf(cue.copy(endMs = 1_900L)))
+        assertEquals("译文", cache.snapshotCommittedCues().single().translatedText)
+        assertEquals(0, cache.applyTranslations(listOf(cue.copy(originalText = "other", translatedText = "错误"))))
+    }
 }

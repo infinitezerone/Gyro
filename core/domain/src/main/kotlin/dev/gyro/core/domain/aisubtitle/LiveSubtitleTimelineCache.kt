@@ -41,7 +41,13 @@ class LiveSubtitleTimelineCache {
         synchronized(lock) {
             for (rawCue in incoming) {
                 if (rawCue.endMs <= rawCue.startMs) continue
-                var cue = rawCue
+                val previousTranslation = cues.firstOrNull { existing ->
+                    abs(existing.startMs - rawCue.startMs) <= SAME_CUE_START_TOLERANCE_MS &&
+                        existing.originalText == rawCue.originalText && !existing.translatedText.isNullOrBlank()
+                }?.translatedText
+                var cue = if (rawCue.translatedText.isNullOrBlank() && previousTranslation != null) {
+                    rawCue.copy(translatedText = previousTranslation)
+                } else rawCue
                 cues.removeAll { existing ->
                     abs(existing.startMs - cue.startMs) <= SAME_CUE_START_TOLERANCE_MS ||
                         (existing.startMs >= cue.startMs && existing.endMs <= cue.endMs)
@@ -62,6 +68,22 @@ class LiveSubtitleTimelineCache {
             }
             cues.sortWith(compareBy<LiveSubtitleCue> { it.startMs }.thenBy { it.endMs })
         }
+    }
+
+    /** Apply late translations without changing cue timing or replacing newer source text. */
+    fun applyTranslations(translated: List<LiveSubtitleCue>): Int = synchronized(lock) {
+        val updates = translated.filter { !it.translatedText.isNullOrBlank() }
+            .associateBy { it.startMs to it.originalText }
+        var changed = 0
+        for (i in cues.indices) {
+            val cue = cues[i]
+            val update = updates[cue.startMs to cue.originalText] ?: continue
+            if (cue.translatedText.isNullOrBlank()) {
+                cues[i] = cue.copy(translatedText = update.translatedText)
+                changed++
+            }
+        }
+        changed
     }
 
     private companion object {

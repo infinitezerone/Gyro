@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,8 @@ class LiveSubtitleOrchestrator(
     private val cache = LiveSubtitleTimelineCache()
     private val sessionEpoch = AtomicLong(0L)
     private var wakeSignal = Channel<Unit>(Channel.CONFLATED)
+    @Volatile
+    private var translationSignal = Channel<Unit>(Channel.CONFLATED)
 
     @Volatile
     private var activeMediaUri: String? = null
@@ -93,6 +96,7 @@ class LiveSubtitleOrchestrator(
     ) {
         val epoch = sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
+        activeTranslation?.cancel()
         cache.clear()
         wakeSignal = Channel(Channel.CONFLATED)
 
@@ -143,6 +147,7 @@ class LiveSubtitleOrchestrator(
         }
         val epoch = sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
+        activeTranslation?.cancel()
         wakeSignal = Channel(Channel.CONFLATED)
         playheadMs = normalized
         publishRunningState(engine)
@@ -162,18 +167,21 @@ class LiveSubtitleOrchestrator(
     ) {
         if (cues.isEmpty() && coveredIntervals.isEmpty()) return
         cache.hydrate(cues, coveredIntervals)
+        translationSignal.trySend(Unit)
         activeTranscription?.let { publishRunningState(it) }
     }
 
     fun pauseWorker() {
         sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
+        activeTranslation?.cancel()
         lookaheadJob = null
     }
 
     fun stop() {
         sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
+        activeTranslation?.cancel()
         lookaheadJob = null
         activeMediaUri = null
         activeTranscription = null
@@ -209,16 +217,22 @@ class LiveSubtitleOrchestrator(
             signal = wakeSignal,
         )
 
+        val signals = Channel<Unit>(Channel.CONFLATED)
+        translationSignal = signals
+        signals.trySend(Unit)
         lookaheadJob = scope.launch(workerDispatcher) {
             try {
-                val handledByStream = streamFactory?.let { factory ->
-                    runStreamingPipeline(factory, context)
-                } ?: false
-                if (handledByStream) return@launch
-
-                while (isActive && sessionEpoch.get() == epoch) {
-                    if (!processNextGap(context)) {
-                        context.signal.receive()
+                coroutineScope {
+                    launch { runTranslationWorker(context, signals) }
+                    val handledByStream = streamFactory?.let { factory ->
+                        runStreamingPipeline(factory, context)
+                    } ?: false
+                    if (!handledByStream) {
+                        while (isActive && sessionEpoch.get() == epoch) {
+                            if (!processNextGap(context)) {
+                                context.signal.receive()
+                            }
+                        }
                     }
                 }
             } catch (ce: CancellationException) {
@@ -230,7 +244,72 @@ class LiveSubtitleOrchestrator(
                         recoverable = true,
                     )
                 }
+            } finally {
+                signals.close()
             }
+        }
+    }
+
+    // Recover untranslated cached cues as well as newly recognized ones. Translation runs
+    // independently of audio analysis and may finish after the playhead has moved.
+    private suspend fun runTranslationWorker(context: LookaheadContext, signals: Channel<Unit>) {
+        val target = context.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return
+        val translator = context.translationEngine?.takeIf { it.isAvailable() } ?: return
+        val failures = mutableMapOf<Pair<Long, String>, Int>()
+        var firstRequest = true
+        while (sessionEpoch.get() == context.epoch) {
+            val playhead = playheadMs
+            val pending = cache.snapshotCommittedCues()
+                .filter {
+                    it.translatedText.isNullOrBlank() &&
+                        SubtitleTextPreprocessor.isTranslatable(it.originalText) &&
+                        (failures[it.startMs to it.originalText] ?: 0) < 2
+                }
+                .sortedWith(compareBy<LiveSubtitleCue> { if (it.endMs > playhead) 0 else 1 }.thenBy { it.startMs })
+                .let { ordered ->
+                    val first = ordered.firstOrNull()
+                    if (first == null) emptyList() else ordered
+                        .takeWhile { abs(it.startMs - first.startMs) < context.config.chunkDurationMs.coerceAtLeast(1L) }
+                        .take(
+                            if (firstRequest && translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) 1 else 3,
+                        )
+                }
+            if (pending.isEmpty()) {
+                if (signals.receiveCatching().isClosed) return
+                continue
+            }
+            firstRequest = false
+            val history = cache.recentCommittedBefore(
+                pending.first().startMs, context.config.contextWindowLines,
+            )
+            val translated = try {
+                SubtitleTextPreprocessor.translateCues(
+                    translator, pending, history, target, context.mediaTitle,
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                onLog("translation failed: ${t::class.simpleName}: ${t.message}")
+                emptyList()
+            }
+            if (sessionEpoch.get() != context.epoch) return
+            val successful = translated.filter { !it.translatedText.isNullOrBlank() }
+            val changed = cache.applyTranslations(successful)
+            if (changed > 0) {
+                publishRunningState(context.transcriptionEngine)
+                onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
+            }
+            val successKeys = successful.map { it.startMs to it.originalText }.toSet()
+            var retry = false
+            for (cue in pending) {
+                val key = cue.startMs to cue.originalText
+                if (key !in successKeys) {
+                    val count = (failures[key] ?: 0) + 1
+                    failures[key] = count
+                    if (count < 2) retry = true
+                }
+            }
+            if (retry) delay(100L)
         }
     }
 
@@ -247,6 +326,7 @@ class LiveSubtitleOrchestrator(
             applyPadding = { cues, hardLimit -> applyReadingTimePadding(cues, hardLimit) },
             publishState = { engine -> publishRunningState(engine) },
             onCuesUpdated = {
+                translationSignal.trySend(Unit)
                 onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
             },
             onLog = onLog,
@@ -258,7 +338,7 @@ class LiveSubtitleOrchestrator(
                 mediaTitle = context.mediaTitle,
                 audioTrackIndex = context.audioTrackIndex,
                 transcriptionEngine = context.transcriptionEngine,
-                translationEngine = context.translationEngine,
+                translationEngine = null,
                 config = context.config,
                 signal = context.signal,
             ),
@@ -366,13 +446,7 @@ class LiveSubtitleOrchestrator(
         publishRunningState(context.transcriptionEngine)
         onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
 
-        val finalized = translateIfAvailable(paddedCues, paddedCues.first().startMs, context)
-        if (sessionEpoch.get() != context.epoch) return
-        if (finalized.any { !it.translatedText.isNullOrBlank() }) {
-            cache.upsertCues(finalized)
-            publishRunningState(context.transcriptionEngine)
-            onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
-        }
+        translationSignal.trySend(Unit)
     }
 
     private suspend fun transcribeWindowSpans(
@@ -420,36 +494,6 @@ class LiveSubtitleOrchestrator(
             }
             val finalEnd = desiredEnd.coerceAtMost(upperBound).coerceAtLeast(cue.endMs)
             cue.copy(endMs = finalEnd)
-        }
-    }
-
-    private suspend fun translateIfAvailable(
-        cues: List<LiveSubtitleCue>,
-        spanStartMs: Long,
-        context: LookaheadContext,
-    ): List<LiveSubtitleCue> {
-        val targetLang = context.config.targetLanguage?.takeIf { it.isNotBlank() }
-        val translator = context.translationEngine
-        if (translator == null || targetLang == null || !translator.isAvailable()) {
-            return cues
-        }
-        val contextHistory = cache.recentCommittedBefore(
-            positionMs = spanStartMs,
-            limit = context.config.contextWindowLines,
-        )
-        return try {
-            SubtitleTextPreprocessor.translateCues(
-                translator = translator,
-                cues = cues,
-                contextHistory = contextHistory,
-                targetLanguage = targetLang,
-                mediaTitle = context.mediaTitle,
-            )
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            onLog("translation degraded to original: ${t.message}")
-            cues
         }
     }
 

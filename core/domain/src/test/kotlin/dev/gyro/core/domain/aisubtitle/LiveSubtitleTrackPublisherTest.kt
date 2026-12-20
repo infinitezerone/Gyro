@@ -120,4 +120,14 @@ class LiveSubtitleTrackPublisherTest {
         assertEquals(listOf(0L to 10_000L), snapshot.coveredIntervals)
         assertFalse(secondPublisher.isMounted)
     }
+
+    @Test
+    fun monolingualDisplayStillPersistsOriginalAndTranslation() {
+        val publisher = LiveSubtitleTrackPublisher(tempFolder.newFolder("mono"), FakeTrackController())
+        publisher.prepareSession("mono", bilingual = false)
+        publisher.publish(listOf(LiveSubtitleCue(0L, 2_000L, "source", "译文")), emptyList(), bilingual = false)
+        val restored = publisher.prepareSession("mono", bilingual = false)!!.cues.single()
+        assertEquals("source", restored.originalText)
+        assertEquals("译文", restored.translatedText)
+    }
 }

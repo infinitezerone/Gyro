@@ -608,4 +608,36 @@ class LiveSubtitleOrchestratorTest {
         assertEquals(2, updated.size)
         assertEquals("修正译文", updated[0].translatedText)
     }
+
+    @Test
+    fun hydratedUntranslatedCuesAreTranslatedEvenWhenAudioIsCovered() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String, audioTrackIndex: Int?, fromMs: Long, maxDurationMs: Long,
+            ): AudioPcmSegment? = null
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                emptyList<LiveSubtitleCue>()
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "translator"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>, contextHistory: List<LiveSubtitleCue>, targetLanguage: String,
+            ) = cues.map { it.copy(translatedText = "译文") }
+        }
+        val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
+        orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
+        orchestrator.hydrate(listOf(LiveSubtitleCue(0L, 2_000L, "source")), listOf(0L to 30_000L))
+        advanceUntilIdle()
+        assertEquals("译文", orchestrator.snapshotCues().single().translatedText)
+        workerScope.cancel()
+    }
 }

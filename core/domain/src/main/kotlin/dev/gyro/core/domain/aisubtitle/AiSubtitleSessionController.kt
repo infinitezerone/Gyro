@@ -88,6 +88,7 @@ class AiSubtitleSessionController internal constructor(
             runtime = playerEngine.onDeviceTranslationRuntime,
             modelManager = modelManager,
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
+            onLog = { msg -> android.util.Log.w("Gyro/AiSubtitle", msg) },
         ),
         scope = appScope,
         workerDispatcher = workerDispatcher,
@@ -256,8 +257,9 @@ class AiSubtitleSessionController internal constructor(
                 clean.effectiveTranslationBaseUrl.takeIf {
                     clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
                 }.orEmpty(),
-                // Older local translation caches may contain only source cues after GGUF load failures.
-                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.plus("-type45-v1").takeIf {
+                "translation-cache-v2".takeIf { clean.translationEnabled }.orEmpty(),
+                // Keep source and translation together in the internal cache.
+                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.plus("-translation-cache-v2").takeIf {
                     clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL
                 }.orEmpty(),
             ).joinToString("|")

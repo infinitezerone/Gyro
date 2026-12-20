@@ -16,6 +16,8 @@ internal object GyroLlamaNative {
         loaded = runCatching {
             System.loadLibrary("gyro_llama")
             true
+        }.onFailure { error ->
+            android.util.Log.w("Gyro/Llama", "Failed to load gyro_llama", error)
         }.getOrDefault(false)
         return loaded
     }

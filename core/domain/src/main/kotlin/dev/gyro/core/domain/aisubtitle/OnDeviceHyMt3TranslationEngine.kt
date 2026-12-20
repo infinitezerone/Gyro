@@ -7,6 +7,8 @@ import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.OnDeviceTranslationModelId
 import dev.gyro.engine.api.OnDeviceTranslationRuntime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * 基于 Hy-MT3-1.8B 2bit GGUF（Q2_0C）的端侧离线翻译引擎。
@@ -17,10 +19,15 @@ class OnDeviceHyMt3TranslationEngine(
     private val runtime: OnDeviceTranslationRuntime?,
     private val modelManager: AiSubtitleModelManager?,
     private val settingsProvider: () -> AiSubtitleSettings,
+    private val onLog: (String) -> Unit = {},
 ) : SubtitleTranslationEngine {
 
     override val id: String = "on-device-hy-mt3-2bit"
     override val backendKind: AiSubtitleBackendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+
+    override fun cancel() {
+        runtime?.cancel()
+    }
 
     override fun isAvailable(): Boolean {
         val settings = settingsProvider().sanitized()
@@ -62,6 +69,9 @@ class OnDeviceHyMt3TranslationEngine(
             contextHistory = contextHistory.takeLast(settings.contextWindowLines.coerceIn(0, 6)),
         )
 
+        val coroutineContext = currentCoroutineContext()
+        coroutineContext.ensureActive()
+        val startedNs = System.nanoTime()
         return try {
             // 调用方（LiveSubtitleOrchestrator）在 IO 工作线程上执行翻译，JNI 生成在此线程阻塞等待。
             val outputs: Map<Int, String> = if (request.size == 1) {
@@ -89,6 +99,7 @@ class OnDeviceHyMt3TranslationEngine(
                 )
                 val results = HyMt3PromptBuilder.parseBatch(raw, request.size).toMutableMap()
                 request.forEachIndexed { index, cue ->
+                    coroutineContext.ensureActive()
                     if (!results.containsKey(index)) {
                         val singlePrompt = HyMt3PromptBuilder.buildSingle(
                             sourceText = cue.originalText,
@@ -106,6 +117,8 @@ class OnDeviceHyMt3TranslationEngine(
                 }
                 results
             }
+            coroutineContext.ensureActive()
+            onLog("local translation finished: ${outputs.count { it.value.isNotBlank() }}/${request.size} cues in ${(System.nanoTime() - startedNs) / 1_000_000}ms")
             val result = cues.toMutableList()
             indices.forEachIndexed { position, originalIndex ->
                 val cleaned = outputs[position]
@@ -116,7 +129,8 @@ class OnDeviceHyMt3TranslationEngine(
             result
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            onLog("local translation failed: ${t::class.simpleName}: ${t.message}")
             cues
         }
     }
