@@ -1,15 +1,17 @@
 package dev.gyro.core.data.thumbnail
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri as AndroidUri
 import coil3.ImageLoader
 import coil3.Uri as CoilUri
+import coil3.asImage
 import coil3.decode.DataSource
-import coil3.decode.ImageSource
 import coil3.disk.DiskCache
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
-import coil3.fetch.SourceFetchResult
+import coil3.fetch.ImageFetchResult
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.request.ErrorResult
@@ -107,29 +109,27 @@ object VideoThumbnailLoader {
     }
 
     /**
-     * Serves local file URI videos with an explicit video MIME type so [VideoFrameDecoder] can
-     * extract a frame even when the file name has no extension (for example direct-link downloads
-     * saved as `download`).
+     * Decodes local file URI videos directly with [MediaMetadataRetriever] instead of relying on
+     * Coil's MIME-based [VideoFrameDecoder] routing. This works for extensionless downloads and
+     * containers such as MPEG-TS that the Coil video decoder may reject.
      */
-    internal class LocalVideoFileFetcher(
-        private val uri: CoilUri,
-        private val options: Options,
-    ) : Fetcher {
+    internal class LocalVideoFileFetcher(private val uri: CoilUri) : Fetcher {
         override suspend fun fetch(): FetchResult? {
             val path = uri.toAndroidUri().path ?: return null
             val file = File(path)
             if (!file.isFile) return null
-            return SourceFetchResult(
-                source = ImageSource(file.toOkioPath(), options.fileSystem),
+            val bitmap = extractLocalVideoFrame(file) ?: return null
+            return ImageFetchResult(
+                image = bitmap.asImage(),
+                isSampled = true,
                 dataSource = DataSource.DISK,
-                mimeType = "video/*",
             )
         }
 
         class Factory : Fetcher.Factory<CoilUri> {
             override fun create(data: CoilUri, options: Options, imageLoader: ImageLoader): Fetcher? {
                 if (data.scheme != "file") return null
-                return LocalVideoFileFetcher(data, options)
+                return LocalVideoFileFetcher(data)
             }
         }
     }
@@ -152,5 +152,42 @@ object VideoThumbnailLoader {
             allowCoreThreadTimeOut(true)
         }
         return executor.asCoroutineDispatcher()
+    }
+}
+
+private const val LOCAL_VIDEO_FRAME_PERCENT = 0.1
+private const val LOCAL_FRAME_WIDTH = 320
+private const val LOCAL_FRAME_HEIGHT = 180
+
+private fun extractLocalVideoFrame(file: File): Bitmap? =
+    LocalTsFrameExtractor.extract(file) ?: extractFrameWithRetriever(file)
+
+private fun extractFrameWithRetriever(file: File): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(file.absolutePath)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull() ?: 0L
+        val timeUs = if (durationMs > 0L) {
+            (durationMs * LOCAL_VIDEO_FRAME_PERCENT * 1000.0).toLong()
+        } else {
+            0L
+        }
+        val frame = retriever.getScaledFrameAtTime(
+            timeUs,
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            LOCAL_FRAME_WIDTH,
+            LOCAL_FRAME_HEIGHT,
+        ) ?: retriever.getScaledFrameAtTime(
+            0L,
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            LOCAL_FRAME_WIDTH,
+            LOCAL_FRAME_HEIGHT,
+        )
+        frame
+    } catch (_: Throwable) {
+        null
+    } finally {
+        runCatching { retriever.release() }
     }
 }
