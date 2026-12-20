@@ -14,6 +14,10 @@
 #include <stdlib.h> // for qsort
 #include <stdio.h>  // for GGML_ASSERT
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 #define GROUP_MAX_EPS 1e-15f
 #define GROUP_MAX_EPS_IQ3_XXS 1e-8f
 #define GROUP_MAX_EPS_IQ2_S 1e-8f
@@ -568,6 +572,38 @@ void ggml_vec_dot_tq2_0_q8_K_generic(int n, float * GGML_RESTRICT s, size_t bs, 
     *s = sumf;
 }
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+// Decode four packed 2-bit lanes into the signed values used by the reference kernel.
+static inline int8x16_t q2_0c_decode_lane(uint8x16_t bits) {
+    return vsubq_s8(vreinterpretq_s8_u8(vshlq_n_u8(
+        vandq_u8(bits, vdupq_n_u8(3)), 1)), vdupq_n_s8(3));
+}
+
+static inline int32x4_t q2_0c_accumulate(int32x4_t acc, int8x16_t a, int8x16_t b) {
+#if defined(__ARM_FEATURE_DOTPROD)
+    return vdotq_s32(acc, a, b);
+#else
+    acc = vpadalq_s16(acc, vmull_s8(vget_low_s8(a), vget_low_s8(b)));
+    return vpadalq_s16(acc, vmull_s8(vget_high_s8(a), vget_high_s8(b)));
+#endif
+}
+
+// One Q8_K block corresponds to 64 packed bytes. vld4 separates the
+// four interleaved Q8 lanes to match the four 2-bit fields in each byte.
+static inline int32_t q2_0c_dot_q8_256(const uint8_t * x, const int8_t * y) {
+    int32x4_t acc = vdupq_n_s32(0);
+    for (int j = 0; j < 64; j += 16) {
+        const uint8x16_t packed = vld1q_u8(x + j);
+        const int8x16x4_t q8 = vld4q_s8(y + 4 * j);
+        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(packed), q8.val[0]);
+        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(vshrq_n_u8(packed, 2)), q8.val[1]);
+        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(vshrq_n_u8(packed, 4)), q8.val[2]);
+        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(vshrq_n_u8(packed, 6)), q8.val[3]);
+    }
+    return vaddvq_s32(acc);
+}
+#endif
+
 void ggml_vec_dot_q2_0c_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
     assert(nrc == 1);
     UNUSED(nrc);
@@ -583,6 +619,16 @@ void ggml_vec_dot_q2_0c_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const vo
 
     float sumf = 0.0f;
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    for (int i = 0; i < nb; ++i) {
+        const block_q2_0c * xb = x + i;
+        const block_q8_K * y0 = y + 2 * i;
+        const block_q8_K * y1 = y0 + 1;
+        const int32_t sum0 = q2_0c_dot_q8_256(xb->qs, y0->qs);
+        const int32_t sum1 = q2_0c_dot_q8_256(xb->qs + 64, y1->qs);
+        sumf += GGML_CPU_FP16_TO_FP32(xb->d) * ((float) sum0 * y0->d + (float) sum1 * y1->d);
+    }
+#else
     static const int8_t q2_0c_vals[4] = { -3, -1, 1, 3 };
     const int bytes_per_block = QKQ2_0C / 4;
     const int bytes_per_half  = QK_K / 4;
@@ -626,6 +672,8 @@ void ggml_vec_dot_q2_0c_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const vo
         const float d = GGML_CPU_FP16_TO_FP32(xb->d);
         sumf += d * ((float) sum0 * y0->d + (float) sum1 * y1->d);
     }
+
+#endif
 
     *s = sumf;
 }
