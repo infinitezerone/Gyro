@@ -17,21 +17,28 @@ interface ThumbnailRepository {
      * full index pass per call (measured at ~60s per frame) and still yielded null frames, so the UI
      * degrades the filmstrip to a time ruler instead of asking for something that cannot arrive.
      */
-    fun canExtractFrames(uri: Uri?): Boolean {
-        val scheme = uri?.scheme ?: return false
-        return !isNetworkStreamScheme(scheme)
-    }
+    fun canExtractFrames(uri: Uri?): Boolean = isLocalThumbnailUri(uri)
     suspend fun getArtwork(uri: Uri?, width: Int = 720, height: Int = 1280): Bitmap? = null
     fun release()
 }
 
 /**
- * Schemes pointing at a remote media stream. Extracting a frame or poster from one requires
- * downloading the stream, so thumbnail/artwork pipelines must refuse them instead of letting
- * Coil's network fetcher pull the whole video through the image loader.
+ * Schemes whose frames can be read locally by MediaMetadataRetriever / the video decoder. Anything
+ * else (http(s) streams, remote-source schemes, etc.) has no locally decodable frame: handing such
+ * a URI to Coil lets its network fetcher pull the whole video through the image pipeline.
  */
-internal fun isNetworkStreamScheme(scheme: String?): Boolean =
-    scheme.equals("http", ignoreCase = true) ||
-        scheme.equals("https", ignoreCase = true) ||
-        scheme.equals("rtsp", ignoreCase = true) ||
-        scheme.equals("rtmp", ignoreCase = true)
+private val LOCAL_THUMBNAIL_SCHEMES: Set<String> = setOf(
+    "content",
+    "file",
+    "android.resource",
+    "asset",
+)
+
+internal fun isLocalThumbnailScheme(scheme: String?): Boolean =
+    scheme != null && scheme.lowercase() in LOCAL_THUMBNAIL_SCHEMES
+
+internal fun isLocalThumbnailUri(uri: Uri?): Boolean {
+    if (uri == null) return false
+    val scheme = uri.scheme ?: return uri.path?.startsWith("/") == true
+    return isLocalThumbnailScheme(scheme)
+}

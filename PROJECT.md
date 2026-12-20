@@ -162,3 +162,32 @@ HDR path:
   (it would render with a strong purple/green tint), so DV sources play as tone-mapped SDR. That
   decision lives in `HdrOutputPlanner`, not in the geometry coordinator.
 
+### Direct-link video playback OOM via Coil network fetcher
+
+Status: resolved. Opening a direct `http(s)` video link (network link dialog, saved link, M3U entry)
+could exhaust the 256 MB Java heap within seconds; the crash surfaced on arbitrary threads
+(`Choreographer.onVsync`, `DefaultDispatcher-worker`) and repeated on every player/history visit.
+
+Root cause: `coil-network-okhttp` was added for OpenList `thumb` image URLs, and Coil 3's
+ServiceLoader registered its `NetworkFetcher` into every `ImageLoader` in the process. The local
+video thumbnail loader (`VideoThumbnailLoader`) and poster path (`DefaultThumbnailRepository.getArtwork`)
+were then handed the playing media's own URI; for a direct `http(s)` video that URL is the video
+stream, so Coil downloaded the whole body while looking for an image. HPROF dumps of the crash
+showed ~6,800 live 8 KB Okio segments and `coil3.network.NetworkFetcher` requests against the video
+URL.
+
+The fix:
+- `coil-network-okhttp` is gone; remote image thumbnails go through an explicit `RemoteThumbnailLoader`
+  whose `BoundedOkHttpNetworkClient` rejects non-image responses and caps bodies at 8 MB.
+- `VideoThumbnailLoader` has no network fetcher and allowlists only local media schemes
+  (`content`, `file`, `android.resource`, `asset`); `DefaultThumbnailRepository` refuses non-local
+  URIs for both frames and artwork.
+
+Notes for later:
+- `android.net.Uri` carries no notion of "local video frame" vs "remote image" vs "video stream";
+  any new thumbnail/poster path must go through one of the two loaders above instead of building
+  its own `ImageRequest`/`AsyncImage` with a media URI.
+- A direct `http(s)` video no longer gets a poster/notification artwork (placeholder only); if that
+  is ever wanted, use bounded range extraction or the first rendered frame, never Coil's generic
+  fetch.
+

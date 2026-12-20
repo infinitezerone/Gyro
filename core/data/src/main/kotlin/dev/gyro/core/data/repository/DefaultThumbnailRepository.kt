@@ -65,7 +65,7 @@ class DefaultThumbnailRepository internal constructor(
     }
 
     override suspend fun getThumbnail(uri: Uri?, timeMs: Long): Bitmap? {
-        if (uri == null) return null
+        if (uri == null || !isLocalThumbnailUri(uri)) return null
         val bucketedMs = (timeMs.coerceAtLeast(0L) / 1000L) * 1000L
         val key = "${uri}_$bucketedMs"
         cache.get(key)?.let { cached ->
@@ -121,7 +121,7 @@ class DefaultThumbnailRepository internal constructor(
         if (uri == null || width <= 0 || height <= 0) return null
         // Remote streams have no locally decodable frame: handing one to Coil makes its network
         // fetcher download the entire video through the image pipeline and exhaust the heap.
-        if (isNetworkStreamScheme(uri.scheme)) return null
+        if (!isLocalThumbnailUri(uri)) return null
         return withContext(ioDispatcher) {
             coroutineContext.ensureActive()
             try {

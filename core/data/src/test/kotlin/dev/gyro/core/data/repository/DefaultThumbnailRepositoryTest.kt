@@ -129,6 +129,29 @@ class DefaultThumbnailRepositoryTest {
         assertNull(repository.getArtwork(TestUri("https://example.com/movie.mp4"), width = 720, height = 1280))
         assertNull(repository.getArtwork(TestUri("http://example.com/movie.mp4"), width = 720, height = 1280))
         assertNull(repository.getArtwork(TestUri("rtsp://example.com/live"), width = 720, height = 1280))
+        assertNull(repository.getArtwork(TestUri("gyrodav://source/movie.mp4"), width = 720, height = 1280))
+        assertNull(repository.getArtwork(TestUri("gyroopenlist://source/movie.mp4"), width = 720, height = 1280))
         coVerify(exactly = 0) { imageLoader.execute(any()) }
+    }
+
+    @Test
+    fun canExtractFrames_onlyAcceptsLocalSchemes() = runTest(testDispatcher) {
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
+
+        assertEquals(true, repository.canExtractFrames(TestUri("content://media/external/video/media/1")))
+        assertEquals(true, repository.canExtractFrames(TestUri("file:///storage/emulated/0/movie.mp4")))
+        assertEquals(false, repository.canExtractFrames(TestUri("https://example.com/movie.mp4")))
+        assertEquals(false, repository.canExtractFrames(TestUri("gyrodav://source/movie.mp4")))
+        assertEquals(false, repository.canExtractFrames(TestUri("gyroopenlist://source/movie.mp4")))
+        assertEquals(false, repository.canExtractFrames(null))
+    }
+
+    @Test
+    fun getThumbnail_returnsNullForRemoteUriWithoutTouchingRetriever() = runTest(testDispatcher) {
+        val repository = DefaultThumbnailRepository(context, backgroundScope, testDispatcher)
+
+        assertNull(repository.getThumbnail(TestUri("gyrodav://source/movie.mp4"), timeMs = 1_000L))
+        assertNull(repository.getThumbnail(TestUri("https://example.com/movie.mp4"), timeMs = 1_000L))
+        verify(exactly = 0) { anyConstructed<MediaMetadataRetriever>().setDataSource(any<Context>(), any()) }
     }
 }
