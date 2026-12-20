@@ -283,10 +283,8 @@ class LiveSubtitleOrchestrator(
                 if (closed) return@coroutineScope
                 continue
             }
-            if (!firstRequest && translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-                eligible = awaitLocalBatch(eligible, waiting, signals, context.config.chunkDurationMs)
-                if (eligible.isEmpty()) continue
-            }
+            eligible = prepareTranslationBatch(eligible, waiting, signals, context, translator, firstRequest)
+            if (eligible.isEmpty()) continue
             // Give overdue lines a turn while keeping the current and upcoming lines first.
             val (pending, usePast) = selectTranslationBatch(
                 eligible, playhead, batchesSincePast, context.config.chunkDurationMs,
@@ -319,11 +317,21 @@ class LiveSubtitleOrchestrator(
     }
 
     private fun eligibleTranslations(waiting: Set<Pair<Long, String>>): List<LiveSubtitleCue> =
-        cache.snapshotCommittedCues().filter {
-            it.translatedText.isNullOrBlank() &&
-                SubtitleTextPreprocessor.isTranslatable(it.originalText) &&
-                (it.startMs to it.originalText) !in waiting
+        cache.pendingTranslations().filter { (it.startMs to it.originalText) !in waiting }
+
+    private suspend fun prepareTranslationBatch(
+        eligible: List<LiveSubtitleCue>,
+        waiting: Set<Pair<Long, String>>,
+        signals: Channel<Unit>,
+        context: LookaheadContext,
+        translator: SubtitleTranslationEngine,
+        firstRequest: Boolean,
+    ): List<LiveSubtitleCue> {
+        if (firstRequest || translator.backendKind != dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+            return eligible
         }
+        return awaitLocalBatch(eligible, waiting, signals, context.config.chunkDurationMs)
+    }
 
     private suspend fun awaitLocalBatch(
         initial: List<LiveSubtitleCue>,

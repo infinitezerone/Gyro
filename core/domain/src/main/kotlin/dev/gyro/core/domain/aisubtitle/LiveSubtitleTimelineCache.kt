@@ -15,6 +15,7 @@ class LiveSubtitleTimelineCache {
     private val lock = Any()
     private val covered = mutableListOf<TimeInterval>()
     private val cues = mutableListOf<LiveSubtitleCue>()
+    private val pendingTranslationIndices = mutableMapOf<Pair<Long, String>, Int>()
 
     fun markCovered(startMs: Long, endMs: Long) {
         if (endMs <= startMs) return
@@ -43,7 +44,23 @@ class LiveSubtitleTimelineCache {
                 upsertCueLocked(rawCue)
             }
             cues.sortWith(compareBy<LiveSubtitleCue> { it.startMs }.thenBy { it.endMs })
+            rebuildPendingTranslationsLocked()
         }
+    }
+
+    private fun rebuildPendingTranslationsLocked() {
+        pendingTranslationIndices.clear()
+        cues.forEachIndexed { index, cue ->
+            if (!cue.isProvisional && cue.translatedText.isNullOrBlank() &&
+                SubtitleTextPreprocessor.isTranslatable(cue.originalText)
+            ) {
+                pendingTranslationIndices[cue.startMs to cue.originalText] = index
+            }
+        }
+    }
+
+    fun pendingTranslations(): List<LiveSubtitleCue> = synchronized(lock) {
+        pendingTranslationIndices.values.map { cues[it] }
     }
 
     private fun upsertCueLocked(rawCue: LiveSubtitleCue) {
@@ -95,11 +112,12 @@ class LiveSubtitleTimelineCache {
         val updates = translated.filter { !it.translatedText.isNullOrBlank() }
             .associateBy { it.startMs to it.originalText }
         var changed = 0
-        for (i in cues.indices) {
+        for ((key, update) in updates) {
+            val i = pendingTranslationIndices[key] ?: continue
             val cue = cues[i]
-            val update = updates[cue.startMs to cue.originalText] ?: continue
             if (cue.translatedText.isNullOrBlank()) {
                 cues[i] = cue.copy(translatedText = update.translatedText)
+                pendingTranslationIndices.remove(key)
                 changed++
             }
         }
@@ -150,18 +168,33 @@ class LiveSubtitleTimelineCache {
 
     fun activeCueAt(positionMs: Long): LiveSubtitleCue? {
         synchronized(lock) {
-            return cues.lastOrNull { positionMs in it.startMs until it.endMs }
+            var low = 0
+            var high = cues.lastIndex
+            var candidate = -1
+            while (low <= high) {
+                val mid = low + (high - low) / 2
+                if (cues[mid].startMs <= positionMs) {
+                    candidate = mid
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
+            }
+            return cues.getOrNull(candidate)?.takeIf { positionMs < it.endMs }
         }
     }
 
     fun recentCommittedBefore(positionMs: Long, limit: Int): List<LiveSubtitleCue> {
         if (limit <= 0) return emptyList()
         synchronized(lock) {
-            return cues
-                .asSequence()
-                .filter { !it.isProvisional && it.endMs <= positionMs }
-                .toList()
-                .takeLast(limit)
+            val index = cues.binarySearch { it.startMs.compareTo(positionMs) }
+            var cursor = if (index >= 0) index else -index - 2
+            val result = mutableListOf<LiveSubtitleCue>()
+            while (cursor >= 0 && result.size < limit) {
+                val cue = cues[cursor--]
+                if (!cue.isProvisional && cue.endMs <= positionMs) result += cue
+            }
+            return result.asReversed()
         }
     }
 
@@ -191,6 +224,7 @@ class LiveSubtitleTimelineCache {
         synchronized(lock) {
             covered.clear()
             cues.clear()
+            pendingTranslationIndices.clear()
         }
     }
 }
