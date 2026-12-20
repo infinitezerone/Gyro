@@ -910,12 +910,33 @@ private fun LocalModelRow(
                 )
             }
             is OnDeviceModelInstallState.Extracting -> {
-                Text(
-                    text = stringResource(R.string.ai_subtitle_model_extracting),
-                    style = GyroTypography.Caption,
-                    color = GyroColors.TextSecondary,
-                )
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val label = stringResource(R.string.ai_subtitle_model_extracting)
+                    val progressLabel = if (state.totalBytes > 0L) {
+                        val percent = (state.readBytes * 100 / state.totalBytes).coerceIn(0L, 100L)
+                        "$label ($percent%)"
+                    } else label
+                    Text(
+                        text = progressLabel,
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    TextButton(onClick = onCancel) {
+                        Text(text = stringResource(R.string.ai_subtitle_model_cancel))
+                    }
+                }
+                if (state.totalBytes > 0L) {
+                    LinearProgressIndicator(
+                        progress = { (state.readBytes.toFloat() / state.totalBytes).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
             }
             is OnDeviceModelInstallState.Installed -> {
                 Row(

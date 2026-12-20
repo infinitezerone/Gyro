@@ -12,6 +12,7 @@ pub mod events;
 pub mod ffmpeg_audio;
 pub mod jni;
 pub mod log_buffer;
+mod model_archive;
 pub mod logic;
 pub mod mpv;
 pub mod render;

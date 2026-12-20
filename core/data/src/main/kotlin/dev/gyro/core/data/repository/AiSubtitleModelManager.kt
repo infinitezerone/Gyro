@@ -12,6 +12,7 @@ import dev.gyro.core.model.OnDeviceTranslationModelId
 import dev.gyro.core.network.di.BaseHttpClient
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -23,6 +24,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -155,6 +158,7 @@ class DefaultAiSubtitleModelManager internal constructor(
             val spec = OnDeviceAsrModelCatalog.specFor(id)
             rootDir.mkdirs()
             val archivePart = File(rootDir, "${spec.archiveFileName}.part")
+            val completedArchive = File(rootDir, "${spec.archiveFileName}.complete")
             val stagingDir = File(rootDir, "${id.name.lowercase()}_staging")
             val finalDir = modelDirFor(id)
             cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(false)
@@ -166,18 +170,24 @@ class DefaultAiSubtitleModelManager internal constructor(
                 vadMutex.withLock { ensureSileroVadLocked(modelIdForCancel = id) }
                 throwIfCancelled(id)
 
-                downloadWithMirrorFallback(
-                    urls = spec.candidateUrls,
-                    destFile = archivePart,
-                    modelId = id,
-                    onProgress = { downloaded, total, speed ->
-                        val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
-                        updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
-                    },
-                )
+                if (!archivePart.isFile || !completedArchive.isFile) {
+                    completedArchive.delete()
+                    downloadWithMirrorFallback(
+                        urls = spec.candidateUrls,
+                        destFile = archivePart,
+                        modelId = id,
+                        onProgress = { downloaded, total, speed ->
+                            val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            updateState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
+                        },
+                    )
+                    check(completedArchive.createNewFile()) { "Cannot mark downloaded archive complete" }
+                }
                 throwIfCancelled(id)
 
-                installFromArchiveFile(id, archivePart, stagingDir, finalDir, deleteArchiveOnSuccess = true)
+                installFromArchiveFile(id, archivePart, stagingDir, finalDir, deleteArchiveOnSuccess = true).also {
+                    if (it.isSuccess) completedArchive.delete()
+                }
             } catch (ce: CancellationException) {
                 stagingDir.deleteRecursively()
                 updateState(id, OnDeviceModelInstallState.NotInstalled)
@@ -205,15 +215,20 @@ class DefaultAiSubtitleModelManager internal constructor(
         mutexFor(id).withLock {
             val spec = OnDeviceAsrModelCatalog.specFor(id)
             rootDir.mkdirs()
+            cancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(false)
             val tempArchive = File(rootDir, "${spec.archiveFileName}.import.tmp")
             val archivePart = File(rootDir, "${spec.archiveFileName}.part")
             val stagingDir = File(rootDir, "${id.name.lowercase()}_staging")
             val finalDir = modelDirFor(id)
 
             try {
-                updateState(id, OnDeviceModelInstallState.Extracting)
+                updateState(id, OnDeviceModelInstallState.Extracting())
+                val context = currentCoroutineContext()
                 archiveStream.use { input ->
-                    copyStreamToFile(input, tempArchive)
+                    copyStreamToFile(input, tempArchive) {
+                        if (!context.isActive) throw CancellationException("Import cancelled")
+                        throwIfCancelled(id)
+                    }
                 }
                 val result = installFromArchiveFile(
                     id = id,
@@ -224,6 +239,7 @@ class DefaultAiSubtitleModelManager internal constructor(
                 )
                 if (result.isSuccess) {
                     archivePart.delete()
+                    File(rootDir, "${spec.archiveFileName}.complete").delete()
                 }
                 result
             } catch (ce: CancellationException) {
@@ -248,6 +264,7 @@ class DefaultAiSubtitleModelManager internal constructor(
             val partFile = File(rootDir, "${spec.archiveFileName}.part")
             val partBytes = if (partFile.isFile) partFile.length() else 0L
             partFile.delete()
+            File(rootDir, "${spec.archiveFileName}.complete").delete()
 
             val dir = modelDirFor(id)
             val freed = (if (dir.exists()) dirSizeBytes(dir) else 0L) + partBytes
@@ -324,7 +341,7 @@ class DefaultAiSubtitleModelManager internal constructor(
             val tempFile = File(dir, "${spec.fileName}.import.tmp")
             val finalFile = translationModelFile(id)
             try {
-                updateTranslationState(id, OnDeviceModelInstallState.Extracting)
+                updateTranslationState(id, OnDeviceModelInstallState.Extracting())
                 fileStream.use { input -> copyStreamToFile(input, tempFile) }
                 if (!isValidGguf(tempFile)) {
                     tempFile.delete()
@@ -383,18 +400,40 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
-    private fun installFromArchiveFile(
+    private suspend fun installFromArchiveFile(
         id: OnDeviceAsrModelId,
         archiveFile: File,
         stagingDir: File,
         finalDir: File,
         deleteArchiveOnSuccess: Boolean,
     ): Result<File> {
-        updateState(id, OnDeviceModelInstallState.Extracting)
+        updateState(id, OnDeviceModelInstallState.Extracting())
         stagingDir.deleteRecursively()
         stagingDir.mkdirs()
         try {
-            extractTarBz2(archiveFile, stagingDir)
+            val context = currentCoroutineContext()
+            var lastUpdate = 0L
+            val progress = ModelArchiveProgress { read, total ->
+                if (!context.isActive || isCancelled(id)) {
+                    false
+                } else {
+                    val now = System.nanoTime()
+                    if (lastUpdate == 0L || now - lastUpdate >= 150_000_000L || read == total) {
+                        updateState(id, OnDeviceModelInstallState.Extracting(read, total))
+                        lastUpdate = now
+                    }
+                    true
+                }
+            }
+            val completed = if (ModelArchiveNative.available) {
+                ModelArchiveNative.extract(archiveFile.absolutePath, stagingDir.absolutePath, progress)
+            } else {
+                extractTarBz2(archiveFile, stagingDir, progress::onProgress)
+                true
+            }
+            if (!completed) throw CancellationException("Extraction cancelled")
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (t: Throwable) {
             // 归档损坏时清理坏包，避免后续断点续传继续踩到损坏数据
             archiveFile.delete()
@@ -657,20 +696,43 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
-    internal fun extractTarBz2(archiveFile: File, destDir: File) {
+    internal fun extractTarBz2(
+        archiveFile: File,
+        destDir: File,
+        progress: (Long, Long) -> Boolean = { _, _ -> true },
+    ) {
         val canonicalDest = destDir.canonicalFile
+        val total = archiveFile.length()
+        var readBytes = 0L
         FileInputStream(archiveFile).use { fis ->
-            BufferedInputStream(fis).use { bis ->
+            val counted = object : FilterInputStream(fis) {
+                private fun counted(n: Int): Int {
+                    if (n > 0) readBytes += n
+                    return n
+                }
+                override fun read(): Int {
+                    val value = super.read()
+                    if (value >= 0) counted(1)
+                    return value
+                }
+                override fun read(b: ByteArray, off: Int, len: Int): Int =
+                    counted(`in`.read(b, off, len))
+            }
+            BufferedInputStream(counted, 256 * 1024).use { bis ->
                 BZip2CompressorInputStream(bis).use { bzIn ->
                     TarArchiveInputStream(bzIn).use { tarIn ->
-                        extractTarEntries(tarIn, canonicalDest)
+                        extractTarEntries(tarIn, canonicalDest) {
+                            if (!progress(readBytes.coerceAtMost(total), total)) {
+                                throw CancellationException("Extraction cancelled")
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun extractTarEntries(tarIn: TarArchiveInputStream, canonicalDest: File) {
+    private fun extractTarEntries(tarIn: TarArchiveInputStream, canonicalDest: File, checkProgress: () -> Unit) {
         var entry = tarIn.nextEntry
         while (entry != null) {
             val outFile = File(canonicalDest, entry.name).canonicalFile
@@ -682,17 +744,26 @@ class DefaultAiSubtitleModelManager internal constructor(
                 outFile.mkdirs()
             } else {
                 outFile.parentFile?.mkdirs()
-                copyStreamToFile(tarIn, outFile)
+                FileOutputStream(outFile).use { out ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        checkProgress()
+                        val n = tarIn.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                    }
+                }
             }
             entry = tarIn.nextEntry
         }
     }
 
-    private fun copyStreamToFile(input: InputStream, outFile: File) {
+    private fun copyStreamToFile(input: InputStream, outFile: File, checkCancelled: () -> Unit = {}) {
         FileOutputStream(outFile).use { out ->
             val buffer = ByteArray(DEFAULT_COPY_BUFFER_SIZE)
             var read = input.read(buffer)
             while (read >= 0) {
+                checkCancelled()
                 out.write(buffer, 0, read)
                 read = input.read(buffer)
             }

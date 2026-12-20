@@ -212,7 +212,7 @@ sealed interface OnDeviceModelInstallState {
         val totalBytes: Long,
         val bytesPerSecond: Long = 0L,
     ) : OnDeviceModelInstallState
-    data object Extracting : OnDeviceModelInstallState
+    data class Extracting(val readBytes: Long = 0L, val totalBytes: Long = 0L) : OnDeviceModelInstallState
     data class Installed(val sizeBytes: Long) : OnDeviceModelInstallState
     data class Failed(val reason: String) : OnDeviceModelInstallState
 }
