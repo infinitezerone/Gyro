@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Response
 
 /**
  * Durable, resumable offline-download queue.
@@ -216,10 +217,32 @@ class DefaultDownloadRepository @Inject constructor(
             return
         }
         if (sourceType == RemoteSourceType.SMB) {
-            failTask(task.id, null, task.totalBytes, task.etag, task.lastModified, "SMB offline download is not supported yet")
+            failTask(
+                task.id, null, task.totalBytes, task.etag, task.lastModified,
+                "SMB offline download is not supported yet",
+            )
             return
         }
+        val state = prepareAttempt(task) ?: return
+        try {
+            while (true) {
+                if (attemptOnce(task, sourceType, state) == AttemptResult.COMPLETED) return
+            }
+        } catch (ce: CancellationException) {
+            persistPartialProgress(task, state)
+            throw ce
+        } catch (t: Throwable) {
+            persistPartialProgress(task, state)
+            // OkHttp cancellation surfaces as IOException; if our job was cancelled (pause,
+            // timeout, service teardown) do not overwrite its PAUSED status with FAILED.
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                dao.setStatusWithError(task.id, DownloadStatus.FAILED.name, describeError(t), clock.nowEpochMs())
+            }
+        }
+    }
 
+    private suspend fun prepareAttempt(task: DownloadTaskEntity): DownloadAttempt? {
         val taskDir = File(downloadsRoot, task.id).apply { mkdirs() }
         val fileName = safeDownloadFileName(task.path)
         val partFile = File(taskDir, "$fileName.part")
@@ -229,143 +252,171 @@ class DefaultDownloadRepository @Inject constructor(
         if (!partFile.exists() && finalFile.exists()) {
             val length = finalFile.length()
             dao.markCompleted(task.id, length, length, finalFile.absolutePath, clock.nowEpochMs())
-            return
+            return null
         }
 
-        var downloaded = if (partFile.exists()) partFile.length() else 0L
-        var total = task.totalBytes
-        var etag = task.etag
-        var lastModified = task.lastModified
-        if (total > 0L && downloaded > total) {
+        val state = DownloadAttempt(partFile, finalFile)
+        state.downloaded = if (partFile.exists()) partFile.length() else 0L
+        state.total = task.totalBytes
+        state.etag = task.etag
+        state.lastModified = task.lastModified
+        state.lastPersistedBytes = state.downloaded
+        state.lastPersistedUptime = clock.uptimeMs()
+        if (state.total > 0L && state.downloaded > state.total) {
             partFile.delete()
-            downloaded = 0L
+            state.downloaded = 0L
         }
-        if (downloaded != task.downloadedBytes) {
-            dao.updateProgress(task.id, downloaded, total, etag, lastModified, clock.nowEpochMs())
+        if (state.downloaded != task.downloadedBytes) {
+            dao.updateProgress(
+                task.id, state.downloaded, state.total, state.etag, state.lastModified, clock.nowEpochMs(),
+            )
         }
+        return state
+    }
 
-        var reResolved = false
-        var restartedAfter416 = false
-        var restartedAfterEtagChange = false
-        var lastPersistedBytes = downloaded
-        var lastPersistedUptime = clock.uptimeMs()
-
+    private suspend fun attemptOnce(
+        task: DownloadTaskEntity,
+        sourceType: RemoteSourceType,
+        state: DownloadAttempt,
+    ): AttemptResult {
+        currentCoroutineContext().ensureActive()
+        val resolved = sourceResolver.resolve(task.sourceId, sourceType, task.path)
+        val requestBuilder = okhttp3.Request.Builder()
+            .url(resolved.url)
+            .header("Accept-Encoding", "identity")
+        resolved.headers.forEach { (name, value) -> requestBuilder.header(name, value) }
+        if (state.downloaded > 0L) {
+            requestBuilder.header("Range", "bytes=${state.downloaded}-")
+            ifRangeValidator(state.etag, state.lastModified)?.let { requestBuilder.header("If-Range", it) }
+        }
+        val call = resolved.client.newCall(requestBuilder.build())
+        activeCall.set(call)
         try {
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val resolved = sourceResolver.resolve(task.sourceId, sourceType, task.path)
-                val requestBuilder = okhttp3.Request.Builder()
-                    .url(resolved.url)
-                    .header("Accept-Encoding", "identity")
-                resolved.headers.forEach { (name, value) -> requestBuilder.header(name, value) }
-                if (downloaded > 0L) {
-                    requestBuilder.header("Range", "bytes=$downloaded-")
-                    ifRangeValidator(etag, lastModified)?.let { requestBuilder.header("If-Range", it) }
-                }
-                val call = resolved.client.newCall(requestBuilder.build())
-                activeCall.set(call)
-                val response = call.execute()
-                try {
-                    val code = response.code
-                    if ((code == 401 || code == 403 || code == 410) && !reResolved) {
-                        reResolved = true
-                        continue
-                    }
-                    if (code == 416) {
-                        if (total > 0L && downloaded == total) {
-                            completeTask(task.id, partFile, finalFile, downloaded, total, etag, lastModified)
-                            return
-                        }
-                        if (!restartedAfter416) {
-                            restartedAfter416 = true
-                            partFile.delete()
-                            downloaded = 0L
-                            continue
-                        }
-                        throw IOException("HTTP 416 while resuming")
-                    }
-                    if (code != 200 && code != 206) throw IOException("HTTP $code")
-
-                    val responseEtag = response.header("ETag")
-                    val responseLastModified = response.header("Last-Modified")
-                    if (code == 206 && downloaded > 0L && etag != null &&
-                        responseEtag != null && responseEtag != etag && !restartedAfterEtagChange
-                    ) {
-                        restartedAfterEtagChange = true
-                        partFile.delete()
-                        downloaded = 0L
-                        etag = responseEtag
-                        lastModified = responseLastModified ?: lastModified
-                        continue
-                    }
-                    if (code == 206) {
-                        val range = parseContentRange(response.header("Content-Range"))
-                        if (range == null || range.first != downloaded) {
-                            throw IOException("Invalid Content-Range: ${response.header("Content-Range")}")
-                        }
-                        if (range.second > 0L) total = range.second
-                    } else {
-                        // First request, or the server ignored Range: start clean.
-                        if (downloaded > 0L) {
-                            partFile.delete()
-                            downloaded = 0L
-                        }
-                        val contentLength = response.body?.contentLength() ?: -1L
-                        if (contentLength >= 0L) total = contentLength
-                    }
-                    etag = responseEtag ?: etag
-                    lastModified = responseLastModified ?: lastModified
-                    dao.updateProgress(task.id, downloaded, total, etag, lastModified, clock.nowEpochMs())
-                    lastPersistedBytes = downloaded
-                    lastPersistedUptime = clock.uptimeMs()
-
-                    val body = response.body ?: throw IOException("Empty download response body")
-                    body.byteStream().use { input ->
-                        FileOutputStream(partFile, downloaded > 0L).use { output ->
-                            val buffer = ByteArray(COPY_BUFFER_BYTES)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                if (read == 0) continue
-                                output.write(buffer, 0, read)
-                                downloaded += read
-                                val uptimeNow = clock.uptimeMs()
-                                if (downloaded - lastPersistedBytes >= PROGRESS_BYTES ||
-                                    uptimeNow - lastPersistedUptime >= PROGRESS_INTERVAL_MS
-                                ) {
-                                    dao.updateProgress(
-                                        task.id, downloaded, total, etag, lastModified, clock.nowEpochMs(),
-                                    )
-                                    lastPersistedBytes = downloaded
-                                    lastPersistedUptime = uptimeNow
-                                }
-                            }
-                            output.fd.sync()
-                        }
-                    }
-                    if (total > 0L && downloaded != total) {
-                        throw IOException("Incomplete download: expected $total bytes, got $downloaded")
-                    }
-                    completeTask(task.id, partFile, finalFile, downloaded, total, etag, lastModified)
-                    return
-                } finally {
-                    response.close()
-                    activeCall.compareAndSet(call, null)
-                }
+            val response = call.execute()
+            try {
+                return handleResponse(task, state, response)
+            } finally {
+                response.close()
             }
-        } catch (ce: CancellationException) {
-            persistPartialProgress(task, partFile, downloaded, total, etag, lastModified)
-            throw ce
-        } catch (t: Throwable) {
-            persistPartialProgress(task, partFile, downloaded, total, etag, lastModified)
-            // OkHttp cancellation surfaces as IOException; if our job was cancelled (pause,
-            // timeout, service teardown) do not overwrite its PAUSED status with FAILED.
-            currentCoroutineContext().ensureActive()
-            withContext(NonCancellable) {
-                dao.setStatusWithError(task.id, DownloadStatus.FAILED.name, describeError(t), clock.nowEpochMs())
+        } finally {
+            activeCall.compareAndSet(call, null)
+        }
+    }
+
+    private suspend fun handleResponse(
+        task: DownloadTaskEntity,
+        state: DownloadAttempt,
+        response: Response,
+    ): AttemptResult {
+        val code = response.code
+        if (isExpiredUrlResponse(code) && !state.reResolved) {
+            state.reResolved = true
+            return AttemptResult.RETRY
+        }
+        if (code == 416) return handleRangeNotSatisfiable(task, state)
+        if (code != 200 && code != 206) throw IOException("HTTP $code")
+
+        val responseEtag = response.header("ETag")
+        val responseLastModified = response.header("Last-Modified")
+        if (shouldRestartForEtagChange(code, state, responseEtag)) {
+            state.restartedAfterEtagChange = true
+            resetPartial(state)
+            state.etag = responseEtag
+            state.lastModified = responseLastModified ?: state.lastModified
+            return AttemptResult.RETRY
+        }
+        if (code == 206) applyPartialResponse(response, state) else applyFullResponse(response, state)
+        state.etag = responseEtag ?: state.etag
+        state.lastModified = responseLastModified ?: state.lastModified
+        dao.updateProgress(
+            task.id, state.downloaded, state.total, state.etag, state.lastModified, clock.nowEpochMs(),
+        )
+        state.lastPersistedBytes = state.downloaded
+        state.lastPersistedUptime = clock.uptimeMs()
+
+        writeBody(task, response, state)
+        if (state.total > 0L && state.downloaded != state.total) {
+            throw IOException("Incomplete download: expected ${state.total} bytes, got ${state.downloaded}")
+        }
+        completeTask(
+            task.id, state.partFile, state.finalFile,
+            state.downloaded, state.total, state.etag, state.lastModified,
+        )
+        return AttemptResult.COMPLETED
+    }
+
+    private suspend fun handleRangeNotSatisfiable(
+        task: DownloadTaskEntity,
+        state: DownloadAttempt,
+    ): AttemptResult {
+        if (state.total > 0L && state.downloaded == state.total) {
+            completeTask(
+                task.id, state.partFile, state.finalFile,
+                state.downloaded, state.total, state.etag, state.lastModified,
+            )
+            return AttemptResult.COMPLETED
+        }
+        if (state.restartedAfter416) throw IOException("HTTP 416 while resuming")
+        state.restartedAfter416 = true
+        resetPartial(state)
+        return AttemptResult.RETRY
+    }
+
+    private fun shouldRestartForEtagChange(code: Int, state: DownloadAttempt, responseEtag: String?): Boolean {
+        if (code != 206 || state.downloaded <= 0L || state.restartedAfterEtagChange) return false
+        val storedEtag = state.etag ?: return false
+        return responseEtag != null && responseEtag != storedEtag
+    }
+
+    private fun applyPartialResponse(response: Response, state: DownloadAttempt) {
+        val range = parseContentRange(response.header("Content-Range"))
+        if (range == null || range.first != state.downloaded) {
+            throw IOException("Invalid Content-Range: ${response.header("Content-Range")}")
+        }
+        if (range.second > 0L) state.total = range.second
+    }
+
+    private fun applyFullResponse(response: Response, state: DownloadAttempt) {
+        // First request, or the server ignored Range: start clean.
+        if (state.downloaded > 0L) resetPartial(state)
+        val contentLength = response.body?.contentLength() ?: -1L
+        if (contentLength >= 0L) state.total = contentLength
+    }
+
+    private fun resetPartial(state: DownloadAttempt) {
+        state.partFile.delete()
+        state.downloaded = 0L
+    }
+
+    private suspend fun writeBody(task: DownloadTaskEntity, response: Response, state: DownloadAttempt) {
+        val body = response.body ?: throw IOException("Empty download response body")
+        body.byteStream().use { input ->
+            FileOutputStream(state.partFile, state.downloaded > 0L).use { output ->
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (read == 0) continue
+                    output.write(buffer, 0, read)
+                    state.downloaded += read
+                    reportProgressIfDue(task, state)
+                }
+                output.fd.sync()
             }
         }
+    }
+
+    private suspend fun reportProgressIfDue(task: DownloadTaskEntity, state: DownloadAttempt) {
+        val uptimeNow = clock.uptimeMs()
+        val byBytes = state.downloaded - state.lastPersistedBytes >= PROGRESS_BYTES
+        val byTime = uptimeNow - state.lastPersistedUptime >= PROGRESS_INTERVAL_MS
+        if (!byBytes && !byTime) return
+        dao.updateProgress(
+            task.id, state.downloaded, state.total, state.etag, state.lastModified, clock.nowEpochMs(),
+        )
+        state.lastPersistedBytes = state.downloaded
+        state.lastPersistedUptime = uptimeNow
     }
 
     private suspend fun completeTask(
@@ -405,23 +456,39 @@ class DefaultDownloadRepository @Inject constructor(
         }
     }
 
-    private suspend fun persistPartialProgress(
-        task: DownloadTaskEntity,
-        partFile: File,
-        downloaded: Long,
-        total: Long,
-        etag: String?,
-        lastModified: String?,
-    ) {
+    private fun isExpiredUrlResponse(code: Int): Boolean = code == 401 || code == 403 || code == 410
+
+    private suspend fun persistPartialProgress(task: DownloadTaskEntity, state: DownloadAttempt) {
         withContext(NonCancellable) {
-            val actual = if (partFile.exists()) partFile.length() else downloaded
+            val actual = if (state.partFile.exists()) state.partFile.length() else state.downloaded
             try {
-                dao.updateProgress(task.id, actual, total, etag, lastModified, clock.nowEpochMs())
+                dao.updateProgress(task.id, actual, state.total, state.etag, state.lastModified, clock.nowEpochMs())
             } catch (_: Exception) {
                 // Progress persistence is best effort on cancellation/error paths.
             }
         }
     }
+
+    private class DownloadAttempt(
+        val partFile: File,
+        val finalFile: File,
+    ) {
+        var downloaded: Long = 0L
+        var total: Long = -1L
+        var etag: String? = null
+        var lastModified: String? = null
+        var reResolved: Boolean = false
+        var restartedAfter416: Boolean = false
+        var restartedAfterEtagChange: Boolean = false
+        var lastPersistedBytes: Long = 0L
+        var lastPersistedUptime: Long = 0L
+    }
+
+    private enum class AttemptResult {
+        RETRY,
+        COMPLETED,
+    }
+
 
     private fun partFile(task: DownloadTaskEntity): File =
         File(File(downloadsRoot, task.id), "${safeDownloadFileName(task.path)}.part")
