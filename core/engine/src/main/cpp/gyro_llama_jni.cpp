@@ -31,14 +31,12 @@ void log_i(const char* message) {
 
 void llama_log_callback(ggml_log_level level, const char* text, void* /* user_data */) {
     if (text == nullptr) return;
-    int priority = ANDROID_LOG_DEBUG;
-    switch (level) {
-        case GGML_LOG_LEVEL_ERROR: priority = ANDROID_LOG_ERROR; break;
-        case GGML_LOG_LEVEL_WARN:  priority = ANDROID_LOG_WARN;  break;
-        case GGML_LOG_LEVEL_INFO:  priority = ANDROID_LOG_DEBUG; break;
-        default:                   priority = ANDROID_LOG_VERBOSE; break;
+    // Keep failure diagnostics in logcat without dumping the verbose per-layer/per-tensor trace.
+    if (level == GGML_LOG_LEVEL_ERROR) {
+        __android_log_write(ANDROID_LOG_ERROR, kTag, text);
+    } else if (level == GGML_LOG_LEVEL_WARN) {
+        __android_log_write(ANDROID_LOG_WARN, kTag, text);
     }
-    __android_log_write(priority, kTag, text);
 }
 
 std::string jstring_to_utf8(JNIEnv* env, jstring value) {
