@@ -7,7 +7,6 @@ import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.SrtFormatter
 import dev.gyro.engine.api.AudioExtractResult
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlin.math.abs
 
 /**
  * 后端无关的 AI 实时翻译字幕核心编排器：
@@ -50,6 +51,7 @@ class LiveSubtitleOrchestrator(
         const val MIN_CUE_DISPLAY_MS = 1_200L
         const val CUE_GAP_MS = 50L
         const val EXTRACT_RETRY_BACKOFF_MS = 500L
+        val TRANSLATION_RETRY_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -252,32 +254,43 @@ class LiveSubtitleOrchestrator(
 
     // Recover untranslated cached cues as well as newly recognized ones. Translation runs
     // independently of audio analysis and may finish after the playhead has moved.
-    private suspend fun runTranslationWorker(context: LookaheadContext, signals: Channel<Unit>) {
-        val target = context.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return
-        val translator = context.translationEngine?.takeIf { it.isAvailable() } ?: return
+    private suspend fun runTranslationWorker(context: LookaheadContext, signals: Channel<Unit>) = coroutineScope {
+        val target = context.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return@coroutineScope
+        val translator = context.translationEngine?.takeIf { it.isAvailable() } ?: return@coroutineScope
         val failures = mutableMapOf<Pair<Long, String>, Int>()
+        val waiting = mutableSetOf<Pair<Long, String>>()
+        val retryReady = Channel<Pair<Long, String>>(Channel.UNLIMITED)
         var firstRequest = true
+        var batchesSincePast = 0
         while (sessionEpoch.get() == context.epoch) {
+            while (true) {
+                val ready = retryReady.tryReceive().getOrNull() ?: break
+                waiting.remove(ready)
+            }
             val playhead = playheadMs
-            val pending = cache.snapshotCommittedCues()
+            val eligible = cache.snapshotCommittedCues()
                 .filter {
                     it.translatedText.isNullOrBlank() &&
                         SubtitleTextPreprocessor.isTranslatable(it.originalText) &&
-                        (failures[it.startMs to it.originalText] ?: 0) < 2
+                        (it.startMs to it.originalText) !in waiting
                 }
-                .sortedWith(compareBy<LiveSubtitleCue> { if (it.endMs > playhead) 0 else 1 }.thenBy { it.startMs })
-                .let { ordered ->
-                    val first = ordered.firstOrNull()
-                    if (first == null) emptyList() else ordered
-                        .takeWhile { abs(it.startMs - first.startMs) < context.config.chunkDurationMs.coerceAtLeast(1L) }
-                        .take(
-                            if (firstRequest && translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) 1 else 3,
-                        )
+            if (eligible.isEmpty()) {
+                val closed = select<Boolean> {
+                    signals.onReceiveCatching { it.isClosed }
+                    retryReady.onReceive { ready ->
+                        waiting.remove(ready)
+                        false
+                    }
                 }
-            if (pending.isEmpty()) {
-                if (signals.receiveCatching().isClosed) return
+                if (closed) return@coroutineScope
                 continue
             }
+            // Give overdue lines a turn while keeping the current and upcoming lines first.
+            val (pending, usePast) = selectTranslationBatch(
+                eligible, playhead, batchesSincePast, context.config.chunkDurationMs,
+                if (firstRequest && translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) 1 else 3,
+            )
+            batchesSincePast = if (usePast) 0 else batchesSincePast + 1
             firstRequest = false
             val history = cache.recentCommittedBefore(
                 pending.first().startMs, context.config.contextWindowLines,
@@ -292,24 +305,53 @@ class LiveSubtitleOrchestrator(
                 onLog("translation failed: ${t::class.simpleName}: ${t.message}")
                 emptyList()
             }
-            if (sessionEpoch.get() != context.epoch) return
+            if (sessionEpoch.get() != context.epoch) return@coroutineScope
             val successful = translated.filter { !it.translatedText.isNullOrBlank() }
             val changed = cache.applyTranslations(successful)
             if (changed > 0) {
                 publishRunningState(context.transcriptionEngine)
                 onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
             }
-            val successKeys = successful.map { it.startMs to it.originalText }.toSet()
-            var retry = false
-            for (cue in pending) {
-                val key = cue.startMs to cue.originalText
-                if (key !in successKeys) {
-                    val count = (failures[key] ?: 0) + 1
-                    failures[key] = count
-                    if (count < 2) retry = true
+            scheduleTranslationRetries(pending, successful, failures, waiting, retryReady, this)
+        }
+    }
+
+    private fun selectTranslationBatch(
+        eligible: List<LiveSubtitleCue>,
+        playhead: Long,
+        batchesSincePast: Int,
+        durationMs: Long,
+        batchSize: Int,
+    ): Pair<List<LiveSubtitleCue>, Boolean> {
+        val (upcoming, past) = eligible.partition { it.endMs > playhead }
+        val usePast = past.isNotEmpty() && (upcoming.isEmpty() || batchesSincePast >= 3)
+        val ordered = (if (usePast) past else upcoming).sortedBy { it.startMs }
+        val first = ordered.first()
+        return ordered.takeWhile { it.startMs - first.startMs < durationMs.coerceAtLeast(1L) }
+            .take(batchSize) to usePast
+    }
+
+    private fun scheduleTranslationRetries(
+        pending: List<LiveSubtitleCue>,
+        successful: List<LiveSubtitleCue>,
+        failures: MutableMap<Pair<Long, String>, Int>,
+        waiting: MutableSet<Pair<Long, String>>,
+        retryReady: Channel<Pair<Long, String>>,
+        scope: CoroutineScope,
+    ) {
+        val successKeys = successful.map { it.startMs to it.originalText }.toSet()
+        for (cue in pending) {
+            val key = cue.startMs to cue.originalText
+            if (key in successKeys) {
+                failures.remove(key)
+            } else if (waiting.add(key)) {
+                val count = ((failures[key] ?: 0) + 1).coerceAtMost(TRANSLATION_RETRY_DELAYS_MS.size)
+                failures[key] = count
+                scope.launch {
+                    delay(TRANSLATION_RETRY_DELAYS_MS[count - 1])
+                    retryReady.send(key)
                 }
             }
-            if (retry) delay(100L)
         }
     }
 

@@ -23,6 +23,50 @@ import org.junit.Test
 class LiveSubtitleOrchestratorTest {
 
     @Test
+    fun translationRetriesAfterMultipleFailuresWithoutLosingOriginal() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        var attempts = 0
+        val feeder = object : LookaheadAudioFeeder {
+            override suspend fun readSegment(
+                mediaUri: String,
+                audioTrackIndex: Int?,
+                fromMs: Long,
+                maxDurationMs: Long,
+            ): AudioPcmSegment? = null
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "fake-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                emptyList<LiveSubtitleCue>()
+        }
+        val translator = object : SubtitleTranslationEngine {
+            override val id = "retry-translator"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun translate(
+                cues: List<LiveSubtitleCue>,
+                contextHistory: List<LiveSubtitleCue>,
+                targetLanguage: String,
+            ): List<LiveSubtitleCue> {
+                attempts++
+                if (attempts < 4) error("temporary failure")
+                return cues.map { it.copy(translatedText = "译文") }
+            }
+        }
+        val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
+        orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
+        orchestrator.hydrate(listOf(LiveSubtitleCue(0L, 1_000L, "source")), listOf(0L to 1_000L))
+        advanceUntilIdle()
+        assertEquals(4, attempts)
+        assertEquals("source", orchestrator.snapshotCues().single().originalText)
+        assertEquals("译文", orchestrator.snapshotCues().single().translatedText)
+        workerScope.cancel()
+    }
+
+    @Test
     fun lookaheadPipeline_prefetchesWindowTranslatesWithContextAndHitsCacheOnBackSeek() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
