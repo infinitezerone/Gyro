@@ -13,10 +13,13 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.gyro.core.data.repository.FavoritesRepository
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.M3uImportRepository
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.model.FavoriteNode
+import dev.gyro.core.model.RemoteUri
 import dev.gyro.core.model.StreamUrlParser
+import dev.gyro.core.model.VideoFileTypes
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +29,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Direct HTTP(S) files and playable remote-source files can be queued; local files cannot. */
+internal fun FavoriteNode.isDownloadableCollectionItem(): Boolean {
+    if (isFolder) return false
+    val uri = targetUri
+    if (StreamUrlParser.isDirectFileDownloadUrl(uri)) return true
+    val remotePath = RemoteUri.path(uri) ?: return false
+    return VideoFileTypes.isPlayableVideo(remotePath.substringAfterLast('/'))
+}
 
 sealed interface CollectionDetailEvent {
     data class ShowMessage(val message: String) : CollectionDetailEvent
@@ -46,6 +58,7 @@ class CollectionDetailViewModel @AssistedInject constructor(
     private val favoritesRepository: FavoritesRepository,
     private val m3uImportRepository: M3uImportRepository,
     private val settingsRepository: SettingsRepository,
+    private val downloadRepository: DownloadRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -126,6 +139,47 @@ class CollectionDetailViewModel @AssistedInject constructor(
             val added = runCatching { importLink(parsed.url) }.getOrDefault(0)
             emitImportResult(added)
         }
+    }
+
+    /** Whether this collection shortcut points at a fetchable single video (not a folder/HLS). */
+    fun canDownload(node: FavoriteNode): Boolean = node.isDownloadableCollectionItem()
+
+    /** Queue the collection item as a download without changing the shortcut itself. */
+    fun download(node: FavoriteNode) {
+        if (!canDownload(node)) return
+        viewModelScope.launch {
+            val result = runCatching { enqueueDownload(node) }
+            val message = if (result.isSuccess) {
+                context.getString(dev.gyro.core.designsystem.R.string.download_queued_message)
+            } else {
+                context.getString(dev.gyro.core.designsystem.R.string.download_enqueue_failed_message)
+            }
+            _events.send(CollectionDetailEvent.ShowMessage(message))
+        }
+    }
+
+    private suspend fun enqueueDownload(node: FavoriteNode) {
+        val uri = node.targetUri
+        if (StreamUrlParser.isDirectFileDownloadUrl(uri)) {
+            downloadRepository.enqueueUrl(
+                url = uri,
+                displayName = node.title,
+                totalBytes = -1L,
+            )
+            return
+        }
+        val type = RemoteUri.type(uri) ?: error("Unsupported collection download URI")
+        val sourceId = RemoteUri.sourceId(uri) ?: error("Missing remote source id")
+        val path = RemoteUri.path(uri) ?: error("Missing remote path")
+        require(VideoFileTypes.isPlayableVideo(path.substringAfterLast('/'))) {
+            "Not a playable remote video"
+        }
+        downloadRepository.enqueue(
+            sourceId = sourceId,
+            sourceType = type,
+            path = path,
+            totalBytes = -1L,
+        )
     }
 
     private suspend fun importFile(uri: Uri): Int {

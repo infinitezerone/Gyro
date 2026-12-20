@@ -924,5 +924,6 @@
     <string name="downloads_delete_confirm">Delete</string>
     <string name="download_action">Download</string>
     <string name="download_queued_message">Added to downloads</string>
+    <string name="download_enqueue_failed_message">Couldn\'t add to downloads</string>
 
 </resources>
