@@ -38,6 +38,13 @@ interface DownloadRepository {
      */
     suspend fun recoverInterrupted(): Int
 
+    /**
+     * Same DOWNLOADING -> QUEUED recovery as [recoverInterrupted], but never asks the platform
+     * scheduler for a runner. Used by an already-running service/job before it drains the queue,
+     * so recovery cannot re-enter the scheduler that started it.
+     */
+    suspend fun requeueInterrupted(): Int
+
     suspend fun hasActiveDownloads(): Boolean
 
     /** Drain QUEUED tasks in FIFO order. Safe to call more than once; concurrent calls serialize. */
@@ -46,4 +53,3 @@ interface DownloadRepository {
     /** Abort the in-flight transfer without changing its durable status (used on service teardown). */
     fun abortActive()
 }
-

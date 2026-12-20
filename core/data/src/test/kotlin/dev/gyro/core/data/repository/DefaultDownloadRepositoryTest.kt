@@ -241,6 +241,18 @@ class DefaultDownloadRepositoryTest {
     }
 
     @Test
+    fun requeueInterrupted_requeuesWithoutSchedulingAnotherRunner() = runBlocking {
+        val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
+        dao.rows.value = dao.rows.value.map { it.copy(status = DownloadStatus.DOWNLOADING.name) }
+
+        val recovered = repository.requeueInterrupted()
+
+        assertEquals(1, recovered)
+        assertEquals(DownloadStatus.QUEUED.name, dao.rows.value.single().status)
+        assertEquals(1, launchCount)
+    }
+
+    @Test
     fun remove_deletesRowAndTaskDirectory() = runBlocking {
         val queued = repository.enqueue("src-1", RemoteSourceType.WEBDAV, "/Movies/movie.bin", 100L)
         val dir = File(filesDir, "offline_downloads/" + queued.id)

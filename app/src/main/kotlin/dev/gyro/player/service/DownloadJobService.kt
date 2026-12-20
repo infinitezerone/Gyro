@@ -68,7 +68,7 @@ class DownloadJobService : JobService() {
         }
         worker = serviceScope.launch {
             try {
-                repository.recoverInterrupted()
+                repository.requeueInterrupted()
                 while (isActive) {
                     repository.runPending()
                     if (!repository.hasActiveDownloads()) {

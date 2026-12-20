@@ -162,6 +162,11 @@ class DefaultDownloadRepository @Inject constructor(
         count
     }
 
+    override suspend fun requeueInterrupted(): Int = withContext(ioDispatcher) {
+        if (queueRunning) return@withContext 0
+        dao.recoverInterrupted(clock.nowEpochMs())
+    }
+
     override suspend fun hasActiveDownloads(): Boolean = withContext(ioDispatcher) {
         dao.activeCount() > 0
     }
