@@ -118,7 +118,6 @@ fun HomeTopBar(
                     )
                     GyroFloatingMenuItem(
                         label = stringResource(R.string.downloads_title),
-                        leadingIcon = GyroIcons.ArrowDownward,
                         onClick = {
                             showOverflowMenu = false
                             onOpenDownloads()
