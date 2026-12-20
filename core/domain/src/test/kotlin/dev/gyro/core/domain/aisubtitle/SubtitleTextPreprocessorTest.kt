@@ -202,6 +202,48 @@ class SubtitleTextPreprocessorTest {
         assertEquals("再见", batch[1].translatedText)
     }
 
+    @Test
+    fun localBatchReturnsPartialResultsWithoutBlockingOnMissingLines() = runTest {
+        val modelFile = File.createTempFile("hy_mt3_partial", ".gguf").apply { deleteOnExit() }
+        var calls = 0
+        val runtime = object : OnDeviceTranslationRuntime {
+            override fun generate(
+                modelPath: String,
+                prompt: String,
+                maxTokens: Int,
+                temperature: Float,
+                topP: Float,
+                topK: Int,
+                repeatPenalty: Float,
+            ): String {
+                calls++
+                return "1. 你好"
+            }
+            override fun cancel() = Unit
+            override fun release() = Unit
+        }
+        val engine = OnDeviceHyMt3TranslationEngine(
+            runtime, FakeTranslationModelManager(modelFile),
+            { AiSubtitleSettings(translationEnabled = true, translationBackendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL) },
+        )
+        val result = engine.translate(
+            listOf(LiveSubtitleCue(0, 1000, "hello"), LiveSubtitleCue(1000, 2000, "goodbye")),
+            emptyList(), "zh",
+        )
+        assertEquals(1, calls)
+        assertEquals("你好", result[0].translatedText)
+        assertEquals(null, result[1].translatedText)
+    }
+
+    @Test
+    fun localBackgroundKeepsRecentHistoryWithinBudget() {
+        val history = (0..9).map { LiveSubtitleCue(it * 1000L, (it + 1) * 1000L, "source$it " + "a".repeat(150), "译".repeat(150)) }
+        val background = HyMt3PromptBuilder.buildBackground("A title", history)
+        assertTrue(background.length <= 500)
+        assertTrue(background.contains("source9"))
+        assertFalse(background.contains("source0"))
+    }
+
     private class FakeTranslationModelManager(
         private val modelFile: File,
     ) : AiSubtitleModelManager {

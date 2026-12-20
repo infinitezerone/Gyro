@@ -98,21 +98,29 @@ class OnDeviceHyMt3TranslationEngine(
                     maxTokens = maxTokensForBatch(request),
                 )
                 val results = HyMt3PromptBuilder.parseBatch(raw, request.size).toMutableMap()
-                request.forEachIndexed { index, cue ->
+                // Publish partial results immediately. If the batch format is unusable,
+                // translate one line so repeated batch failures still make progress.
+                if (results.isEmpty()) {
+                    val index = 0
+                    val cue = request[index]
                     coroutineContext.ensureActive()
-                    if (!results.containsKey(index)) {
-                        val singlePrompt = HyMt3PromptBuilder.buildSingle(
-                            sourceText = cue.originalText,
-                            targetLanguage = targetName,
-                            background = background,
-                        )
-                        val singleRaw = activeRuntime.generate(
-                            modelPath = modelFile.absolutePath,
-                            prompt = singlePrompt,
-                            maxTokens = maxTokensFor(cue.originalText),
-                        )
-                        val cleaned = HyMt3PromptBuilder.cleanOutput(singleRaw)
-                        if (cleaned.isNotEmpty()) results[index] = cleaned
+                    try {
+                            val singlePrompt = HyMt3PromptBuilder.buildSingle(
+                                sourceText = cue.originalText,
+                                targetLanguage = targetName,
+                                background = background,
+                            )
+                            val singleRaw = activeRuntime.generate(
+                                modelPath = modelFile.absolutePath,
+                                prompt = singlePrompt,
+                                maxTokens = maxTokensFor(cue.originalText),
+                            )
+                            val cleaned = HyMt3PromptBuilder.cleanOutput(singleRaw)
+                            if (cleaned.isNotEmpty()) results[index] = cleaned
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        onLog("local translation line $index failed: ${t::class.simpleName}: ${t.message}")
                     }
                 }
                 results
@@ -263,7 +271,8 @@ internal object HyMt3PromptBuilder {
     private const val BOS = "<｜hy_begin▁of▁sentence｜>"
     private const val USER = "<｜hy_User｜>"
     private const val ASSISTANT = "<｜hy_Assistant｜>"
-    private const val MAX_BACKGROUND_CHARS = 1_200
+    private const val MAX_BACKGROUND_CHARS = 500
+    private const val MAX_HISTORY_TEXT_CHARS = 120
     private val codeFenceRegex = Regex("""^```[a-zA-Z0-9_-]*\s*|\s*```$""")
     private val prefixRegex = Regex(
         """^(?:译文|翻译|翻译结果|translation|translated(?:\s+text)?)\s*[:：]\s*""",
@@ -275,20 +284,24 @@ internal object HyMt3PromptBuilder {
     fun buildBackground(mediaTitle: String?, contextHistory: List<LiveSubtitleCue>): String {
         val parts = mutableListOf<String>()
         SubtitleTextPreprocessor.sanitizeMediaTitle(mediaTitle)?.let { parts += "作品标题：$it" }
-        val history = contextHistory.filter { it.originalText.isNotBlank() }
-        if (history.isNotEmpty()) {
-            val lines = history.map { cue ->
-                val original = cue.originalText.trim()
-                val translated = cue.translatedText?.trim()?.takeIf { it.isNotEmpty() }
-                if (translated != null) {
-                    "原文：$original\n译文：$translated"
-                } else {
-                    "原文：$original"
-                }
-            }.joinToString("\n")
-            parts += "前文台词：\n$lines"
+        val lines = contextHistory.asReversed().filter { it.originalText.isNotBlank() }.map { cue ->
+            val original = cue.originalText.trim().take(MAX_HISTORY_TEXT_CHARS)
+            val translated = cue.translatedText?.trim()?.take(MAX_HISTORY_TEXT_CHARS)?.takeIf { it.isNotEmpty() }
+            if (translated != null) {
+                "原文：$original\n译文：$translated"
+            } else {
+                "原文：$original"
+            }
         }
-        return parts.joinToString("\n").take(MAX_BACKGROUND_CHARS)
+        val selected = mutableListOf<String>()
+        var used = parts.sumOf { it.length + 1 } + "前文台词：\n".length
+        for (line in lines) {
+            if (used + line.length + 1 > MAX_BACKGROUND_CHARS) break
+            selected.add(line)
+            used += line.length + 1
+        }
+        if (selected.isNotEmpty()) parts += "前文台词：\n" + selected.asReversed().joinToString("\n")
+        return parts.joinToString("\n")
     }
 
     fun buildSingle(sourceText: String, targetLanguage: String, background: String?): String {

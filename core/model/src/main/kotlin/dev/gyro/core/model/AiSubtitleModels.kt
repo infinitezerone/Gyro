@@ -61,7 +61,7 @@ data class AiSubtitleConfig(
     val targetLanguage: String? = null,
     val lookaheadWindowMs: Long = 25_000L,
     val chunkDurationMs: Long = 15_000L,
-    val contextWindowLines: Int = 3,
+    val contextWindowLines: Int = 2,
 )
 
 /**
@@ -83,7 +83,7 @@ data class AiSubtitleSettings(
     val targetLanguage: String = "zh-CN",
     val lookaheadWindowMs: Long = 25_000L,
     val chunkDurationMs: Long = 15_000L,
-    val contextWindowLines: Int = 3,
+    val contextWindowLines: Int = 2,
     val showBilingual: Boolean = true,
     val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
     val useSileroVad: Boolean = true,
