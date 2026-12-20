@@ -895,4 +895,11 @@
     <string name="danmaku_appsecret_label">AppSecret</string>
     <string name="danmaku_summary_count_fmt">%1$d items</string>
 
+    <!-- Offline downloads -->
+    <string name="download_notification_title">Download tasks</string>
+    <string name="download_notification_preparing">Preparing download…</string>
+    <string name="download_notification_progress_fmt">%1$s · %2$d%%</string>
+    <string name="download_notification_queued_fmt">Waiting: %1$s</string>
+    <string name="download_notification_channel_name">Offline downloads</string>
+
 </resources>

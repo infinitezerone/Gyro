@@ -21,6 +21,12 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks WHERE status = :status ORDER BY createdAtMs ASC LIMIT 1")
     suspend fun nextByStatus(status: String): DownloadTaskEntity?
 
+    @Query(
+        "UPDATE download_tasks SET status = 'DOWNLOADING', errorMessage = NULL, updatedAtMs = :now " +
+            "WHERE id = :id AND status = 'QUEUED'"
+    )
+    suspend fun claimQueued(id: String, now: Long): Int
+
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING')")
     suspend fun activeCount(): Int
 
@@ -47,14 +53,27 @@ interface DownloadTaskDao {
     )
 
     @Query(
-        "UPDATE download_tasks SET status = 'COMPLETED', downloadedBytes = totalBytes, " +
-            "localPath = :localPath, errorMessage = NULL, completedAtMs = :now, updatedAtMs = :now " +
+        "UPDATE download_tasks SET status = 'COMPLETED', totalBytes = :totalBytes, " +
+            "downloadedBytes = :downloadedBytes, localPath = :localPath, errorMessage = NULL, " +
+            "completedAtMs = :now, updatedAtMs = :now " +
             "WHERE id = :id"
     )
-    suspend fun markCompleted(id: String, localPath: String, now: Long)
+    suspend fun markCompleted(
+        id: String,
+        totalBytes: Long,
+        downloadedBytes: Long,
+        localPath: String,
+        now: Long,
+    )
 
-    @Query("UPDATE download_tasks SET status = 'QUEUED', errorMessage = NULL, updatedAtMs = :now WHERE id = :id")
+    @Query(
+        "UPDATE download_tasks SET status = 'QUEUED', errorMessage = NULL, completedAtMs = NULL, " +
+            "updatedAtMs = :now WHERE id = :id"
+    )
     suspend fun requeue(id: String, now: Long)
+
+    @Query("UPDATE download_tasks SET downloadedBytes = :downloadedBytes, updatedAtMs = :now WHERE id = :id")
+    suspend fun updateDownloadedBytes(id: String, downloadedBytes: Long, now: Long)
 
     @Query("UPDATE download_tasks SET status = 'QUEUED', updatedAtMs = :now WHERE status = 'DOWNLOADING'")
     suspend fun recoverInterrupted(now: Long): Int

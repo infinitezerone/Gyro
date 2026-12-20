@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.gyro.core.database.GyroDatabase
 import dev.gyro.core.database.dao.BackupDao
 import dev.gyro.core.database.dao.DanmakuBindingDao
+import dev.gyro.core.database.dao.DownloadTaskDao
 import dev.gyro.core.database.dao.FavoriteNodeDao
 import dev.gyro.core.database.dao.MediaItemDao
 import dev.gyro.core.database.dao.MediaSyncStateDao
@@ -61,6 +62,11 @@ object DatabaseModule {
     fun provideDanmakuBindingDao(
         database: GyroDatabase,
     ): DanmakuBindingDao = database.danmakuBindingDao()
+
+    @Provides
+    fun provideDownloadTaskDao(
+        database: GyroDatabase,
+    ): DownloadTaskDao = database.downloadTaskDao()
 
     @Provides
     fun provideBackupDao(

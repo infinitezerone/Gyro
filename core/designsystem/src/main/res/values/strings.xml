@@ -904,4 +904,11 @@
     <string name="danmaku_appsecret_label">AppSecret</string>
     <string name="danmaku_summary_count_fmt">%1$d 条</string>
 
+    <!-- Offline downloads -->
+    <string name="download_notification_title">下载任务</string>
+    <string name="download_notification_preparing">准备下载…</string>
+    <string name="download_notification_progress_fmt">%1$s · %2$d%%</string>
+    <string name="download_notification_queued_fmt">等待下载：%1$s</string>
+    <string name="download_notification_channel_name">离线下载</string>
+
 </resources>

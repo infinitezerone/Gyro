@@ -10,11 +10,15 @@ import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DanmakuRepository
+import dev.gyro.core.data.download.DownloadSourceResolver
+import dev.gyro.core.data.download.RemoteDownloadSourceResolver
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.DiagnosticLogRepository
 import dev.gyro.core.data.repository.DefaultAppCacheRepository
 import dev.gyro.core.data.repository.DefaultCustomFolderRepository
 import dev.gyro.core.data.repository.DefaultDanmakuRepository
 import dev.gyro.core.data.repository.DefaultDiagnosticLogRepository
+import dev.gyro.core.data.repository.DefaultDownloadRepository
 import dev.gyro.core.data.repository.DefaultExternalSubtitleStore
 import dev.gyro.core.data.repository.DefaultFavoritesRepository
 import dev.gyro.core.data.repository.DefaultM3uImportRepository
@@ -61,6 +65,18 @@ interface DataModule {
     fun bindThumbnailRepository(
         impl: DefaultThumbnailRepository,
     ): ThumbnailRepository
+
+    @Binds
+    @Singleton
+    fun bindDownloadRepository(
+        impl: DefaultDownloadRepository,
+    ): DownloadRepository
+
+    @Binds
+    @Singleton
+    fun bindDownloadSourceResolver(
+        impl: RemoteDownloadSourceResolver,
+    ): DownloadSourceResolver
 
     @Binds
     @Singleton
