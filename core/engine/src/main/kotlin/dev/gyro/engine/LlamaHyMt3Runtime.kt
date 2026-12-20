@@ -1,0 +1,75 @@
+package dev.gyro.engine
+
+import dev.gyro.engine.api.OnDeviceTranslationRuntime
+
+/**
+ * Hy-MT3 2bit GGUF 的 llama.cpp JNI 桥接。
+ * 注意：2bit 模型使用 Q2_0C 量化，需要带 llama.cpp PR #19357 的原生库。
+ */
+internal object GyroLlamaNative {
+    @Volatile
+    private var loaded = false
+
+    @Synchronized
+    fun ensureLoaded(): Boolean {
+        if (loaded) return true
+        loaded = runCatching {
+            System.loadLibrary("gyro_llama")
+            true
+        }.getOrDefault(false)
+        return loaded
+    }
+
+    fun isLoaded(): Boolean = ensureLoaded()
+
+    external fun nativeGenerate(
+        modelPath: String,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        topP: Float,
+        topK: Int,
+        repeatPenalty: Float,
+    ): String
+
+    external fun nativeCancel()
+
+    external fun nativeRelease()
+}
+
+class LlamaHyMt3Runtime : OnDeviceTranslationRuntime {
+    override fun isAvailable(): Boolean = GyroLlamaNative.isLoaded()
+
+    override fun generate(
+        modelPath: String,
+        prompt: String,
+        maxTokens: Int,
+        temperature: Float,
+        topP: Float,
+        topK: Int,
+        repeatPenalty: Float,
+    ): String {
+        check(GyroLlamaNative.isLoaded()) { "gyro_llama native library is unavailable" }
+        return GyroLlamaNative.nativeGenerate(
+            modelPath = modelPath,
+            prompt = prompt,
+            maxTokens = maxTokens,
+            temperature = temperature,
+            topP = topP,
+            topK = topK,
+            repeatPenalty = repeatPenalty,
+        )
+    }
+
+    override fun cancel() {
+        if (GyroLlamaNative.isLoaded()) {
+            runCatching { GyroLlamaNative.nativeCancel() }
+        }
+    }
+
+    override fun release() {
+        if (GyroLlamaNative.isLoaded()) {
+            runCatching { GyroLlamaNative.nativeRelease() }
+        }
+    }
+}

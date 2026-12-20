@@ -985,6 +985,10 @@
     <string name="ai_subtitle_source_lang_label">Source language (auto to detect)</string>
     <string name="ai_subtitle_target_lang_label">Target language (e.g. zh-CN / en / ja)</string>
     <string name="ai_subtitle_translation_override_hint">Leave blank to reuse ASR Base URL and API Key</string>
+    <string name="ai_subtitle_translation_backend_cloud">Cloud (OpenAI-compatible)</string>
+    <string name="ai_subtitle_translation_backend_local">On-device Hy-MT3 2bit</string>
+    <string name="ai_subtitle_translation_local_models_section">On-device translation models</string>
+    <string name="ai_subtitle_translation_local_note">Hy-MT3 1.8B 2bit supports 102 languages and needs about 573 MB offline; 8 GB+ RAM recommended.</string>
     <string name="ai_subtitle_test_connection">Test API connection</string>
     <string name="ai_subtitle_test_testing">Testing connection…</string>
     <string name="ai_subtitle_test_success_fmt">Connected (%1$d models found)</string>

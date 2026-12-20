@@ -395,6 +395,7 @@ class PlayerViewModel @Inject constructor(
                 ) { uri, snapshot, timePosMs, currentSettings ->
                     AiSubtitleSyncInput(
                         mediaUri = uri?.toString(),
+                        mediaTitle = snapshot.mediaTitle,
                         audioTrackIndex = snapshot.tracks.firstOrNull {
                             it.type == TrackType.AUDIO && it.isSelected
                         }?.id,
@@ -423,6 +424,7 @@ class PlayerViewModel @Inject constructor(
                         positionMs = input.positionMs,
                         isActivePlayback = readyUri != null && readyUri == currentUri,
                         settings = input.settings,
+                        mediaTitle = input.mediaTitle,
                     )
                 }
             }
@@ -431,6 +433,7 @@ class PlayerViewModel @Inject constructor(
 
     private data class AiSubtitleSyncInput(
         val mediaUri: String?,
+        val mediaTitle: String?,
         val audioTrackIndex: Int?,
         val positionMs: Long,
         val playbackState: PlaybackState,

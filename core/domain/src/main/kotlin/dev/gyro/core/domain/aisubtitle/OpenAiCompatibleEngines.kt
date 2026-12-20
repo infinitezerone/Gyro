@@ -63,6 +63,13 @@ class OpenAiCompatibleTranslationEngine(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
+    ): List<LiveSubtitleCue> = translateWithContext(cues, contextHistory, targetLanguage, mediaTitle = null)
+
+    override suspend fun translateWithContext(
+        cues: List<LiveSubtitleCue>,
+        contextHistory: List<LiveSubtitleCue>,
+        targetLanguage: String,
+        mediaTitle: String?,
     ): List<LiveSubtitleCue> {
         val settings = settingsProvider().sanitized()
         return client.translate(
@@ -72,6 +79,7 @@ class OpenAiCompatibleTranslationEngine(
             cues = cues,
             contextHistory = contextHistory,
             targetLanguage = targetLanguage,
+            mediaTitle = mediaTitle,
         )
     }
 }

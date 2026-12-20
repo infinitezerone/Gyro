@@ -7,6 +7,8 @@ import dev.gyro.core.common.dispatcher.GyroDispatchers
 import dev.gyro.core.model.OnDeviceAsrModelCatalog
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
+import dev.gyro.core.model.OnDeviceTranslationModelCatalog
+import dev.gyro.core.model.OnDeviceTranslationModelId
 import dev.gyro.core.network.di.BaseHttpClient
 import java.io.BufferedInputStream
 import java.io.File
@@ -40,9 +42,11 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
  */
 interface AiSubtitleModelManager {
     val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>
+    val translationModelStates: StateFlow<Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>>
     val sileroVadInstalled: StateFlow<Boolean>
 
     fun resolveInstalledModelDir(id: OnDeviceAsrModelId): File?
+    fun resolveInstalledTranslationModel(id: OnDeviceTranslationModelId): File?
     fun resolveSileroVadFile(): File?
 
     suspend fun downloadSileroVad(): Result<File>
@@ -50,6 +54,15 @@ interface AiSubtitleModelManager {
     fun cancelDownload(id: OnDeviceAsrModelId)
     suspend fun importLocalArchive(id: OnDeviceAsrModelId, archiveStream: InputStream): Result<File>
     suspend fun deleteModel(id: OnDeviceAsrModelId): Long
+
+    suspend fun downloadTranslationModel(id: OnDeviceTranslationModelId): Result<File>
+    fun cancelTranslationDownload(id: OnDeviceTranslationModelId)
+    suspend fun importLocalTranslationModel(
+        id: OnDeviceTranslationModelId,
+        fileStream: InputStream,
+    ): Result<File>
+    suspend fun deleteTranslationModel(id: OnDeviceTranslationModelId): Long
+
     suspend fun clearAll(): Long
     suspend fun measureUsage(): Pair<Long, Int>
 }
@@ -79,13 +92,20 @@ class DefaultAiSubtitleModelManager internal constructor(
         .build()
 
     private val vadMutex = Mutex()
+    private val translationMutex = Mutex()
     private val modelMutexes = ConcurrentHashMap<OnDeviceAsrModelId, Mutex>()
     private val activeCalls = ConcurrentHashMap<OnDeviceAsrModelId, Call>()
     private val cancelledFlags = ConcurrentHashMap<OnDeviceAsrModelId, AtomicBoolean>()
+    private val translationActiveCalls = ConcurrentHashMap<OnDeviceTranslationModelId, Call>()
+    private val translationCancelledFlags = ConcurrentHashMap<OnDeviceTranslationModelId, AtomicBoolean>()
 
     private val _modelStates = MutableStateFlow(scanAllStates())
     override val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>> =
         _modelStates.asStateFlow()
+
+    private val _translationModelStates = MutableStateFlow(scanTranslationStates())
+    override val translationModelStates: StateFlow<Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>> =
+        _translationModelStates.asStateFlow()
 
     private val _sileroVadInstalled = MutableStateFlow(resolveSileroVadFile() != null)
     override val sileroVadInstalled: StateFlow<Boolean> = _sileroVadInstalled.asStateFlow()
@@ -101,6 +121,11 @@ class DefaultAiSubtitleModelManager internal constructor(
         if (tenVad.isFile && tenVad.length() > MIN_VALID_VAD_BYTES) return tenVad
         val silero = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
         return silero.takeIf { it.isFile && it.length() > MIN_VALID_VAD_BYTES }
+    }
+
+    override fun resolveInstalledTranslationModel(id: OnDeviceTranslationModelId): File? {
+        val file = translationModelFile(id)
+        return file.takeIf { isValidGguf(it) }
     }
 
     override fun cancelDownload(id: OnDeviceAsrModelId) {
@@ -232,14 +257,123 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
+    override fun cancelTranslationDownload(id: OnDeviceTranslationModelId) {
+        translationCancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
+        translationActiveCalls[id]?.cancel()
+    }
+
+    override suspend fun downloadTranslationModel(
+        id: OnDeviceTranslationModelId,
+    ): Result<File> = withContext(ioDispatcher) {
+        translationMutex.withLock {
+            resolveInstalledTranslationModel(id)?.let { existing ->
+                updateTranslationState(id, OnDeviceModelInstallState.Installed(existing.length()))
+                return@withLock Result.success(existing)
+            }
+            val spec = OnDeviceTranslationModelCatalog.specFor(id)
+            rootDir.mkdirs()
+            val dir = translationDir(id).apply { mkdirs() }
+            val part = File(dir, "${spec.fileName}.part")
+            val finalFile = translationModelFile(id)
+            translationCancelledFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(false)
+            val existingBytes = if (part.isFile) part.length() else 0L
+            updateTranslationState(id, OnDeviceModelInstallState.Downloading(0f, existingBytes, 0L, 0L))
+            try {
+                downloadTranslationWithMirrorFallback(spec.candidateUrls, part, id) { downloaded, total, speed ->
+                    val progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                    updateTranslationState(id, OnDeviceModelInstallState.Downloading(progress, downloaded, total, speed))
+                }
+                throwIfTranslationCancelled(id)
+                if (!isValidGguf(part)) {
+                    part.delete()
+                    throw IOException("Downloaded file is not a valid GGUF model")
+                }
+                finalFile.delete()
+                if (!part.renameTo(finalFile)) {
+                    part.copyTo(finalFile, overwrite = true)
+                    part.delete()
+                }
+                updateTranslationState(id, OnDeviceModelInstallState.Installed(finalFile.length()))
+                Result.success(finalFile)
+            } catch (ce: CancellationException) {
+                updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
+                throw ce
+            } catch (t: Throwable) {
+                if (isTranslationCancelled(id)) {
+                    updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
+                    Result.failure(CancellationException("Download cancelled"))
+                } else {
+                    val reason = t.message ?: t::class.simpleName ?: "Download failed"
+                    updateTranslationState(id, OnDeviceModelInstallState.Failed(reason))
+                    Result.failure(t)
+                }
+            } finally {
+                translationActiveCalls.remove(id)
+            }
+        }
+    }
+
+    override suspend fun importLocalTranslationModel(
+        id: OnDeviceTranslationModelId,
+        fileStream: InputStream,
+    ): Result<File> = withContext(ioDispatcher) {
+        translationMutex.withLock {
+            val spec = OnDeviceTranslationModelCatalog.specFor(id)
+            rootDir.mkdirs()
+            val dir = translationDir(id).apply { mkdirs() }
+            val tempFile = File(dir, "${spec.fileName}.import.tmp")
+            val finalFile = translationModelFile(id)
+            try {
+                updateTranslationState(id, OnDeviceModelInstallState.Extracting)
+                fileStream.use { input -> copyStreamToFile(input, tempFile) }
+                if (!isValidGguf(tempFile)) {
+                    tempFile.delete()
+                    throw IOException("Selected file is not a valid GGUF model")
+                }
+                finalFile.delete()
+                if (!tempFile.renameTo(finalFile)) {
+                    tempFile.copyTo(finalFile, overwrite = true)
+                    tempFile.delete()
+                }
+                updateTranslationState(id, OnDeviceModelInstallState.Installed(finalFile.length()))
+                Result.success(finalFile)
+            } catch (ce: CancellationException) {
+                tempFile.delete()
+                updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
+                throw ce
+            } catch (t: Throwable) {
+                tempFile.delete()
+                val reason = t.message ?: t::class.simpleName ?: "Import failed"
+                updateTranslationState(id, OnDeviceModelInstallState.Failed(reason))
+                Result.failure(t)
+            }
+        }
+    }
+
+    override suspend fun deleteTranslationModel(id: OnDeviceTranslationModelId): Long =
+        withContext(ioDispatcher) {
+            cancelTranslationDownload(id)
+            translationMutex.withLock {
+                val dir = translationDir(id)
+                val freed = if (dir.exists()) dirSizeBytes(dir) else 0L
+                dir.deleteRecursively()
+                updateTranslationState(id, OnDeviceModelInstallState.NotInstalled)
+                freed
+            }
+        }
+
     override suspend fun clearAll(): Long = withContext(ioDispatcher) {
         OnDeviceAsrModelId.entries.forEach { cancelDownload(it) }
+        OnDeviceTranslationModelId.entries.forEach { cancelTranslationDownload(it) }
         vadMutex.withLock {
-            val before = measureUsageLocked().first
-            rootDir.deleteRecursively()
-            _sileroVadInstalled.value = false
-            _modelStates.value = OnDeviceAsrModelId.entries.associateWith { OnDeviceModelInstallState.NotInstalled }
-            before
+            translationMutex.withLock {
+                val before = measureUsageLocked().first
+                rootDir.deleteRecursively()
+                _sileroVadInstalled.value = false
+                _modelStates.value = OnDeviceAsrModelId.entries.associateWith { OnDeviceModelInstallState.NotInstalled }
+                _translationModelStates.value = OnDeviceTranslationModelId.entries.associateWith { OnDeviceModelInstallState.NotInstalled }
+                before
+            }
         }
     }
 
@@ -375,6 +509,114 @@ class DefaultAiSubtitleModelManager internal constructor(
         }
     }
 
+    private fun downloadTranslationWithMirrorFallback(
+        urls: List<String>,
+        destFile: File,
+        id: OnDeviceTranslationModelId,
+        onProgress: (Long, Long, Long) -> Unit,
+    ) {
+        var lastError: Throwable? = null
+        for (url in urls) {
+            throwIfTranslationCancelled(id)
+            try {
+                downloadTranslationSingleUrl(url, destFile, id, onProgress)
+                return
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (isTranslationCancelled(id)) {
+                    throw CancellationException("Download cancelled")
+                }
+                lastError = t
+            }
+        }
+        throw lastError ?: IOException("All download URLs failed")
+    }
+
+    private fun downloadTranslationSingleUrl(
+        url: String,
+        destFile: File,
+        id: OnDeviceTranslationModelId,
+        onProgress: (Long, Long, Long) -> Unit,
+    ) {
+        val existingBytes = if (destFile.isFile) destFile.length() else 0L
+        val requestBuilder = Request.Builder().url(url).get()
+        if (existingBytes > 0L) {
+            requestBuilder.header("Range", "bytes=$existingBytes-")
+        }
+        val call = downloadClient.newCall(requestBuilder.build())
+        translationActiveCalls[id] = call
+
+        call.execute().use { response ->
+            if (response.code == HTTP_RANGE_NOT_SATISFIABLE && existingBytes > 0L) {
+                destFile.delete()
+                downloadTranslationSingleUrl(url, destFile, id, onProgress)
+                return
+            }
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code} downloading $url")
+            }
+            val body = response.body ?: throw IOException("Empty response body for $url")
+            val append = response.code == HTTP_PARTIAL_CONTENT && existingBytes > 0L
+            val baseOffset = if (append) existingBytes else 0L
+            val contentLen = body.contentLength()
+            val total = if (contentLen > 0L) baseOffset + contentLen else -1L
+
+            streamToTranslationFile(
+                input = body.byteStream(),
+                destFile = destFile,
+                append = append,
+                baseOffset = baseOffset,
+                total = total,
+                id = id,
+                onProgress = onProgress,
+            )
+        }
+    }
+
+    private fun streamToTranslationFile(
+        input: InputStream,
+        destFile: File,
+        append: Boolean,
+        baseOffset: Long,
+        total: Long,
+        id: OnDeviceTranslationModelId,
+        onProgress: (Long, Long, Long) -> Unit,
+    ) {
+        input.use { stream ->
+            FileOutputStream(destFile, append).use { output ->
+                val buffer = ByteArray(DEFAULT_COPY_BUFFER_SIZE)
+                var downloaded = baseOffset
+                var windowBytes = 0L
+                var lastReportNs = System.nanoTime()
+                var lastSpeed = 0L
+
+                onProgress(downloaded, total, 0L)
+                var read = stream.read(buffer)
+                while (read >= 0) {
+                    throwIfTranslationCancelled(id)
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    windowBytes += read
+
+                    val nowNs = System.nanoTime()
+                    val elapsedNs = nowNs - lastReportNs
+                    if (elapsedNs >= PROGRESS_INTERVAL_NS) {
+                        lastSpeed = ((windowBytes * NANOS_PER_SECOND) / elapsedNs).coerceAtLeast(0L)
+                        onProgress(downloaded, total, lastSpeed)
+                        lastReportNs = nowNs
+                        windowBytes = 0L
+                    }
+                    read = stream.read(buffer)
+                }
+                onProgress(downloaded, total, lastSpeed)
+                if (total > 0L && downloaded < total) {
+                    throw IOException("Download incomplete: $downloaded/$total")
+                }
+            }
+        }
+    }
+
     private fun streamToFileWithSpeed(
         input: InputStream,
         destFile: File,
@@ -485,7 +727,8 @@ class DefaultAiSubtitleModelManager internal constructor(
 
     private fun measureUsageLocked(): Pair<Long, Int> {
         if (!rootDir.exists()) return 0L to 0
-        val installedModels = OnDeviceAsrModelId.entries.count { resolveInstalledModelDir(it) != null }
+        val installedModels = OnDeviceAsrModelId.entries.count { resolveInstalledModelDir(it) != null } +
+            OnDeviceTranslationModelId.entries.count { resolveInstalledTranslationModel(it) != null }
         val vadCount = if (resolveSileroVadFile() != null) 1 else 0
         return dirSizeBytes(rootDir) to (installedModels + vadCount)
     }
@@ -517,7 +760,54 @@ class DefaultAiSubtitleModelManager internal constructor(
         _modelStates.update { current -> current + (id to state) }
     }
 
+    private fun translationDir(id: OnDeviceTranslationModelId): File =
+        File(rootDir, "translation_${id.name.lowercase()}")
+
+    private fun translationModelFile(id: OnDeviceTranslationModelId): File =
+        File(translationDir(id), OnDeviceTranslationModelCatalog.specFor(id).fileName)
+
+    private fun isValidGguf(file: File): Boolean {
+        if (!file.isFile || file.length() < MIN_VALID_GGUF_BYTES) return false
+        return runCatching {
+            FileInputStream(file).use { input ->
+                val magic = ByteArray(4)
+                input.read(magic) == 4 &&
+                    magic[0] == 'G'.code.toByte() &&
+                    magic[1] == 'G'.code.toByte() &&
+                    magic[2] == 'U'.code.toByte() &&
+                    magic[3] == 'F'.code.toByte()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun scanTranslationStates(): Map<OnDeviceTranslationModelId, OnDeviceModelInstallState> =
+        OnDeviceTranslationModelId.entries.associateWith { id ->
+            val installed = resolveInstalledTranslationModel(id)
+            if (installed != null) {
+                OnDeviceModelInstallState.Installed(installed.length())
+            } else {
+                OnDeviceModelInstallState.NotInstalled
+            }
+        }
+
+    private fun updateTranslationState(
+        id: OnDeviceTranslationModelId,
+        state: OnDeviceModelInstallState,
+    ) {
+        _translationModelStates.update { current -> current + (id to state) }
+    }
+
+    private fun isTranslationCancelled(id: OnDeviceTranslationModelId): Boolean =
+        translationCancelledFlags[id]?.get() == true
+
+    private fun throwIfTranslationCancelled(id: OnDeviceTranslationModelId) {
+        if (isTranslationCancelled(id)) {
+            throw CancellationException("Download cancelled")
+        }
+    }
+
     private companion object {
+        const val MIN_VALID_GGUF_BYTES = 1L * 1024 * 1024
         const val MODELS_DIR_NAME = "ai_subtitle_models"
         const val MIN_VALID_VAD_BYTES = 100_000L
         const val DEFAULT_COPY_BUFFER_SIZE = 32 * 1024

@@ -68,6 +68,9 @@ class LiveSubtitleOrchestrator(
     private var activeConfig: AiSubtitleConfig = AiSubtitleConfig()
 
     @Volatile
+    private var activeMediaTitle: String? = null
+
+    @Volatile
     private var activeTranscription: SpeechTranscriptionEngine? = null
 
     @Volatile
@@ -86,6 +89,7 @@ class LiveSubtitleOrchestrator(
         config: AiSubtitleConfig = AiSubtitleConfig(),
         audioTrackIndex: Int? = null,
         initialPositionMs: Long = 0L,
+        mediaTitle: String? = null,
     ) {
         val epoch = sessionEpoch.incrementAndGet()
         lookaheadJob?.cancel()
@@ -95,6 +99,7 @@ class LiveSubtitleOrchestrator(
         activeMediaUri = mediaUri
         activeAudioTrackIndex = audioTrackIndex
         activeConfig = config
+        activeMediaTitle = mediaTitle?.trim()?.takeIf { it.isNotEmpty() }
         activeTranscription = transcriptionEngine
         activeTranslation = translationEngine
         playheadMs = initialPositionMs.coerceAtLeast(0L)
@@ -173,6 +178,7 @@ class LiveSubtitleOrchestrator(
         activeMediaUri = null
         activeTranscription = null
         activeTranslation = null
+        activeMediaTitle = null
         cache.clear()
         _state.value = AiSubtitleSessionState.Idle
     }
@@ -180,6 +186,7 @@ class LiveSubtitleOrchestrator(
     private data class LookaheadContext(
         val epoch: Long,
         val mediaUri: String,
+        val mediaTitle: String?,
         val transcriptionEngine: SpeechTranscriptionEngine,
         val translationEngine: SubtitleTranslationEngine?,
         val config: AiSubtitleConfig,
@@ -194,6 +201,7 @@ class LiveSubtitleOrchestrator(
         val context = LookaheadContext(
             epoch = epoch,
             mediaUri = mediaUri,
+            mediaTitle = activeMediaTitle,
             transcriptionEngine = transcriptionEngine,
             translationEngine = activeTranslation,
             config = activeConfig,
@@ -247,6 +255,7 @@ class LiveSubtitleOrchestrator(
             StreamingSubtitlePipeline.RunParams(
                 epoch = context.epoch,
                 mediaUri = context.mediaUri,
+                mediaTitle = context.mediaTitle,
                 audioTrackIndex = context.audioTrackIndex,
                 transcriptionEngine = context.transcriptionEngine,
                 translationEngine = context.translationEngine,
@@ -351,7 +360,8 @@ class LiveSubtitleOrchestrator(
         coveredEndMs: Long,
         context: LookaheadContext,
     ) {
-        val paddedCues = applyReadingTimePadding(windowCues, hardLimitMs = coveredEndMs)
+        val preparedCues = SubtitleTextPreprocessor.prepareForTranslation(windowCues)
+        val paddedCues = applyReadingTimePadding(preparedCues, hardLimitMs = coveredEndMs)
         cache.upsertCues(paddedCues)
         publishRunningState(context.transcriptionEngine)
         onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
@@ -428,7 +438,13 @@ class LiveSubtitleOrchestrator(
             limit = context.config.contextWindowLines,
         )
         return try {
-            translator.translate(cues, contextHistory, targetLang)
+            SubtitleTextPreprocessor.translateCues(
+                translator = translator,
+                cues = cues,
+                contextHistory = contextHistory,
+                targetLanguage = targetLang,
+                mediaTitle = context.mediaTitle,
+            )
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

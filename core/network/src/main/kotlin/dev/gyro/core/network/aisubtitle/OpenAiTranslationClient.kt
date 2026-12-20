@@ -49,6 +49,7 @@ class OpenAiTranslationClient @Inject constructor(
         cues: List<LiveSubtitleCue>,
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
+        mediaTitle: String? = null,
     ): List<LiveSubtitleCue> {
         if (cues.isEmpty()) return emptyList()
         val trimmedKey = apiKey.trim()
@@ -64,6 +65,7 @@ class OpenAiTranslationClient @Inject constructor(
             contextHistory = contextHistory,
             targetLanguage = targetLanguage.trim(),
             includeResponseFormat = true,
+            mediaTitle = mediaTitle,
         )
 
         runCatching {
@@ -82,6 +84,7 @@ class OpenAiTranslationClient @Inject constructor(
                     contextHistory = contextHistory,
                     targetLanguage = targetLanguage.trim(),
                     includeResponseFormat = false,
+                    mediaTitle = mediaTitle,
                 )
                 executeTranslationRequest(url, trimmedKey, fallbackPayload)
             } else {
@@ -132,9 +135,11 @@ class OpenAiTranslationClient @Inject constructor(
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
         includeResponseFormat: Boolean = true,
+        mediaTitle: String? = null,
     ): String {
         val userPayload = buildJsonObject {
             put("target_language", targetLanguage)
+            mediaTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { put("media_title", it) }
             putJsonArray("context") {
                 contextHistory.forEach { item ->
                     addJsonObject {

@@ -58,16 +58,23 @@ class OnDeviceSubtitleAdaptersTest {
     ) : AiSubtitleModelManager {
         override val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>> =
             MutableStateFlow(emptyMap())
+        override val translationModelStates: StateFlow<Map<dev.gyro.core.model.OnDeviceTranslationModelId, OnDeviceModelInstallState>> =
+            MutableStateFlow(emptyMap())
         override val sileroVadInstalled: StateFlow<Boolean> =
             MutableStateFlow(vadFile != null)
 
         override fun resolveInstalledModelDir(id: OnDeviceAsrModelId): File? = modelDirs[id]
+        override fun resolveInstalledTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId): File? = null
         override fun resolveSileroVadFile(): File? = vadFile
         override suspend fun downloadSileroVad(): Result<File> = error("unused")
         override suspend fun downloadModel(id: OnDeviceAsrModelId): Result<File> = error("unused")
         override fun cancelDownload(id: OnDeviceAsrModelId) = Unit
         override suspend fun importLocalArchive(id: OnDeviceAsrModelId, archiveStream: java.io.InputStream): Result<File> = error("unused")
         override suspend fun deleteModel(id: OnDeviceAsrModelId): Long = 0L
+        override suspend fun downloadTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId): Result<File> = error("unused")
+        override fun cancelTranslationDownload(id: dev.gyro.core.model.OnDeviceTranslationModelId) = Unit
+        override suspend fun importLocalTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId, fileStream: java.io.InputStream): Result<File> = error("unused")
+        override suspend fun deleteTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId): Long = 0L
         override suspend fun clearAll(): Long = 0L
         override suspend fun measureUsage(): Pair<Long, Int> = 0L to 0
     }

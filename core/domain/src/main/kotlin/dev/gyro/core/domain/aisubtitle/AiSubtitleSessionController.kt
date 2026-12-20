@@ -13,6 +13,7 @@ import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
+import dev.gyro.core.model.OnDeviceTranslationModelId
 import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
 import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
@@ -38,6 +39,7 @@ class AiSubtitleSessionController internal constructor(
     private val cloudTranscriptionEngine: SpeechTranscriptionEngine,
     private val onDeviceTranscriptionEngine: SpeechTranscriptionEngine,
     private val translationEngine: SubtitleTranslationEngine?,
+    private val onDeviceTranslationEngine: SubtitleTranslationEngine? = null,
     private val scope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
     private val transcriptionClient: OpenAiTranscriptionClient? = null,
@@ -82,6 +84,11 @@ class AiSubtitleSessionController internal constructor(
         translationEngine = OpenAiCompatibleTranslationEngine(translationClient) {
             settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings()
         },
+        onDeviceTranslationEngine = OnDeviceHyMt3TranslationEngine(
+            runtime = playerEngine.onDeviceTranslationRuntime,
+            modelManager = modelManager,
+            settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
+        ),
         scope = appScope,
         workerDispatcher = workerDispatcher,
         transcriptionClient = transcriptionClient,
@@ -121,6 +128,7 @@ class AiSubtitleSessionController internal constructor(
         val asrApiKey: String,
         val asrModel: String,
         val translationEnabled: Boolean,
+        val translationBackendKind: AiSubtitleBackendKind,
         val translationBaseUrl: String,
         val translationApiKey: String,
         val translationModel: String,
@@ -159,10 +167,15 @@ class AiSubtitleSessionController internal constructor(
     private var seekDebounceJob: Job? = null
 
     private val emptyModelStates = MutableStateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>(emptyMap())
+    private val emptyTranslationModelStates =
+        MutableStateFlow<Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>>(emptyMap())
     private val emptySileroVadState = MutableStateFlow(false)
 
     val modelStates: StateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>
         get() = modelManager?.modelStates ?: emptyModelStates
+
+    val translationModelStates: StateFlow<Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>>
+        get() = modelManager?.translationModelStates ?: emptyTranslationModelStates
 
     val sileroVadInstalled: StateFlow<Boolean>
         get() = modelManager?.sileroVadInstalled ?: emptySileroVadState
@@ -176,6 +189,7 @@ class AiSubtitleSessionController internal constructor(
         positionMs: Long,
         isActivePlayback: Boolean,
         settings: AiSubtitleSettings,
+        mediaTitle: String? = null,
     ) {
         val clean = settings.sanitized()
         if (!clean.enabled || !isActivePlayback || mediaUri.isNullOrBlank()) {
@@ -195,6 +209,7 @@ class AiSubtitleSessionController internal constructor(
             asrApiKey = clean.asrApiKey,
             asrModel = clean.asrModel,
             translationEnabled = clean.translationEnabled,
+            translationBackendKind = clean.translationBackendKind,
             translationBaseUrl = clean.effectiveTranslationBaseUrl,
             translationApiKey = clean.effectiveTranslationApiKey,
             translationModel = clean.translationModel,
@@ -220,21 +235,47 @@ class AiSubtitleSessionController internal constructor(
             val cacheKey = listOf(
                 mediaUri,
                 audioTrackIndex?.toString().orEmpty(),
+                clean.backendKind.name,
+                if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+                    clean.localModelId.name
+                } else {
+                    clean.asrModel
+                },
+                clean.useSileroVad.toString(),
                 clean.sourceLanguage,
                 clean.targetLanguage.takeIf { clean.translationEnabled }.orEmpty(),
+                clean.translationBackendKind.name.takeIf { clean.translationEnabled }.orEmpty(),
+                clean.translationModel.takeIf {
+                    clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                }.orEmpty(),
+                clean.effectiveTranslationBaseUrl.takeIf {
+                    clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                }.orEmpty(),
+                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT.name.takeIf {
+                    clean.translationEnabled && clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL
+                }.orEmpty(),
             ).joinToString("|")
             val cachedSnapshot = trackPublisher?.prepareSession(
                 sessionKey = cacheKey,
                 bilingual = clean.showBilingual,
             )
-            onLog("session start uri=$mediaUri track=$audioTrackIndex backend=${clean.backendKind} model=$modelLabel pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}")
+            val activeTranslationEngine = when {
+                clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ->
+                    onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+                        ?: translationEngine?.takeIf { it.isAvailable() }
+                else ->
+                    translationEngine?.takeIf { it.isAvailable() }
+                        ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+            }
+            onLog("session start uri=$mediaUri track=$audioTrackIndex backend=${clean.backendKind} model=$modelLabel translation=${activeTranslationEngine?.id ?: "none"} pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}")
             orchestrator.start(
                 mediaUri = mediaUri,
                 transcriptionEngine = activeTranscriptionEngine,
-                translationEngine = translationEngine,
+                translationEngine = activeTranslationEngine,
                 config = clean.toRuntimeConfig(),
                 audioTrackIndex = audioTrackIndex,
                 initialPositionMs = positionMs,
+                mediaTitle = mediaTitle,
             )
             if (cachedSnapshot != null) {
                 orchestrator.hydrate(cachedSnapshot.cues, cachedSnapshot.coveredIntervals)
@@ -292,6 +333,24 @@ class AiSubtitleSessionController internal constructor(
 
     suspend fun deleteModel(id: OnDeviceAsrModelId): Long =
         modelManager?.deleteModel(id) ?: 0L
+
+    suspend fun downloadTranslationModel(id: OnDeviceTranslationModelId): Result<Unit> =
+        modelManager?.downloadTranslationModel(id)?.map { }
+            ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
+
+    fun cancelTranslationModelDownload(id: OnDeviceTranslationModelId) {
+        modelManager?.cancelTranslationDownload(id)
+    }
+
+    suspend fun importLocalTranslationModel(
+        id: OnDeviceTranslationModelId,
+        fileStream: java.io.InputStream,
+    ): Result<Unit> =
+        modelManager?.importLocalTranslationModel(id, fileStream)?.map { }
+            ?: Result.failure(IllegalStateException("On-device model manager is unavailable"))
+
+    suspend fun deleteTranslationModel(id: OnDeviceTranslationModelId): Long =
+        modelManager?.deleteTranslationModel(id) ?: 0L
 
     fun pause() {
         seekDebounceJob?.cancel()

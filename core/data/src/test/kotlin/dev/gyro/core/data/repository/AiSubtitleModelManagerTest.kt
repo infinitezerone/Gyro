@@ -78,6 +78,45 @@ class AiSubtitleModelManagerTest {
     }
 
     @Test
+    fun translationModel_importResolveAndDelete() = runBlocking {
+        val root = tempFolder.newFolder("models_translation")
+        val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
+        val gguf = ByteArray(1_048_576 + 4)
+        gguf[0] = 'G'.code.toByte()
+        gguf[1] = 'G'.code.toByte()
+        gguf[2] = 'U'.code.toByte()
+        gguf[3] = 'F'.code.toByte()
+
+        val imported = manager.importLocalTranslationModel(
+            dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT,
+            gguf.inputStream(),
+        )
+        assertTrue(imported.isSuccess)
+        val installed = manager.resolveInstalledTranslationModel(
+            dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT,
+        )
+        assertNotNull(installed)
+        assertTrue(
+            manager.translationModelStates.value[
+                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT
+            ] is OnDeviceModelInstallState.Installed,
+        )
+        val (bytes, count) = manager.measureUsage()
+        assertTrue(bytes >= gguf.size.toLong())
+        assertEquals(1, count)
+
+        val freed = manager.deleteTranslationModel(
+            dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT,
+        )
+        assertTrue(freed >= gguf.size.toLong())
+        assertNull(
+            manager.resolveInstalledTranslationModel(
+                dev.gyro.core.model.OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT,
+            ),
+        )
+    }
+
+    @Test
     fun importLocalArchive_extractsAndInstallsModel() = runBlocking {
         val root = tempFolder.newFolder("models_import")
         val archive = tempFolder.newFile("moonshine-ja.tar.bz2")

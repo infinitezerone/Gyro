@@ -75,6 +75,7 @@ data class AiSubtitleSettings(
     val asrApiKey: String = "",
     val asrModel: String = DEFAULT_ASR_MODEL,
     val translationEnabled: Boolean = true,
+    val translationBackendKind: AiSubtitleBackendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
     val translationBaseUrl: String = "",
     val translationApiKey: String = "",
     val translationModel: String = DEFAULT_TRANSLATION_MODEL,
@@ -152,6 +153,56 @@ data class OnDeviceAsrModelSpec(
     val mirrorUrl: String,
     val candidateUrls: List<String> = listOf(mirrorUrl, downloadUrl),
 )
+
+/**
+ * 可按需下载的端侧离线翻译模型标识。
+ * 目前接入腾讯混元 Hy-MT3-1.8B 的 2bit GGUF（Q2_0C，约 573MB）。
+ */
+@Serializable
+enum class OnDeviceTranslationModelId {
+    HY_MT3_1_8B_2BIT,
+}
+
+data class OnDeviceTranslationModelSpec(
+    val id: OnDeviceTranslationModelId,
+    val displayName: String,
+    val languagesSummary: String,
+    val approxSizeMb: Int,
+    val fileName: String,
+    val downloadUrl: String,
+    val mirrorUrl: String,
+    val candidateUrls: List<String> = listOf(mirrorUrl, downloadUrl),
+    val licenseName: String = "Apache-2.0",
+    val minRecommendedRamMb: Int = 8192,
+    val note: String = "",
+)
+
+object OnDeviceTranslationModelCatalog {
+    private const val HF_BASE =
+        "https://huggingface.co/AngelSlim/Hy-MT3-1.8B-2bit-GGUF/resolve/main"
+    private const val HF_MIRROR_BASE =
+        "https://hf-mirror.com/AngelSlim/Hy-MT3-1.8B-2bit-GGUF/resolve/main"
+
+    const val HY_MT3_2BIT_FILE_NAME = "Hy-MT3-1.8B-2bit.gguf"
+
+    val models: List<OnDeviceTranslationModelSpec> = listOf(
+        OnDeviceTranslationModelSpec(
+            id = OnDeviceTranslationModelId.HY_MT3_1_8B_2BIT,
+            displayName = "Hy-MT3 1.8B 2bit (GGUF Q2_0C)",
+            languagesSummary = "102 语种 · 端侧离线翻译 · 约 573MB",
+            approxSizeMb = 573,
+            fileName = HY_MT3_2BIT_FILE_NAME,
+            downloadUrl = "$HF_BASE/$HY_MT3_2BIT_FILE_NAME",
+            mirrorUrl = "$HF_MIRROR_BASE/$HY_MT3_2BIT_FILE_NAME",
+            licenseName = "Apache-2.0",
+            minRecommendedRamMb = 8192,
+            note = "2bit Q2_0C 量化，内置 llama.cpp 运行时；建议 8GB 及以上内存",
+        ),
+    )
+
+    fun specFor(id: OnDeviceTranslationModelId): OnDeviceTranslationModelSpec =
+        models.first { it.id == id }
+}
 
 sealed interface OnDeviceModelInstallState {
     data object NotInstalled : OnDeviceModelInstallState

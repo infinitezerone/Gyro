@@ -994,6 +994,10 @@
     <string name="ai_subtitle_source_lang_label">源语言（auto 为自动检测）</string>
     <string name="ai_subtitle_target_lang_label">目标语言（如 zh-CN / en / ja）</string>
     <string name="ai_subtitle_translation_override_hint">留空则复用 ASR 的 Base URL 与 API Key</string>
+    <string name="ai_subtitle_translation_backend_cloud">云端 OpenAI 兼容</string>
+    <string name="ai_subtitle_translation_backend_local">端侧 Hy-MT3 2bit</string>
+    <string name="ai_subtitle_translation_local_models_section">端侧翻译模型</string>
+    <string name="ai_subtitle_translation_local_note">Hy-MT3 1.8B 2bit 支持 102 语种，离线翻译约需 573MB 模型；建议 8GB 及以上内存。</string>
     <string name="ai_subtitle_test_connection">测试 API 连通性</string>
     <string name="ai_subtitle_test_testing">正在测试连接…</string>
     <string name="ai_subtitle_test_success_fmt">连接成功（检测到 %1$d 个模型）</string>

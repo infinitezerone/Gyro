@@ -25,10 +25,20 @@
 ## 待办清单（TODO）
 
 ### P6 · 已知问题与后续优化（2026-12-16 实机排查）
-- [ ] **修复缓存 Key 未隔离模型与 VAD 开关**：`AiSubtitleSessionController` 的 `cacheKey` 需补充 `backendKind`、`localModelId / asrModel` 与 `useSileroVad`，避免切换模型或关闭端侧 VAD 时继续命中旧 `.srt`/`.covered`
+- [x] **修复缓存 Key 未隔离模型与 VAD 开关**：`AiSubtitleSessionController` 的 `cacheKey` 已补充 `backendKind`、`localModelId / asrModel`、`useSileroVad` 以及翻译后端/模型/地址，避免切换模型或 VAD 时命中旧 `.srt`/`.covered`
 - [ ] **排查极轻声/强 BGM 片段漏句（如 `14:03..14:06`）**：修完缓存 Key 后对比关闭 TEN-VAD 与切换 Whisper Turbo，确认是 VAD 阈值过严还是 Moonshine v2 模型漏识别
-- [ ] **翻译人名/专有名词漂移优化**：将当前播放媒体标题（`mediaTitle`）注入翻译上下文，减少同角色译名（如 `くるみ`）跨批飘移
-- [ ] **合入 `master` 前整理提交历史**：将 `feat/ai-live-subtitles` 上的调试修补提交 `squash` 为干净的垂直切片
+- [x] **翻译人名/专有名词漂移优化**：`mediaTitle` 与最近台词上下文已注入云端翻译请求与端侧 Hy-MT3 prompt，并增加 ASR 文本前置清洗与译文后置清洗
+- [ ] **整理提交历史**：已合并 `master`，发版前仍建议按垂直切片 `squash` 调试修补提交
+
+### P7 · 端侧翻译 Hy-MT3 2bit（已接入）
+- [x] 端侧翻译模型管理：Hy-MT3-1.8B 2bit GGUF（`AngelSlim/Hy-MT3-1.8B-2bit-GGUF`，约 573MB）下载、断点续传、本地导入、删除与空间统计
+- [x] `OnDeviceHyMt3TranslationEngine`：Hy-MT3 中文 prompt、媒体标题/前文上下文注入、小批量编号翻译与逐句回退、译文清洗
+- [x] 内置 llama.cpp（PR #19357 `Q2_0C` 量化支持）JNI 运行时 `libgyro_llama.so`，Kotlin 侧通过 `OnDeviceTranslationRuntime` 调用
+- [x] 设置页增加「云端 OpenAI 兼容 / 端侧 Hy-MT3 2bit」翻译引擎切换与端侧模型下载/导入/删除 UI
+- [x] 端侧/云端翻译引擎自动选择与回退（端侧模型或运行时不可用时回退云端配置，再回退仅原文）
+- [ ] 真机验证：下载/导入 600MB 模型后实测首 token 延迟、逐句/批量翻译速度、内存占用与译文质量（建议 8GB RAM 及以上设备）
+- [ ] 低端机/并发内存优化：端侧 ASR 与 Hy-MT3 同时加载的内存压力评估，按需释放翻译模型或限制模型选择
+- [ ] 云端翻译独立连通性测试与未配置翻译时的 UI 提示完善
 
 ### P0 · 旁路音频抽取实机/模拟器验证
 - [ ] 在模拟器与真机上验证打包的 `libmpv.so` 支持 `ao=pcm` 无头Headerless PCM 输出

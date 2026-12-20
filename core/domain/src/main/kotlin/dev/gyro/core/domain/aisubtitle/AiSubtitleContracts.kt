@@ -91,4 +91,14 @@ interface SubtitleTranslationEngine {
         contextHistory: List<LiveSubtitleCue>,
         targetLanguage: String,
     ): List<LiveSubtitleCue>
+
+    /**
+     * 带媒体标题上下文的翻译入口；默认回退到 [translate]，由具体引擎按需利用标题稳定人名/术语。
+     */
+    suspend fun translateWithContext(
+        cues: List<LiveSubtitleCue>,
+        contextHistory: List<LiveSubtitleCue>,
+        targetLanguage: String,
+        mediaTitle: String?,
+    ): List<LiveSubtitleCue> = translate(cues, contextHistory, targetLanguage)
 }

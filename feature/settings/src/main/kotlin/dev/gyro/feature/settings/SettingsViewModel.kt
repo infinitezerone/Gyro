@@ -427,6 +427,9 @@ class SettingsViewModel @Inject constructor(
     val aiSubtitleModelStates: StateFlow<Map<dev.gyro.core.model.OnDeviceAsrModelId, dev.gyro.core.model.OnDeviceModelInstallState>>
         get() = aiSubtitleController.modelStates
 
+    val aiSubtitleTranslationModelStates: StateFlow<Map<dev.gyro.core.model.OnDeviceTranslationModelId, dev.gyro.core.model.OnDeviceModelInstallState>>
+        get() = aiSubtitleController.translationModelStates
+
     val sileroVadInstalled: StateFlow<Boolean>
         get() = aiSubtitleController.sileroVadInstalled
 
@@ -465,6 +468,32 @@ class SettingsViewModel @Inject constructor(
     fun deleteAiSubtitleModel(id: dev.gyro.core.model.OnDeviceAsrModelId) {
         viewModelScope.launch {
             aiSubtitleController.deleteModel(id)
+        }
+    }
+
+    fun downloadAiSubtitleTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId) {
+        viewModelScope.launch {
+            aiSubtitleController.downloadTranslationModel(id)
+        }
+    }
+
+    fun cancelAiSubtitleTranslationModelDownload(id: dev.gyro.core.model.OnDeviceTranslationModelId) {
+        aiSubtitleController.cancelTranslationModelDownload(id)
+    }
+
+    fun importAiSubtitleTranslationModel(
+        id: dev.gyro.core.model.OnDeviceTranslationModelId,
+        streamProvider: () -> java.io.InputStream?,
+    ) {
+        viewModelScope.launch {
+            val stream = streamProvider() ?: return@launch
+            aiSubtitleController.importLocalTranslationModel(id, stream)
+        }
+    }
+
+    fun deleteAiSubtitleTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId) {
+        viewModelScope.launch {
+            aiSubtitleController.deleteTranslationModel(id)
         }
     }
 

@@ -39,6 +39,7 @@ internal class StreamingSubtitlePipeline(
         val translationEngine: SubtitleTranslationEngine?,
         val config: AiSubtitleConfig,
         val signal: Channel<Unit>,
+        val mediaTitle: String? = null,
     )
 
     private sealed interface PipelineItem {
@@ -256,7 +257,8 @@ internal class StreamingSubtitlePipeline(
         hardLimitMs: Long,
         params: RunParams,
     ) {
-        val padded = applyPadding(recognized, hardLimitMs)
+        val prepared = SubtitleTextPreprocessor.prepareForTranslation(recognized)
+        val padded = applyPadding(prepared, hardLimitMs)
         cache.upsertCues(padded)
         publishState(params.transcriptionEngine)
         onCuesUpdated()
@@ -266,7 +268,13 @@ internal class StreamingSubtitlePipeline(
         val contextLines = maxOf(params.config.contextWindowLines, MIN_ROLLING_CONTEXT_LINES)
         val history = cache.recentCommittedBefore(padded.first().startMs, contextLines)
         val translated = try {
-            translator.translate(padded, history, targetLang)
+            SubtitleTextPreprocessor.translateCues(
+                translator = translator,
+                cues = padded,
+                contextHistory = history,
+                targetLanguage = targetLang,
+                mediaTitle = params.mediaTitle,
+            )
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {

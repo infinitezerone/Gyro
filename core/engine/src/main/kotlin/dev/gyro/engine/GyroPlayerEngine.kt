@@ -141,6 +141,10 @@ class GyroPlayerEngine(
         context?.let { SherpaOnnxSpeechRuntime(ioDispatcher) }
     }
 
+    override val onDeviceTranslationRuntime: dev.gyro.engine.api.OnDeviceTranslationRuntime? by lazy {
+        LlamaHyMt3Runtime()
+    }
+
     override val activeHttpHeaderFields: String?
         get() = loadCoordinator.activeHttpHeaderFields
 

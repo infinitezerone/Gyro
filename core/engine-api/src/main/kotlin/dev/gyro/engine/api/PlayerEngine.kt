@@ -91,6 +91,8 @@ interface PlayerEngine {
         get() = null
     val onDeviceSpeechRuntime: OnDeviceSpeechRuntime?
         get() = null
+    val onDeviceTranslationRuntime: OnDeviceTranslationRuntime?
+        get() = null
     val activeHttpHeaderFields: String?
         get() = null
 

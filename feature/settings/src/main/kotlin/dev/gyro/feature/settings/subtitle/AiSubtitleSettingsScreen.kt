@@ -52,6 +52,9 @@ import dev.gyro.core.model.OnDeviceAsrModelCatalog
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceAsrModelSpec
 import dev.gyro.core.model.OnDeviceModelInstallState
+import dev.gyro.core.model.OnDeviceTranslationModelCatalog
+import dev.gyro.core.model.OnDeviceTranslationModelId
+import dev.gyro.core.model.OnDeviceTranslationModelSpec
 import dev.gyro.feature.settings.SettingsViewModel
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -64,6 +67,7 @@ fun AiSubtitleSettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val modelStates by viewModel.aiSubtitleModelStates.collectAsStateWithLifecycle()
+    val translationModelStates by viewModel.aiSubtitleTranslationModelStates.collectAsStateWithLifecycle()
     val sileroVadInstalled by viewModel.sileroVadInstalled.collectAsStateWithLifecycle()
     val snackbarHostState = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
@@ -81,10 +85,23 @@ fun AiSubtitleSettingsScreen(
             }
         }
     }
+    var pendingImportTranslationModelId by remember { mutableStateOf<OnDeviceTranslationModelId?>(null) }
+    val translationImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val targetId = pendingImportTranslationModelId
+        pendingImportTranslationModelId = null
+        if (uri != null && targetId != null) {
+            viewModel.importAiSubtitleTranslationModel(targetId) {
+                context.contentResolver.openInputStream(uri)
+            }
+        }
+    }
 
     AiSubtitleSettingsContent(
         persisted = settings.aiSubtitle,
         modelStates = modelStates,
+        translationModelStates = translationModelStates,
         sileroVadInstalled = sileroVadInstalled,
         onBack = onBack,
         onSave = { updated ->
@@ -99,6 +116,13 @@ fun AiSubtitleSettingsScreen(
             importLauncher.launch(arrayOf("*/*"))
         },
         onDeleteModel = viewModel::deleteAiSubtitleModel,
+        onDownloadTranslationModel = viewModel::downloadAiSubtitleTranslationModel,
+        onCancelTranslationDownload = viewModel::cancelAiSubtitleTranslationModelDownload,
+        onImportTranslationModel = { modelId ->
+            pendingImportTranslationModelId = modelId
+            translationImportLauncher.launch(arrayOf("*/*"))
+        },
+        onDeleteTranslationModel = viewModel::deleteAiSubtitleTranslationModel,
         onDownloadSileroVad = viewModel::downloadSileroVad,
         snackbarHostState = snackbarHostState,
         modifier = modifier,
@@ -113,11 +137,16 @@ internal fun AiSubtitleSettingsContent(
     onSave: (AiSubtitleSettings) -> Unit,
     onTestConnection: suspend (String, String) -> Result<Int>,
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState> = emptyMap(),
+    translationModelStates: Map<OnDeviceTranslationModelId, OnDeviceModelInstallState> = emptyMap(),
     sileroVadInstalled: Boolean = false,
     onDownloadModel: (OnDeviceAsrModelId) -> Unit = {},
     onCancelDownload: (OnDeviceAsrModelId) -> Unit = {},
     onImportModel: (OnDeviceAsrModelId) -> Unit = {},
     onDeleteModel: (OnDeviceAsrModelId) -> Unit = {},
+    onDownloadTranslationModel: (OnDeviceTranslationModelId) -> Unit = {},
+    onCancelTranslationDownload: (OnDeviceTranslationModelId) -> Unit = {},
+    onImportTranslationModel: (OnDeviceTranslationModelId) -> Unit = {},
+    onDeleteTranslationModel: (OnDeviceTranslationModelId) -> Unit = {},
     onDownloadSileroVad: () -> Unit = {},
     snackbarHostState: SnackbarHostState = LocalSnackbarHostState.current,
     modifier: Modifier = Modifier,
@@ -246,6 +275,20 @@ internal fun AiSubtitleSettingsContent(
                     draft = draft,
                     onDraftChange = { draft = it },
                 )
+            }
+
+            if (draft.translationEnabled &&
+                draft.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            ) {
+                item {
+                    TranslationLocalModelsSection(
+                        modelStates = translationModelStates,
+                        onDownloadModel = onDownloadTranslationModel,
+                        onCancelDownload = onCancelTranslationDownload,
+                        onImportModel = onImportTranslationModel,
+                        onDeleteModel = onDeleteTranslationModel,
+                    )
+                }
             }
 
             item {
@@ -417,6 +460,7 @@ private fun AsrSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TranslationSection(
     draft: AiSubtitleSettings,
@@ -438,36 +482,225 @@ private fun TranslationSection(
                     .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.ai_subtitle_translation_override_hint),
-                    style = GyroTypography.Caption,
-                    color = GyroColors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    GyroChip(
+                        label = stringResource(R.string.ai_subtitle_translation_backend_cloud),
+                        selected = draft.translationBackendKind ==
+                            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
+                        onClick = {
+                            onDraftChange(
+                                draft.copy(
+                                    translationBackendKind =
+                                        AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
+                                ),
+                            )
+                        },
+                    )
+                    GyroChip(
+                        label = stringResource(R.string.ai_subtitle_translation_backend_local),
+                        selected = draft.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                        onClick = {
+                            onDraftChange(
+                                draft.copy(translationBackendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL),
+                            )
+                        },
+                    )
+                }
                 GyroTextField(
                     value = draft.targetLanguage,
                     onValueChange = { onDraftChange(draft.copy(targetLanguage = it)) },
                     label = stringResource(R.string.ai_subtitle_target_lang_label),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GyroTextField(
-                    value = draft.translationModel,
-                    onValueChange = { onDraftChange(draft.copy(translationModel = it)) },
-                    label = stringResource(R.string.ai_subtitle_model_label),
+                if (draft.translationBackendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE) {
+                    Text(
+                        text = stringResource(R.string.ai_subtitle_translation_override_hint),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    GyroTextField(
+                        value = draft.translationModel,
+                        onValueChange = { onDraftChange(draft.copy(translationModel = it)) },
+                        label = stringResource(R.string.ai_subtitle_model_label),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GyroTextField(
+                        value = draft.translationBaseUrl,
+                        onValueChange = { onDraftChange(draft.copy(translationBaseUrl = it)) },
+                        label = stringResource(R.string.ai_subtitle_base_url_label),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GyroTextField(
+                        value = draft.translationApiKey,
+                        onValueChange = { onDraftChange(draft.copy(translationApiKey = it)) },
+                        label = stringResource(R.string.ai_subtitle_api_key_label),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.ai_subtitle_translation_local_note),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranslationLocalModelsSection(
+    modelStates: Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>,
+    onDownloadModel: (OnDeviceTranslationModelId) -> Unit,
+    onCancelDownload: (OnDeviceTranslationModelId) -> Unit,
+    onImportModel: (OnDeviceTranslationModelId) -> Unit,
+    onDeleteModel: (OnDeviceTranslationModelId) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        GyroSectionHeader(title = stringResource(R.string.ai_subtitle_translation_local_models_section))
+        GyroSettingsGroup {
+            OnDeviceTranslationModelCatalog.models.forEachIndexed { index, spec ->
+                if (index > 0) {
+                    GyroGroupDivider(insetStart = GyroDimens.DividerInset)
+                }
+                TranslationModelRow(
+                    spec = spec,
+                    state = modelStates[spec.id] ?: OnDeviceModelInstallState.NotInstalled,
+                    onDownload = { onDownloadModel(spec.id) },
+                    onCancel = { onCancelDownload(spec.id) },
+                    onImport = { onImportModel(spec.id) },
+                    onDelete = { onDeleteModel(spec.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranslationModelRow(
+    spec: OnDeviceTranslationModelSpec,
+    state: OnDeviceModelInstallState,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onImport: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(text = spec.displayName, style = GyroTypography.Body)
+        Text(
+            text = spec.languagesSummary,
+            style = GyroTypography.Caption,
+            color = GyroColors.TextSecondary,
+        )
+        when (state) {
+            is OnDeviceModelInstallState.NotInstalled -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_subtitle_model_not_installed_fmt, spec.approxSizeMb),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onImport) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_import_local))
+                        }
+                        OutlinedButton(onClick = onDownload) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_download))
+                        }
+                    }
+                }
+            }
+            is OnDeviceModelInstallState.Downloading -> {
+                val pct = (state.progress * 100).toInt().coerceIn(0, 100)
+                val speedSuffix = formatSpeed(state.bytesPerSecond)
+                val totalLabel = if (state.totalBytes > 0L) formatModelBytes(state.totalBytes) else "…"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${formatModelBytes(state.downloadedBytes)} / $totalLabel ($pct%)$speedSuffix",
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    TextButton(onClick = onCancel) {
+                        Text(text = stringResource(R.string.ai_subtitle_model_cancel))
+                    }
+                }
+                LinearProgressIndicator(
+                    progress = { state.progress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GyroTextField(
-                    value = draft.translationBaseUrl,
-                    onValueChange = { onDraftChange(draft.copy(translationBaseUrl = it)) },
-                    label = stringResource(R.string.ai_subtitle_base_url_label),
-                    modifier = Modifier.fillMaxWidth(),
+            }
+            is OnDeviceModelInstallState.Extracting -> {
+                Text(
+                    text = stringResource(R.string.ai_subtitle_model_extracting),
+                    style = GyroTypography.Caption,
+                    color = GyroColors.TextSecondary,
                 )
-                GyroTextField(
-                    value = draft.translationApiKey,
-                    onValueChange = { onDraftChange(draft.copy(translationApiKey = it)) },
-                    label = stringResource(R.string.ai_subtitle_api_key_label),
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            is OnDeviceModelInstallState.Installed -> {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.ai_subtitle_model_installed_fmt,
+                            formatModelBytes(state.sizeBytes),
+                        ),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                    )
+                    TextButton(onClick = onDelete) {
+                        Text(text = stringResource(R.string.ai_subtitle_model_delete))
+                    }
+                }
+            }
+            is OnDeviceModelInstallState.Failed -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_subtitle_model_failed_fmt, state.reason),
+                        style = GyroTypography.Caption,
+                        color = GyroColors.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onImport) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_import_local))
+                        }
+                        OutlinedButton(onClick = onDownload) {
+                            Text(text = stringResource(R.string.ai_subtitle_model_download))
+                        }
+                    }
+                }
             }
         }
     }

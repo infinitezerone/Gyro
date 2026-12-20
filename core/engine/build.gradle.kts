@@ -80,12 +80,29 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
 
 android {
     namespace = "dev.gyro.engine"
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += nativeAbis
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DANDROID_STL=c++_static",
+                    "-DCMAKE_BUILD_TYPE=Release",
+                )
+                cppFlags += listOf("-O3")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
         }
     }
 
