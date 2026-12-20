@@ -2,6 +2,7 @@ package dev.gyro.core.domain.session
 
 import android.net.Uri
 import dev.gyro.core.common.dispatcher.ApplicationScope
+import dev.gyro.core.data.repository.DownloadRepository
 import dev.gyro.core.data.repository.ExternalSubtitleStore
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
@@ -73,6 +74,7 @@ class DefaultPlaybackSession internal constructor(
     private val externalSubtitleStore: ExternalSubtitleStore = NoOpExternalSubtitleStore,
     private val externalSubtitleHolder: SessionExternalSubtitleHolder = SessionExternalSubtitleHolder(),
     private val castController: DefaultCastController? = null,
+    private val downloadRepository: DownloadRepository? = null,
 ) : PlaybackSession {
 
     @Inject
@@ -91,6 +93,7 @@ class DefaultPlaybackSession internal constructor(
         externalSubtitleStore: ExternalSubtitleStore,
         externalSubtitleHolder: SessionExternalSubtitleHolder,
         castController: DefaultCastController,
+        downloadRepository: DownloadRepository,
         @ApplicationScope scope: CoroutineScope,
     ) : this(
         engine = engine,
@@ -110,6 +113,7 @@ class DefaultPlaybackSession internal constructor(
         externalSubtitleStore = externalSubtitleStore,
         externalSubtitleHolder = externalSubtitleHolder,
         castController = castController,
+        downloadRepository = downloadRepository,
     )
 
     constructor(
@@ -188,6 +192,15 @@ class DefaultPlaybackSession internal constructor(
         scope = scope,
     )
 
+    private val downloadCoordinator = downloadRepository?.let { repository ->
+        SessionDownloadCoordinator(
+            sessionActive = sessionStateHolder.sessionActive,
+            currentUri = engine.currentUri,
+            downloadRepository = repository,
+            scope = scope,
+        )
+    }
+
     override val sessionInfo: StateFlow<PlaybackSessionInfo> = combine(
         sessionStateHolder.sessionActive,
         engine.currentUri,
@@ -205,6 +218,7 @@ class DefaultPlaybackSession internal constructor(
     init {
         castBridge.attachLocalHost()
         lifecycleCoordinator.start(::load)
+        downloadCoordinator?.start()
     }
 
     override val state: StateFlow<PlaybackSnapshot> get() = castBridge.state
