@@ -15,11 +15,29 @@ class MediaIdentityTest {
             MediaIdentity.fromStableReference(RemoteUri.build(RemoteSourceType.WEBDAV, "nas-1", "/Movies/Demo.mkv")),
         )
         assertEquals(
-            "https://example.test/live.m3u8?token=abc",
+            "https://example.test/live.m3u8",
             MediaIdentity.fromStableReference("https://example.test/live.m3u8?token=abc"),
         )
         assertNull(MediaIdentity.fromStableReference("content://media/external/video/1"))
         assertNull(MediaIdentity.fromStableReference("file:///tmp/movie.mp4"))
+    }
+
+    @Test
+    fun httpIdentity_stripsKnownSignatureParamsButKeepsRealParams() {
+        assertEquals(
+            "https://cdn.example.test/video.mp4?id=7&part=2",
+            MediaIdentity.fromStableReference(
+                "https://cdn.example.test/video.mp4?token=abc&id=7&expires=123&part=2&sign=xyz#frag",
+            ),
+        )
+        assertEquals(
+            "https://cdn.example.test/video.mp4",
+            MediaIdentity.fromStableReference("https://cdn.example.test/video.mp4?signature=abc"),
+        )
+        assertEquals(
+            "https://cdn.example.test/video.mp4?id=7",
+            MediaIdentity.fromStableReference("https://cdn.example.test/video.mp4?id=7#chapter"),
+        )
     }
 
     @Test
@@ -36,4 +54,3 @@ class MediaIdentityTest {
         assertNull(MediaIdentity.fromFingerprint(VideoFingerprint(fileSizeBytes = 1L)))
     }
 }
-
