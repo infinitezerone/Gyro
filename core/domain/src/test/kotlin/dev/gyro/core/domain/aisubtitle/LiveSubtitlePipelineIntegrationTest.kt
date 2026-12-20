@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,7 +104,9 @@ class LiveSubtitlePipelineIntegrationTest {
                 initialPositionMs = 0L,
             )
 
-            delay(250)
+            withTimeout(10_000L) {
+                while (orchestrator.snapshotCues().none { !it.translatedText.isNullOrBlank() }) delay(20)
+            }
             val state = orchestrator.state.value as AiSubtitleSessionState.Running
             assertTrue(state.processedCuesCount >= 2)
             val srt = orchestrator.exportSrt(bilingual = true)
@@ -113,7 +116,11 @@ class LiveSubtitlePipelineIntegrationTest {
             // Rapid seek discards prior lookahead and continues cleanly at new position.
             orchestrator.onSeek(6_000L)
             orchestrator.onSeek(7_000L)
-            delay(200)
+            withTimeout(10_000L) {
+                while (orchestrator.snapshotCues().none { it.startMs >= 7_000L && it.originalText.startsWith("Speech at 7") } ||
+                    orchestrator.snapshotCues().none { it.startMs >= 8_500L }
+                ) delay(20)
+            }
             val afterSeek = orchestrator.state.value
             assertTrue(afterSeek is AiSubtitleSessionState.Running)
             val cuesAfterSeek = orchestrator.snapshotCues()
