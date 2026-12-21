@@ -25,11 +25,13 @@ class RecoveringStreamingVadTest {
             override suspend fun reset() = Unit
             override fun close() = Unit
         }
-        val vad = RecoveringStreamingVad(primary, {}, fallback)
+        val fallbackErrors = mutableListOf<Throwable>()
+        val vad = RecoveringStreamingVad(primary, { fallbackErrors += it }, fallback)
         val first = AudioPcmSegment(0, 1000, pcm16 = ByteArray(32_000))
         val second = AudioPcmSegment(1000, 2000, pcm16 = ByteArray(32_000))
         assertEquals(listOf(first), vad.feed(first))
         assertEquals(listOf(second), vad.feed(second))
+        assertEquals(listOf("IllegalStateException"), fallbackErrors.map { it.diagnosticName() })
         vad.close()
     }
 }

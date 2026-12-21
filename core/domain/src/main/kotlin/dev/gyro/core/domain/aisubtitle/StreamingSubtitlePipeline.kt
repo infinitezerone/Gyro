@@ -66,12 +66,42 @@ internal class StreamingSubtitlePipeline(
             mediaUri = params.mediaUri,
             audioTrackIndex = params.audioTrackIndex,
             startMs = initialStart,
-        ) ?: return false
+        ) ?: run {
+            metrics.streamOpenFailed()
+            return false
+        }
 
-        val primaryVad = streamingVadFactory?.openSession()
-        val vadSession = primaryVad?.let { RecoveringStreamingVad(it, onLog) } ?: BufferedEnergyStreamingVad()
+        val vadFactory = streamingVadFactory
+        val vadName = vadFactory?.id ?: "streaming"
+        val primaryVad = vadFactory?.openSession()
+        val vadSession: StreamingVadSession
+        val selectedVad: String
+        if (primaryVad != null) {
+            vadSession = RecoveringStreamingVad(
+                primary = primaryVad,
+                onFallback = { error ->
+                    metrics.vadFallback(
+                        from = vadName,
+                        errorClass = error.diagnosticName(),
+                    )
+                },
+            )
+            selectedVad = vadName
+            metrics.vadSelected(vadName, path = "stream")
+        } else {
+            vadSession = BufferedEnergyStreamingVad()
+            selectedVad = "energy"
+            if (vadFactory == null) {
+                metrics.vadSelected("energy", path = "stream")
+            } else {
+                metrics.vadFallback(
+                    from = vadName,
+                    reason = "session_unavailable",
+                )
+            }
+        }
         val queue = Channel<PipelineItem>(capacity = WORK_QUEUE_CAPACITY)
-        onLog("stream open ok start=${initialStart}ms vad=${vadSession::class.simpleName}")
+        metrics.streamOpened(initialStart, selectedVad)
 
         try {
             coroutineScope {
@@ -150,7 +180,7 @@ internal class StreamingSubtitlePipeline(
                     }
                     is AudioExtractResult.Failure -> {
                         consecutiveReadFailures++
-                        onLog("stream read failed ($consecutiveReadFailures/$MAX_FAILURES): ${chunkResult.reason}")
+                        metrics.streamReadFailed(consecutiveReadFailures, MAX_FAILURES)
                         if (consecutiveReadFailures >= MAX_FAILURES) {
                             throw IllegalStateException(chunkResult.reason)
                         }
@@ -312,10 +342,23 @@ internal class StreamingSubtitlePipeline(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                metrics.asr(item.span.startMs, item.span.endMs, started, 0, "error")
+                val errorClass = t.diagnosticName()
+                metrics.asr(
+                    item.span.startMs,
+                    item.span.endMs,
+                    started,
+                    0,
+                    "error",
+                    errorClass = errorClass,
+                )
                 failedSpans += item.coveredFromMs to item.coveredToMs
                 failures++
-                onLog("stream asr failed ($failures/$MAX_FAILURES): ${t::class.simpleName}")
+                metrics.event(
+                    "asr_failed",
+                    "failures" to failures.toString(),
+                    "limit" to MAX_FAILURES.toString(),
+                    "error" to errorClass,
+                )
                 if (failures >= MAX_FAILURES) throw t
             }
         }
@@ -330,11 +373,23 @@ internal class StreamingSubtitlePipeline(
             try {
                 val cues = params.transcriptionEngine.transcribe(span, params.config.sourceLanguage)
                 if (cues.isNotEmpty() || attempt == ASR_ATTEMPTS - 1) return cues
+                metrics.asrRetry(
+                    startMs = span.startMs,
+                    attempt = attempt + 1,
+                    maxAttempts = ASR_ATTEMPTS,
+                    reason = "empty",
+                )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 if (attempt == ASR_ATTEMPTS - 1) throw t
-                onLog("stream asr retry ${span.startMs}ms: ${t::class.simpleName}")
+                metrics.asrRetry(
+                    startMs = span.startMs,
+                    attempt = attempt + 1,
+                    maxAttempts = ASR_ATTEMPTS,
+                    reason = "error",
+                    errorClass = t.diagnosticName(),
+                )
             }
             delay(ASR_RETRY_DELAY_MS)
         }
@@ -368,6 +423,7 @@ internal class StreamingSubtitlePipeline(
         val translator = params.translationEngine?.takeIf { it.isAvailable() } ?: return
         val contextLines = maxOf(params.config.contextWindowLines, MIN_ROLLING_CONTEXT_LINES)
         val history = cache.recentCommittedBefore(padded.first().startMs, contextLines)
+        val started = metrics.now()
         val translated = try {
             SubtitleTextPreprocessor.translateCues(
                 translator = translator,
@@ -379,13 +435,30 @@ internal class StreamingSubtitlePipeline(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            onLog("stream translation degraded: ${t.message}")
+            metrics.translation(
+                startMs = padded.first().startMs,
+                started = started,
+                requested = padded.size,
+                completed = 0,
+                status = "error",
+                errorClass = t.diagnosticName(),
+            )
             return
         }
-        if (coroutineContextIsActive(params.epoch) && translated.any { !it.translatedText.isNullOrBlank() }) {
-            cache.upsertCues(translated)
-            publishState(params.transcriptionEngine)
-            onCuesUpdated()
+        if (coroutineContextIsActive(params.epoch)) {
+            val successful = translated.filter { !it.translatedText.isNullOrBlank() }
+            metrics.translation(
+                startMs = padded.first().startMs,
+                started = started,
+                requested = padded.size,
+                completed = successful.size,
+                status = if (successful.isEmpty()) "empty" else "ok",
+            )
+            if (successful.isNotEmpty()) {
+                cache.upsertCues(successful)
+                publishState(params.transcriptionEngine)
+                onCuesUpdated()
+            }
         }
     }
 

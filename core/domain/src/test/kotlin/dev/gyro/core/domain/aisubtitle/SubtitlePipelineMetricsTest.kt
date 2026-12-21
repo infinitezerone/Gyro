@@ -37,4 +37,60 @@ class SubtitlePipelineMetricsTest {
         assertTrue(logs[2].contains("stage=publish"))
         assertFalse(logs.any { it.contains("private dialogue") })
     }
+
+    @Test
+    fun sessionEndEmitsCompleteSummaryOnceAndDrainsPendingVadWindow() {
+        val logs = mutableListOf<String>()
+        var clock = 0L
+        val metrics = SubtitlePipelineMetrics(logs::add, { 2_000L }, { clock })
+
+        metrics.vad(0, 1_000, 2_000_000, 2, 3_000_000)
+        clock = 4_000_000L
+        metrics.vadFlush(1_000, 0, 1)
+        metrics.asr(1_000, 1_500, clock, 1, "ok")
+        metrics.asr(2_000, 2_500, clock, 0, "empty")
+        metrics.asr(3_000, 3_500, clock, 0, "error", errorClass = "IllegalStateException")
+        metrics.asrRetry(3_000, 1, 2, reason = "error", errorClass = "IOException")
+        metrics.translation(1_000, clock, 2, 2, "ok")
+        metrics.translation(3_000, clock, 1, 0, "empty")
+        metrics.translation(4_000, clock, 1, 0, "error", errorClass = "RuntimeException")
+        metrics.published(
+            listOf(
+                LiveSubtitleCue(1_000, 1_500, "secret dialogue one"),
+                LiveSubtitleCue(2_000, 2_500, "secret dialogue two"),
+            ),
+        )
+        metrics.vadFallback("silero", reason = "model_missing")
+        clock = 50_000_000L
+
+        metrics.sessionEnd("stopped")
+        metrics.sessionEnd("worker_error", "LaterError")
+
+        val summaries = logs.filter { it.contains("stage=session_end") }
+        assertEquals(1, summaries.size)
+        val summary = summaries.single()
+        assertTrue(summary.contains("reason=stopped"))
+        assertTrue(summary.contains("elapsed_ms=50"))
+        assertTrue(summary.contains("vad_spans=3 vad_flushes=1 stream_vad_fallbacks=1"))
+        assertTrue(summary.contains("asr_ok=1 asr_empty=1 asr_error=1 asr_retries=1"))
+        assertTrue(summary.contains("cues_published=2 publish_events=1"))
+        assertTrue(
+            summary.contains(
+                "translation_ok=1 translation_empty=1 translation_error=1 " +
+                    "translation_requested=4 translation_completed=2",
+            ),
+        )
+        assertFalse(summary.contains("LaterError"))
+        assertTrue(logs.indexOfFirst { it.contains("stage=vad ") } < logs.indexOf(summary))
+        assertTrue(logs.any { it.contains("stage=asr") && it.contains("status=error") && it.contains("error=IllegalStateException") })
+        assertTrue(
+            logs.any {
+                it.contains("event=asr_retry") &&
+                    it.contains("reason=error") &&
+                    it.contains("error=IOException")
+            },
+        )
+        assertTrue(logs.any { it.contains("event=vad_fallback") && it.contains("reason=model_missing") })
+        assertFalse(logs.any { it.contains("secret dialogue") })
+    }
 }

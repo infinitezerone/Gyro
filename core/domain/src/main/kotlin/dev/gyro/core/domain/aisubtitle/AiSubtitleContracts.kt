@@ -45,6 +45,8 @@ interface LookaheadAudioStreamFactory {
  * 连续状态机 VAD 会话工厂；返回 null 时回退到能量阈值分段器。
  */
 fun interface StreamingVadFactory {
+    val id: String get() = "streaming"
+
     suspend fun openSession(): StreamingVadSession?
 }
 

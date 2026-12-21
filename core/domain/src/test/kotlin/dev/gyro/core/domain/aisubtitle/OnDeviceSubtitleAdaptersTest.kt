@@ -113,6 +113,7 @@ class OnDeviceSubtitleAdaptersTest {
     fun `SileroWithFallbackVad falls back when Silero runtime throws or disabled`() = runTest {
         val input = sampleSegment()
         val fallbackSpan = sampleSegment(1_000L, 1_500L)
+        val logs = mutableListOf<String>()
         val fallback = object : SpeechActivityDetector {
             override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> =
                 listOf(fallbackSpan)
@@ -124,16 +125,63 @@ class OnDeviceSubtitleAdaptersTest {
             modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
             fallbackVad = fallback,
             settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            onLog = logs::add,
         )
         assertEquals(listOf(fallbackSpan), vadWithError.detectSpeechSpans(input))
+        assertEquals(listOf(fallbackSpan), vadWithError.detectSpeechSpans(input))
+        assertEquals(
+            1,
+            logs.count {
+                it.contains("event=vad_fallback from=silero to=energy reason=inference_failed") &&
+                    it.contains("error=IllegalStateException")
+            },
+        )
+        assertFalse(logs.any { it.contains("corrupt model") || it.contains("/tmp/silero.onnx") })
 
         val vadDisabled = SileroWithFallbackVad(
             runtime = FakeSpeechRuntime(),
             modelManager = FakeModelManager(vadFile = File("/tmp/silero.onnx")),
             fallbackVad = fallback,
             settingsProvider = { AiSubtitleSettings(useSileroVad = false) },
+            onLog = logs::add,
         )
         assertEquals(listOf(fallbackSpan), vadDisabled.detectSpeechSpans(input))
+        assertTrue(logs.any { it.contains("event=vad_fallback from=silero to=energy reason=disabled") })
+    }
+
+    @Test
+    fun `SileroStreamingVadFactory reports precise unavailability without leaking model path`() = runTest {
+        val logs = mutableListOf<String>()
+        val vadFile = File("/tmp/private/silero_vad.onnx")
+
+        val runtimeMissing = SileroStreamingVadFactory(
+            runtime = null,
+            modelManager = FakeModelManager(vadFile = vadFile),
+            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            onLog = logs::add,
+        )
+        assertEquals("silero", runtimeMissing.id)
+        assertEquals(null, runtimeMissing.openSession())
+        assertTrue(logs.any { it.contains("event=vad_unavailable vad=silero reason=runtime_unavailable") })
+
+        val modelMissing = SileroStreamingVadFactory(
+            runtime = FakeSpeechRuntime(),
+            modelManager = FakeModelManager(vadFile = null),
+            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            onLog = logs::add,
+        )
+        assertEquals(null, modelMissing.openSession())
+        assertTrue(logs.any { it.contains("event=vad_unavailable vad=silero reason=model_missing") })
+
+        val openFailed = SileroStreamingVadFactory(
+            runtime = FakeSpeechRuntime(),
+            modelManager = FakeModelManager(vadFile = vadFile),
+            settingsProvider = { AiSubtitleSettings(useSileroVad = true) },
+            onLog = logs::add,
+        )
+        assertEquals(null, openFailed.openSession())
+        assertTrue(logs.any { it.contains("event=vad_unavailable vad=silero reason=open_failed") })
+        assertTrue(logs.none { it.contains("private/silero_vad.onnx") })
     }
 
     @Test

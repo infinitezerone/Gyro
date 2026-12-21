@@ -7,6 +7,7 @@ import dev.gyro.core.model.LiveSubtitleCue
 import dev.gyro.core.model.SrtFormatter
 import dev.gyro.engine.api.AudioExtractResult
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +91,9 @@ class LiveSubtitleOrchestrator(
     @Volatile
     private var lookaheadJob: Job? = null
 
+    @Volatile
+    private var activeContext: LookaheadContext? = null
+
     fun start(
         mediaUri: String,
         transcriptionEngine: SpeechTranscriptionEngine,
@@ -99,9 +103,8 @@ class LiveSubtitleOrchestrator(
         initialPositionMs: Long = 0L,
         mediaTitle: String? = null,
     ) {
+        endActiveContext("replaced")
         val epoch = sessionEpoch.incrementAndGet()
-        lookaheadJob?.cancel()
-        activeTranslation?.cancel()
         cache.clear()
         wakeSignal = Channel(Channel.CONFLATED)
 
@@ -114,6 +117,13 @@ class LiveSubtitleOrchestrator(
         playheadMs = initialPositionMs.coerceAtLeast(0L)
 
         if (!transcriptionEngine.isAvailable()) {
+            val metrics = SubtitlePipelineMetrics(onLog, { playheadMs })
+            metrics.event(
+                "asr_unavailable",
+                "engine" to transcriptionEngine.id,
+                "backend" to transcriptionEngine.backendKind.name,
+            )
+            metrics.sessionEnd("asr_unavailable")
             _state.value = AiSubtitleSessionState.Error(
                 reason = "Transcription engine '${transcriptionEngine.id}' is unavailable",
                 recoverable = true,
@@ -150,9 +160,8 @@ class LiveSubtitleOrchestrator(
         if (lookaheadJob?.isActive == true && abs(normalized - playheadMs) <= SEEK_BACKWARD_TOLERANCE_MS) {
             return
         }
+        endActiveContext("seek")
         val epoch = sessionEpoch.incrementAndGet()
-        lookaheadJob?.cancel()
-        activeTranslation?.cancel()
         wakeSignal = Channel(Channel.CONFLATED)
         playheadMs = normalized
         publishRunningState(engine)
@@ -177,23 +186,28 @@ class LiveSubtitleOrchestrator(
     }
 
     fun pauseWorker() {
+        endActiveContext("paused")
         sessionEpoch.incrementAndGet()
-        lookaheadJob?.cancel()
-        activeTranslation?.cancel()
-        lookaheadJob = null
     }
 
     fun stop() {
+        endActiveContext("stopped")
         sessionEpoch.incrementAndGet()
-        lookaheadJob?.cancel()
-        activeTranslation?.cancel()
-        lookaheadJob = null
         activeMediaUri = null
         activeTranscription = null
         activeTranslation = null
         activeMediaTitle = null
         cache.clear()
         _state.value = AiSubtitleSessionState.Idle
+    }
+
+    private fun endActiveContext(reason: String) {
+        val context = activeContext
+        activeContext = null
+        context?.requestEnd(reason)
+        lookaheadJob?.cancel()
+        activeTranslation?.cancel()
+        lookaheadJob = null
     }
 
     private data class LookaheadContext(
@@ -207,7 +221,29 @@ class LiveSubtitleOrchestrator(
         val signal: Channel<Unit>,
         val metrics: SubtitlePipelineMetrics,
         var consecutiveFailures: Int = 0,
-    )
+    ) {
+        private val endReason = AtomicReference<String?>(null)
+        private val failureClass = AtomicReference<String?>(null)
+
+        fun requestEnd(reason: String) {
+            endReason.compareAndSet(null, reason)
+        }
+
+        fun recordFailure(error: Throwable): Boolean {
+            if (!endReason.compareAndSet(null, "worker_error")) return false
+            failureClass.set(error.diagnosticName())
+            return true
+        }
+
+        fun finalReason(scopeActive: Boolean, epochActive: Boolean): String =
+            endReason.get() ?: when {
+                !scopeActive -> "cancelled"
+                !epochActive -> "superseded"
+                else -> "completed"
+            }
+
+        fun errorClass(): String? = failureClass.get()
+    }
 
     private fun launchLookaheadWorker(epoch: Long) {
         val mediaUri = activeMediaUri ?: return
@@ -227,6 +263,7 @@ class LiveSubtitleOrchestrator(
         val signals = Channel<Unit>(Channel.CONFLATED)
         translationSignal = signals
         signals.trySend(Unit)
+        activeContext = context
         lookaheadJob = scope.launch(workerDispatcher) {
             try {
                 coroutineScope {
@@ -245,15 +282,29 @@ class LiveSubtitleOrchestrator(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                if (sessionEpoch.get() == epoch) {
+                val ownsFailure = context.recordFailure(t)
+                if (ownsFailure) {
+                    context.metrics.event(
+                        "worker_error",
+                        "error" to (context.errorClass() ?: "Throwable"),
+                    )
+                }
+                if (ownsFailure && sessionEpoch.get() == epoch) {
                     _state.value = AiSubtitleSessionState.Error(
-                        reason = t.message ?: t::class.simpleName ?: "Unknown error",
+                        reason = t.message ?: context.errorClass() ?: "Unknown error",
                         recoverable = true,
                     )
                 }
             } finally {
-                context.metrics.flushVad()
+                context.metrics.sessionEnd(
+                    reason = context.finalReason(
+                        scopeActive = scope.isActive,
+                        epochActive = sessionEpoch.get() == epoch,
+                    ),
+                    errorClass = context.errorClass(),
+                )
                 signals.close()
+                if (activeContext === context) activeContext = null
             }
         }
     }
@@ -262,7 +313,14 @@ class LiveSubtitleOrchestrator(
     // independently of audio analysis and may finish after the playhead has moved.
     private suspend fun runTranslationWorker(context: LookaheadContext, signals: Channel<Unit>) = coroutineScope {
         val target = context.config.targetLanguage?.takeIf { it.isNotBlank() } ?: return@coroutineScope
-        val translator = context.translationEngine?.takeIf { it.isAvailable() } ?: return@coroutineScope
+        val translator = context.translationEngine
+        if (translator == null || !translator.isAvailable()) {
+            context.metrics.event(
+                "translation_unavailable",
+                "fallback" to "source_only",
+            )
+            return@coroutineScope
+        }
         val failures = mutableMapOf<Pair<Long, String>, Int>()
         val waiting = mutableSetOf<Pair<Long, String>>()
         val retryReady = Channel<Pair<Long, String>>(Channel.UNLIMITED)
@@ -299,7 +357,7 @@ class LiveSubtitleOrchestrator(
                 pending.first().startMs, context.config.contextWindowLines,
             )
             val translationStarted = context.metrics.now()
-            var translationFailed = false
+            var translationErrorClass: String? = null
             val translated = try {
                 SubtitleTextPreprocessor.translateCues(
                     translator, pending, history, target, context.mediaTitle,
@@ -307,15 +365,15 @@ class LiveSubtitleOrchestrator(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                translationFailed = true
-                onLog("translation failed: ${t::class.simpleName}")
+                translationErrorClass = t.diagnosticName()
                 emptyList()
             }
             if (sessionEpoch.get() != context.epoch) return@coroutineScope
             val successful = translated.filter { !it.translatedText.isNullOrBlank() }
             context.metrics.translation(
                 pending.first().startMs, translationStarted, pending.size, successful.size,
-                if (translationFailed) "error" else if (successful.isEmpty()) "empty" else "ok",
+                if (translationErrorClass != null) "error" else if (successful.isEmpty()) "empty" else "ok",
+                errorClass = translationErrorClass,
             )
             val changed = cache.applyTranslations(successful)
             if (changed > 0) {
@@ -498,7 +556,11 @@ class LiveSubtitleOrchestrator(
             }
             is AudioExtractResult.Failure -> {
                 context.consecutiveFailures++
-                onLog("extract failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES) from=${gapStartMs}ms: ${extractResult.reason}")
+                context.metrics.event(
+                    "extract_failed",
+                    "failures" to context.consecutiveFailures.toString(),
+                    "limit" to MAX_CONSECUTIVE_SPAN_FAILURES.toString(),
+                )
                 if (context.consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
                     throw IllegalStateException(extractResult.reason)
                 }
@@ -564,10 +626,23 @@ class LiveSubtitleOrchestrator(
                 throw ce
             } catch (t: Throwable) {
                 if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
-                context.metrics.asr(span.startMs, span.endMs, started, 0, "error")
+                val errorClass = t.diagnosticName()
+                context.metrics.asr(
+                    span.startMs,
+                    span.endMs,
+                    started,
+                    0,
+                    "error",
+                    errorClass = errorClass,
+                )
                 chunkHadFailure = true
                 context.consecutiveFailures++
-                onLog("span failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES): ${t.message}")
+                context.metrics.event(
+                    "asr_failed",
+                    "failures" to context.consecutiveFailures.toString(),
+                    "limit" to MAX_CONSECUTIVE_SPAN_FAILURES.toString(),
+                    "error" to errorClass,
+                )
                 if (context.consecutiveFailures >= MAX_CONSECUTIVE_SPAN_FAILURES) {
                     throw t
                 }

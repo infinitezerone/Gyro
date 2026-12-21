@@ -73,6 +73,7 @@ class AiSubtitleSessionController internal constructor(
             modelManager = modelManager,
             fallbackVad = EnergyThresholdVad(),
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
+            onLog = ::androidSubtitleLog,
         ),
         cloudTranscriptionEngine = OpenAiCompatibleTranscriptionEngine(transcriptionClient) {
             settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings()
@@ -107,8 +108,9 @@ class AiSubtitleSessionController internal constructor(
             runtime = playerEngine.onDeviceSpeechRuntime,
             modelManager = modelManager,
             settingsProvider = { settingsRepository.currentSettings?.aiSubtitle ?: AiSubtitleSettings() },
+            onLog = ::androidSubtitleLog,
         ),
-        onLog = { msg -> runCatching { android.util.Log.i("Gyro/AiSubtitle", msg) } },
+        onLog = ::androidSubtitleLog,
     )
 
     private object NoOpLookaheadAudioFeeder : LookaheadAudioFeeder {
@@ -283,7 +285,17 @@ class AiSubtitleSessionController internal constructor(
                     translationEngine?.takeIf { it.isAvailable() }
                         ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
             }
-            onLog("session start track=$audioTrackIndex vad=$vadModelName backend=${clean.backendKind} model=$modelLabel translation=${activeTranslationEngine?.id ?: "none"} pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}")
+            val translationConfigured = clean.translationEnabled && clean.targetLanguage.isNotBlank()
+            val asrAvailable = activeTranscriptionEngine.isAvailable()
+            onLog(
+                "session start track=$audioTrackIndex vad_configured=$vadModelName " +
+                    "backend=${clean.backendKind} model=$modelLabel asr=${activeTranscriptionEngine.id} " +
+                    "asr_available=$asrAvailable translation_configured=$translationConfigured " +
+                    "translation_preference=${clean.translationBackendKind} " +
+                    "translation=${activeTranslationEngine?.id ?: "none"} " +
+                    "target=${clean.targetLanguage.takeIf { translationConfigured } ?: "off"} " +
+                    "pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}",
+            )
             orchestrator.start(
                 mediaUri = mediaUri,
                 transcriptionEngine = activeTranscriptionEngine,
@@ -434,4 +446,8 @@ class AiSubtitleSessionController internal constructor(
         const val SEEK_DEBOUNCE_MS = 250L
         const val PUBLISH_INTERVAL_MS = 500L
     }
+}
+
+private fun androidSubtitleLog(message: String) {
+    runCatching { android.util.Log.i("Gyro/AiSubtitle", message) }
 }

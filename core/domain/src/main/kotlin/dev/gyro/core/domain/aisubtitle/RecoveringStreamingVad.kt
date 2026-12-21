@@ -7,7 +7,7 @@ import kotlinx.coroutines.CancellationException
 /** Keeps a bounded audio tail so a native VAD failure can fall back without dropping buffered speech. */
 internal class RecoveringStreamingVad(
     private var primary: StreamingVadSession?,
-    private val onLog: (String) -> Unit,
+    private val onFallback: (Throwable) -> Unit = {},
     private val fallback: StreamingVadSession = BufferedEnergyStreamingVad(),
 ) : StreamingVadSession {
     private val history = ArrayDeque<AudioPcmSegment>()
@@ -69,7 +69,7 @@ internal class RecoveringStreamingVad(
     }
 
     private fun switchToFallback(error: Throwable) {
-        onLog("stream vad fallback: ${error::class.simpleName}: ${error.message}")
+        runCatching { onFallback(error) }
         runCatching { primary?.close() }
         primary = null
     }

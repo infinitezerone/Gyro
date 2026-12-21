@@ -17,21 +17,74 @@ class SileroWithFallbackVad(
     private val modelManager: AiSubtitleModelManager?,
     private val fallbackVad: SpeechActivityDetector = EnergyThresholdVad(),
     private val settingsProvider: () -> AiSubtitleSettings,
+    private val onLog: (String) -> Unit = {},
 ) : SpeechActivityDetector {
+
+    @Volatile
+    private var lastReportedMode: String? = null
+
+    @Volatile
+    private var lastReportedAtNanos = 0L
 
     override suspend fun detectSpeechSpans(segment: AudioPcmSegment): List<AudioPcmSegment> {
         val settings = settingsProvider()
-        val vadFile = if (settings.useSileroVad) modelManager?.resolveSileroVadFile() else null
-        if (runtime != null && vadFile != null) {
-            try {
-                return runtime.detectSpeech(vadFile.absolutePath, segment)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Silero VAD 模型损坏或推理异常时降级到能量阈值 VAD，保证字幕不中断
-            }
+        if (!settings.useSileroVad) {
+            reportFallback("disabled")
+            return fallbackVad.detectSpeechSpans(segment)
         }
-        return fallbackVad.detectSpeechSpans(segment)
+        val activeRuntime = runtime
+        if (activeRuntime == null) {
+            reportFallback("runtime_unavailable")
+            return fallbackVad.detectSpeechSpans(segment)
+        }
+        val vadFile = modelManager?.resolveSileroVadFile()
+        if (vadFile == null) {
+            reportFallback("model_missing")
+            return fallbackVad.detectSpeechSpans(segment)
+        }
+        return try {
+            val spans = activeRuntime.detectSpeech(vadFile.absolutePath, segment)
+            reportSelected()
+            spans
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            // Silero VAD 模型损坏或推理异常时降级到能量阈值 VAD，保证字幕不中断
+            reportFallback("inference_failed", t.diagnosticName())
+            fallbackVad.detectSpeechSpans(segment)
+        }
+    }
+
+    private fun reportFallback(reason: String, errorClass: String? = null) {
+        val key = "energy:$reason:${errorClass.orEmpty()}"
+        report(
+            key = key,
+            line = buildString {
+                append("subtitle_metric stage=event event=vad_fallback from=silero to=energy")
+                append(" reason=").append(reason)
+                append(" path=legacy")
+                if (!errorClass.isNullOrBlank()) append(" error=").append(errorClass)
+            },
+        )
+    }
+
+    private fun reportSelected() {
+        report(
+            key = "silero",
+            line = "subtitle_metric stage=event event=vad_selected vad=silero path=legacy",
+        )
+    }
+
+    private fun report(key: String, line: String) {
+        val now = System.nanoTime()
+        if (key == lastReportedMode && now - lastReportedAtNanos < REPORT_DEDUP_NANOS) return
+        lastReportedMode = key
+        lastReportedAtNanos = now
+        onLog(line)
+    }
+
+    private companion object {
+        const val REPORT_DEDUP_NANOS = 10_000_000_000L
     }
 }
 
@@ -42,19 +95,46 @@ class SileroStreamingVadFactory(
     private val runtime: OnDeviceSpeechRuntime?,
     private val modelManager: AiSubtitleModelManager?,
     private val settingsProvider: () -> AiSubtitleSettings,
+    private val onLog: (String) -> Unit = {},
 ) : StreamingVadFactory {
+
+    override val id: String = "silero"
 
     override suspend fun openSession(): StreamingVadSession? {
         val settings = settingsProvider()
-        val vadFile = if (settings.useSileroVad) modelManager?.resolveSileroVadFile() else null
-        if (runtime == null || vadFile == null) return null
+        if (!settings.useSileroVad) {
+            reportUnavailable("disabled")
+            return null
+        }
+        val activeRuntime = runtime
+        if (activeRuntime == null) {
+            reportUnavailable("runtime_unavailable")
+            return null
+        }
+        val vadFile = modelManager?.resolveSileroVadFile()
+        if (vadFile == null) {
+            reportUnavailable("model_missing")
+            return null
+        }
         return try {
-            runtime.openVadSession(vadFile.absolutePath)
+            activeRuntime.openVadSession(vadFile.absolutePath).also { session ->
+                if (session == null) reportUnavailable("open_failed")
+            }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            reportUnavailable("open_failed", t.diagnosticName())
             null
         }
+    }
+
+    private fun reportUnavailable(reason: String, errorClass: String? = null) {
+        onLog(
+            buildString {
+                append("subtitle_metric stage=event event=vad_unavailable vad=silero reason=").append(reason)
+                if (!errorClass.isNullOrBlank()) append(" error=").append(errorClass)
+            },
+        )
     }
 }
 

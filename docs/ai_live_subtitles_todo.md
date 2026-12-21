@@ -13,10 +13,16 @@ adb logcat -s 'Gyro/AiSubtitle:I'
 
 搜索 `subtitle_metric` 可查看各阶段的耗时和数量。日志中的时间单位均为毫秒。
 
+- `session start` 记录本次配置的模型、实际 ASR 引擎及可用性、VAD 配置，以及翻译配置和最终选中的翻译引擎。它不代表 Silero 原生会话已经成功打开，实际选择以 `stage=stream` 和 `stage=event` 为准。
+- `stage=stream` 记录音频流状态。`status=ok` 表示持久流已打开，并给出最终 `vad`；`status=open_failed fallback=legacy` 表示退回旧抽取路径；`status=read_failed` 记录读流失败次数。
+- `stage=event` 记录状态变化和异常类型，例如 `event=vad_selected`、`event=vad_fallback`、`event=vad_unavailable`、`event=asr_retry`、`event=asr_failed`、`event=translation_unavailable`、`event=worker_error`。`vad_unavailable` 会区分 `disabled`、`runtime_unavailable`、`model_missing` 和 `open_failed`；`asr_retry` 通过 `reason=empty|error` 区分空结果重试与异常重试。
 - `stage=vad` 每约 5 秒音频汇总一次。查看 `audio_read_ms`、`elapsed_ms` 和 `spans_emitted`。流式 VAD 可能延后输出语音片段，单个窗口的零输出无法确认漏检。
-- `stage=asr` 记录识别结果数量、耗时和状态。耗时包含重试。
+- `stage=asr` 记录每次识别的结果数量、耗时、状态和异常类型。`status` 为 `ok`、`empty` 或 `error`；耗时包含引擎内部和流水线重试。
 - `stage=publish` 记录字幕写入内存时间轴时距离播放位置的 `lead_ms`。负值表示字幕已经晚于该句起点。
-- `stage=translation` 记录请求和完成数量、耗时及状态。
+- `stage=translation` 记录每次翻译请求的条目数、完成数、耗时、状态和异常类型。重试会作为新的请求单独计数。
+- `stage=session_end` 每个流水线 epoch 只输出一次，`reason` 包括 `stopped`、`paused`、`seek`、`replaced`、`worker_error`、`asr_unavailable` 等。汇总包含 `vad_spans`、`asr_ok/empty/error/retries`、`cues_published`、`translation_ok/empty/error`、`translation_requested/completed`，以及 VAD、ASR、翻译和读音频累计耗时；`stream_vad_fallbacks` 只统计流式 VAD 的回退次数。
+
+日志只记录时间、数量、状态、引擎 ID 和异常类名，不包含字幕文本、音频、媒体地址或凭据。暂停、Seek 或切换配置会结束当前 epoch 并重新开始统计，因此一次播放可能看到多条 `session_end`，每条对应一个 epoch。
 
 已有缓存的片段可能不会重新经过 VAD 和 ASR。排查时可使用尚未生成 AI 字幕的片源。
 

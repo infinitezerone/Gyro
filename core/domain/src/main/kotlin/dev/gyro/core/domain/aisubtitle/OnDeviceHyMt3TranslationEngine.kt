@@ -120,7 +120,7 @@ class OnDeviceHyMt3TranslationEngine(
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (t: Throwable) {
-                        onLog("local translation line $index failed: ${t::class.simpleName}: ${t.message}")
+                        onLog("local translation line $index failed: ${t.diagnosticName()}")
                     }
                 }
                 results
@@ -138,7 +138,7 @@ class OnDeviceHyMt3TranslationEngine(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            onLog("local translation failed: ${t::class.simpleName}: ${t.message}")
+            onLog("local translation failed: ${t.diagnosticName()}")
             cues
         }
     }

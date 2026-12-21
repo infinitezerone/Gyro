@@ -130,7 +130,16 @@ class StreamingSubtitlePipelineTest {
         assertTrue(logs.any { it.contains("stage=asr") && it.contains("status=ok") })
         assertTrue(logs.any { it.contains("stage=translation") && it.contains("completed=1") })
         assertTrue(logs.any { it.contains("stage=publish") })
+        assertTrue(logs.any { it.contains("stage=stream status=ok") && it.contains("vad=streaming") })
+        assertTrue(logs.any { it.contains("event=vad_selected vad=streaming path=stream") })
+        val summary = logs.filter { it.contains("stage=session_end") }.single()
+        assertTrue(summary.contains("reason=stopped"))
+        assertTrue(summary.contains("vad_spans=1"))
+        assertTrue(summary.contains("asr_ok=1 asr_empty=0 asr_error=0 asr_retries=1"))
+        assertTrue(summary.contains("cues_published=1 publish_events=1"))
+        assertTrue(summary.contains("translation_ok=1"))
         assertTrue(logs.none { it.contains("Cross-boundary line") })
+        assertTrue(logs.none { it.contains("example.com") })
         workerScope.cancel()
     }
 
@@ -199,6 +208,7 @@ class StreamingSubtitlePipelineTest {
 
         // Fallback test when openStream returns null
         var feederCalled = false
+        val fallbackLogs = mutableListOf<String>()
         val fallbackOrchestrator = LiveSubtitleOrchestrator(
             audioFeeder = object : LookaheadAudioFeeder {
                 override suspend fun readSegment(
@@ -213,6 +223,7 @@ class StreamingSubtitlePipelineTest {
             },
             scope = workerScope,
             workerDispatcher = dispatcher,
+            onLog = { fallbackLogs += it },
             streamFactory = object : LookaheadAudioStreamFactory {
                 override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = null
             },
@@ -220,7 +231,83 @@ class StreamingSubtitlePipelineTest {
         fallbackOrchestrator.start("file:///fallback.mkv", asr, initialPositionMs = 0L)
         advanceUntilIdle()
         assertTrue(feederCalled)
+        assertTrue(fallbackLogs.any { it.contains("stage=stream status=open_failed fallback=legacy") })
         fallbackOrchestrator.stop()
+        advanceUntilIdle()
+        val fallbackSummary = fallbackLogs.filter { it.contains("stage=session_end") }.single()
+        assertTrue(fallbackSummary.contains("reason=stopped"))
+        assertTrue(fallbackLogs.none { it.contains("fallback.mkv") })
+        workerScope.cancel()
+    }
+
+    @Test
+    fun unavailableStreamingVadFallsBackToEnergyAndIsReportedInSummary() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        var read = 0
+        val fakeStream = object : AudioPcmStream {
+            override suspend fun readChunk(maxSamples: Int): AudioExtractResult =
+                if (read++ == 0) {
+                    AudioExtractResult.Segment(
+                        AudioPcmSegment(0L, 1_000L, pcm16 = ByteArray(32_000)),
+                    )
+                } else {
+                    AudioExtractResult.EndOfStream
+                }
+
+            override suspend fun seek(positionMs: Long) = true
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "dummy"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(segment: AudioPcmSegment, sourceLanguage: String) =
+                emptyList<LiveSubtitleCue>()
+        }
+        val logs = mutableListOf<String>()
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            onLog = { logs += it },
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = fakeStream
+            },
+            streamingVadFactory = object : StreamingVadFactory {
+                override val id = "silero"
+                override suspend fun openSession(): StreamingVadSession? = null
+            },
+        )
+
+        orchestrator.start(
+            mediaUri = "file:///silent.mkv",
+            transcriptionEngine = asr,
+            initialPositionMs = 0L,
+        )
+        advanceUntilIdle()
+
+        assertTrue(logs.any { it.contains("stage=stream status=ok") && it.contains("vad=energy") })
+        assertTrue(
+            logs.any {
+                it.contains("event=vad_fallback from=silero to=energy reason=session_unavailable")
+            },
+        )
+
+        orchestrator.stop()
+        advanceUntilIdle()
+        val summary = logs.filter { it.contains("stage=session_end") }.single()
+        assertTrue(summary.contains("reason=stopped"))
+        assertTrue(summary.contains("vad_spans=0"))
+        assertTrue(summary.contains("stream_vad_fallbacks=1"))
         workerScope.cancel()
     }
 
@@ -361,5 +448,89 @@ class StreamingSubtitlePipelineTest {
         runCurrent()
         assertTrue(cache.snapshotCommittedCues().all { it.translatedText == "译文" })
         job.cancel()
+    }
+
+    @Test
+    fun streamingPipelineRetriesEmptyAsrResultAndReportsReason() = runTest {
+        val logs = mutableListOf<String>()
+        var reads = 0
+        val stream = object : AudioPcmStream {
+            override suspend fun readChunk(maxSamples: Int): AudioExtractResult =
+                if (reads++ == 0) {
+                    AudioExtractResult.Segment(
+                        AudioPcmSegment(0L, 1_000L, pcm16 = byteArrayOf(1, 2)),
+                    )
+                } else {
+                    AudioExtractResult.EndOfStream
+                }
+
+            override suspend fun seek(positionMs: Long) = true
+            override fun cancel() = Unit
+            override fun close() = Unit
+        }
+        val vad = object : StreamingVadSession {
+            override suspend fun feed(segment: AudioPcmSegment) = listOf(segment)
+            override suspend fun flush() = emptyList<AudioPcmSegment>()
+            override suspend fun reset() = Unit
+            override fun close() = Unit
+        }
+        var attempts = 0
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "empty-then-ok-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(
+                segment: AudioPcmSegment,
+                sourceLanguage: String,
+            ): List<LiveSubtitleCue> =
+                if (++attempts == 1) {
+                    emptyList()
+                } else {
+                    listOf(LiveSubtitleCue(segment.startMs, segment.endMs, "line"))
+                }
+        }
+        val cache = LiveSubtitleTimelineCache()
+        val signal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val pipeline = StreamingSubtitlePipeline(
+            streamFactory = object : LookaheadAudioStreamFactory {
+                override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = stream
+            },
+            streamingVadFactory = StreamingVadFactory { vad },
+            cache = cache,
+            playheadProvider = { 0L },
+            isEpochActive = { true },
+            applyPadding = { cues, _ -> cues },
+            publishState = {},
+            onCuesUpdated = {},
+            onLog = logs::add,
+        )
+        val job = launch {
+            pipeline.run(
+                StreamingSubtitlePipeline.RunParams(
+                    epoch = 1,
+                    mediaUri = "file:///demo",
+                    audioTrackIndex = null,
+                    transcriptionEngine = asr,
+                    translationEngine = null,
+                    config = AiSubtitleConfig(lookaheadWindowMs = 10_000L),
+                    signal = signal,
+                ),
+            )
+        }
+        advanceUntilIdle()
+
+        assertEquals(2, attempts)
+        assertEquals(1, cache.snapshotCommittedCues().size)
+        assertTrue(
+            logs.any {
+                it.contains("event=asr_retry") &&
+                    it.contains("reason=empty") &&
+                    it.contains("attempt=1 max_attempts=2")
+            },
+        )
+        assertTrue(logs.any { it.contains("stage=asr") && it.contains("status=ok") && it.contains("cues=1") })
+        assertTrue(logs.none { it.contains("stage=asr") && it.contains("status=error") })
+        job.cancel()
+        runCurrent()
     }
 }

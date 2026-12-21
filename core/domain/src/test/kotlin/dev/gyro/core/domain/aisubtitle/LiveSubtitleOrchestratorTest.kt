@@ -25,6 +25,100 @@ import org.junit.Test
 class LiveSubtitleOrchestratorTest {
 
     @Test
+    fun unavailableAsrEmitsActionableSessionEndWithoutLeakingMediaUri() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val logs = mutableListOf<String>()
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "unavailable-asr"
+            override val backendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+            override fun isAvailable() = false
+            override suspend fun transcribe(
+                segment: AudioPcmSegment,
+                sourceLanguage: String,
+            ): List<LiveSubtitleCue> = error("must not be called")
+        }
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            onLog = logs::add,
+        )
+
+        orchestrator.start(
+            mediaUri = "https://example.com/private.mkv",
+            transcriptionEngine = asr,
+        )
+        advanceUntilIdle()
+
+        assertTrue(orchestrator.state.value is AiSubtitleSessionState.Error)
+        assertTrue(
+            logs.any {
+                it.contains("event=asr_unavailable") &&
+                    it.contains("engine=unavailable-asr") &&
+                    it.contains("backend=CLOUD_OPENAI_COMPATIBLE")
+            },
+        )
+        val summary = logs.filter { it.contains("stage=session_end") }.single()
+        assertTrue(summary.contains("reason=asr_unavailable"))
+        assertTrue(summary.contains("vad_spans=0"))
+        assertTrue(summary.contains("asr_ok=0 asr_empty=0 asr_error=0 asr_retries=0"))
+        assertTrue(summary.contains("cues_published=0"))
+        assertTrue(logs.none { it.contains("private.mkv") || it.contains("https://") })
+        workerScope.cancel()
+    }
+
+    @Test
+    fun seekAndRepeatedStopEmitOneSessionSummaryPerEpoch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val logs = mutableListOf<String>()
+        val asr = object : SpeechTranscriptionEngine {
+            override val id = "idle-asr"
+            override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            override fun isAvailable() = true
+            override suspend fun transcribe(
+                segment: AudioPcmSegment,
+                sourceLanguage: String,
+            ): List<LiveSubtitleCue> = emptyList()
+        }
+        val orchestrator = LiveSubtitleOrchestrator(
+            audioFeeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            },
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            onLog = logs::add,
+        )
+
+        orchestrator.start("file:///idle.mkv", asr)
+        advanceUntilIdle()
+        orchestrator.onSeek(10_000L)
+        advanceUntilIdle()
+        orchestrator.stop()
+        orchestrator.stop()
+        advanceUntilIdle()
+
+        val summaries = logs.filter { it.contains("stage=session_end") }
+        assertEquals(2, summaries.size)
+        assertEquals(1, summaries.count { it.contains("reason=seek") })
+        assertEquals(1, summaries.count { it.contains("reason=stopped") })
+        workerScope.cancel()
+    }
+
+    @Test
     fun localTranslationBrieflyCombinesOnlyUpcomingCues() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -73,6 +167,7 @@ class LiveSubtitleOrchestratorTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
         var attempts = 0
+        val logs = mutableListOf<String>()
         val feeder = object : LookaheadAudioFeeder {
             override suspend fun readSegment(
                 mediaUri: String,
@@ -102,13 +197,31 @@ class LiveSubtitleOrchestratorTest {
                 return cues.map { it.copy(translatedText = "译文") }
             }
         }
-        val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
+        val orchestrator = LiveSubtitleOrchestrator(
+            feeder,
+            scope = workerScope,
+            workerDispatcher = dispatcher,
+            onLog = logs::add,
+        )
         orchestrator.start("file:///demo", asr, translator, AiSubtitleConfig(targetLanguage = "zh"))
         orchestrator.hydrate(listOf(LiveSubtitleCue(0L, 1_000L, "source")), listOf(0L to 1_000L))
         advanceUntilIdle()
         assertEquals(4, attempts)
         assertEquals("source", orchestrator.snapshotCues().single().originalText)
         assertEquals("译文", orchestrator.snapshotCues().single().translatedText)
+        orchestrator.stop()
+        advanceUntilIdle()
+        val summary = logs.filter { it.contains("stage=session_end") }.single()
+        assertTrue(summary.contains("reason=stopped"))
+        assertTrue(summary.contains("translation_ok=1 translation_empty=0 translation_error=3"))
+        assertTrue(
+            logs.any {
+                it.contains("stage=translation") &&
+                    it.contains("status=error") &&
+                    it.contains("error=IllegalStateException")
+            },
+        )
+        assertTrue(logs.none { it.contains("temporary failure") })
         workerScope.cancel()
     }
 
@@ -340,6 +453,7 @@ class LiveSubtitleOrchestratorTest {
     fun repeatedSingleSpanAsrFailures_doNotMarkCoveredAndSurfaceError() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val logs = mutableListOf<String>()
         val feeder = object : LookaheadAudioFeeder {
             override suspend fun readSegment(
                 mediaUri: String,
@@ -361,6 +475,7 @@ class LiveSubtitleOrchestratorTest {
             audioFeeder = feeder,
             scope = workerScope,
             workerDispatcher = dispatcher,
+            onLog = logs::add,
         )
 
         orchestrator.start(
@@ -380,6 +495,17 @@ class LiveSubtitleOrchestratorTest {
         val state = orchestrator.state.value
         assertTrue(state is AiSubtitleSessionState.Error)
         assertTrue((state as AiSubtitleSessionState.Error).reason.contains("ASR HTTP 400"))
+        assertTrue(
+            logs.any {
+                it.contains("stage=asr") &&
+                    it.contains("status=error") &&
+                    it.contains("error=IllegalStateException")
+            },
+        )
+        val summary = logs.filter { it.contains("stage=session_end") }.single()
+        assertTrue(summary.contains("reason=worker_error error=IllegalStateException"))
+        assertTrue(summary.contains("asr_error=3"))
+        assertTrue(logs.none { it.contains("ASR HTTP 400") })
 
         workerScope.cancel()
     }
@@ -532,6 +658,7 @@ class LiveSubtitleOrchestratorTest {
     fun consecutiveExtractionFailuresSurfaceSessionError() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val logs = mutableListOf<String>()
         var attempts = 0
         val feeder = object : LookaheadAudioFeeder {
             override suspend fun readSegment(
@@ -562,6 +689,7 @@ class LiveSubtitleOrchestratorTest {
             audioFeeder = feeder,
             scope = workerScope,
             workerDispatcher = dispatcher,
+            onLog = logs::add,
         )
         orchestrator.start("https://example.com/private.mkv", asr, initialPositionMs = 0L)
         advanceUntilIdle()
@@ -570,6 +698,14 @@ class LiveSubtitleOrchestratorTest {
         val state = orchestrator.state.value
         assertTrue(state is AiSubtitleSessionState.Error)
         assertTrue((state as AiSubtitleSessionState.Error).reason.contains("401"))
+        assertTrue(logs.any { it.contains("event=extract_failed") })
+        assertTrue(
+            logs.any {
+                it.contains("stage=session_end") &&
+                    it.contains("reason=worker_error error=IllegalStateException")
+            },
+        )
+        assertTrue(logs.none { it.contains("401") || it.contains("private.mkv") })
         workerScope.cancel()
     }
 
