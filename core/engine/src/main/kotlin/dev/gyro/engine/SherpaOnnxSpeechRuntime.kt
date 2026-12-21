@@ -311,9 +311,9 @@ class SherpaOnnxSpeechRuntime(
         val vadConfig = VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(
                 model = vadModelPath,
-                threshold = 0.38f,
+                threshold = 0.30f,
                 minSilenceDuration = 0.40f,
-                minSpeechDuration = 0.20f,
+                minSpeechDuration = 0.12f,
                 windowSize = SILERO_VAD_WINDOW_SIZE,
                 maxSpeechDuration = 8.0f,
             ),
@@ -571,7 +571,7 @@ internal fun floatArrayToPcm16Le(samples: FloatArray): ByteArray {
 
 private const val SILERO_VAD_WINDOW_SIZE = 512
 private const val VAD_EDGE_PADDING_MS = 150L
-private const val MIN_SPEECH_MS = 180L
+private const val MIN_SPEECH_MS = 120L
 private const val STREAM_DISCONTINUITY_MS = 500L
 private const val STREAM_HISTORY_SECONDS = 20
 private val SHERPA_TAG_REGEX = Regex("<\\|[^|]+\\|>")
