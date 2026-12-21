@@ -90,7 +90,7 @@ object SubtitlePipelineProfileResolver {
             vadConfig = vadConfigFor(asrFamily),
             useTokenTimestampSplitting = asrFamily == AsrModelFamily.ON_DEVICE_CTC_TDT,
             retryEmptyAsr = asrFamily == AsrModelFamily.CLOUD_REMOTE,
-            translationBatchSize = if (isLocalTranslation) 2 else 5,
+            translationBatchSize = if (isLocalTranslation) 1 else 5,
             translationFirstBatchSize = if (isLocalTranslation) 1 else 3,
             translationBatchSpanMs = if (isLocalTranslation) minOf(settings.chunkDurationMs, 7_000L) else settings.chunkDurationMs,
             translationContextLines = if (isLocalTranslation) {

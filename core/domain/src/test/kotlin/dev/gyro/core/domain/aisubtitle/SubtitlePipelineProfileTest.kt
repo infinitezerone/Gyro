@@ -35,7 +35,7 @@ class SubtitlePipelineProfileTest {
         assertEquals(120L, profile.vadConfig.minEmittedSpeechMs)
         assertTrue(profile.useTokenTimestampSplitting)
         assertFalse(profile.retryEmptyAsr)
-        assertEquals(2, profile.translationBatchSize)
+        assertEquals(1, profile.translationBatchSize)
         assertEquals(1, profile.translationFirstBatchSize)
         assertEquals(7_000L, profile.translationBatchSpanMs)
         assertEquals(2, profile.translationContextLines)

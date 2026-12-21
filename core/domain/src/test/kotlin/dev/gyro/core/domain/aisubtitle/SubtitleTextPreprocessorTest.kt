@@ -278,6 +278,73 @@ class SubtitleTextPreprocessorTest {
         assertFalse(background.contains("source0"))
     }
 
+    @Test
+    fun onDeviceHyMt3Engine_usesRollingTurnWhenSupportedAndForwardsReset() = runTest {
+        val modelFile = File.createTempFile("hy_mt3_rolling", ".gguf").apply { deleteOnExit() }
+        var turnCalls = 0
+        var resetCalls = 0
+        var lastSystemPrompt = ""
+        var lastUserTurn = ""
+        val runtime = object : OnDeviceTranslationRuntime {
+            override fun generate(
+                modelPath: String,
+                prompt: String,
+                maxTokens: Int,
+                temperature: Float,
+                topP: Float,
+                topK: Int,
+                repeatPenalty: Float,
+            ): String = error("generate() should not be called when rolling session is supported")
+
+            override fun supportsRollingSession(): Boolean = true
+
+            override fun generateTurn(
+                modelPath: String,
+                systemPrompt: String,
+                userTurn: String,
+                maxTokens: Int,
+                repeatPenalty: Float,
+            ): String {
+                turnCalls++
+                lastSystemPrompt = systemPrompt
+                lastUserTurn = userTurn
+                return "随时可以重启"
+            }
+
+            override fun resetSession() {
+                resetCalls++
+            }
+
+            override fun cancel() = Unit
+            override fun release() = Unit
+        }
+        val engine = OnDeviceHyMt3TranslationEngine(
+            runtime = runtime,
+            modelManager = FakeTranslationModelManager(modelFile),
+            settingsProvider = {
+                AiSubtitleSettings(
+                    translationEnabled = true,
+                    translationBackendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                    targetLanguage = "zh-CN",
+                )
+            },
+        )
+
+        val result = engine.translateWithContext(
+            cues = listOf(LiveSubtitleCue(0L, 1_500L, "いつでも再会できますね")),
+            contextHistory = emptyList(),
+            targetLanguage = "zh-CN",
+            mediaTitle = "ignored",
+        )
+        assertEquals(1, turnCalls)
+        assertEquals("随时可以重启", result.single().translatedText)
+        assertTrue(lastSystemPrompt.contains("语音识别"))
+        assertTrue(lastUserTurn.contains("いつでも再会できますね"))
+
+        engine.resetSession()
+        assertEquals(1, resetCalls)
+    }
+
     private class FakeTranslationModelManager(
         private val modelFile: File,
     ) : AiSubtitleModelManager {

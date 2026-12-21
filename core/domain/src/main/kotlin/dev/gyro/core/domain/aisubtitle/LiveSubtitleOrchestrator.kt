@@ -216,6 +216,9 @@ class LiveSubtitleOrchestrator(
         context?.requestEnd(reason)
         lookaheadJob?.cancel()
         activeTranslation?.cancel()
+        if (reason == "seek" || reason == "replaced" || reason == "stopped") {
+            activeTranslation?.resetSession()
+        }
         lookaheadJob = null
     }
 

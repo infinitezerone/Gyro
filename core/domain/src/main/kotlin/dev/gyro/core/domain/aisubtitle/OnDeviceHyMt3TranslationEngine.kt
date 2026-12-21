@@ -29,6 +29,10 @@ class OnDeviceHyMt3TranslationEngine(
         runtime?.cancel()
     }
 
+    override fun resetSession() {
+        runtime?.resetSession()
+    }
+
     override fun isAvailable(): Boolean {
         val settings = settingsProvider().sanitized()
         if (!settings.translationEnabled) return false
@@ -74,7 +78,15 @@ class OnDeviceHyMt3TranslationEngine(
         val startedNs = System.nanoTime()
         return try {
             // 调用方（LiveSubtitleOrchestrator）在 IO 工作线程上执行翻译，JNI 生成在此线程阻塞等待。
-            val outputs: Map<Int, String> = if (request.size == 1) {
+            val outputs: Map<Int, String> = if (request.size == 1 && activeRuntime.supportsRollingSession()) {
+                val raw = activeRuntime.generateTurn(
+                    modelPath = modelFile.absolutePath,
+                    systemPrompt = HyMt3PromptBuilder.buildRollingSystemPrompt(targetName),
+                    userTurn = HyMt3PromptBuilder.buildRollingUserTurn(request.first().originalText),
+                    maxTokens = maxTokensFor(request.first().originalText),
+                )
+                mapOf(0 to HyMt3PromptBuilder.cleanOutput(raw))
+            } else if (request.size == 1) {
                 val prompt = HyMt3PromptBuilder.buildSingle(
                     sourceText = request.first().originalText,
                     targetLanguage = targetName,
@@ -303,6 +315,12 @@ internal object HyMt3PromptBuilder {
         if (selected.isNotEmpty()) parts += "前文台词：\n" + selected.asReversed().joinToString("\n")
         return parts.joinToString("\n")
     }
+
+    fun buildRollingSystemPrompt(targetLanguage: String): String =
+        "$BOS${USER}你是影视字幕翻译助手。输入来自语音识别，可能含同音错字。请结合前文语境自动纠正同音误字，并将每次发送的台词自然意译为$targetLanguage，只输出译文，不要额外解释。${ASSISTANT}好的，请发送台词。<｜hy_place▁holder▁no▁2｜>"
+
+    fun buildRollingUserTurn(sourceText: String): String =
+        "$USER$sourceText$ASSISTANT"
 
     fun buildSingle(sourceText: String, targetLanguage: String, background: String?): String {
         val body = if (background.isNullOrBlank()) {

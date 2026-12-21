@@ -91,6 +91,9 @@ interface SubtitleTranslationEngine {
     /** Interrupt a blocking local generation when the playback session changes. */
     fun cancel() = Unit
 
+    /** Reset any multi-turn KV session when playback seeks or switches. */
+    fun resetSession() = Unit
+
 
     suspend fun translate(
         cues: List<LiveSubtitleCue>,
