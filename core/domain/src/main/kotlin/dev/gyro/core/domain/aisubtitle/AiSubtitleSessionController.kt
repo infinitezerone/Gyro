@@ -15,6 +15,7 @@ import dev.gyro.core.model.OnDeviceTranslationModelId
 import dev.gyro.core.network.aisubtitle.OpenAiTranscriptionClient
 import dev.gyro.core.network.aisubtitle.OpenAiTranslationClient
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import dev.gyro.engine.api.OnDeviceTranslationRuntime
 import dev.gyro.engine.api.PlayerEngine
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,6 +44,7 @@ class AiSubtitleSessionController internal constructor(
     private val transcriptionClient: OpenAiTranscriptionClient? = null,
     private val modelManager: AiSubtitleModelManager? = null,
     private val onDeviceSpeechRuntime: OnDeviceSpeechRuntime? = null,
+    private val onDeviceTranslationRuntime: OnDeviceTranslationRuntime? = null,
     private val streamFactory: LookaheadAudioStreamFactory? = null,
     private val streamingVadFactory: StreamingVadFactory? = null,
     private val onLog: (String) -> Unit = {},
@@ -92,6 +94,7 @@ class AiSubtitleSessionController internal constructor(
         transcriptionClient = transcriptionClient,
         modelManager = modelManager,
         onDeviceSpeechRuntime = playerEngine.onDeviceSpeechRuntime,
+        onDeviceTranslationRuntime = playerEngine.onDeviceTranslationRuntime,
         streamFactory = playerEngine.audioPcmStreamFactory?.let { factory ->
             EngineLookaheadAudioStreamFactory(factory) { playerEngine.activeHttpHeaderFields }
         },
@@ -334,9 +337,10 @@ class AiSubtitleSessionController internal constructor(
         seekDebounceJob = null
         activeKey = null
         orchestrator.stop()
-        if (onDeviceSpeechRuntime != null) {
+        if (onDeviceSpeechRuntime != null || onDeviceTranslationRuntime != null) {
             scope.launch(workerDispatcher) {
-                runCatching { onDeviceSpeechRuntime.release() }
+                runCatching { onDeviceSpeechRuntime?.release() }
+                runCatching { onDeviceTranslationRuntime?.release() }
             }
         }
     }

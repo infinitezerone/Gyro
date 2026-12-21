@@ -308,7 +308,7 @@ internal object HyMt3PromptBuilder {
         val body = if (background.isNullOrBlank()) {
             "将以下文本翻译为$targetLanguage，注意只需要输出翻译后的结果，不要额外解释：\n\n$sourceText"
         } else {
-            "*【背景信息】*\n$background\n\n请结合背景信息将以下文本翻译为$targetLanguage。\n\n*【待翻译文本】*\n$sourceText"
+            "请结合背景信息将以下文本翻译为$targetLanguage，注意只需要输出翻译后的结果，不要额外解释。\n\n*【背景信息】*\n$background\n\n*【待翻译文本】*\n$sourceText"
         }
         return "$BOS$USER$body$ASSISTANT"
     }
@@ -316,7 +316,7 @@ internal object HyMt3PromptBuilder {
     fun buildBatch(cues: List<LiveSubtitleCue>, targetLanguage: String, background: String?): String {
         val lines = cues.mapIndexed { index, cue -> "${index + 1}. ${cue.originalText.trim()}" }.joinToString("\n")
         val bg = if (background.isNullOrBlank()) "" else "*【背景信息】*\n$background\n\n"
-        val body = "${bg}将以下文本逐条翻译为$targetLanguage，必须严格按「编号. 译文」逐行输出，保持编号和行数一致，只输出译文，不要额外解释：\n\n$lines"
+        val body = "将以下文本逐条翻译为$targetLanguage，必须严格按「编号. 译文」逐行输出，保持编号和行数一致，只输出译文，不要额外解释。\n\n$bg$lines"
         return "$BOS$USER$body$ASSISTANT"
     }
 
