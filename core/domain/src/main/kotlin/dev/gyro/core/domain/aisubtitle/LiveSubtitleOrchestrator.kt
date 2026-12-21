@@ -57,6 +57,7 @@ class LiveSubtitleOrchestrator(
         const val LOCAL_BATCH_WAIT_MS = 250L
         const val LOCAL_BATCH_MIN_LEAD_MS = 1_500L
         const val URGENT_TRANSLATION_LEAD_MS = 8_000L
+        const val MAX_PAST_BACKFILL_AGE_MS = 10_000L
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -376,6 +377,17 @@ class LiveSubtitleOrchestrator(
                 batchSize,
                 profile.urgentTranslationLeadMs,
             )
+            if (pending.isEmpty()) {
+                val closed = select<Boolean> {
+                    signals.onReceiveCatching { it.isClosed }
+                    retryReady.onReceive { ready ->
+                        waiting.remove(ready)
+                        false
+                    }
+                }
+                if (closed) return@coroutineScope
+                continue
+            }
             batchesSincePast = if (usePast) 0 else batchesSincePast + 1
             firstRequest = false
             val contextLines = profile.translationContextLines ?: context.config.contextWindowLines
@@ -456,9 +468,13 @@ class LiveSubtitleOrchestrator(
         urgentLeadMs: Long = URGENT_TRANSLATION_LEAD_MS,
     ): Pair<List<LiveSubtitleCue>, Boolean> {
         val (upcoming, past) = eligible.partition { it.endMs > playhead }
+        val recentPast = past.filter { it.endMs >= playhead - MAX_PAST_BACKFILL_AGE_MS }
+        if (upcoming.isEmpty() && recentPast.isEmpty()) {
+            return emptyList<LiveSubtitleCue>() to false
+        }
         val hasUrgentUpcoming = upcoming.any { it.startMs <= playhead + urgentLeadMs }
-        val usePast = past.isNotEmpty() && (upcoming.isEmpty() || (!hasUrgentUpcoming && batchesSincePast >= 3))
-        val ordered = (if (usePast) past else upcoming).sortedBy { it.startMs }
+        val usePast = recentPast.isNotEmpty() && (upcoming.isEmpty() || (!hasUrgentUpcoming && batchesSincePast >= 3))
+        val ordered = (if (usePast) recentPast else upcoming).sortedBy { it.startMs }
         val first = ordered.first()
         return ordered.takeWhile { it.startMs - first.startMs < durationMs.coerceAtLeast(1L) }
             .take(batchSize) to usePast

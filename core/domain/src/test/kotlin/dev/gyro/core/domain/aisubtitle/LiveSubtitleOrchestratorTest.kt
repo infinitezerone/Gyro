@@ -896,7 +896,8 @@ class LiveSubtitleOrchestratorTest {
             }
         }
         val orchestrator = LiveSubtitleOrchestrator(feeder, scope = workerScope, workerDispatcher = dispatcher)
-        // Playhead at 30_000ms; one past cue at 0..2s, and 4 urgent upcoming batches within +8s
+        // Playhead at 30_000ms; stale past cue at 0..2s (28s old), recent past cue at 25..27s,
+        // and 4 urgent upcoming batches within +8s
         orchestrator.start(
             mediaUri = "file:///demo",
             transcriptionEngine = asr,
@@ -906,7 +907,8 @@ class LiveSubtitleOrchestratorTest {
         )
         orchestrator.hydrate(
             cues = listOf(
-                LiveSubtitleCue(0L, 2_000L, "past"),
+                LiveSubtitleCue(0L, 2_000L, "stale-past"),
+                LiveSubtitleCue(25_000L, 27_000L, "recent-past"),
                 LiveSubtitleCue(30_500L, 31_000L, "u1"),
                 LiveSubtitleCue(32_600L, 33_000L, "u2"),
                 LiveSubtitleCue(34_700L, 35_000L, "u3"),
@@ -917,7 +919,7 @@ class LiveSubtitleOrchestratorTest {
         advanceUntilIdle()
 
         val flattened = translatedStarts.flatten()
-        assertEquals(listOf(30_500L, 32_600L, 34_700L, 36_800L, 0L), flattened)
+        assertEquals(listOf(30_500L, 32_600L, 34_700L, 36_800L, 25_000L), flattened)
         workerScope.cancel()
     }
 }
