@@ -79,6 +79,7 @@ typedef struct {
     void (*av_channel_layout_default)(AVChannelLayout *ch_layout, int nb_channels);
     void (*av_channel_layout_uninit)(AVChannelLayout *channel_layout);
     int (*av_channel_layout_copy)(AVChannelLayout *dst, const AVChannelLayout *src);
+    int (*av_channel_layout_index_from_channel)(const AVChannelLayout *channel_layout, enum AVChannel channel);
 
     int (*swr_alloc_set_opts2)(
         struct SwrContext **ps,
@@ -93,6 +94,7 @@ typedef struct {
     int (*swr_init)(struct SwrContext *s);
     int (*swr_convert)(struct SwrContext *s, uint8_t * const *out, int out_count, const uint8_t * const *in, int in_count);
     int (*swr_get_out_samples)(struct SwrContext *s, int in_samples);
+    int (*swr_set_matrix)(struct SwrContext *s, const double *matrix, int stride);
     void (*swr_free)(struct SwrContext **s);
 } FfmpegApi;
 
@@ -202,6 +204,9 @@ static void init_ffmpeg_api(void) {
     LOAD_SYM(swr, swr_get_out_samples);
     LOAD_SYM(swr, swr_free);
 
+    g_ff.av_channel_layout_index_from_channel = dlsym(avutil, "av_channel_layout_index_from_channel");
+    g_ff.swr_set_matrix = dlsym(swr, "swr_set_matrix");
+
     g_ff.loaded = 1;
 }
 
@@ -284,6 +289,49 @@ static int select_audio_stream_index(AVFormatContext *fmt, int audio_track_1base
 
 static int is_http_uri(const char *uri) {
     return uri && (strncmp(uri, "http://", 7) == 0 || strncmp(uri, "https://", 8) == 0);
+}
+
+static void apply_dialogue_downmix_matrix(
+    struct SwrContext *swr_ctx,
+    const AVChannelLayout *in_layout
+) {
+    if (!swr_ctx || !in_layout || !g_ff.av_channel_layout_index_from_channel || !g_ff.swr_set_matrix) {
+        return;
+    }
+    int nb = in_layout->nb_channels;
+    if (nb < 3 || nb > 16) return;
+
+    int fc_idx = g_ff.av_channel_layout_index_from_channel(in_layout, AV_CHAN_FRONT_CENTER);
+    if (fc_idx < 0 || fc_idx >= nb) return;
+
+    double weights[16];
+    for (int i = 0; i < nb; i++) {
+        weights[i] = 0.15;
+    }
+    weights[fc_idx] = 1.0;
+
+    int fl = g_ff.av_channel_layout_index_from_channel(in_layout, AV_CHAN_FRONT_LEFT);
+    if (fl >= 0 && fl < nb) weights[fl] = 0.35;
+
+    int fr = g_ff.av_channel_layout_index_from_channel(in_layout, AV_CHAN_FRONT_RIGHT);
+    if (fr >= 0 && fr < nb) weights[fr] = 0.35;
+
+    int lfe = g_ff.av_channel_layout_index_from_channel(in_layout, AV_CHAN_LOW_FREQUENCY);
+    if (lfe >= 0 && lfe < nb) weights[lfe] = 0.0;
+
+    int lfe2 = g_ff.av_channel_layout_index_from_channel(in_layout, AV_CHAN_LOW_FREQUENCY_2);
+    if (lfe2 >= 0 && lfe2 < nb) weights[lfe2] = 0.0;
+
+    double sum = 0.0;
+    for (int i = 0; i < nb; i++) {
+        sum += weights[i];
+    }
+    if (sum > 0.0) {
+        for (int i = 0; i < nb; i++) {
+            weights[i] /= sum;
+        }
+    }
+    (void)g_ff.swr_set_matrix(swr_ctx, weights, nb);
 }
 
 static int ensure_pcm_capacity(GyroFfmpegAudioStream *s, int needed_samples) {
@@ -533,12 +581,14 @@ GyroFfmpegAudioStream *gyro_ff_audio_open(
         s->dec_ctx->sample_rate > 0 ? s->dec_ctx->sample_rate : GYRO_TARGET_SAMPLE_RATE,
         0,
         NULL);
-    g_ff.av_channel_layout_uninit(&in_layout);
     if (rc < 0 || !s->swr_ctx) {
+        g_ff.av_channel_layout_uninit(&in_layout);
         set_av_err(err_buf, err_cap, "swr_alloc_set_opts2", rc);
         gyro_ff_audio_close(s);
         return NULL;
     }
+    apply_dialogue_downmix_matrix(s->swr_ctx, &in_layout);
+    g_ff.av_channel_layout_uninit(&in_layout);
     rc = g_ff.swr_init(s->swr_ctx);
     if (rc < 0) {
         set_av_err(err_buf, err_cap, "swr_init", rc);
