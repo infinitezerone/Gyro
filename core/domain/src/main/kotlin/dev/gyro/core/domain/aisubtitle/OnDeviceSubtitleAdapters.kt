@@ -193,11 +193,16 @@ class OnDeviceSherpaTranscriptionEngine(
 
 private val controlTagRegex = Regex("""^<\|[^|]+\|>$""")
 private val multiSpaceRegex = Regex("""\s+""")
+private val punctuationOnlyTokenRegex = Regex("""^[\p{P}\p{S}\s]+$""")
+private val leadingSentencePunctRegex = Regex("""^[。、.,]+""")
+private val jaContinuationPrefixes = listOf(
+    "を", "が", "に", "で", "は", "と", "の", "も", "へ", "や", "て", "けど", "だけど", "から", "ので",
+)
 
 internal fun splitCuesByTokenTimestamps(
     segment: AudioPcmSegment,
     result: OnDeviceTranscriptionResult,
-    pauseThresholdSec: Float = 0.45f,
+    pauseThresholdSec: Float = 0.75f,
 ): List<LiveSubtitleCue> {
     val fallbackText = result.text.trim()
     val tokens = result.tokens
@@ -227,9 +232,21 @@ internal fun splitCuesByTokenTimestamps(
     for (i in 1 until valid.size) {
         val prev = valid[i - 1]
         val curr = valid[i]
-        if (curr.timeSec - prev.timeSec >= pauseThresholdSec) {
-            groups += current
-            current = mutableListOf(curr)
+        val currClean = curr.token.replace('\u2581', ' ').trim()
+        val gap = curr.timeSec - prev.timeSec
+        if (punctuationOnlyTokenRegex.matches(currClean)) {
+            current += curr
+        } else if (gap >= pauseThresholdSec) {
+            val startsWithParticle = jaContinuationPrefixes.any { currClean.startsWith(it) }
+            val currentContentLen = current.joinToString("") { it.token }
+                .replace('\u2581', ' ')
+                .count { !it.isWhitespace() && !punctuationOnlyTokenRegex.matches(it.toString()) }
+            if (!startsWithParticle && (currentContentLen >= 4 || gap >= 1.1f)) {
+                groups += current
+                current = mutableListOf(curr)
+            } else {
+                current += curr
+            }
         } else {
             current += curr
         }
@@ -243,7 +260,9 @@ internal fun splitCuesByTokenTimestamps(
                 .replace('\u2581', ' ')
                 .replace(multiSpaceRegex, " ")
                 .trim()
-            if (joined.isBlank()) continue
+                .replace(leadingSentencePunctRegex, "")
+                .trim()
+            if (joined.isBlank() || punctuationOnlyTokenRegex.matches(joined)) continue
 
             val groupStartMs = (segment.startMs + (group.first().timeSec * 1000f).toLong())
                 .coerceIn(segment.startMs, segment.endMs)

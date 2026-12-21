@@ -313,4 +313,61 @@ class OnDeviceSubtitleAdaptersTest {
         assertEquals(1_000L, cues[0].startMs)
         assertEquals(4_000L, cues[0].endMs)
     }
+
+    @Test
+    fun `Parakeet TDT attaches lone punctuation after pause to previous cue`() = runTest {
+        val modelDir = File("/tmp/models/parakeet")
+        val runtime = FakeSpeechRuntime(
+            detailedResult = OnDeviceTranscriptionResult(
+                text = "もうやめる。",
+                tokens = listOf("もう", "やめる", "。"),
+                timestampsSec = listOf(0.10f, 0.40f, 1.30f),
+            ),
+        )
+        val engine = OnDeviceSherpaTranscriptionEngine(
+            runtime = runtime,
+            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 to modelDir)),
+            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8) },
+        )
+
+        val cues = engine.transcribe(sampleSegment(1_000L, 3_000L), "ja")
+        assertEquals(1, cues.size)
+        assertEquals("もうやめる。", cues[0].originalText)
+    }
+
+    @Test
+    fun `Parakeet TDT avoids splitting before Japanese particle or after short lead-in`() = runTest {
+        val modelDir = File("/tmp/models/parakeet")
+        val particleRuntime = FakeSpeechRuntime(
+            detailedResult = OnDeviceTranscriptionResult(
+                text = "助けたいならfxを教えるんじゃなくて",
+                tokens = listOf("助け", "たい", "ならfx", "を", "教える", "んじゃなくて"),
+                timestampsSec = listOf(0.10f, 0.30f, 0.50f, 1.35f, 1.55f, 1.85f),
+            ),
+        )
+        val particleEngine = OnDeviceSherpaTranscriptionEngine(
+            runtime = particleRuntime,
+            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 to modelDir)),
+            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8) },
+        )
+        val particleCues = particleEngine.transcribe(sampleSegment(0L, 3_000L), "ja")
+        assertEquals(1, particleCues.size)
+        assertEquals("助けたいならfxを教えるんじゃなくて", particleCues[0].originalText)
+
+        val shortLeadRuntime = FakeSpeechRuntime(
+            detailedResult = OnDeviceTranscriptionResult(
+                text = "いやそんな",
+                tokens = listOf("いや", "そんな"),
+                timestampsSec = listOf(0.10f, 0.90f),
+            ),
+        )
+        val shortLeadEngine = OnDeviceSherpaTranscriptionEngine(
+            runtime = shortLeadRuntime,
+            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 to modelDir)),
+            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8) },
+        )
+        val shortCues = shortLeadEngine.transcribe(sampleSegment(0L, 2_000L), "ja")
+        assertEquals(1, shortCues.size)
+        assertEquals("いやそんな", shortCues[0].originalText)
+    }
 }
