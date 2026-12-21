@@ -45,7 +45,10 @@ class SileroWithFallbackVad(
             return fallbackVad.detectSpeechSpans(segment)
         }
         return try {
-            val spans = activeRuntime.detectSpeech(vadFile.absolutePath, segment)
+            val vadConfig = SubtitlePipelineProfileResolver.vadConfigFor(
+                SubtitlePipelineProfileResolver.asrFamilyFor(settings.backendKind, settings.localModelId),
+            )
+            val spans = activeRuntime.detectSpeech(vadFile.absolutePath, segment, vadConfig)
             reportSelected()
             spans
         } catch (ce: CancellationException) {
@@ -119,7 +122,10 @@ class SileroStreamingVadFactory(
             return null
         }
         return try {
-            activeRuntime.openVadSession(vadFile.absolutePath).also { session ->
+            val vadConfig = SubtitlePipelineProfileResolver.vadConfigFor(
+                SubtitlePipelineProfileResolver.asrFamilyFor(settings.backendKind, settings.localModelId),
+            )
+            activeRuntime.openVadSession(vadFile.absolutePath, vadConfig = vadConfig).also { session ->
                 if (session == null) reportUnavailable("open_failed")
             }
         } catch (ce: CancellationException) {
@@ -176,7 +182,11 @@ class OnDeviceSherpaTranscriptionEngine(
             segment = segment,
             languageHint = sourceLanguage,
         )
-        if (modelId == OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8) {
+        val useTokenSplit = SubtitlePipelineProfileResolver.asrFamilyFor(
+            AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+            modelId,
+        ) == AsrModelFamily.ON_DEVICE_CTC_TDT
+        if (useTokenSplit) {
             return splitCuesByTokenTimestamps(segment, result)
         }
         val text = result.text.trim()

@@ -41,6 +41,7 @@ internal class StreamingSubtitlePipeline(
         val config: AiSubtitleConfig,
         val signal: Channel<Unit>,
         val mediaTitle: String? = null,
+        val profile: SubtitlePipelineProfile = SubtitlePipelineProfile.DEFAULT,
     )
 
     private sealed interface PipelineItem {
@@ -373,7 +374,7 @@ internal class StreamingSubtitlePipeline(
         repeat(ASR_ATTEMPTS) { attempt ->
             try {
                 val cues = params.transcriptionEngine.transcribe(prepared, params.config.sourceLanguage)
-                if (cues.isNotEmpty() || attempt == ASR_ATTEMPTS - 1) return cues
+                if (cues.isNotEmpty() || !params.profile.retryEmptyAsr || attempt == ASR_ATTEMPTS - 1) return cues
                 metrics.asrRetry(
                     startMs = span.startMs,
                     attempt = attempt + 1,

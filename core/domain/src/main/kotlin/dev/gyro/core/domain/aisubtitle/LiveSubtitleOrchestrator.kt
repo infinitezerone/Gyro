@@ -87,6 +87,9 @@ class LiveSubtitleOrchestrator(
     private var activeTranslation: SubtitleTranslationEngine? = null
 
     @Volatile
+    private var activeProfile: SubtitlePipelineProfile = SubtitlePipelineProfile.DEFAULT
+
+    @Volatile
     private var playheadMs: Long = 0L
 
     @Volatile
@@ -103,18 +106,23 @@ class LiveSubtitleOrchestrator(
         audioTrackIndex: Int? = null,
         initialPositionMs: Long = 0L,
         mediaTitle: String? = null,
+        profile: SubtitlePipelineProfile = SubtitlePipelineProfile.DEFAULT,
     ) {
         endActiveContext("replaced")
         val epoch = sessionEpoch.incrementAndGet()
         cache.clear()
         wakeSignal = Channel(Channel.CONFLATED)
 
+        val effectiveConfig = profile.lookaheadWindowMs?.let { cap ->
+            config.copy(lookaheadWindowMs = cap)
+        } ?: config
         activeMediaUri = mediaUri
         activeAudioTrackIndex = audioTrackIndex
-        activeConfig = config
+        activeConfig = effectiveConfig
         activeMediaTitle = SubtitleTextPreprocessor.sanitizeMediaTitle(mediaTitle)
         activeTranscription = transcriptionEngine
         activeTranslation = translationEngine
+        activeProfile = profile
         playheadMs = initialPositionMs.coerceAtLeast(0L)
 
         if (!transcriptionEngine.isAvailable()) {
@@ -221,6 +229,7 @@ class LiveSubtitleOrchestrator(
         val audioTrackIndex: Int?,
         val signal: Channel<Unit>,
         val metrics: SubtitlePipelineMetrics,
+        val profile: SubtitlePipelineProfile = SubtitlePipelineProfile.DEFAULT,
         var consecutiveFailures: Int = 0,
     ) {
         private val endReason = AtomicReference<String?>(null)
@@ -259,6 +268,7 @@ class LiveSubtitleOrchestrator(
             audioTrackIndex = activeAudioTrackIndex,
             signal = wakeSignal,
             metrics = SubtitlePipelineMetrics(onLog, { playheadMs }),
+            profile = activeProfile,
         )
 
         val signals = Channel<Unit>(Channel.CONFLATED)
@@ -347,21 +357,32 @@ class LiveSubtitleOrchestrator(
             }
             eligible = prepareTranslationBatch(eligible, waiting, signals, context, translator, firstRequest)
             if (eligible.isEmpty()) continue
-            // Give overdue lines a turn while keeping the current and upcoming lines first.
+            val profile = context.profile
+            val isLocalTranslator = translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL
+            val batchSize = if (firstRequest) {
+                profile.translationFirstBatchSize ?: if (isLocalTranslator) 1 else profile.translationBatchSize
+            } else {
+                profile.translationBatchSize
+            }
+            val spanMs = profile.translationBatchSpanMs ?: context.config.chunkDurationMs
             val (pending, usePast) = selectTranslationBatch(
-                eligible, playhead, batchesSincePast, context.config.chunkDurationMs,
-                if (firstRequest && translator.backendKind == dev.gyro.core.model.AiSubtitleBackendKind.ON_DEVICE_LOCAL) 1 else 3,
+                eligible,
+                playhead,
+                batchesSincePast,
+                spanMs,
+                batchSize,
+                profile.urgentTranslationLeadMs,
             )
             batchesSincePast = if (usePast) 0 else batchesSincePast + 1
             firstRequest = false
-            val history = cache.recentCommittedBefore(
-                pending.first().startMs, context.config.contextWindowLines,
-            )
+            val contextLines = profile.translationContextLines ?: context.config.contextWindowLines
+            val history = cache.recentCommittedBefore(pending.first().startMs, contextLines)
+            val titleForTranslation = if (profile.includeMediaTitleInTranslation) context.mediaTitle else null
             val translationStarted = context.metrics.now()
             var translationErrorClass: String? = null
             val translated = try {
                 SubtitleTextPreprocessor.translateCues(
-                    translator, pending, history, target, context.mediaTitle,
+                    translator, pending, history, target, titleForTranslation,
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -429,9 +450,10 @@ class LiveSubtitleOrchestrator(
         batchesSincePast: Int,
         durationMs: Long,
         batchSize: Int,
+        urgentLeadMs: Long = URGENT_TRANSLATION_LEAD_MS,
     ): Pair<List<LiveSubtitleCue>, Boolean> {
         val (upcoming, past) = eligible.partition { it.endMs > playhead }
-        val hasUrgentUpcoming = upcoming.any { it.startMs <= playhead + URGENT_TRANSLATION_LEAD_MS }
+        val hasUrgentUpcoming = upcoming.any { it.startMs <= playhead + urgentLeadMs }
         val usePast = past.isNotEmpty() && (upcoming.isEmpty() || (!hasUrgentUpcoming && batchesSincePast >= 3))
         val ordered = (if (usePast) past else upcoming).sortedBy { it.startMs }
         val first = ordered.first()
@@ -492,6 +514,7 @@ class LiveSubtitleOrchestrator(
                 translationEngine = null,
                 config = context.config,
                 signal = context.signal,
+                profile = context.profile,
             ),
         )
     }

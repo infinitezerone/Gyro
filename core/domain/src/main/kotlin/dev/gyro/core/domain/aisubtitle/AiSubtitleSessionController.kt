@@ -232,12 +232,20 @@ class AiSubtitleSessionController internal constructor(
             }
             val translationConfigured = clean.translationEnabled && clean.targetLanguage.isNotBlank()
             val asrAvailable = activeTranscriptionEngine.isAvailable()
+            val profile = SubtitlePipelineProfileResolver.resolve(
+                mediaUri = mediaUri,
+                settings = clean,
+                asrBackend = activeTranscriptionEngine.backendKind,
+                translationBackend = activeTranslationEngine?.backendKind,
+            )
             onLog(
                 "session start track=$audioTrackIndex vad_configured=$vadModelName " +
                     "backend=${clean.backendKind} model=$modelLabel asr=${activeTranscriptionEngine.id} " +
-                    "asr_available=$asrAvailable translation_configured=$translationConfigured " +
+                    "asr_available=$asrAvailable asr_family=${profile.asrFamily} remote=${profile.isRemoteMedia} " +
+                    "translation_configured=$translationConfigured " +
                     "translation_preference=${clean.translationBackendKind} " +
                     "translation=${activeTranslationEngine?.id ?: "none"} " +
+                    "tr_batch=${profile.translationBatchSize} title_ctx=${profile.includeMediaTitleInTranslation} " +
                     "target=${clean.targetLanguage.takeIf { translationConfigured } ?: "off"} " +
                     "pos=${positionMs}ms",
             )
@@ -249,6 +257,7 @@ class AiSubtitleSessionController internal constructor(
                 audioTrackIndex = audioTrackIndex,
                 initialPositionMs = positionMs,
                 mediaTitle = mediaTitle,
+                profile = profile,
             )
         } else {
             orchestrator.onPlaybackPositionChanged(positionMs)
