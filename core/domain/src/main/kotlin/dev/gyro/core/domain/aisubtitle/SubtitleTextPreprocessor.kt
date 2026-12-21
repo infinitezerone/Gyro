@@ -45,13 +45,34 @@ internal object SubtitleTextPreprocessor {
     )
     private val mixedOpaqueTokenRegex = Regex("""^[A-Za-z0-9]{16,}$""")
     private val letterRegex = Regex("""[\p{L}]""")
+    private val cjkSentenceTerminators = setOf('。', '！', '？')
+    private val cjkTrailingPunctuation = charArrayOf('。', '！', '？', '、')
+    private val cjkConnectingPunctuation = setOf(
+        '。',
+        '、',
+        '！',
+        '？',
+        '…',
+        '・',
+        'ー',
+        '「',
+        '」',
+        '『',
+        '』',
+        '（',
+        '）',
+        '【',
+        '】',
+        '〜',
+    )
 
     fun sanitizeOriginal(raw: String): String {
         val cleaned = raw
             .replace(specialTokenRegex, " ")
             .replace(whitespaceRegex, " ")
             .trim()
-        return cleaned.ifEmpty { raw.trim() }
+        val normalized = cleaned.ifEmpty { raw.trim() }
+        return trimTrailingEcho(normalizeCjkTokenSpacing(normalized))
     }
 
     fun isTranslatable(raw: String): Boolean {
@@ -67,6 +88,69 @@ internal object SubtitleTextPreprocessor {
         return cues.map { cue ->
             val cleaned = sanitizeOriginal(cue.originalText)
             cue.copy(originalText = cleaned)
+        }
+    }
+
+    /**
+     * 日文/中文模型偶尔会按 token 输出“こ ん に ち は”。只移除相邻 CJK 字符与
+     * CJK 标点之间的空白，英文单词间空格和“2026 年”这类混合内容保持原样。
+     */
+    private fun normalizeCjkTokenSpacing(text: String): String {
+        if (' ' !in text) return text
+        val out = StringBuilder(text.length)
+        var index = 0
+        var pendingSpace = false
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            index += Character.charCount(codePoint)
+            if (Character.isWhitespace(codePoint)) {
+                pendingSpace = true
+                continue
+            }
+            if (pendingSpace && out.isNotEmpty()) {
+                val previous = out.codePointBefore(out.length)
+                if (!isCjkSpacingCharacter(previous) || !isCjkSpacingCharacter(codePoint)) {
+                    out.append(' ')
+                }
+            }
+            out.appendCodePoint(codePoint)
+            pendingSpace = false
+        }
+        return out.toString()
+    }
+
+    /**
+     * 仅裁剪明显不完整的句末回声。例如“音声認識が動いています。音声認識”会裁成
+     * 前一句；完整重复句以及“今日は…。今日は暑い日で”这种继续发展内容都会保留。
+     */
+    private fun trimTrailingEcho(text: String): String {
+        val boundary = text.indexOfLast { it in cjkSentenceTerminators }
+        if (boundary < 0 || boundary == text.lastIndex) return text
+        val tail = text.substring(boundary + 1).trim()
+        if (tail.isEmpty() || tail.any { it in cjkSentenceTerminators }) return text
+
+        val beforeBoundary = text.substring(0, boundary).trimEnd()
+        val sentenceStart = beforeBoundary.indexOfLast { it in cjkSentenceTerminators } + 1
+        val previousSentence = beforeBoundary.substring(sentenceStart)
+            .trim()
+            .trimEnd(*cjkTrailingPunctuation)
+        if (
+            previousSentence.isNotEmpty() &&
+            tail.length < previousSentence.length &&
+            previousSentence.startsWith(tail)
+        ) {
+            return text.substring(0, boundary + 1).trimEnd()
+        }
+        return text
+    }
+
+    private fun isCjkSpacingCharacter(codePoint: Int): Boolean {
+        if (codePoint.toChar() in cjkConnectingPunctuation) return true
+        return when (Character.UnicodeScript.of(codePoint)) {
+            Character.UnicodeScript.HAN,
+            Character.UnicodeScript.HIRAGANA,
+            Character.UnicodeScript.KATAKANA -> true
+            else -> false
         }
     }
 

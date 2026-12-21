@@ -26,6 +26,40 @@ class SubtitleTextPreprocessorTest {
     fun sanitizeAndClean_handleAsrNoiseAndModelArtifacts() {
         assertEquals("hello world", SubtitleTextPreprocessor.sanitizeOriginal("  hello   world "))
         assertEquals("你好", SubtitleTextPreprocessor.sanitizeOriginal("<|special|>你好"))
+        assertEquals(
+            "これは最初の字幕テストです。",
+            SubtitleTextPreprocessor.sanitizeOriginal(
+                "こ れ は 最 初 の 字 幕 テ ス ト で す 。 こ れ は 最 初",
+            ),
+        )
+        assertEquals(
+            "こんにちは。",
+            SubtitleTextPreprocessor.sanitizeOriginal("こ ん に ち は 。 こ ん"),
+        )
+        assertEquals(
+            "音声認識が正しく動いています。",
+            SubtitleTextPreprocessor.sanitizeOriginal(
+                "音 声 認 識 が 正 し く 動 い て い ま す 。 音 声 認 識",
+            ),
+        )
+        assertEquals(
+            "今日はとても良い天気ですね。今日は暑い日で",
+            SubtitleTextPreprocessor.sanitizeOriginal(
+                "今 日 は と て も 良 い 天 気 で す ね 。 今 日 は 暑 い 日 で",
+            ),
+        )
+        assertEquals(
+            "最後の文章まで表示されるか確認します。それは、私たちの",
+            SubtitleTextPreprocessor.sanitizeOriginal(
+                "最 後 の 文 章 ま で 表 示 さ れ る か 確 認 し ま す 。 そ れ は 、 私 た ち の",
+            ),
+        )
+        assertEquals(
+            "こんにちは。こんにちは",
+            SubtitleTextPreprocessor.sanitizeOriginal("こんにちは。こんにちは"),
+        )
+        assertEquals("Hello world", SubtitleTextPreprocessor.sanitizeOriginal("Hello world"))
+        assertEquals("2026 年", SubtitleTextPreprocessor.sanitizeOriginal("2026 年"))
         assertFalse(SubtitleTextPreprocessor.isTranslatable("[Music]"))
         assertFalse(SubtitleTextPreprocessor.isTranslatable("..."))
         assertTrue(SubtitleTextPreprocessor.isTranslatable("你好"))

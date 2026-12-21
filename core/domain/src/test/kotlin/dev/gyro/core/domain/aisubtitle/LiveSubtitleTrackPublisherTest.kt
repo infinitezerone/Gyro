@@ -132,6 +132,33 @@ class LiveSubtitleTrackPublisherTest {
     }
 
     @Test
+    fun cachedLegacyAsrTextIsNormalizedWhenHydrated() {
+        val cacheRoot = tempFolder.newFolder("legacy-text")
+        val publisher = LiveSubtitleTrackPublisher(cacheRoot, FakeTrackController())
+        publisher.prepareSession("legacy", bilingual = true)
+        publisher.publish(
+            cues = listOf(
+                LiveSubtitleCue(
+                    startMs = 0L,
+                    endMs = 2_000L,
+                    originalText = "こ ん に ち は 。 こ ん",
+                    translatedText = "你好",
+                ),
+            ),
+            coveredIntervals = listOf(0L to 2_000L),
+            bilingual = true,
+        )
+
+        val restored = LiveSubtitleTrackPublisher(cacheRoot, FakeTrackController())
+            .prepareSession("legacy", bilingual = true)!!
+            .cues
+            .single()
+
+        assertEquals("こんにちは。", restored.originalText)
+        assertEquals("你好", restored.translatedText)
+    }
+
+    @Test
     fun unchangedCoverageIsNotWrittenAgain() {
         val root = tempFolder.newFolder("coverage")
         val publisher = LiveSubtitleTrackPublisher(root, FakeTrackController())

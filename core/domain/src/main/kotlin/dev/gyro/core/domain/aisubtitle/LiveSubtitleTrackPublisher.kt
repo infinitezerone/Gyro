@@ -61,7 +61,7 @@ class LiveSubtitleTrackPublisher(
 
             val parsedCues = runCatching {
                 SrtFormatter.parse(srtFile.readText(Charsets.UTF_8), bilingual = true)
-            }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList()).let(SubtitleTextPreprocessor::prepareForTranslation)
             val coveredIntervals = readCoveredIntervals(coveredFile)
             if (parsedCues.isEmpty() && coveredIntervals.isEmpty()) {
                 isMounted = false
