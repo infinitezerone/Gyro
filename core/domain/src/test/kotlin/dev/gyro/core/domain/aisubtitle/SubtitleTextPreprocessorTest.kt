@@ -338,7 +338,7 @@ class SubtitleTextPreprocessorTest {
         )
         assertEquals(1, turnCalls)
         assertEquals("随时可以重启", result.single().translatedText)
-        assertTrue(lastSystemPrompt.contains("语音识别"))
+        assertTrue(lastSystemPrompt.contains("将以下文本翻译为中文"))
         assertTrue(lastUserTurn.contains("いつでも再会できますね"))
 
         engine.resetSession()

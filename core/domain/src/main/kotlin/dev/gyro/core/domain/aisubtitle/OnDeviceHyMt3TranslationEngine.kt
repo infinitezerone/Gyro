@@ -316,8 +316,14 @@ internal object HyMt3PromptBuilder {
         return parts.joinToString("\n")
     }
 
-    fun buildRollingSystemPrompt(targetLanguage: String): String =
-        "$BOS${USER}你是影视字幕翻译助手。输入来自语音识别，可能含同音错字。请结合前文语境自动纠正同音误字，并将每次发送的台词自然意译为$targetLanguage，只输出译文，不要额外解释。${ASSISTANT}好的，请发送台词。<｜hy_place▁holder▁no▁2｜>"
+    fun buildRollingSystemPrompt(targetLanguage: String): String {
+        val demoOutput = when (targetLanguage) {
+            "繁体中文" -> "你好。"
+            "英语" -> "Hello."
+            else -> "你好。"
+        }
+        return "$BOS${USER}将以下文本翻译为$targetLanguage，注意只需要输出翻译后的结果，不要额外解释：\n\nこんにちは${ASSISTANT}$demoOutput<｜hy_place▁holder▁no▁2｜>"
+    }
 
     fun buildRollingUserTurn(sourceText: String): String =
         "$USER$sourceText$ASSISTANT"

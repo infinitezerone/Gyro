@@ -31,6 +31,7 @@ std::vector<int32_t> g_turn_starts;
 constexpr int32_t kMaxRollingTurns = 20;
 bool g_backend_initialized = false;
 std::atomic<bool> g_cancel{false};
+std::atomic<bool> g_reset_pending{false};
 
 void log_i(const char* message) {
     __android_log_print(ANDROID_LOG_INFO, kTag, "%s", message);
@@ -249,6 +250,7 @@ std::string generate_locked(
     int32_t top_k,
     float repeat_penalty
 ) {
+    g_reset_pending.store(false);
     reset_rolling_locked();
     const llama_vocab* vocab = llama_model_get_vocab(g_model);
     if (vocab == nullptr) return {};
@@ -354,6 +356,10 @@ std::string generate_turn_locked(
     float repeat_penalty
 ) {
     g_cached_tokens.clear();
+    if (g_reset_pending.exchange(false)) {
+        g_reset_pending.store(false);
+    reset_rolling_locked();
+    }
     const llama_vocab* vocab = llama_model_get_vocab(g_model);
     if (vocab == nullptr) return {};
 
@@ -361,11 +367,13 @@ std::string generate_turn_locked(
     if (user_tokens.empty()) return {};
 
     auto init_sink = [&]() -> bool {
-        reset_rolling_locked();
+        g_reset_pending.store(false);
+    reset_rolling_locked();
         const std::vector<llama_token> sys_tokens = tokenize_text(vocab, system_prompt, true);
         if (sys_tokens.empty()) return false;
         if (!decode_tokens_at(g_ctx, sys_tokens.data(), sys_tokens.size(), g_kv_pos)) {
-            reset_rolling_locked();
+            g_reset_pending.store(false);
+    reset_rolling_locked();
             return false;
         }
         g_sink_len = g_kv_pos;
@@ -403,7 +411,8 @@ std::string generate_turn_locked(
     const int32_t turn_start = g_kv_pos;
     const auto prefill_start = std::chrono::steady_clock::now();
     if (!decode_tokens_at(g_ctx, user_tokens.data(), user_tokens.size(), g_kv_pos)) {
-        reset_rolling_locked();
+        g_reset_pending.store(false);
+    reset_rolling_locked();
         return {};
     }
     const auto prefill_end = std::chrono::steady_clock::now();
@@ -459,7 +468,8 @@ std::string generate_turn_locked(
         if (llama_memory_seq_rm(mem, 0, turn_start, -1)) {
             g_kv_pos = turn_start;
         } else {
-            reset_rolling_locked();
+            g_reset_pending.store(false);
+    reset_rolling_locked();
         }
         if (decode_failed || g_cancel.load()) return {};
     } else {
@@ -547,9 +557,8 @@ Java_dev_gyro_engine_GyroLlamaNative_nativeGenerateTurn(
 
 extern "C" JNIEXPORT void JNICALL
 Java_dev_gyro_engine_GyroLlamaNative_nativeResetSession(JNIEnv* /* env */, jobject /* thiz */) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    g_cached_tokens.clear();
-    reset_rolling_locked();
+    g_reset_pending.store(true);
+    g_cancel.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL
