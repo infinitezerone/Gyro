@@ -34,6 +34,16 @@ internal object GyroLlamaNative {
         repeatPenalty: Float,
     ): String
 
+    external fun nativeGenerateTurn(
+        modelPath: String,
+        systemPrompt: String,
+        userTurn: String,
+        maxTokens: Int,
+        repeatPenalty: Float,
+    ): String
+
+    external fun nativeResetSession()
+
     external fun nativeCancel()
 
     external fun nativeRelease()
@@ -61,6 +71,31 @@ class LlamaHyMt3Runtime : OnDeviceTranslationRuntime {
             topK = topK,
             repeatPenalty = repeatPenalty,
         )
+    }
+
+    override fun supportsRollingSession(): Boolean = isAvailable()
+
+    override fun generateTurn(
+        modelPath: String,
+        systemPrompt: String,
+        userTurn: String,
+        maxTokens: Int,
+        repeatPenalty: Float,
+    ): String {
+        check(GyroLlamaNative.isLoaded()) { "gyro_llama native library is unavailable" }
+        return GyroLlamaNative.nativeGenerateTurn(
+            modelPath = modelPath,
+            systemPrompt = systemPrompt,
+            userTurn = userTurn,
+            maxTokens = maxTokens,
+            repeatPenalty = repeatPenalty,
+        )
+    }
+
+    override fun resetSession() {
+        if (GyroLlamaNative.isLoaded()) {
+            runCatching { GyroLlamaNative.nativeResetSession() }
+        }
     }
 
     override fun cancel() {

@@ -17,6 +17,23 @@ interface OnDeviceTranslationRuntime {
         repeatPenalty: Float = 1.05f,
     ): String
 
+    fun supportsRollingSession(): Boolean = false
+
+    fun generateTurn(
+        modelPath: String,
+        systemPrompt: String,
+        userTurn: String,
+        maxTokens: Int = 256,
+        repeatPenalty: Float = 1.05f,
+    ): String = generate(
+        modelPath = modelPath,
+        prompt = systemPrompt + userTurn,
+        maxTokens = maxTokens,
+        repeatPenalty = repeatPenalty,
+    )
+
+    fun resetSession() = Unit
+
     fun cancel()
 
     fun release()

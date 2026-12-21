@@ -24,6 +24,11 @@ llama_model* g_model = nullptr;
 llama_context* g_ctx = nullptr;
 std::string g_model_path;
 std::vector<llama_token> g_cached_tokens;
+std::string g_rolling_system;
+int32_t g_sink_len = 0;
+int32_t g_kv_pos = 0;
+std::vector<int32_t> g_turn_starts;
+constexpr int32_t kMaxRollingTurns = 20;
 bool g_backend_initialized = false;
 std::atomic<bool> g_cancel{false};
 
@@ -115,6 +120,16 @@ jstring utf8_to_jstring(JNIEnv* env, const std::string& input) {
     return env->NewString(out.data(), static_cast<jsize>(out.size()));
 }
 
+void reset_rolling_locked() {
+    g_rolling_system.clear();
+    g_sink_len = 0;
+    g_kv_pos = 0;
+    g_turn_starts.clear();
+    if (g_ctx != nullptr) {
+        llama_memory_clear(llama_get_memory(g_ctx), true);
+    }
+}
+
 void free_model_locked() {
     if (g_ctx != nullptr) {
         llama_free(g_ctx);
@@ -126,6 +141,10 @@ void free_model_locked() {
     }
     g_model_path.clear();
     g_cached_tokens.clear();
+    g_rolling_system.clear();
+    g_sink_len = 0;
+    g_kv_pos = 0;
+    g_turn_starts.clear();
 }
 
 bool ensure_model_locked(const std::string& path) {
@@ -165,6 +184,63 @@ bool ensure_model_locked(const std::string& path) {
     return true;
 }
 
+std::vector<llama_token> tokenize_text(
+    const llama_vocab* vocab,
+    const std::string& text,
+    bool add_special
+) {
+    int32_t needed = llama_tokenize(
+        vocab, text.c_str(), static_cast<int32_t>(text.size()),
+        nullptr, 0, add_special, true
+    );
+    if (needed == 0) return {};
+    if (needed < 0) needed = -needed;
+    std::vector<llama_token> tokens(static_cast<size_t>(needed));
+    int32_t token_count = llama_tokenize(
+        vocab, text.c_str(), static_cast<int32_t>(text.size()),
+        tokens.data(), static_cast<int32_t>(tokens.size()), add_special, true
+    );
+    if (token_count < 0) {
+        tokens.resize(static_cast<size_t>(-token_count));
+        token_count = llama_tokenize(
+            vocab, text.c_str(), static_cast<int32_t>(text.size()),
+            tokens.data(), static_cast<int32_t>(tokens.size()), add_special, true
+        );
+    }
+    if (token_count <= 0) return {};
+    tokens.resize(static_cast<size_t>(token_count));
+    return tokens;
+}
+
+bool decode_tokens_at(
+    llama_context* ctx,
+    const llama_token* toks,
+    size_t count,
+    int32_t& pos
+) {
+    for (size_t offset = 0; offset < count; offset += kBatchSize) {
+        const int32_t chunk = static_cast<int32_t>(
+            std::min<size_t>(kBatchSize, count - offset)
+        );
+        llama_batch batch = llama_batch_init(chunk, 0, 1);
+        for (int32_t j = 0; j < chunk; ++j) {
+            batch.token[j] = toks[offset + static_cast<size_t>(j)];
+            batch.pos[j] = pos + j;
+            batch.n_seq_id[j] = 1;
+            batch.seq_id[j][0] = 0;
+            batch.logits[j] = (offset + static_cast<size_t>(j) == count - 1) ? 1 : 0;
+        }
+        batch.n_tokens = chunk;
+        const int rc = llama_decode(ctx, batch);
+        llama_batch_free(batch);
+        if (rc != 0) {
+            return false;
+        }
+        pos += chunk;
+    }
+    return true;
+}
+
 std::string generate_locked(
     const std::string& prompt,
     int32_t max_tokens,
@@ -173,29 +249,12 @@ std::string generate_locked(
     int32_t top_k,
     float repeat_penalty
 ) {
+    reset_rolling_locked();
     const llama_vocab* vocab = llama_model_get_vocab(g_model);
     if (vocab == nullptr) return {};
 
-    int32_t needed = llama_tokenize(
-        vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
-        nullptr, 0, true, true
-    );
-    if (needed == 0) return {};
-    if (needed < 0) needed = -needed;
-    std::vector<llama_token> tokens(static_cast<size_t>(needed));
-    int32_t token_count = llama_tokenize(
-        vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
-        tokens.data(), static_cast<int32_t>(tokens.size()), true, true
-    );
-    if (token_count < 0) {
-        tokens.resize(static_cast<size_t>(-token_count));
-        token_count = llama_tokenize(
-            vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
-            tokens.data(), static_cast<int32_t>(tokens.size()), true, true
-        );
-    }
-    if (token_count <= 0) return {};
-    tokens.resize(static_cast<size_t>(token_count));
+    std::vector<llama_token> tokens = tokenize_text(vocab, prompt, true);
+    if (tokens.empty()) return {};
 
     const int32_t max_prompt_tokens = std::max(64, kContextSize - max_tokens - 8);
     if (static_cast<int32_t>(tokens.size()) > max_prompt_tokens) {
@@ -288,6 +347,144 @@ std::string generate_locked(
     return output;
 }
 
+std::string generate_turn_locked(
+    const std::string& system_prompt,
+    const std::string& user_turn,
+    int32_t max_tokens,
+    float repeat_penalty
+) {
+    g_cached_tokens.clear();
+    const llama_vocab* vocab = llama_model_get_vocab(g_model);
+    if (vocab == nullptr) return {};
+
+    const std::vector<llama_token> user_tokens = tokenize_text(vocab, user_turn, false);
+    if (user_tokens.empty()) return {};
+
+    auto init_sink = [&]() -> bool {
+        reset_rolling_locked();
+        const std::vector<llama_token> sys_tokens = tokenize_text(vocab, system_prompt, true);
+        if (sys_tokens.empty()) return false;
+        if (!decode_tokens_at(g_ctx, sys_tokens.data(), sys_tokens.size(), g_kv_pos)) {
+            reset_rolling_locked();
+            return false;
+        }
+        g_sink_len = g_kv_pos;
+        g_rolling_system = system_prompt;
+        return true;
+    };
+
+    if (g_rolling_system != system_prompt || g_sink_len <= 0 || g_kv_pos < g_sink_len) {
+        if (!init_sink()) return {};
+    }
+
+    int32_t shifted_tokens = 0;
+    const int32_t needed_kv = g_kv_pos + static_cast<int32_t>(user_tokens.size()) + max_tokens;
+    if ((needed_kv >= kContextSize - 32 ||
+         static_cast<int32_t>(g_turn_starts.size()) >= kMaxRollingTurns) &&
+        g_turn_starts.size() >= 2) {
+        llama_memory_t mem = llama_get_memory(g_ctx);
+        const size_t drop_idx = g_turn_starts.size() / 2;
+        const int32_t drop_end = g_turn_starts[drop_idx];
+        const int32_t shift = drop_end - g_sink_len;
+        if (shift > 0 && llama_memory_can_shift(mem) &&
+            llama_memory_seq_rm(mem, 0, g_sink_len, drop_end)) {
+            llama_memory_seq_add(mem, 0, drop_end, -1, -shift);
+            g_kv_pos -= shift;
+            g_turn_starts.erase(g_turn_starts.begin(), g_turn_starts.begin() + static_cast<ptrdiff_t>(drop_idx));
+            for (int32_t& ts : g_turn_starts) {
+                ts -= shift;
+            }
+            shifted_tokens = shift;
+        } else if (!init_sink()) {
+            return {};
+        }
+    }
+
+    const int32_t turn_start = g_kv_pos;
+    const auto prefill_start = std::chrono::steady_clock::now();
+    if (!decode_tokens_at(g_ctx, user_tokens.data(), user_tokens.size(), g_kv_pos)) {
+        reset_rolling_locked();
+        return {};
+    }
+    const auto prefill_end = std::chrono::steady_clock::now();
+
+    llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if (repeat_penalty > 1.0f) {
+        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(32, repeat_penalty, 0.0f, 0.0f));
+    }
+    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+
+    std::string output;
+    output.reserve(256);
+    int32_t generated_tokens = 0;
+    bool hit_eog = false;
+    bool decode_failed = false;
+
+    for (int32_t i = 0; i < max_tokens; ++i) {
+        if (g_cancel.load()) break;
+        const llama_token id = llama_sampler_sample(sampler, g_ctx, -1);
+        if (llama_vocab_is_eog(vocab, id)) {
+            hit_eog = true;
+            if (!decode_tokens_at(g_ctx, &id, 1, g_kv_pos)) {
+                decode_failed = true;
+            }
+            break;
+        }
+        llama_sampler_accept(sampler, id);
+        ++generated_tokens;
+
+        char piece[256];
+        int32_t piece_len = llama_token_to_piece(
+            vocab, id, piece, static_cast<int32_t>(sizeof(piece)), 0, false
+        );
+        if (piece_len < 0) {
+            std::vector<char> large(static_cast<size_t>(-piece_len));
+            piece_len = llama_token_to_piece(
+                vocab, id, large.data(), static_cast<int32_t>(large.size()), 0, false
+            );
+            if (piece_len > 0) output.append(large.data(), static_cast<size_t>(piece_len));
+        } else if (piece_len > 0) {
+            output.append(piece, static_cast<size_t>(piece_len));
+        }
+
+        if (!decode_tokens_at(g_ctx, &id, 1, g_kv_pos)) {
+            decode_failed = true;
+            break;
+        }
+    }
+    llama_sampler_free(sampler);
+
+    if (decode_failed || g_cancel.load() || output.empty() || !hit_eog) {
+        llama_memory_t mem = llama_get_memory(g_ctx);
+        if (llama_memory_seq_rm(mem, 0, turn_start, -1)) {
+            g_kv_pos = turn_start;
+        } else {
+            reset_rolling_locked();
+        }
+        if (decode_failed || g_cancel.load()) return {};
+    } else {
+        g_turn_starts.push_back(turn_start);
+    }
+
+    const auto decode_end = std::chrono::steady_clock::now();
+    const auto prefill_ms = std::chrono::duration_cast<std::chrono::milliseconds>(prefill_end - prefill_start).count();
+    const auto decode_ms = std::chrono::duration_cast<std::chrono::milliseconds>(decode_end - prefill_end).count();
+    __android_log_print(
+        ANDROID_LOG_INFO,
+        kTag,
+        "turn kv_pos=%d sink=%d turns=%zu eval=%zu gen=%d shifted=%d prefill_ms=%lld decode_ms=%lld",
+        g_kv_pos,
+        g_sink_len,
+        g_turn_starts.size(),
+        user_tokens.size(),
+        generated_tokens,
+        shifted_tokens,
+        static_cast<long long>(prefill_ms),
+        static_cast<long long>(decode_ms)
+    );
+    return output;
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -321,6 +518,38 @@ Java_dev_gyro_engine_GyroLlamaNative_nativeGenerate(
         repeat_penalty
     );
     return utf8_to_jstring(env, output);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_gyro_engine_GyroLlamaNative_nativeGenerateTurn(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring model_path,
+    jstring system_prompt,
+    jstring user_turn,
+    jint max_tokens,
+    jfloat repeat_penalty
+) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_cancel.store(false);
+    const std::string path = jstring_to_utf8(env, model_path);
+    const std::string sys = jstring_to_utf8(env, system_prompt);
+    const std::string turn = jstring_to_utf8(env, user_turn);
+    if (path.empty() || sys.empty() || turn.empty() || max_tokens <= 0) {
+        return utf8_to_jstring(env, "");
+    }
+    if (!ensure_model_locked(path)) {
+        return utf8_to_jstring(env, "");
+    }
+    const std::string output = generate_turn_locked(sys, turn, max_tokens, repeat_penalty);
+    return utf8_to_jstring(env, output);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_dev_gyro_engine_GyroLlamaNative_nativeResetSession(JNIEnv* /* env */, jobject /* thiz */) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_cached_tokens.clear();
+    reset_rolling_locked();
 }
 
 extern "C" JNIEXPORT void JNICALL
