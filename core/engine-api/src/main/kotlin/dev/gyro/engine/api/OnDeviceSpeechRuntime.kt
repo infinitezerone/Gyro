@@ -14,6 +14,15 @@ interface StreamingVadSession : Closeable {
 }
 
 /**
+ * 端侧离线 ASR 识别结果（包含可选的 token 级时间信息，供 CTC/TDT 模型断句与时间对齐）。
+ */
+data class OnDeviceTranscriptionResult(
+    val text: String,
+    val tokens: List<String> = emptyList(),
+    val timestampsSec: List<Float> = emptyList(),
+)
+
+/**
  * 端侧离线语音活动检测（VAD）与离线语音识别（ASR）运行时接口。
  *
  * 由 `:core:engine` 通过 sherpa-onnx 实现，供 `:core:domain` 在不直接依赖
@@ -46,6 +55,18 @@ interface OnDeviceSpeechRuntime {
         segment: AudioPcmSegment,
         languageHint: String,
     ): String
+
+    /**
+     * 使用指定的本地离线 ASR 模型目录 [modelDir] 转写 [segment]，并返回带 token 时间戳的详细结果。
+     */
+    suspend fun transcribeDetailed(
+        modelId: OnDeviceAsrModelId,
+        modelDir: String,
+        segment: AudioPcmSegment,
+        languageHint: String,
+    ): OnDeviceTranscriptionResult = OnDeviceTranscriptionResult(
+        text = transcribe(modelId, modelDir, segment, languageHint),
+    )
 
     /**
      * 释放当前已加载的 VAD 与 ASR 原生资源。

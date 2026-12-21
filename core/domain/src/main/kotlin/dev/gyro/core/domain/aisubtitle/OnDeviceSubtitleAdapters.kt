@@ -5,7 +5,9 @@ import dev.gyro.core.model.AiSubtitleBackendKind
 import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.LiveSubtitleCue
+import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import dev.gyro.engine.api.OnDeviceTranscriptionResult
 import dev.gyro.engine.api.StreamingVadSession
 import kotlinx.coroutines.CancellationException
 
@@ -168,20 +170,98 @@ class OnDeviceSherpaTranscriptionEngine(
         val modelDir = manager.resolveInstalledModelDir(modelId)
             ?: throw IllegalStateException("Offline ASR model $modelId is not installed")
 
-        val text = activeRuntime.transcribe(
+        val result = activeRuntime.transcribeDetailed(
             modelId = modelId,
             modelDir = modelDir.absolutePath,
             segment = segment,
             languageHint = sourceLanguage,
-        ).trim()
-
+        )
+        if (modelId == OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8) {
+            return splitCuesByTokenTimestamps(segment, result)
+        }
+        val text = result.text.trim()
         if (text.isBlank()) return emptyList()
         return listOf(
             LiveSubtitleCue(
                 startMs = segment.startMs,
                 endMs = segment.endMs,
                 originalText = text,
-            )
+            ),
         )
     }
+}
+
+private val controlTagRegex = Regex("""^<\|[^|]+\|>$""")
+private val multiSpaceRegex = Regex("""\s+""")
+
+internal fun splitCuesByTokenTimestamps(
+    segment: AudioPcmSegment,
+    result: OnDeviceTranscriptionResult,
+    pauseThresholdSec: Float = 0.45f,
+): List<LiveSubtitleCue> {
+    val fallbackText = result.text.trim()
+    val tokens = result.tokens
+    val timestamps = result.timestampsSec
+    if (tokens.size != timestamps.size || tokens.size < 2 || timestamps.none { it > 0f }) {
+        return if (fallbackText.isBlank()) {
+            emptyList()
+        } else {
+            listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
+        }
+    }
+
+    data class TimedToken(val token: String, val timeSec: Float)
+    val valid = buildList {
+        for (i in tokens.indices) {
+            val tok = tokens[i]
+            if (tok.isBlank() || controlTagRegex.matches(tok.trim())) continue
+            add(TimedToken(tok, timestamps[i].coerceAtLeast(0f)))
+        }
+    }
+    if (valid.isEmpty()) {
+        return if (fallbackText.isBlank()) emptyList() else listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
+    }
+
+    val groups = mutableListOf<MutableList<TimedToken>>()
+    var current = mutableListOf(valid.first())
+    for (i in 1 until valid.size) {
+        val prev = valid[i - 1]
+        val curr = valid[i]
+        if (curr.timeSec - prev.timeSec >= pauseThresholdSec) {
+            groups += current
+            current = mutableListOf(curr)
+        } else {
+            current += curr
+        }
+    }
+    groups += current
+
+    val cues = buildList {
+        for (idx in groups.indices) {
+            val group = groups[idx]
+            val joined = group.joinToString(separator = "") { it.token }
+                .replace('\u2581', ' ')
+                .replace(multiSpaceRegex, " ")
+                .trim()
+            if (joined.isBlank()) continue
+
+            val groupStartMs = (segment.startMs + (group.first().timeSec * 1000f).toLong())
+                .coerceIn(segment.startMs, segment.endMs)
+            val rawEndSec = if (idx + 1 < groups.size) {
+                groups[idx + 1].first().timeSec
+            } else {
+                group.last().timeSec + 0.35f
+            }
+            val groupEndMs = (segment.startMs + (rawEndSec * 1000f).toLong())
+                .coerceIn((groupStartMs + 1L).coerceAtMost(segment.endMs), segment.endMs)
+
+            if (groupEndMs > groupStartMs) {
+                add(LiveSubtitleCue(startMs = groupStartMs, endMs = groupEndMs, originalText = joined))
+            }
+        }
+    }
+    if (cues.isEmpty() && fallbackText.isNotBlank()) {
+        return listOf(LiveSubtitleCue(segment.startMs, segment.endMs, fallbackText))
+    }
+    return cues
 }

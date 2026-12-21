@@ -15,6 +15,7 @@ import com.k2fsa.sherpa.onnx.VadModelConfig
 import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import dev.gyro.engine.api.OnDeviceTranscriptionResult
 import dev.gyro.engine.api.StreamingVadSession
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
@@ -80,9 +81,16 @@ class SherpaOnnxSpeechRuntime(
         modelDir: String,
         segment: AudioPcmSegment,
         languageHint: String,
-    ): String = withContext(ioDispatcher) {
+    ): String = transcribeDetailed(modelId, modelDir, segment, languageHint).text
+
+    override suspend fun transcribeDetailed(
+        modelId: OnDeviceAsrModelId,
+        modelDir: String,
+        segment: AudioPcmSegment,
+        languageHint: String,
+    ): OnDeviceTranscriptionResult = withContext(ioDispatcher) {
         if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs || segment.sampleRateHz <= 0) {
-            return@withContext ""
+            return@withContext OnDeviceTranscriptionResult("")
         }
         val normalizedLang = normalizeLanguageHint(languageHint)
         asrMutex.withLock {
@@ -91,8 +99,12 @@ class SherpaOnnxSpeechRuntime(
             try {
                 stream.acceptWaveform(pcm16LeToFloatArray(segment.pcm16), segment.sampleRateHz)
                 activeRecognizer.decode(stream)
-                val rawText = activeRecognizer.getResult(stream).text
-                sanitizeSherpaText(rawText)
+                val result = activeRecognizer.getResult(stream)
+                OnDeviceTranscriptionResult(
+                    text = sanitizeSherpaText(result.text),
+                    tokens = result.tokens.toList(),
+                    timestampsSec = result.timestamps.toList(),
+                )
             } finally {
                 stream.release()
             }

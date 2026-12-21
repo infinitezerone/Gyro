@@ -7,6 +7,7 @@ import dev.gyro.core.model.AudioPcmSegment
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceModelInstallState
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
+import dev.gyro.engine.api.OnDeviceTranscriptionResult
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ class OnDeviceSubtitleAdaptersTest {
         var vadResult: List<AudioPcmSegment> = emptyList(),
         var vadError: Throwable? = null,
         var transcribeResult: String = "",
+        var detailedResult: OnDeviceTranscriptionResult? = null,
     ) : OnDeviceSpeechRuntime {
         var lastVadPath: String? = null
         var lastModelId: OnDeviceAsrModelId? = null
@@ -47,6 +49,18 @@ class OnDeviceSubtitleAdaptersTest {
             lastModelDir = modelDir
             lastLanguageHint = languageHint
             return transcribeResult
+        }
+
+        override suspend fun transcribeDetailed(
+            modelId: OnDeviceAsrModelId,
+            modelDir: String,
+            segment: AudioPcmSegment,
+            languageHint: String,
+        ): OnDeviceTranscriptionResult {
+            lastModelId = modelId
+            lastModelDir = modelDir
+            lastLanguageHint = languageHint
+            return detailedResult ?: OnDeviceTranscriptionResult(text = transcribeResult)
         }
 
         override suspend fun release() = Unit
@@ -218,5 +232,85 @@ class OnDeviceSubtitleAdaptersTest {
 
         selectedModel = OnDeviceAsrModelId.FUNASR_NANO_INT8
         assertFalse(engine.isAvailable())
+    }
+
+    @Test
+    fun `Parakeet TDT splits cues on token timestamp pauses`() = runTest {
+        val modelDir = File("/tmp/models/parakeet")
+        val runtime = FakeSpeechRuntime(
+            detailedResult = OnDeviceTranscriptionResult(
+                text = "おはようございます 今日はいい天気",
+                tokens = listOf("▁お", "はよう", "ございます", "▁今日", "はいい", "天気"),
+                timestampsSec = listOf(0.20f, 0.35f, 0.55f, 1.40f, 1.60f, 1.85f),
+            ),
+        )
+        val manager = FakeModelManager(
+            modelDirs = mapOf(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 to modelDir),
+        )
+        val engine = OnDeviceSherpaTranscriptionEngine(
+            runtime = runtime,
+            modelManager = manager,
+            settingsProvider = {
+                AiSubtitleSettings(
+                    backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
+                    localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
+                )
+            },
+        )
+
+        val cues = engine.transcribe(sampleSegment(10_000L, 13_000L), "ja")
+        assertEquals(2, cues.size)
+        assertEquals("おはようございます", cues[0].originalText)
+        assertEquals(10_200L, cues[0].startMs)
+        assertEquals(11_400L, cues[0].endMs)
+        assertEquals("今日はいい天気", cues[1].originalText)
+        assertEquals(11_400L, cues[1].startMs)
+        assertEquals(12_200L, cues[1].endMs)
+    }
+
+    @Test
+    fun `Parakeet TDT falls back to single cue when timestamps are missing or all zero`() = runTest {
+        val modelDir = File("/tmp/models/parakeet")
+        val runtime = FakeSpeechRuntime(
+            detailedResult = OnDeviceTranscriptionResult(
+                text = "テスト文です",
+                tokens = listOf("テスト", "文です"),
+                timestampsSec = listOf(0f, 0f),
+            ),
+        )
+        val engine = OnDeviceSherpaTranscriptionEngine(
+            runtime = runtime,
+            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 to modelDir)),
+            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8) },
+        )
+
+        val cues = engine.transcribe(sampleSegment(2_000L, 4_000L), "ja")
+        assertEquals(1, cues.size)
+        assertEquals("テスト文です", cues[0].originalText)
+        assertEquals(2_000L, cues[0].startMs)
+        assertEquals(4_000L, cues[0].endMs)
+    }
+
+    @Test
+    fun `Moonshine keeps single cue even when timestamps are present`() = runTest {
+        val modelDir = File("/tmp/models/moonshine")
+        val runtime = FakeSpeechRuntime(
+            detailedResult = OnDeviceTranscriptionResult(
+                text = "こんにちは。元気ですか。",
+                tokens = listOf("こん", "にちは。", "元気", "ですか。"),
+                timestampsSec = listOf(0.10f, 0.30f, 1.20f, 1.50f),
+            ),
+        )
+        val engine = OnDeviceSherpaTranscriptionEngine(
+            runtime = runtime,
+            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8 to modelDir)),
+            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8) },
+        )
+
+        val cues = engine.transcribe(sampleSegment(1_000L, 4_000L), "ja")
+        assertEquals(1, cues.size)
+        assertEquals("こんにちは。元気ですか。", cues[0].originalText)
+        assertEquals(1_000L, cues[0].startMs)
+        assertEquals(4_000L, cues[0].endMs)
     }
 }
