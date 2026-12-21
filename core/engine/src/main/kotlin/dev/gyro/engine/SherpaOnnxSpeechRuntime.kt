@@ -17,6 +17,7 @@ import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.engine.api.OnDeviceSpeechRuntime
 import dev.gyro.engine.api.OnDeviceTranscriptionResult
 import dev.gyro.engine.api.StreamingVadSession
+import dev.gyro.engine.api.VadSessionConfig
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ class SherpaOnnxSpeechRuntime(
 
     private var loadedVadPath: String? = null
     private var loadedVadSampleRate: Int? = null
+    private var loadedVadConfig: VadSessionConfig? = null
     private var vad: Vad? = null
 
     private var loadedAsrKey: Pair<OnDeviceAsrModelId, String>? = null
@@ -48,12 +50,18 @@ class SherpaOnnxSpeechRuntime(
     override suspend fun detectSpeech(
         vadModelPath: String,
         segment: AudioPcmSegment,
+    ): List<AudioPcmSegment> = detectSpeech(vadModelPath, segment, VadSessionConfig())
+
+    override suspend fun detectSpeech(
+        vadModelPath: String,
+        segment: AudioPcmSegment,
+        vadConfig: VadSessionConfig,
     ): List<AudioPcmSegment> = withContext(ioDispatcher) {
         if (segment.pcm16.isEmpty() || segment.endMs <= segment.startMs || segment.sampleRateHz <= 0) {
             return@withContext emptyList()
         }
         vadMutex.withLock {
-            val activeVad = ensureVadLocked(vadModelPath, segment.sampleRateHz)
+            val activeVad = ensureVadLocked(vadModelPath, segment.sampleRateHz, vadConfig)
             activeVad.reset()
             val floatSamples = pcm16LeToFloatArray(segment.pcm16)
             val result = mutableListOf<AudioPcmSegment>()
@@ -66,11 +74,11 @@ class SherpaOnnxSpeechRuntime(
                 if (count < windowSize) java.util.Arrays.fill(window, 0f)
                 System.arraycopy(floatSamples, offset, window, 0, count)
                 activeVad.acceptWaveform(window)
-                drainVadSegments(activeVad, segment, floatSamples, result)
+                drainVadSegments(activeVad, segment, floatSamples, vadConfig.minEmittedSpeechMs, result)
                 offset += windowSize
             }
             activeVad.flush()
-            drainVadSegments(activeVad, segment, floatSamples, result)
+            drainVadSegments(activeVad, segment, floatSamples, vadConfig.minEmittedSpeechMs, result)
             activeVad.reset()
             result
         }
@@ -114,15 +122,22 @@ class SherpaOnnxSpeechRuntime(
     override suspend fun openVadSession(
         vadModelPath: String,
         sampleRateHz: Int,
+    ): StreamingVadSession = openVadSession(vadModelPath, sampleRateHz, VadSessionConfig())
+
+    override suspend fun openVadSession(
+        vadModelPath: String,
+        sampleRateHz: Int,
+        vadConfig: VadSessionConfig,
     ): StreamingVadSession = withContext(ioDispatcher) {
         vadMutex.withLock {
-            val activeVad = ensureVadLocked(vadModelPath, sampleRateHz)
+            val activeVad = ensureVadLocked(vadModelPath, sampleRateHz, vadConfig)
             activeVad.reset()
         }
         SherpaStreamingVadSession(
             vadModelPath = vadModelPath,
             sampleRateHz = sampleRateHz,
             windowSize = SILERO_VAD_WINDOW_SIZE,
+            vadConfig = vadConfig,
         )
     }
 
@@ -130,6 +145,7 @@ class SherpaOnnxSpeechRuntime(
         private val vadModelPath: String,
         private val sampleRateHz: Int,
         private val windowSize: Int,
+        private val vadConfig: VadSessionConfig,
     ) : StreamingVadSession {
         private var sessionOriginMs: Long? = null
         private var expectedNextMs: Long? = null
@@ -146,7 +162,7 @@ class SherpaOnnxSpeechRuntime(
             val incoming = pcm16LeToFloatArray(segment.pcm16)
             vadMutex.withLock {
                 if (closed) return@withLock emptyList()
-                val activeVad = ensureVadLocked(vadModelPath, sampleRateHz)
+                val activeVad = ensureVadLocked(vadModelPath, sampleRateHz, vadConfig)
                 val out = mutableListOf<AudioPcmSegment>()
 
                 val prevExpected = expectedNextMs
@@ -178,7 +194,7 @@ class SherpaOnnxSpeechRuntime(
             if (closed) return@withContext emptyList()
             vadMutex.withLock {
                 if (closed) return@withLock emptyList()
-                val activeVad = ensureVadLocked(vadModelPath, sampleRateHz)
+                val activeVad = ensureVadLocked(vadModelPath, sampleRateHz, vadConfig)
                 val out = mutableListOf<AudioPcmSegment>()
                 drainRemainderAndFlushLocked(activeVad, out)
                 out
@@ -228,7 +244,7 @@ class SherpaOnnxSpeechRuntime(
                 activeVad.pop()
                 if (speech.samples.isEmpty()) continue
                 val rawDurationMs = (speech.samples.size * 1000L) / sampleRateHz
-                if (rawDurationMs < MIN_SPEECH_MS) continue
+                if (rawDurationMs < vadConfig.minEmittedSpeechMs) continue
 
                 val rawStart = speech.start.toLong()
                 val rawEnd = rawStart + speech.samples.size.toLong()
@@ -258,6 +274,7 @@ class SherpaOnnxSpeechRuntime(
             vad = null
             loadedVadPath = null
             loadedVadSampleRate = null
+            loadedVadConfig = null
         }
         asrMutex.withLock {
             recognizer?.release()
@@ -271,6 +288,7 @@ class SherpaOnnxSpeechRuntime(
         activeVad: Vad,
         sourceSegment: AudioPcmSegment,
         sourceSamples: FloatArray,
+        minEmittedSpeechMs: Long,
         out: MutableList<AudioPcmSegment>,
     ) {
         val sampleRate = sourceSegment.sampleRateHz
@@ -280,7 +298,7 @@ class SherpaOnnxSpeechRuntime(
             activeVad.pop()
             if (speech.samples.isEmpty()) continue
             val rawDurationMs = (speech.samples.size * 1000L) / sampleRate
-            if (rawDurationMs < MIN_SPEECH_MS) continue
+            if (rawDurationMs < minEmittedSpeechMs) continue
 
             val rawStartIdx = speech.start.toInt().coerceIn(0, sourceSamples.size)
             val rawEndIdx = (rawStartIdx + speech.samples.size).coerceIn(rawStartIdx, sourceSamples.size)
@@ -302,30 +320,39 @@ class SherpaOnnxSpeechRuntime(
         }
     }
 
-    private fun ensureVadLocked(vadModelPath: String, sampleRateHz: Int): Vad {
+    private fun ensureVadLocked(
+        vadModelPath: String,
+        sampleRateHz: Int,
+        vadConfig: VadSessionConfig,
+    ): Vad {
         val current = vad
-        if (current != null && loadedVadPath == vadModelPath && loadedVadSampleRate == sampleRateHz) {
+        if (current != null &&
+            loadedVadPath == vadModelPath &&
+            loadedVadSampleRate == sampleRateHz &&
+            loadedVadConfig == vadConfig
+        ) {
             return current
         }
         current?.release()
-        val vadConfig = VadModelConfig(
+        val modelConfig = VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(
                 model = vadModelPath,
-                threshold = 0.30f,
-                minSilenceDuration = 0.40f,
-                minSpeechDuration = 0.12f,
+                threshold = vadConfig.threshold,
+                minSilenceDuration = vadConfig.minSilenceDurationSec,
+                minSpeechDuration = vadConfig.minSpeechDurationSec,
                 windowSize = SILERO_VAD_WINDOW_SIZE,
-                maxSpeechDuration = 8.0f,
+                maxSpeechDuration = vadConfig.maxSpeechDurationSec,
             ),
             sampleRate = sampleRateHz,
             numThreads = 2,
             provider = "cpu",
             debug = false,
         )
-        val created = Vad(assetManager = null, config = vadConfig)
+        val created = Vad(assetManager = null, config = modelConfig)
         vad = created
         loadedVadPath = vadModelPath
         loadedVadSampleRate = sampleRateHz
+        loadedVadConfig = vadConfig
         return created
     }
 

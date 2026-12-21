@@ -23,6 +23,17 @@ data class OnDeviceTranscriptionResult(
 )
 
 /**
+ * Silero VAD 参数配置，允许按上游 ASR 模型架构（CTC/TDT vs 自回归）独立调整检出灵敏度。
+ */
+data class VadSessionConfig(
+    val threshold: Float = 0.38f,
+    val minSilenceDurationSec: Float = 0.40f,
+    val minSpeechDurationSec: Float = 0.20f,
+    val maxSpeechDurationSec: Float = 8.0f,
+    val minEmittedSpeechMs: Long = 180L,
+)
+
+/**
  * 端侧离线语音活动检测（VAD）与离线语音识别（ASR）运行时接口。
  *
  * 由 `:core:engine` 通过 sherpa-onnx 实现，供 `:core:domain` 在不直接依赖
@@ -38,6 +49,12 @@ interface OnDeviceSpeechRuntime {
         segment: AudioPcmSegment,
     ): List<AudioPcmSegment>
 
+    suspend fun detectSpeech(
+        vadModelPath: String,
+        segment: AudioPcmSegment,
+        vadConfig: VadSessionConfig,
+    ): List<AudioPcmSegment> = detectSpeech(vadModelPath, segment)
+
     /**
      * 打开连续状态机 VAD 会话（用于持久单连接音频流）；默认返回 null 表示不支持。
      */
@@ -45,6 +62,12 @@ interface OnDeviceSpeechRuntime {
         vadModelPath: String,
         sampleRateHz: Int = 16_000,
     ): StreamingVadSession? = null
+
+    suspend fun openVadSession(
+        vadModelPath: String,
+        sampleRateHz: Int = 16_000,
+        vadConfig: VadSessionConfig,
+    ): StreamingVadSession? = openVadSession(vadModelPath, sampleRateHz)
 
     /**
      * 使用指定的本地离线 ASR 模型目录 [modelDir] 转写 [segment]。
