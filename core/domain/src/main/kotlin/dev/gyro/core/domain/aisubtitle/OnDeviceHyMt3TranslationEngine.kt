@@ -66,7 +66,7 @@ class OnDeviceHyMt3TranslationEngine(
         val targetName = HyMt3Languages.chineseNameFor(targetLanguage)
         val background = HyMt3PromptBuilder.buildBackground(
             mediaTitle = mediaTitle,
-            contextHistory = contextHistory.takeLast(settings.contextWindowLines.coerceIn(0, 6)),
+            contextHistory = contextHistory.takeLast(settings.contextWindowLines.coerceIn(0, 2)),
         )
 
         val coroutineContext = currentCoroutineContext()
@@ -144,10 +144,10 @@ class OnDeviceHyMt3TranslationEngine(
     }
 
     private fun maxTokensFor(text: String): Int =
-        (text.length * 2 + 32).coerceIn(48, 512)
+        (text.length * 2 + 24).coerceIn(32, 256)
 
     private fun maxTokensForBatch(cues: List<LiveSubtitleCue>): Int =
-        (cues.sumOf { it.originalText.length } * 2 + 64).coerceIn(64, 1024)
+        (cues.sumOf { it.originalText.length } * 2 + 48).coerceIn(48, 512)
 }
 
 internal object HyMt3Languages {
@@ -271,8 +271,8 @@ internal object HyMt3PromptBuilder {
     private const val BOS = "<｜hy_begin▁of▁sentence｜>"
     private const val USER = "<｜hy_User｜>"
     private const val ASSISTANT = "<｜hy_Assistant｜>"
-    private const val MAX_BACKGROUND_CHARS = 500
-    private const val MAX_HISTORY_TEXT_CHARS = 120
+    private const val MAX_BACKGROUND_CHARS = 240
+    private const val MAX_HISTORY_TEXT_CHARS = 64
     private val codeFenceRegex = Regex("""^```[a-zA-Z0-9_-]*\s*|\s*```$""")
     private val prefixRegex = Regex(
         """^(?:译文|翻译|翻译结果|translation|translated(?:\s+text)?)\s*[:：]\s*""",
