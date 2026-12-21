@@ -29,6 +29,7 @@ internal class StreamingSubtitlePipeline(
     private val publishState: (SpeechTranscriptionEngine) -> Unit,
     private val onCuesUpdated: () -> Unit,
     private val onLog: (String) -> Unit,
+    private val metrics: SubtitlePipelineMetrics = SubtitlePipelineMetrics(onLog, playheadProvider),
 ) {
 
     data class RunParams(
@@ -124,10 +125,12 @@ internal class StreamingSubtitlePipeline(
                     }
                     coverageStartMs = cursorMs
                 }
+                val readStarted = metrics.now()
                 when (val chunkResult = stream.readChunk(AudioPcmStream.DEFAULT_CHUNK_SAMPLES)) {
                     is AudioExtractResult.Segment -> {
                         consecutiveReadFailures = 0
-                        cursorMs = emitVadSpans(chunkResult.segment, vadSession, queue)
+                        val readNanos = metrics.now() - readStarted
+                        cursorMs = emitVadSpans(chunkResult.segment, vadSession, queue, readNanos)
                         // Streaming VAD can retain speech across several chunks. Only mark
                         // the settled prefix after all emitted speech has been queued.
                         val settledEnd = cursorMs - VAD_SETTLE_MS
@@ -196,8 +199,11 @@ internal class StreamingSubtitlePipeline(
         segment: AudioPcmSegment,
         vadSession: StreamingVadSession,
         queue: Channel<PipelineItem>,
+        readNanos: Long,
     ): Long {
+        val started = metrics.now()
         val spans = vadSession.feed(segment)
+        metrics.vad(segment.startMs, segment.endMs, metrics.now() - started, spans.size, readNanos)
         for (span in spans) {
             queue.send(
                 PipelineItem.Speech(
@@ -215,7 +221,9 @@ internal class StreamingSubtitlePipeline(
         queue: Channel<PipelineItem>,
         cursorMs: Long,
     ) {
+        val started = metrics.now()
         val tail = vadSession.flush()
+        metrics.vadFlush(cursorMs, started, tail.size)
         for (span in tail) {
             queue.send(
                 PipelineItem.Speech(
@@ -264,6 +272,7 @@ internal class StreamingSubtitlePipeline(
             if (recognized.isNotEmpty() && coroutineContextIsActive(params.epoch)) {
                 val padded = applyPadding(SubtitleTextPreprocessor.prepareForTranslation(recognized), maxCoveredEnd)
                 cache.upsertCues(padded)
+                metrics.published(padded)
                 publishState(params.transcriptionEngine)
                 onCuesUpdated()
                 if (params.config.targetLanguage?.isNotBlank() == true && params.translationEngine?.isAvailable() == true) {
@@ -293,17 +302,20 @@ internal class StreamingSubtitlePipeline(
         for (item in batch) {
             if (!coroutineContextIsActive(params.epoch)) break
             maxCoveredEnd = maxOf(maxCoveredEnd, item.coveredToMs)
+            val started = metrics.now()
             try {
                 val cues = transcribeWithRetry(params, item.span)
+                metrics.asr(item.span.startMs, item.span.endMs, started, cues.size, if (cues.isEmpty()) "empty" else "ok")
                 recognized += cues
                 failures = 0
                 if (cues.isEmpty()) failedSpans += item.coveredFromMs to item.coveredToMs
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
+                metrics.asr(item.span.startMs, item.span.endMs, started, 0, "error")
                 failedSpans += item.coveredFromMs to item.coveredToMs
                 failures++
-                onLog("stream asr failed ($failures/$MAX_FAILURES): ${t.message}")
+                onLog("stream asr failed ($failures/$MAX_FAILURES): ${t::class.simpleName}")
                 if (failures >= MAX_FAILURES) throw t
             }
         }
@@ -322,7 +334,7 @@ internal class StreamingSubtitlePipeline(
                 throw ce
             } catch (t: Throwable) {
                 if (attempt == ASR_ATTEMPTS - 1) throw t
-                onLog("stream asr retry ${span.startMs}ms: ${t.message}")
+                onLog("stream asr retry ${span.startMs}ms: ${t::class.simpleName}")
             }
             delay(ASR_RETRY_DELAY_MS)
         }

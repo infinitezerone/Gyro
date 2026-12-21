@@ -283,7 +283,7 @@ class AiSubtitleSessionController internal constructor(
                     translationEngine?.takeIf { it.isAvailable() }
                         ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
             }
-            onLog("session start uri=$mediaUri track=$audioTrackIndex backend=${clean.backendKind} model=$modelLabel translation=${activeTranslationEngine?.id ?: "none"} pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}")
+            onLog("session start track=$audioTrackIndex vad=$vadModelName backend=${clean.backendKind} model=$modelLabel translation=${activeTranslationEngine?.id ?: "none"} pos=${positionMs}ms cachedCues=${cachedSnapshot?.cues?.size ?: 0}")
             orchestrator.start(
                 mediaUri = mediaUri,
                 transcriptionEngine = activeTranscriptionEngine,

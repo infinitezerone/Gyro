@@ -205,6 +205,7 @@ class LiveSubtitleOrchestrator(
         val config: AiSubtitleConfig,
         val audioTrackIndex: Int?,
         val signal: Channel<Unit>,
+        val metrics: SubtitlePipelineMetrics,
         var consecutiveFailures: Int = 0,
     )
 
@@ -220,6 +221,7 @@ class LiveSubtitleOrchestrator(
             config = activeConfig,
             audioTrackIndex = activeAudioTrackIndex,
             signal = wakeSignal,
+            metrics = SubtitlePipelineMetrics(onLog, { playheadMs }),
         )
 
         val signals = Channel<Unit>(Channel.CONFLATED)
@@ -250,6 +252,7 @@ class LiveSubtitleOrchestrator(
                     )
                 }
             } finally {
+                context.metrics.flushVad()
                 signals.close()
             }
         }
@@ -295,6 +298,8 @@ class LiveSubtitleOrchestrator(
             val history = cache.recentCommittedBefore(
                 pending.first().startMs, context.config.contextWindowLines,
             )
+            val translationStarted = context.metrics.now()
+            var translationFailed = false
             val translated = try {
                 SubtitleTextPreprocessor.translateCues(
                     translator, pending, history, target, context.mediaTitle,
@@ -302,11 +307,16 @@ class LiveSubtitleOrchestrator(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                onLog("translation failed: ${t::class.simpleName}: ${t.message}")
+                translationFailed = true
+                onLog("translation failed: ${t::class.simpleName}")
                 emptyList()
             }
             if (sessionEpoch.get() != context.epoch) return@coroutineScope
             val successful = translated.filter { !it.translatedText.isNullOrBlank() }
+            context.metrics.translation(
+                pending.first().startMs, translationStarted, pending.size, successful.size,
+                if (translationFailed) "error" else if (successful.isEmpty()) "empty" else "ok",
+            )
             val changed = cache.applyTranslations(successful)
             if (changed > 0) {
                 publishRunningState(context.transcriptionEngine)
@@ -410,6 +420,7 @@ class LiveSubtitleOrchestrator(
                 onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
             },
             onLog = onLog,
+            metrics = context.metrics,
         )
         return pipeline.run(
             StreamingSubtitlePipeline.RunParams(
@@ -437,12 +448,16 @@ class LiveSubtitleOrchestrator(
         val gapStartMs = cache.nextUncoveredPositionMs(currentPlayhead, horizonMs) ?: return false
         val chunkLimit = context.config.chunkDurationMs.coerceAtLeast(1L)
 
+        val readStarted = context.metrics.now()
         val rawSegment = when (val outcome = readNextAudioSegment(gapStartMs, chunkLimit, context)) {
             GapReadOutcome.IdleOrEof -> return false
             GapReadOutcome.RetryLater -> return true
             is GapReadOutcome.Ready -> outcome.segment
         }
+        val readNanos = context.metrics.now() - readStarted
+        val vadStarted = context.metrics.now()
         val speechSpans = vad.detectSpeechSpans(rawSegment)
+        context.metrics.vad(rawSegment.startMs, rawSegment.endMs, context.metrics.now() - vadStarted, speechSpans.size, readNanos)
         if (sessionEpoch.get() != context.epoch) return true
         if (speechSpans.isEmpty()) context.consecutiveFailures = 0
         onLog("extract ok ${rawSegment.startMs}..${rawSegment.endMs}ms bytes=${rawSegment.pcm16.size} vadSpans=${speechSpans.size}")
@@ -523,6 +538,7 @@ class LiveSubtitleOrchestrator(
         val preparedCues = SubtitleTextPreprocessor.prepareForTranslation(windowCues)
         val paddedCues = applyReadingTimePadding(preparedCues, hardLimitMs = coveredEndMs)
         cache.upsertCues(paddedCues)
+        context.metrics.published(paddedCues)
         publishRunningState(context.transcriptionEngine)
         onCuesUpdated(cache.snapshotCommittedCues(), cache.snapshotCoveredIntervals())
 
@@ -536,17 +552,19 @@ class LiveSubtitleOrchestrator(
         var chunkHadFailure = false
         val windowCues = mutableListOf<LiveSubtitleCue>()
         for (span in spans) {
+            val started = context.metrics.now()
             try {
                 if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
                 val recognized = context.transcriptionEngine.transcribe(span, context.config.sourceLanguage)
                 if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
-                onLog("asr ok ${span.startMs}..${span.endMs}ms cues=${recognized.size} preview=${recognized.firstOrNull()?.originalText?.take(40).orEmpty()}")
+                context.metrics.asr(span.startMs, span.endMs, started, recognized.size, if (recognized.isEmpty()) "empty" else "ok")
                 windowCues += recognized
                 context.consecutiveFailures = 0
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
+                context.metrics.asr(span.startMs, span.endMs, started, 0, "error")
                 chunkHadFailure = true
                 context.consecutiveFailures++
                 onLog("span failed (${context.consecutiveFailures}/$MAX_CONSECUTIVE_SPAN_FAILURES): ${t.message}")

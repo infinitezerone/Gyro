@@ -69,6 +69,7 @@ class StreamingSubtitlePipelineTest {
         }
 
         var asrAttempts = 0
+        val logs = mutableListOf<String>()
         val asr = object : SpeechTranscriptionEngine {
             override val id = "stream-asr"
             override val backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL
@@ -100,6 +101,7 @@ class StreamingSubtitlePipelineTest {
             },
             scope = workerScope,
             workerDispatcher = dispatcher,
+            onLog = { logs += it },
             streamFactory = object : LookaheadAudioStreamFactory {
                 override suspend fun openStream(mediaUri: String, audioTrackIndex: Int?, startMs: Long) = fakeStream
             },
@@ -124,6 +126,11 @@ class StreamingSubtitlePipelineTest {
         orchestrator.stop()
         advanceUntilIdle()
         assertTrue(closed)
+        assertTrue(logs.any { it.contains("stage=vad") && it.contains("spans_emitted=1") })
+        assertTrue(logs.any { it.contains("stage=asr") && it.contains("status=ok") })
+        assertTrue(logs.any { it.contains("stage=translation") && it.contains("completed=1") })
+        assertTrue(logs.any { it.contains("stage=publish") })
+        assertTrue(logs.none { it.contains("Cross-boundary line") })
         workerScope.cancel()
     }
 

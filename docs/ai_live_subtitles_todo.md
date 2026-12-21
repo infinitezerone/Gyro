@@ -3,6 +3,23 @@
 > 分支：`feat/ai-live-subtitles`
 > 核心流水线：`LookaheadAudioFeeder -> SpeechActivityDetector (VAD) -> SpeechTranscriptionEngine (ASR) -> SubtitleTranslationEngine (Context Translation) -> LiveSubtitleTimelineCache`
 
+## 播放诊断
+
+连接 Android 设备后运行：
+
+```sh
+adb logcat -s 'Gyro/AiSubtitle:I'
+```
+
+搜索 `subtitle_metric` 可查看各阶段的耗时和数量。日志中的时间单位均为毫秒。
+
+- `stage=vad` 每约 5 秒音频汇总一次。查看 `audio_read_ms`、`elapsed_ms` 和 `spans_emitted`。流式 VAD 可能延后输出语音片段，单个窗口的零输出无法确认漏检。
+- `stage=asr` 记录识别结果数量、耗时和状态。耗时包含重试。
+- `stage=publish` 记录字幕写入内存时间轴时距离播放位置的 `lead_ms`。负值表示字幕已经晚于该句起点。
+- `stage=translation` 记录请求和完成数量、耗时及状态。
+
+已有缓存的片段可能不会重新经过 VAD 和 ASR。排查时可使用尚未生成 AI 字幕的片源。
+
 ---
 
 ## 已完成（Done）
