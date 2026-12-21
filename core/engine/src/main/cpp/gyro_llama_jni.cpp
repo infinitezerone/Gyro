@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
@@ -15,13 +16,14 @@
 namespace {
 
 constexpr const char* kTag = "Gyro/Llama";
-constexpr int32_t kContextSize = 4096;
+constexpr int32_t kContextSize = 1536;
 constexpr int32_t kBatchSize = 512;
 
 std::mutex g_mutex;
 llama_model* g_model = nullptr;
 llama_context* g_ctx = nullptr;
 std::string g_model_path;
+std::vector<llama_token> g_cached_tokens;
 bool g_backend_initialized = false;
 std::atomic<bool> g_cancel{false};
 
@@ -123,6 +125,7 @@ void free_model_locked() {
         g_model = nullptr;
     }
     g_model_path.clear();
+    g_cached_tokens.clear();
 }
 
 bool ensure_model_locked(const std::string& path) {
@@ -142,11 +145,15 @@ bool ensure_model_locked(const std::string& path) {
         log_i("failed to load model");
         return false;
     }
+    const int32_t hw_threads = static_cast<int32_t>(std::thread::hardware_concurrency());
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = kContextSize;
     ctx_params.n_batch = kBatchSize;
     ctx_params.n_threads = 4;
-    ctx_params.n_threads_batch = 4;
+    ctx_params.n_threads_batch = std::clamp(hw_threads > 0 ? hw_threads : 4, 4, 8);
+    ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    ctx_params.type_k = GGML_TYPE_Q8_0;
+    ctx_params.type_v = GGML_TYPE_Q8_0;
     g_ctx = llama_init_from_model(g_model, ctx_params);
     if (g_ctx == nullptr) {
         log_i("failed to create context");
@@ -195,35 +202,53 @@ std::string generate_locked(
         tokens.erase(tokens.begin(), tokens.end() - max_prompt_tokens);
     }
 
-    llama_memory_clear(llama_get_memory(g_ctx), true);
-    for (size_t i = 0; i < tokens.size(); i += kBatchSize) {
+    const auto prefill_start = std::chrono::steady_clock::now();
+    size_t lcp = 0;
+    while (lcp < g_cached_tokens.size() &&
+           lcp + 1 < tokens.size() &&
+           g_cached_tokens[lcp] == tokens[lcp]) {
+        ++lcp;
+    }
+
+    llama_memory_t mem = llama_get_memory(g_ctx);
+    if (lcp > 0) {
+        if (!llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(lcp), -1)) {
+            llama_memory_clear(mem, true);
+            lcp = 0;
+        }
+    } else {
+        llama_memory_clear(mem, true);
+    }
+
+    for (size_t i = lcp; i < tokens.size(); i += kBatchSize) {
         const int32_t chunk = static_cast<int32_t>(
             std::min<size_t>(kBatchSize, tokens.size() - i)
         );
         llama_batch batch = llama_batch_get_one(tokens.data() + i, chunk);
         if (llama_decode(g_ctx, batch) != 0) {
             log_i("prompt decode failed");
+            g_cached_tokens.clear();
             return {};
         }
     }
+    g_cached_tokens = tokens;
+    const auto prefill_end = std::chrono::steady_clock::now();
 
     llama_sampler* sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    llama_sampler_chain_add(
-        sampler,
-        llama_sampler_init_penalties(64, repeat_penalty > 0.0f ? repeat_penalty : 1.05f, 0.0f, 0.0f)
-    );
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(top_k > 0 ? top_k : 20));
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(top_p > 0.0f ? top_p : 0.6f, 1));
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature > 0.0f ? temperature : 0.7f));
-    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    if (repeat_penalty > 1.0f) {
+        llama_sampler_chain_add(sampler, llama_sampler_init_penalties(32, repeat_penalty, 0.0f, 0.0f));
+    }
+    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
     std::string output;
     output.reserve(256);
+    int32_t generated_tokens = 0;
     for (int32_t i = 0; i < max_tokens; ++i) {
         if (g_cancel.load()) break;
         llama_token id = llama_sampler_sample(sampler, g_ctx, -1);
         if (llama_vocab_is_eog(vocab, id)) break;
         llama_sampler_accept(sampler, id);
+        ++generated_tokens;
 
         char piece[256];
         int32_t piece_len = llama_token_to_piece(
@@ -241,7 +266,23 @@ std::string generate_locked(
 
         llama_batch next = llama_batch_get_one(&id, 1);
         if (llama_decode(g_ctx, next) != 0) break;
+        g_cached_tokens.push_back(id);
     }
+
+    const auto decode_end = std::chrono::steady_clock::now();
+    const auto prefill_ms = std::chrono::duration_cast<std::chrono::milliseconds>(prefill_end - prefill_start).count();
+    const auto decode_ms = std::chrono::duration_cast<std::chrono::milliseconds>(decode_end - prefill_end).count();
+    __android_log_print(
+        ANDROID_LOG_INFO,
+        kTag,
+        "gen prompt=%zu cached=%zu eval=%zu gen=%d prefill_ms=%lld decode_ms=%lld",
+        tokens.size(),
+        lcp,
+        tokens.size() - lcp,
+        generated_tokens,
+        static_cast<long long>(prefill_ms),
+        static_cast<long long>(decode_ms)
+    );
 
     llama_sampler_free(sampler);
     return output;
