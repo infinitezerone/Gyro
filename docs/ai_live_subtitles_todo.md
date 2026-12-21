@@ -49,7 +49,7 @@ adb logcat -s 'Gyro/AiSubtitle:I'
 
 ### P6 · 已知问题与后续优化（2026-12-16 实机排查）
 - [x] **修复缓存 Key 未隔离模型与 VAD 开关**：`AiSubtitleSessionController` 的 `cacheKey` 已补充 `backendKind`、`localModelId / asrModel`、`useSileroVad` 以及翻译后端/模型/地址，避免切换模型或 VAD 时命中旧 `.srt`/`.covered`
-- [ ] **继续排查真实素材的极轻声/强 BGM 片段漏句（如 `14:03..14:06`）**：修完缓存 Key 后对比关闭 TEN-VAD 与切换 Whisper Turbo，确认是 VAD 阈值过严还是 Moonshine v2 模型漏识别
+- [x] **继续排查真实素材的极轻声/强 BGM 片段漏句（如 `14:03..14:06`、`Kurumi 04` 实机排查）**：已通过 Parakeet TDT-CTC 0.6B + Silero VAD（`0.30 / 0.12s / 120ms`）+ 80Hz HPF/RMS 归一化 + 环绕声中置加权降混验证；`18:00.75「できたっ」` 轻声感叹已恢复检出，`17:55` 多人重叠说话保留主对话轨（单轨端侧 ASR 合理边界）
 - [x] **完成合成样本的 VAD/ASR 准确度基线（2026-12-21）**：Pixel 10 模拟器上三组样本均为 VAD 5/5 检出、ASR 5/5 非空、5/5 原文发布。干净基线 CER 为 0%，整体降低 30 dB 的样本为 12.70%，合成强 BGM 样本为 11.11%，残余错误均为新增字符
 - [x] **翻译人名/专有名词漂移优化**：`mediaTitle` 与最近台词上下文已注入云端翻译请求与端侧 Hy-MT3 prompt，并增加 ASR 文本前置清洗与译文后置清洗
 - [ ] **整理提交历史**：已合并 `master`，发版前仍建议按垂直切片 `squash` 调试修补提交
@@ -102,9 +102,28 @@ adb logcat -s 'Gyro/AiSubtitle:I'
 - [x] 内置 llama.cpp（PR #19357 `Q2_0C` 量化支持）JNI 运行时 `libgyro_llama.so`，Kotlin 侧通过 `OnDeviceTranslationRuntime` 调用
 - [x] 设置页增加「云端 OpenAI 兼容 / 端侧 Hy-MT3 2bit」翻译引擎切换与端侧模型下载/导入/删除 UI
 - [x] 端侧/云端翻译引擎自动选择与回退（端侧模型或运行时不可用时回退云端配置，再回退仅原文）
-- [ ] 真机验证：下载/导入 600MB 模型后实测首 token 延迟、逐句/批量翻译速度、内存占用与译文质量（建议 8GB RAM 及以上设备）
+- [x] 真机验证（`PLK110`，2026-12-21）：`Hy-MT3-1.8B 2bit (Q2_0C)` 实测 Prefill `74.6 tok/s`、Decode `26.0 tok/s`，滚动单句 KV 翻译延迟 `224~987ms/cue`；`TOTAL PSS ~1.79 GB`（`1829083 KB`）、`TOTAL RSS ~1.88 GB`（`1928415 KB`）
 - [ ] 低端机/并发内存优化：端侧 ASR 与 Hy-MT3 同时加载的内存压力评估，按需释放翻译模型或限制模型选择
 - [ ] 云端翻译独立连通性测试与未配置翻译时的 UI 提示完善
+
+### P8 · 2026-12-21 实机排查、性能基线与架构决策（PLK110）
+1. **端侧 ASR 选型与真实素材准确度基线**
+   - 设备与测试片源：`PLK110`（`dev.gyro.player.debug`），对比 `[UHA-WINGS][FX Senshi Kurumi-chan][04][1080p HEVC][CHS_JP&CHT_JP].mkv` 内嵌 ASS 音轨 `简日双语`（`12:05..18:16`，共 `6m11s`，参考日文台词 `107` 句 / `1,506` 字）。
+   - **Parakeet TDT-CTC 0.6B** 实测：CER `11.89%`（Sub=75, Del=38, Ins=66，多为汉字/假名异形与同音字），句级召回率 `98.1%`（`105/107`），起止时间偏差约 `+100~240ms`，ASR RTF `0.068x`（`14.7x` 实时，单段 `64~388ms`），句尾幻觉接近零。
+   - **前置预处理与分段调优**：新增 80Hz 高通滤波与有界 RMS 归一化；FFmpeg 环绕声降混（3~16ch）对 `AV_CHAN_FRONT_CENTER` 加权；Silero VAD 阈值调整为 `0.30 / 0.12s / 120ms` 后成功召回轻声短句 `18:00.75「できたっ」`；CTC token 时间戳按 `0.75s` 停顿切句，并禁止在日语助词（`を`/`が` 等）前或 `<4` 字符前导短语处切分。
+2. **缓存与策略分离**
+   - **移除跨会话磁盘缓存**：删去 `LiveSubtitleTrackPublisher` 及 `AiSubtitleSessionController` 中的 `.srt`/`.covered` 落盘持久化，避免切模型、调参数或视频同名冲突导致旧字幕污染。
+   - **按配置分离管线策略（`SubtitlePipelineProfile`）**：区分 `ON_DEVICE_HYMT3` 与云端/其他配置，统一约束 VAD 参数、最大上下文长度、并发/批大小与紧急提前量（`URGENT_TRANSLATION_LEAD_MS = 8_000L`、`MAX_PAST_BACKFILL_AGE_MS = 10_000L`），并去掉不稳定的文件名上下文依赖。
+3. **Hy-MT3 2bit（`Q2_0C`）端侧推理优化与指标基线**
+   - **算子与解码优化**：启用 `-march=armv8.2-a+dotprod+fp16` 与双累加器 `vdotq_s32`（`quants.c`）、`LLAMA_FLASH_ATTN_TYPE_ENABLED`、`GGML_TYPE_Q8_0` KV cache、greedy 采样、`n_threads_batch` 4..8，并将 prompt 上下文预算压缩至 `MAX_BACKGROUND_CHARS=240`、`MAX_HISTORY_TEXT_CHARS=64`、最多 2 条历史。
+   - **速度与内存指标**：Prefill `74.6 tok/s`，Decode `26.0 tok/s`，整批耗时由 `6.0~9.5s`（`lead_ms -2~-8.6s`）降至 `1.6~2.0s`（`lead_ms +12~+22s`）；`TOTAL PSS ~1.79 GB`（`1829083 KB`）、`TOTAL RSS ~1.88 GB`（`1928415 KB`）。
+   - **滚动多轮 KV Cache**：实现 `generateTurn` / `resetSession`（Attention Sink + `llama_memory_seq_rm`/`llama_memory_seq_add`，`kMaxRollingTurns = 20`），采用无锁 `g_reset_pending` 原子标志与 Hy-MT3 官方单轮 prompt 后，单句端侧翻译降至 `224~987ms/cue`（`eval 4..56`，`prefill_ms 99~1103`，`decode_ms 122~1693`）。
+4. **量化档位与硬件后端决策**
+   - **拒绝 `1.25-bit`（`STQ1_0`，约 440MB）**：对比 Hy-MT3-1.8B 官方基准，`Q4_K_M`（`IFMTBench=66.01`, `FLORES=81.10`）降至 `Q2_0C`（`IFMTBench=60.96`, `FLORES=80.12`）已是指令遵循可用底线，继续压至 `1.25-bit` 会显著伤害指令遵循与格式稳定性。
+   - **暂不上 Vendor NPU**：自定义 `Q2_0C` 量化算子缺少 NPU 原生支持、ASR 输入为变长序列、且 Android NPU 生态碎片化严重；后续若下沉 GPU 优先评估 Vulkan/OpenCL。
+5. **旁路音频抽取（PikPak HTTPS）故障排查与流式演进方向**
+   - **PikPak HTTPS 抽取失败根因**：实测 `https://dl-z01a-0027.mypikpak.com/...` 连续 3/3 次失败（`extractToFile returned false` -> `worker_error`），原因是 `ffmpeg_audio_stream.c` 与 `audio_extract.rs` 均未向 FFmpeg 透传 `files/cacert.pem` TLS CA 证书路径。
+   - **后续架构决策**：本地文件继续保留 FFmpeg 旁路超前抽取以维持提前翻译优势；在线网盘/直播流短期可补透传 `cacert.pem` 兜底，中长期演进方向为对接主播放器 **Audio Tap**（零超前缓冲 + 两行实时流式字幕 UI）。
 
 ### P0 · 旁路音频抽取实机/模拟器验证
 - [ ] 在模拟器与真机上验证打包的 `libmpv.so` 支持 `ao=pcm` 无头Headerless PCM 输出
