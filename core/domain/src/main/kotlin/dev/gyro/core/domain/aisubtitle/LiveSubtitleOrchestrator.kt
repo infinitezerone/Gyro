@@ -56,6 +56,7 @@ class LiveSubtitleOrchestrator(
         val TRANSLATION_RETRY_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
         const val LOCAL_BATCH_WAIT_MS = 250L
         const val LOCAL_BATCH_MIN_LEAD_MS = 1_500L
+        const val URGENT_TRANSLATION_LEAD_MS = 8_000L
     }
 
     private val _state = MutableStateFlow<AiSubtitleSessionState>(AiSubtitleSessionState.Idle)
@@ -430,7 +431,8 @@ class LiveSubtitleOrchestrator(
         batchSize: Int,
     ): Pair<List<LiveSubtitleCue>, Boolean> {
         val (upcoming, past) = eligible.partition { it.endMs > playhead }
-        val usePast = past.isNotEmpty() && (upcoming.isEmpty() || batchesSincePast >= 3)
+        val hasUrgentUpcoming = upcoming.any { it.startMs <= playhead + URGENT_TRANSLATION_LEAD_MS }
+        val usePast = past.isNotEmpty() && (upcoming.isEmpty() || (!hasUrgentUpcoming && batchesSincePast >= 3))
         val ordered = (if (usePast) past else upcoming).sortedBy { it.startMs }
         val first = ordered.first()
         return ordered.takeWhile { it.startMs - first.startMs < durationMs.coerceAtLeast(1L) }
