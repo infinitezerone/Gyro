@@ -591,16 +591,17 @@ static inline int32x4_t q2_0c_accumulate(int32x4_t acc, int8x16_t a, int8x16_t b
 // One Q8_K block corresponds to 64 packed bytes. vld4 separates the
 // four interleaved Q8 lanes to match the four 2-bit fields in each byte.
 static inline int32_t q2_0c_dot_q8_256(const uint8_t * x, const int8_t * y) {
-    int32x4_t acc = vdupq_n_s32(0);
+    int32x4_t acc0 = vdupq_n_s32(0);
+    int32x4_t acc1 = vdupq_n_s32(0);
     for (int j = 0; j < 64; j += 16) {
         const uint8x16_t packed = vld1q_u8(x + j);
         const int8x16x4_t q8 = vld4q_s8(y + 4 * j);
-        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(packed), q8.val[0]);
-        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(vshrq_n_u8(packed, 2)), q8.val[1]);
-        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(vshrq_n_u8(packed, 4)), q8.val[2]);
-        acc = q2_0c_accumulate(acc, q2_0c_decode_lane(vshrq_n_u8(packed, 6)), q8.val[3]);
+        acc0 = q2_0c_accumulate(acc0, q2_0c_decode_lane(packed), q8.val[0]);
+        acc1 = q2_0c_accumulate(acc1, q2_0c_decode_lane(vshrq_n_u8(packed, 2)), q8.val[1]);
+        acc0 = q2_0c_accumulate(acc0, q2_0c_decode_lane(vshrq_n_u8(packed, 4)), q8.val[2]);
+        acc1 = q2_0c_accumulate(acc1, q2_0c_decode_lane(vshrq_n_u8(packed, 6)), q8.val[3]);
     }
-    return vaddvq_s32(acc);
+    return vaddvq_s32(vaddq_s32(acc0, acc1));
 }
 #endif
 
