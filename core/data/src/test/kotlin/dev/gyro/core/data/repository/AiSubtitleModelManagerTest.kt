@@ -26,6 +26,25 @@ class AiSubtitleModelManagerTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun resolveSileroVad_prefersCurrentModelAndIgnoresTen() {
+        val root = tempFolder.newFolder("vad_models")
+        val ten = File(root, "ten-vad.onnx").apply { writeBytes(ByteArray(120_000)) }
+        val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
+        assertNull(manager.resolveSileroVadFile())
+        assertEquals(false, manager.sileroVadInstalled.value)
+
+        val legacy = File(root, "silero_vad_v5.onnx").apply { writeBytes(ByteArray(120_000)) }
+        assertEquals(legacy, manager.resolveSileroVadFile())
+        assertEquals(false, manager.sileroVadInstalled.value)
+
+        val current = File(root, "silero_vad_v6_3.onnx").apply { writeBytes(ByteArray(120_000)) }
+        val reloaded = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
+        assertEquals(current, reloaded.resolveSileroVadFile())
+        assertEquals(true, reloaded.sileroVadInstalled.value)
+        assertTrue(ten.exists())
+    }
+
+    @Test
     fun extractTarBz2_extractsNestedFilesAndRejectsPathTraversal() {
         val root = tempFolder.newFolder("models")
         val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)

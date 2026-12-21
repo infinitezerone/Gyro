@@ -1007,9 +1007,9 @@
     <string name="ai_subtitle_backend_section">识别后端</string>
     <string name="ai_subtitle_backend_cloud">云端 OpenAI 兼容</string>
     <string name="ai_subtitle_backend_local">端侧离线 (sherpa-onnx)</string>
-    <string name="ai_subtitle_silero_vad_title">使用 TEN-VAD 智能人声检测</string>
-    <string name="ai_subtitle_silero_vad_installed">TEN-VAD 已就绪（约 324 KB）</string>
-    <string name="ai_subtitle_silero_vad_missing">未下载，将自动回退到能量阈值 VAD</string>
+    <string name="ai_subtitle_silero_vad_title">使用 Silero VAD 智能人声检测</string>
+    <string name="ai_subtitle_silero_vad_installed">Silero VAD v6.3 已就绪（约 2.2 MB）</string>
+    <string name="ai_subtitle_silero_vad_missing">v6.3 未下载，将使用已有 Silero 模型或能量阈值检测</string>
     <string name="ai_subtitle_silero_vad_download">下载 VAD</string>
     <string name="ai_subtitle_silero_vad_downloading">下载中…</string>
     <string name="ai_subtitle_local_models_section">端侧离线模型管理</string>

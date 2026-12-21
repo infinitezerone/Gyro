@@ -998,9 +998,9 @@
     <string name="ai_subtitle_backend_section">Recognition backend</string>
     <string name="ai_subtitle_backend_cloud">Cloud (OpenAI-compatible)</string>
     <string name="ai_subtitle_backend_local">On-device offline (sherpa-onnx)</string>
-    <string name="ai_subtitle_silero_vad_title">Use TEN-VAD speech detection</string>
-    <string name="ai_subtitle_silero_vad_installed">TEN-VAD ready (~324 KB)</string>
-    <string name="ai_subtitle_silero_vad_missing">Not downloaded; falls back to energy-threshold VAD</string>
+    <string name="ai_subtitle_silero_vad_title">Use Silero VAD speech detection</string>
+    <string name="ai_subtitle_silero_vad_installed">Silero VAD v6.3 ready (~2.2 MB)</string>
+    <string name="ai_subtitle_silero_vad_missing">v6.3 not downloaded. Uses an existing Silero model or energy detection.</string>
     <string name="ai_subtitle_silero_vad_download">Download VAD</string>
     <string name="ai_subtitle_silero_vad_downloading">Downloading…</string>
     <string name="ai_subtitle_local_models_section">On-device offline models</string>

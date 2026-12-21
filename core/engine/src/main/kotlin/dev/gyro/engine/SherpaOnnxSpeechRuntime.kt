@@ -10,7 +10,6 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
-import com.k2fsa.sherpa.onnx.TenVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import dev.gyro.core.model.AudioPcmSegment
@@ -57,7 +56,7 @@ class SherpaOnnxSpeechRuntime(
             activeVad.reset()
             val floatSamples = pcm16LeToFloatArray(segment.pcm16)
             val result = mutableListOf<AudioPcmSegment>()
-            val windowSize = if (isTenVadModel(vadModelPath)) TEN_VAD_WINDOW_SIZE else SILERO_VAD_WINDOW_SIZE
+            val windowSize = SILERO_VAD_WINDOW_SIZE
 
             var offset = 0
             val window = FloatArray(windowSize)
@@ -111,7 +110,7 @@ class SherpaOnnxSpeechRuntime(
         SherpaStreamingVadSession(
             vadModelPath = vadModelPath,
             sampleRateHz = sampleRateHz,
-            windowSize = if (isTenVadModel(vadModelPath)) TEN_VAD_WINDOW_SIZE else SILERO_VAD_WINDOW_SIZE,
+            windowSize = SILERO_VAD_WINDOW_SIZE,
         )
     }
 
@@ -297,37 +296,20 @@ class SherpaOnnxSpeechRuntime(
             return current
         }
         current?.release()
-        val vadConfig = if (isTenVadModel(vadModelPath)) {
-            VadModelConfig(
-                tenVadModelConfig = TenVadModelConfig(
-                    model = vadModelPath,
-                    threshold = 0.38f,
-                    minSilenceDuration = 0.40f,
-                    minSpeechDuration = 0.20f,
-                    windowSize = TEN_VAD_WINDOW_SIZE,
-                    maxSpeechDuration = 8.0f,
-                ),
-                sampleRate = sampleRateHz,
-                numThreads = 2,
-                provider = "cpu",
-                debug = false,
-            )
-        } else {
-            VadModelConfig(
-                sileroVadModelConfig = SileroVadModelConfig(
-                    model = vadModelPath,
-                    threshold = 0.38f,
-                    minSilenceDuration = 0.40f,
-                    minSpeechDuration = 0.20f,
-                    windowSize = SILERO_VAD_WINDOW_SIZE,
-                    maxSpeechDuration = 8.0f,
-                ),
-                sampleRate = sampleRateHz,
-                numThreads = 2,
-                provider = "cpu",
-                debug = false,
-            )
-        }
+        val vadConfig = VadModelConfig(
+            sileroVadModelConfig = SileroVadModelConfig(
+                model = vadModelPath,
+                threshold = 0.38f,
+                minSilenceDuration = 0.40f,
+                minSpeechDuration = 0.20f,
+                windowSize = SILERO_VAD_WINDOW_SIZE,
+                maxSpeechDuration = 8.0f,
+            ),
+            sampleRate = sampleRateHz,
+            numThreads = 2,
+            provider = "cpu",
+            debug = false,
+        )
         val created = Vad(assetManager = null, config = vadConfig)
         vad = created
         loadedVadPath = vadModelPath
@@ -575,10 +557,6 @@ internal fun floatArrayToPcm16Le(samples: FloatArray): ByteArray {
     return bytes
 }
 
-private fun isTenVadModel(vadModelPath: String): Boolean =
-    File(vadModelPath).name.contains("ten-vad", ignoreCase = true)
-
-private const val TEN_VAD_WINDOW_SIZE = 256
 private const val SILERO_VAD_WINDOW_SIZE = 512
 private const val VAD_EDGE_PADDING_MS = 150L
 private const val MIN_SPEECH_MS = 180L

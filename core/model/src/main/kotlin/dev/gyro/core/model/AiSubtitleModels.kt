@@ -225,16 +225,13 @@ object OnDeviceAsrModelCatalog {
         "https://ghproxy.net/",
     )
 
-    const val TEN_VAD_FILE_NAME = "ten-vad.onnx"
-    const val TEN_VAD_URL = "$RELEASE_BASE/$TEN_VAD_FILE_NAME"
-    val TEN_VAD_CANDIDATE_URLS: List<String> =
-        MIRROR_PREFIXES.map { "$it$TEN_VAD_URL" } + TEN_VAD_URL
-
-    const val SILERO_VAD_FILE_NAME = "silero_vad_v5.onnx"
-    const val SILERO_VAD_URL = "$RELEASE_BASE/$SILERO_VAD_FILE_NAME"
-    val SILERO_VAD_MIRROR_URL = "${MIRROR_PREFIXES.first()}$SILERO_VAD_URL"
+    const val LEGACY_SILERO_VAD_FILE_NAME = "silero_vad_v5.onnx"
+    const val SILERO_VAD_FILE_NAME = "silero_vad_v6_3.onnx"
+    const val SILERO_VAD_SHA256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
+    const val SILERO_VAD_URL =
+        "https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad.onnx"
     val SILERO_VAD_CANDIDATE_URLS: List<String> =
-        MIRROR_PREFIXES.map { "$it$SILERO_VAD_URL" } + SILERO_VAD_URL
+        listOf(SILERO_VAD_URL) + MIRROR_PREFIXES.map { "$it$SILERO_VAD_URL" }
 
     val models: List<OnDeviceAsrModelSpec> = listOf(
         spec(

@@ -17,6 +17,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -110,7 +111,7 @@ class DefaultAiSubtitleModelManager internal constructor(
     override val translationModelStates: StateFlow<Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>> =
         _translationModelStates.asStateFlow()
 
-    private val _sileroVadInstalled = MutableStateFlow(resolveSileroVadFile() != null)
+    private val _sileroVadInstalled = MutableStateFlow(installedCurrentSileroVad() != null)
     override val sileroVadInstalled: StateFlow<Boolean> = _sileroVadInstalled.asStateFlow()
 
     override fun resolveInstalledModelDir(id: OnDeviceAsrModelId): File? {
@@ -120,11 +121,14 @@ class DefaultAiSubtitleModelManager internal constructor(
     }
 
     override fun resolveSileroVadFile(): File? {
-        val tenVad = File(rootDir, OnDeviceAsrModelCatalog.TEN_VAD_FILE_NAME)
-        if (tenVad.isFile && tenVad.length() > MIN_VALID_VAD_BYTES) return tenVad
-        val silero = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
+        installedCurrentSileroVad()?.let { return it }
+        val silero = File(rootDir, OnDeviceAsrModelCatalog.LEGACY_SILERO_VAD_FILE_NAME)
         return silero.takeIf { it.isFile && it.length() > MIN_VALID_VAD_BYTES }
     }
+
+    private fun installedCurrentSileroVad(): File? =
+        File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
+            .takeIf { it.isFile && it.length() > MIN_VALID_VAD_BYTES }
 
     override fun resolveInstalledTranslationModel(id: OnDeviceTranslationModelId): File? {
         val file = translationModelFile(id)
@@ -456,20 +460,26 @@ class DefaultAiSubtitleModelManager internal constructor(
     }
 
     private fun ensureSileroVadLocked(modelIdForCancel: OnDeviceAsrModelId? = null): File {
-        resolveSileroVadFile()?.let { existing ->
+        installedCurrentSileroVad()?.let { existing ->
             _sileroVadInstalled.value = true
             return existing
         }
         rootDir.mkdirs()
-        val target = File(rootDir, OnDeviceAsrModelCatalog.TEN_VAD_FILE_NAME)
-        val part = File(rootDir, "${OnDeviceAsrModelCatalog.TEN_VAD_FILE_NAME}.part")
+        val target = File(rootDir, OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME)
+        val part = File(rootDir, "${OnDeviceAsrModelCatalog.SILERO_VAD_FILE_NAME}.part")
         try {
             downloadWithMirrorFallback(
-                urls = OnDeviceAsrModelCatalog.TEN_VAD_CANDIDATE_URLS,
+                urls = OnDeviceAsrModelCatalog.SILERO_VAD_CANDIDATE_URLS,
                 destFile = part,
                 modelId = modelIdForCancel,
                 onProgress = { _, _, _ -> },
             )
+            val digest = MessageDigest.getInstance("SHA-256").digest(part.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            if (digest != OnDeviceAsrModelCatalog.SILERO_VAD_SHA256) {
+                part.delete()
+                throw IOException("Silero VAD checksum mismatch")
+            }
             if (!part.renameTo(target)) {
                 part.copyTo(target, overwrite = true)
                 part.delete()

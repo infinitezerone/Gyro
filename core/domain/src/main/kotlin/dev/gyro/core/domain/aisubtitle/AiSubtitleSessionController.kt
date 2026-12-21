@@ -126,6 +126,7 @@ class AiSubtitleSessionController internal constructor(
         val backendKind: AiSubtitleBackendKind,
         val localModelId: OnDeviceAsrModelId,
         val useSileroVad: Boolean,
+        val vadModelName: String,
         val asrBaseUrl: String,
         val asrApiKey: String,
         val asrModel: String,
@@ -229,12 +230,18 @@ class AiSubtitleSessionController internal constructor(
             return
         }
 
+        val vadModelName = if (clean.useSileroVad) {
+            modelManager?.resolveSileroVadFile()?.name ?: "energy"
+        } else {
+            "energy"
+        }
         val nextKey = SessionKey(
             mediaUri = mediaUri,
             audioTrackIndex = audioTrackIndex,
             backendKind = clean.backendKind,
             localModelId = clean.localModelId,
             useSileroVad = clean.useSileroVad,
+            vadModelName = vadModelName,
             asrBaseUrl = clean.asrBaseUrl,
             asrApiKey = clean.asrApiKey,
             asrModel = clean.asrModel,
@@ -262,7 +269,7 @@ class AiSubtitleSessionController internal constructor(
             } else {
                 clean.asrModel
             }
-            val cacheKey = buildSubtitleCacheKey(mediaUri, audioTrackIndex, clean)
+            val cacheKey = buildSubtitleCacheKey(mediaUri, audioTrackIndex, clean, vadModelName)
             flushPendingPublish()
             val cachedSnapshot = trackPublisher?.prepareSession(
                 sessionKey = cacheKey,
@@ -303,7 +310,12 @@ class AiSubtitleSessionController internal constructor(
         }
     }
 
-    private fun buildSubtitleCacheKey(mediaUri: String, audioTrackIndex: Int?, clean: AiSubtitleSettings): String {
+    private fun buildSubtitleCacheKey(
+        mediaUri: String,
+        audioTrackIndex: Int?,
+        clean: AiSubtitleSettings,
+        vadModelName: String,
+    ): String {
         return listOf(
             mediaUri,
             audioTrackIndex?.toString().orEmpty(),
@@ -319,6 +331,8 @@ class AiSubtitleSessionController internal constructor(
                 clean.asrModel
             },
             clean.useSileroVad.toString(),
+            "vad-model-v2",
+            vadModelName,
             clean.sourceLanguage,
             clean.targetLanguage.takeIf { clean.translationEnabled }.orEmpty(),
             clean.translationBackendKind.name.takeIf { clean.translationEnabled }.orEmpty(),
