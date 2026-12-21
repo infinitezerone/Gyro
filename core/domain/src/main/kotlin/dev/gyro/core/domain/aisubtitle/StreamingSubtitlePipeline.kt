@@ -369,9 +369,10 @@ internal class StreamingSubtitlePipeline(
         params: RunParams,
         span: AudioPcmSegment,
     ): List<LiveSubtitleCue> {
+        val prepared = SubtitleAudioPreprocessor.prepareForAsr(span)
         repeat(ASR_ATTEMPTS) { attempt ->
             try {
-                val cues = params.transcriptionEngine.transcribe(span, params.config.sourceLanguage)
+                val cues = params.transcriptionEngine.transcribe(prepared, params.config.sourceLanguage)
                 if (cues.isNotEmpty() || attempt == ASR_ATTEMPTS - 1) return cues
                 metrics.asrRetry(
                     startMs = span.startMs,

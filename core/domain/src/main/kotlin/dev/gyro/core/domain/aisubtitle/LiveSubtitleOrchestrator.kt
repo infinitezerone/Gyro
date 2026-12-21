@@ -617,7 +617,8 @@ class LiveSubtitleOrchestrator(
             val started = context.metrics.now()
             try {
                 if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
-                val recognized = context.transcriptionEngine.transcribe(span, context.config.sourceLanguage)
+                val prepared = SubtitleAudioPreprocessor.prepareForAsr(span)
+                val recognized = context.transcriptionEngine.transcribe(prepared, context.config.sourceLanguage)
                 if (sessionEpoch.get() != context.epoch) return windowCues to chunkHadFailure
                 context.metrics.asr(span.startMs, span.endMs, started, recognized.size, if (recognized.isEmpty()) "empty" else "ok")
                 windowCues += recognized
