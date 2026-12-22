@@ -95,7 +95,7 @@ pub struct TapCodecKey {
 
 pub struct TapPacket {
     pub key: TapCodecKey,
-    lav_codecpar: Option<ClonedCodecPar>,
+    lav_codecpar: Option<Arc<ClonedCodecPar>>,
     pub pts_sec: f64,
     pub duration_sec: f64,
     pub data: Vec<u8>,
@@ -138,6 +138,9 @@ pub struct TapQueue {
     cancelled: bool,
     closed: bool,
     dropped_packets: u64,
+    cached_codec_key: Option<TapCodecKey>,
+    cached_raw_codecpar: usize,
+    cached_codecpar: Option<Arc<ClonedCodecPar>>,
 }
 
 impl TapQueue {
@@ -153,7 +156,33 @@ impl TapQueue {
             cancelled: false,
             closed: false,
             dropped_packets: 0,
+            cached_codec_key: None,
+            cached_raw_codecpar: 0,
+            cached_codecpar: None,
         }
+    }
+
+    /// Reuses a single cloned `AVCodecParameters` per `(key, raw_ptr)` instead of allocating
+    /// and copying on every compressed audio packet (~46x/sec for 48kHz AAC).
+    fn resolve_or_cache_codecpar(
+        &mut self,
+        key: &TapCodecKey,
+        raw_ptr: usize,
+        clone_fn: impl FnOnce() -> Option<ClonedCodecPar>,
+    ) -> Option<Arc<ClonedCodecPar>> {
+        if raw_ptr == 0 {
+            return None;
+        }
+        if self.cached_raw_codecpar == raw_ptr && self.cached_codec_key.as_ref() == Some(key) {
+            if let Some(ref cached) = self.cached_codecpar {
+                return Some(Arc::clone(cached));
+            }
+        }
+        let cloned = Arc::new(clone_fn()?);
+        self.cached_codec_key = Some(key.clone());
+        self.cached_raw_codecpar = raw_ptr;
+        self.cached_codecpar = Some(Arc::clone(&cloned));
+        Some(cloned)
     }
 
     /// Enqueues a compressed packet without blocking. When the queue exceeds capacity,
@@ -189,6 +218,9 @@ impl TapQueue {
         self.eof = false;
         self.needs_flush = true;
         self.generation = self.generation.wrapping_add(1);
+        self.cached_codec_key = None;
+        self.cached_raw_codecpar = 0;
+        self.cached_codecpar = None;
     }
 
     pub fn mark_eof(&mut self) {
@@ -204,6 +236,9 @@ impl TapQueue {
         self.closed = true;
         self.packets.clear();
         self.queued_bytes = 0;
+        self.cached_codec_key = None;
+        self.cached_raw_codecpar = 0;
+        self.cached_codecpar = None;
     }
 
     pub fn try_pop(&mut self) -> TapPop {
@@ -395,26 +430,25 @@ unsafe extern "C" fn mpv_tap_trampoline(userdata: *mut c_void, pkt_ptr: *const M
                 Vec::new()
             };
             let data = std::slice::from_raw_parts(pkt.data, pkt.size).to_vec();
-            let cloned_par = if !pkt.lav_codecpar.is_null() {
+            let key = TapCodecKey {
+                stream_index: pkt.stream_index,
+                codec_id: pkt.codec_id,
+                codec_name,
+                sample_rate: pkt.sample_rate,
+                channels: pkt.channels,
+                block_align: pkt.block_align,
+                extradata,
+            };
+            let cloned_par = q.resolve_or_cache_codecpar(&key, pkt.lav_codecpar as usize, || {
                 let p = gyro_tap_clone_codecpar(pkt.lav_codecpar);
                 if p.is_null() {
                     None
                 } else {
                     Some(ClonedCodecPar(p))
                 }
-            } else {
-                None
-            };
+            });
             q.push_packet(TapPacket {
-                key: TapCodecKey {
-                    stream_index: pkt.stream_index,
-                    codec_id: pkt.codec_id,
-                    codec_name,
-                    sample_rate: pkt.sample_rate,
-                    channels: pkt.channels,
-                    block_align: pkt.block_align,
-                    extradata,
-                },
+                key,
                 lav_codecpar: cloned_par,
                 pts_sec: pkt.pts,
                 duration_sec: pkt.duration,
@@ -927,5 +961,42 @@ mod tests {
         assert_eq!(start2, 2000);
         assert_eq!(end2, 3000);
         assert_eq!(rem2, 0);
+    }
+
+    #[test]
+    fn resolve_or_cache_codecpar_clones_once_per_key_until_reset_or_change() {
+        let mut q = TapQueue::new(1024, 16);
+        let key_a = sample_key(1, 86018, 48_000);
+        let key_b = sample_key(2, 86018, 48_000);
+        let mut clone_calls = 0usize;
+
+        let p1 = q.resolve_or_cache_codecpar(&key_a, 0x1000, || {
+            clone_calls += 1;
+            Some(ClonedCodecPar(std::ptr::null_mut()))
+        });
+        let p2 = q.resolve_or_cache_codecpar(&key_a, 0x1000, || {
+            clone_calls += 1;
+            Some(ClonedCodecPar(std::ptr::null_mut()))
+        });
+        assert!(p1.is_some() && p2.is_some());
+        assert!(Arc::ptr_eq(p1.as_ref().unwrap(), p2.as_ref().unwrap()));
+        assert_eq!(clone_calls, 1);
+
+        // Stream change triggers a fresh clone.
+        let p3 = q.resolve_or_cache_codecpar(&key_b, 0x2000, || {
+            clone_calls += 1;
+            Some(ClonedCodecPar(std::ptr::null_mut()))
+        });
+        assert!(p3.is_some());
+        assert_eq!(clone_calls, 2);
+
+        // Reset invalidates cached codecpar.
+        q.reset();
+        let p4 = q.resolve_or_cache_codecpar(&key_b, 0x2000, || {
+            clone_calls += 1;
+            Some(ClonedCodecPar(std::ptr::null_mut()))
+        });
+        assert!(p4.is_some());
+        assert_eq!(clone_calls, 3);
     }
 }

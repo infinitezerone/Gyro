@@ -759,6 +759,9 @@ typedef struct GyroTapDecoder {
     int pcm_head;
     int64_t pcm_start_ms;
     int64_t next_expected_ms;
+
+    uint8_t *pkt_scratch;
+    size_t pkt_scratch_cap;
 } GyroTapDecoder;
 
 static int tap_ensure_pcm_capacity(GyroTapDecoder *d, int needed_samples) {
@@ -880,6 +883,7 @@ void gyro_tap_dec_destroy(void *dec_ptr) {
     if (d->frame) g_ff.av_frame_free(&d->frame);
     if (d->swr_ctx) g_ff.swr_free(&d->swr_ctx);
     if (d->dec_ctx) g_ff.avcodec_free_context(&d->dec_ctx);
+    if (d->pkt_scratch) g_ff.av_free(d->pkt_scratch);
     free(d->pcm_buf);
     free(d);
 }
@@ -1008,15 +1012,24 @@ int gyro_tap_dec_decode(
     }
 
     if (data && size > 0) {
-        uint8_t *pkt_buf = (uint8_t *)g_ff.av_malloc(size + AV_INPUT_BUFFER_PADDING_SIZE);
-        if (!pkt_buf) {
-            set_err(err_buf, err_cap, "oom allocating tap packet");
-            return -1;
+        size_t needed = size + AV_INPUT_BUFFER_PADDING_SIZE;
+        if (needed > d->pkt_scratch_cap) {
+            size_t new_cap = needed < 4096 ? 4096 : needed;
+            uint8_t *next_buf = (uint8_t *)g_ff.av_malloc(new_cap);
+            if (!next_buf) {
+                set_err(err_buf, err_cap, "oom allocating tap packet");
+                return -1;
+            }
+            if (d->pkt_scratch) {
+                g_ff.av_free(d->pkt_scratch);
+            }
+            d->pkt_scratch = next_buf;
+            d->pkt_scratch_cap = new_cap;
         }
-        memcpy(pkt_buf, data, size);
-        memset(pkt_buf + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        memcpy(d->pkt_scratch, data, size);
+        memset(d->pkt_scratch + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
         g_ff.av_packet_unref(d->pkt);
-        d->pkt->data = pkt_buf;
+        d->pkt->data = d->pkt_scratch;
         d->pkt->size = (int)size;
         d->pkt->pts = (pts_sec == pts_sec && pts_sec >= 0.0)
             ? (int64_t)(pts_sec * 1000000.0)
@@ -1027,10 +1040,9 @@ int gyro_tap_dec_decode(
             : 0;
 
         int send_rc = g_ff.avcodec_send_packet(d->dec_ctx, d->pkt);
-        /* av_packet_unref would not free raw data without buf, free explicitly */
+        /* pkt_scratch is owned by GyroTapDecoder and reused across packets. */
         d->pkt->data = NULL;
         d->pkt->size = 0;
-        g_ff.av_free(pkt_buf);
         if (send_rc < 0 && send_rc != AVERROR(EAGAIN)) {
             set_av_err(err_buf, err_cap, "tap avcodec_send_packet", send_rc);
             return -1;

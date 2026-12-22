@@ -140,6 +140,8 @@ private class FfmpegAudioPcmStream(
     private val opMutex = Mutex()
     private val closed = AtomicBoolean(false)
 
+    override val sourceId: String = "ffmpeg"
+
     override suspend fun readChunk(maxSamples: Int): AudioExtractResult {
         if (closed.get()) return AudioExtractResult.Failure("Stream is closed")
         val cancelRegistration = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->

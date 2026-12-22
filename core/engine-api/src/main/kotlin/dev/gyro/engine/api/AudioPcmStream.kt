@@ -9,6 +9,8 @@ import java.io.Closeable
  * [cancel] 可无锁中断阻塞的网络/IO 读取。
  */
 interface AudioPcmStream : Closeable {
+    val sourceId: String
+        get() = "unknown"
     suspend fun readChunk(maxSamples: Int = DEFAULT_CHUNK_SAMPLES): AudioExtractResult
     suspend fun seek(positionMs: Long): Boolean
     fun cancel()

@@ -173,8 +173,8 @@ internal class SubtitlePipelineMetrics(
         )
     }
 
-    fun streamOpened(startMs: Long, vad: String) {
-        onLog("subtitle_metric stage=stream status=ok start_ms=$startMs vad=$vad")
+    fun streamOpened(startMs: Long, vad: String, source: String = "unknown") {
+        onLog("subtitle_metric stage=stream status=ok start_ms=$startMs vad=$vad source=$source")
     }
 
     fun streamOpenFailed() {

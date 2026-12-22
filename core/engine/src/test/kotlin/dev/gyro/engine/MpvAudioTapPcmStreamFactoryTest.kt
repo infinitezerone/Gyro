@@ -72,10 +72,11 @@ class MpvAudioTapPcmStreamFactoryTest {
 
         val stream = factory.openStream("https://example.com/video.mkv", audioTrackIndex = 1, startMs = 1200L)
         assertNotNull(stream)
+        assertEquals("mpv_tap", stream!!.sourceId)
         assertEquals(1, bridge.loadedCount)
         assertEquals(1200L, bridge.lastStartMs)
 
-        val result = stream!!.readChunk(16_000)
+        val result = stream.readChunk(16_000)
         assertTrue(result is AudioExtractResult.Segment)
         val seg = (result as AudioExtractResult.Segment).segment
         assertEquals(1200L, seg.startMs)

@@ -102,7 +102,7 @@ internal class StreamingSubtitlePipeline(
             }
         }
         val queue = Channel<PipelineItem>(capacity = WORK_QUEUE_CAPACITY)
-        metrics.streamOpened(initialStart, selectedVad)
+        metrics.streamOpened(initialStart, selectedVad, stream.sourceId)
 
         try {
             coroutineScope {
