@@ -153,6 +153,7 @@ data class OnDeviceAsrModelSpec(
     val mirrorUrl: String,
     val candidateUrls: List<String> = listOf(mirrorUrl, downloadUrl),
     val isAutoregressive: Boolean = false,
+    val minRecommendedRamMb: Int = 4096,
 )
 
 /**
@@ -241,6 +242,7 @@ object OnDeviceAsrModelCatalog {
             languagesSummary = "中 / 英 / 日 / 韩 / 粤 · 极速 CTC + 自动标点",
             approxSizeMb = 158,
             archiveFileName = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+            minRecommendedRamMb = 4096,
         ),
         spec(
             id = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
@@ -248,6 +250,7 @@ object OnDeviceAsrModelCatalog {
             languagesSummary = "日语专精 · 高速 NeMo CTC",
             approxSizeMb = 467,
             archiveFileName = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2",
+            minRecommendedRamMb = 6144,
         ),
         spec(
             id = OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8,
@@ -255,6 +258,7 @@ object OnDeviceAsrModelCatalog {
             languagesSummary = "英语 + 25 种欧洲语言 · NeMo TDT",
             approxSizeMb = 466,
             archiveFileName = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+            minRecommendedRamMb = 6144,
         ),
         spec(
             id = OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8,
@@ -262,6 +266,7 @@ object OnDeviceAsrModelCatalog {
             languagesSummary = "中 / 英高精度 CTC",
             approxSizeMb = 496,
             archiveFileName = "sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2",
+            minRecommendedRamMb = 6144,
         ),
         spec(
             id = OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8,
@@ -270,6 +275,7 @@ object OnDeviceAsrModelCatalog {
             approxSizeMb = 838,
             archiveFileName = "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
             isAutoregressive = true,
+            minRecommendedRamMb = 8192,
         ),
     )
 
@@ -283,6 +289,7 @@ object OnDeviceAsrModelCatalog {
         approxSizeMb: Int,
         archiveFileName: String,
         isAutoregressive: Boolean = false,
+        minRecommendedRamMb: Int = 4096,
     ): OnDeviceAsrModelSpec {
         val direct = "$RELEASE_BASE/$archiveFileName"
         val candidates = MIRROR_PREFIXES.map { "$it$direct" } + direct
@@ -296,6 +303,7 @@ object OnDeviceAsrModelCatalog {
             mirrorUrl = candidates.first(),
             candidateUrls = candidates,
             isAutoregressive = isAutoregressive,
+            minRecommendedRamMb = minRecommendedRamMb,
         )
     }
 }

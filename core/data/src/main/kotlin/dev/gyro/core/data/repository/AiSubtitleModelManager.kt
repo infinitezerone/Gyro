@@ -161,6 +161,13 @@ class DefaultAiSubtitleModelManager internal constructor(
 
             val spec = OnDeviceAsrModelCatalog.specFor(id)
             rootDir.mkdirs()
+            val requiredMb = (spec.approxSizeMb * 2.2f).toLong().coerceAtLeast(spec.approxSizeMb.toLong())
+            val usableSpace = rootDir.usableSpace
+            if (usableSpace > 0L && usableSpace < requiredMb * 1024L * 1024L) {
+                val msg = "存储空间不足（至少需要约 $requiredMb MB）"
+                updateState(id, OnDeviceModelInstallState.Failed(msg))
+                return@withLock Result.failure(IOException(msg))
+            }
             val archivePart = File(rootDir, "${spec.archiveFileName}.part")
             val completedArchive = File(rootDir, "${spec.archiveFileName}.complete")
             val stagingDir = File(rootDir, "${id.name.lowercase()}_staging")
@@ -293,6 +300,13 @@ class DefaultAiSubtitleModelManager internal constructor(
             }
             val spec = OnDeviceTranslationModelCatalog.specFor(id)
             rootDir.mkdirs()
+            val requiredMb = (spec.approxSizeMb * 1.25f).toLong().coerceAtLeast(spec.approxSizeMb.toLong())
+            val usableSpace = rootDir.usableSpace
+            if (usableSpace > 0L && usableSpace < requiredMb * 1024L * 1024L) {
+                val msg = "存储空间不足（至少需要约 $requiredMb MB）"
+                updateTranslationState(id, OnDeviceModelInstallState.Failed(msg))
+                return@withLock Result.failure(IOException(msg))
+            }
             val dir = translationDir(id).apply { mkdirs() }
             val part = File(dir, "${spec.fileName}.part")
             val finalFile = translationModelFile(id)
@@ -341,6 +355,13 @@ class DefaultAiSubtitleModelManager internal constructor(
         translationMutex.withLock {
             val spec = OnDeviceTranslationModelCatalog.specFor(id)
             rootDir.mkdirs()
+            val requiredMb = (spec.approxSizeMb * 1.25f).toLong().coerceAtLeast(spec.approxSizeMb.toLong())
+            val usableSpace = rootDir.usableSpace
+            if (usableSpace > 0L && usableSpace < requiredMb * 1024L * 1024L) {
+                val msg = "存储空间不足（至少需要约 $requiredMb MB）"
+                updateTranslationState(id, OnDeviceModelInstallState.Failed(msg))
+                return@withLock Result.failure(IOException(msg))
+            }
             val dir = translationDir(id).apply { mkdirs() }
             val tempFile = File(dir, "${spec.fileName}.import.tmp")
             val finalFile = translationModelFile(id)

@@ -11,6 +11,8 @@ import dev.gyro.core.data.repository.AppCacheRepository
 import dev.gyro.core.data.repository.BackupRepository
 import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.DefaultAiSubtitleModelManager
+import dev.gyro.core.data.repository.DefaultOnDeviceAiCapabilityProvider
+import dev.gyro.core.data.repository.OnDeviceAiCapabilityProvider
 import dev.gyro.core.data.repository.DanmakuRepository
 import dev.gyro.core.data.download.DefaultDownloadRangeReaderFactory
 import dev.gyro.core.data.download.DownloadRangeReaderFactory
@@ -214,6 +216,12 @@ interface DataModule {
     fun bindAiSubtitleModelManager(
         impl: DefaultAiSubtitleModelManager,
     ): AiSubtitleModelManager
+
+    @Binds
+    @Singleton
+    fun bindOnDeviceAiCapabilityProvider(
+        impl: DefaultOnDeviceAiCapabilityProvider,
+    ): OnDeviceAiCapabilityProvider
 
     @Binds
     @IntoSet
