@@ -218,7 +218,7 @@ class DefaultPlayerGestureCallbacks(
     override fun onSeekEnd(finalMs: Long) {
         val currentMs = currentPosMs()
         scrubState?.let {
-            it.end(it.fraction)
+            it.end(it.fraction, holdPending = true)
             if (onSeekTo != null) {
                 onSeekTo.invoke(finalMs)
             } else {

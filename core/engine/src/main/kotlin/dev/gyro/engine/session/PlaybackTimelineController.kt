@@ -82,7 +82,11 @@ open class PlaybackTimelineController internal constructor(
             }
         }
 
-    private data class PendingSeek(val targetMs: Long, val issuedElapsedMs: Long)
+    private data class PendingSeek(
+        val targetMs: Long,
+        val originMs: Long,
+        val issuedElapsedMs: Long,
+    )
 
     @Volatile
     private var pendingSeek: PendingSeek? = null
@@ -122,10 +126,20 @@ open class PlaybackTimelineController internal constructor(
             MpvNativeBridge.Event.END_FILE -> markEof(unloaded = true)
             MpvNativeBridge.Event.PLAYBACK_RESTART -> {
                 atEof = false
-                if (pendingSeek != null && bridge.getPropertyBoolean("seeking") != true) {
-                    pendingSeek = null
-                    bridge.getPropertyDouble("time-pos")?.let { posSec ->
-                        _timePosMs.value = (posSec * 1000.0).toLong().coerceAtLeast(0L)
+                val active = pendingSeek
+                if (active != null && bridge.getPropertyBoolean("seeking") != true) {
+                    val posMs = bridge.getPropertyDouble("time-pos")
+                        ?.let { (it * 1000.0).toLong().coerceAtLeast(0L) }
+                    if (posMs != null) {
+                        val isStalePreSeek =
+                            abs(active.targetMs - active.originMs) > SEEK_SETTLE_TOLERANCE_MS &&
+                                abs(posMs - active.originMs) <= SEEK_SETTLE_TOLERANCE_MS &&
+                                elapsedRealtimeMs() - active.issuedElapsedMs < SEEK_SETTLE_TIMEOUT_MS
+                        if (isStalePreSeek) return
+                        pendingSeek = null
+                        _timePosMs.value = posMs
+                    } else {
+                        pendingSeek = null
                     }
                 }
             }
@@ -298,8 +312,13 @@ open class PlaybackTimelineController internal constructor(
 
     private fun beginPendingSeek(targetMs: Long) {
         val target = targetMs.coerceAtLeast(0L)
+        val origin = pendingSeek?.originMs ?: _timePosMs.value
         atEof = false
-        pendingSeek = PendingSeek(targetMs = target, issuedElapsedMs = elapsedRealtimeMs())
+        pendingSeek = PendingSeek(
+            targetMs = target,
+            originMs = origin,
+            issuedElapsedMs = elapsedRealtimeMs(),
+        )
         _timePosMs.value = target
     }
 }

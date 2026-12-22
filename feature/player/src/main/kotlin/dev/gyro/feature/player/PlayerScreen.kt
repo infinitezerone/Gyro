@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.gyro.core.designsystem.component.rememberLocalNetworkPermissionRunner
 import dev.gyro.core.designsystem.theme.GyroMotion
 import dev.gyro.core.designsystem.theme.GyroTheme
@@ -230,6 +233,7 @@ fun PlayerScreen(
     LaunchedEffect(activeUri) {
         pendingAutoSkipUndo = null
         playerState.scrubState.resetSeekThrottle()
+        playerState.scrubState.clearPendingSeek()
         if (liveSettings.playbackOrientationMode == dev.gyro.core.model.PlaybackOrientation.BY_VIDEO) {
             playerState.hasManualOrientationOverride = false
         }
@@ -374,6 +378,25 @@ fun PlayerScreen(
         if (isPipLayout) {
             showCastSheet = false
         }
+    }
+    LaunchedEffect(scrubState.isActive, scrubState.isPreciseSeeking, activeUri) {
+        if (activeUri != null) {
+            viewModel.setScrubbing(scrubState.isActive || scrubState.isPreciseSeeking)
+        }
+    }
+    val pendingSeekFraction = scrubState.pendingSeekFraction
+    LaunchedEffect(pendingSeekFraction, durationMs) {
+        if (pendingSeekFraction == null) return@LaunchedEffect
+        if (durationMs > 0L) {
+            val expectedMs = (pendingSeekFraction * durationMs).toLong()
+            withTimeoutOrNull(350L) {
+                snapshotFlow { timelineState.value.timePosMs }
+                    .first { kotlin.math.abs(it - expectedMs) <= 250L }
+            }
+        } else {
+            delay(350L)
+        }
+        scrubState.clearPendingSeek()
     }
     DisposableEffect(showCastSheet, isPipLayout, hideChrome) {
         if (showCastSheet && !isPipLayout && !hideChrome) {

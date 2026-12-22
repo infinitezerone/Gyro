@@ -148,12 +148,13 @@ fun PlayerBottomBar(
             .padding(bottom = barBottomPadding)
     ) {
         val totalMs = durationMs()
-        val rawPos = if (scrubState.isActive) {
-            if (totalMs > 0L) (scrubState.fraction * totalMs).toLong() else 0L
+        val activeOrPendingFraction = scrubState.displayFraction
+        val rawPos = if (activeOrPendingFraction != null) {
+            if (totalMs > 0L) (activeOrPendingFraction * totalMs).toLong() else 0L
         } else {
             timePosMs()
         }
-        val displayPos = if (!scrubState.isActive && isEnded && totalMs > 0L) totalMs else rawPos
+        val displayPos = if (activeOrPendingFraction == null && isEnded && totalMs > 0L) totalMs else rawPos
 
         // 1. 竖屏先放临时胶囊（还原画面 / A-B 清除），再放锁屏/截图行，避免窄屏下与左右按钮挤压重叠。
         if (!isLandscape) {

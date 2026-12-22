@@ -198,7 +198,7 @@ private fun handleScrubRelease(
         DragAxis.HORIZONTAL -> {
             change.consume()
             val fraction = config.scrubState.fraction
-            config.scrubState.end(fraction)
+            config.scrubState.end(fraction, holdPending = true)
             config.onSeekFraction(fraction)
         }
         DragAxis.VERTICAL -> {
@@ -216,7 +216,7 @@ private fun handleScrubRelease(
             change.consume()
             val tapFraction = config.fractionForX(down.position.x, width)
             config.scrubState.begin(tapFraction)
-            config.scrubState.end(tapFraction)
+            config.scrubState.end(tapFraction, holdPending = true)
             config.onSeekFraction(tapFraction)
         }
     }

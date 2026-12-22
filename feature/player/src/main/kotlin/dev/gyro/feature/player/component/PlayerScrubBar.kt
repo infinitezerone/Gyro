@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.Dp
@@ -99,8 +100,9 @@ fun PlayerScrubBar(
         }
     }
 
-    val playedRatio = if (scrubState.isActive) {
-        scrubState.fraction
+    val activeOrPendingFraction = scrubState.displayFraction
+    val playedRatio = if (activeOrPendingFraction != null) {
+        activeOrPendingFraction
     } else if (durationMs > 0L) {
         (timePosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -148,7 +150,9 @@ fun PlayerScrubBar(
                     if (scrubState.isPreciseSeeking) pullDownThresholdPx else 0f
                 },
                 fractionForX = { x, width -> (x / width).coerceIn(0f, 1f) },
-                onSeekFraction = { currentOnSeekToFraction(it) },
+                onSeekFraction = { frac ->
+                    currentOnSeekToFraction(frac)
+                },
                 onPullUpPreciseSeek = {
                     val currentPlaybackFraction = if (durationMs > 0L) {
                         (currentTimePosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -320,11 +324,14 @@ fun PlayerScrubBar(
 
         // 3. 无描边纯白进度圆球（常态 10dp，拖拽/展开态微放大至 14dp）
         if (totalWidth > thumbSize) {
-            val thumbOffset = (totalWidth * playedRatio - thumbSize / 2)
-                .coerceIn(0.dp, (totalWidth - thumbSize).coerceAtLeast(0.dp))
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
+                    .graphicsLayer {
+                        val totalPx = totalWidth.toPx()
+                        val thumbPx = thumbSize.toPx()
+                        val maxOffset = (totalPx - thumbPx).coerceAtLeast(0f)
+                        translationX = (totalPx * playedRatio - thumbPx / 2f).coerceIn(0f, maxOffset)
+                    }
                     .width(thumbSize)
                     .height(thumbSize)
             ) {

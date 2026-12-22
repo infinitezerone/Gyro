@@ -19,7 +19,8 @@ data class PlayerScrubSnapshot(
     val isPreciseSeeking: Boolean = false,
     val originTimeMs: Long = 0L,
     val wasPlayingBeforePreciseSeek: Boolean = false,
-    val rangeMode: GalleryRangeMode? = null
+    val rangeMode: GalleryRangeMode? = null,
+    val pendingSeekFraction: Float? = null,
 )
 
 /**
@@ -72,11 +73,18 @@ class PlayerScrubState internal constructor(
     val rangeMode: GalleryRangeMode?
         get() = state.rangeMode
 
+    val pendingSeekFraction: Float?
+        get() = state.pendingSeekFraction
+
+    val displayFraction: Float?
+        get() = if (state.active) state.fraction else state.pendingSeekFraction
+
     fun begin(fraction: Float) {
         val clamped = fraction.coerceIn(0f, 1f)
         state = state.copy(
             active = true,
-            fraction = clamped
+            fraction = clamped,
+            pendingSeekFraction = null,
         )
     }
 
@@ -95,6 +103,7 @@ class PlayerScrubState internal constructor(
             originTimeMs = originMs,
             wasPlayingBeforePreciseSeek = wasPlaying,
             rangeMode = mode,
+            pendingSeekFraction = null,
         )
     }
 
@@ -112,16 +121,32 @@ class PlayerScrubState internal constructor(
      * auto-hide timer refuses to run while a scrub is in flight.
      */
     fun exitPreciseSeeking() {
-        state = state.copy(active = false, isPreciseSeeking = false, rangeMode = null)
+        state = state.copy(
+            active = false,
+            isPreciseSeeking = false,
+            rangeMode = null,
+            pendingSeekFraction = null,
+        )
     }
 
-    fun end(fraction: Float) {
+    fun end(fraction: Float, holdPending: Boolean = false) {
+        val clamped = fraction.coerceIn(0f, 1f)
         // Preserves isPreciseSeeking so the panel stays open after finger release!
-        state = state.copy(active = false, fraction = fraction.coerceIn(0f, 1f))
+        state = state.copy(
+            active = false,
+            fraction = clamped,
+            pendingSeekFraction = if (holdPending) clamped else null,
+        )
+    }
+
+    fun clearPendingSeek() {
+        if (state.pendingSeekFraction != null) {
+            state = state.copy(pendingSeekFraction = null)
+        }
     }
 
     fun cancel() {
-        state = PlayerScrubSnapshot(active = false, fraction = 0f, isPreciseSeeking = false)
+        state = PlayerScrubSnapshot(active = false, fraction = 0f, isPreciseSeeking = false, pendingSeekFraction = null)
     }
 
     /**

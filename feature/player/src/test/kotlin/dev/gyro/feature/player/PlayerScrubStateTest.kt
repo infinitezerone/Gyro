@@ -109,4 +109,33 @@ class PlayerScrubStateTest {
             state.dispatchPreciseSeek(10_015L, isScrubbing = false)
             assertEquals(listOf(10_000L, 10_015L), issued)
         }
+
+    @Test
+    fun endWithHoldPending_keepsDisplayFractionUntilClearedOrReset() {
+        val state = PlayerScrubState()
+        state.begin(0.25f)
+        assertEquals(0.25f, state.displayFraction)
+
+        state.end(0.6f, holdPending = true)
+        assertFalse(state.isActive)
+        assertEquals(0.6f, state.pendingSeekFraction)
+        assertEquals(0.6f, state.displayFraction)
+
+        state.clearPendingSeek()
+        assertEquals(null, state.pendingSeekFraction)
+        assertEquals(null, state.displayFraction)
+
+        // begin, exitPreciseSeeking, and cancel all clear any lingering pendingSeekFraction
+        state.end(0.7f, holdPending = true)
+        state.begin(0.1f)
+        assertEquals(null, state.pendingSeekFraction)
+
+        state.end(0.8f, holdPending = true)
+        state.exitPreciseSeeking()
+        assertEquals(null, state.pendingSeekFraction)
+
+        state.end(0.9f, holdPending = true)
+        state.cancel()
+        assertEquals(null, state.pendingSeekFraction)
+    }
 }
