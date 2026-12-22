@@ -43,10 +43,10 @@ class SubtitlePipelineProfileTest {
     }
 
     @Test
-    fun `resolves remote Moonshine and cloud translation with tight VAD and richer cloud context`() {
+    fun `resolves remote Qwen3-ASR and cloud translation with tight VAD and richer cloud context`() {
         val settings = AiSubtitleSettings(
             backendKind = AiSubtitleBackendKind.ON_DEVICE_LOCAL,
-            localModelId = OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8,
+            localModelId = OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8,
             translationBackendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE,
             lookaheadWindowMs = 25_000L,
             chunkDurationMs = 15_000L,

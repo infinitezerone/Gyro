@@ -85,7 +85,7 @@ data class AiSubtitleSettings(
     val chunkDurationMs: Long = 15_000L,
     val contextWindowLines: Int = 2,
     val showBilingual: Boolean = true,
-    val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
+    val localModelId: OnDeviceAsrModelId = OnDeviceAsrModelId.SENSE_VOICE_INT8,
     val useSileroVad: Boolean = true,
 ) {
     val effectiveTranslationBaseUrl: String
@@ -136,11 +136,11 @@ data class AiSubtitleSettings(
  */
 @Serializable
 enum class OnDeviceAsrModelId {
-    MOONSHINE_BASE_JA_INT8,
-    WHISPER_TURBO_INT8,
-    FUNASR_NANO_INT8,
-    QWEN3_ASR_0_6B_INT8,
+    SENSE_VOICE_INT8,
     PARAKEET_TDT_JA_INT8,
+    PARAKEET_TDT_V3_INT8,
+    FIRERED_ASR_CTC_ZH_EN_INT8,
+    QWEN3_ASR_0_6B_INT8,
 }
 
 data class OnDeviceAsrModelSpec(
@@ -152,6 +152,7 @@ data class OnDeviceAsrModelSpec(
     val downloadUrl: String,
     val mirrorUrl: String,
     val candidateUrls: List<String> = listOf(mirrorUrl, downloadUrl),
+    val isAutoregressive: Boolean = false,
 )
 
 /**
@@ -235,39 +236,40 @@ object OnDeviceAsrModelCatalog {
 
     val models: List<OnDeviceAsrModelSpec> = listOf(
         spec(
-            id = OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8,
-            displayName = "Moonshine v2 Base 日语 (INT8)",
-            languagesSummary = "日语专精 · 轻量极速 · 自带标点",
-            approxSizeMb = 99,
-            archiveFileName = "sherpa-onnx-moonshine-base-ja-quantized-2026-02-27.tar.bz2",
+            id = OnDeviceAsrModelId.SENSE_VOICE_INT8,
+            displayName = "SenseVoice Small (INT8)",
+            languagesSummary = "中 / 英 / 日 / 韩 / 粤 · 极速 CTC + 自动标点",
+            approxSizeMb = 158,
+            archiveFileName = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
         ),
         spec(
-            id = OnDeviceAsrModelId.WHISPER_TURBO_INT8,
-            displayName = "Whisper large-v3-turbo (INT8)",
-            languagesSummary = "99 语种 · 日漫/强 BGM 稳健推荐",
-            approxSizeMb = 538,
-            archiveFileName = "sherpa-onnx-whisper-turbo.tar.bz2",
+            id = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
+            displayName = "Parakeet TDT-CTC 0.6B 日语 (INT8)",
+            languagesSummary = "日语专精 · 高速 NeMo CTC",
+            approxSizeMb = 467,
+            archiveFileName = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2",
         ),
         spec(
-            id = OnDeviceAsrModelId.FUNASR_NANO_INT8,
-            displayName = "Fun-ASR-Nano-2512 (INT8)",
-            languagesSummary = "中 / 日 / 英 / 方言 · Qwen 融合轻量化",
-            approxSizeMb = 803,
-            archiveFileName = "sherpa-onnx-funasr-nano-int8-2025-12-30.tar.bz2",
+            id = OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8,
+            displayName = "Parakeet TDT 0.6B v3 (INT8)",
+            languagesSummary = "英语 + 25 种欧洲语言 · NeMo TDT",
+            approxSizeMb = 466,
+            archiveFileName = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+        ),
+        spec(
+            id = OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8,
+            displayName = "FireRedASR2 CTC 中英 (INT8)",
+            languagesSummary = "中 / 英高精度 CTC",
+            approxSizeMb = 496,
+            archiveFileName = "sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2",
         ),
         spec(
             id = OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8,
             displayName = "Qwen3-ASR-0.6B (INT8)",
-            languagesSummary = "52 语种/方言 · Qwen 语音大模型",
+            languagesSummary = "52 语种/方言 · 自回归大模型",
             approxSizeMb = 838,
             archiveFileName = "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
-        ),
-        spec(
-            id = OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8,
-            displayName = "Parakeet TDT-CTC 0.6B (INT8)",
-            languagesSummary = "日语专精 · 高速 NeMo 模型",
-            approxSizeMb = 467,
-            archiveFileName = "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2",
+            isAutoregressive = true,
         ),
     )
 
@@ -280,6 +282,7 @@ object OnDeviceAsrModelCatalog {
         languagesSummary: String,
         approxSizeMb: Int,
         archiveFileName: String,
+        isAutoregressive: Boolean = false,
     ): OnDeviceAsrModelSpec {
         val direct = "$RELEASE_BASE/$archiveFileName"
         val candidates = MIRROR_PREFIXES.map { "$it$direct" } + direct
@@ -292,6 +295,7 @@ object OnDeviceAsrModelCatalog {
             downloadUrl = direct,
             mirrorUrl = candidates.first(),
             candidateUrls = candidates,
+            isAutoregressive = isAutoregressive,
         )
     }
 }

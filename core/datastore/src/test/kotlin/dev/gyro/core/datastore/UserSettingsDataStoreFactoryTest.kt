@@ -1,6 +1,7 @@
 package dev.gyro.core.datastore
 
 import dev.gyro.core.model.FolderId
+import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.UserSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,5 +74,18 @@ class UserSettingsDataStoreFactoryTest {
         val written = file.readText()
         assertEquals(true, written.contains("\"ms:Movies/Secret\""))
         assertEquals(true, written.contains("\"ms:Anime\""))
+    }
+
+    @Test
+    fun removedOnDeviceAsrModelEnumCoercesToDefaultSenseVoice() = runTest {
+        val file = tempFolder.newFile("legacy_ai_model.json")
+        file.writeText("""{"aiSubtitle":{"localModelId":"WHISPER_TURBO_INT8"}}""")
+        val scope = newScope()
+        try {
+            val read = UserSettingsDataStoreFactory.createForFile(file, scope).data.first()
+            assertEquals(OnDeviceAsrModelId.SENSE_VOICE_INT8, read.aiSubtitle.localModelId)
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
     }
 }

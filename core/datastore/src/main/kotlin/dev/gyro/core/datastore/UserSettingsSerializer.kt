@@ -10,6 +10,7 @@ import okio.BufferedSource
 object UserSettingsSerializer : OkioSerializer<UserSettings> {
     private val json = Json {
         ignoreUnknownKeys = true
+        coerceInputValues = true
         encodeDefaults = true
         isLenient = true
         allowSpecialFloatingPointValues = true

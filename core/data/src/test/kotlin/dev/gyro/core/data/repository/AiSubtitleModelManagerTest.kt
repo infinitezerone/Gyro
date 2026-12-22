@@ -72,23 +72,23 @@ class AiSubtitleModelManagerTest {
     @Test
     fun measureUsage_deleteModel_andClearAll_manageDiskFootprint() = runBlocking {
         val root = tempFolder.newFolder("models_usage")
-        val modelDir = File(root, OnDeviceAsrModelId.WHISPER_TURBO_INT8.name.lowercase()).apply { mkdirs() }
+        val modelDir = File(root, OnDeviceAsrModelId.SENSE_VOICE_INT8.name.lowercase()).apply { mkdirs() }
         File(modelDir, "model.int8.onnx").writeBytes(ByteArray(1_024))
         File(modelDir, "tokens.txt").writeText("tok")
 
         val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
-        assertNotNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.WHISPER_TURBO_INT8))
+        assertNotNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.SENSE_VOICE_INT8))
         assertTrue(
-            manager.modelStates.value[OnDeviceAsrModelId.WHISPER_TURBO_INT8] is OnDeviceModelInstallState.Installed,
+            manager.modelStates.value[OnDeviceAsrModelId.SENSE_VOICE_INT8] is OnDeviceModelInstallState.Installed,
         )
 
         val (bytes, count) = manager.measureUsage()
         assertTrue(bytes >= 1_027L)
         assertEquals(1, count)
 
-        val freed = manager.deleteModel(OnDeviceAsrModelId.WHISPER_TURBO_INT8)
+        val freed = manager.deleteModel(OnDeviceAsrModelId.SENSE_VOICE_INT8)
         assertTrue(freed >= 1_027L)
-        assertNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.WHISPER_TURBO_INT8))
+        assertNull(manager.resolveInstalledModelDir(OnDeviceAsrModelId.SENSE_VOICE_INT8))
 
         File(root, "silero_vad_v5.onnx").writeBytes(ByteArray(120_000))
         val cleared = manager.clearAll()
@@ -138,26 +138,27 @@ class AiSubtitleModelManagerTest {
     @Test
     fun importLocalArchive_extractsAndInstallsModel() = runBlocking {
         val root = tempFolder.newFolder("models_import")
-        val archive = tempFolder.newFile("moonshine-ja.tar.bz2")
+        val archive = tempFolder.newFile("parakeet-tdt-v3.tar.bz2")
         writeTarBz2(
             archive,
             listOf(
-                "moonshine-base-ja/encoder_model.onnx" to ByteArray(64) { 7 },
-                "moonshine-base-ja/decoder_model_merged.onnx" to ByteArray(64) { 9 },
-                "moonshine-base-ja/tokens.txt" to "tok\n".toByteArray(),
+                "parakeet-tdt-v3/encoder.int8.onnx" to ByteArray(64) { 7 },
+                "parakeet-tdt-v3/decoder.int8.onnx" to ByteArray(64) { 9 },
+                "parakeet-tdt-v3/joiner.int8.onnx" to ByteArray(64) { 11 },
+                "parakeet-tdt-v3/tokens.txt" to "tok\n".toByteArray(),
             ),
         )
 
         val manager = DefaultAiSubtitleModelManager(root, OkHttpClient(), Dispatchers.IO)
         val result = archive.inputStream().use { stream ->
-            manager.importLocalArchive(OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8, stream)
+            manager.importLocalArchive(OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8, stream)
         }
         assertTrue(result.isSuccess)
-        val installedDir = manager.resolveInstalledModelDir(OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8)
+        val installedDir = manager.resolveInstalledModelDir(OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8)
         assertNotNull(installedDir)
-        assertTrue(File(installedDir, "encoder_model.onnx").isFile)
+        assertTrue(File(installedDir, "encoder.int8.onnx").isFile)
         assertTrue(
-            manager.modelStates.value[OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8] is OnDeviceModelInstallState.Installed,
+            manager.modelStates.value[OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8] is OnDeviceModelInstallState.Installed,
         )
     }
 

@@ -200,12 +200,12 @@ class OnDeviceSubtitleAdaptersTest {
 
     @Test
     fun `OnDeviceSherpaTranscriptionEngine reports availability and transcribes`() = runTest {
-        val modelDir = File("/tmp/models/whisper_turbo")
+        val modelDir = File("/tmp/models/sense_voice")
         val runtime = FakeSpeechRuntime(transcribeResult = "こんにちは世界")
         val manager = FakeModelManager(
-            modelDirs = mapOf(OnDeviceAsrModelId.WHISPER_TURBO_INT8 to modelDir),
+            modelDirs = mapOf(OnDeviceAsrModelId.SENSE_VOICE_INT8 to modelDir),
         )
-        var selectedModel = OnDeviceAsrModelId.WHISPER_TURBO_INT8
+        var selectedModel = OnDeviceAsrModelId.SENSE_VOICE_INT8
 
         val engine = OnDeviceSherpaTranscriptionEngine(
             runtime = runtime,
@@ -226,11 +226,11 @@ class OnDeviceSubtitleAdaptersTest {
         assertEquals("こんにちは世界", cues[0].originalText)
         assertEquals(5_000L, cues[0].startMs)
         assertEquals(7_500L, cues[0].endMs)
-        assertEquals(OnDeviceAsrModelId.WHISPER_TURBO_INT8, runtime.lastModelId)
+        assertEquals(OnDeviceAsrModelId.SENSE_VOICE_INT8, runtime.lastModelId)
         assertEquals(modelDir.absolutePath, runtime.lastModelDir)
         assertEquals("ja", runtime.lastLanguageHint)
 
-        selectedModel = OnDeviceAsrModelId.FUNASR_NANO_INT8
+        selectedModel = OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8
         assertFalse(engine.isAvailable())
     }
 
@@ -292,8 +292,8 @@ class OnDeviceSubtitleAdaptersTest {
     }
 
     @Test
-    fun `Moonshine keeps single cue even when timestamps are present`() = runTest {
-        val modelDir = File("/tmp/models/moonshine")
+    fun `Qwen3-ASR keeps single cue even when timestamps are present`() = runTest {
+        val modelDir = File("/tmp/models/qwen3_asr")
         val runtime = FakeSpeechRuntime(
             detailedResult = OnDeviceTranscriptionResult(
                 text = "こんにちは。元気ですか。",
@@ -303,8 +303,8 @@ class OnDeviceSubtitleAdaptersTest {
         )
         val engine = OnDeviceSherpaTranscriptionEngine(
             runtime = runtime,
-            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8 to modelDir)),
-            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8) },
+            modelManager = FakeModelManager(modelDirs = mapOf(OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 to modelDir)),
+            settingsProvider = { AiSubtitleSettings(localModelId = OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8) },
         )
 
         val cues = engine.transcribe(sampleSegment(1_000L, 4_000L), "ja")

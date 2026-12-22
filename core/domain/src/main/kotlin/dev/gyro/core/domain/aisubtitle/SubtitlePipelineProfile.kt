@@ -44,8 +44,8 @@ object SubtitlePipelineProfileResolver {
         localModelId: OnDeviceAsrModelId,
     ): AsrModelFamily = when {
         backendKind == AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> AsrModelFamily.CLOUD_REMOTE
-        localModelId == OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 -> AsrModelFamily.ON_DEVICE_CTC_TDT
-        else -> AsrModelFamily.ON_DEVICE_AUTOREGRESSIVE
+        localModelId == OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 -> AsrModelFamily.ON_DEVICE_AUTOREGRESSIVE
+        else -> AsrModelFamily.ON_DEVICE_CTC_TDT
     }
 
     fun vadConfigFor(asrFamily: AsrModelFamily): VadSessionConfig = when (asrFamily) {

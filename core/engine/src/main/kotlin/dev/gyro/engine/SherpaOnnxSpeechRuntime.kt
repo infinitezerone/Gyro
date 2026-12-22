@@ -1,14 +1,14 @@
 package dev.gyro.engine
 
 import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineFunAsrNanoModelConfig
+import com.k2fsa.sherpa.onnx.OfflineFireRedAsrCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
@@ -382,11 +382,11 @@ class SherpaOnnxSpeechRuntime(
     ): OfflineRecognizerConfig {
         val numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val modelConfig = when (modelId) {
-            OnDeviceAsrModelId.MOONSHINE_BASE_JA_INT8 -> buildMoonshineConfig(rootDir, numThreads)
-            OnDeviceAsrModelId.WHISPER_TURBO_INT8 -> buildWhisperConfig(rootDir, languageHint, numThreads)
-            OnDeviceAsrModelId.FUNASR_NANO_INT8 -> buildFunAsrNanoConfig(rootDir, languageHint, numThreads)
-            OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 -> buildQwen3AsrConfig(rootDir, numThreads)
+            OnDeviceAsrModelId.SENSE_VOICE_INT8 -> buildSenseVoiceConfig(rootDir, languageHint, numThreads)
             OnDeviceAsrModelId.PARAKEET_TDT_JA_INT8 -> buildParakeetConfig(rootDir, numThreads)
+            OnDeviceAsrModelId.PARAKEET_TDT_V3_INT8 -> buildParakeetTdtConfig(rootDir, numThreads)
+            OnDeviceAsrModelId.FIRERED_ASR_CTC_ZH_EN_INT8 -> buildFireRedAsrCtcConfig(rootDir, numThreads)
+            OnDeviceAsrModelId.QWEN3_ASR_0_6B_INT8 -> buildQwen3AsrConfig(rootDir, numThreads)
         }
         return OfflineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
@@ -395,21 +395,20 @@ class SherpaOnnxSpeechRuntime(
         )
     }
 
-    private fun buildMoonshineConfig(
+    private fun buildSenseVoiceConfig(
         rootDir: File,
+        languageHint: String,
         numThreads: Int,
     ): OfflineModelConfig {
-        val encoder = requireFile(rootDir, "Moonshine encoder") { name ->
-            isModelWeightFile(name) && name.contains("encoder", ignoreCase = true)
-        }
-        val mergedDecoder = requireFile(rootDir, "Moonshine decoder") { name ->
-            isModelWeightFile(name) && name.contains("decoder", ignoreCase = true)
+        val modelFile = requireFile(rootDir, "SenseVoice model") { name ->
+            isModelWeightFile(name) && name.contains("model", ignoreCase = true)
         }
         val tokensFile = requireTokensFile(rootDir)
         return OfflineModelConfig(
-            moonshine = OfflineMoonshineModelConfig(
-                encoder = encoder.absolutePath,
-                mergedDecoder = mergedDecoder.absolutePath,
+            senseVoice = OfflineSenseVoiceModelConfig(
+                model = modelFile.absolutePath,
+                language = languageHint.ifBlank { "auto" },
+                useInverseTextNormalization = true,
             ),
             tokens = tokensFile.absolutePath,
             numThreads = numThreads,
@@ -418,56 +417,47 @@ class SherpaOnnxSpeechRuntime(
         )
     }
 
-    private fun buildWhisperConfig(
+    private fun buildParakeetTdtConfig(
         rootDir: File,
-        languageHint: String,
         numThreads: Int,
     ): OfflineModelConfig {
-        val encoder = requireFile(rootDir, "Whisper encoder") { name ->
+        val encoder = requireFile(rootDir, "Parakeet TDT encoder") { name ->
             isModelWeightFile(name) && name.contains("encoder", ignoreCase = true)
         }
-        val decoder = requireFile(rootDir, "Whisper decoder") { name ->
+        val decoder = requireFile(rootDir, "Parakeet TDT decoder") { name ->
             isModelWeightFile(name) && name.contains("decoder", ignoreCase = true)
+        }
+        val joiner = requireFile(rootDir, "Parakeet TDT joiner") { name ->
+            isModelWeightFile(name) && name.contains("joiner", ignoreCase = true)
         }
         val tokensFile = requireTokensFile(rootDir)
         return OfflineModelConfig(
-            whisper = OfflineWhisperModelConfig(
+            transducer = OfflineTransducerModelConfig(
                 encoder = encoder.absolutePath,
                 decoder = decoder.absolutePath,
-                language = languageHint,
-                task = "transcribe",
+                joiner = joiner.absolutePath,
             ),
             tokens = tokensFile.absolutePath,
+            modelType = "nemo_transducer",
             numThreads = numThreads,
             provider = "cpu",
             debug = false,
         )
     }
 
-    private fun buildFunAsrNanoConfig(
+    private fun buildFireRedAsrCtcConfig(
         rootDir: File,
-        languageHint: String,
         numThreads: Int,
     ): OfflineModelConfig {
-        val encoderAdaptor = requireFile(rootDir, "FunASR-Nano encoder_adaptor") { name ->
-            isModelWeightFile(name) && name.contains("encoder_adaptor", ignoreCase = true)
+        val modelFile = requireFile(rootDir, "FireRedASR CTC model") { name ->
+            isModelWeightFile(name) && name.contains("model", ignoreCase = true)
         }
-        val llm = requireFile(rootDir, "FunASR-Nano llm") { name ->
-            isModelWeightFile(name) && name.contains("llm", ignoreCase = true)
-        }
-        val embedding = requireFile(rootDir, "FunASR-Nano embedding") { name ->
-            isModelWeightFile(name) && name.contains("embedding", ignoreCase = true)
-        }
-        val tokenizerDir = requireTokenizerDir(rootDir)
+        val tokensFile = requireTokensFile(rootDir)
         return OfflineModelConfig(
-            funasrNano = OfflineFunAsrNanoModelConfig(
-                encoderAdaptor = encoderAdaptor.absolutePath,
-                llm = llm.absolutePath,
-                embedding = embedding.absolutePath,
-                tokenizer = tokenizerDir.absolutePath,
-                language = languageHint,
-                itn = true,
+            fireRedAsrCtc = OfflineFireRedAsrCtcModelConfig(
+                model = modelFile.absolutePath,
             ),
+            tokens = tokensFile.absolutePath,
             numThreads = numThreads,
             provider = "cpu",
             debug = false,
