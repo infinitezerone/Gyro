@@ -386,7 +386,8 @@ class PlayerViewModel @Inject constructor(
     init {
         if (aiSubtitleController != null) {
             viewModelScope.launch {
-                var readyUri: String? = null
+                val playbackGate = AiSubtitlePlaybackGate()
+                var lastDispatchedActive = false
                 combine(
                     session.currentUri,
                     session.state,
@@ -399,6 +400,7 @@ class PlayerViewModel @Inject constructor(
                         audioTrackIndex = snapshot.tracks.firstOrNull {
                             it.type == TrackType.AUDIO && it.isSelected
                         }?.id,
+                        hasTracks = snapshot.tracks.isNotEmpty(),
                         positionMs = timePosMs,
                         playbackState = snapshot.playbackState,
                         settings = currentSettings.aiSubtitle,
@@ -406,26 +408,34 @@ class PlayerViewModel @Inject constructor(
                 }.collect { input ->
                     val currentUri = input.mediaUri
                     if (input.playbackState == PlaybackState.ENDED) {
-                        readyUri = null
+                        playbackGate.onUpdate(currentUri, input.playbackState, input.hasTracks)
+                        lastDispatchedActive = false
                         aiSubtitleController.pause()
                         return@collect
                     }
-                    if (currentUri.isNullOrBlank() ||
-                        input.playbackState == PlaybackState.IDLE ||
-                        input.playbackState == PlaybackState.ERROR
-                    ) {
-                        readyUri = null
-                    } else if (currentUri != readyUri) {
-                        readyUri = if (input.playbackState == PlaybackState.READY) currentUri else null
-                    }
-                    aiSubtitleController.syncPlayback(
-                        mediaUri = currentUri,
-                        audioTrackIndex = input.audioTrackIndex,
-                        positionMs = input.positionMs,
-                        isActivePlayback = readyUri != null && readyUri == currentUri,
-                        settings = input.settings,
-                        mediaTitle = input.mediaTitle,
+                    val isActivePlayback = playbackGate.onUpdate(
+                        uri = currentUri,
+                        playbackState = input.playbackState,
+                        hasTracks = input.hasTracks,
                     )
+                    val shouldSync = isActivePlayback ||
+                        lastDispatchedActive ||
+                        !input.settings.enabled ||
+                        input.playbackState == PlaybackState.IDLE ||
+                        input.playbackState == PlaybackState.ERROR ||
+                        currentUri.isNullOrBlank()
+                    if (shouldSync) {
+                        lastDispatchedActive = isActivePlayback && input.settings.enabled
+                        aiSubtitleController.syncPlayback(
+                            mediaUri = currentUri,
+                            audioTrackIndex = input.audioTrackIndex,
+                            positionMs = input.positionMs,
+                            isActivePlayback = isActivePlayback,
+                            settings = input.settings,
+                            mediaTitle = input.mediaTitle,
+                            owner = this@PlayerViewModel,
+                        )
+                    }
                 }
             }
         }
@@ -435,13 +445,14 @@ class PlayerViewModel @Inject constructor(
         val mediaUri: String?,
         val mediaTitle: String?,
         val audioTrackIndex: Int?,
+        val hasTracks: Boolean,
         val positionMs: Long,
         val playbackState: PlaybackState,
         val settings: dev.gyro.core.model.AiSubtitleSettings,
     )
 
     override fun onCleared() {
-        aiSubtitleController?.stop()
+        aiSubtitleController?.stop(owner = this)
         super.onCleared()
     }
 
@@ -921,5 +932,41 @@ class PlayerViewModel @Inject constructor(
             session.setHwdec(HwdecMode.HARDWARE_COPY)
             onAutoSwitchedToHwPlus()
         }
+    }
+}
+
+/**
+ * 过滤切集瞬间的陈旧 READY 状态与尚无 track-list 的过渡帧，
+ * 避免 AI 字幕会话在切集时被连续拆建多次。
+ */
+internal class AiSubtitlePlaybackGate {
+    private var lastUri: String? = null
+    private var readyUri: String? = null
+
+    fun onUpdate(
+        uri: String?,
+        playbackState: PlaybackState,
+        hasTracks: Boolean,
+    ): Boolean {
+        if (uri.isNullOrBlank() ||
+            playbackState == PlaybackState.IDLE ||
+            playbackState == PlaybackState.ERROR ||
+            playbackState == PlaybackState.ENDED
+        ) {
+            readyUri = null
+            lastUri = uri
+            return false
+        }
+
+        if (uri != lastUri) {
+            lastUri = uri
+            readyUri = null
+            return false
+        }
+
+        if (readyUri != uri && playbackState == PlaybackState.READY && hasTracks) {
+            readyUri = uri
+        }
+        return readyUri != null && readyUri == uri
     }
 }

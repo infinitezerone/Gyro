@@ -48,6 +48,7 @@ class AiSubtitleSessionController internal constructor(
     private val streamFactory: LookaheadAudioStreamFactory? = null,
     private val streamingVadFactory: StreamingVadFactory? = null,
     private val onLog: (String) -> Unit = {},
+    private val startDebounceMs: Long = 0L,
 ) {
 
     @Inject
@@ -105,6 +106,7 @@ class AiSubtitleSessionController internal constructor(
             onLog = ::androidSubtitleLog,
         ),
         onLog = ::androidSubtitleLog,
+        startDebounceMs = DEFAULT_START_DEBOUNCE_MS,
     )
 
     private object NoOpLookaheadAudioFeeder : LookaheadAudioFeeder {
@@ -152,7 +154,22 @@ class AiSubtitleSessionController internal constructor(
     private var activeKey: SessionKey? = null
 
     @Volatile
+    private var activeOwner: Any? = null
+
+    @Volatile
     private var seekDebounceJob: Job? = null
+
+    @Volatile
+    private var startDebounceJob: Job? = null
+
+    @Volatile
+    private var pendingKey: SessionKey? = null
+
+    @Volatile
+    private var pendingPositionMs: Long = 0L
+
+    @Volatile
+    private var pendingMediaTitle: String? = null
 
     private val emptyModelStates = MutableStateFlow<Map<OnDeviceAsrModelId, OnDeviceModelInstallState>>(emptyMap())
     private val emptyTranslationModelStates =
@@ -178,11 +195,16 @@ class AiSubtitleSessionController internal constructor(
         isActivePlayback: Boolean,
         settings: AiSubtitleSettings,
         mediaTitle: String? = null,
+        owner: Any? = null,
     ) {
         val clean = settings.sanitized()
         if (!clean.enabled || !isActivePlayback || mediaUri.isNullOrBlank()) {
+            if (owner != null && activeOwner != null && activeOwner !== owner) {
+                return
+            }
+            cancelPendingStart()
             if (activeKey != null) {
-                stop()
+                stop(owner)
             }
             return
         }
@@ -215,56 +237,105 @@ class AiSubtitleSessionController internal constructor(
         )
 
         if (activeKey != nextKey) {
-            activeKey = nextKey
-            val activeTranscriptionEngine = when (clean.backendKind) {
-                AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
-                AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
-            }
-            val modelLabel = if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
-                clean.localModelId.name
+            if (startDebounceMs <= 0L) {
+                cancelPendingStart()
+                startSession(nextKey, clean, vadModelName, positionMs, mediaTitle, owner)
             } else {
-                clean.asrModel
+                if (pendingKey == nextKey && startDebounceJob?.isActive == true) {
+                    activeOwner = owner
+                    pendingPositionMs = positionMs
+                    pendingMediaTitle = mediaTitle
+                    return
+                }
+                startDebounceJob?.cancel()
+                if (activeKey != null && activeKey?.mediaUri != nextKey.mediaUri) {
+                    orchestrator.pauseWorker()
+                }
+                activeOwner = owner
+                pendingKey = nextKey
+                pendingPositionMs = positionMs
+                pendingMediaTitle = mediaTitle
+                startDebounceJob = scope.launch(workerDispatcher) {
+                    delay(startDebounceMs)
+                    if (pendingKey == nextKey) {
+                        val targetPos = pendingPositionMs
+                        val targetTitle = pendingMediaTitle
+                        val targetOwner = activeOwner
+                        pendingKey = null
+                        startDebounceJob = null
+                        startSession(nextKey, clean, vadModelName, targetPos, targetTitle, targetOwner)
+                    }
+                }
             }
-            val activeTranslationEngine = when {
-                clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ->
-                    onDeviceTranslationEngine?.takeIf { it.isAvailable() }
-                        ?: translationEngine?.takeIf { it.isAvailable() }
-                else ->
-                    translationEngine?.takeIf { it.isAvailable() }
-                        ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
-            }
-            val translationConfigured = clean.translationEnabled && clean.targetLanguage.isNotBlank()
-            val asrAvailable = activeTranscriptionEngine.isAvailable()
-            val profile = SubtitlePipelineProfileResolver.resolve(
-                mediaUri = mediaUri,
-                settings = clean,
-                asrBackend = activeTranscriptionEngine.backendKind,
-                translationBackend = activeTranslationEngine?.backendKind,
-            )
-            onLog(
-                "session start track=$audioTrackIndex vad_configured=$vadModelName " +
-                    "backend=${clean.backendKind} model=$modelLabel asr=${activeTranscriptionEngine.id} " +
-                    "asr_available=$asrAvailable asr_family=${profile.asrFamily} remote=${profile.isRemoteMedia} " +
-                    "translation_configured=$translationConfigured " +
-                    "translation_preference=${clean.translationBackendKind} " +
-                    "translation=${activeTranslationEngine?.id ?: "none"} " +
-                    "tr_batch=${profile.translationBatchSize} title_ctx=${profile.includeMediaTitleInTranslation} " +
-                    "target=${clean.targetLanguage.takeIf { translationConfigured } ?: "off"} " +
-                    "pos=${positionMs}ms",
-            )
-            orchestrator.start(
-                mediaUri = mediaUri,
-                transcriptionEngine = activeTranscriptionEngine,
-                translationEngine = activeTranslationEngine,
-                config = clean.toRuntimeConfig(),
-                audioTrackIndex = audioTrackIndex,
-                initialPositionMs = positionMs,
-                mediaTitle = mediaTitle,
-                profile = profile,
-            )
         } else {
+            activeOwner = owner
+            cancelPendingStart()
             orchestrator.onPlaybackPositionChanged(positionMs)
         }
+    }
+
+    private fun cancelPendingStart() {
+        startDebounceJob?.cancel()
+        startDebounceJob = null
+        pendingKey = null
+    }
+
+    private fun startSession(
+        nextKey: SessionKey,
+        clean: AiSubtitleSettings,
+        vadModelName: String,
+        positionMs: Long,
+        mediaTitle: String?,
+        owner: Any?,
+    ) {
+        activeKey = nextKey
+        activeOwner = owner
+        val activeTranscriptionEngine = when (clean.backendKind) {
+            AiSubtitleBackendKind.ON_DEVICE_LOCAL -> onDeviceTranscriptionEngine
+            AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE -> cloudTranscriptionEngine
+        }
+        val modelLabel = if (clean.backendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL) {
+            clean.localModelId.name
+        } else {
+            clean.asrModel
+        }
+        val activeTranslationEngine = when {
+            clean.translationBackendKind == AiSubtitleBackendKind.ON_DEVICE_LOCAL ->
+                onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+                    ?: translationEngine?.takeIf { it.isAvailable() }
+            else ->
+                translationEngine?.takeIf { it.isAvailable() }
+                    ?: onDeviceTranslationEngine?.takeIf { it.isAvailable() }
+        }
+        val translationConfigured = clean.translationEnabled && clean.targetLanguage.isNotBlank()
+        val asrAvailable = activeTranscriptionEngine.isAvailable()
+        val profile = SubtitlePipelineProfileResolver.resolve(
+            mediaUri = nextKey.mediaUri,
+            settings = clean,
+            asrBackend = activeTranscriptionEngine.backendKind,
+            translationBackend = activeTranslationEngine?.backendKind,
+        )
+        onLog(
+            "session start track=${nextKey.audioTrackIndex} vad_configured=$vadModelName " +
+                "backend=${clean.backendKind} model=$modelLabel asr=${activeTranscriptionEngine.id} " +
+                "asr_available=$asrAvailable asr_family=${profile.asrFamily} remote=${profile.isRemoteMedia} " +
+                "translation_configured=$translationConfigured " +
+                "translation_preference=${clean.translationBackendKind} " +
+                "translation=${activeTranslationEngine?.id ?: "none"} " +
+                "tr_batch=${profile.translationBatchSize} title_ctx=${profile.includeMediaTitleInTranslation} " +
+                "target=${clean.targetLanguage.takeIf { translationConfigured } ?: "off"} " +
+                "pos=${positionMs}ms",
+        )
+        orchestrator.start(
+            mediaUri = nextKey.mediaUri,
+            transcriptionEngine = activeTranscriptionEngine,
+            translationEngine = activeTranslationEngine,
+            config = clean.toRuntimeConfig(),
+            audioTrackIndex = nextKey.audioTrackIndex,
+            initialPositionMs = positionMs,
+            mediaTitle = mediaTitle,
+            profile = profile,
+        )
     }
 
     fun onSeek(positionMs: Long) {
@@ -326,16 +397,23 @@ class AiSubtitleSessionController internal constructor(
         modelManager?.deleteTranslationModel(id) ?: 0L
 
     fun pause() {
+        cancelPendingStart()
         seekDebounceJob?.cancel()
         seekDebounceJob = null
         activeKey = null
+        activeOwner = null
         orchestrator.pauseWorker()
     }
 
-    fun stop() {
+    fun stop(owner: Any? = null) {
+        if (owner != null && activeOwner != null && activeOwner !== owner) {
+            return
+        }
+        cancelPendingStart()
         seekDebounceJob?.cancel()
         seekDebounceJob = null
         activeKey = null
+        activeOwner = null
         orchestrator.stop()
         if (onDeviceSpeechRuntime != null || onDeviceTranslationRuntime != null) {
             scope.launch(workerDispatcher) {
@@ -347,6 +425,7 @@ class AiSubtitleSessionController internal constructor(
 
     private companion object {
         const val SEEK_DEBOUNCE_MS = 250L
+        const val DEFAULT_START_DEBOUNCE_MS = 120L
     }
 }
 

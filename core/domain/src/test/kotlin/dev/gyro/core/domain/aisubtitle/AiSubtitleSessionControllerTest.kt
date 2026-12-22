@@ -116,4 +116,124 @@ class AiSubtitleSessionControllerTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun syncPlayback_withDebounceCoalescesRapidSwitchBurstAndCancelsOnDisable() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val feeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            }
+            val asr = object : SpeechTranscriptionEngine {
+                override val id: String = "fake-asr"
+                override val backendKind: AiSubtitleBackendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                override fun isAvailable(): Boolean = true
+                override suspend fun transcribe(
+                    segment: AudioPcmSegment,
+                    sourceLanguage: String,
+                ): List<LiveSubtitleCue> = emptyList()
+            }
+
+            val logs = CopyOnWriteArrayList<String>()
+            val controller = AiSubtitleSessionController(
+                audioFeeder = feeder,
+                vad = PassThroughVad,
+                cloudTranscriptionEngine = asr,
+                onDeviceTranscriptionEngine = asr,
+                translationEngine = null,
+                scope = scope,
+                workerDispatcher = Dispatchers.Default,
+                onLog = logs::add,
+                startDebounceMs = 80L,
+            )
+
+            val settings = AiSubtitleSettings(
+                enabled = true,
+                asrApiKey = "sk-test",
+                translationEnabled = false,
+            )
+
+            // Burst simulating media switch + late track resolution + position ticks.
+            controller.syncPlayback("file:///ep2.mp4", null, 0L, true, settings)
+            delay(20)
+            controller.syncPlayback("file:///ep2.mp4", 1, 100L, true, settings)
+            delay(20)
+            controller.syncPlayback("file:///ep2.mp4", 1, 350L, true, settings)
+
+            // Still inside debounce window: no session start yet.
+            assertEquals(0, logs.count { it.startsWith("session start") })
+
+            delay(140)
+            val starts = logs.filter { it.startsWith("session start") }
+            assertEquals(1, starts.size)
+            assertTrue(starts.single().contains("track=1"))
+            assertTrue(starts.single().contains("pos=350ms"))
+
+            // Rapid switch followed by disable before debounce fires should start zero sessions.
+            controller.syncPlayback("file:///ep3.mp4", 1, 0L, true, settings)
+            delay(20)
+            controller.syncPlayback("file:///ep3.mp4", 1, 0L, true, settings.copy(enabled = false))
+            delay(140)
+            assertEquals(1, logs.count { it.startsWith("session start") })
+            assertEquals(AiSubtitleSessionState.Idle, controller.state.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun stop_ignoresStaleOwnerAfterNewOwnerClaimsSession() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val feeder = object : LookaheadAudioFeeder {
+                override suspend fun readSegment(
+                    mediaUri: String,
+                    audioTrackIndex: Int?,
+                    fromMs: Long,
+                    maxDurationMs: Long,
+                ): AudioPcmSegment? = null
+            }
+            val asr = object : SpeechTranscriptionEngine {
+                override val id: String = "fake-asr"
+                override val backendKind: AiSubtitleBackendKind = AiSubtitleBackendKind.CLOUD_OPENAI_COMPATIBLE
+                override fun isAvailable(): Boolean = true
+                override suspend fun transcribe(
+                    segment: AudioPcmSegment,
+                    sourceLanguage: String,
+                ): List<LiveSubtitleCue> = emptyList()
+            }
+            val controller = AiSubtitleSessionController(
+                audioFeeder = feeder,
+                vad = PassThroughVad,
+                cloudTranscriptionEngine = asr,
+                onDeviceTranscriptionEngine = asr,
+                translationEngine = null,
+                scope = scope,
+                workerDispatcher = Dispatchers.Default,
+            )
+            val settings = AiSubtitleSettings(
+                enabled = true,
+                asrApiKey = "sk-test",
+                translationEnabled = false,
+            )
+            val oldOwner = Any()
+            val newOwner = Any()
+
+            controller.syncPlayback("file:///ep1.mp4", 1, 0L, true, settings, owner = oldOwner)
+            controller.syncPlayback("file:///ep2.mp4", 1, 0L, true, settings, owner = newOwner)
+            // Stale VM onCleared() must not tear down the new VM's session.
+            controller.stop(owner = oldOwner)
+            assertTrue(controller.state.value is AiSubtitleSessionState.Running)
+            // Current owner stops cleanly.
+            controller.stop(owner = newOwner)
+            assertEquals(AiSubtitleSessionState.Idle, controller.state.value)
+        } finally {
+            scope.cancel()
+        }
+    }
 }
