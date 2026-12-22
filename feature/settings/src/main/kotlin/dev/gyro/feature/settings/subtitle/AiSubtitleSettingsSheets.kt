@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,12 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,12 +27,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.gyro.core.designsystem.R
 import dev.gyro.core.designsystem.component.GyroBottomSheet
+import dev.gyro.core.designsystem.component.GyroButton
+import dev.gyro.core.designsystem.component.GyroButtonStyle
 import dev.gyro.core.designsystem.component.GyroChip
 import dev.gyro.core.designsystem.component.GyroGroupDivider
 import dev.gyro.core.designsystem.component.GyroRadioRow
@@ -44,8 +44,13 @@ import dev.gyro.core.designsystem.component.GyroTextField
 import dev.gyro.core.designsystem.icon.GyroIcons
 import dev.gyro.core.designsystem.theme.GyroColors
 import dev.gyro.core.designsystem.theme.GyroDimens
+import dev.gyro.core.designsystem.theme.GyroShapes
 import dev.gyro.core.designsystem.theme.GyroTypography
 import dev.gyro.core.model.AiSubtitleSettings
+import dev.gyro.core.model.ModelCompatibility
+import dev.gyro.core.model.ModelSuitability
+import dev.gyro.core.model.OnDeviceAiCapability
+import dev.gyro.core.model.OnDeviceAiCapabilityEvaluator
 import dev.gyro.core.model.OnDeviceAsrModelCatalog
 import dev.gyro.core.model.OnDeviceAsrModelId
 import dev.gyro.core.model.OnDeviceAsrModelSpec
@@ -60,6 +65,7 @@ import kotlinx.coroutines.launch
 internal fun AsrModelManagerSheet(
     selectedModelId: OnDeviceAsrModelId,
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState>,
+    deviceCapability: OnDeviceAiCapability,
     onSelectModel: (OnDeviceAsrModelId) -> Unit,
     onDownloadModel: (OnDeviceAsrModelId) -> Unit,
     onCancelDownload: (OnDeviceAsrModelId) -> Unit,
@@ -78,16 +84,16 @@ internal fun AsrModelManagerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = GyroDimens.ContentInset),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (fastModels.isNotEmpty()) {
                 AsrModelGroupBlock(
-                    header = stringResource(R.string.ai_subtitle_model_group_ctc_tdt),
+                    header = stringResource(R.string.ai_subtitle_model_group_recommended),
                     specs = fastModels,
                     selectedModelId = selectedModelId,
                     modelStates = modelStates,
+                    deviceCapability = deviceCapability,
                     onSelectModel = onSelectModel,
                     onDownloadModel = onDownloadModel,
                     onCancelDownload = onCancelDownload,
@@ -97,10 +103,11 @@ internal fun AsrModelManagerSheet(
             }
             if (autoregressiveModels.isNotEmpty()) {
                 AsrModelGroupBlock(
-                    header = stringResource(R.string.ai_subtitle_model_group_autoregressive),
+                    header = stringResource(R.string.ai_subtitle_model_group_heavy),
                     specs = autoregressiveModels,
                     selectedModelId = selectedModelId,
                     modelStates = modelStates,
+                    deviceCapability = deviceCapability,
                     onSelectModel = onSelectModel,
                     onDownloadModel = onDownloadModel,
                     onCancelDownload = onCancelDownload,
@@ -118,6 +125,7 @@ private fun AsrModelGroupBlock(
     specs: List<OnDeviceAsrModelSpec>,
     selectedModelId: OnDeviceAsrModelId,
     modelStates: Map<OnDeviceAsrModelId, OnDeviceModelInstallState>,
+    deviceCapability: OnDeviceAiCapability,
     onSelectModel: (OnDeviceAsrModelId) -> Unit,
     onDownloadModel: (OnDeviceAsrModelId) -> Unit,
     onCancelDownload: (OnDeviceAsrModelId) -> Unit,
@@ -131,9 +139,13 @@ private fun AsrModelGroupBlock(
                 if (index > 0) {
                     GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                 }
+                val compatibility = remember(deviceCapability, spec) {
+                    OnDeviceAiCapabilityEvaluator.evaluateAsr(deviceCapability, spec)
+                }
                 AsrModelSheetRow(
                     spec = spec,
                     state = modelStates[spec.id] ?: OnDeviceModelInstallState.NotInstalled,
+                    compatibility = compatibility,
                     isSelected = spec.id == selectedModelId,
                     onSelect = { onSelectModel(spec.id) },
                     onDownload = { onDownloadModel(spec.id) },
@@ -150,6 +162,7 @@ private fun AsrModelGroupBlock(
 private fun AsrModelSheetRow(
     spec: OnDeviceAsrModelSpec,
     state: OnDeviceModelInstallState,
+    compatibility: ModelCompatibility,
     isSelected: Boolean,
     onSelect: () -> Unit,
     onDownload: () -> Unit,
@@ -158,16 +171,10 @@ private fun AsrModelSheetRow(
     onDelete: () -> Unit,
 ) {
     val isInstalled = state is OnDeviceModelInstallState.Installed
-    val rowBg = if (isSelected && isInstalled) {
-        GyroColors.Primary.copy(alpha = 0.08f)
-    } else {
-        Color.Transparent
-    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(rowBg)
             .then(if (isInstalled) Modifier.clickable(onClick = onSelect) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -177,15 +184,23 @@ private fun AsrModelSheetRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = spec.displayName,
-                    style = GyroTypography.Body,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) GyroColors.PrimaryLight else GyroColors.TextPrimary,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = spec.displayName,
+                        style = GyroTypography.RowTitle,
+                        color = if (isSelected) GyroColors.PrimaryLight else GyroColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    ModelSuitabilityBadge(suitability = compatibility.suitability)
+                }
                 Text(
                     text = spec.languagesSummary,
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                 )
             }
@@ -200,9 +215,19 @@ private fun AsrModelSheetRow(
             }
         }
 
+        if (!isInstalled && compatibility.insufficientStorage) {
+            Text(
+                text = stringResource(R.string.ai_subtitle_storage_warning_fmt, compatibility.requiredStorageMb),
+                style = GyroTypography.Subtitle,
+                color = GyroColors.Error,
+            )
+        }
+
         ModelInstallStateFooter(
             approxSizeMb = spec.approxSizeMb,
             state = state,
+            downloadEnabled = compatibility.suitability != ModelSuitability.UNSUPPORTED &&
+                !compatibility.insufficientStorage,
             onDownload = onDownload,
             onCancel = onCancel,
             onImport = onImport,
@@ -214,6 +239,7 @@ private fun AsrModelSheetRow(
 @Composable
 internal fun TranslationModelManagerSheet(
     modelStates: Map<OnDeviceTranslationModelId, OnDeviceModelInstallState>,
+    deviceCapability: OnDeviceAiCapability,
     onDownloadModel: (OnDeviceTranslationModelId) -> Unit,
     onCancelDownload: (OnDeviceTranslationModelId) -> Unit,
     onImportModel: (OnDeviceTranslationModelId) -> Unit,
@@ -228,24 +254,27 @@ internal fun TranslationModelManagerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 480.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = GyroDimens.ContentInset),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.ai_subtitle_translation_local_note),
-                style = GyroTypography.Caption,
+                style = GyroTypography.Subtitle,
                 color = GyroColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = GyroDimens.ContentInset + 4.dp),
             )
             GyroSettingsGroup {
                 OnDeviceTranslationModelCatalog.models.forEachIndexed { index, spec ->
                     if (index > 0) {
                         GyroGroupDivider(insetStart = GyroDimens.DividerInset)
                     }
+                    val compatibility = remember(deviceCapability, spec) {
+                        OnDeviceAiCapabilityEvaluator.evaluateTranslation(deviceCapability, spec)
+                    }
                     TranslationModelSheetRow(
                         spec = spec,
                         state = modelStates[spec.id] ?: OnDeviceModelInstallState.NotInstalled,
+                        compatibility = compatibility,
                         onDownload = { onDownloadModel(spec.id) },
                         onCancel = { onCancelDownload(spec.id) },
                         onImport = { onImportModel(spec.id) },
@@ -261,26 +290,51 @@ internal fun TranslationModelManagerSheet(
 private fun TranslationModelSheetRow(
     spec: OnDeviceTranslationModelSpec,
     state: OnDeviceModelInstallState,
+    compatibility: ModelCompatibility,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onImport: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val isInstalled = state is OnDeviceModelInstallState.Installed
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text = spec.displayName, style = GyroTypography.Body)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = spec.displayName,
+                style = GyroTypography.RowTitle,
+                color = GyroColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            ModelSuitabilityBadge(suitability = compatibility.suitability)
+        }
         Text(
             text = spec.languagesSummary,
-            style = GyroTypography.Caption,
+            style = GyroTypography.Subtitle,
             color = GyroColors.TextSecondary,
         )
+        if (!isInstalled && compatibility.insufficientStorage) {
+            Text(
+                text = stringResource(R.string.ai_subtitle_storage_warning_fmt, compatibility.requiredStorageMb),
+                style = GyroTypography.Subtitle,
+                color = GyroColors.Error,
+            )
+        }
         ModelInstallStateFooter(
             approxSizeMb = spec.approxSizeMb,
             state = state,
+            downloadEnabled = compatibility.suitability != ModelSuitability.UNSUPPORTED &&
+                !compatibility.insufficientStorage,
             onDownload = onDownload,
             onCancel = onCancel,
             onImport = onImport,
@@ -290,9 +344,33 @@ private fun TranslationModelSheetRow(
 }
 
 @Composable
+private fun ModelSuitabilityBadge(suitability: ModelSuitability) {
+    val (labelRes, tint) = when (suitability) {
+        ModelSuitability.RECOMMENDED -> R.string.ai_subtitle_badge_recommended to GyroColors.AccentGreenStrong
+        ModelSuitability.COMPATIBLE -> R.string.ai_subtitle_badge_compatible to GyroColors.PrimaryLight
+        ModelSuitability.HEAVY -> R.string.ai_subtitle_badge_heavy to GyroColors.AccentOrange
+        ModelSuitability.UNSUPPORTED -> R.string.ai_subtitle_badge_unsupported to GyroColors.Error
+    }
+    Text(
+        text = stringResource(labelRes),
+        style = GyroTypography.Badge,
+        color = tint,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(GyroShapes.Badge)
+            .background(tint.copy(alpha = 0.14f))
+            .padding(
+                horizontal = GyroDimens.BadgePaddingHorizontal,
+                vertical = GyroDimens.BadgePaddingVertical,
+            ),
+    )
+}
+
+@Composable
 private fun ModelInstallStateFooter(
     approxSizeMb: Int,
     state: OnDeviceModelInstallState,
+    downloadEnabled: Boolean = true,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onImport: () -> Unit,
@@ -307,16 +385,26 @@ private fun ModelInstallStateFooter(
             ) {
                 Text(
                     text = stringResource(R.string.ai_subtitle_model_not_installed_fmt, approxSizeMb),
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onImport) {
-                        Text(text = stringResource(R.string.ai_subtitle_model_import_local))
-                    }
-                    OutlinedButton(onClick = onDownload) {
-                        Text(text = stringResource(R.string.ai_subtitle_model_download))
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GyroButton(
+                        text = stringResource(R.string.ai_subtitle_model_import_local),
+                        onClick = onImport,
+                        style = GyroButtonStyle.Outlined,
+                        height = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    )
+                    GyroButton(
+                        text = stringResource(R.string.ai_subtitle_model_download),
+                        onClick = onDownload,
+                        style = GyroButtonStyle.Tonal,
+                        enabled = downloadEnabled,
+                        height = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    )
                 }
             }
         }
@@ -331,15 +419,21 @@ private fun ModelInstallStateFooter(
             ) {
                 Text(
                     text = "${formatModelBytes(state.downloadedBytes)} / $totalLabel ($pct%)$speedSuffix",
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                 )
-                TextButton(onClick = onCancel) {
-                    Text(text = stringResource(R.string.ai_subtitle_model_cancel))
-                }
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_model_cancel),
+                    onClick = onCancel,
+                    style = GyroButtonStyle.Outlined,
+                    height = 36.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                )
             }
             LinearProgressIndicator(
                 progress = { state.progress.coerceIn(0f, 1f) },
+                color = GyroColors.Primary,
+                trackColor = GyroColors.PanelTrack,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -358,20 +452,30 @@ private fun ModelInstallStateFooter(
                 }
                 Text(
                     text = progressLabel,
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                 )
-                TextButton(onClick = onCancel) {
-                    Text(text = stringResource(R.string.ai_subtitle_model_cancel))
-                }
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_model_cancel),
+                    onClick = onCancel,
+                    style = GyroButtonStyle.Outlined,
+                    height = 36.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                )
             }
             if (state.totalBytes > 0L) {
                 LinearProgressIndicator(
                     progress = { (state.readBytes.toFloat() / state.totalBytes).coerceIn(0f, 1f) },
+                    color = GyroColors.Primary,
+                    trackColor = GyroColors.PanelTrack,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    color = GyroColors.Primary,
+                    trackColor = GyroColors.PanelTrack,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
         is OnDeviceModelInstallState.Installed -> {
@@ -385,12 +489,16 @@ private fun ModelInstallStateFooter(
                         R.string.ai_subtitle_model_installed_fmt,
                         formatModelBytes(state.sizeBytes),
                     ),
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                 )
-                TextButton(onClick = onDelete) {
-                    Text(text = stringResource(R.string.ai_subtitle_model_delete))
-                }
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_model_delete),
+                    onClick = onDelete,
+                    style = GyroButtonStyle.Destructive,
+                    height = 36.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                )
             }
         }
         is OnDeviceModelInstallState.Failed -> {
@@ -401,17 +509,26 @@ private fun ModelInstallStateFooter(
             ) {
                 Text(
                     text = stringResource(R.string.ai_subtitle_model_failed_fmt, state.reason),
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                     modifier = Modifier.weight(1f),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onImport) {
-                        Text(text = stringResource(R.string.ai_subtitle_model_import_local))
-                    }
-                    OutlinedButton(onClick = onDownload) {
-                        Text(text = stringResource(R.string.ai_subtitle_model_download))
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GyroButton(
+                        text = stringResource(R.string.ai_subtitle_model_import_local),
+                        onClick = onImport,
+                        style = GyroButtonStyle.Outlined,
+                        height = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    )
+                    GyroButton(
+                        text = stringResource(R.string.ai_subtitle_model_download),
+                        onClick = onDownload,
+                        style = GyroButtonStyle.Tonal,
+                        enabled = downloadEnabled,
+                        height = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    )
                 }
             }
         }
@@ -506,7 +623,7 @@ internal fun CloudAsrConfigSheet(
             testStatus?.let { status ->
                 Text(
                     text = status,
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -516,9 +633,10 @@ internal fun CloudAsrConfigSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_test_connection),
                     onClick = {
-                        if (isTesting) return@OutlinedButton
+                        if (isTesting) return@GyroButton
                         isTesting = true
                         testStatus = testingLabel
                         scope.launch {
@@ -532,13 +650,13 @@ internal fun CloudAsrConfigSheet(
                             isTesting = false
                         }
                     },
+                    style = GyroButtonStyle.Outlined,
                     enabled = !isTesting,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = stringResource(R.string.ai_subtitle_test_connection))
-                }
+                )
 
-                Button(
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_save_changes),
                     onClick = {
                         onSave(
                             current.copy(
@@ -549,10 +667,9 @@ internal fun CloudAsrConfigSheet(
                         )
                         onDismiss()
                     },
+                    style = GyroButtonStyle.Primary,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = stringResource(R.string.ai_subtitle_save_changes))
-                }
+                )
             }
         }
     }
@@ -635,7 +752,7 @@ internal fun CloudTranslationConfigSheet(
 
             Text(
                 text = stringResource(R.string.ai_subtitle_translation_override_hint),
-                style = GyroTypography.Caption,
+                style = GyroTypography.Subtitle,
                 color = GyroColors.TextSecondary,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
@@ -661,7 +778,7 @@ internal fun CloudTranslationConfigSheet(
             testStatus?.let { status ->
                 Text(
                     text = status,
-                    style = GyroTypography.Caption,
+                    style = GyroTypography.Subtitle,
                     color = GyroColors.TextSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -671,9 +788,10 @@ internal fun CloudTranslationConfigSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_test_connection),
                     onClick = {
-                        if (isTesting) return@OutlinedButton
+                        if (isTesting) return@GyroButton
                         isTesting = true
                         testStatus = testingLabel
                         val testUrl = baseUrl.trim().ifBlank { current.asrBaseUrl }
@@ -689,13 +807,13 @@ internal fun CloudTranslationConfigSheet(
                             isTesting = false
                         }
                     },
+                    style = GyroButtonStyle.Outlined,
                     enabled = !isTesting,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = stringResource(R.string.ai_subtitle_test_connection))
-                }
+                )
 
-                Button(
+                GyroButton(
+                    text = stringResource(R.string.ai_subtitle_save_changes),
                     onClick = {
                         onSave(
                             current.copy(
@@ -706,10 +824,9 @@ internal fun CloudTranslationConfigSheet(
                         )
                         onDismiss()
                     },
+                    style = GyroButtonStyle.Primary,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = stringResource(R.string.ai_subtitle_save_changes))
-                }
+                )
             }
         }
     }
@@ -742,8 +859,7 @@ internal fun AiSubtitleLanguageSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = GyroDimens.ContentInset),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GyroSettingsGroup {
@@ -764,25 +880,29 @@ internal fun AiSubtitleLanguageSheet(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = GyroDimens.ContentInset),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GyroTextField(
                     value = customCode,
                     onValueChange = { customCode = it },
-                    label = stringResource(R.string.ai_subtitle_lang_custom_hint),
+                    placeholder = stringResource(R.string.ai_subtitle_lang_custom_hint),
+                    singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                Button(
+                GyroButton(
+                    text = stringResource(R.string.action_confirm),
                     onClick = {
                         val normalized = customCode.trim().ifBlank { if (includeAuto) "auto" else "" }
                         onSelect(normalized)
                         onDismiss()
                     },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
+                    style = GyroButtonStyle.Primary,
+                    height = 46.dp,
+                )
             }
         }
     }

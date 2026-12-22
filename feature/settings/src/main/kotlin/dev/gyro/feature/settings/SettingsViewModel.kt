@@ -10,6 +10,7 @@ import dev.gyro.core.data.repository.CustomFolderRepository
 import dev.gyro.core.data.repository.EngineCoreInfoProvider
 import dev.gyro.core.data.repository.MediaRepository
 import dev.gyro.core.data.repository.MpvConfigRepository
+import dev.gyro.core.data.repository.OnDeviceAiCapabilityProvider
 import dev.gyro.core.data.repository.SettingsRepository
 import dev.gyro.core.data.repository.SubtitleFontRepository
 import dev.gyro.core.domain.aisubtitle.AiSubtitleSessionController
@@ -17,6 +18,7 @@ import dev.gyro.core.model.AiSubtitleSettings
 import dev.gyro.core.model.AudioPassthroughStatus
 import dev.gyro.core.model.DanmakuConfig
 import dev.gyro.core.model.EngineCoreInfo
+import dev.gyro.core.model.OnDeviceAiCapability
 import dev.gyro.core.model.GamutMappingMode
 import dev.gyro.core.model.HdrOutputMode
 import dev.gyro.core.model.CustomOnlineSubtitleSource
@@ -56,6 +58,7 @@ class SettingsViewModel @Inject constructor(
     engineCoreInfoProvider: EngineCoreInfoProvider,
     private val appCacheRepository: AppCacheRepository,
     private val aiSubtitleController: AiSubtitleSessionController,
+    private val onDeviceAiCapabilityProvider: OnDeviceAiCapabilityProvider,
 ) : ViewModel() {
     val engineCoreInfo: StateFlow<EngineCoreInfo> = engineCoreInfoProvider.engineCoreInfo
     val appVersionName: String = engineCoreInfoProvider.appVersionName
@@ -433,6 +436,13 @@ class SettingsViewModel @Inject constructor(
     val sileroVadInstalled: StateFlow<Boolean>
         get() = aiSubtitleController.sileroVadInstalled
 
+    private val _onDeviceAiCapability = kotlinx.coroutines.flow.MutableStateFlow(onDeviceAiCapabilityProvider.probe())
+    val onDeviceAiCapability: StateFlow<OnDeviceAiCapability> = _onDeviceAiCapability.asStateFlow()
+
+    fun refreshOnDeviceAiCapability() {
+        _onDeviceAiCapability.value = onDeviceAiCapabilityProvider.probe()
+    }
+
     fun updateAiSubtitleSettings(transform: (AiSubtitleSettings) -> AiSubtitleSettings) {
         viewModelScope.launch {
             repository.updateAiSubtitleSettings(transform)
@@ -441,7 +451,14 @@ class SettingsViewModel @Inject constructor(
 
     fun downloadAiSubtitleModel(id: dev.gyro.core.model.OnDeviceAsrModelId) {
         viewModelScope.launch {
-            aiSubtitleController.downloadModel(id)
+            val result = aiSubtitleController.downloadModel(id)
+            if (result.isSuccess) {
+                repository.updateAiSubtitleSettings { it.copy(localModelId = id) }
+                if (!sileroVadInstalled.value) {
+                    aiSubtitleController.downloadSileroVad()
+                }
+            }
+            refreshOnDeviceAiCapability()
         }
     }
 
@@ -455,7 +472,11 @@ class SettingsViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             val stream = streamProvider() ?: return@launch
-            aiSubtitleController.importLocalModelArchive(id, stream)
+            val result = aiSubtitleController.importLocalModelArchive(id, stream)
+            if (result.isSuccess) {
+                repository.updateAiSubtitleSettings { it.copy(localModelId = id) }
+            }
+            refreshOnDeviceAiCapability()
         }
     }
 
@@ -468,12 +489,14 @@ class SettingsViewModel @Inject constructor(
     fun deleteAiSubtitleModel(id: dev.gyro.core.model.OnDeviceAsrModelId) {
         viewModelScope.launch {
             aiSubtitleController.deleteModel(id)
+            refreshOnDeviceAiCapability()
         }
     }
 
     fun downloadAiSubtitleTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId) {
         viewModelScope.launch {
             aiSubtitleController.downloadTranslationModel(id)
+            refreshOnDeviceAiCapability()
         }
     }
 
@@ -488,12 +511,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val stream = streamProvider() ?: return@launch
             aiSubtitleController.importLocalTranslationModel(id, stream)
+            refreshOnDeviceAiCapability()
         }
     }
 
     fun deleteAiSubtitleTranslationModel(id: dev.gyro.core.model.OnDeviceTranslationModelId) {
         viewModelScope.launch {
             aiSubtitleController.deleteTranslationModel(id)
+            refreshOnDeviceAiCapability()
         }
     }
 

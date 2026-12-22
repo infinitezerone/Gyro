@@ -482,7 +482,6 @@ fun GyroRadioRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .alpha(if (enabled) 1f else 0.42f)
-            .background(if (selected) GyroColors.Primary.copy(alpha = 0.08f) else Color.Transparent)
             .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
